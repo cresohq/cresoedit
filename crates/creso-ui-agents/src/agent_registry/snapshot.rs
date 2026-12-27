@@ -291,6 +291,7 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     session.provider.hash(hasher);
     session.profile_label.hash(hasher);
     session.title.hash(hasher);
+    session.marked.hash(hasher);
     session.selected_model.hash(hasher);
     std::mem::discriminant(&session.run_state).hash(hasher);
     session.hub_connected.hash(hasher);
@@ -481,6 +482,7 @@ fn session_to_chat_detail(
         provider_label: st.provider.display_name().to_owned(),
         profile_label: st.profile_label.clone(),
         title: st.title.clone(),
+        marked: st.marked,
         selected_model: st.selected_model.clone(),
         run_state: RemoteRunState::from(st.run_state),
         has_pending_permission: st.pending_permission.is_some(),
@@ -532,6 +534,7 @@ fn archived_chat_snapshot(workspace_id: &str, stored: &ArchivedChat) -> Archived
         provider_label: stored.provider.display_name().to_owned(),
         profile_label: stored.profile_label.clone(),
         title: stored.title.clone(),
+        marked: false,
         selected_model: stored.model_id.clone(),
         run_state: RemoteRunState::Idle,
         has_pending_permission: false,

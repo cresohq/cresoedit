@@ -1,59 +1,43 @@
-//! Dictation in the composer: the microphone and model menu, and the recording bar that takes
+//! Dictation in the composer: the microphone, and the recording bar that takes
 //! the place of the composer's bottom row while a dictation runs.
 
 use crate::agent_panel::AgentPanelView;
-use crate::speech_models::{DictationModel, SpeechModelState, SpeechModels};
-use creso_speech::SPEECH_MODELS;
+use crate::speech_models::{DictationModel, SpeechModels};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
-    menu::{DropdownMenu, PopupMenuItem},
     speech::{SpeechState, SpeechStatus},
 };
-use gpui_kit::{Context, Div, IntoElement, ParentElement, StyleRefinement, Styled, div, px};
+use gpui_kit::{Context, Div, ParentElement, StyleRefinement, Styled, div, px};
 
 /// Height of the waveform and the texts that take its place.
 const BAR_HEIGHT: f32 = 20.;
 
 impl AgentPanelView {
-    /// The microphone and the model menu, while nothing is recorded.
-    pub(super) fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Div {
+    /// The microphone, while nothing is recorded. The Whisper model is chosen in Settings.
+    pub(super) fn render_dictation_controls(&self, cx: &Context<'_, Self>) -> Button {
         let model = cx
             .global::<SpeechModels>()
             .dictation_model(&self.state.config.speech_model);
         let label = match model {
-            DictationModel::Missing => "Download a Whisper model in Settings",
-            DictationModel::Downloading => "Downloading the Whisper model…",
-            DictationModel::Ready(_) | DictationModel::Checking => "Start dictation",
+            DictationModel::Missing => tr!("agents.dictation.download_a_whisper_model_in_settings"),
+            DictationModel::Downloading => tr!("agents.dictation.downloading_the_whisper_model"),
+            DictationModel::Ready(_) | DictationModel::Checking => {
+                tr!("agents.dictation.start_dictation")
+            }
         };
-        let model = match model {
-            DictationModel::Ready(id) => id,
-            _ => &self.state.config.speech_model,
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(self.render_dictation_toggle(LucideIcon::Mic, label))
-            .child(self.render_dictation_model_menu(model))
+        self.render_dictation_toggle(Icon::new(LucideIcon::Mic), label)
     }
 
-    /// Discard, live waveform with the recorded time, and finish. The caller adds the send button.
+    /// Live waveform with the recorded time, then discard and finish next to each other on the
+    /// right, where the send button follows (the caller adds it).
     pub(super) fn render_recording_bar(&self, cx: &Context<'_, Self>) -> Div {
         // Use the mirrored snapshot — never `speech_state.read` here, or level
         // ticks / waveform animation frames dirty the whole panel and flicker hover.
         let status = self.speech_ui.status;
         let speech = self.state.speech_state.clone();
-        let bar = div().flex().flex_row().items_center().gap_1().child(
-            Button::new("agent-dictation-cancel")
-                .xsmall()
-                .ghost()
-                .icon(Icon::new(LucideIcon::X).xsmall())
-                .tooltip("Discard dictation")
-                .accessibility_label("Discard dictation")
-                .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
-        );
+        let bar = div().flex().flex_row().items_center().gap_1();
         let (bar, label) = match status {
             // Must be `.cached` with a definite size: the agent panel itself is
             // cached, and GPUI only splices nested dirty views without rebuilding
@@ -69,76 +53,52 @@ impl AgentPanelView {
                             .h(px(BAR_HEIGHT)),
                     ),
                 ),
-                "Stop and transcribe",
+                tr!("agents.dictation.stop_and_transcribe"),
             ),
             // Whisper reports `Recording` once the microphone delivers audio.
             SpeechStatus::Connecting | SpeechStatus::Idle => (
-                bar.child(recording_status("Starting microphone…", cx)),
-                "Stop and transcribe",
+                bar.child(recording_status(
+                    tr!("agents.dictation.starting_microphone"),
+                    cx,
+                )),
+                tr!("agents.dictation.stop_and_transcribe"),
             ),
             SpeechStatus::Stopping => (
-                bar.child(recording_status("Transcribing…", cx)),
-                "Transcribing…",
+                bar.child(recording_status(tr!("agents.dictation.transcribing"), cx)),
+                tr!("agents.dictation.transcribing"),
             ),
         };
         bar.child(
-            self.render_dictation_toggle(LucideIcon::Check, label)
-                .loading(status == SpeechStatus::Stopping),
+            Button::new("agent-dictation-cancel")
+                .xsmall()
+                .ghost()
+                .icon(Icon::new(LucideIcon::X).xsmall())
+                .tooltip(tr!("agents.dictation.discard_dictation"))
+                .accessibility_label(tr!("agents.dictation.discard_dictation"))
+                .on_click(move |_, _, cx| speech.update(cx, SpeechState::cancel)),
+        )
+        .child(
+            // Red, because the square that stops the agent's turn can be in the same row.
+            self.render_dictation_toggle(
+                Icon::new(LucideIcon::Square).text_color(cx.theme().danger),
+                label,
+            )
+            .loading(status == SpeechStatus::Stopping),
         )
     }
 
-    fn render_dictation_toggle(&self, icon: LucideIcon, label: &'static str) -> Button {
+    fn render_dictation_toggle(&self, icon: Icon, label: &'static str) -> Button {
         let workspace = self.workspace.clone();
         Button::new("agent-dictation-record")
             .xsmall()
             .ghost()
-            .icon(Icon::new(icon).xsmall())
+            .icon(icon.xsmall())
             .tooltip(label)
             .accessibility_label(label)
             .on_click(move |_, window, cx| {
                 let _ = workspace.update(cx, |this, cx| {
                     this.toggle_dictation(window, cx);
                 });
-            })
-    }
-
-    fn render_dictation_model_menu(&self, active_model: &str) -> impl IntoElement {
-        let workspace = self.workspace.clone();
-        let active_model = active_model.to_owned();
-        let model_label = SPEECH_MODELS
-            .iter()
-            .find(|spec| spec.id == active_model)
-            .map_or("Model", |spec| spec.label);
-        Button::new("agent-dictation-model")
-            .xsmall()
-            .ghost()
-            .label(model_label)
-            .tooltip("Choose Whisper model")
-            .dropdown_menu(move |mut menu, _, cx| {
-                for spec in SPEECH_MODELS {
-                    let workspace = workspace.clone();
-                    let checked = spec.id == active_model;
-                    let label = match cx.global::<SpeechModels>().status(spec.id) {
-                        SpeechModelState::Installed => {
-                            format!("{} · {}", spec.label, spec.size_label())
-                        }
-                        SpeechModelState::Checking => spec.label.to_owned(),
-                        _ => format!("{} · Download in Settings", spec.label),
-                    };
-                    menu = menu.item(PopupMenuItem::new(label).checked(checked).on_click(
-                        move |_, window, cx| {
-                            let _ = workspace.update(cx, |this, cx| {
-                                this.choose_local_speech_model(spec.id, window, cx);
-                            });
-                        },
-                    ));
-                }
-                menu
-            })
-            .on_open_change(|open, _, cx| {
-                if *open {
-                    drop(SpeechModels::ensure_probed(cx));
-                }
             })
     }
 }

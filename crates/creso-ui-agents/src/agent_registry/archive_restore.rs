@@ -12,13 +12,27 @@ use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::{
-    AgentEvent, AgentPlan, AgentRunState, ApprovalMode, PermissionRequest, PlanDecision,
+    ALL_PROVIDERS, AgentEvent, AgentPlan, AgentRunState, ApprovalMode, PermissionRequest,
+    PlanDecision,
 };
 
 use crate::agent_panel::{AgentSessionState, Effect, reduce_agent_event};
 
 /// Error a cancelled restore ends with; the views do not show it as a failure.
-pub const RESTORE_CANCELLED: &str = "Restoring the archived chat was cancelled.";
+pub const RESTORE_CANCELLED: creso_i18n::Key =
+    tr_key!("agents.archive_restore.restoring_the_archived_chat_was");
+
+/// Error of a restore whose agent CLI is missing.
+pub(super) const CLI_NOT_INSTALLED: creso_i18n::Key =
+    creso_i18n::Key::with_values("agents.shared.cli_is_not_installed_yet", &["provider"]);
+
+/// Whether a restore failed with `err` because the agent CLI is missing.
+#[must_use]
+pub fn is_cli_missing(err: &str) -> bool {
+    ALL_PROVIDERS.iter().any(|provider| {
+        CLI_NOT_INSTALLED.matches_with(err, &[("provider", &provider.display_name())])
+    })
+}
 
 /// What one agent event means for a chat that is being restored.
 #[derive(Debug, PartialEq, Eq)]
@@ -74,8 +88,12 @@ pub fn step_restore(
         AgentEvent::Error { message, .. } => return RestoreStep::Failed(message),
         AgentEvent::Exited { exit_code, .. } => {
             return RestoreStep::Failed(exit_code.map_or_else(
-                || String::from("Agent exited before restoring the chat."),
-                |code| format!("Agent exited with code {code} before restoring the chat."),
+                || {
+                    String::from(tr!(
+                        "agents.archive_restore.agent_exited_before_restoring_the_chat"
+                    ))
+                },
+                |code| tr!("agents.archive_restore.agent_exited_with_code_before", code),
             ));
         }
         _ => {}

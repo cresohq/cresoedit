@@ -38,6 +38,7 @@ pub const fn comment_syntax_for_language(language: LanguageId) -> Option<Comment
         | LanguageId::Scss => Some(CommentSyntax::Line("//")),
         LanguageId::Python
         | LanguageId::Shell
+        | LanguageId::Fish
         | LanguageId::Toml
         | LanguageId::Yaml
         | LanguageId::Ruby

@@ -46,14 +46,14 @@ pub fn status_bar_sync_model(
     let Some(upstream) = summary.upstream.as_deref() else {
         return Some(StatusBarSyncModel {
             label: if syncing {
-                String::from("Publishing…")
+                String::from(tr!("git.status_sync.publishing"))
             } else {
                 String::from("☁↑")
             },
             tooltip: if syncing {
-                format!("Publishing Branch “{}”…", summary.branch)
+                tr!("git.status_sync.publishing_branch", branch = summary.branch)
             } else {
-                format!("Publish Branch “{}”", summary.branch)
+                tr!("git.status_sync.publish_branch", branch = summary.branch)
             },
             action: StatusBarSyncAction::Publish,
             highlighted: true,
@@ -66,7 +66,7 @@ pub fn status_bar_sync_model(
         if has_delta {
             format!("{}↓ {}↑", summary.behind, summary.ahead)
         } else {
-            String::from("Syncing…")
+            String::from(tr!("git.status_sync.syncing"))
         }
     } else if has_delta {
         format!("↻ {}↓ {}↑", summary.behind, summary.ahead)
@@ -75,7 +75,7 @@ pub fn status_bar_sync_model(
     };
 
     let tooltip = if syncing {
-        String::from("Synchronizing Changes…")
+        String::from(tr!("git.status_sync.synchronizing_changes"))
     } else {
         sync_tooltip(upstream, summary.behind, summary.ahead)
     };
@@ -93,16 +93,15 @@ pub fn status_bar_sync_model(
 #[must_use]
 pub fn sync_tooltip(upstream: &str, behind: u32, ahead: u32) -> String {
     match (behind, ahead) {
-        (0, 0) => String::from("Synchronize Changes"),
-        (b, 0) => {
-            let noun = if b == 1 { "commit" } else { "commits" };
-            format!("Pull {b} {noun} from {upstream}")
-        }
-        (0, a) => {
-            let noun = if a == 1 { "commit" } else { "commits" };
-            format!("Push {a} {noun} to {upstream}")
-        }
-        (b, a) => format!("Pull {b} and push {a} commits between {upstream}"),
+        (0, 0) => String::from(tr!("git.status_sync.synchronize_changes")),
+        (b, 0) => tr_n!("git.status_sync.pull_from", b, upstream),
+        (0, a) => tr_n!("git.status_sync.push_to", a, upstream),
+        (b, a) => tr!(
+            "git.status_sync.pull_and_push_commits_between",
+            b,
+            a,
+            upstream
+        ),
     }
 }
 

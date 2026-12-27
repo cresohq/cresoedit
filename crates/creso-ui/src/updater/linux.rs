@@ -32,6 +32,8 @@ pub(super) enum Offer {
     Replace,
     /// Download the `.deb` for the system's installer.
     Deb,
+    /// Download the pacman package and show the command that installs it.
+    Pacman,
     /// A distribution package (AUR): tell the user to update with the package manager.
     PackageManager,
     /// Windows: download and verify the signed setup program; it installs on restart.
@@ -49,6 +51,7 @@ impl Found {
         match (self.update.package.is_some(), kind) {
             (_, Some(PackageKind::System)) => Offer::PackageManager,
             (true, Some(PackageKind::Deb)) => Offer::Deb,
+            (true, Some(PackageKind::Pacman)) => Offer::Pacman,
             (true, Some(PackageKind::AppImage | PackageKind::Tarball)) => Offer::Replace,
             (true, Some(PackageKind::WindowsSetup)) => Offer::Setup,
             _ => Offer::ReleasePage,
@@ -143,10 +146,15 @@ pub(super) fn take_setup_outcome() -> Option<creso_update::SetupResult> {
     result
 }
 
-/// The command that installs a downloaded `.deb`, with the path quoted for a shell.
+/// The command that installs a downloaded `.deb` or pacman package, with the path quoted for a shell.
 pub(super) fn install_command(package: &Path) -> String {
     let path = package.display().to_string().replace('\'', r"'\''");
-    format!("sudo apt install '{path}'")
+    let installer = if path.ends_with(".pkg.tar.zst") {
+        "pacman -U"
+    } else {
+        "apt install"
+    };
+    format!("sudo {installer} '{path}'")
 }
 
 #[cfg(test)]
@@ -187,6 +195,10 @@ mod tests {
             Offer::Replace
         );
         assert_eq!(found(Some(PackageKind::Deb), true).offer(), Offer::Deb);
+        assert_eq!(
+            found(Some(PackageKind::Pacman), true).offer(),
+            Offer::Pacman
+        );
         assert_eq!(
             found(Some(PackageKind::WindowsSetup), true).offer(),
             Offer::Setup
@@ -230,6 +242,10 @@ mod tests {
         assert_eq!(
             install_command(Path::new("/home/u/Downloads/cresoedit_2.3.0_amd64.deb")),
             "sudo apt install '/home/u/Downloads/cresoedit_2.3.0_amd64.deb'"
+        );
+        assert_eq!(
+            install_command(Path::new("/d/cresoedit-2.3.0-1-x86_64.pkg.tar.zst")),
+            "sudo pacman -U '/d/cresoedit-2.3.0-1-x86_64.pkg.tar.zst'"
         );
         assert_eq!(
             install_command(Path::new("/home/u/it's here/a.deb")),

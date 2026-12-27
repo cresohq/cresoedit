@@ -68,9 +68,8 @@ no extension process is left, then removes the folders.
 
 For each scenario it counts the `creso_render` spans per view and compares them
 exactly with `crates/creso-ui/perf-baseline.json` (on Linux:
-`perf-baseline-linux.json`, on Windows: `perf-baseline-windows.json`; both also
-count the window's own title bar and differ in what sits under the pointer of
-the scroll scenarios). The test platform draws
+`perf-baseline-linux.json`, on Windows: `perf-baseline-windows.json`; both
+differ in what sits under the pointer of the scroll scenarios). The test platform draws
 after every batch of effects instead of once per display frame, so the counts
 are higher than in the running app, but they are deterministic: a view that
 starts rendering on a path where it did not before shows up as a new or larger

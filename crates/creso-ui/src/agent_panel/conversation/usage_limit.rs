@@ -62,16 +62,20 @@ impl AgentPanelView {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(accent)
                                     .truncate()
-                                    .child("Usage limit reached"),
+                                    .child(tr!("agents.usage_limit.usage_limit_reached")),
                             ),
                     )
                     .child(
                         Button::new(("agent-usage-limit-cancel-btn", local_id))
                             .xsmall()
                             .ghost()
-                            .label("Cancel")
-                            .tooltip("Cancel automatic continue after reset")
-                            .accessibility_label("Cancel automatic continue after reset")
+                            .label(tr!("common.cancel"))
+                            .tooltip(tr!(
+                                "agents.usage_limit.cancel_automatic_continue_after_reset"
+                            ))
+                            .accessibility_label(tr!(
+                                "agents.usage_limit.cancel_automatic_continue_after_reset"
+                            ))
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 let cwd = this.bound_agent_cwd(cx);
                                 AgentRegistry::cancel_usage_limit_continue(&cwd, local_id, cx);
@@ -83,7 +87,7 @@ impl AgentPanelView {
                 div()
                     .text_xs()
                     .text_color(theme.foreground)
-                    .child(format!("Will send `continue` after {when}.")),
+                    .child(tr!("agents.usage_limit.will_send_continue_after", when)),
             );
 
         if let Some(error_msg) = session
@@ -113,7 +117,7 @@ pub(super) fn usage_limit_status_label(
     now: &ZonedDateTime,
 ) -> String {
     let when = format_send_at(pending.send_at, now);
-    format!("Waiting · continues {when}")
+    tr!("agents.usage_limit.waiting_continues", when)
 }
 
 #[cfg(test)]

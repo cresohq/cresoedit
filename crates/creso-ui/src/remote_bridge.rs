@@ -20,6 +20,7 @@ use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
 use crate::app_state::AppState;
+use crate::keep_awake::KeepAwake;
 use crate::workspace::CresoWorkspace;
 use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
 
@@ -214,6 +215,7 @@ impl RemoteService {
             svc.command_task = Some(command_task);
             svc.retry_task = None;
         });
+        KeepAwake::set_companion_serving(true, cx);
         sync_all_workspaces_if_needed(true, cx);
         Self::sync_themes(cx);
         Self::notify_all_windows(cx);
@@ -293,12 +295,16 @@ impl RemoteService {
     /// Starts a new one-time pairing challenge and returns it alongside its QR code payload.
     pub(crate) fn start_pairing(cx: &mut App) -> Result<(ActivePairing, String, QrMatrix), String> {
         if !cx.has_global::<Self>() {
-            return Err(String::from("Remote service unavailable"));
+            return Err(String::from(tr!(
+                "remote.remote_bridge.remote_service_unavailable"
+            )));
         }
         let (bridge, access_url) = {
             let svc = cx.global::<Self>();
             let RemoteServerStatus::Running { access_url, .. } = svc.bridge.server_status() else {
-                return Err(String::from("Enable Remote Companion before pairing"));
+                return Err(String::from(tr!(
+                    "remote.remote_bridge.enable_remote_companion_before_pairing"
+                )));
             };
             (svc.bridge.clone(), access_url)
         };
@@ -371,6 +377,7 @@ impl RemoteService {
                     svc.retry_task.take(),
                 )
             });
+        KeepAwake::set_companion_serving(false, cx);
         drop(retry_task);
         drop(sync_task);
         drop(command_task);

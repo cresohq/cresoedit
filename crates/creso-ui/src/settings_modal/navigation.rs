@@ -9,94 +9,129 @@ use gpui_kit::{
     div, prelude::FluentBuilder as _, px, relative, rems,
 };
 
-pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, &str, &str)] = &[
-    (SettingsCategory::Editor, "Editor", "settings-nav-editor"),
+pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, creso_i18n::Key, &str)] = &[
+    (
+        SettingsCategory::Editor,
+        tr_key!("settings.navigation.editor"),
+        "settings-nav-editor",
+    ),
     (
         SettingsCategory::Appearance,
-        "Appearance",
+        tr_key!("settings.navigation.appearance"),
         "settings-nav-appearance",
     ),
     (
         SettingsCategory::Files,
-        "Files & Folders",
+        tr_key!("settings.navigation.files_folders"),
         "settings-nav-files",
     ),
     (
         SettingsCategory::Shortcuts,
-        "Keyboard Shortcuts",
+        tr_key!("settings.navigation.keyboard_shortcuts"),
         "settings-nav-shortcuts",
     ),
     (
         SettingsCategory::Profiles,
-        "Workspace Profiles",
+        tr_key!("settings.shared.workspace_profiles"),
         "settings-nav-profiles",
     ),
-    (SettingsCategory::Git, "Git & GitHub", "settings-nav-git"),
+    (
+        SettingsCategory::Git,
+        tr_key!("settings.navigation.git_github"),
+        "settings-nav-git",
+    ),
     (
         SettingsCategory::Terminal,
-        "Terminal",
+        tr_key!("settings.navigation.terminal"),
         "settings-nav-terminal",
     ),
-    (SettingsCategory::Tasks, "Tasks", "settings-nav-tasks"),
+    (
+        SettingsCategory::Tasks,
+        tr_key!("settings.navigation.tasks"),
+        "settings-nav-tasks",
+    ),
     (
         SettingsCategory::Environments,
-        "Environments",
+        tr_key!("settings.shared.environments"),
         "settings-nav-environments",
     ),
     (
         SettingsCategory::Providers,
-        "Providers",
+        tr_key!("settings.shared.providers"),
         "settings-nav-providers",
     ),
-    (SettingsCategory::Agents, "Agents", "settings-nav-agents"),
+    (
+        SettingsCategory::Agents,
+        tr_key!("settings.shared.agents"),
+        "settings-nav-agents",
+    ),
     (
         SettingsCategory::Delegation,
-        "Delegation",
+        tr_key!("settings.navigation.delegation"),
         "settings-nav-delegation",
     ),
-    (SettingsCategory::Pilot, "Creso Pilot", "settings-nav-pilot"),
+    (
+        SettingsCategory::Pilot,
+        tr_key!("settings.navigation.creso_pilot"),
+        "settings-nav-pilot",
+    ),
     (
         SettingsCategory::McpServers,
-        "MCP Servers",
+        tr_key!("settings.navigation.mcp_servers"),
         "settings-nav-mcpservers",
     ),
-    (SettingsCategory::Skills, "Skills", "settings-nav-skills"),
-    (SettingsCategory::Speech, "Speech", "settings-nav-speech"),
+    (
+        SettingsCategory::Skills,
+        tr_key!("settings.navigation.skills"),
+        "settings-nav-skills",
+    ),
+    (
+        SettingsCategory::Speech,
+        tr_key!("settings.navigation.speech"),
+        "settings-nav-speech",
+    ),
     (
         SettingsCategory::Extensions,
-        "Extensions",
+        tr_key!("settings.navigation.extensions"),
         "settings-nav-extensions",
     ),
-    (SettingsCategory::Remote, "Remote", "settings-nav-remote"),
+    (
+        SettingsCategory::Remote,
+        tr_key!("settings.shared.remote"),
+        "settings-nav-remote",
+    ),
     (
         SettingsCategory::Application,
-        "Application",
+        tr_key!("settings.navigation.application"),
         "settings-nav-application",
     ),
 ];
 
 impl SettingsCategory {
-    const fn navigation(self) -> (&'static str, IconName) {
+    fn navigation(self) -> (&'static str, IconName) {
         match self {
-            Self::Editor => ("General", IconName::FileCode),
-            Self::Appearance => ("General", IconName::Eye),
-            Self::Files => ("General", IconName::Folder),
-            Self::Shortcuts => ("General", IconName::KeyRound),
-            Self::Profiles => ("Workspace", IconName::PanelLeftOpen),
-            Self::Git => ("Workspace", IconName::Workflow),
-            Self::Terminal => ("Workspace", IconName::Terminal),
-            Self::Tasks => ("Workspace", IconName::ListTodo),
-            Self::Environments => ("Workspace", IconName::Settings2),
-            Self::Providers => ("AI", IconName::Package),
-            Self::Agents => ("AI", IconName::Bot),
-            Self::Delegation => ("AI", IconName::Workflow),
-            Self::Pilot => ("AI", IconName::Play),
-            Self::McpServers => ("AI", IconName::Plug),
-            Self::Skills => ("AI", IconName::WandSparkles),
-            Self::Speech => ("AI", IconName::Mic),
-            Self::Extensions => ("System", IconName::Puzzle),
-            Self::Remote => ("System", IconName::Globe),
-            Self::Application => ("System", IconName::Settings),
+            Self::Editor => (tr!("settings.shared.general"), IconName::FileCode),
+            Self::Appearance => (tr!("settings.shared.general"), IconName::Eye),
+            Self::Files => (tr!("settings.shared.general"), IconName::Folder),
+            Self::Shortcuts => (tr!("settings.shared.general"), IconName::KeyRound),
+            Self::Profiles => (
+                tr!("settings.navigation.workspace"),
+                IconName::PanelLeftOpen,
+            ),
+            Self::Git => (tr!("settings.navigation.workspace"), IconName::Workflow),
+            Self::Terminal => (tr!("settings.navigation.workspace"), IconName::Terminal),
+            Self::Tasks => (tr!("settings.navigation.workspace"), IconName::ListTodo),
+            Self::Environments => (tr!("settings.navigation.workspace"), IconName::Settings2),
+            Self::Providers => (tr!("settings.navigation.ai"), IconName::Package),
+            Self::Agents => (tr!("settings.navigation.ai"), IconName::Bot),
+            Self::Delegation => (tr!("settings.navigation.ai"), IconName::Workflow),
+            Self::Pilot => (tr!("settings.navigation.ai"), IconName::Play),
+            Self::McpServers => (tr!("settings.navigation.ai"), IconName::Plug),
+            Self::Skills => (tr!("settings.navigation.ai"), IconName::WandSparkles),
+            Self::Speech => (tr!("settings.navigation.ai"), IconName::Mic),
+            Self::Extensions => (tr!("settings.shared.system"), IconName::Puzzle),
+            Self::Remote => (tr!("settings.shared.system"), IconName::Globe),
+            Self::Application => (tr!("settings.shared.system"), IconName::Settings),
         }
     }
 }
@@ -125,7 +160,7 @@ pub(super) fn render_settings_category_nav(
     if filtering {
         nav = nav.child(CresoWorkspace::render_step_button(
             "settings-all-results",
-            "All results",
+            tr!("settings.navigation.all_results"),
             cx,
             |ws, _, cx| {
                 if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
@@ -179,7 +214,7 @@ pub(super) fn render_settings_category_nav(
                 })
                 .when(!active, |row| row.hover(move |s| s.bg(hover)))
                 .child(Icon::new(icon).xsmall())
-                .child(div().min_w(px(0.)).child(label))
+                .child(div().min_w(px(0.)).child(label.text()))
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if filtering {
                         if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {

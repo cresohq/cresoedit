@@ -41,9 +41,9 @@ impl CresoWorkspace {
         self.persist_config_async(cx);
         self.refresh_explorer_ignore_rules(cx);
         self.set_info(if self.config.explorer_respect_gitignore {
-            "Explorer .gitignore: On"
+            tr!("explorer.sidebar.explorer_gitignore_on")
         } else {
-            "Explorer .gitignore: Off (showing ignored files)"
+            tr!("explorer.sidebar.explorer_gitignore_off_showing_ignored")
         });
         cx.notify();
     }

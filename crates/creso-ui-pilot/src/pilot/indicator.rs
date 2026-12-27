@@ -85,7 +85,7 @@ fn shown_state(pilot: &PilotProject) -> Option<Shown> {
     let fleet = &pilot.fleet;
     fleet.is_active().then(|| Shown {
         mode: fleet.mode(),
-        label: fleet.label(),
+        label: creso_i18n::library_text(fleet.label()),
         waiting: !fleet.runs().is_empty()
             && fleet
                 .runs()

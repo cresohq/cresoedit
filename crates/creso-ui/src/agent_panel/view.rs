@@ -22,7 +22,8 @@ use super::{
     state::AgentSessionState,
 };
 use crate::agent_registry::{AgentRegistry, SharedCliState};
-use crate::window_chrome::{traffic_light_drag_spacer, window_drag_flex_fill};
+use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
+use crate::window_frame::HeldCorners;
 use crate::workspace::CresoWorkspace;
 
 /// Window-local GPUI state for one chat tab (scroll timeline, expanded cards, inline edits).
@@ -78,11 +79,14 @@ pub(crate) struct AgentSessionRef<'a> {
     pub(crate) ui: &'a SessionViewUi,
 }
 
+/// Height of the bar above the agent panel in the center area.
+pub(crate) const AGENT_BAR_REMS: f32 = 2.1;
+
 impl AgentPanelView {
     /// Renders the Fullscreen AI Workspace inside the center area when toggled from the tab bar.
     pub(crate) fn render_agent_fullscreen_view(
         &self,
-        reserve_traffic_lights: bool,
+        corners: HeldCorners,
         rem: gpui_kit::Pixels,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
@@ -95,13 +99,13 @@ impl AgentPanelView {
             .min_h(px(0.0))
             .size_full()
             .bg(theme.background)
-            .child(self.render_fullscreen_topbar(reserve_traffic_lights, cx))
+            .child(self.render_fullscreen_topbar(corners, cx))
             .child(self.render_fullscreen_body(self.render_fullscreen_stage(cx), rem, cx))
     }
 
     fn render_fullscreen_topbar(
         &self,
-        reserve_traffic_lights: bool,
+        corners: HeldCorners,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -118,10 +122,10 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                    .label("Files")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Back to code editor ({toggle_agent_fullscreen})",
-                    ))
+                    .label(tr!("agents.agent_panel.files"))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.agent_panel.back_to_code_editor"
+                    )))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -131,7 +135,7 @@ impl AgentPanelView {
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
-                    .child("AI Workspace"),
+                    .child(tr!("agents.agent_panel.ai_workspace")),
             );
 
         for provider in self.state.profiles.enabled_providers() {
@@ -151,9 +155,15 @@ impl AgentPanelView {
                             .child(provider.display_name()),
                     )
                     .tooltip(if installed {
-                        format!("Start new {} agent", provider.display_name())
+                        tr!(
+                            "agents.agent_panel.start_new_agent",
+                            provider = provider.display_name()
+                        )
                     } else {
-                        format!("Install {} CLI", provider.display_name())
+                        tr!(
+                            "agents.agent_panel.install_cli",
+                            provider = provider.display_name()
+                        )
                     })
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
@@ -165,30 +175,42 @@ impl AgentPanelView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Settings2).xsmall())
-            .label("CLIs & Accounts")
+            .label(tr!("agents.agent_panel.clis_accounts"))
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.open_provider_settings(window, cx);
             }));
 
-        let mut bar = div()
+        div()
             .id("ai-fullscreen-topbar")
             .flex()
             .flex_row()
             .items_center()
-            .h(rems(2.1))
+            .h(rems(AGENT_BAR_REMS))
             .w_full()
             .px_2p5()
             .bg(theme.tab_bar)
             .border_b_1()
-            .border_color(theme.border);
-
-        if reserve_traffic_lights {
-            bar = bar.child(traffic_light_drag_spacer());
-        }
-
-        bar.child(left)
+            .border_color(theme.border)
+            .children(
+                // The corners reach the window edge, over the padding of the bar; the padding
+                // before the traffic lights stays.
+                left_corner(corners.left, &self.window_frame, cx).map(|corner| {
+                    if has_traffic_lights() {
+                        corner
+                    } else {
+                        corner.ml_neg_2p5()
+                    }
+                }),
+            )
+            .child(if has_traffic_lights() {
+                left
+            } else {
+                // Many providers must not push the window buttons out of the window.
+                left.min_w_0().overflow_hidden()
+            })
             .child(window_drag_flex_fill("ai-fullscreen-topbar-drag"))
             .child(right)
+            .children(right_corner(corners.right, &self.window_frame, cx).map(Styled::mr_neg_2p5))
     }
 
     fn render_fullscreen_stage(&self, cx: &Context<'_, Self>) -> Div {
@@ -228,7 +250,7 @@ impl AgentPanelView {
                 .justify_center()
                 .text_sm()
                 .text_color(muted)
-                .child("Start a new agent from the bar above.");
+                .child(tr!("agents.agent_panel.start_a_new_agent_from_the"));
         };
 
         div()
@@ -238,7 +260,7 @@ impl AgentPanelView {
             .h_full()
             .px_6()
             .py_3()
-            .child(self.render_agent_conversation(active_session, false, cx))
+            .child(self.render_agent_conversation(active_session, cx))
     }
 }
 
@@ -278,7 +300,7 @@ impl CresoWorkspace {
         self.update_agent_state(cx, |agents| {
             agents.ui_for_chat_mut(&chat_id).copied_message_id = Some(msg_id);
         });
-        self.set_info("Copied message to clipboard.");
+        self.set_info(tr!("agents.agent_panel.copied_message_to_clipboard"));
         cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1400))
@@ -453,9 +475,9 @@ impl CresoWorkspace {
                 .opened_plan_docs
                 .insert(plan.request_id.clone(), doc_id)
         });
-        self.set_info(format!(
-            "Opened plan preview “{}”",
-            plan_display_title(&plan)
+        self.set_info(tr!(
+            "agents.agent_panel.opened_plan_preview",
+            plan = plan_display_title(&plan)
         ));
         cx.notify();
     }
@@ -470,7 +492,10 @@ fn plan_display_title(plan: &AgentPlan) -> String {
         .as_deref()
         .map(str::trim)
         .filter(|name| !name.is_empty())
-        .map_or_else(|| String::from("Plan"), ToOwned::to_owned)
+        .map_or_else(
+            || String::from(tr!("agents.shared.plan")),
+            ToOwned::to_owned,
+        )
 }
 
 fn agent_plan_tab_name(plan: &AgentPlan) -> String {

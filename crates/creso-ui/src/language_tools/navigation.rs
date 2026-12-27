@@ -202,10 +202,16 @@ pub(crate) fn add_menu_items(
     }
     let mut menu = menu.separator();
     if references {
-        menu = menu.menu("Find References", Box::new(FindReferences));
+        menu = menu.menu(
+            tr!("language_tools.navigation.find_references"),
+            Box::new(FindReferences),
+        );
     }
     if rename {
-        menu = menu.menu("Rename Symbol", Box::new(RenameSymbol));
+        menu = menu.menu(
+            tr!("language_tools.shared.rename_symbol"),
+            Box::new(RenameSymbol),
+        );
     }
     menu
 }

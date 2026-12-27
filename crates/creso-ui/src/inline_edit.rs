@@ -147,14 +147,14 @@ pub(crate) fn open(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Worksp
         )
     };
     if !editable {
-        ws.set_error("Edit with Agent: this file is read-only.");
+        ws.set_error(tr!("app.inline_edit.edit_with_agent_this_file_is"));
         cx.notify();
         return;
     }
     let placeholder = if target.range == target.lines && target.lines.start == target.lines.end {
-        "Describe the code to write here…"
+        tr!("app.inline_edit.describe_the_code_to_write_here")
     } else {
-        "Describe the change…"
+        tr!("app.inline_edit.describe_the_change")
     };
     let model = ViewModel {
         phase: ViewPhase::Prompt,
@@ -215,7 +215,7 @@ fn on_view_event(
         (InlineEditEvent::Accept, ViewPhase::Proposal { .. }) => accept(ws, doc_id, window, cx),
         (InlineEditEvent::Cancel | InlineEditEvent::Escape, ViewPhase::Working) => {
             update(ws, doc_id, cx, |inline, cx| {
-                inline.back_to_prompt(Some(Note::info("Stopped.")), cx);
+                inline.back_to_prompt(Some(Note::info(tr!("app.inline_edit.stopped"))), cx);
             });
         }
         (InlineEditEvent::Escape | InlineEditEvent::Reject | InlineEditEvent::Close, _) => {
@@ -415,7 +415,7 @@ pub(crate) fn follow_edits(slot: &mut EditorSlot, edits: &[(InputEdit, Rope)], c
 }
 
 fn stale_note() -> Note {
-    Note::error("The lines were edited in the meantime, so the proposal was discarded.")
+    Note::error(tr!("app.inline_edit.the_lines_were_edited_in_the"))
 }
 
 /// The provider of an inline edit or a conflict proposal and its model: the Inline edit model only applies to the

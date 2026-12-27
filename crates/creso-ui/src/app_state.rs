@@ -33,9 +33,10 @@ pub(crate) use quit::quit_in_progress;
 use session::{handle_app_quit, handle_window_closed, persist_current_session_async};
 pub(crate) use session::{record_window_closing, update_window_snapshot};
 pub(crate) use shared::{
-    add_or_open_project, project_store, reapply_keybindings, remember_git_commit_message,
-    remove_saved_project, replace_custom_themes, replace_package_themes, take_startup_notice,
-    themes, toggle_project_pin, update_and_persist_config, update_project_session,
+    add_or_open_project, follow_folder_move, project_store, reapply_keybindings,
+    remember_git_commit_message, remove_saved_project, replace_custom_themes,
+    replace_package_themes, take_startup_notice, themes, toggle_project_pin,
+    update_and_persist_config, update_project_session,
 };
 
 use crate::UiError;
@@ -43,8 +44,10 @@ use crate::actions::{
     BoundShortcutKey, NewWindow, OpenFolder, OpenFolderInNewWindow, Quit, bind_initial_keys,
 };
 use crate::language_addons::LanguageAddons;
+use crate::launch::{FirstWindow, first_window};
 use crate::menu::{install_app_menus, install_dock_menu};
 use crate::theme::{ThemeCatalog, watch_themes_app};
+use crate::unsaved_backups::UnsavedBackups;
 use crate::workspace::{CresoWorkspace, StartupNotice};
 
 /// Metadata tracked for each open CresoEdit editor window.
@@ -95,7 +98,16 @@ where
 
 /// Initializes global application state, native menus, Dock menu, lifecycle hooks, and restores
 /// all previously open editor windows.
-pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut App) -> Task<bool> {
+///
+/// `launch_has_paths`: the command line of this process names files or folders. Without saved
+/// windows, the launch then opens the first window instead of startup (see
+/// [`crate::launch::FirstWindow`]).
+pub(crate) fn bootstrap(
+    metadata: AppMetadata,
+    loaded: LoadedConfig,
+    launch_has_paths: bool,
+    cx: &mut App,
+) -> Task<Option<AfterLaunch>> {
     let config = loaded.config;
     // The unusable file found at launch was backed up, so the first save may replace it.
     let replace_unreadable = matches!(
@@ -170,24 +182,60 @@ pub(crate) fn bootstrap(metadata: AppMetadata, loaded: LoadedConfig, cx: &mut Ap
     init_app_services(cx);
 
     cx.spawn(async move |cx| {
-        let restored_count = restore_initial_windows(saved_session, cx).await;
-        if restored_count == 0 {
-            error!("Failed to open any CresoEdit window on startup");
-            cx.update(|cx| cx.quit());
-            return false;
+        let restored = restore_saved_windows(saved_session, cx).await;
+        let unsaved_without_project = restored == 0 && launch_has_paths && {
+            let answer = cx.update(|cx| UnsavedBackups::has_unowned(None, cx));
+            match answer {
+                Some(answer) => answer.recv().await.unwrap_or(false),
+                None => false,
+            }
+        };
+        let mut after_launch = AfterLaunch::default();
+        match first_window(restored, launch_has_paths, unsaved_without_project) {
+            FirstWindow::Restored => cx.update(|cx| persist_current_session_async(cx)),
+            FirstWindow::FromLaunch => {
+                info!("No saved windows: the launch opens the first window");
+                // The notes need a window: they wait until the launch opened one.
+                after_launch.release_notes = Some(has_previous_session);
+            }
+            FirstWindow::Fallback => {
+                if !open_fallback_window(cx).await {
+                    error!("Failed to open any CresoEdit window on startup");
+                    cx.update(|cx| cx.quit());
+                    return None;
+                }
+            }
         }
 
         cx.update(|cx| {
             cx.activate(true);
-            crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+            if after_launch.release_notes.is_none() {
+                crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+            }
         });
-        true
+        Some(after_launch)
     })
+}
+
+/// What startup leaves to the launch of this process, once the launch opened its paths.
+#[derive(Debug, Default)]
+pub(crate) struct AfterLaunch {
+    /// Show the release notes (with whether a session was saved): the launch opens the first
+    /// window, and the notes open in it.
+    release_notes: Option<bool>,
+}
+
+impl AfterLaunch {
+    pub(crate) fn run(self, cx: &App) {
+        if let Some(has_previous_session) = self.release_notes {
+            crate::updater::show_release_notes_on_launch(has_previous_session, cx);
+        }
+    }
 }
 
 fn init_app_services(cx: &mut App) {
     LanguageAddons::init(cx);
-    crate::unsaved_backups::UnsavedBackups::init(cx);
+    UnsavedBackups::init(cx);
     crate::speech_models::SpeechModels::init(cx);
     crate::speech_models::SpeechModels::remove_retired_voices(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
@@ -197,6 +245,8 @@ fn init_app_services(cx: &mut App) {
     crate::agent_registry::host::install(cx);
     crate::pilot::automation::install(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);
+    let keep_awake = cx.global::<AppState>().config.keep_awake;
+    crate::keep_awake::KeepAwake::init(keep_awake, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
     let routines = cx.global::<AppState>().config.routines_enabled;
@@ -224,31 +274,38 @@ fn init_app_services(cx: &mut App) {
     });
 }
 
+/// Opens the windows of the saved session; returns how many opened.
 #[expect(
     clippy::future_not_send,
     reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
 )]
-async fn restore_initial_windows(saved_session: AppSession, cx: &AsyncApp) -> usize {
-    if !saved_session.windows.is_empty() {
-        info!(
-            count = saved_session.windows.len(),
-            "Restoring CresoEdit windows from previous session"
-        );
-        let mut opened = 0usize;
-        for window_session in saved_session.windows {
-            let task = cx.update(|cx| open_editor_window(Some(window_session), false, cx));
-            match task.await {
-                Ok(_) => opened += 1,
-                Err(err) => error!(?err, "Failed to restore saved editor window"),
-            }
-        }
-        if opened > 0 {
-            cx.update(|cx| persist_current_session_async(cx));
-            return opened;
+async fn restore_saved_windows(saved_session: AppSession, cx: &AsyncApp) -> usize {
+    if saved_session.windows.is_empty() {
+        return 0;
+    }
+    info!(
+        count = saved_session.windows.len(),
+        "Restoring CresoEdit windows from previous session"
+    );
+    let mut opened = 0usize;
+    for window_session in saved_session.windows {
+        let task = cx.update(|cx| open_editor_window(Some(window_session), false, cx));
+        match task.await {
+            Ok(_) => opened += 1,
+            Err(err) => error!(?err, "Failed to restore saved editor window"),
         }
     }
+    opened
+}
 
-    // First launch or migration from single-window storage: restore last active project if valid.
+/// Opens the window of a start without saved windows and without launch paths: the last active
+/// project if it still exists (first launch or migration from single-window storage), otherwise
+/// an empty window. Returns whether it opened.
+#[expect(
+    clippy::future_not_send,
+    reason = "runs on GPUI's single-threaded foreground executor via cx.spawn"
+)]
+async fn open_fallback_window(cx: &AsyncApp) -> bool {
     let initial = cx.update(|cx| {
         #[expect(clippy::disallowed_methods, reason = "legacy UI-thread I/O")]
         let fallback_project = cx
@@ -266,11 +323,11 @@ async fn restore_initial_windows(saved_session: AppSession, cx: &AsyncApp) -> us
     match task.await {
         Ok(_) => {
             cx.update(|cx| persist_current_session_async(cx));
-            1
+            true
         }
         Err(err) => {
             error!(?err, "Failed to open main CresoEdit window");
-            0
+            false
         }
     }
 }
@@ -350,9 +407,9 @@ pub(crate) fn prompt_open_folder_in_new_window(cx: &App) {
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some(SharedString::from(
-            "Open project folder in new CresoEdit window",
-        )),
+        prompt: Some(SharedString::from(tr!(
+            "app.app_state.open_project_folder_in_new_cresoedit"
+        ))),
     });
 
     cx.spawn(async move |cx| {

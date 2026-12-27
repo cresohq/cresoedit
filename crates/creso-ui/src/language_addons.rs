@@ -120,10 +120,7 @@ impl LanguageAddons {
                             .spawn(async move {
                                 let release =
                                     catalog.language_release(spec.id).ok_or_else(|| {
-                                        format!(
-                                            "{} is unavailable in the extension catalog",
-                                            spec.name
-                                        )
+                                        tr!("extensions.language_addons.is_unavailable_in_the_extension", spec = spec.name)
                                     })?;
                                 let package = download_extension(&catalog, release, spec)?;
                                 activate_package(
@@ -405,7 +402,7 @@ fn new_parser() -> Result<Parser, GrammarError> {
 const fn aliases(key: &str) -> &'static [&'static str] {
     // Used by embedded languages such as Markdown code fences.
     match key.as_bytes() {
-        b"bash" => &["sh", "shell"],
+        b"bash" => &["sh", "shell", "zsh"],
         b"cpp" => &["c++", "cc", "cxx"],
         b"csharp" => &["c#", "cs", "c_sharp"],
         b"css" => &["pcss", "postcss"],

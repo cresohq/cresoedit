@@ -25,15 +25,15 @@ impl Render for DialogView {
             Body::Pick(body) => (
                 body.pick.title.clone(),
                 if body.pick.multiple {
-                    "↑↓ · Tab to check · Enter · Esc"
+                    tr!("extensions.extension_dialogs.tab_to_check_enter_esc")
                 } else {
-                    "↑↓ · Enter · Esc"
+                    tr!("extensions.extension_dialogs.enter_esc")
                 },
                 Self::render_pick(body, cx),
             ),
             Body::Form(body) => (
                 body.input.title.clone(),
-                "Enter to submit · Esc",
+                tr!("extensions.extension_dialogs.enter_to_submit_esc"),
                 Self::render_form(body, cx),
             ),
         };
@@ -119,9 +119,12 @@ impl DialogView {
         }
         let hidden = body.visible.len().saturating_sub(MAX_ROWS);
         let message = if body.visible.is_empty() {
-            Some("Nothing matches the filter.".to_owned())
+            Some(tr!("extensions.extension_dialogs.nothing_matches_the_filter").to_owned())
         } else if hidden > 0 {
-            Some(format!("{hidden} more – type to narrow the list"))
+            Some(tr!(
+                "extensions.extension_dialogs.more_type_to_narrow_the_list",
+                hidden
+            ))
         } else {
             None
         };
@@ -149,7 +152,10 @@ impl DialogView {
                     .border_color(theme.border)
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(format!("{} checked", body.checked.len())),
+                    .child(tr!(
+                        "extensions.extension_dialogs.checked",
+                        count = body.checked.len()
+                    )),
             );
         }
         column
@@ -259,14 +265,14 @@ impl DialogView {
                     Button::new("extension-dialog-cancel")
                         .small()
                         .ghost()
-                        .label("Cancel")
+                        .label(tr!("common.cancel"))
                         .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                 )
                 .child(
                     Button::new("extension-dialog-submit")
                         .small()
                         .primary()
-                        .label("Submit")
+                        .label(tr!("extensions.extension_dialogs.submit"))
                         .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                 ),
         )

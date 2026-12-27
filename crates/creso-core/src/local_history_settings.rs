@@ -68,16 +68,6 @@ impl LocalHistorySettings {
         self.max_size_mb = step(MAX_SIZE_MB_STEPS, self.max_size_mb, up);
     }
 
-    /// **Keep for** as shown in Settings (`1 day`, `14 days`).
-    #[must_use]
-    pub fn keep_label(&self) -> String {
-        if self.keep_days == 1 {
-            String::from("1 day")
-        } else {
-            format!("{} days", self.keep_days)
-        }
-    }
-
     /// **Maximum size per project** as shown in Settings (`512 MB`, `2 GB`).
     #[must_use]
     pub fn max_size_label(&self) -> String {
@@ -176,15 +166,11 @@ mod tests {
     #[test]
     fn labels_read_naturally() {
         let mut settings = LocalHistorySettings {
-            keep_days: 1,
             max_size_mb: 2048,
             ..LocalHistorySettings::default()
         };
-        assert_eq!(settings.keep_label(), "1 day");
         assert_eq!(settings.max_size_label(), "2 GB");
-        settings.keep_days = 14;
         settings.max_size_mb = 512;
-        assert_eq!(settings.keep_label(), "14 days");
         assert_eq!(settings.max_size_label(), "512 MB");
         assert_eq!(format_disk_size(0), "0 KB");
         assert_eq!(format_disk_size(1500), "2 KB");

@@ -314,7 +314,7 @@ impl CresoWorkspace {
         let rollback = self.apply_optimistic_stage_all(&repo_root, cx);
         self.run_git_mutation(
             repo_root,
-            String::from("Staged all changes"),
+            String::from(tr!("git.git_ops.staged_all_changes")),
             GitMutationKind::Index,
             rollback,
             |repo| repo.stage_all(),
@@ -332,7 +332,7 @@ impl CresoWorkspace {
         let rollback = self.apply_optimistic_unstage_all(&repo_root, cx);
         self.run_git_mutation(
             repo_root,
-            String::from("Unstaged all changes"),
+            String::from(tr!("git.git_ops.unstaged_all_changes")),
             GitMutationKind::Index,
             rollback,
             |repo| repo.unstage_all(),
@@ -352,8 +352,8 @@ impl CresoWorkspace {
         };
         let count = pending.items.len();
         let msg = pending.items.first().filter(|_| count == 1).map_or_else(
-            || format!("Discarded {count} files"),
-            |(path, _)| format!("Discarded: {path}"),
+            || tr!("git.git_ops.discarded_files", count),
+            |(path, _)| tr!("git.git_ops.discarded", path),
         );
         let paths: Vec<_> = pending.items.iter().map(|(path, _)| path.clone()).collect();
         if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
@@ -381,7 +381,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Deleted branch “{branch}”");
+        let msg = tr!("git.git_ops.deleted_branch", branch);
         self.run_git_mutation(
             repo_root,
             msg,
@@ -400,7 +400,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Deleted remote branch “{remote_branch}”");
+        let msg = tr!("git.git_ops.deleted_remote_branch", remote_branch);
         self.run_git_mutation(
             repo_root,
             msg,
@@ -419,7 +419,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Merged “{branch}”");
+        let msg = tr!("git.git_ops.merged", branch);
         self.run_git_file_operation(
             repo_root,
             msg,
@@ -443,7 +443,7 @@ impl CresoWorkspace {
             .unwrap_or(&source);
         self.run_git_file_operation(
             repo_root,
-            format!("Merged “{source_label}” into “{destination}”"),
+            tr!("git.git_ops.merged_into", source_label, destination),
             move |repo| repo.merge_into_branch(&source, &destination).map(|_| ()),
             window,
             cx,
@@ -457,7 +457,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Rebased onto “{onto}”");
+        let msg = tr!("git.git_ops.rebased_onto", onto);
         self.run_git_file_operation(
             repo_root,
             msg,
@@ -479,7 +479,7 @@ impl CresoWorkspace {
         if in_rebase {
             self.run_git_file_operation(
                 repo_root,
-                String::from("Rebase aborted"),
+                String::from(tr!("git.git_ops.rebase_aborted")),
                 |repo| repo.abort_rebase(),
                 window,
                 cx,
@@ -487,7 +487,7 @@ impl CresoWorkspace {
         } else {
             self.run_git_file_operation(
                 repo_root,
-                String::from("Merge aborted"),
+                String::from(tr!("git.git_ops.merge_aborted")),
                 |repo| repo.abort_merge(),
                 window,
                 cx,
@@ -503,7 +503,7 @@ impl CresoWorkspace {
     ) {
         self.run_git_file_operation(
             repo_root,
-            String::from("Rebase continued"),
+            String::from(tr!("git.git_ops.rebase_continued")),
             |repo| repo.continue_rebase().map(|_| ()),
             window,
             cx,
@@ -518,7 +518,7 @@ impl CresoWorkspace {
     ) {
         self.run_git_file_operation(
             repo_root,
-            String::from("Merge committed"),
+            String::from(tr!("git.git_ops.merge_committed")),
             |repo| repo.continue_merge().map(|_| ()),
             window,
             cx,
@@ -543,7 +543,7 @@ impl CresoWorkspace {
     ) {
         self.run_git_file_operation(
             repo_root,
-            String::from("Stashed changes"),
+            String::from(tr!("git.git_ops.stashed_changes")),
             move |repo| repo.stash_push_with(&options),
             window,
             cx,
@@ -558,7 +558,7 @@ impl CresoWorkspace {
     ) {
         self.run_git_file_operation(
             repo_root,
-            String::from("Restored stash"),
+            String::from(tr!("git.git_ops.restored_stash")),
             |repo| repo.stash_pop(),
             window,
             cx,
@@ -572,7 +572,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let msg = format!("Applied stash@{{{index}}}");
+        let msg = tr!("git.git_ops.applied_stash", index);
         self.run_git_file_operation(
             repo_root,
             msg,
@@ -592,15 +592,17 @@ impl CresoWorkspace {
         if !self.has_git_repo(&repo_root) {
             return;
         }
-        let detail = format!(
-            "stash@{{{}}} · {}\nThis removes the saved entry from the stash list.",
-            entry.index, entry.message
+        let detail = tr!(
+            "git.git_ops.drop_stash_detail",
+            stash = format_args!("stash@{{{}}}", entry.index),
+            message = entry.message
         );
-        let answer = crate::modals::ConfirmDialog::new("drop-stash", "Drop this stash?")
-            .detail(detail)
-            .secondary("Cancel")
-            .danger("Drop Stash")
-            .open(window, cx);
+        let answer =
+            crate::modals::ConfirmDialog::new("drop-stash", tr!("git.git_ops.drop_this_stash"))
+                .detail(detail)
+                .secondary(tr!("common.cancel"))
+                .danger(tr!("git.git_ops.drop_stash"))
+                .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Some(1) {
                 return;
@@ -609,8 +611,8 @@ impl CresoWorkspace {
                 if ws.has_git_repo(&repo_root) {
                     ws.run_git_panel_operation(
                         repo_root,
-                        "Dropping stash…",
-                        format!("Dropped stash@{{{}}}", entry.index),
+                        tr!("git.git_ops.dropping_stash"),
+                        tr!("git.git_ops.dropped_stash", index = entry.index),
                         None,
                         move |repo| repo.stash_drop_confirmed(&entry),
                         window,
@@ -632,11 +634,12 @@ impl CresoWorkspace {
         if !self.has_git_repo(&repo_root) {
             return;
         }
-        let answer = crate::modals::ConfirmDialog::new("undo-pushed-commit", UNDO_PUSHED_TITLE)
-            .detail(UNDO_PUSHED_DETAIL)
-            .secondary("Cancel")
-            .danger("Undo Commit")
-            .open(window, cx);
+        let answer =
+            crate::modals::ConfirmDialog::new("undo-pushed-commit", UNDO_PUSHED_TITLE.text())
+                .detail(UNDO_PUSHED_DETAIL.text())
+                .secondary(tr!("common.cancel"))
+                .danger(tr!("git.git_ops.undo_commit"))
+                .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Some(1) {
                 return;
@@ -651,9 +654,6 @@ impl CresoWorkspace {
     }
 }
 
-const UNDO_PUSHED_TITLE: &str = "Undo a pushed commit?";
+const UNDO_PUSHED_TITLE: creso_i18n::Key = tr_key!("git.git_ops.undo_a_pushed_commit");
 
-const UNDO_PUSHED_DETAIL: &str = "The last commit is removed from this branch locally. \
-Its changes stay staged and its message goes back into the commit box.\n\n\
-The commit is still on the remote. After you commit again, pushing needs a force push \
-(Push menu → Force Push). Pulling first would bring the old commit back.";
+const UNDO_PUSHED_DETAIL: creso_i18n::Key = tr_key!("git.git_ops.the_last_commit_is_removed_from");

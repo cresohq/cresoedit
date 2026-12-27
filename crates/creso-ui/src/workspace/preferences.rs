@@ -1,4 +1,5 @@
 use super::CresoWorkspace;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton,
@@ -38,7 +39,7 @@ impl CresoWorkspace {
                 Err(err) => {
                     warn!(?err, "Could not load user icon packs");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("Could not load icon packs: {err}"));
+                        ws.set_error(tr!("workspace.preferences.could_not_load_icon_packs", err));
                         cx.notify();
                     });
                 }
@@ -69,10 +70,10 @@ impl CresoWorkspace {
             return;
         };
         let syntax = self.editor_syntax_key_for_doc(doc);
-        let previous_syntax = if doc.exceeds_syntax_highlight_limits() {
-            LanguageId::PlainText.syntax_key()
-        } else {
+        let previous_syntax = if doc.allows_syntax_highlighting() {
             self.editor_syntax_key(previous_language)
+        } else {
+            LanguageId::PlainText.syntax_key()
         };
         let wrap = self.effective_soft_wrap_for_doc(doc_id);
         slot.soft_wrap.set(wrap);
@@ -98,7 +99,7 @@ impl CresoWorkspace {
     }
 
     pub(super) fn editor_syntax_key_for_doc(&self, doc: &Document) -> &'static str {
-        if doc.exceeds_syntax_highlight_limits() {
+        if !doc.allows_syntax_highlighting() {
             return LanguageId::PlainText.syntax_key();
         }
         self.editor_syntax_key(doc.language())
@@ -113,6 +114,9 @@ impl CresoWorkspace {
         let installed = cx.global::<LanguageAddons>().installed();
         if self.installed_languages != installed {
             let previous = std::mem::replace(&mut self.installed_languages, installed);
+            self.modal
+                .language_prompts
+                .hide_removed(&previous, &self.installed_languages);
             for doc in self.tabs.documents() {
                 let language = doc.language();
                 if let Some(spec) = AddonSpec::for_language(language)
@@ -168,12 +172,16 @@ impl CresoWorkspace {
         let initial_color_exts = self.config.format_color_picker_extensions();
         let color_picker_extensions_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("All files (e.g. json, css)")
+                .localized_placeholder(
+                    || tr!("workspace.preferences.all_files_e_g_json_css"),
+                    window,
+                    cx,
+                )
                 .default_value(initial_color_exts)
         });
         let (remote_port_input, remote_public_url_input, mut subs) =
             self.build_remote_settings_inputs(window, cx);
-        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search settings…"));
+        let (search_input, search_sub) = crate::settings_modal::search_input(window, cx);
         let (todo_markers_input, todo_sub) =
             crate::todo_explorer::settings::markers_input(self, window, cx);
         let (speech_vocabulary_input, vocabulary_sub) = self.speech_vocabulary_input(window, cx);
@@ -207,7 +215,6 @@ impl CresoWorkspace {
                 }
             },
         );
-        let search_sub = crate::settings_modal::search_subscription(&search_input, window, cx);
         let shortcut_search_sub = Self::intercept_settings_search(cx);
         subs.extend([
             wrap_sub,
@@ -286,9 +293,9 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         self.set_info(if self.config.snippets {
-            "Snippets in completion: On"
+            tr!("workspace.preferences.snippets_in_completion_on")
         } else {
-            "Snippets in completion: Off"
+            tr!("workspace.preferences.snippets_in_completion_off")
         });
         cx.notify();
     }
@@ -302,25 +309,27 @@ impl CresoWorkspace {
         self.apply_symbol_navigation_setting(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.symbol_navigation {
-            "Symbol search & Go to Definition: On"
+            tr!("workspace.preferences.symbol_search_go_to_definition_on")
         } else {
-            "Symbol search & Go to Definition: Off"
+            tr!("workspace.preferences.symbol_search_go_to_definition_off")
         });
         cx.notify();
     }
 
     pub(crate) fn toggle_symbol_completions(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.config.symbol_navigation {
-            self.set_info("Project symbols in completions need Symbol search & Go to Definition");
+            self.set_info(tr!(
+                "workspace.preferences.project_symbols_in_completions_need"
+            ));
             cx.notify();
             return;
         }
         self.config.symbol_completions = !self.config.symbol_completions;
         self.persist_config_async(cx);
         self.set_info(if self.config.symbol_completions {
-            "Project symbols in completions: On"
+            tr!("workspace.preferences.project_symbols_in_completions_on")
         } else {
-            "Project symbols in completions: Off"
+            tr!("workspace.preferences.project_symbols_in_completions_off")
         });
         cx.notify();
     }
@@ -332,9 +341,9 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         self.set_info(if self.config.confirm_delete {
-            "Confirm file deletion: On"
+            tr!("workspace.preferences.confirm_file_deletion_on")
         } else {
-            "Confirm file deletion: Off"
+            tr!("workspace.preferences.confirm_file_deletion_off")
         });
         cx.notify();
     }
@@ -344,9 +353,9 @@ impl CresoWorkspace {
         self.persist_config_async(cx);
         crate::updater::set_auto_check(self.config.auto_check_updates, cx);
         self.set_info(if self.config.auto_check_updates {
-            "Automatic update checks: On"
+            tr!("workspace.preferences.automatic_update_checks_on")
         } else {
-            "Automatic update checks: Off"
+            tr!("workspace.preferences.automatic_update_checks_off")
         });
         cx.notify();
     }
@@ -374,7 +383,7 @@ impl CresoWorkspace {
             }
             Ok::<PathBuf, creso_core::CoreError>(path)
         };
-        let opened = "Opened config.toml (save to apply changes)";
+        let opened = tr!("workspace.preferences.opened_config_toml_save_to_apply");
         super::support_file::open("config.toml", opened, prepare, window, cx);
     }
 
@@ -404,7 +413,10 @@ impl CresoWorkspace {
         self.config.tab_size = size.clamp(1, 16);
         self.sync_all_editor_indentation(cx);
         self.persist_config_async(cx);
-        self.set_info(format!("Tab size: {}", self.config.tab_size));
+        self.set_info(tr!(
+            "workspace.preferences.tab_size",
+            tab_size = self.config.tab_size
+        ));
         cx.notify();
     }
 
@@ -415,7 +427,10 @@ impl CresoWorkspace {
     ) {
         self.config.image_toolbar_position = position;
         self.persist_config_async(cx);
-        self.set_info(format!("Preview toolbar: {}", position.display_name()));
+        self.set_info(tr!(
+            "workspace.preferences.preview_toolbar",
+            position = creso_i18n::library_text(position.display_name())
+        ));
         cx.notify();
     }
 
@@ -428,12 +443,12 @@ impl CresoWorkspace {
         let toolbar = self.config.image_toolbar_position;
         NativeMenu::new()
             .menu_with_check(
-                "Toolbar Top",
+                tr!("workspace.preferences.toolbar_top"),
                 toolbar == ImageToolbarPosition::Top,
                 Box::new(ImageToolbarTop),
             )
             .menu_with_check(
-                "Toolbar Bottom",
+                tr!("workspace.preferences.toolbar_bottom"),
                 toolbar == ImageToolbarPosition::Bottom,
                 Box::new(ImageToolbarBottom),
             )
@@ -466,17 +481,17 @@ impl CresoWorkspace {
             menu = menu.separator();
         }
         menu.menu_with_check(
-            "Show Tab Icons",
+            tr!("workspace.preferences.show_tab_icons"),
             self.config.show_tab_icons,
             Box::new(ToggleTabIcons),
         )
         .menu_with_check(
-            "Show Close Button",
+            tr!("workspace.preferences.show_close_button"),
             self.config.show_tab_close_button,
             Box::new(ToggleTabCloseButton),
         )
         .menu_with_check(
-            "Preview Tabs",
+            tr!("workspace.preferences.preview_tabs"),
             self.config.preview_tabs,
             Box::new(TogglePreviewTabs),
         )
@@ -522,9 +537,9 @@ impl CresoWorkspace {
         }
         self.persist_config_async(cx);
         self.set_info(if self.config.preview_tabs {
-            "Preview tabs: On"
+            tr!("workspace.preferences.preview_tabs_on")
         } else {
-            "Preview tabs: Off"
+            tr!("workspace.preferences.preview_tabs_off")
         });
         cx.notify();
     }
@@ -539,7 +554,10 @@ impl CresoWorkspace {
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
-        self.set_info(format!("Interface zoom: {:.0}%", scale * 100.0));
+        self.set_info(tr!(
+            "workspace.preferences.interface_zoom",
+            scale = format_args!("{:.0}", scale * 100.0)
+        ));
         cx.notify();
     }
 
@@ -548,7 +566,7 @@ impl CresoWorkspace {
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
         self.persist_config_async(cx);
-        self.set_info("Interface zoom reset to 100%");
+        self.set_info(tr!("workspace.preferences.interface_zoom_reset_to_100"));
         cx.notify();
     }
 
@@ -612,9 +630,9 @@ impl CresoWorkspace {
         self.sync_all_editor_indent_guides(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.indent_guides {
-            "Indent guides: On"
+            tr!("workspace.preferences.indent_guides_on")
         } else {
-            "Indent guides: Off"
+            tr!("workspace.preferences.indent_guides_off")
         });
         cx.notify();
     }

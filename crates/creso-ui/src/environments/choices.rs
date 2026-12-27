@@ -28,7 +28,8 @@ pub(crate) struct MenuEntry {
 const PRODUCTION_MARK: &str = " ⚠";
 
 /// Label of the "no environment" choice.
-pub(crate) const NONE_LABEL: &str = "None (inherited variables)";
+pub(crate) const NONE_LABEL: creso_i18n::Key =
+    tr_key!("environments.choices.none_inherited_variables");
 
 /// Status bar menu: every environment (the active one checked), None, then New Environment,
 /// Import .env and Manage Environments. `None` marks where a separator goes.
@@ -45,7 +46,7 @@ pub(crate) fn menu_entries(set: &EnvironmentSet) -> Vec<Option<MenuEntry>> {
         })
         .collect();
     entries.push(Some(MenuEntry {
-        label: NONE_LABEL.to_owned(),
+        label: NONE_LABEL.text().to_owned(),
         checked: set.active_environment().is_none(),
         choice: EnvironmentChoice::Select(None),
     }));
@@ -74,9 +75,10 @@ pub(crate) fn quick_open_entries(
             ""
         };
         (
-            format!(
-                "Environment: {mark}Use {}",
-                env_label(&env.name, env.is_production())
+            tr!(
+                "environments.choices.environment_use_2",
+                mark,
+                is_production = env_label(&env.name, env.is_production())
             ),
             EnvironmentChoice::Select(Some(env.id.clone())),
         )
@@ -88,13 +90,17 @@ pub(crate) fn quick_open_entries(
             ""
         };
         (
-            format!("Environment: {mark}Use {NONE_LABEL}"),
+            tr!(
+                "environments.choices.environment_use",
+                mark,
+                none_label = NONE_LABEL.text()
+            ),
             EnvironmentChoice::Select(None),
         )
     });
     let actions = actions()
         .into_iter()
-        .map(|(label, choice)| (format!("Environment: {label}"), choice));
+        .map(|(label, choice)| (tr!("environments.choices.environment", label), choice));
     switch
         .chain(none)
         .chain(actions)
@@ -105,11 +111,20 @@ pub(crate) fn quick_open_entries(
         .collect()
 }
 
-const fn actions() -> [(&'static str, EnvironmentChoice); 3] {
+fn actions() -> [(&'static str, EnvironmentChoice); 3] {
     [
-        ("New Environment", EnvironmentChoice::New),
-        ("Import .env…", EnvironmentChoice::ImportDotEnv),
-        ("Manage Environments…", EnvironmentChoice::Manage),
+        (
+            tr!("environments.shared.new_environment"),
+            EnvironmentChoice::New,
+        ),
+        (
+            tr!("environments.shared.import_env"),
+            EnvironmentChoice::ImportDotEnv,
+        ),
+        (
+            tr!("environments.choices.manage_environments"),
+            EnvironmentChoice::Manage,
+        ),
     ]
 }
 

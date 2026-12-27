@@ -1,5 +1,6 @@
 //! Quick-open, project manager, git panel, modal selection, dialogs, and external drop.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -28,8 +29,11 @@ impl CresoWorkspace {
     ) {
         let prefix = initial_prefix.to_owned();
         let input = cx.new(|cx| {
-            let state = InputState::new(window, cx)
-                .placeholder("Files, :line, @symbol, #project symbol, !todo, or >command…");
+            let state = InputState::new(window, cx).localized_placeholder(
+                || tr!("workspace.modals.files_line_symbol_project_symbol_todo"),
+                window,
+                cx,
+            );
             if prefix.is_empty() {
                 state
             } else {
@@ -248,6 +252,7 @@ impl CresoWorkspace {
                 | ActiveModal::ThemePicker { .. }
                 | ActiveModal::CreateBranch(_)
                 | ActiveModal::RenameAgentChat { .. }
+                | ActiveModal::RenameProject(_)
                 | ActiveModal::Settings(_)
                 | ActiveModal::GitDialog(_)
                 | ActiveModal::GitProfilePicker { .. }
@@ -293,26 +298,8 @@ impl CresoWorkspace {
                 scroll.scroll_to_item(*selected_index);
                 cx.notify();
             }
-            Some(
-                ActiveModal::ThemePicker { .. }
-                | ActiveModal::RunTask { .. }
-                | ActiveModal::Problems { .. }
-                | ActiveModal::Navigation(_)
-                | ActiveModal::LocalHistory(_)
-                | ActiveModal::TurnUndo(_)
-                | ActiveModal::CreateBranch(_)
-                | ActiveModal::RenameAgentChat { .. }
-                | ActiveModal::ColorPicker { .. }
-                | ActiveModal::Settings(_)
-                | ActiveModal::GitDialog(_)
-                | ActiveModal::GitProfilePicker { .. }
-                | ActiveModal::FormatterInstall { .. }
-                | ActiveModal::SshConnect { .. }
-                | ActiveModal::ExtensionDialog { .. }
-                | ActiveModal::LocalFormatter(_)
-                | ActiveModal::Onboarding(_),
-            )
-            | None => {}
+            // Every other modal has no list and returned above.
+            _ => {}
         }
     }
 
@@ -335,6 +322,12 @@ impl CresoWorkspace {
         if matches!(
             &self.modal.active,
             Some(ActiveModal::TurnUndo(modal)) if modal.is_applying()
+        ) {
+            return;
+        }
+        if matches!(
+            &self.modal.active,
+            Some(ActiveModal::RenameProject(modal)) if modal.is_running()
         ) {
             return;
         }
@@ -406,7 +399,9 @@ impl CresoWorkspace {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(SharedString::from("Open project folder in CresoEdit")),
+            prompt: Some(SharedString::from(tr!(
+                "workspace.modals.open_project_folder_in_cresoedit"
+            ))),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -416,7 +411,7 @@ impl CresoWorkspace {
                 Ok(Err(err)) => {
                     warn!(?err, "Native folder dialog failed");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("Folder dialog failed: {err}"));
+                        ws.set_error(tr!("workspace.modals.folder_dialog_failed", err));
                         cx.notify();
                     });
                     return;
@@ -438,7 +433,9 @@ impl CresoWorkspace {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some(SharedString::from("Open files in CresoEdit")),
+            prompt: Some(SharedString::from(tr!(
+                "workspace.modals.open_files_in_cresoedit"
+            ))),
         });
 
         cx.spawn_in(window, async move |this, cx| {
@@ -448,7 +445,7 @@ impl CresoWorkspace {
                 Ok(Err(err)) => {
                     warn!(?err, "Native open file dialog returned an error");
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("File dialog failed: {err}"));
+                        ws.set_error(tr!("workspace.modals.file_dialog_failed", err));
                         cx.notify();
                     });
                     return;

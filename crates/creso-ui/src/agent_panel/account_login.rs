@@ -2,6 +2,7 @@
 
 use async_channel::Sender;
 use creso_agents::ProviderId;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     Sizable as _,
     button::Button,
@@ -30,7 +31,11 @@ impl AccountCodeForm {
     ) -> Self {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("Authorization code or callback URL")
+                .localized_placeholder(
+                    || tr!("agents.account_login.authorization_code_or_callback_url"),
+                    window,
+                    cx,
+                )
                 .masked(true)
         });
         let enter = cx.subscribe_in(&input, window, |ws, _, event, _, cx| {
@@ -96,13 +101,13 @@ pub(super) fn render_account_code_form(
                 .child(
                     Button::new("submit-account-code")
                         .small()
-                        .label("Continue")
+                        .label(tr!("common.continue"))
                         .on_click(cx.listener(|ws, _, _, cx| submit_account_code(ws, cx))),
                 )
                 .child(
                     Button::new("cancel-account-code")
                         .small()
-                        .label("Cancel")
+                        .label(tr!("common.cancel"))
                         .on_click(cx.listener(|ws, _, _, cx| {
                             if let Some(settings) = agent_settings_mut(ws) {
                                 settings.account_code_form = None;

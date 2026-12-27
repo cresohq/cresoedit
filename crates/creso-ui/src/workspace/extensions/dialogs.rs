@@ -125,8 +125,9 @@ pub(in crate::workspace) fn show(
             let answer = Answer::new(token, Response::Cancelled);
             let _ = messages.try_send(Message::Answer { origin, answer });
         }
-        ws.set_info(format!(
-            "{name} wanted to show a dialog; close the open one first"
+        ws.set_info(tr!(
+            "extensions.dialogs.wanted_to_show_a_dialog_close",
+            name
         ));
         cx.notify();
         return;

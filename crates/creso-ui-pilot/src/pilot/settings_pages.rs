@@ -20,37 +20,37 @@ impl PilotSettingsPage {
     ];
 
     /// Text of the page's tab.
-    pub const fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
-            Self::Providers => "Providers",
-            Self::Issues => "Issues",
-            Self::Environment => "Environment",
-            Self::Workflow => "Workflow",
-            Self::Safety => "Safety",
+            Self::Providers => tr!("pilot.settings_pages.providers"),
+            Self::Issues => tr!("pilot.settings_pages.issues"),
+            Self::Environment => tr!("pilot.settings_pages.environment"),
+            Self::Workflow => tr!("pilot.settings_pages.workflow"),
+            Self::Safety => tr!("pilot.settings_pages.safety"),
         }
     }
 
     /// The page's row in the Settings search results.
-    pub const fn search_label(self) -> &'static str {
+    pub fn search_label(self) -> &'static str {
         match self {
-            Self::Providers => "Pilot providers",
-            Self::Issues => "Pilot issue processing",
-            Self::Environment => "Pilot run environment",
-            Self::Workflow => "Pilot workflow prompt",
-            Self::Safety => "Pilot notifications and safety",
+            Self::Providers => tr!("pilot.settings_pages.pilot_providers"),
+            Self::Issues => tr!("pilot.settings_pages.pilot_issue_processing"),
+            Self::Environment => tr!("pilot.settings_pages.pilot_run_environment"),
+            Self::Workflow => tr!("pilot.settings_pages.pilot_workflow_prompt"),
+            Self::Safety => tr!("pilot.settings_pages.pilot_notifications_and_safety"),
         }
     }
 
     /// What the page has, for the search results.
-    pub const fn summary(self) -> &'static str {
+    pub fn summary(self) -> &'static str {
         match self {
-            Self::Providers => "Agents, accounts, models, thinking levels, and their priority",
+            Self::Providers => tr!("pilot.settings_pages.agents_accounts_models_thinking_levels"),
             Self::Issues => {
-                "Pickup label, base branch, finishing an issue, parallel issues, checks, and retry interval"
+                tr!("pilot.settings_pages.pickup_label_base_branch_finishing_an")
             }
-            Self::Environment => "Template and environment variables of the runs",
-            Self::Workflow => "The prompt every run starts with",
-            Self::Safety => "Desktop notifications and the full-auto confirmation",
+            Self::Environment => tr!("pilot.settings_pages.template_and_environment_variables_of"),
+            Self::Workflow => tr!("pilot.settings_pages.the_prompt_every_run_starts_with"),
+            Self::Safety => tr!("pilot.settings_pages.desktop_notifications_and_the_full"),
         }
     }
 

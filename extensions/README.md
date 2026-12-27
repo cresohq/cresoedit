@@ -131,7 +131,9 @@ or save again to replace that version.
 Install **GitHub Stars** under **Extensions** (search for `stars`). To try a build of your own, run
 `./scripts/package-github-stars.sh`, then choose the ZIP from `target/addons` under
 **Extensions → Install Trusted Native ZIP…**. In a project with a GitHub remote, the status bar
-then shows a star and the repository's current star count; the tooltip has the exact number. The
+then shows a star and the repository's current star count; the tooltip has the exact number, and
+a click opens the repository on GitHub (after CresoEdit 4.4.0; older versions show the exact
+number in the status bar). The
 repository comes from the project's Git remotes, chosen like `gh` does: a default set with
 `gh repo set-default` first, then the remotes `upstream`, `github`, and `origin`. HTTPS and SSH
 remotes on github.com both work. In an SSH project the remotes are read with `ssh` in batch mode,

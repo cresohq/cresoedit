@@ -65,7 +65,7 @@ pub(super) fn open_chip_preview(chip: &ContextAttachment, window: &mut Window, c
         dialog
             .centered()
             .w((window.rem_size() * 44.0).min(window.viewport_size().width * 0.94))
-            .title("Attached context")
+            .title(tr!("agents.chip_preview_dialog.attached_context"))
             .child(view.clone())
     });
 }
@@ -201,7 +201,11 @@ impl ChipPreviewView {
                     })
                     .xsmall(),
                 )
-                .label(if copied { "Copied" } else { "Copy" })
+                .label(if copied {
+                    tr!("agents.shared.copied")
+                } else {
+                    tr!("common.copy")
+                })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
                     if !this.copied {

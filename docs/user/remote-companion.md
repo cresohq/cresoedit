@@ -1,23 +1,29 @@
 # Remote Companion
 
-The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on.
+The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone).
 
 The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
 
 ## What you can do from the phone
 
 - See every open project with live working and approval badges, and switch between them.
-- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
+- Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. On a phone, **+** offers **Take photo** and **Choose images**. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
 - Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Swipe a chat in the list to the left to archive it: a short swipe shows the **Archive** button, a long swipe archives at once. Tap the message that appears to undo it. A chat with running or waiting work asks first.
-- Switch an existing chat to another provider or account with the two controls below the chat title, for example when an account hit its usage limit. The chat keeps its messages, and each reply keeps the name of the agent that wrote it; after a provider switch your next message includes recent chat history. Claude Code chats can also switch between the account sign-in and the stored API key there. Like on the desktop, switching waits until the current turn finishes and no approval is pending; the phone says why when it cannot switch yet.
-- See your usage limits: a line above an open chat shows how much of its account's limits is used and when they reset, for example `5h 62% (2h 14m)`. Tap it, or the gauge button at the top of the home screen, for **Usage**: every agent account that reports limits, with its plan, a bar per limit, the reset time, and how old the values are. **Refresh** reads them again. Limits of accounts are only read while you look at **Usage**. Accounts on an API key, Ollama, and custom servers have no limits to show, and usage-limit resets can only be redeemed on the desktop.
+- Swipe a chat to the right to mark it as one to come back to; the same swipe removes the mark. A short swipe shows the button, a long swipe applies it at once. The bookmark button at the top of an open chat does the same, for example with a mouse. Marked chats are highlighted here and on the desktop.
+- Switch an existing chat to another provider or account with the two controls on the right below the chat title, for example when an account hit its usage limit. The chat keeps its messages, and each reply keeps the name of the agent that wrote it; after a provider switch your next message includes recent chat history. Claude Code chats can also switch between the account sign-in and the stored API key there. Like on the desktop, switching waits until the current turn finishes and no approval is pending; the phone says why when it cannot switch yet.
+- See your usage limits: the left of the row below the chat title shows how much of the account's 5-hour limit is used, for example `5h 62%`. Accounts without a 5-hour limit show their first limit, or a fuller one that is at least 70% used. Tap it, or the gauge button at the top of the home screen, for **Usage**: every agent account that reports limits, with its plan, a bar per limit, the reset time, and how old the values are. **Refresh** reads them again. Limits of accounts are only read while you look at **Usage**. Accounts on an API key, Ollama, and custom servers have no limits to show, and usage-limit resets can only be redeemed on the desktop.
 - Plan a message for later with **Plan for later** above the keyboard.
+- Follow long chats on mobile data: only what is new in the open chat is sent, and on a slow connection the phone skips straight to the latest state.
 - Send safely on a weak connection: when the phone gets no answer, it retries the message, and CresoEdit takes it only once. If it still gets no answer, the message goes back into the field with a note to check the chat first. Sending almost the same message to a chat again within two minutes (for example when dictation wrote it back into the field) asks **Send again?** first.
 - See the Git branch, ahead/behind counts, and uncommitted files of each project.
 - Start, pause, and stop Creso Pilot in its **Pilot** tab, and see the queue, results, and manual tests.
-- See each project's **Routines** with their next run and last result.
+- Manage each project's **Routines** in its **Routines** tab: see the next run and last result, create routines with **New routine**, and use **Run now**, **Pause**, **Resume**, **Edit**, **Delete**, and **Stop** on each of them. The form has the same choices as on the desktop (see the `routines-and-tasks` topic). Changes show on the phone and the desktop at once.
+  - Times and dates are those of the computer. When your phone is in another time zone, the tab and the form name the computer's.
+  - Routines run agents without asking. The first routine of a project therefore needs **I understand**, unless you already confirmed it there on the desktop or for Creso Pilot.
+  - With **Allow remote approvals** off, you can only pause, stop, and delete routines from the phone.
+  - If the routine was changed or deleted elsewhere while you edit it, the phone tells you and keeps what you typed. You then choose whether to replace the newer version or to save yours as a new routine.
 
 On a phone the app has a bottom navigation; in a desktop browser it shows the chat list and the chat side by side.
 
@@ -34,6 +40,21 @@ On a phone the app has a bottom navigation; in a desktop browser it shows the ch
 
 Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. **Disconnect This Device** on the phone does the same.
 
+## Phone app for Android and iPhone
+
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and one more: it pairs with several computers. It is not in an app store yet and there is no download; build it from the source code for [Android](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-android) or the [iPhone](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode) to try it.
+
+- **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
+- **Addresses on the iPhone:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
+- **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
+- **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
+- **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times.
+- **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
+
+The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Access tokens are encrypted on the phone and are not part of backups.
+
+Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
+
 ## Network options
 
 | Setting | Key | Default | Meaning |
@@ -41,7 +62,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 | **Network access** | `remote.bind_mode` | Local Network (LAN) | **Local Network (LAN)** listens on all interfaces for devices on your network; **Localhost Only (Reverse Proxy)** listens only on `127.0.0.1`, for use behind a reverse proxy or tunnel. |
 | **Server port** | `remote.port` | 4789 | TCP port of the web app. |
 | **Public URL (optional)** | `remote.public_url` | empty | The `https://` address the QR code points to behind a reverse proxy, for example `https://creso.example.com`. |
-| **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests. |
+| **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests, and create, edit, resume, and run routines. |
 
 **Always-Available Projects** (`remote.pinned_projects`): **Add Folder…** or **Add Saved Project** pins a project so paired devices reach it while CresoEdit runs, even with its window closed. Projects with an open window are always reachable. A project with planned messages or running agent work also stays reachable until that work is done.
 
@@ -50,6 +71,18 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 - **Tailscale:** run `tailscale serve --bg http://127.0.0.1:4789`, set **Network access** to **Localhost Only**, and **Public URL** to `https://<your-computer>.<your-tailnet>.ts.net`.
 - **nginx or another HTTPS reverse proxy:** forward to `http://127.0.0.1:4789` with WebSocket upgrade headers (`Upgrade`, `Connection "upgrade"`) and long read timeouts, then set **Public URL**.
 - Over HTTPS, Safari on iOS and Chrome on Android offer **Add to Home Screen** to install the Companion as an app.
+
+## Keeping the computer awake
+
+The phone only reaches a computer that is awake. By default CresoEdit keeps it awake while the Companion is on, as long as it runs on external power; on macOS, Windows, and KDE Plasma you do not need to change any system setting. Change this under **Settings → Application → Keep computer awake**, see [Keep computer awake](settings.md#keep-computer-awake).
+
+What a new Mac does on its own:
+
+- With the lid open or as a desktop Mac, it goes to sleep some time after the display turns off. CresoEdit prevents this; the display still turns off.
+- With the lid closed and no external display, it sleeps at once, also on external power. CresoEdit cannot prevent this: leave the lid open.
+- With the lid closed, external power, and an external display, it keeps running like a desktop Mac, so CresoEdit keeps it awake.
+
+On battery the computer sleeps as usual, and a sleeping computer cannot be woken from the phone.
 
 ## Linux firewall
 

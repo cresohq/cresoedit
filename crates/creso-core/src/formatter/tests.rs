@@ -59,6 +59,26 @@ fn uses_file_kind_for_stdin_and_honors_manual_language_selection() -> TestResult
 }
 
 #[test]
+fn does_not_run_shfmt_on_zsh_and_fish_files() {
+    for (path, dialect) in [
+        ("/home/me/.zshrc", "Zsh"),
+        ("prompt.zsh", "Zsh"),
+        ("robbyrussell.zsh-theme", "Zsh"),
+        ("/home/me/.config/fish/config.fish", "fish"),
+    ] {
+        let result = formatter_command(LanguageId::Shell, Some(Path::new(path)), None, None);
+        assert!(
+            matches!(result, Err(FormatError::Unsupported(name)) if name == dialect),
+            "path={path}"
+        );
+    }
+    assert!(matches!(
+        formatter_command(LanguageId::Fish, Some(Path::new("config.fish")), None, None),
+        Err(FormatError::Unsupported("Fish"))
+    ));
+}
+
+#[test]
 fn formats_c_and_cpp_with_clang_format_and_the_file_name() -> TestResult {
     for (language, path, expected) in [
         (

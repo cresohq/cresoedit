@@ -56,9 +56,9 @@ impl CresoWorkspace {
                 .border_color(warning_border)
                 .text_xs()
                 .text_color(body_text)
-                .child(format!(
-                    "Save changes to “{}” before closing?",
-                    doc.display_name()
+                .child(tr!(
+                    "workspace.general.save_changes_to_before_closing",
+                    doc = doc.display_name()
                 ))
                 .child(
                     div()
@@ -77,7 +77,7 @@ impl CresoWorkspace {
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.save_document_explicit(doc_id, true, window, cx);
                                 }))
-                                .child("Save & Close"),
+                                .child(tr!("workspace.general.save_close")),
                         )
                         .child(
                             div()
@@ -91,7 +91,7 @@ impl CresoWorkspace {
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.force_close_tab(doc_id, window, cx);
                                 }))
-                                .child("Discard"),
+                                .child(tr!("common.discard")),
                         )
                         .child(
                             div()
@@ -107,7 +107,7 @@ impl CresoWorkspace {
                                     this.tab_bar.pending_close_pane = None;
                                     cx.notify();
                                 }))
-                                .child("Cancel"),
+                                .child(tr!("common.cancel")),
                         ),
                 ),
         )
@@ -147,9 +147,12 @@ impl CresoWorkspace {
                             .text_color(heading_text)
                             .child(self.metadata.name()),
                     )
-                    .child(div().text_sm().text_color(muted_text).child(
-                        "Drag a folder into the window to open it, or drag a sidebar file to an edge to split the editor",
-                    )),
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(muted_text)
+                            .child(tr!("workspace.general.drag_a_folder_into_the_window")),
+                    ),
             )
             .child(Self::render_welcome_actions(cx))
             .child(
@@ -160,9 +163,9 @@ impl CresoWorkspace {
                     .px_2()
                     .text_xs()
                     .text_color(muted_text)
-                    .child(crate::actions::shortcut_text(
-                        "{quick_open} Find File · {toggle_terminal} Terminal · {toggle_sidebar} Sidebar · {move_line_up}/↓ Move Line · {zoom_in}/{zoom_out} Zoom · {open_settings} Settings",
-                    )),
+                    .child(crate::actions::shortcut_text(tr_template!(
+                        "workspace.general.find_file_terminal_sidebar_move_line"
+                    ))),
             )
     }
 
@@ -198,9 +201,9 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|_this, _, window, cx| {
                         Self::open_folder_dialog(window, cx);
                     }))
-                    .child(crate::actions::shortcut_text(
-                        "Open Project Folder ({open_folder})",
-                    )),
+                    .child(crate::actions::shortcut_text(tr_template!(
+                        "workspace.general.open_project_folder"
+                    ))),
             )
             .child(
                 div()
@@ -217,9 +220,9 @@ impl CresoWorkspace {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.open_project_manager(window, cx);
                     }))
-                    .child(crate::actions::shortcut_text(
-                        "Project Manager ({toggle_project_manager})",
-                    )),
+                    .child(crate::actions::shortcut_text(tr_template!(
+                        "workspace.general.project_manager"
+                    ))),
             )
     }
 
@@ -231,14 +234,18 @@ impl CresoWorkspace {
     ) {
         let items = self.config.status_bar;
         let mut menu = NativeMenu::new()
-            .menu_with_check("Git Branch", items.git_branch, Box::new(ToggleStatusBarGit))
             .menu_with_check(
-                "Git Profile",
+                tr!("workspace.general.git_branch"),
+                items.git_branch,
+                Box::new(ToggleStatusBarGit),
+            )
+            .menu_with_check(
+                tr!("workspace.general.git_profile"),
                 items.git_identity,
                 Box::new(ToggleStatusBarGitIdentity),
             )
             .menu_with_check(
-                "Environment",
+                tr!("workspace.general.environment"),
                 items.environment,
                 Box::new(ToggleStatusBarEnvironment),
             );
@@ -253,60 +260,64 @@ impl CresoWorkspace {
             menu = menu.menu_with_check(title, shown, Box::new(action));
         }
         menu.menu_with_check(
-            "File Path",
+            tr!("workspace.general.file_path"),
             items.file_path,
             Box::new(ToggleStatusBarFilePath),
         )
         .menu_with_check(
-            "Status Messages",
+            tr!("workspace.general.status_messages"),
             items.status_message,
             Box::new(ToggleStatusBarNotice),
         )
         .separator()
         .menu_with_check(
-            "Cursor Position",
+            tr!("workspace.general.cursor_position"),
             items.cursor_position,
             Box::new(ToggleStatusBarCursor),
         )
         .menu_with_check(
-            "Zoom Level",
+            tr!("workspace.general.zoom_level"),
             items.zoom_level,
             Box::new(ToggleStatusBarZoom),
         )
         .menu_with_check(
-            "Encoding",
+            tr!("workspace.general.encoding"),
             items.encoding,
             Box::new(ToggleStatusBarEncoding),
         )
         .menu_with_check(
-            "Line Ending",
+            tr!("workspace.general.line_ending"),
             items.line_ending,
             Box::new(ToggleStatusBarLineEnding),
         )
         .menu_with_check(
-            "Language",
+            tr!("workspace.general.language"),
             items.language,
             Box::new(ToggleStatusBarLanguage),
         )
         .menu_with_check(
-            "Autosave",
+            tr!("workspace.general.autosave"),
             items.autosave,
             Box::new(ToggleStatusBarAutosave),
         )
         .menu_with_check(
-            "Soft Wrap",
+            tr!("workspace.general.soft_wrap"),
             items.soft_wrap,
             Box::new(ToggleStatusBarSoftWrap),
         )
         .menu_with_check(
-            "File Labels",
+            tr!("workspace.general.file_labels"),
             items.file_display,
             Box::new(ToggleStatusBarFileDisplay),
         )
-        .menu_with_check("Color Theme", items.theme, Box::new(ToggleStatusBarTheme))
+        .menu_with_check(
+            tr!("workspace.general.color_theme"),
+            items.theme,
+            Box::new(ToggleStatusBarTheme),
+        )
         .separator()
         .menu_with_check(
-            "Settings",
+            tr!("workspace.general.settings"),
             items.settings,
             Box::new(ToggleStatusBarSettings),
         )

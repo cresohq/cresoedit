@@ -84,13 +84,17 @@ fn load_items(
 fn restored_message(restored: usize, changed_on_disk: usize) -> Option<String> {
     let tabs = match restored {
         0 => return None,
-        1 => String::from("Restored 1 unsaved tab."),
-        count => format!("Restored {count} unsaved tabs."),
+        1 => String::from(tr!("workspace.open_paths.restored_1_unsaved_tab")),
+        count => tr!("workspace.open_paths.restored_unsaved_tabs", count),
     };
     Some(match changed_on_disk {
         0 => tabs,
-        1 => format!("{tabs} 1 file changed on disk: use Save As to keep your edits."),
-        count => format!("{tabs} {count} files changed on disk: use Save As to keep your edits."),
+        1 => tr!("workspace.open_paths.n_1_file_changed_on_disk_use", tabs),
+        count => tr!(
+            "workspace.open_paths.files_changed_on_disk_use_save",
+            tabs,
+            count
+        ),
     })
 }
 
@@ -176,7 +180,11 @@ pub(in crate::workspace) fn open_paths(
                             continue;
                         }
                         error!(?path, ?err, "Failed to load file");
-                        ws.set_error(format!("Could not open {}: {err}", path.display()));
+                        ws.set_error(tr!(
+                            "workspace.open_paths.could_not_open",
+                            path = path.display(),
+                            err
+                        ));
                     }
                 }
             }

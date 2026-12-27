@@ -10,7 +10,9 @@ mod host_theme;
 mod new_chat;
 mod prompt;
 mod queue;
+mod respond;
 mod schedule;
+mod summary;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,6 +24,7 @@ use creso_agents::{
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
+use crate::routines::{RoutineAction, RoutineReply};
 use crate::usage::{AccountUsageReply, UsageLimitDto};
 
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
@@ -44,7 +47,9 @@ pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
     ScheduledPromptDto,
 };
+pub use respond::{RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest};
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
+pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -175,56 +180,6 @@ impl From<AgentRunState> for RemoteRunState {
     }
 }
 
-/// Summary row for an active or archived chat inside a workspace.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChatSummaryDto {
-    /// Stable CresoEdit chat identifier (`StoredChat::id`).
-    pub chat_id: String,
-    /// Owning workspace ID.
-    pub workspace_id: String,
-    /// Provider owning this conversation.
-    pub provider: ProviderId,
-    /// Display label of the provider.
-    pub provider_label: String,
-    /// Account profile label.
-    pub profile_label: String,
-    /// Human-readable chat title.
-    pub title: String,
-    /// Active model ID, if selected.
-    pub selected_model: Option<String>,
-    /// Current lifecycle state (`idle` for archived chats).
-    pub run_state: RemoteRunState,
-    /// Whether this chat has a pending permission request.
-    pub has_pending_permission: bool,
-    /// Whether this chat has a pending plan approval request.
-    pub has_pending_plan: bool,
-    /// Whether this chat is archived.
-    pub archived: bool,
-    /// Number of messages currently in this chat.
-    pub message_count: usize,
-    /// Last update timestamp (UNIX seconds).
-    pub updated_at_secs: u64,
-    /// Last error string if `run_state == Error`.
-    pub last_error: Option<String>,
-    /// Number of background tasks the agent still runs (`0` when none or for older hosts).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub background_task_count: usize,
-    /// Wake-up the agent scheduled for itself, while it is pending.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background_wakeup: Option<BackgroundWakeupDto>,
-    /// Unix timestamp (seconds) when the host will send `continue` after a usage limit resets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub usage_limit_continue_at_secs: Option<u64>,
-}
-
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde's skip_serializing_if passes the field by reference"
-)]
-const fn is_zero(count: &usize) -> bool {
-    *count == 0
-}
-
 /// Full detail payload for a single chat (active or archived).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChatDetailDto {
@@ -310,35 +265,6 @@ pub struct WorkspaceChatsResponse {
     pub pilot: Option<crate::pilot::PilotStatusDto>,
 }
 
-/// Request payload for changing a model or config option.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SetConfigOptionRequest {
-    /// Config option identifier (e.g. `"model"`, `"reasoning_effort"`, `"mode"`).
-    pub option_id: String,
-    /// Selected option value.
-    pub value: String,
-}
-
-/// Request payload for answering a permission request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RespondPermissionRequest {
-    /// Correlation request ID.
-    pub request_id: String,
-    /// Chosen option ID (empty string denies/cancels).
-    pub option_id: String,
-}
-
-/// Request payload for answering a plan approval request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RespondPlanRequest {
-    /// Correlation request ID.
-    pub request_id: String,
-    /// Whether the plan was accepted.
-    pub accepted: bool,
-    /// Optional rejection reason.
-    pub reason: Option<String>,
-}
-
 /// Events pushed from the server to connected WebSocket clients.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -352,10 +278,23 @@ pub enum ServerEvent {
     Resync {
         /// Current list of open workspaces.
         workspaces: Vec<WorkspaceOverviewDto>,
+        /// The server understands [`ClientWsCommand::WatchChat`].
+        #[serde(default)]
+        chat_deltas: bool,
     },
     /// Reply to [`ClientWsCommand::Ping`]; proves the socket is still alive.
     Pong,
-    /// A specific chat's live state or messages changed.
+    /// What changed in the chat this client follows ([`ClientWsCommand::WatchChat`]).
+    ChatDelta {
+        /// The client's number of the watch this update belongs to.
+        watch: u64,
+        /// Number of the update within the watch, for [`ClientWsCommand::ConfirmChat`].
+        seq: u64,
+        /// Patch to the chat detail the client has (format: `live/patch.rs`).
+        patch: serde_json::Value,
+    },
+    /// A specific chat's live state or messages changed. Only for clients that connected without
+    /// `chat_deltas`; the others follow their open chat with [`ServerEvent::ChatDelta`].
     ChatUpdated {
         /// Owning workspace ID.
         workspace_id: String,
@@ -368,10 +307,15 @@ pub enum ServerEvent {
         workspace_id: String,
         /// Current active summaries.
         active: Vec<ChatSummaryDto>,
-        /// Current archived summaries.
-        archived: Vec<ChatSummaryDto>,
-        /// Currently enabled providers & profiles for creating new chats.
-        providers: Vec<ProviderOptionDto>,
+        /// Current archived summaries (absent: unchanged, only sent to `chat_deltas` clients).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        archived: Option<Vec<ChatSummaryDto>>,
+        /// Currently enabled providers & profiles for creating new chats (absent: unchanged).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        providers: Option<Vec<ProviderOptionDto>>,
+        /// Whether only `active` differs from the last event.
+        #[serde(skip)]
+        only_active_changed: bool,
     },
     /// Lightweight Git status changed for a workspace.
     GitUpdated {
@@ -449,6 +393,28 @@ pub enum ClientWsCommand {
         workspace_id: String,
         /// What to do.
         action: crate::pilot::PilotControl,
+    },
+    /// Follow the chat the client has open, instead of the one followed before.
+    WatchChat {
+        /// Client-chosen number, repeated in every update.
+        watch: u64,
+        /// Owning workspace ID.
+        workspace_id: String,
+        /// Chat ID.
+        chat_id: String,
+        /// `live_base` of the chat detail the client loaded; without it the first update carries
+        /// the whole chat.
+        #[serde(default)]
+        base: Option<String>,
+    },
+    /// The client has no chat open any more.
+    UnwatchChat,
+    /// The client applied an update. Without it the server stops sending after a few.
+    ConfirmChat {
+        /// `watch` of the update.
+        watch: u64,
+        /// `seq` of the update.
+        seq: u64,
     },
 }
 
@@ -668,6 +634,15 @@ pub enum RemoteCommand {
         /// Active chat ID.
         chat_id: String,
     },
+    /// Mark an active chat to come back to it, or clear its mark.
+    SetChatMarked {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Active chat ID.
+        chat_id: String,
+        /// The wanted state.
+        marked: bool,
+    },
     /// Refresh Git status for the target workspace.
     RefreshGit {
         /// Target workspace ID.
@@ -679,6 +654,15 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// What to do.
         action: crate::pilot::PilotControl,
+    },
+    /// Read, change, or run a routine of the target workspace.
+    Routine {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// What to do.
+        action: RoutineAction,
+        /// Pending HTTP response.
+        reply: RoutineReply,
     },
     /// Report the usage limits of every agent account and read stale ones (not tied to a
     /// workspace).

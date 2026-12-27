@@ -7,13 +7,14 @@ A native extension is a ZIP containing `extension.toml` and an executable named 
 ## Which SDK version
 
 <!-- sdk-dependency:start -->
-The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.0.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
+The SDK is the [`creso-extension-api`](https://crates.io/crates/creso-extension-api) crate on crates.io, with its API on [docs.rs](https://docs.rs/creso-extension-api). Add it with `cargo add creso-extension-api`, or as the template does: `creso-extension-api = "1.0.0"`. You need no checkout of the app. The SDK has its own version, independent of the app; [Compatibility](#compatibility) says how it relates to the protocol versions. Features marked **After v4.5.0** are documented here but are in no SDK version on crates.io yet: to use one, depend on a commit of `main` with `creso-extension-api = { git = "https://github.com/cresohq/cresoedit", rev = "<sha>" }`, and move back to a crates.io version once one contains it. Git dependencies on a CresoEdit release tag keep working.
 
 The packager (`package-addon.py`) comes from a CresoEdit release tag. Take it from the release that published your SDK version or a newer one:
 
 | SDK version | CresoEdit release |
 | --- | --- |
 | 1.0.0 | v4.0.0 |
+| 1.1.0 | v4.5.0 |
 <!-- sdk-dependency:end -->
 
 The SDK (the `creso-extension-api` crate), its examples and the [template](../crates/creso-extension-api/template) are licensed under `MIT OR Apache-2.0`, unlike CresoEdit itself (GPL-3.0-or-later), so your extension can use any license. The crate [README](../crates/creso-extension-api/README.md) has a minimal extension and the supported Rust version.
@@ -149,7 +150,7 @@ Build and package it from the new project directory. The packager is one Python 
 
 ```sh
 cargo build --release
-curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.0.0/scripts/package-addon.py
+curl -fsSLO https://raw.githubusercontent.com/cresohq/cresoedit/v4.5.0/scripts/package-addon.py
 python3 package-addon.py extension.toml packages --native target/release/my-extension
 ```
 
@@ -382,9 +383,9 @@ Prefix an entry with `!` to negate it. All entries must hold. A status view is v
 |---|---|---|
 | `ui.events` | `EventBatch`: visibility changes and subscribed events | anything |
 | `ui.render` | `RenderParams { view }` | `ViewModel::Status`, `Hidden`, `Tree` or `Panel`, matching the view's kind |
-| `ui.activate` | `ActivateParams { view, item }` after a click on a status item or tree leaf | `Activation` with an optional message and `refresh` |
+| `ui.activate` | `ActivateParams { view, item }` after a click on a status item or tree leaf | `Activation` with an optional message, `refresh` and an `open_url` [action](#panels) |
 
-Every status item that applies in the open project is listed in the status bar's context menu. Unticking it hides the item for that project only. A hidden item counts as invisible, so it costs the package nothing. [GitHub Stars](../extensions/github-stars/src/main.rs) is a complete status item that refreshes itself on a timer.
+Every status item that applies in the open project is listed in the status bar's context menu. Unticking it hides the item for that project only. A hidden item counts as invisible, so it costs the package nothing. [GitHub Stars](../extensions/github-stars/src/main.rs) is a complete status item that refreshes itself on a timer and opens a web page when clicked.
 
 A session first receives `Visibility` for each visible view, plus the current `Project` and `ActiveFile` if subscribed. After that, only changes are sent. Several changes are combined into one batch, and only the newest project and active file are kept. After each batch, CresoEdit renders every visible view again. A package can also request a render at any time with the `Notifier` passed to `Service::start`. CresoEdit renders only visible views, at most every 500 ms per view. Status labels are limited to 48 bytes, tree texts to 256 bytes, and trees to 2000 items and 8 levels.
 
@@ -422,10 +423,13 @@ After an event, answer with `refresh: true` when the model or the rows changed. 
 |---|---|---|
 | `open_file` | `path` | Opens the file in an editor tab. |
 | `editor_input` | `path`, `input` | Runs `input` in the open [custom editor](#custom-editors) tab of the same extension that shows the file `path`, as if the user had pressed it. Only `Input::Command { id }` (a toolbar command) and `Input::Submit { id, text, backwards }` (a toolbar prompt) are accepted, with ids and texts of up to 1024 bytes. |
+| `open_url` | `url` | Opens a web page in the user's browser. `url` is a complete `https://` address of up to 2048 bytes in printable ASCII; anything else is a protocol error. |
 
-`path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. An action in the answer to `ui.activate` (status items and trees) is a protocol error. The panel and the tab share your `Service`, but only the host changes what the tab shows, so use `editor_input` to drive it.
+`path` is absolute or relative to the project folder, up to 1024 bytes, and must stay inside the project: paths with `..` and files outside the folder are refused with a message in the status bar, and nothing is opened. Without an open project nothing happens; a panel learns the folder from the `project` event. For `editor_input` CresoEdit looks for a tab of the extension that sent the answer with exactly that path: a tab of another extension is never touched, and without a matching, loaded tab the user only sees a short message. The answer to `ui.activate` (status items and trees) may only carry `open_url`; any other action there is a protocol error. The panel and the tab share your `Service`, but only the host changes what the tab shows, so use `editor_input` to drive it.
 
-[Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs) shows both: its **Query** panel runs a form query, shows the rows as a table with a monospace summary, opens `sample.browse` from a header button (`open_file`) and, after each query, switches that tab to the queried table (`editor_input`).
+To use `open_url`, serve the capability `ui.open-url` (`ui::OPEN_URL_CAPABILITY`) next to `ui.views`, and send the action only when `Service::start` received it. CresoEdit 4.4.0 and older do not offer it and reject the answer, so show a message there instead.
+
+[Data Browser](../crates/creso-extension-api/examples/data_browser/main.rs) shows `open_file` and `editor_input`: its **Query** panel runs a form query, shows the rows as a table with a monospace summary, opens `sample.browse` from a header button (`open_file`) and, after each query, switches that tab to the queried table (`editor_input`).
 
 Keyboard: Tab and Shift-Tab move between the search field, the list and the form fields. ↑ and ↓ move through the list while the search field or the list has the focus, Enter picks the highlighted row, and Escape clears the search, then hands the focus back to the editor.
 

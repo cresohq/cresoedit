@@ -22,19 +22,19 @@ pub(crate) enum KeyTone {
 }
 
 /// Body of the confirmation shown before the key is removed.
-pub(crate) const REMOVE_DETAIL: &str = "Chats set to “Use API key” fall back to the account \
-     login. You can paste a key again at any time.";
+pub(crate) const REMOVE_DETAIL: creso_i18n::Key =
+    tr_key!("agents.key_state.chats_set_to_use_api_key");
 
 impl KeyState {
     /// The status line, or "Checking…" while a read or write runs.
-    pub(crate) const fn status(self, busy: bool) -> &'static str {
+    pub(crate) fn status(self, busy: bool) -> &'static str {
         if busy {
-            return "Checking…";
+            return tr!("agents.shared.checking");
         }
         match self {
-            Self::Stored => "API key saved",
-            Self::Missing => "No API key",
-            Self::Unknown => "Saved API key can't be read",
+            Self::Stored => tr!("agents.key_state.api_key_saved"),
+            Self::Missing => tr!("agents.key_state.no_api_key"),
+            Self::Unknown => tr!("agents.key_state.saved_api_key_cant_be_read"),
         }
     }
 
@@ -48,19 +48,19 @@ impl KeyState {
     }
 
     /// Placeholder of the empty, masked key input.
-    pub(crate) const fn placeholder(self) -> &'static str {
+    pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Self::Stored => "API key saved. Paste a new one to replace it",
-            Self::Missing => "Paste an API key (sk-ant-…)",
-            Self::Unknown => "Paste an API key to replace the unreadable one",
+            Self::Stored => tr!("agents.key_state.api_key_saved_paste_a_new"),
+            Self::Missing => tr!("agents.key_state.paste_an_api_key_sk_ant"),
+            Self::Unknown => tr!("agents.key_state.paste_an_api_key_to_replace"),
         }
     }
 
     /// Label of the button that stores the pasted key.
-    pub(crate) const fn confirm_label(self) -> &'static str {
+    pub(crate) fn confirm_label(self) -> &'static str {
         match self {
-            Self::Missing => "Set",
-            Self::Stored | Self::Unknown => "Replace",
+            Self::Missing => tr!("agents.key_state.set"),
+            Self::Stored | Self::Unknown => tr!("agents.key_state.replace"),
         }
     }
 

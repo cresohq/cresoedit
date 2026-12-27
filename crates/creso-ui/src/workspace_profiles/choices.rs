@@ -12,10 +12,10 @@ pub(crate) enum ProfileChoice {
 }
 
 /// Label prefix of every entry.
-const PREFIX: &str = "Workspace Profile:";
+const PREFIX: creso_i18n::Key = tr_key!("app.choices.workspace_profile");
 
 /// Label of the "no profile" choice.
-pub(crate) const NONE_LABEL: &str = "None (keep the current setup)";
+pub(crate) const NONE_LABEL: creso_i18n::Key = tr_key!("app.choices.none_keep_the_current_setup");
 
 /// Quick Open entries whose label contains every word of `filter` (the text after `>`); the
 /// window's profile is marked with `✓`.
@@ -29,18 +29,31 @@ pub(crate) fn quick_open_entries(
     let switch = profiles.iter().map(|profile| {
         let is_active = active == Some(profile.id.as_str());
         (
-            format!("{PREFIX} {}Use {}", mark(is_active), profile.name),
+            tr!(
+                "app.choices.use_2",
+                prefix = PREFIX.text(),
+                is_active = mark(is_active),
+                profile = profile.name
+            ),
             ProfileChoice::Switch(Some(profile.id.clone())),
         )
     });
     let none = (!profiles.is_empty()).then(|| {
         (
-            format!("{PREFIX} {}Use {NONE_LABEL}", mark(active.is_none())),
+            tr!(
+                "app.choices.use",
+                prefix = PREFIX.text(),
+                is_none = mark(active.is_none()),
+                none_label = NONE_LABEL.text()
+            ),
             ProfileChoice::Switch(None),
         )
     });
     let manage = (
-        format!("{PREFIX} Save or Manage Profiles…"),
+        tr!(
+            "app.choices.save_or_manage_profiles",
+            prefix = PREFIX.text()
+        ),
         ProfileChoice::Manage,
     );
     switch

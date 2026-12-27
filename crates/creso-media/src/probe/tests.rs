@@ -1,9 +1,13 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::{parse_probe_output, parse_rate, reason_line};
+use super::{VideoStream, parse_probe_output, parse_rate, reason_line};
 use crate::MediaError;
 use crate::geometry::FrameSize;
+
+fn picture(json: &str) -> Result<VideoStream, MediaError> {
+    parse_probe_output(json)?.video.ok_or(MediaError::NoStreams)
+}
 
 const MP4: &str = r#"{
   "streams": [
@@ -17,15 +21,16 @@ const MP4: &str = r#"{
 #[test]
 fn reads_size_rate_duration_and_audio() -> Result<(), MediaError> {
     let info = parse_probe_output(MP4)?;
+    let video = picture(MP4)?;
     assert_eq!(
-        info.video.size,
+        video.size,
         FrameSize {
             width: 1280,
             height: 720
         }
     );
-    assert_eq!(info.video.codec, "h264");
-    assert!(info.video.fps.is_some_and(|fps| (fps - 29.97).abs() < 0.01));
+    assert_eq!(video.codec, "h264");
+    assert!(video.fps.is_some_and(|fps| (fps - 29.97).abs() < 0.01));
     assert_eq!(info.duration, Some(Duration::from_millis(12_500)));
     assert_eq!(info.audio_codec.as_deref(), Some("aac"));
     assert!(info.has_audio());
@@ -40,9 +45,9 @@ fn swaps_sides_of_rotated_videos() -> Result<(), MediaError> {
         "tags":{"rotate":"270"}}]}"#;
     let upside_down = r#"{"streams":[{"codec_type":"video","width":1920,"height":1080,
         "tags":{"rotate":"180"}}]}"#;
-    assert_eq!(parse_probe_output(side_data)?.video.size.width, 1080);
-    assert_eq!(parse_probe_output(tag)?.video.size.width, 1080);
-    assert_eq!(parse_probe_output(upside_down)?.video.size.width, 1920);
+    assert_eq!(picture(side_data)?.size.width, 1080);
+    assert_eq!(picture(tag)?.size.width, 1080);
+    assert_eq!(picture(upside_down)?.size.width, 1920);
     Ok(())
 }
 
@@ -55,27 +60,38 @@ fn skips_cover_images_and_handles_silent_files() -> Result<(), MediaError> {
          "avg_frame_rate":"0/0","r_frame_rate":"25/1","duration":"3.0"}
     ]}"#;
     let info = parse_probe_output(json)?;
-    assert_eq!(info.video.codec, "vp9");
-    assert_eq!(info.video.fps, Some(25.0));
+    let video = picture(json)?;
+    assert_eq!(video.codec, "vp9");
+    assert_eq!(video.fps, Some(25.0));
     assert_eq!(info.duration, Some(Duration::from_secs(3)));
     assert!(!info.has_audio());
     Ok(())
 }
 
 #[test]
-fn rejects_files_without_a_picture() {
-    let audio_only = r#"{"streams":[{"codec_type":"audio","codec_name":"mp3"}]}"#;
+fn sound_files_have_no_picture_even_with_a_cover() -> Result<(), MediaError> {
+    let song = r#"{"streams":[
+        {"codec_type":"audio","codec_name":"mp3","duration":"200.5"},
+        {"codec_type":"video","codec_name":"mjpeg","width":500,"height":500,
+         "disposition":{"attached_pic":1}}
+    ]}"#;
+    let info = parse_probe_output(song)?;
+    assert_eq!(info.video, None);
+    assert_eq!(info.audio_codec.as_deref(), Some("mp3"));
+    assert_eq!(info.duration, Some(Duration::from_millis(200_500)));
+    Ok(())
+}
+
+#[test]
+fn rejects_files_without_picture_and_sound() {
     let cover_only = r#"{"streams":[{"codec_type":"video","width":1,"height":1,
         "disposition":{"attached_pic":1}}]}"#;
-    assert!(matches!(
-        parse_probe_output(audio_only),
-        Err(MediaError::NoVideo)
-    ));
-    assert!(matches!(
-        parse_probe_output(cover_only),
-        Err(MediaError::NoVideo)
-    ));
-    assert!(matches!(parse_probe_output("{}"), Err(MediaError::NoVideo)));
+    for json in [cover_only, "{}"] {
+        assert!(matches!(
+            parse_probe_output(json),
+            Err(MediaError::NoStreams)
+        ));
+    }
     assert!(matches!(
         parse_probe_output("not json"),
         Err(MediaError::Unreadable(_))
@@ -115,7 +131,7 @@ fn widens_non_square_pixels() -> Result<(), MediaError> {
         "sample_aspect_ratio":"4:3"}]}"#;
     let unknown = r#"{"streams":[{"codec_type":"video","width":720,"height":576,
         "sample_aspect_ratio":"0:1"}]}"#;
-    assert_eq!(parse_probe_output(anamorphic)?.video.size.width, 1920);
-    assert_eq!(parse_probe_output(unknown)?.video.size.width, 720);
+    assert_eq!(picture(anamorphic)?.size.width, 1920);
+    assert_eq!(picture(unknown)?.size.width, 720);
     Ok(())
 }

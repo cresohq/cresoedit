@@ -27,9 +27,9 @@ pub(crate) fn run_agent_extension_steps(
     cx: &mut Context<'_, CresoWorkspace>,
 ) -> Result<async_channel::Receiver<AgentExtensionResults>, String> {
     if ws.extensions.addons.change != Change::Idle {
-        return Err(String::from(
-            "Another extension change is running. Try again in a moment.",
-        ));
+        return Err(String::from(tr!(
+            "extensions.agent.another_extension_change_is_running"
+        )));
     }
     let mut planned = Vec::with_capacity(steps.len());
     for step in steps {
@@ -39,14 +39,14 @@ pub(crate) fn run_agent_extension_steps(
                 Some(_) => {
                     planned.push(Err((
                         step.row,
-                        String::from("No version of it runs on this CresoEdit."),
+                        String::from(tr!("extensions.agent.no_version_of_it_runs_on")),
                     )));
                     continue;
                 }
                 None => {
                     planned.push(Err((
                         step.row,
-                        String::from("It is not in the extension catalog."),
+                        String::from(tr!("extensions.agent.it_is_not_in_the_extension")),
                     )));
                     continue;
                 }
@@ -73,7 +73,12 @@ pub(crate) fn run_agent_extension_steps(
                     store.install(catalog, &release)
                 }
                 (ExtensionAction::Install, _, _) => {
-                    results.push((step.row, Err(String::from("The catalog is not loaded."))));
+                    results.push((
+                        step.row,
+                        Err(String::from(tr!(
+                            "extensions.agent.the_catalog_is_not_loaded"
+                        ))),
+                    ));
                     continue;
                 }
                 (ExtensionAction::Uninstall, _, _) => store.remove(&step.id).and_then(|()| {

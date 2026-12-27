@@ -63,16 +63,7 @@ pub fn extract_file_symbols(
         }
         LanguageId::Python => extract_python_symbols(meta, source),
         LanguageId::Go => extract_go_symbols(meta, source),
-        LanguageId::Java
-        | LanguageId::Kotlin
-        | LanguageId::CSharp
-        | LanguageId::Swift
-        | LanguageId::C
-        | LanguageId::Cpp
-        | LanguageId::Ruby
-        | LanguageId::Lua
-        | LanguageId::Zig
-        | LanguageId::Shell => extract_generic_symbols(meta, source),
+        _ if super::is_symbol_indexable_language(language) => extract_generic_symbols(meta, source),
         _ => Vec::new(),
     }
 }

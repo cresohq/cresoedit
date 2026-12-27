@@ -109,6 +109,14 @@ export function thumbnailIndex(target, count) {
   return Number.isInteger(index) && index >= 0 && index < count ? index : null;
 }
 
+/**
+ * Whether "+" asks for camera or library first. Android's photo picker, which `accept="image/*"`
+ * opens, has no camera, so touch devices get an entry of their own for it.
+ */
+export function offersCamera(matchMedia = globalThis.matchMedia) {
+  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+}
+
 /** Decodes a picked file, scaling and re-encoding it when needed. Browser only. */
 export async function prepareImage(file, limits = IMAGE_LIMITS) {
   const bitmap = await createImageBitmap(file).catch(() => null);
@@ -188,6 +196,52 @@ export function appendContextChips(wrap, chips) {
   wrap.append(row);
 }
 
+function imageInput() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.hidden = true;
+  return input;
+}
+
+/** Menu above `button` with one entry per file input; exists only while open. Returns its toggle. */
+function attachSourceMenu(form, button, sources) {
+  let menu = null;
+  const close = () => {
+    menu?.remove();
+    menu = null;
+    button.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", onOutside, true);
+    document.removeEventListener("keydown", onKey, true);
+  };
+  const onOutside = (event) => {
+    if (!menu?.contains(event.target) && !button.contains(event.target)) close();
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") close();
+  };
+  return () => {
+    if (menu) return close();
+    menu = el("div", "attach-menu");
+    menu.setAttribute("role", "menu");
+    for (const { label, input } of sources) {
+      const entry = el("button", "attach-menu-item", label);
+      entry.type = "button";
+      entry.setAttribute("role", "menuitem");
+      entry.addEventListener("click", () => {
+        close();
+        input.click();
+      });
+      menu.append(entry);
+    }
+    menu.style.left = `${button.offsetLeft}px`;
+    form.append(menu);
+    button.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("keydown", onKey, true);
+  };
+}
+
 /**
  * Adds the attach button, paste handling, and the preview row to the composer `form`.
  * `showToast(message, kind)` shows errors. Returns `{ images, clear, sync(detail) }`.
@@ -196,11 +250,10 @@ export function attachImagePicker(form, textarea, chatId, detail, showToast) {
   const onError = (message) => showToast(message, "error");
   let supported = detail.supports_images !== false;
   let strip = null;
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = "image/*";
+  const input = imageInput();
   input.multiple = true;
-  input.hidden = true;
+  const camera = imageInput();
+  camera.setAttribute("capture", "environment");
 
   const button = el("button", "composer-attach", "+");
   button.type = "button";
@@ -209,7 +262,15 @@ export function attachImagePicker(form, textarea, chatId, detail, showToast) {
     button.setAttribute("aria-label", supported ? "Attach images" : UNSUPPORTED_MESSAGE);
     button.title = supported ? "Attach images" : UNSUPPORTED_MESSAGE;
   };
-  button.addEventListener("click", () => (supported ? input.click() : onError(UNSUPPORTED_MESSAGE)));
+  const toggleMenu = attachSourceMenu(form, button, [
+    { label: "Take photo", input: camera },
+    { label: "Choose images", input },
+  ]);
+  button.addEventListener("click", () => {
+    if (!supported) onError(UNSUPPORTED_MESSAGE);
+    else if (offersCamera()) toggleMenu();
+    else input.click();
+  });
 
   const renderStrip = () => {
     const images = pendingImages(chatId);
@@ -261,11 +322,13 @@ export function attachImagePicker(form, textarea, chatId, detail, showToast) {
     }
   };
 
-  input.addEventListener("change", () => {
-    const files = [...(input.files || [])];
-    input.value = "";
-    addFiles(files);
-  });
+  for (const source of [input, camera]) {
+    source.addEventListener("change", () => {
+      const files = [...(source.files || [])];
+      source.value = "";
+      addFiles(files);
+    });
+  }
   textarea.addEventListener("paste", (event) => {
     const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
     if (files.length === 0) return;
@@ -276,7 +339,7 @@ export function attachImagePicker(form, textarea, chatId, detail, showToast) {
   syncButton();
   stripRenderers.set(chatId, renderStrip);
   renderStrip();
-  form.append(input, button);
+  form.append(input, camera, button);
   return {
     images: () => pendingImages(chatId),
     clear() {

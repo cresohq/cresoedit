@@ -1,0 +1,13 @@
+// Settings of the iPhone app. MARKETING_VERSION and CURRENT_PROJECT_VERSION match versionName and
+// versionCode of the Android app.
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+// The debug app installs next to the release app, so testing never touches its data.
+CRESO_BUNDLE_ID = dev.creso.edit
+PRODUCT_BUNDLE_IDENTIFIER[config=Debug] = $(CRESO_BUNDLE_ID).debug
+PRODUCT_BUNDLE_IDENTIFIER[config=Release] = $(CRESO_BUNDLE_ID)
+
+// Your own signing team, needed on a real iPhone only: DEVELOPMENT_TEAM = ABCDE12345
+// Local.xcconfig is ignored by Git.
+#include? "Local.xcconfig"

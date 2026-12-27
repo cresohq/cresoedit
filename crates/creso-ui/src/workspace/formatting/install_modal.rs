@@ -53,11 +53,11 @@ pub(super) fn open_formatter_install(
             FormatterInstallEvent::Cancel => ws.dismiss_modal(window, cx),
             FormatterInstallEvent::InstallCancelled => {
                 ws.dismiss_modal(window, cx);
-                ws.set_info(format!("Cancelled the {tool} install"));
+                ws.set_info(tr!("workspace.install_modal.cancelled_the_install", tool));
             }
             FormatterInstallEvent::Installed => {
                 ws.dismiss_modal(window, cx);
-                ws.set_info(format!("Installed {tool}"));
+                ws.set_info(tr!("workspace.install_modal.installed", tool));
                 // A save already went through unformatted: format and save again.
                 let retry = match trigger {
                     FormatTrigger::Manual => FormatTrigger::Manual,
@@ -109,7 +109,9 @@ pub(crate) fn remember_formatter_install_choice(ws: &mut CresoWorkspace, cx: &mu
 pub(crate) fn reset_formatter_prompts(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     if ws.config.reset_formatter_prompts() {
         ws.persist_config_async(cx);
-        ws.set_info("Format on save asks again about missing formatters");
+        ws.set_info(tr!(
+            "workspace.install_modal.format_on_save_asks_again_about"
+        ));
     }
     cx.notify();
 }

@@ -34,6 +34,11 @@ fn on_adds_one_ollama_profile_per_provider() {
     assert!(!config.has_profile_choice(ProviderId::Pi));
     assert!(config.is_server_profile(Some("opencode:ollama")));
     assert!(!config.is_server_profile(Some("opencode-default")));
+    let restarts = |provider, id| config.model_change_needs_restart(provider, Some(id));
+    assert!(restarts(ProviderId::Claude, "claude:ollama"));
+    assert!(!restarts(ProviderId::Claude, "claude-default"));
+    assert!(!restarts(ProviderId::Codex, "codex:ollama"));
+    assert!(!restarts(ProviderId::OpenCode, "opencode:ollama"));
 
     let profile = config.profile_by_id("claude:ollama");
     assert_eq!(profile.map(|p| p.label.as_str()), Some("Ollama"));

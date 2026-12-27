@@ -23,13 +23,13 @@ pub struct VideoStream {
     pub codec: String,
 }
 
-/// What a video tab needs to know about a file.
+/// What a media tab needs to know about a file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MediaInfo {
     /// Length of the file, when known.
     pub duration: Option<Duration>,
-    /// The first picture stream (cover images excluded).
-    pub video: VideoStream,
+    /// The first picture stream (cover images excluded), `None` for sound files.
+    pub video: Option<VideoStream>,
     /// Codec of the first sound stream, `None` for silent files.
     pub audio_codec: Option<String>,
 }
@@ -46,7 +46,7 @@ impl MediaInfo {
 /// # Errors
 ///
 /// [`MediaError::ToolMissing`] without `ffprobe`, [`MediaError::Unreadable`] when it rejects the
-/// file, [`MediaError::NoVideo`] for files without a picture.
+/// file, [`MediaError::NoStreams`] for files without a picture or sound.
 pub fn probe(path: &Path) -> Result<MediaInfo, MediaError> {
     let output = command("ffprobe")
         .args([
@@ -143,6 +143,44 @@ impl StreamJson {
             .is_some_and(|d| d.attached_pic != 0)
     }
 
+    /// The stream as shown on screen; `None` when it states no size.
+    fn picture(&self) -> Option<VideoStream> {
+        let (width, height) = (self.width?, self.height?);
+        let width = self
+            .sample_aspect_ratio
+            .as_deref()
+            .and_then(|sar| sar.split_once(':'))
+            .and_then(|(num, den)| {
+                Some((
+                    num.trim().parse::<u64>().ok()?,
+                    den.trim().parse::<u64>().ok()?,
+                ))
+            })
+            .filter(|&(num, den)| num > 0 && den > 0)
+            .map_or(width, |(num, den)| {
+                u32::try_from(u64::from(width) * num / den).unwrap_or(width)
+            });
+        let quarter_turns = (self.rotation() / 90.0).round().rem_euclid(2.0);
+        let size = if quarter_turns > 0.5 {
+            FrameSize {
+                width: height,
+                height: width,
+            }
+        } else {
+            FrameSize { width, height }
+        };
+        let fps = self
+            .avg_frame_rate
+            .as_deref()
+            .and_then(parse_rate)
+            .or_else(|| self.r_frame_rate.as_deref().and_then(parse_rate));
+        Some(VideoStream {
+            size,
+            fps,
+            codec: self.codec_name.clone().unwrap_or_default(),
+        })
+    }
+
     /// Rotation in degrees from the display matrix or the legacy `rotate` tag.
     fn rotation(&self) -> f64 {
         self.side_data_list
@@ -162,66 +200,32 @@ impl StreamJson {
 ///
 /// # Errors
 ///
-/// [`MediaError::Unreadable`] for malformed output, [`MediaError::NoVideo`] when no picture
-/// stream (other than a cover image) is listed.
+/// [`MediaError::Unreadable`] for malformed output, [`MediaError::NoStreams`] when neither a
+/// picture stream (other than a cover image) nor a sound stream is listed.
 pub fn parse_probe_output(json: &str) -> Result<MediaInfo, MediaError> {
     let parsed: ProbeJson =
         serde_json::from_str(json).map_err(|err| MediaError::Unreadable(err.to_string()))?;
-    let video = parsed
+    let picture = parsed
         .streams
         .iter()
         .find(|stream| stream.is("video") && !stream.is_cover())
-        .ok_or(MediaError::NoVideo)?;
-    let (Some(width), Some(height)) = (video.width, video.height) else {
-        return Err(MediaError::NoVideo);
-    };
-    let width = video
-        .sample_aspect_ratio
-        .as_deref()
-        .and_then(|sar| sar.split_once(':'))
-        .and_then(|(num, den)| {
-            Some((
-                num.trim().parse::<u64>().ok()?,
-                den.trim().parse::<u64>().ok()?,
-            ))
-        })
-        .filter(|&(num, den)| num > 0 && den > 0)
-        .map_or(width, |(num, den)| {
-            u32::try_from(u64::from(width) * num / den).unwrap_or(width)
-        });
-    let quarter_turns = (video.rotation() / 90.0).round().rem_euclid(2.0);
-    let size = if quarter_turns > 0.5 {
-        FrameSize {
-            width: height,
-            height: width,
-        }
-    } else {
-        FrameSize { width, height }
-    };
-    let fps = video
-        .avg_frame_rate
-        .as_deref()
-        .and_then(parse_rate)
-        .or_else(|| video.r_frame_rate.as_deref().and_then(parse_rate));
+        .and_then(|stream| Some((stream, stream.picture()?)));
+    let sound = parsed.streams.iter().find(|stream| stream.is("audio"));
+    let main = picture
+        .as_ref()
+        .map(|(stream, _)| *stream)
+        .or(sound)
+        .ok_or(MediaError::NoStreams)?;
     let duration = parsed
         .format
         .as_ref()
         .and_then(|format| format.duration.as_deref())
-        .or(video.duration.as_deref())
+        .or(main.duration.as_deref())
         .and_then(parse_seconds);
-    let audio_codec = parsed
-        .streams
-        .iter()
-        .find(|stream| stream.is("audio"))
-        .map(|stream| stream.codec_name.clone().unwrap_or_default());
     Ok(MediaInfo {
         duration,
-        video: VideoStream {
-            size,
-            fps,
-            codec: video.codec_name.clone().unwrap_or_default(),
-        },
-        audio_codec,
+        audio_codec: sound.map(|stream| stream.codec_name.clone().unwrap_or_default()),
+        video: picture.map(|(_, video)| video),
     })
 }
 

@@ -1,5 +1,6 @@
 //! Commit message history navigation for the focused repository's input.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::Path;
 
 use gpui_kit::component::input::{BufferPoint, RopeExt as _, TextareaState};
@@ -54,7 +55,7 @@ impl CresoWorkspace {
     ) -> Entity<TextareaState> {
         cx.new(|cx| {
             TextareaState::new(window, cx)
-                .placeholder("Commit message…")
+                .localized_placeholder(|| tr!("git.git_commit_history.commit_message"), window, cx)
                 .auto_grow(1, 6)
         })
     }

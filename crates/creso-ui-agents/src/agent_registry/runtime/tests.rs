@@ -1,8 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
-use creso_agents::{AgentRunState, ChatMessageRole, ProviderId, WorkspaceChatStore};
+use creso_agents::{
+    AgentProfilesConfig, AgentRunState, ChatMessageRole, ProviderId, ScheduledWakeup, WakeupChange,
+    WorkspaceChatStore,
+};
 
-use super::{StoreLoadState, WorkspaceAgentRuntime};
+use super::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime};
 use crate::agent_panel::AgentSessionState;
 
 fn make_session(local_id: u64, chat_id: &str, cwd: &Path) -> AgentSessionState {
@@ -514,4 +518,38 @@ fn loading_numbers_chats_saved_without_an_open_time() {
         .map(|chat| (chat.id.as_str(), chat.opened_at_ms))
         .collect();
     assert_eq!(saved, [("recent", 2), ("stale", 1)]);
+}
+
+#[test]
+fn status_counts_separate_background_work_from_idle_and_working() {
+    let cwd = PathBuf::from("/nonexistent/creso-counts");
+    let mut rt = WorkspaceAgentRuntime::new(&cwd, false);
+    let states = [
+        (AgentRunState::Idle, false),
+        (AgentRunState::Idle, true),
+        (AgentRunState::Working, true),
+        (AgentRunState::WaitingForApproval, false),
+        (AgentRunState::Error, false),
+    ];
+    for (id, (state, wakes)) in (1..).zip(states) {
+        let mut session = make_session(id, &format!("codex-{id}"), &cwd);
+        session.run_state = state;
+        if wakes {
+            session
+                .background
+                .apply_wakeup(WakeupChange::Scheduled(ScheduledWakeup {
+                    at: SystemTime::now() + Duration::from_hours(1),
+                    reason: String::new(),
+                }));
+        }
+        rt.sessions.push(session);
+    }
+    assert_eq!(
+        rt.status_counts(&AgentProfilesConfig::default()),
+        StatusCounts {
+            working: 1,
+            approvals: 1,
+            background: 1,
+        }
+    );
 }

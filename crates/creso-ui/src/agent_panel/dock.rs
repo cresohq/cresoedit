@@ -23,11 +23,11 @@ use crate::agent_panel::tab_strip::ChatTabStripView;
 use crate::agent_panel::tab_strip::tab_box::TabBox;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
-use crate::window_chrome::{has_traffic_lights, left_panel_drag_strip};
+use crate::window_chrome::panel_strip;
 
 impl AgentPanelView {
-    /// Renders the collapsible AI Agent Dock opposite the primary sidebar, respecting macOS
-    /// traffic lights when the dock is on the left edge.
+    /// Renders the collapsible AI Agent Dock opposite the primary sidebar, leaving
+    /// room for what the window has in its corner.
     pub(crate) fn render_agent_dock(
         &self,
         is_fullscreen: bool,
@@ -36,8 +36,13 @@ impl AgentPanelView {
         let theme = cx.theme();
         let dock_side = self.state.config.dock_side;
 
-        let reserve_left_drag_strip =
-            has_traffic_lights() && !is_fullscreen && dock_side == SidebarPosition::Left;
+        let strip = panel_strip(
+            "agent-dock-window-drag-strip",
+            dock_side,
+            is_fullscreen,
+            &self.window_frame,
+            cx,
+        );
 
         let mut container = div()
             .id("agent-dock-panel")
@@ -52,11 +57,7 @@ impl AgentPanelView {
             .border_color(theme.border)
             .px_2p5()
             .pb_2p5()
-            .pt(if reserve_left_drag_strip {
-                px(0.0)
-            } else {
-                px(8.0)
-            })
+            .pt(if strip.is_some() { px(0.0) } else { px(8.0) })
             .gap_2()
             .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
@@ -79,11 +80,7 @@ impl AgentPanelView {
             SidebarPosition::Right => container.border_l_1(),
         };
 
-        if reserve_left_drag_strip {
-            container = container.child(left_panel_drag_strip("agent-dock-window-drag-strip"));
-        }
-
-        container = container.child(self.render_dock_header(cx));
+        container = container.children(strip).child(self.render_dock_header(cx));
         let visible_sessions = self.visible_agent_sessions(cx);
         if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));
@@ -103,7 +100,7 @@ impl AgentPanelView {
         if let Some(active_id) = self.active_agent_session_id(cx)
             && let Some(session) = self.agent_session_ref(active_id, cx)
         {
-            container.child(self.render_agent_conversation(session, true, cx))
+            container.child(self.render_agent_conversation(session, cx))
         } else {
             container.child(self.render_dock_launcher(cx))
         }
@@ -141,7 +138,7 @@ impl AgentPanelView {
                             .text_xs()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("Agents"),
+                            .child(tr!("agents.dock.agents")),
                     )
                     .child(
                         div()
@@ -171,7 +168,10 @@ impl AgentPanelView {
                     .w(rems(width))
                     .h(rems(height))
                     .child(new_chat_button_content(provider))
-                    .tooltip(format!("New {} chat", provider.display_name()))
+                    .tooltip(tr!(
+                        "agents.dock.new_chat",
+                        provider = provider.display_name()
+                    ))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.spawn_agent_session(provider, window, cx);
                     })),
@@ -184,9 +184,9 @@ impl AgentPanelView {
     fn render_dock_header_actions(&self, cx: &Context<'_, Self>) -> Div {
         let archived_count = self.visible_archived_chats(cx).len();
         let archive_tooltip = if archived_count > 0 {
-            format!("Archive ({archived_count})")
+            tr!("agents.dock.archive_2", archived_count)
         } else {
-            String::from("Archive")
+            String::from(tr!("agents.dock.archive"))
         };
 
         div()
@@ -201,7 +201,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Play).xsmall())
-                    .tooltip("Open Creso Pilot")
+                    .tooltip(tr!("agents.dock.open_creso_pilot"))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         crate::workspace::pull_requests::open_pilot_view(this, window, cx);
                     })),
@@ -230,9 +230,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip(crate::actions::shortcut_text(
-                        "Open Fullscreen AI Workspace ({toggle_agent_fullscreen})",
-                    ))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.dock.open_fullscreen_ai_workspace"
+                    )))
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
@@ -242,7 +242,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Settings2).xsmall())
-                    .tooltip("CLIs, Updates & Accounts")
+                    .tooltip(tr!("agents.dock.clis_updates_accounts"))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.open_provider_settings(window, cx);
                     })),
@@ -252,9 +252,9 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label("×")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Hide Agent Dock ({toggle_agent_dock})",
-                    ))
+                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                        "agents.dock.hide_agent_dock"
+                    )))
                     .on_click(self.workspace_listener(|this, _, window, cx| {
                         this.toggle_agent_dock(window, cx);
                     })),
@@ -302,12 +302,14 @@ impl AgentPanelView {
             session.activity_label(),
             self.state.config.tooltip_title_chars,
         );
-        let (bg, border) = super::fullscreen_rail::row_colors(is_active, selected, theme);
+        let (bg, border) =
+            super::fullscreen_rail::row_colors(is_active, selected, session.marked, theme);
         // Same outer width in both states, so switching chats never re-wraps the strip.
         let tab_box = TabBox::new(is_active, f32::from(rem));
 
         div()
             .id((tab_id, local_id))
+            .relative()
             .flex()
             .items_center()
             .gap_1p5()
@@ -336,6 +338,7 @@ impl AgentPanelView {
                 }),
             )
             .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .when(session.marked, |tab| tab.child(super::fullscreen_rail::mark_line(theme.warning)))
             .child(provider_icon(session.provider))
             .child(
                 div()
@@ -366,7 +369,7 @@ impl AgentPanelView {
                     .ghost()
                     .flex_shrink_0()
                     .icon(Icon::new(LucideIcon::Inbox).xsmall())
-                    .tooltip("Archive chat")
+                    .tooltip(tr!("agents.dock.archive_chat"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.archive_agent_session_row(local_id, full_width, cx);
@@ -384,7 +387,7 @@ impl AgentPanelView {
             div()
                 .text_xs()
                 .text_color(muted)
-                .child("Start an agent in this workspace:"),
+                .child(tr!("agents.dock.start_an_agent_in_this_workspace")),
         );
 
         for provider in self.state.profiles.enabled_providers() {
@@ -394,12 +397,14 @@ impl AgentPanelView {
             let pending = cli.is_none_or(|cli| cli.is_pending(provider));
             let version_text = status
                 .and_then(|s| s.version.as_deref())
-                .unwrap_or(if installed {
-                    "Installed"
-                } else if pending {
-                    DETECTING_LABEL
-                } else {
-                    "Not installed"
+                .unwrap_or_else(|| {
+                    if installed {
+                        tr!("agents.dock.installed")
+                    } else if pending {
+                        DETECTING_LABEL.text()
+                    } else {
+                        tr!("agents.shared.not_installed")
+                    }
                 });
 
             list = list.child(
@@ -445,7 +450,11 @@ impl AgentPanelView {
                         div()
                             .text_xs()
                             .text_color(theme.primary)
-                            .child(if installed { "Start →" } else { "Install" }),
+                            .child(if installed {
+                                tr!("agents.dock.start")
+                            } else {
+                                tr!("common.install")
+                            }),
                     ),
             );
         }
@@ -464,7 +473,7 @@ impl AgentPanelView {
                 .py_3()
                 .text_xs()
                 .text_color(muted)
-                .child("Enable a provider in Settings → Providers to start a chat.");
+                .child(tr!("agents.dock.enable_a_provider_in_settings"));
         }
 
         let mut card = div()
@@ -486,13 +495,13 @@ impl AgentPanelView {
                             .text_sm()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .child("Set up your AI CLIs"),
+                            .child(tr!("agents.dock.set_up_your_ai_clis")),
                     )
                     .child(
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Install coding agents directly from CresoEdit."),
+                            .child(tr!("agents.dock.install_coding_agents_directly_from")),
                     ),
             );
 
@@ -504,7 +513,7 @@ impl AgentPanelView {
             Button::new("onboard-open-settings-btn")
                 .xsmall()
                 .ghost()
-                .label("Open Settings → Providers")
+                .label(tr!("agents.dock.open_settings_providers"))
                 .on_click(self.workspace_listener(|this, _, window, cx| {
                     this.open_provider_settings(window, cx);
                 })),
@@ -561,7 +570,11 @@ impl AgentPanelView {
                     .child(
                         Button::new(("onboard-install-btn", provider as usize))
                             .xsmall()
-                            .label(if running { "Installing…" } else { "Install" })
+                            .label(if running {
+                                tr!("agents.shared.installing")
+                            } else {
+                                tr!("common.install")
+                            })
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.install_agent_cli(provider, window, cx);
                             })),
@@ -636,7 +649,12 @@ fn session_tab_tooltip(
 ) -> String {
     let title = one_line_capped(title, max_title_chars);
     let activity = one_line_capped(activity, max_title_chars);
-    format!("{provider} · {title} · {activity} · Right-click to rename")
+    tr!(
+        "agents.dock.right_click_to_rename",
+        provider,
+        title,
+        activity
+    )
 }
 
 fn one_line_capped(text: &str, max_chars: usize) -> String {

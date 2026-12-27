@@ -11,6 +11,11 @@ pub const MAX_SYNTAX_HIGHLIGHT_BYTES: usize = 2 * 1024 * 1024;
 /// Maximum single-line byte length eligible for Wasm Tree-sitter syntax highlighting (16 KiB).
 pub const MAX_SYNTAX_HIGHLIGHT_LINE_BYTES: usize = 16 * 1024;
 
+/// Lines with text and of normal length that make parsing a file with overlong lines worthwhile.
+///
+/// A minified bundle or a dump has next to none of them.
+const MIN_HIGHLIGHTED_LINES: usize = 10;
+
 /// Maximum document byte length eligible for color-picker subprocess scanning (512 KiB).
 ///
 /// Matches a single extension scan chunk so opening or editing a large file never fans out into
@@ -51,8 +56,10 @@ pub const fn exceeds_syntax_highlight_limits(byte_len: usize, max_line_bytes: us
     byte_len > MAX_SYNTAX_HIGHLIGHT_BYTES || max_line_bytes > MAX_SYNTAX_HIGHLIGHT_LINE_BYTES
 }
 
-/// Returns `true` when `rope` is in large-file mode: too big or with a line too long for syntax
-/// highlighting. Optional overviews such as the editor minimap are off for these files.
+/// Returns `true` when `rope` is in large-file mode: too big, or with an overlong line.
+///
+/// Soft wrap and optional overviews such as the editor minimap are off for these files; syntax
+/// highlighting follows [`rope_allows_syntax_highlighting`].
 ///
 /// Stops at the first line over the limit, but scans every line of a normal file, so call it
 /// off the UI thread.
@@ -64,12 +71,71 @@ pub fn rope_exceeds_syntax_highlight_limits(rope: &ropey::Rope) -> bool {
             .any(|line| line.len() > MAX_SYNTAX_HIGHLIGHT_LINE_BYTES)
 }
 
+/// Returns `true` when `rope` gets syntax highlighting.
+///
+/// Overlong lines alone do not turn it off: the editor draws them without colors, and they cost
+/// no more to parse than the same text on short lines. An HTML page with embedded images keeps
+/// its colors this way. A file that is (almost) only overlong lines stays plain text, because
+/// parsing it would show nothing.
+///
+/// Usually stops after the first few lines.
+#[must_use]
+pub fn rope_allows_syntax_highlighting(rope: &ropey::Rope) -> bool {
+    if rope.len() > MAX_SYNTAX_HIGHLIGHT_BYTES {
+        return false;
+    }
+    let mut highlighted = 0;
+    let mut overlong = false;
+    for line in rope.lines(ropey::LineType::LF) {
+        if line.len() > MAX_SYNTAX_HIGHLIGHT_LINE_BYTES {
+            overlong = true;
+        } else if line.chars().any(|c| !c.is_whitespace()) {
+            highlighted += 1;
+            if highlighted >= MIN_HIGHLIGHTED_LINES {
+                return true;
+            }
+        }
+    }
+    !overlong
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        MAX_SYNTAX_HIGHLIGHT_BYTES, MAX_SYNTAX_HIGHLIGHT_LINE_BYTES,
-        exceeds_syntax_highlight_limits, rope_exceeds_syntax_highlight_limits,
+        MAX_SYNTAX_HIGHLIGHT_BYTES, MAX_SYNTAX_HIGHLIGHT_LINE_BYTES, MIN_HIGHLIGHTED_LINES,
+        exceeds_syntax_highlight_limits, rope_allows_syntax_highlighting,
+        rope_exceeds_syntax_highlight_limits,
     };
+
+    fn allows(text: &str) -> bool {
+        rope_allows_syntax_highlighting(&ropey::Rope::from_str(text))
+    }
+
+    #[test]
+    fn page_with_an_embedded_image_keeps_its_highlighting() {
+        let image = "x".repeat(MAX_SYNTAX_HIGHLIGHT_LINE_BYTES + 1);
+        let lines = "<p>text</p>\n".repeat(MIN_HIGHLIGHTED_LINES);
+        assert!(allows(&format!("{image}\n{lines}")));
+        assert!(allows(&format!("{lines}{image}\n")));
+    }
+
+    #[test]
+    fn files_of_only_overlong_lines_are_not_parsed() {
+        let bundle = "x".repeat(MAX_SYNTAX_HIGHLIGHT_LINE_BYTES + 1);
+        assert!(!allows(&bundle));
+        assert!(!allows(&format!("/* license */\n{bundle}\n")));
+        let blank = " \n".repeat(MIN_HIGHLIGHTED_LINES);
+        assert!(!allows(&format!("{bundle}\n{blank}")));
+    }
+
+    #[test]
+    fn short_and_huge_files_follow_the_size_limit() {
+        assert!(allows(""));
+        assert!(allows("fn main() {}\n"));
+        assert!(!allows(
+            &"0123456789\n".repeat(MAX_SYNTAX_HIGHLIGHT_BYTES / 10)
+        ));
+    }
 
     #[test]
     fn rope_guard_flags_long_lines_and_huge_files() {

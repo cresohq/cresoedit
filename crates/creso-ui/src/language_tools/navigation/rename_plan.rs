@@ -60,22 +60,20 @@ pub(crate) enum PlanError {
 impl fmt::Display for PlanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Stale => {
-                f.write_str("The file changed after the extension computed the rename. Try again.")
+            Self::Stale => f.write_str(tr!(
+                "language_tools.rename_plan.the_file_changed_after_the_extension"
+            )),
+            Self::Unsaved(file) => f.write_str(&tr!("language_tools.rename_plan.unsaved", file)),
+            Self::Unreadable(file, why) => {
+                f.write_str(&tr!("language_tools.rename_plan.unreadable", file, why))
             }
-            Self::Unsaved(file) => write!(
-                f,
-                "{file} has unsaved changes the extension cannot see. Save it and try again."
-            ),
-            Self::Unreadable(file, why) => write!(f, "Cannot rename in {file}: {why}."),
             Self::InvalidRange(file) => {
-                write!(f, "The extension returned edits that do not fit {file}.")
+                f.write_str(&tr!("language_tools.rename_plan.invalid_range", file))
             }
-            Self::ReadOnly(file) => write!(f, "{file} is read-only in the editor."),
-            Self::OpenedSince(file) => write!(
-                f,
-                "{file} was opened after the preview. Rename again to include it."
-            ),
+            Self::ReadOnly(file) => f.write_str(&tr!("language_tools.rename_plan.read_only", file)),
+            Self::OpenedSince(file) => {
+                f.write_str(&tr!("language_tools.rename_plan.opened_since", file))
+            }
         }
     }
 }
@@ -210,11 +208,13 @@ pub(crate) fn plan(
 }
 
 /// Why a file could not be used.
-pub(crate) const fn unreadable_reason(file: &FileText) -> &'static str {
+pub(crate) fn unreadable_reason(file: &FileText) -> &'static str {
     match file {
-        FileText::Text(_) | FileText::Missing => "the file cannot be read",
-        FileText::TooLarge => "the file is too large",
-        FileText::Binary => "the file is not UTF-8 text",
+        FileText::Text(_) | FileText::Missing => {
+            tr!("language_tools.rename_plan.the_file_cannot_be_read")
+        }
+        FileText::TooLarge => tr!("language_tools.rename_plan.the_file_is_too_large"),
+        FileText::Binary => tr!("language_tools.rename_plan.the_file_is_not_utf_8"),
     }
 }
 

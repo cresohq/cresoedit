@@ -14,7 +14,14 @@ pub(super) fn shortcut_matches(
     query: &str,
 ) -> bool {
     entry_matches(
-        &[spec.label, spec.category, category, "shortcut", "shortcuts"],
+        &[
+            spec.label.text(),
+            spec.label.english(),
+            spec.category.text(),
+            category,
+            "shortcut",
+            "shortcuts",
+        ],
         keys,
         style,
         query,

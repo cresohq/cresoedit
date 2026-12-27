@@ -11,20 +11,26 @@ use super::CresoWorkspace;
 use crate::actions::{CopyAbsolutePath, CopyRelativePath, SidebarRevealInFinder};
 
 /// Menu label for showing an entry in the system file manager.
-const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
-    "Reveal in Finder"
+const REVEAL_LABEL: creso_i18n::Key = if cfg!(target_os = "macos") {
+    tr_key!("workspace.path_clipboard.reveal_in_finder")
 } else if cfg!(windows) {
-    "Show in File Explorer"
+    tr_key!("workspace.path_clipboard.show_in_file_explorer")
 } else {
-    "Show in File Manager"
+    tr_key!("workspace.path_clipboard.show_in_file_manager")
 };
 
 /// Appends Copy Path, Copy Relative Path, and Reveal in Finder / Show in File Manager, acting on
 /// the targets set with [`CresoWorkspace::set_path_menu_targets`].
 pub(crate) fn add_path_items(menu: NativeMenu) -> NativeMenu {
-    menu.menu("Copy Path", Box::new(CopyAbsolutePath))
-        .menu("Copy Relative Path", Box::new(CopyRelativePath))
-        .menu(REVEAL_LABEL, Box::new(SidebarRevealInFinder))
+    menu.menu(
+        tr!("workspace.path_clipboard.copy_path"),
+        Box::new(CopyAbsolutePath),
+    )
+    .menu(
+        tr!("workspace.path_clipboard.copy_relative_path"),
+        Box::new(CopyRelativePath),
+    )
+    .menu(REVEAL_LABEL.text(), Box::new(SidebarRevealInFinder))
 }
 
 /// Copies the location of a gutter line (`path:line`) of an open document.
@@ -165,15 +171,9 @@ impl CresoWorkspace {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         let count = paths.len();
         self.set_info(if relative {
-            if count == 1 {
-                String::from("Copied relative path")
-            } else {
-                format!("Copied {count} relative paths")
-            }
-        } else if count == 1 {
-            String::from("Copied path")
+            tr_n!("workspace.path_clipboard.copied_relative_paths", count)
         } else {
-            format!("Copied {count} paths")
+            tr_n!("workspace.path_clipboard.copied_paths", count)
         });
         cx.notify();
     }
@@ -219,9 +219,9 @@ impl CresoWorkspace {
             let _ = this.update(cx, |ws, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 ws.set_info(String::from(if relative {
-                    "Copied relative path with line"
+                    tr!("workspace.path_clipboard.copied_relative_path_with_line")
                 } else {
-                    "Copied path with line"
+                    tr!("workspace.path_clipboard.copied_path_with_line")
                 }));
                 cx.notify();
             });

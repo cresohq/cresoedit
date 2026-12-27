@@ -9,6 +9,8 @@
 // on `OpenFile::Large` in `fixture.rs`.
 // Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
 #[cfg(not(target_os = "linux"))]
+mod chat_mark;
+#[cfg(not(target_os = "linux"))]
 mod chat_search;
 // Uses the chat hooks of `chat_tabs`; a layout check without render counts.
 #[cfg(not(target_os = "linux"))]
@@ -23,6 +25,10 @@ mod autosave;
 mod commit_box;
 mod config_notice;
 mod delegation;
+// Dictating into the message field; checks the text, not render counts. Uses the chat hooks of
+// `chat_tabs`.
+#[cfg(not(target_os = "linux"))]
+mod dictation;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
 mod dock_resize;
@@ -57,6 +63,10 @@ mod git_open_at_change;
 mod git_untrusted;
 #[cfg(not(target_os = "linux"))]
 mod hex_editor;
+// Mouse zoom and dragging in image tabs; checks the layout, not render counts.
+mod image_preview;
+// Checks the texts, not render counts.
+mod interface_language;
 mod language_tools;
 // Not recorded in `perf-baseline-linux.json` yet (see `chat_tabs` above).
 #[cfg(not(target_os = "linux"))]
@@ -79,8 +89,15 @@ mod shortcuts;
 mod terminal_find;
 mod terminal_projects;
 mod todo_explorer;
+// What sits in the upper window corners; a layout check without render counts.
+#[cfg(not(target_os = "macos"))]
+mod top_corners;
 // Turn-undo conflict modal flow; checks state and rendering, not render counts.
 mod turn_undo_modal;
+// The composer's usage popover; checks state, not render counts. Uses the chat hooks of
+// `chat_tabs`.
+#[cfg(not(target_os = "linux"))]
+mod usage_menu;
 #[cfg(not(target_os = "linux"))]
 mod workbook;
 // Workspace Profiles; checks state, not render counts.

@@ -197,7 +197,7 @@ pub(super) fn captured_binding(keystroke: &Keystroke, style: KeyStyle) -> Option
 pub fn format_binding(binding: &str, style: KeyStyle) -> String {
     let trimmed = binding.trim();
     if trimmed.is_empty() {
-        return String::from("Unbound");
+        return String::from(tr!("shortcuts.labels.unbound"));
     }
     if style == KeyStyle::Mac {
         return trimmed

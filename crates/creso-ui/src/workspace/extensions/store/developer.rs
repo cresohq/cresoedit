@@ -18,9 +18,9 @@ use crate::workspace::CresoWorkspace;
 /// Text of an extension's log tab.
 pub(super) fn log_text(name: &str, entries: &[logs::LogEntry]) -> String {
     if entries.is_empty() {
-        return format!(
-            "{name} has not written anything or failed since CresoEdit started.\n\
-             Its stderr lines and its errors, crashes, and timeouts appear here (kept in memory only).\n"
+        return tr!(
+            "extensions.developer.has_not_written_anything_or_failed",
+            name
         );
     }
     logs::format(entries)
@@ -43,9 +43,7 @@ pub(in crate::workspace::extensions) fn load_extension_folder(
         files: false,
         directories: true,
         multiple: false,
-        prompt: Some(
-            "Load extension folder (runs its dev_binary with your user permissions)".into(),
-        ),
+        prompt: Some(tr!("extensions.developer.load_extension_folder_runs_its_dev").into()),
     });
     cx.spawn_in(window, async move |this, cx| match receiver.await {
         Ok(Ok(Some(paths))) => {
@@ -100,7 +98,7 @@ pub(super) fn show_log(
     let text = log_text(name, &logs::entries(id));
     let doc = Document::new_scratch(
         DocumentId::new(0),
-        format!("{name} Log"),
+        tr!("extensions.developer.log", name),
         LanguageId::from_path(Path::new("extension.log")),
         &text,
     );
@@ -116,8 +114,10 @@ pub(super) fn render_reload_button(
 ) -> Button {
     Button::new(format!("addon-reload-{id}"))
         .small()
-        .label("Reload")
-        .tooltip("Read the manifest again and restart the extension")
+        .label(tr!("extensions.developer.reload"))
+        .tooltip(tr!(
+            "extensions.developer.read_the_manifest_again_and_restart"
+        ))
         .disabled(busy)
         .on_click(cx.listener(|ws, _, window, cx| {
             reload(ws, window, cx);
@@ -148,7 +148,7 @@ pub(super) fn render_development_errors(
                 .child(
                     Button::new(("addon-reload-broken", index))
                         .small()
-                        .label("Reload")
+                        .label(tr!("extensions.developer.reload"))
                         .disabled(busy)
                         .on_click(cx.listener(|ws, _, window, cx| {
                             reload(ws, window, cx);
@@ -158,7 +158,7 @@ pub(super) fn render_development_errors(
                     Button::new(("addon-remove-broken", index))
                         .small()
                         .ghost()
-                        .label("Remove")
+                        .label(tr!("common.remove"))
                         .disabled(busy)
                         .on_click(cx.listener(move |ws, _, window, cx| {
                             remove_folder(ws, folder.clone(), window, cx);
@@ -171,7 +171,7 @@ pub(super) fn render_development_errors(
                 .child(message(&path, cx));
             Some(extension_row(
                 label,
-                Some("Development"),
+                Some(tr!("extensions.shared.development")),
                 details,
                 actions,
                 cx,
@@ -195,7 +195,7 @@ pub(in crate::workspace::extensions) fn render_url_field(
             .flex_col()
             .gap_1()
             .child(message(
-                "Paste a GitHub release link, or the link of a release asset:",
+                tr!("extensions.developer.paste_a_github_release_link_or"),
                 cx,
             ))
             .child(
@@ -207,7 +207,7 @@ pub(in crate::workspace::extensions) fn render_url_field(
                     .child(
                         Button::new("extensions-url-install")
                             .small()
-                            .label("Install")
+                            .label(tr!("common.install"))
                             .disabled(state.preparing.is_some())
                             .on_click(cx.listener(|ws, _, window, cx| {
                                 super::trust::install_from_url(ws, window, cx);
@@ -217,7 +217,7 @@ pub(in crate::workspace::extensions) fn render_url_field(
                         Button::new("extensions-url-cancel")
                             .small()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(cx.listener(|ws, _, _, cx| {
                                 ws.extensions.addons.url_open = false;
                                 cx.notify();

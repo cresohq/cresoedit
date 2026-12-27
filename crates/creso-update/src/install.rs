@@ -22,6 +22,8 @@ pub enum PackageKind {
     Tarball,
     /// The `.deb` package, installed by the system's package manager.
     Deb,
+    /// The pacman package of the releases (`.pkg.tar.zst`), installed with `pacman -U`.
+    Pacman,
     /// A distribution package (for example the AUR's `cresoedit-bin`). Its package manager
     /// updates it; CresoEdit only tells about new releases.
     System,
@@ -36,6 +38,7 @@ impl PackageKind {
             "appimage" => Some(Self::AppImage),
             "tar.gz" => Some(Self::Tarball),
             "deb" => Some(Self::Deb),
+            "pacman" => Some(Self::Pacman),
             "system" => Some(Self::System),
             _ => None,
         }
@@ -49,6 +52,7 @@ impl PackageKind {
             Self::AppImage => Some(format!("CresoEdit-{version}-{}.AppImage", arch.name())),
             Self::Tarball => Some(format!("cresoedit-{version}-linux-{}.tar.gz", arch.name())),
             Self::Deb => Some(format!("cresoedit_{version}_{}.deb", arch.debian_name())),
+            Self::Pacman => Some(format!("cresoedit-{version}-1-{}.pkg.tar.zst", arch.name())),
             Self::System => None,
             Self::WindowsSetup => matches!(arch, Arch::X86_64)
                 .then(|| format!("cresoedit-{version}-windows-{}-setup.exe", arch.name())),
@@ -136,6 +140,7 @@ impl Installation {
             PackageKind::AppImage => appimage.filter(|path| path.is_absolute())?.to_path_buf(),
             PackageKind::Tarball
             | PackageKind::Deb
+            | PackageKind::Pacman
             | PackageKind::System
             | PackageKind::WindowsSetup => payload.to_path_buf(),
         };

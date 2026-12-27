@@ -7,11 +7,15 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 pub mod actions;
 pub mod agent_profiles;
 pub mod background_task;
 pub mod clock_format;
 pub mod coalesced_writer;
+pub mod dates;
 pub mod documentation;
 pub mod drag;
 pub mod file_find;
@@ -19,7 +23,9 @@ pub mod file_icon_view;
 pub mod gh_status;
 pub mod icon_pack_registry;
 pub mod input_history;
+pub mod localized_input;
 pub mod markdown_urls;
+pub mod moving_folder;
 pub mod search_history;
 pub mod selectable_markdown;
 pub mod view_helpers;

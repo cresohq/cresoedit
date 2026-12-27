@@ -77,6 +77,7 @@ fn the_linux_offer_depends_on_the_package() -> Result<(), &'static str> {
             UpdateAction::Install,
         ),
         (Offer::Deb, "Download", UpdateAction::Install),
+        (Offer::Pacman, "Download", UpdateAction::Install),
         (
             Offer::PackageManager,
             "Release Notes",
@@ -116,6 +117,15 @@ fn the_linux_toast_follows_the_install_to_its_end() -> Result<(), &'static str> 
             .ends_with("run: sudo apt install '/d/cresoedit_2.3.0_amd64.deb'")
     );
     assert_eq!(labels(&deb), ["Copy Command", "Open Installer"]);
+
+    let command = "sudo pacman -U '/d/cresoedit-2.3.0-1-x86_64.pkg.tar.zst'";
+    let pacman = ToastFacts {
+        command: Some(command),
+        ..facts(Offer::Pacman)
+    };
+    let pacman = toast_model(&UpdatePhase::InstallerReady, &pacman).ok_or("no toast")?;
+    assert!(pacman.detail.ends_with(command));
+    assert_eq!(labels(&pacman), ["Later", "Copy Command"]);
     Ok(())
 }
 

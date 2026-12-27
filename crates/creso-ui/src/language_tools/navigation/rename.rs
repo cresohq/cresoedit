@@ -32,7 +32,9 @@ pub(crate) fn on_rename_symbol(
     let Some((doc_id, offset)) =
         focused_cursor(ws, cx).filter(|(doc_id, _)| offers(ws, *doc_id, None))
     else {
-        ws.set_info("No extension offers rename for this file");
+        ws.set_info(tr!(
+            "language_tools.rename.no_extension_offers_rename_for_this"
+        ));
         cx.notify();
         return;
     };
@@ -74,22 +76,26 @@ fn submit(
 ) {
     let name = name.trim();
     if !valid_new_name(name) {
-        ws.set_error("Enter a name on one line, at most 256 bytes");
+        ws.set_error(tr!("language_tools.rename.enter_a_name_on_one_line"));
         cx.notify();
         return;
     }
     ws.dismiss_modal(window, cx);
     if !same_revision(at, tool_revision(ws, doc_id)) {
-        ws.set_error("The file changed while you entered the name. Try again.");
+        ws.set_error(tr!(
+            "language_tools.rename.the_file_changed_while_you_entered"
+        ));
         cx.notify();
         return;
     }
     let Some((reply, host, extension)) = send_rename(ws, doc_id, offset, name, cx) else {
-        ws.set_info("No extension offers rename for this file");
+        ws.set_info(tr!(
+            "language_tools.rename.no_extension_offers_rename_for_this"
+        ));
         cx.notify();
         return;
     };
-    ws.set_info(format!("Renaming ({extension})…"));
+    ws.set_info(tr!("language_tools.rename.renaming", extension));
     cx.notify();
     let task = cx.spawn_in(window, async move |this, cx| {
         let Ok(answer) = reply.recv().await else {
@@ -99,14 +105,14 @@ fn submit(
             Ok(Some(answer)) => answer,
             Ok(None) => {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_info("Nothing to rename here");
+                    ws.set_info(tr!("language_tools.rename.nothing_to_rename_here"));
                     cx.notify();
                 });
                 return;
             }
             Err(error) => {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_error(format!("Rename Symbol ({extension}): {error}"));
+                    ws.set_error(tr!("language_tools.rename.rename_symbol", extension, error));
                     cx.notify();
                 });
                 return;
@@ -126,7 +132,7 @@ fn submit(
             .await;
         let _ = this.update_in(cx, |ws, window, cx| match planned {
             Ok(plan) if plan.files.is_empty() => {
-                ws.set_info("Nothing to rename here");
+                ws.set_info(tr!("language_tools.rename.nothing_to_rename_here"));
                 cx.notify();
             }
             Ok(plan) => open_preview(ws, plan, host, window, cx),
@@ -289,7 +295,7 @@ fn open_preview(
             RenamePreviewEvent::Cancel => ws.dismiss_modal(window, cx),
         },
     );
-    ws.set_info("Review the rename and apply it");
+    ws.set_info(tr!("language_tools.rename.review_the_rename_and_apply_it"));
     let focus = view.read(cx).focus_handle.clone();
     ws.present_modal(
         ActiveModal::Navigation(NavigationModal::RenamePreview {

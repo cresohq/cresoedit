@@ -15,6 +15,7 @@ CresoEdit checks for new releases on its own and installs them when you agree. T
 - **AppImage and `.tar.gz` installs** download the update, verify its checksum, replace themselves, and offer a restart (**Restart to finish the update**).
 - **AppImage managers** such as AppManager, Gear Lever, and AppImageUpdate recognize the CresoEdit AppImage and can update it themselves. They download only the parts that changed (from the `.zsync` file on each release). Updating from inside CresoEdit keeps working alongside them.
 - **`.deb` installs** download the new package for your system's installer; install it with `sudo apt install ./cresoedit_*.deb`.
+- **pacman installs** (Arch-based systems, `.pkg.tar.zst`) download the new package to your downloads folder and verify its checksum. **Copy Command** copies the `sudo pacman -U …` command that installs it; run it in a terminal, then restart CresoEdit. `pacman -Syu` does not update CresoEdit, as it is not in a pacman repository.
 
 ## Windows
 
@@ -37,7 +38,11 @@ After an update, the first start of the installed app (macOS, Linux, or Windows 
 
 ## Agent CLIs
 
-Agent CLIs are updated separately under **Settings → Providers** (per provider, or **Update All**). CresoEdit checks their versions the first time you use an agent feature and every four hours after that. When installed CLIs have newer versions, a toast in the bottom-right corner says "CLI update available" or "N CLI updates available". **Update** (or **Update All**) updates them. **Later** (or ×) hides the toast, also after a restart, until a CLI offers a newer version than the one you postponed or another CLI becomes outdated. **Settings → Providers** keeps showing the available updates.
+Agent CLIs are updated separately from CresoEdit. CresoEdit checks their versions the first time you use an agent feature and every four hours after that, and installs newer versions on its own: a short notice says when one was updated (for example "Updated Claude Code (0.120.0)"). Chats that are already open keep running on the previous version; new chats use the new one. Each new version is tried once per session; if that update fails, the toast below offers it again.
+
+Claude Code is installed from the newest `claude-agent-acp` release on GitHub, checked against the SHA-256 GitHub lists for the download, so new Claude Code versions and models arrive without a CresoEdit update. When GitHub cannot be asked (no connection, or its limit of 60 requests per hour for your network is used up), a new install uses the release built into CresoEdit. An update then keeps your version and says why, unless the built-in release is newer.
+
+Turn automatic installs off under **Settings → Application → Updates → Update agent CLIs automatically** (`auto_update_agent_clis`). Then, and when an update failed, a toast in the bottom-right corner says "CLI update available" or "N CLI updates available". **Update** (or **Update All**) updates them, as does **Update** in **Settings → Providers**. **Later** (or ×) hides the toast, also after a restart, until a CLI offers a newer version than the one you postponed or another CLI becomes outdated. **Settings → Providers** keeps showing the available updates.
 
 ## Extensions
 

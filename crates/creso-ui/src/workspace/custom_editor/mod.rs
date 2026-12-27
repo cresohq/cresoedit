@@ -101,9 +101,9 @@ impl CustomEditorTabs {
                 .iter()
                 .any(|provider| provider.editors.extension_id() == id);
             let reason = if !offered {
-                "The extension for this tab was turned off or removed."
+                tr!("extensions.custom_editor.the_extension_for_this_tab_was_2")
             } else if stopped.contains(id) {
-                "The extension for this tab was updated."
+                tr!("extensions.custom_editor.the_extension_for_this_tab_was")
             } else {
                 continue;
             };

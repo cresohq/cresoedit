@@ -18,8 +18,13 @@ pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
 /// Button label: `Default thinking` or `Thinking: High`.
 pub(super) fn button_label(thinking: Option<&PilotThinking>) -> String {
     thinking.map_or_else(
-        || String::from("Default thinking"),
-        |t| format!("Thinking: {}", capitalized(&t.value)),
+        || String::from(tr!("pilot.thinking_menu.default_thinking")),
+        |t| {
+            tr!(
+                "pilot.thinking_menu.thinking",
+                value = capitalized(&t.value)
+            )
+        },
     )
 }
 
@@ -73,7 +78,10 @@ pub(crate) fn thinking_button(
             let only_default = known.is_empty();
             for choice in menu_choices(known, current.as_ref()) {
                 let thinking = choice.as_ref().map(|c| c.thinking.clone());
-                let text = choice.map_or_else(|| String::from("Default"), |c| c.label);
+                let text = choice.map_or_else(
+                    || String::from(tr!("pilot.thinking_menu.default")),
+                    |c| c.label,
+                );
                 let checked = thinking == current;
                 let on_pick = on_pick.clone();
                 menu = menu.item(
@@ -85,10 +93,13 @@ pub(crate) fn thinking_button(
             if only_default {
                 let note = match provider {
                     Some(p) if ModelCatalog::is_loading(p, cx) => {
-                        String::from("Loading thinking levels…")
+                        String::from(tr!("pilot.thinking_menu.loading_thinking_levels"))
                     }
-                    Some(p) => format!("{} reported no thinking levels yet", p.display_name()),
-                    None => String::from("Add a provider first"),
+                    Some(p) => tr!(
+                        "pilot.thinking_menu.reported_no_thinking_levels_yet",
+                        p = p.display_name()
+                    ),
+                    None => String::from(tr!("pilot.thinking_menu.add_a_provider_first")),
                 };
                 menu = menu.item(PopupMenuItem::new(note).disabled(true));
             }

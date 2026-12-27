@@ -45,9 +45,9 @@ pub(super) fn encoding_menu(
         );
     }
     let menu = if on_disk {
-        NativeMenu::new().submenu("Reopen with Encoding", reopen)
+        NativeMenu::new().submenu(tr!("workspace.encoding_menu.reopen_with_encoding"), reopen)
     } else {
         NativeMenu::new()
     };
-    menu.submenu("Save with Encoding", save)
+    menu.submenu(tr!("workspace.encoding_menu.save_with_encoding"), save)
 }

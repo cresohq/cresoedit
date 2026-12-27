@@ -104,6 +104,8 @@ gpui_kit::actions!(
         #[derive(Eq)]
         ArchiveAgentChat,
         #[derive(Eq)]
+        ToggleAgentChatMark,
+        #[derive(Eq)]
         OpenCresoPilot,
         #[derive(Eq)]
         AttachSelectionToAgent,
@@ -301,7 +303,7 @@ gpui_kit::actions!(
 );
 
 /// Category of the cursor movement actions, whose default keys the input component binds.
-pub const CURSOR_MOVEMENT: &str = "Cursor Movement";
+pub const CURSOR_MOVEMENT: creso_i18n::Key = tr_key!("shortcuts.category.cursor_movement");
 
 /// Key context string attached to the focusable file tree container in the sidebar.
 pub const SIDEBAR_TREE_CONTEXT: &str = "SidebarTree";

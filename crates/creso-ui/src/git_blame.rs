@@ -103,34 +103,26 @@ impl EditorBlameCache {
 pub(crate) fn format_relative_time(timestamp_secs: i64, now_secs: i64) -> String {
     let delta = now_secs.saturating_sub(timestamp_secs);
     if delta < SECONDS_PER_MINUTE {
-        return String::from("just now");
+        return String::from(tr!("git.git_blame.just_now"));
     }
     if delta < SECONDS_PER_HOUR {
         let minutes = delta / SECONDS_PER_MINUTE;
-        return format_unit(minutes, "minute");
+        return tr_n!("git.git_blame.minutes_ago", minutes);
     }
     if delta < SECONDS_PER_DAY {
         let hours = delta / SECONDS_PER_HOUR;
-        return format_unit(hours, "hour");
+        return tr_n!("git.git_blame.hours_ago", hours);
     }
     if delta < SECONDS_PER_MONTH {
         let days = delta / SECONDS_PER_DAY;
-        return format_unit(days, "day");
+        return tr_n!("git.git_blame.days_ago", days);
     }
     if delta < SECONDS_PER_YEAR {
         let months = delta / SECONDS_PER_MONTH;
-        return format_unit(months, "month");
+        return tr_n!("git.git_blame.months_ago", months);
     }
     let years = delta / SECONDS_PER_YEAR;
-    format_unit(years, "year")
-}
-
-fn format_unit(count: i64, singular: &str) -> String {
-    if count == 1 {
-        format!("1 {singular} ago")
-    } else {
-        format!("{count} {singular}s ago")
-    }
+    tr_n!("git.git_blame.years_ago", years)
 }
 
 /// Truncates `summary` to at most `max_chars` characters, appending `…` when trimmed.
@@ -156,10 +148,14 @@ pub(crate) fn truncate_summary(summary: &str, max_chars: usize) -> String {
 /// Formats a single line's blame metadata into a compact ghost-text label.
 pub(crate) fn format_inline_blame(blame: LineBlame<'_>, now_secs: i64) -> String {
     match blame {
-        LineBlame::Uncommitted => String::from("You, Uncommitted changes"),
+        LineBlame::Uncommitted => String::from(tr!("git.git_blame.you_uncommitted_changes")),
         LineBlame::Committed(commit) => {
             let author = commit.author.trim();
-            let author_label = if author.is_empty() { "Unknown" } else { author };
+            let author_label = if author.is_empty() {
+                tr!("git.git_blame.unknown")
+            } else {
+                author
+            };
             let mut label = String::from(author_label);
             if commit.timestamp > 0 {
                 label.push_str(", ");

@@ -48,7 +48,7 @@ pub(crate) fn crash_link(color: Hsla, cx: &App) -> impl IntoElement {
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
         .on_click(|_, window, cx| open(true, window, cx))
-        .child("Report a Crash…")
+        .child(tr!("app.bug_report.report_a_crash_2"))
 }
 
 pub(crate) fn open(include_crash: bool, window: &mut Window, cx: &mut App) {
@@ -69,9 +69,9 @@ pub(crate) fn open(include_crash: bool, window: &mut Window, cx: &mut App) {
             .w((window.rem_size() * 40.0).min(window.viewport_size().width * 0.94))
             .overlay_closable(false)
             .title(if include_crash {
-                "Report a Crash"
+                tr!("app.bug_report.report_a_crash")
             } else {
-                "Report a Bug"
+                tr!("app.bug_report.report_a_bug")
             })
             .child(form.clone())
     });
@@ -133,15 +133,15 @@ impl Render for BugReport {
         render_span!("BugReport");
         let muted = cx.theme().muted_foreground;
         let diagnostic_label = match self.diagnostics {
-            Diagnostics::Available => "Add Diagnostics",
-            Diagnostics::Loading => "Reading Logs…",
-            Diagnostics::Added => "Diagnostics Added",
-            Diagnostics::Empty => "No Diagnostics Found",
+            Diagnostics::Available => tr!("app.bug_report.add_diagnostics"),
+            Diagnostics::Loading => tr!("app.bug_report.reading_logs"),
+            Diagnostics::Added => tr!("app.bug_report.diagnostics_added"),
+            Diagnostics::Empty => tr!("app.bug_report.no_diagnostics_found"),
         };
         let instructions = if self.copied {
-            "Report copied. Paste it into the body of your GitHub issue."
+            tr!("app.bug_report.report_copied_paste_it_into_the")
         } else {
-            "Edit your report below and review what you want to share before posting publicly."
+            tr!("app.bug_report.edit_your_report_below_and_review")
         };
 
         div()
@@ -151,7 +151,7 @@ impl Render for BugReport {
             .child(div().text_sm().text_color(muted).child(instructions))
             .child(
                 Textarea::new(&self.text)
-                    .aria_label("Bug report")
+                    .aria_label(tr!("app.bug_report.bug_report"))
                     .h((window.rem_size() * 19.0).min(window.viewport_size().height * 0.45)),
             )
             .child(
@@ -171,13 +171,13 @@ impl Render for BugReport {
                     .child(
                         Button::new("bug-report-copy")
                             .primary()
-                            .label("Copy Report")
+                            .label(tr!("app.bug_report.copy_report"))
                             .on_click(cx.listener(|form, _, _, cx| form.copy(cx))),
                     )
                     .child(
                         Button::new("bug-report-github")
                             .outline()
-                            .label("Open GitHub Issue")
+                            .label(tr!("app.bug_report.open_github_issue"))
                             .on_click(|_, _, cx| cx.open_url(NEW_ISSUE_URL)),
                     ),
             )

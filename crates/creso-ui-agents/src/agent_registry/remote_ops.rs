@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
-    RemoteCommand, SchedulePromptError, SendPromptError, git_overview_from_summary,
+    RemoteCommand, RoutineError, SchedulePromptError, SendPromptError, git_overview_from_summary,
 };
 use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
@@ -41,15 +41,20 @@ impl AgentRegistry {
                 RemoteCommand::RestoreArchivedChat {
                     reply: Some(reply), ..
                 } => {
-                    reply.respond(Err(String::from("Workspace not found.")));
+                    reply.respond(Err(String::from(tr!(
+                        "agents.remote_ops.workspace_not_found"
+                    ))));
                 }
                 RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
                 RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
-                    reply.respond(Err(String::from("Workspace not found.")));
+                    reply.respond(Err(String::from(tr!(
+                        "agents.remote_ops.workspace_not_found"
+                    ))));
                 }
+                RemoteCommand::Routine { reply, .. } => reply.respond(Err(RoutineError::Off)),
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }
             return;
@@ -142,21 +147,34 @@ impl AgentRegistry {
                 Self::restore_remote_archive(cwd, &chat_id, reply, cx);
             }
             RemoteCommand::ArchiveChat { chat_id, .. } => {
-                if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, &chat_id, cx) {
-                    let _ = Self::archive_session(cwd, local_id, cx);
-                }
+                Self::archive_remote_chat(cwd, &chat_id, cx);
             }
+            RemoteCommand::SetChatMarked {
+                chat_id, marked, ..
+            } => Self::mark_remote_chat(cwd, &chat_id, marked, cx),
             RemoteCommand::ListProviderModels {
                 provider, reply, ..
             } => Self::reply_provider_models(cwd, provider, reply, cx),
             RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
-            RemoteCommand::PilotControl { action, .. } => {
-                if let Some(host) = AgentHost::get(cx) {
-                    (host.pilot_control)(cwd, action, cx);
-                }
+            cmd @ (RemoteCommand::PilotControl { .. } | RemoteCommand::Routine { .. }) => {
+                Self::dispatch_remote_automation(cwd, cmd, cx);
             }
             // Answered in `handle_remote_command`: it needs no workspace.
             RemoteCommand::ReadAccountUsage { .. } => {}
+        }
+    }
+
+    /// Hands Creso Pilot and routine commands to the workspace, which owns both.
+    fn dispatch_remote_automation(cwd: &Path, cmd: RemoteCommand, cx: &mut App) {
+        let Some(host) = AgentHost::get(cx) else {
+            return;
+        };
+        match cmd {
+            RemoteCommand::PilotControl { action, .. } => (host.pilot_control)(cwd, action, cx),
+            RemoteCommand::Routine { action, reply, .. } => {
+                (host.routine_action)(cwd, action, reply, cx);
+            }
+            _ => {}
         }
     }
 
@@ -207,6 +225,12 @@ impl AgentRegistry {
                 chat_id, prompt_id, ..
             } => Self::remove_remote_scheduled_prompt(cwd, &chat_id, prompt_id, cx),
             other => warn!(?other, "Not a queued prompt command"),
+        }
+    }
+
+    fn archive_remote_chat(cwd: &Path, chat_id: &str, cx: &mut App) {
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
+            let _ = Self::archive_session(cwd, local_id, cx);
         }
     }
 
@@ -460,8 +484,10 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::ListProviderModels { workspace_id, .. }
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
+        | RemoteCommand::SetChatMarked { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }
-        | RemoteCommand::PilotControl { workspace_id, .. } => workspace_id,
+        | RemoteCommand::PilotControl { workspace_id, .. }
+        | RemoteCommand::Routine { workspace_id, .. } => workspace_id,
         RemoteCommand::ReadAccountUsage { .. } => "",
     }
 }

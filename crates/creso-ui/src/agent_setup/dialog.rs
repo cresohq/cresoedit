@@ -25,6 +25,9 @@ use super::bridge::{PendingProposals, Target};
 use super::plan::Edit;
 use super::proposal::{Proposal, ProposalRow, all_rejected, outcomes, with_refused};
 
+/// Answer to the agent, so it stays English.
+const WINDOW_CLOSED: &str = "The CresoEdit window closed.";
+
 /// The answer goes back a minute before the agent's MCP bridge stops waiting.
 const ANSWER_WITHIN: Duration = Duration::from_secs(PROPOSAL_WAIT_SECS.saturating_sub(60));
 
@@ -96,7 +99,7 @@ pub(super) fn open(
                 .centered()
                 .w((window.rem_size() * 40.0).min(window.viewport_size().width * 0.94))
                 .overlay_closable(false)
-                .title("Changes proposed by an agent")
+                .title(tr!("agents.dialog.changes_proposed_by_an_agent"))
                 .on_close(move |_, _, _| closed.reject())
                 .child(dialog_view.clone())
         });
@@ -104,7 +107,7 @@ pub(super) fn open(
     let reply = Answer { reply, refused };
     if opened.is_err() {
         PendingProposals::finish(&caller, cx);
-        reply.try_send(Err(String::from("The CresoEdit window closed.")));
+        reply.try_send(Err(String::from(WINDOW_CLOSED)));
         return;
     }
     let weak = view.downgrade();
@@ -161,7 +164,7 @@ async fn apply_checked(
                 super::apply::apply(ws, edits, project_root, window, cx)
             })
         })
-        .map_err(|_| String::from("The CresoEdit window closed."))?;
+        .map_err(|_| String::from(WINDOW_CLOSED))?;
     let results = task.await;
     let outcomes = outcomes(&checked, &notes, &results);
     let applied = outcomes
@@ -174,11 +177,16 @@ async fn apply_checked(
         .count();
     workspace.update(cx, |ws, cx| {
         if failed > 0 {
-            ws.set_error(format!(
-                "Applied {applied} change(s) from the agent; {failed} failed."
+            ws.set_error(tr!(
+                "agents.dialog.applied_change_s_from_the_agent_2",
+                applied,
+                failed
             ));
         } else {
-            ws.set_info(format!("Applied {applied} change(s) from the agent."));
+            ws.set_info(tr!(
+                "agents.dialog.applied_change_s_from_the_agent",
+                applied
+            ));
         }
         cx.notify();
     });
@@ -236,10 +244,14 @@ impl ProposalDialog {
         };
         let mut body = v_flex().pl_6().gap_1();
         if let Some(old) = &change.old {
-            body = body.child(value("Now", old));
+            body = body.child(value(tr!("agents.dialog.now"), old));
         }
         body = body.child(value(
-            if change.old.is_some() { "New" } else { "Adds" },
+            if change.old.is_some() {
+                tr!("agents.dialog.new")
+            } else {
+                tr!("agents.dialog.adds")
+            },
             &change.new,
         ));
         if let Some(note) = &change.note {
@@ -278,7 +290,7 @@ impl ProposalDialog {
             return footer.child(
                 Button::new("agent-setup-close")
                     .outline()
-                    .label("Close")
+                    .label(tr!("common.close"))
                     .on_click(|_, window, cx| window.close_dialog(cx)),
             );
         }
@@ -290,7 +302,7 @@ impl ProposalDialog {
             .child(
                 Button::new("agent-setup-reject")
                     .outline()
-                    .label("Reject")
+                    .label(tr!("agents.shared.reject"))
                     .on_click(move |_, window, cx| {
                         reject.reject();
                         window.close_dialog(cx);
@@ -299,7 +311,7 @@ impl ProposalDialog {
             .child(
                 Button::new("agent-setup-apply")
                     .primary()
-                    .label(format!("Apply selected ({selected})"))
+                    .label(tr!("agents.dialog.apply_selected", selected))
                     .disabled(selected == 0)
                     .on_click(move |_, window, cx| {
                         let applied = view.read_with(cx, |dialog, _| Applied {
@@ -328,9 +340,9 @@ impl Render for ProposalDialog {
                     div()
                         .text_sm()
                         .text_color(theme.foreground)
-                        .child(SharedString::from(format!(
-                            "{} wants to change CresoEdit. Only the checked changes are applied.",
-                            self.proposal.chat
+                        .child(SharedString::from(tr!(
+                            "agents.dialog.wants_to_change_cresoedit_only_the",
+                            chat = self.proposal.chat
                         ))),
                 );
         if let Some(reason) = &self.proposal.reason {
@@ -346,7 +358,7 @@ impl Render for ProposalDialog {
                 div()
                     .text_sm()
                     .text_color(theme.warning)
-                    .child("This proposal expired. Nothing was applied, and the agent was told."),
+                    .child(tr!("agents.dialog.this_proposal_expired_nothing_was")),
             );
         }
         let mut list = div()

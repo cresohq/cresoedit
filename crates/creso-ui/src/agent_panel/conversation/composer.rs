@@ -1,10 +1,11 @@
 use super::attachments::{inline_token_icons, render_attachment_chip, render_inline_token};
 use super::chip_preview_dialog::composer_token_click;
 use super::dormant_options::{composer_fallback_options, option_button_label};
+use super::option_controls::{compact_choice_label, option_icon};
 use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
+use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
-use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use crate::workspace::CresoWorkspace;
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
@@ -36,15 +37,12 @@ impl AgentPanelView {
                 .child(self.render_send_button(session))
                 .children(self.render_stop_turn_button(session))
         } else {
-            let mut controls_right = div()
+            let controls_right = div()
                 .flex()
                 .flex_row()
                 .items_center()
                 .gap_1()
                 .child(self.render_dictation_controls(cx));
-            if self.state.config.planned_messages_enabled {
-                controls_right = controls_right.child(self.render_schedule_clock_button(local_id));
-            }
             div()
                 .flex()
                 .flex_row()
@@ -60,7 +58,6 @@ impl AgentPanelView {
                 )
         };
 
-        let has_inline_tokens = !self.state.prompt_input.read(cx).tokens().is_empty();
         div()
             .flex()
             .flex_col()
@@ -70,7 +67,7 @@ impl AgentPanelView {
             .bg(theme.tab_bar)
             .border_1()
             .border_color(theme.border)
-            .child(self.render_context_chips_row(session, has_inline_tokens, cx))
+            .children(self.render_context_chips_row(session, cx))
             .children(self.render_skill_picker(cx))
             .child(self.render_prompt_field(local_id, cx))
             .children(self.state.skill_command_error.as_ref().map(|message| {
@@ -89,13 +86,13 @@ impl AgentPanelView {
             && (session.state.run_state != AgentRunState::Connecting
                 || !session.state.prompt_queue.is_empty());
         let tooltip = if self.speech_ui.status.is_active() {
-            "Stop, transcribe, and send"
+            tr!("agents.composer.stop_transcribe_and_send")
         } else if self.state.schedule_picker.is_some() {
-            "Schedule prompt (Enter)"
+            tr!("agents.composer.schedule_prompt_enter")
         } else if queues_behind_another_prompt {
-            "Queue prompt (Enter)"
+            tr!("agents.composer.queue_prompt_enter")
         } else {
-            "Send prompt (Enter)"
+            tr!("agents.composer.send_prompt_enter")
         };
         Button::new(("agent-send-queue-btn", local_id))
             .xsmall()
@@ -118,9 +115,9 @@ impl AgentPanelView {
                 .xsmall()
                 .icon(Icon::new(LucideIcon::Square).xsmall())
                 .tooltip(if is_busy {
-                    "Stop turn"
+                    tr!("agents.composer.stop_turn")
                 } else {
-                    "Cancel automatic continue"
+                    tr!("agents.composer.cancel_automatic_continue")
                 })
                 .on_click(self.workspace_listener(move |this, _, _, cx| {
                     this.cancel_agent_turn(local_id, cx);
@@ -142,13 +139,11 @@ impl AgentPanelView {
         let provider = session.state.provider;
         for (opt_idx, opt) in config_options.iter().enumerate() {
             // Claude's own mode follows the approval dropdown, which also offers plan mode.
-            if !is_claude_mode_option(provider, opt) {
+            // Effort stands next to that dropdown in the row above the prompt.
+            if !is_claude_mode_option(provider, opt) && !opt.is_thought_option() {
                 controls =
                     controls.child(self.render_config_option_control(local_id, opt_idx, opt));
             }
-        }
-        if provider.supports_tool_approval() {
-            controls = controls.child(self.render_approval_control(session));
         }
         controls
     }
@@ -160,7 +155,7 @@ impl AgentPanelView {
         let picker = self.state.schedule_picker.as_ref()?;
         let theme = cx.theme();
         let preview = self.composer_schedule_send_at(cx).map_or_else(
-            || String::from("Enter a valid time"),
+            || String::from(tr!("agents.composer.enter_a_valid_time")),
             |send_at| {
                 crate::agent_panel::schedule::format_send_at(send_at, &jiff::ZonedDateTime::now())
             },
@@ -191,7 +186,7 @@ impl AgentPanelView {
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child("Send at"),
+                                .child(tr!("agents.composer.send_at")),
                         )
                         .child(self.render_schedule_time_field(&picker.hour_input, true, cx))
                         .child(
@@ -212,8 +207,8 @@ impl AgentPanelView {
                     Button::new("agent-schedule-clear")
                         .xsmall()
                         .ghost()
-                        .label("Clear")
-                        .tooltip("Send immediately instead")
+                        .label(tr!("agents.shared.clear"))
+                        .tooltip(tr!("agents.composer.send_immediately_instead"))
                         .on_click(self.workspace_listener(|this, _, _, cx| {
                             this.clear_agent_schedule_picker(cx);
                         })),
@@ -258,9 +253,9 @@ impl AgentPanelView {
             .icon(Icon::new(LucideIcon::Clock).xsmall())
             .selected(active)
             .tooltip(if active {
-                "Close schedule time"
+                tr!("agents.composer.close_schedule_time")
             } else {
-                "Plan message for later"
+                tr!("agents.composer.plan_message_for_later")
             })
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.toggle_agent_schedule_picker(window, cx);
@@ -316,39 +311,39 @@ impl AgentPanelView {
             .line_height(font_size * 1.4)
     }
 
+    /// The row above the prompt: usage and pasted images on the left; effort, the approval menu,
+    /// and the schedule button on the right. Files and tabs become tokens in the prompt itself. The row is left out when it
+    /// would be empty.
     fn render_context_chips_row(
         &self,
         session: AgentSessionRef<'_>,
-        has_inline_tokens: bool,
         cx: &Context<'_, Self>,
-    ) -> Div {
+    ) -> Option<Div> {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
+        let approval = self.render_approval_group(session, cx);
+        let attaching = !session.state.pending_image_pastes.is_empty();
+        let usage = self.render_usage_control(session, cx);
+        if usage.is_none()
+            && approval.is_none()
+            && !attaching
+            && session.state.attachments.is_empty()
+        {
+            return None;
+        }
 
-        let mut attach_row = div()
+        let mut chips = div()
             .flex()
             .flex_row()
             .flex_wrap()
+            .flex_1()
+            .min_w(px(0.0))
             .items_center()
-            .gap_1()
-            .child(
-                Button::new(("attach-ctx-btn", local_id))
-                    .xsmall()
-                    .ghost()
-                    .icon(Icon::new(LucideIcon::Plus).xsmall())
-                    .label("Context")
-                    .tooltip(crate::actions::shortcut_text(
-                        "Attach file, editor, or terminal selection ({attach_selection_to_agent}) — or drag & drop files/tabs here",
-                    ))
-                    .on_click(cx.listener(|_, _, _, cx| {
-                        cx.emit(AgentPanelEvent::RequestAttachActiveTab);
-                    })),
-            );
-
+            .gap_1();
         for (idx, chip) in session.state.attachments.iter().enumerate() {
-            attach_row = attach_row.child(
+            chips = chips.child(
                 div()
                     .id(("remove-chip-btn", (local_id << 8) ^ (idx as u64)))
                     .cursor_pointer()
@@ -370,19 +365,69 @@ impl AgentPanelView {
                     .child(render_attachment_chip(chip, theme.secondary, fg, true)),
             );
         }
-
-        if !session.state.pending_image_pastes.is_empty() {
-            attach_row =
-                attach_row.child(div().text_xs().text_color(muted).child("Attaching image…"));
-        } else if session.state.attachments.is_empty() && !has_inline_tokens {
-            attach_row = attach_row.child(
+        if attaching {
+            chips = chips.child(
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child("Drop files or tabs to attach"),
+                    .child(tr!("agents.composer.attaching_image")),
             );
         }
-        attach_row
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .items_start()
+                .justify_between()
+                .gap_1()
+                .children(usage)
+                .child(chips)
+                .children(approval),
+        )
+    }
+
+    /// Effort, the approval dropdown, and the button that plans the message for later, side by
+    /// side at the right of the row above the prompt. `None` when none of them applies.
+    fn render_approval_group(
+        &self,
+        session: AgentSessionRef<'_>,
+        cx: &Context<'_, Self>,
+    ) -> Option<Div> {
+        let local_id = session.state.local_id;
+        let fallback_options = composer_fallback_options(session.state, &self.state.profiles, cx);
+        let config_options = fallback_options
+            .as_deref()
+            .unwrap_or(&session.state.config_options);
+        let effort: Vec<_> = config_options
+            .iter()
+            .enumerate()
+            .filter(|(_, opt)| opt.is_thought_option())
+            .map(|(opt_idx, opt)| self.render_config_option_control(local_id, opt_idx, opt))
+            .collect();
+        let approval = session
+            .state
+            .provider
+            .supports_tool_approval()
+            .then(|| self.render_approval_control(session));
+        let schedule = self
+            .state
+            .config
+            .planned_messages_enabled
+            .then(|| self.render_schedule_clock_button(local_id));
+        if effort.is_empty() && approval.is_none() && schedule.is_none() {
+            return None;
+        }
+        Some(
+            div()
+                .flex()
+                .flex_row()
+                .flex_shrink_0()
+                .items_center()
+                .gap_1()
+                .children(effort)
+                .children(approval)
+                .children(schedule),
+        )
     }
 
     /// Uses the searchable & scrollable overlay picker for large lists (e.g. Cursor models),
@@ -394,16 +439,22 @@ impl AgentPanelView {
         opt: &ConfigOption,
     ) -> impl IntoElement {
         let current_value = opt.current_value.clone();
-        let button_label = format!("{} ▾", option_button_label(opt));
+        let button_label = format!("{} ▾", compact_choice_label(option_button_label(opt)));
+        let icon = option_icon(opt).map(|icon| Icon::new(icon).xsmall());
         let option_id = opt.id.clone();
         let opt_label = opt.label.clone();
 
         if opt.choices.len() > SEARCHABLE_PICKER_THRESHOLD || opt.is_model_option() {
-            return Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
-                .xsmall()
-                .ghost()
+            let mut button =
+                Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
+                    .xsmall()
+                    .ghost();
+            if let Some(icon) = icon {
+                button = button.icon(icon);
+            }
+            return button
                 .label(button_label)
-                .tooltip(format!("Choose {} (searchable)", opt.label))
+                .tooltip(tr!("agents.composer.choose_searchable", opt = opt.label))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.open_agent_option_picker(
                         local_id,
@@ -423,9 +474,13 @@ impl AgentPanelView {
             .collect();
         let workspace = self.workspace.clone();
 
-        Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
+        let mut button = Button::new(("agent-opt-menu", (local_id << 8) ^ (opt_idx as u64)))
             .xsmall()
-            .ghost()
+            .ghost();
+        if let Some(icon) = icon {
+            button = button.icon(icon);
+        }
+        button
             .label(button_label)
             .tooltip(opt.label.clone())
             .dropdown_menu(move |mut menu, _, _| {
@@ -467,24 +522,28 @@ fn dictation_language_menu(
     workspace: WeakEntity<CresoWorkspace>,
     current: Option<&'static str>,
 ) -> impl IntoElement {
-    const LANGUAGES: [(Option<&str>, &str); 3] = [
-        (None, "Detect automatically"),
-        (Some("de-DE"), "German"),
-        (Some("en-US"), "English"),
+    const LANGUAGES: [(Option<&str>, creso_i18n::Key); 3] = [
+        (None, tr_key!("agents.composer.detect_automatically")),
+        (Some("de-DE"), tr_key!("agents.composer.german")),
+        (Some("en-US"), tr_key!("agents.composer.english")),
     ];
     let language = LANGUAGES
         .iter()
         .find(|(locale, _)| *locale == current)
-        .map_or("Detect automatically", |(_, label)| *label);
+        .map_or(
+            tr_key!("agents.composer.detect_automatically"),
+            |(_, label)| *label,
+        )
+        .text();
     Button::new("settings-dictation-language")
         .small()
         .label(language)
-        .tooltip("Choose dictation language")
+        .tooltip(tr!("agents.composer.choose_dictation_language"))
         .dropdown_menu(move |mut menu, _, _| {
             for (locale, label) in LANGUAGES {
                 let workspace = workspace.clone();
                 menu = menu.item(
-                    PopupMenuItem::new(label)
+                    PopupMenuItem::new(label.text())
                         .checked(locale == current)
                         .on_click(move |_, window, cx| {
                             let _ = workspace.update(cx, |this, cx| {

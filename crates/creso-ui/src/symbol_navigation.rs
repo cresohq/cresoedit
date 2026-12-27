@@ -286,7 +286,7 @@ impl EditorNavigationProvider {
             };
 
             let extra = if targets.len() > 1 {
-                format!(" (+{} more)", targets.len() - 1)
+                tr!("app.symbol_navigation.more", len = targets.len() - 1)
             } else {
                 String::new()
             };
@@ -489,8 +489,11 @@ impl CresoWorkspace {
             ));
         }
 
-        let title = format!("Go to Definition — {symbol}");
-        let subtitle = format!("{} definitions · ↑↓ Enter · Esc", targets.len());
+        let title = tr!("app.symbol_navigation.go_to_definition", symbol);
+        let subtitle = tr!(
+            "app.symbol_navigation.definitions_enter_esc",
+            count = targets.len()
+        );
         modal_card(
             "definition-picker-card",
             760.0,

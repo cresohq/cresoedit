@@ -13,8 +13,7 @@ use super::dialog::{Phase, SshConnectDialog};
 use super::target::suggestions;
 
 /// The form's introduction.
-const FORM_INTRO: &str = "Opens a folder on the host over SSH. Uses your SSH config, keys, and \
-     ssh-agent; passwords are asked here and never saved.";
+const FORM_INTRO: creso_i18n::Key = tr_key!("remote.ssh_remote.opens_a_folder_on_the_host");
 
 const CARD_WIDTH_PX: f32 = 500.0;
 
@@ -31,9 +30,9 @@ impl Render for SshConnectDialog {
             .font_weight(FontWeight::SEMIBOLD)
             .child(match &self.phase {
                 Phase::HelperOffer { .. } | Phase::InstallingHelper { .. } => {
-                    "Install the watch helper?"
+                    tr!("remote.ssh_remote.install_the_watch_helper")
                 }
-                _ => "Connect to SSH Host",
+                _ => tr!("remote.ssh_remote.connect_to_ssh_host"),
             });
         div()
             .id("ssh-connect-card")
@@ -64,53 +63,59 @@ impl SshConnectDialog {
         match &self.phase {
             Phase::Form { error } => {
                 let mut body = body
-                    .child(div().text_color(muted).child(FORM_INTRO))
-                    .child(label("Host"))
+                    .child(div().text_color(muted).child(FORM_INTRO.text()))
+                    .child(label(tr!("remote.ssh_remote.host")))
                     .child(Input::new(&self.host_input).small());
                 if let Some(list) = self.render_suggestions(cx) {
                     body = body.child(list);
                 }
                 body = body
-                    .child(label("Folder"))
+                    .child(label(tr!("remote.ssh_remote.folder")))
                     .child(Input::new(&self.folder_input).small());
                 if let Some(error) = error {
                     body = body.child(div().text_color(theme.danger).child(error.clone()));
                 }
                 body
             }
-            Phase::Connecting { host } => body.child(format!("Connecting to {host}…")).child(
-                div()
-                    .text_color(muted)
-                    .child("Host keys are checked against your known_hosts file."),
-            ),
-            Phase::Prompt { request, .. } => {
-                let body = body.child(format!("{} asks:", request.host)).child(
+            Phase::Connecting { host } => body
+                .child(tr!("remote.ssh_remote.connecting_to", host))
+                .child(
                     div()
-                        .p_2()
-                        .rounded_md()
-                        .bg(theme.secondary)
-                        .font_family(theme.mono_font_family.clone())
-                        .whitespace_normal()
-                        .child(request.prompt.clone()),
-                );
+                        .text_color(muted)
+                        .child(tr!("remote.ssh_remote.host_keys_are_checked_against_your")),
+                ),
+            Phase::Prompt { request, .. } => {
+                let body = body
+                    .child(tr!("remote.ssh_remote.asks", host = request.host))
+                    .child(
+                        div()
+                            .p_2()
+                            .rounded_md()
+                            .bg(theme.secondary)
+                            .font_family(theme.mono_font_family.clone())
+                            .whitespace_normal()
+                            .child(request.prompt.clone()),
+                    );
                 match request.kind {
                     PromptKind::Secret => body.child(Input::new(&self.secret_input).small()).child(
                         div()
                             .text_color(muted)
-                            .child("Sent to ssh only. CresoEdit does not save or log it."),
+                            .child(tr!("remote.ssh_remote.sent_to_ssh_only_cresoedit_does")),
                     ),
-                    PromptKind::Confirm => {
-                        body.child(div().text_color(muted).child(
-                            "Answer Yes only if the fingerprint matches the host you expect.",
-                        ))
-                    }
+                    PromptKind::Confirm => body.child(
+                        div()
+                            .text_color(muted)
+                            .child(tr!("remote.ssh_remote.answer_yes_only_if_the_fingerprint")),
+                    ),
                 }
             }
             Phase::HelperOffer { connection, .. } => {
                 let host = connection.host_name();
                 body.child(creso_ssh::helper::install_explanation(host))
             }
-            Phase::InstallingHelper { host } => body.child(format!("Installing on {host}…")),
+            Phase::InstallingHelper { host } => {
+                body.child(tr!("remote.ssh_remote.installing_on", host))
+            }
         }
     }
 
@@ -142,7 +147,7 @@ impl SshConnectDialog {
         let cancel = Button::new("ssh-connect-cancel")
             .small()
             .ghost()
-            .label("Cancel")
+            .label(tr!("common.cancel"))
             .on_click(cx.listener(|dialog, _, window, cx| dialog.cancel(window, cx)));
         let mut buttons = div().flex().gap_2();
         buttons = match &self.phase {
@@ -150,20 +155,22 @@ impl SshConnectDialog {
                 Button::new("ssh-connect-run")
                     .small()
                     .primary()
-                    .label("Connect")
+                    .label(tr!("remote.ssh_remote.connect"))
                     .on_click(cx.listener(|dialog, _, window, cx| dialog.connect(window, cx))),
             ),
             Phase::Connecting { .. } => buttons.child(cancel).child(
                 Button::new("ssh-connect-wait")
                     .small()
                     .primary()
-                    .label("Connecting…")
+                    .label(tr!("remote.ssh_remote.connecting"))
                     .loading(true),
             ),
             Phase::Prompt { request, .. } => {
                 let (no, yes) = match request.kind {
-                    PromptKind::Confirm => ("No", "Yes"),
-                    PromptKind::Secret => ("Cancel", "Continue"),
+                    PromptKind::Confirm => {
+                        (tr!("remote.ssh_remote.no"), tr!("remote.ssh_remote.yes"))
+                    }
+                    PromptKind::Secret => (tr!("common.cancel"), tr!("common.continue")),
                 };
                 buttons
                     .child(
@@ -190,21 +197,21 @@ impl SshConnectDialog {
                     Button::new("ssh-helper-decline")
                         .small()
                         .ghost()
-                        .label("Not Now")
+                        .label(tr!("remote.ssh_remote.not_now"))
                         .on_click(cx.listener(|dialog, _, _, cx| dialog.decide_helper(false, cx))),
                 )
                 .child(
                     Button::new("ssh-helper-install")
                         .small()
                         .primary()
-                        .label("Install Helper")
+                        .label(tr!("remote.ssh_remote.install_helper"))
                         .on_click(cx.listener(|dialog, _, _, cx| dialog.decide_helper(true, cx))),
                 ),
             Phase::InstallingHelper { .. } => buttons.child(
                 Button::new("ssh-helper-wait")
                     .small()
                     .primary()
-                    .label("Installing…")
+                    .label(tr!("remote.ssh_remote.installing"))
                     .loading(true),
             ),
         };

@@ -34,16 +34,18 @@ impl CresoWorkspace {
         match result.map(|text| text.map(|text| sanitize_ai_commit_message(&text))) {
             Ok(Some(message)) if !message.is_empty() => {
                 self.git.pending_ai_commit_text = Some((target_repo, message));
-                self.set_info("AI commit message ready");
+                self.set_info(tr!("agents.event_ui.ai_commit_message_ready"));
             }
             Ok(_) => {
-                self.set_error("Agent returned an empty commit message.");
+                self.set_error(tr!(
+                    "agents.event_ui.agent_returned_an_empty_commit_message"
+                ));
             }
             Err(EphemeralFailure::Error(err)) => {
-                self.set_error(format!("Commit message agent failed: {err}"));
+                self.set_error(tr!("agents.event_ui.commit_message_agent_failed", err));
             }
             Err(EphemeralFailure::Exited) => {
-                self.set_error("Commit message agent exited before finishing.");
+                self.set_error(tr!("agents.event_ui.commit_message_agent_exited_before"));
             }
         }
         cx.notify();
@@ -90,9 +92,9 @@ impl CresoWorkspace {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, cx);
         self.set_info(if enabled {
-            "Delegation: On for this chat (applies from the next message)"
+            tr!("agents.event_ui.delegation_on_for_this_chat_applies")
         } else {
-            "Delegation: Off for this chat"
+            tr!("agents.event_ui.delegation_off_for_this_chat")
         });
         cx.notify();
     }

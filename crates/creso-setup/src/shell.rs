@@ -31,6 +31,15 @@ pub trait Shell {
     ///
     /// When it cannot be started.
     fn start(&self, program: &Path) -> std::io::Result<()>;
+
+    /// Opens the Start menu shortcut `link` as a click on it would (CresoEdit after an install):
+    /// with the user's normal rights and environment, also when setup runs as administrator or
+    /// has just changed the `PATH`.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be handed to Explorer.
+    fn open_shortcut(&self, link: &Path) -> std::io::Result<()>;
 }
 
 /// The folder CresoEdit starts in: the user's profile (`profile`), never the install folder. A
@@ -173,6 +182,23 @@ $target = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CRESO_SETUP_
                 .spawn()
                 .map(drop)
         }
+
+        /// Hands the shortcut to the running Explorer, which starts the program itself. A child of
+        /// setup would get setup's administrator rights, its old `PATH`, and its output pipes, so
+        /// a script reading them would wait until CresoEdit quits.
+        fn open_shortcut(&self, link: &Path) -> std::io::Result<()> {
+            fs::metadata(link)?;
+            let system = std::env::var_os("SystemRoot")
+                .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+            Command::new(system.join("explorer.exe"))
+                .arg(link)
+                .current_dir(&system)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map(drop)
+        }
     }
 }
 
@@ -201,6 +227,10 @@ impl Shell for SystemShell {
 
     fn start(&self, program: &Path) -> std::io::Result<()> {
         std::process::Command::new(program).spawn().map(drop)
+    }
+
+    fn open_shortcut(&self, _link: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 }
 

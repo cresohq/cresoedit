@@ -33,9 +33,9 @@ impl GitPanelCx<'_> {
         let button_surface = theme.secondary;
         let button_text = theme.secondary_foreground;
         let label = if summary.in_rebase {
-            "Rebase in progress"
+            tr!("git.header.rebase_in_progress")
         } else {
-            "Merge in progress"
+            tr!("git.header.merge_in_progress")
         };
         let mut row = div()
             .flex()
@@ -65,7 +65,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Continue"),
+                    .child(tr!("common.continue")),
             );
         }
         row = row.child(
@@ -85,7 +85,7 @@ impl GitPanelCx<'_> {
                         cx,
                     );
                 }))
-                .child("Abort"),
+                .child(tr!("git.header.abort")),
         );
         Some(row)
     }
@@ -195,7 +195,7 @@ impl GitPanelCx<'_> {
             .ghost()
             .compact()
             .label("↻")
-            .tooltip("Refresh")
+            .tooltip(tr!("common.refresh"))
             .on_click(self.listener(|host, _, window, cx| {
                 host.dispatch(GitPanelAction::RefreshGit, window, cx);
             }))
@@ -216,7 +216,7 @@ impl GitPanelCx<'_> {
             .xsmall()
             .ghost()
             .label("···")
-            .tooltip("More Actions…")
+            .tooltip(tr!("git.header.more_actions"))
             .disabled(busy)
             .dropdown_menu(move |menu, _, _| {
                 // A command menu: its checked rows are setting toggles, not a
@@ -264,8 +264,8 @@ impl GitPanelCx<'_> {
                             .xsmall()
                             .ghost()
                             .compact()
-                            .label("Cancel")
-                            .tooltip("Stop this Git operation")
+                            .label(tr!("common.cancel"))
+                            .tooltip(tr!("git.header.stop_this_git_operation"))
                             .on_click(self.listener(move |this, _, window, cx| {
                                 this.dispatch(
                                     GitPanelAction::CancelGitRemoteOperation(&root),
@@ -319,7 +319,7 @@ fn append_sync_pull_menu(
     flags: &GitMenuFlags,
 ) -> PopupMenu {
     menu.item(
-        PopupMenuItem::new("Sync")
+        PopupMenuItem::new(tr!("git.header.sync"))
             .disabled(!flags.can_merge)
             .on_click({
                 let ws = workspace.clone();
@@ -334,7 +334,7 @@ fn append_sync_pull_menu(
             }),
     )
     .item(
-        PopupMenuItem::new("Sync (Rebase)")
+        PopupMenuItem::new(tr!("git.header.sync_rebase"))
             .disabled(!flags.can_merge)
             .on_click({
                 let ws = workspace.clone();
@@ -350,7 +350,7 @@ fn append_sync_pull_menu(
     )
     .separator()
     .item(
-        PopupMenuItem::new("Pull")
+        PopupMenuItem::new(tr!("git.header.pull"))
             .disabled(!flags.can_pull)
             .on_click({
                 let ws = workspace.clone();
@@ -365,7 +365,7 @@ fn append_sync_pull_menu(
             }),
     )
     .item(
-        PopupMenuItem::new("Pull (Rebase)")
+        PopupMenuItem::new(tr!("git.header.pull_rebase"))
             .disabled(!flags.can_pull)
             .on_click({
                 let ws = workspace.clone();
@@ -391,9 +391,9 @@ fn append_push_fetch_menu(
     let has_upstream = flags.has_upstream;
     let mut menu = menu.item(
         PopupMenuItem::new(if has_upstream {
-            "Push"
+            tr!("git.header.push")
         } else {
-            "Publish Branch"
+            tr!("git.shared.publish_branch")
         })
         .disabled(!flags.can_push)
         .on_click({
@@ -434,7 +434,7 @@ fn append_push_fetch_menu(
         );
     }
 
-    menu.item(PopupMenuItem::new("Fetch").on_click({
+    menu.item(PopupMenuItem::new(tr!("git.header.fetch")).on_click({
         let ws = workspace.clone();
         let root = repo_root.to_path_buf();
         move |_, window, cx| {
@@ -451,7 +451,7 @@ fn append_push_fetch_menu(
             );
         }
     }))
-    .item(PopupMenuItem::new("Fetch (Prune)").on_click({
+    .item(PopupMenuItem::new(tr!("git.header.fetch_prune")).on_click({
         let ws = workspace.clone();
         let root = repo_root.to_path_buf();
         move |_, window, cx| {
@@ -478,7 +478,7 @@ fn append_branch_stash_menu(
 ) -> PopupMenu {
     menu.separator()
         .item(
-            PopupMenuItem::new("Merge Branch…")
+            PopupMenuItem::new(tr!("git.header.merge_branch"))
                 .disabled(!flags.can_merge)
                 .on_click({
                     let ws = workspace.clone();
@@ -488,30 +488,34 @@ fn append_branch_stash_menu(
                     }
                 }),
         )
-        .item(PopupMenuItem::new("Create Branch…").on_click({
-            let ws = workspace.clone();
-            let root = repo_root.to_path_buf();
-            move |_, window, cx| {
-                ws.dispatch(
-                    GitPanelAction::OpenCreateBranch(root.clone(), None),
-                    window,
-                    cx,
-                );
-            }
-        }))
-        .item(PopupMenuItem::new("Create Branch From…").on_click({
-            let ws = workspace.clone();
-            let root = repo_root.to_path_buf();
-            move |_, window, cx| {
-                ws.dispatch(
-                    GitPanelAction::OpenCreateBranchFromPicker(root.clone()),
-                    window,
-                    cx,
-                );
-            }
-        }))
+        .item(
+            PopupMenuItem::new(tr!("git.header.create_branch")).on_click({
+                let ws = workspace.clone();
+                let root = repo_root.to_path_buf();
+                move |_, window, cx| {
+                    ws.dispatch(
+                        GitPanelAction::OpenCreateBranch(root.clone(), None),
+                        window,
+                        cx,
+                    );
+                }
+            }),
+        )
+        .item(
+            PopupMenuItem::new(tr!("git.header.create_branch_from")).on_click({
+                let ws = workspace.clone();
+                let root = repo_root.to_path_buf();
+                move |_, window, cx| {
+                    ws.dispatch(
+                        GitPanelAction::OpenCreateBranchFromPicker(root.clone()),
+                        window,
+                        cx,
+                    );
+                }
+            }),
+        )
         .separator()
-        .item(PopupMenuItem::new("Stash").on_click({
+        .item(PopupMenuItem::new(tr!("git.header.stash")).on_click({
             let ws = workspace.clone();
             let root = repo_root.to_path_buf();
             move |_, window, cx| {
@@ -529,15 +533,17 @@ fn append_branch_stash_menu(
                 );
             }
         }))
-        .item(PopupMenuItem::new("Stash (Include Untracked)").on_click({
-            let ws = workspace.clone();
-            let root = repo_root.to_path_buf();
-            move |_, window, cx| {
-                ws.dispatch(GitPanelAction::StashPush(root.clone()), window, cx);
-            }
-        }))
         .item(
-            PopupMenuItem::new("Pop Latest Stash")
+            PopupMenuItem::new(tr!("git.header.stash_include_untracked")).on_click({
+                let ws = workspace.clone();
+                let root = repo_root.to_path_buf();
+                move |_, window, cx| {
+                    ws.dispatch(GitPanelAction::StashPush(root.clone()), window, cx);
+                }
+            }),
+        )
+        .item(
+            PopupMenuItem::new(tr!("git.header.pop_latest_stash"))
                 .disabled(!flags.has_stashes)
                 .on_click({
                     let ws = workspace.clone();
@@ -557,7 +563,7 @@ fn append_commit_changes_menu(
 ) -> PopupMenu {
     menu.separator()
         .item(
-            PopupMenuItem::new("Commit (Amend)")
+            PopupMenuItem::new(tr!("git.shared.commit_amend"))
                 .disabled(!flags.can_amend)
                 .on_click({
                     let ws = workspace.clone();
@@ -568,7 +574,7 @@ fn append_commit_changes_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Undo Last Commit")
+            PopupMenuItem::new(tr!("git.shared.undo_last_commit"))
                 .disabled(!flags.can_undo)
                 .on_click({
                     let ws = workspace.clone();
@@ -582,20 +588,24 @@ fn append_commit_changes_menu(
                     }
                 }),
         )
-        .item(PopupMenuItem::new("Stage All Changes").on_click({
-            let ws = workspace.clone();
-            let root = repo_root.to_path_buf();
-            move |_, window, cx| {
-                ws.dispatch(GitPanelAction::StageAll(root.clone()), window, cx);
-            }
-        }))
-        .item(PopupMenuItem::new("Unstage All Changes").on_click({
-            let ws = workspace.clone();
-            let root = repo_root.to_path_buf();
-            move |_, window, cx| {
-                ws.dispatch(GitPanelAction::UnstageAll(root.clone()), window, cx);
-            }
-        }))
+        .item(
+            PopupMenuItem::new(tr!("git.header.stage_all_changes")).on_click({
+                let ws = workspace.clone();
+                let root = repo_root.to_path_buf();
+                move |_, window, cx| {
+                    ws.dispatch(GitPanelAction::StageAll(root.clone()), window, cx);
+                }
+            }),
+        )
+        .item(
+            PopupMenuItem::new(tr!("git.header.unstage_all_changes")).on_click({
+                let ws = workspace.clone();
+                let root = repo_root.to_path_buf();
+                move |_, window, cx| {
+                    ws.dispatch(GitPanelAction::UnstageAll(root.clone()), window, cx);
+                }
+            }),
+        )
 }
 
 fn append_git_settings_menu(
@@ -605,7 +615,7 @@ fn append_git_settings_menu(
 ) -> PopupMenu {
     menu.separator()
         .item(
-            PopupMenuItem::new("Auto-Stash on Pull / Sync")
+            PopupMenuItem::new(tr!("git.header.auto_stash_on_pull_sync"))
                 .checked(git_cfg.auto_stash)
                 .on_click({
                     let ws = workspace.clone();
@@ -615,7 +625,7 @@ fn append_git_settings_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Rebase When Sync")
+            PopupMenuItem::new(tr!("git.header.rebase_when_sync"))
                 .checked(git_cfg.rebase_when_sync)
                 .on_click({
                     let ws = workspace.clone();
@@ -625,7 +635,7 @@ fn append_git_settings_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Smart Commit (Stage All)")
+            PopupMenuItem::new(tr!("git.header.smart_commit_stage_all"))
                 .checked(git_cfg.enable_smart_commit)
                 .on_click({
                     let ws = workspace.clone();
@@ -635,7 +645,7 @@ fn append_git_settings_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Confirm Before Sync")
+            PopupMenuItem::new(tr!("git.header.confirm_before_sync"))
                 .checked(git_cfg.confirm_sync)
                 .on_click({
                     let ws = workspace.clone();
@@ -645,7 +655,7 @@ fn append_git_settings_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Allow Force Push")
+            PopupMenuItem::new(tr!("git.header.allow_force_push"))
                 .checked(git_cfg.allow_force_push)
                 .on_click({
                     let ws = workspace.clone();
@@ -655,7 +665,7 @@ fn append_git_settings_menu(
                 }),
         )
         .item(
-            PopupMenuItem::new("Inline Git Blame")
+            PopupMenuItem::new(tr!("git.header.inline_git_blame"))
                 .checked(git_cfg.inline_blame)
                 .on_click({
                     let ws = workspace.clone();

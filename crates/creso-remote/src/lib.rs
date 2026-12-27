@@ -12,6 +12,7 @@ mod firewall;
 mod git_dto;
 mod handover;
 mod host_name;
+mod live;
 mod pilot;
 mod protocol;
 mod qr;
@@ -50,13 +51,17 @@ pub use protocol::{
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
     RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, SchedulePromptError,
     SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto, SendPromptError,
-    SendPromptReply, SendPromptRequest, ServerEvent, SetConfigOptionRequest,
+    SendPromptReply, SendPromptRequest, ServerEvent, SetChatMarkedRequest, SetConfigOptionRequest,
     StopBackgroundTaskRequest, SwitchChatAccountRequest, SwitchChatProviderRequest,
     ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse, WorkspaceOverviewDto,
     WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
-pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};
+pub use routines::{
+    CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineDto,
+    RoutineError, RoutineFields, RoutineFormDto, RoutineReply, RoutineRunDto, RoutinesResponse,
+    RunRoutineRequest, routine_dto, routine_id_for_request, routine_version,
+};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
 pub use state::RemoteBridge;
 pub use usage::{

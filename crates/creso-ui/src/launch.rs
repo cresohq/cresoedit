@@ -20,10 +20,11 @@ use creso_core::{
     FileKind, LaunchActivation, LaunchRequest, WindowSession, canonicalize_project_path,
 };
 use gpui_kit::{AnyWindowHandle, App, AsyncApp, Entity};
-use tracing::{debug, warn};
+use tracing::{debug, error, warn};
 
+pub(crate) use self::plan::{FirstWindow, first_window};
 use self::plan::{FrontWindow, LaunchTargets, OpenWindow, Step};
-use crate::app_state::{self, AppState};
+use crate::app_state::{self, AfterLaunch, AppState};
 use crate::workspace::CresoWorkspace;
 
 /// The launch of this process: its own request, and the ways later launches arrive.
@@ -94,6 +95,11 @@ impl Launch {
         }
     }
 
+    /// Whether the command line of this process names files or folders.
+    pub(crate) const fn has_paths(&self) -> bool {
+        !self.request.paths.is_empty()
+    }
+
     /// The handler for the URLs macOS asks the app to open. Requests that arrive before
     /// [`Self::start`] (the URLs a launch from Finder starts the app with) wait for it.
     pub(crate) fn open_urls_handler(&self) -> impl FnMut(Vec<String>) + 'static {
@@ -109,7 +115,9 @@ impl Launch {
     /// open. Nothing runs between launches: the listener thread sleeps in `accept`, and the task
     /// below waits on the channel. Requests run sequentially so pending external activation tokens
     /// and newly opened windows cannot race across concurrent launches.
-    pub(crate) fn start(self, cx: &App) {
+    ///
+    /// `after_launch` runs once the paths of this process are open.
+    pub(crate) fn start(self, after_launch: AfterLaunch, cx: &App) {
         let Self {
             request,
             listener,
@@ -126,7 +134,15 @@ impl Launch {
         cx.spawn(async move |cx| {
             if !request.paths.is_empty() {
                 open_request(request, cx).await;
+                // A start without saved windows leaves its window to this launch (see
+                // `FirstWindow::FromLaunch`). Like startup, quit when no window could open.
+                if cx.update(|cx| tracked_windows(cx).is_empty()) {
+                    error!("Failed to open any CresoEdit window for the launch");
+                    cx.update(|cx| cx.quit());
+                    return;
+                }
             }
+            cx.update(|cx| after_launch.run(cx));
             while let Ok(request) = requests.recv().await {
                 open_request(request, cx).await;
             }

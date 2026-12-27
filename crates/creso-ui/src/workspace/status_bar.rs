@@ -13,14 +13,15 @@ use gpui_kit::{App, AppContext, Context, Entity, Subscription, WeakEntity, Windo
 
 use super::{CresoWorkspace, StatusNotice};
 use crate::agent_panel::AgentStatusBadge;
+use crate::window_frame::WindowFrame;
 use model::StatusBarModel;
 pub(crate) use progress::ProgressLine;
 
-/// The bars that show the state of the window: the status bar and, where the system draws no
-/// title bar (Linux), the window's own.
+/// What shows the state of the window: the status bar and the upper window corners.
 pub(crate) struct WorkspaceStatus {
     pub(super) view: Entity<StatusBarView>,
-    pub(super) title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
+    /// What the bars at the upper window corners read.
+    pub(crate) window_frame: Entity<WindowFrame>,
     pub(super) notice: Option<StatusNotice>,
     /// Until when `notice` stays over format and save messages ([`hold`]).
     pub(super) notice_held_until: Option<std::time::Instant>,
@@ -30,7 +31,7 @@ pub(crate) struct WorkspaceStatus {
 impl WorkspaceStatus {
     pub(super) fn new(
         notice: Option<StatusNotice>,
-        title_bar: Option<Entity<crate::title_bar::WindowTitleBar>>,
+        window_frame: Entity<WindowFrame>,
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Self {
         let workspace = cx.weak_entity();
@@ -43,7 +44,7 @@ impl WorkspaceStatus {
         });
         Self {
             view,
-            title_bar,
+            window_frame,
             notice,
             notice_held_until: None,
             badge: AgentStatusBadge::Idle(0),

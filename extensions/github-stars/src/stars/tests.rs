@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use creso_extension_api::ui::{Event, ViewModel};
+use creso_extension_api::ui::{Event, HostAction, ViewModel};
 
 use super::{Stars, VIEW};
 use crate::fetch::Tools;
@@ -106,6 +106,19 @@ fn shows_the_count_of_the_projects_github_repository() -> Result<(), Box<dyn Err
         tooltip.as_deref(),
         Some("cresohq/cresoedit on GitHub: 1,234 stars")
     );
+    let click = stars.activate(true);
+    assert_eq!(click.message, None);
+    assert_eq!(
+        click.action,
+        Some(HostAction::OpenUrl {
+            url: "https://github.com/cresohq/cresoedit".into()
+        })
+    );
+    assert!(click.validate().is_ok());
+    // An older CresoEdit rejects the action, so it gets the text instead.
+    let click = stars.activate(false);
+    assert_eq!(click.message, tooltip);
+    assert_eq!(click.action, None);
     Ok(())
 }
 
@@ -126,6 +139,7 @@ fn stays_hidden_outside_github_and_explains_a_missing_gh() -> Result<(), Box<dyn
     stars.apply(project("/work/other"));
     let _ = refreshed.recv_timeout(Duration::from_secs(5));
     assert_eq!(stars.render(), ViewModel::Hidden);
+    assert_eq!(stars.activate(true).action, None);
 
     let github = script(
         dir.path(),

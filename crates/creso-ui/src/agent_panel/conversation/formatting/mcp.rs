@@ -58,7 +58,7 @@ pub(in crate::agent_panel::conversation) fn describe_mcp_call(
         (false, false) => format!("{server} · {tool}"),
         (true, false) => tool,
         (false, true) => server,
-        (true, true) => String::from("MCP tool"),
+        (true, true) => String::from(tr!("agents.mcp.mcp_tool")),
     }
 }
 

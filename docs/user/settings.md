@@ -38,6 +38,8 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | `soft_wrap_extensions` | `["md", "txt"]` | **Always wrap file extensions**: files with these extensions wrap even with `soft_wrap` off. |
 | `format_on_save` | `false` | **Format on save**: explicit saves (`⌘S`, Save & Close) run the formatter first. Autosave never formats. |
 | `formatter_prompts_dismissed` | `[]` | **Missing formatter prompts**: formatters whose "not installed" prompt you turned off with "Don't show again"; saves skip them silently. |
+| `suggest_language_packs` | `true` | **Suggest missing language packs**: opening a file whose language pack is not installed shows a corner toast that offers to install it. Turning on the switch in Settings also clears `language_prompts_dismissed`. |
+| `language_prompts_dismissed` | `[]` | Language packs you answered with **Don't ask again** in that toast. |
 | `formatters` | none | **Formatters**: the formatter picked per language, `"builtin"` or `"<extension>/<tool>"`, for example `formatters = { rust = "builtin" }`. Languages without an entry use the default. |
 | `local_formatters` | none | Per project folder: whether the project's own formatter (for example `node_modules/.bin/prettier`) may run. Asked the first time. |
 | `show_whitespace` | `false` | **Show whitespace**: faint markers for spaces and tabs. |
@@ -72,7 +74,7 @@ This page lists every setting with its key in `config.toml` and its default. Def
 | Key | Default | Meaning |
 |---|---|---|
 | `image_toolbar_position` | `"top"` | **Preview toolbar position** of image and SVG previews: `"top"` or `"bottom"`. |
-| `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Video needs `ffmpeg`; the tab offers to install it when it is missing. |
+| `autoplay_videos` | `false` | **Autoplay videos**: a video tab starts playing as soon as it is shown. Sound files always wait for Play. Video needs `ffmpeg`; the tab offers to install it when it is missing. |
 | `extension_editor_recovery` | `false` | **Recover unsaved edits**: keep edits in extension editor tabs (Hex Editor, Creso Tables, Image Editor) in memory in case the extension stops. Applies to newly opened tabs. |
 
 Language packs are managed under **Editor → Manage language extensions**, which opens the Extensions sidebar filtered to `type:language`.
@@ -201,7 +203,7 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 ## Providers
 
-**Settings → Providers** lists the agent CLIs (Codex, Claude Code, Cursor, OpenCode, Pi, GitHub Copilot, Qwen Code, Antigravity, Grok). Install, update, turn on or off, and expand a provider to manage its accounts, sign in, and see where it is installed. Claude Code can store an Anthropic API key here. **Local models** sets up Ollama. **Custom servers** adds your own OpenAI-compatible servers, such as LM Studio or llama.cpp, as accounts of Codex, OpenCode, GitHub Copilot, and Qwen Code (see the `agents` topic). Provider state is kept outside `config.toml`.
+**Settings → Providers** lists the agent CLIs (Codex, Claude Code, Cursor, OpenCode, Pi, GitHub Copilot, Qwen Code, Antigravity, Grok). Install, update, turn on or off, and expand a provider to manage its accounts, sign in, and see where it is installed. Claude Code can store an Anthropic API key here. **Local models** sets up Ollama. **Custom servers** adds your own OpenAI-compatible servers, such as LM Studio or llama.cpp, as accounts of Codex, Claude Code, OpenCode, GitHub Copilot, and Qwen Code (see the `agents` topic). Provider state is kept outside `config.toml`.
 
 ## Agents
 
@@ -299,7 +301,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.bind_mode` | `"lan"` | **Network access**: `"lan"` (all interfaces, for phones on your Wi-Fi) or `"localhost"` (only `127.0.0.1`, behind a reverse proxy). |
 | `remote.port` | `4789` | **Server port** (1024 or higher). |
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
-| `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans. |
+| `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
 
@@ -308,6 +310,24 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | Key | Default | Meaning |
 |---|---|---|
 | `auto_check_updates` | `true` | **Check for updates automatically**: hourly while open on macOS, at most once a day on Linux. |
+| `auto_update_agent_clis` | `true` | **Update agent CLIs automatically**: installs new versions of Claude Code, Codex, and the other agent CLIs as soon as the four-hourly check finds them. Off: a toast offers the updates instead. |
+| `language` | `"en"` | **Interface language**: the language of menus, buttons, and messages: `"en"` (**English**) or `"zh-CN"` (**简体中文 (Beta)**, Simplified Chinese). Applies at once. Agent replies, error details, and this documentation stay in their own language. An unknown value uses English. On the first start, before `config.toml` exists, CresoEdit uses the language of your system when it has it. |
+| `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 
 The page also has **Report a Bug…**, **Terminal Command** (installs the `cresoedit` command on macOS), and the **Config** copy buttons.
+
+### Keep computer awake
+
+With the default, the computer does not go to sleep on its own while there is something to do:
+
+- An agent works in any project, with or without an open window: a turn runs or waits for your approval, background tasks run, or the agent waits for a wake-up it scheduled. A chat that is only open does not count.
+- A routine runs, or Creso Pilot is on, also while it waits, for example for a usage limit to reset. A paused Pilot counts only until its running issues are finished.
+- The Remote Companion is on. The computer then stays awake as long as CresoEdit runs, so you can reach it from your phone at any time. When several CresoEdit processes have it on, the one that serves it does this.
+
+It needs external power: on battery the computer sleeps as usual, and CresoEdit notices within half a minute when you plug in or unplug. The display still turns off and locks as usual, and you can always put the computer to sleep yourself. A closed laptop without an external display still sleeps; no app can reliably prevent that.
+
+On Linux this works where the desktop has a power manager that can be asked (KDE Plasma, Xfce), and where systemd-logind suspends the idle computer itself (`IdleAction=suspend` in `logind.conf`). Elsewhere CresoEdit notes in its log that it cannot keep the computer awake, and you change the desktop's own setting:
+
+- **GNOME:** turn off **Automatic Suspend** for **When Plugged In** under **Settings → Power**.
+- **Hyprland with `hypridle`:** let the rule that suspends do so only on battery: `on-timeout = systemd-ac-power || systemctl suspend`. CresoEdit does not block `hypridle`, because that would also stop it from locking the screen.

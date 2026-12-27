@@ -111,7 +111,7 @@ pub(crate) fn fallback_composer_options(
     out.push(ConfigOption {
         id: String::from("model"),
         category: Some(String::from("model")),
-        label: String::from("Model"),
+        label: String::from(tr!("agents.dormant_options.model")),
         current_value: current_model,
         choices: known_models
             .iter()
@@ -202,11 +202,14 @@ pub(crate) fn resolve_picker_choices(input: &PickerResolutionInput<'_>) -> Picke
             .collect();
         let empty_message = choices.is_empty().then(|| {
             if input.catalog_loading || input.run_state == AgentRunState::Connecting {
-                String::from("Loading models…")
+                String::from(tr!("agents.dormant_options.loading_models"))
             } else if let Some(err) = input.catalog_error {
-                format!("Could not load models: {err}")
+                tr!("agents.dormant_options.could_not_load_models", err)
             } else {
-                format!("{} reported no models.", input.provider.display_name())
+                tr!(
+                    "agents.dormant_options.reported_no_models",
+                    provider = input.provider.display_name()
+                )
             }
         });
         return PickerChoices {
@@ -216,8 +219,8 @@ pub(crate) fn resolve_picker_choices(input: &PickerResolutionInput<'_>) -> Picke
         };
     }
 
-    let empty_message =
-        (input.run_state == AgentRunState::Connecting).then(|| String::from("Loading options…"));
+    let empty_message = (input.run_state == AgentRunState::Connecting)
+        .then(|| String::from(tr!("agents.dormant_options.loading_options")));
     PickerChoices {
         current_value: session_opt.map_or_default(|opt| opt.current_value.clone()),
         choices: Vec::new(),

@@ -291,7 +291,9 @@ pub(super) fn render_step(
                     .border_color(theme.border)
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("Loading official extensions from the signed catalog…")
+                    .child(tr!(
+                        "onboarding.extensions.loading_official_extensions_from_the"
+                    ))
             } else {
                 render_offline_state(catalog_error, cx)
             }
@@ -326,24 +328,26 @@ pub(super) fn render_step(
                         .text_lg()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
-                        .child("Optional official extensions"),
+                        .child(tr!("onboarding.extensions.optional_official_extensions")),
                 )
                 .child(
                     div()
                         .text_sm()
                         .text_color(theme.muted_foreground)
-                        .child("Choose any official extensions to install in the background after setup. Nothing is preselected."),
+                        .child(tr!(
+                            "onboarding.extensions.choose_any_official_extensions_to"
+                        )),
                 ),
         )
         .child(body)
         .when(selected_count > 0, |el| {
-            let suffix = if selected_count == 1 { "" } else { "s" };
             el.child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(format!(
-                        "{selected_count} extension{suffix} will download and install in the background when you finish."
+                    .child(tr_n!(
+                        "onboarding.extensions.extension_will_download_and_install_in",
+                        selected_count
                     )),
             )
         })
@@ -364,7 +368,9 @@ fn render_checklist(
             .border_color(theme.border)
             .text_xs()
             .text_color(theme.muted_foreground)
-            .child("No additional official extensions are available for this platform right now.");
+            .child(tr!(
+                "onboarding.extensions.no_additional_official_extensions_are"
+            ));
     }
 
     let mut list = div()
@@ -483,7 +489,7 @@ fn render_extension_meta(item: &ExtensionChecklistItem, cx: &Context<'_, CresoWo
                                     .rounded_sm()
                                     .bg(theme.secondary)
                                     .text_color(theme.success)
-                                    .child("Installed"),
+                                    .child(tr!("onboarding.shared.installed")),
                             )
                         }),
                 ),
@@ -514,13 +520,15 @@ fn render_offline_state(error: Option<&str>, cx: &Context<'_, CresoWorkspace>) -
                 .text_sm()
                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
-                .child("No connection to the extension catalog"),
+                .child(tr!(
+                    "onboarding.extensions.no_connection_to_the_extension_catalog"
+                )),
         )
         .child(
             div()
                 .text_xs()
                 .text_color(theme.muted_foreground)
-                .child("You appear to be offline or the catalog could not be reached. You can install official extensions later in Extensions."),
+                .child(tr!("onboarding.extensions.you_appear_to_be_offline_or")),
         )
         .children(error.map(|err| {
             div()
@@ -540,7 +548,7 @@ fn render_offline_state(error: Option<&str>, cx: &Context<'_, CresoWorkspace>) -
                 .child(
                     Button::new("onboarding-extensions-retry")
                         .xsmall()
-                        .label("Retry")
+                        .label(tr!("common.retry"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             addon_store::retry_addon_catalog(this, window, cx);
                         })),
@@ -549,7 +557,7 @@ fn render_offline_state(error: Option<&str>, cx: &Context<'_, CresoWorkspace>) -
                     Button::new("onboarding-extensions-later")
                         .xsmall()
                         .ghost()
-                        .label("Install later in Extensions")
+                        .label(tr!("onboarding.extensions.install_later_in_extensions"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.advance_onboarding(window, cx);
                         })),

@@ -20,6 +20,7 @@ mod extension_lists;
 mod extension_settings;
 mod extension_status;
 mod file_sync;
+mod folder_move;
 mod keybindings;
 mod persistence;
 mod prompts;
@@ -215,6 +216,10 @@ pub struct AppConfig {
     /// Formatter tools whose "not installed" prompt was turned off for Format on save
     /// ("Don't show again"). Saves skip formatting silently for them.
     pub formatter_prompts_dismissed: Vec<String>,
+    /// Whether opening a file offers its language pack when that is not installed.
+    pub suggest_language_packs: bool,
+    /// Language pack IDs the user answered with "Don't ask again".
+    pub language_prompts_dismissed: Vec<String>,
     /// Per language key: the formatter the user picked, `builtin` or `<extension>/<tool>`
     /// (see [`crate::formatter::choice`]). Languages without an entry use the default.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -324,6 +329,9 @@ pub struct AppConfig {
     pub auto_check_updates: bool,
     /// Whether each start compares installed catalog extensions with the signed catalog.
     pub auto_check_extension_updates: bool,
+    /// Whether outdated agent CLIs (Settings → Providers) are updated without asking whenever
+    /// a CLI check finds a newer version (after first use, then every four hours).
+    pub auto_update_agent_clis: bool,
     /// Preferred agent provider id for AI commit messages (`claude`, `codex`, …).
     ///
     /// Empty means auto-pick: the only installed+enabled provider, else the Agents default.
@@ -342,6 +350,11 @@ pub struct AppConfig {
     /// Default tracing verbosity when `CRESO_LOG` / `RUST_LOG` are unset (applied at launch).
     #[serde(default)]
     pub log_level: LogLevel,
+    /// Code of the interface language, such as `en`. The UI falls back to English for a language
+    /// it does not have, and the file keeps the value.
+    pub language: String,
+    /// When CresoEdit keeps the computer awake.
+    pub keep_awake: crate::keep_awake::KeepAwakeMode,
     /// Optional mobile Remote Companion server settings.
     #[serde(default)]
     pub remote: crate::RemoteAccessConfig,
@@ -422,6 +435,8 @@ impl Default for AppConfig {
             autosave_timing: AutosaveTiming::default(),
             format_on_save: false,
             formatter_prompts_dismissed: Vec::new(),
+            suggest_language_packs: true,
+            language_prompts_dismissed: Vec::new(),
             formatters: BTreeMap::new(),
             remote_helper_declined: Vec::new(),
             sidebar_position: SidebarPosition::Right,
@@ -470,11 +485,14 @@ impl Default for AppConfig {
             file_display: FileDisplay::Path,
             auto_check_updates: true,
             auto_check_extension_updates: true,
+            auto_update_agent_clis: true,
             commit_message_agent: String::new(),
             inline_edit_agent: String::new(),
             inline_edit_model: String::new(),
             prompt_skills: crate::prompt_skills::PromptSkills::default(),
             log_level: LogLevel::default(),
+            language: String::from("en"),
+            keep_awake: crate::keep_awake::KeepAwakeMode::default(),
             remote: crate::RemoteAccessConfig::default(),
             onboarding_completed: false,
             shortcut_style: ShortcutStyle::default(),

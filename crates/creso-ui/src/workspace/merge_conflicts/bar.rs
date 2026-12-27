@@ -108,31 +108,31 @@ impl ConflictBar {
         vec![
             choice(
                 "conflict-current",
-                "Accept Current",
-                "Current",
+                tr!("git.bar.accept_current"),
+                tr!("git.bar.current"),
                 BarAction::Accept(ConflictChoice::Current),
-                "Keep the current side of this conflict",
+                tr!("git.bar.keep_the_current_side_of_this"),
             ),
             choice(
                 "conflict-incoming",
-                "Accept Incoming",
-                "Incoming",
+                tr!("git.bar.accept_incoming"),
+                tr!("git.bar.incoming"),
                 BarAction::Accept(ConflictChoice::Incoming),
-                "Keep the incoming side of this conflict",
+                tr!("git.bar.keep_the_incoming_side_of_this"),
             ),
             choice(
                 "conflict-both",
-                "Accept Both",
-                "Both",
+                tr!("git.bar.accept_both"),
+                tr!("git.bar.both"),
                 BarAction::Accept(ConflictChoice::Both),
-                "Keep the current side followed by the incoming side",
+                tr!("git.bar.keep_the_current_side_followed_by"),
             ),
             choice(
                 "conflict-agent",
-                "Resolve with Agent",
-                "Agent",
+                tr!("git.bar.resolve_with_agent"),
+                tr!("git.bar.agent"),
                 BarAction::Resolve,
-                "Let an agent propose a resolution",
+                tr!("git.bar.let_an_agent_propose_a_resolution"),
             ),
         ]
     }
@@ -143,38 +143,41 @@ impl ConflictBar {
         let cancel = || {
             self.button("conflict-cancel", BarAction::Cancel)
                 .outline()
-                .label("Cancel")
+                .label(tr!("common.cancel"))
         };
         match self.model.phase {
             BarPhase::Choices => row().children(self.choices()),
             BarPhase::Queued => status(
-                format!("Waiting for {agent}…"),
+                tr!("git.bar.waiting_for", agent),
                 false,
                 vec![cancel()],
                 muted,
             ),
             BarPhase::Working => status(
-                format!("{agent} is resolving this conflict…"),
+                tr!("git.bar.is_resolving_this_conflict", agent),
                 true,
                 vec![cancel()],
                 muted,
             ),
             BarPhase::Proposal(lines) => {
                 let text = match lines {
-                    0 => format!("{agent} proposes to remove these lines"),
-                    1 => format!("{agent} proposes 1 line"),
-                    _ => format!("{agent} proposes {lines} lines"),
+                    0 => tr!("git.bar.proposes_to_remove_these_lines", agent),
+                    1 => tr!("git.bar.proposes_1_line", agent),
+                    _ => tr!("git.bar.proposes_lines", agent, lines),
                 };
                 let accept = self
                     .button("conflict-accept", BarAction::AcceptProposal)
                     .primary()
-                    .label("Accept")
-                    .tooltip(format!("Accept ({})", accept_key()));
+                    .label(tr!("git.bar.accept_2"))
+                    .tooltip(tr!("git.bar.accept", accept_key = accept_key()));
                 let reject = self
                     .button("conflict-reject", BarAction::RejectProposal)
                     .outline()
-                    .label("Reject")
-                    .tooltip(format!("Reject ({})", shortcut_text("{key:escape}")));
+                    .label(tr!("git.bar.reject_2"))
+                    .tooltip(tr!(
+                        "git.bar.reject",
+                        shortcut_text = shortcut_text("{key:escape}")
+                    ));
                 status(text, false, vec![accept, reject], muted)
             }
         }
@@ -203,7 +206,7 @@ impl ConflictBar {
                 self.button("conflict-note-close", BarAction::DismissNote)
                     .ghost()
                     .icon(IconName::Close)
-                    .tooltip("Hide this message"),
+                    .tooltip(tr!("git.bar.hide_this_message")),
             )
     }
 }

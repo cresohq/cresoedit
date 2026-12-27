@@ -13,8 +13,9 @@ use crate::workspace::CresoWorkspace;
 use crate::workspace::EditorSlot;
 
 const MAX_SELECTION_BYTES: usize = 32 * 1024;
-const NO_PERMISSION: &str = "This add-on does not have permission to edit the document";
-pub(super) const NOT_CAPTURED: &str = "This add-on cannot edit the document: it did not receive it";
+const NO_PERMISSION: creso_i18n::Key = tr_key!("extensions.capture.this_add_on_does_not_have");
+pub(super) const NOT_CAPTURED: creso_i18n::Key =
+    tr_key!("extensions.capture.this_add_on_cannot_edit_the");
 
 /// The focused editor when the command started, as far as the command may see it.
 pub(super) struct Capture {
@@ -46,19 +47,19 @@ impl Capture {
         }
         let doc_id = ws
             .active_focused_doc_id()
-            .ok_or("Open an editor to run this add-on command")?;
+            .ok_or_else(|| tr!("extensions.capture.open_an_editor_to_run_this"))?;
         let (slot, document) = ws
             .editors
             .get(&doc_id)
             .zip(ws.tabs.document(doc_id))
-            .ok_or("Open an editor to run this add-on command")?;
+            .ok_or_else(|| tr!("extensions.capture.open_an_editor_to_run_this"))?;
         let editor = slot.state.read(cx);
         let range = editor.selected_range();
         if access.reads_selection() && range.len() > MAX_SELECTION_BYTES {
-            return Err("Select less text to run this add-on command");
+            return Err(tr!("extensions.capture.select_less_text_to_run_this"));
         }
         if access.reads_document() && editor.text().len() > MAX_DOCUMENT {
-            return Err("The file is too large for this add-on command");
+            return Err(tr!("extensions.capture.the_file_is_too_large_for"));
         }
         Ok(Some(Self {
             access,
@@ -99,14 +100,14 @@ impl Capture {
     /// The editor, while it still shows the text the command received.
     fn editor<'a>(&self, ws: &'a CresoWorkspace) -> Result<&'a EditorSlot, &'static str> {
         if !self.access.edits_selection() {
-            return Err(NO_PERMISSION);
+            return Err(NO_PERMISSION.text());
         }
         ws.editors
             .get(&self.doc_id)
             .filter(|slot| {
                 slot.revision == self.revision && slot.state.entity_id() == self.editor_id
             })
-            .ok_or("The document changed while the add-on was running")
+            .ok_or_else(|| tr!("extensions.capture.the_document_changed_while_the_add"))
     }
 
     pub(super) fn replace_selection(

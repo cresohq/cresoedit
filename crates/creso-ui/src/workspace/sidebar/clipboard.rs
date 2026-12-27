@@ -80,11 +80,11 @@ impl CresoWorkspace {
         let count = paths.len();
         self.explorer.file_clipboard = paths;
         let paste = crate::actions::shortcut_text("{sidebar_paste}");
-        self.set_info(if count == 1 {
-            format!("Copied 1 item (right-click to paste or press {paste})")
-        } else {
-            format!("Copied {count} items (right-click to paste or press {paste})")
-        });
+        self.set_info(tr_n!(
+            "explorer.clipboard.copied_items_right_click_to_paste",
+            count,
+            paste
+        ));
         cx.notify();
     }
 
@@ -105,7 +105,9 @@ impl CresoWorkspace {
         let Some(paste) = read_clipboard(cx)
             .and_then(|item| ExplorerPaste::from_clipboard(item, &self.explorer.file_clipboard))
         else {
-            self.set_info("The clipboard does not contain files or an image.");
+            self.set_info(tr!(
+                "explorer.clipboard.the_clipboard_does_not_contain_files"
+            ));
             cx.notify();
             return;
         };
@@ -139,12 +141,15 @@ impl CresoWorkspace {
                     ws.refresh_active_project(window, cx);
                 }
                 match result {
-                    Ok(()) if count == 1 => ws.set_info("Pasted 1 item"),
-                    Ok(()) => ws.set_info(format!("Pasted {count} items")),
+                    Ok(()) => ws.set_info(tr_n!("explorer.clipboard.pasted_items", count)),
                     Err(err) if count > 0 => {
-                        ws.set_error(format!("Pasted {count} items before an error: {err}"));
+                        ws.set_error(tr!(
+                            "explorer.clipboard.pasted_items_before_an_error",
+                            count,
+                            err
+                        ));
                     }
-                    Err(err) => ws.set_error(format!("Paste failed: {err}")),
+                    Err(err) => ws.set_error(tr!("explorer.clipboard.paste_failed", err)),
                 }
                 cx.notify();
             });

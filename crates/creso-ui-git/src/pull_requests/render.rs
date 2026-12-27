@@ -19,7 +19,7 @@ impl Render for PullRequestsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("PullRequestsView");
         let body: AnyElement = match &self.gh {
-            None => muted("Checking the GitHub CLI…", cx).into_any_element(),
+            None => muted(tr!("git.shared.checking_the_github_cli"), cx).into_any_element(),
             Some(status) if !status.is_ready() => {
                 Self::render_gh_setup(status, cx).into_any_element()
             }
@@ -63,8 +63,8 @@ impl PullRequestsView {
                         .xsmall()
                         .ghost()
                         .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
-                        .label("Back")
-                        .tooltip("Back to all pull requests")
+                        .label(tr!("common.back"))
+                        .tooltip(tr!("git.pull_requests.back_to_all_pull_requests"))
                         .on_click(cx.listener(|view, _, window, cx| view.back_to_list(window, cx))),
                 )
             })
@@ -72,7 +72,7 @@ impl PullRequestsView {
                 div()
                     .text_base()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Pull requests"),
+                    .child(tr!("git.pull_requests.pull_requests")),
             )
             .child(div().flex_1())
             .child(creso_ui_shared::documentation::pilot_docs_button("pr-docs"))
@@ -88,7 +88,7 @@ impl PullRequestsView {
                         })
                         .xsmall(),
                     )
-                    .label("Refresh")
+                    .label(tr!("common.refresh"))
                     .disabled(loading)
                     .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
             )
@@ -97,21 +97,21 @@ impl PullRequestsView {
     fn render_gh_setup(status: &GhStatus, cx: &Context<'_, Self>) -> Div {
         let (text, button) = match status {
             GhStatus::Missing => (
-                "The GitHub CLI (gh) is not installed. CresoEdit uses it for pull requests and Creso Pilot.",
+                tr!("git.pull_requests.the_github_cli_gh_is_not"),
                 Button::new("pr-install-gh")
                     .small()
                     .primary()
-                    .label("Install gh…")
+                    .label(tr!("git.shared.install_gh"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.host.install_gh(window, cx);
                     })),
             ),
             GhStatus::SignedOut { .. } | GhStatus::Ready { .. } => (
-                "The GitHub CLI is installed but not signed in.",
+                tr!("git.shared.the_github_cli_is_installed_but"),
                 Button::new("pr-gh-login")
                     .small()
                     .primary()
-                    .label("Sign in with gh auth login")
+                    .label(tr!("git.shared.sign_in_with_gh_auth_login"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.host.sign_into_gh(window, cx);
                     })),
@@ -126,7 +126,7 @@ impl PullRequestsView {
                     Button::new("pr-gh-recheck")
                         .small()
                         .ghost()
-                        .label("Check again")
+                        .label(tr!("git.shared.check_again"))
                         .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
                 ),
             )
@@ -135,17 +135,20 @@ impl PullRequestsView {
     fn render_list(&self, cx: &Context<'_, Self>) -> AnyElement {
         match &self.model.list {
             Loadable::Idle | Loadable::Loading => {
-                muted("Loading pull requests…", cx).into_any_element()
+                muted(tr!("git.pull_requests.loading_pull_requests"), cx).into_any_element()
             }
             Loadable::Failed(err) => hint_row(
                 LucideIcon::CircleAlert,
-                format!("Could not load pull requests: {err}"),
+                tr!("git.pull_requests.could_not_load_pull_requests", err),
                 cx,
             )
             .into_any_element(),
-            Loadable::Ready(prs) if prs.is_empty() => {
-                hint_row(LucideIcon::Inbox, "No open pull requests.", cx).into_any_element()
-            }
+            Loadable::Ready(prs) if prs.is_empty() => hint_row(
+                LucideIcon::Inbox,
+                tr!("git.pull_requests.no_open_pull_requests"),
+                cx,
+            )
+            .into_any_element(),
             Loadable::Ready(prs) => {
                 let mut list = div().flex().flex_col().gap_1p5();
                 for pr in prs.iter() {
@@ -194,12 +197,12 @@ impl PullRequestsView {
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(format!(
-                        "{} · {} → {} · updated {}",
-                        pr.author,
-                        pr.head,
-                        pr.base,
-                        short_date(&pr.updated_at)
+                    .child(tr!(
+                        "git.pull_requests.updated",
+                        author = pr.author,
+                        head = pr.head,
+                        base = pr.base,
+                        updated_at = short_date(&pr.updated_at)
                     )),
             )
     }

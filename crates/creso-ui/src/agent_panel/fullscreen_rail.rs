@@ -85,11 +85,18 @@ fn reveal_step(revealed: Option<&str>, chat: Option<&str>, index: Option<usize>)
 
 /// Background and border of a chat row. A selected row gets the list selection surface; the
 /// shown chat keeps its primary border (and, in the row, the bold title) either way.
-pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsla, Hsla) {
+pub(super) fn row_colors(
+    is_active: bool,
+    selected: bool,
+    marked: bool,
+    theme: &Theme,
+) -> (Hsla, Hsla) {
     let bg = if selected {
         theme.sidebar_accent
     } else if is_active {
         theme.primary.opacity(0.28)
+    } else if marked {
+        theme.warning.opacity(0.16)
     } else {
         theme.transparent
     };
@@ -101,6 +108,18 @@ pub(super) fn row_colors(is_active: bool, selected: bool, theme: &Theme) -> (Hsl
         theme.transparent
     };
     (bg, border)
+}
+
+/// The line at the left edge of a marked chat's row. It lies over the row's padding, so a mark never
+/// changes the row's size, and stays visible on the active and selected backgrounds.
+pub(super) fn mark_line(color: Hsla) -> Div {
+    div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .bottom_0()
+        .w(px(3.0))
+        .bg(color)
 }
 
 impl AgentPanelView {
@@ -166,9 +185,9 @@ impl AgentPanelView {
                 .xsmall(),
             )
             .tooltip(if collapsed {
-                "Pin chat sidebar (hover the left edge to peek)"
+                tr!("agents.fullscreen_rail.pin_chat_sidebar_hover_the_left")
             } else {
-                "Collapse chat sidebar"
+                tr!("agents.fullscreen_rail.collapse_chat_sidebar")
             })
             .on_click(self.workspace_listener(|this, _, window, cx| {
                 this.toggle_agent_rail_collapsed(window, cx);
@@ -259,7 +278,7 @@ impl AgentPanelView {
                     .py_1()
                     .text_xs()
                     .text_color(muted)
-                    .child("Start an agent above to begin."),
+                    .child(tr!("agents.fullscreen_rail.start_an_agent_above_to_begin")),
             );
         } else {
             let selection = &self.state.rail_selection;
@@ -283,7 +302,7 @@ impl AgentPanelView {
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(muted)
-                    .child(format!("ACTIVE ({})", visible.len())),
+                    .child(tr!("agents.fullscreen_rail.active", count = visible.len())),
             )
             .child(active_rows);
 
@@ -325,7 +344,7 @@ impl AgentPanelView {
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(muted)
                         .child(Icon::new(LucideIcon::Inbox).xsmall())
-                        .child(format!("ARCHIVE ({archived_count})")),
+                        .child(tr!("agents.fullscreen_rail.archive", archived_count)),
                 )
                 .child(self.render_workspace_archive_list("full", cx)),
         )

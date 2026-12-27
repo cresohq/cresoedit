@@ -34,8 +34,8 @@ impl AgentPanelView {
                 Button::new(("agent-queue-clear-btn", local_id))
                     .xsmall()
                     .ghost()
-                    .label("Clear")
-                    .tooltip("Remove all queued messages")
+                    .label(tr!("agents.shared.clear"))
+                    .tooltip(tr!("agents.queue.remove_all_queued_messages"))
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.clear_queued_prompts(local_id, connecting_prompt_id, window, cx);
                     })),
@@ -71,7 +71,7 @@ impl AgentPanelView {
                                     .text_xs()
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                     .text_color(muted)
-                                    .child(format!("Queued ({count})")),
+                                    .child(tr!("agents.queue.queued", count)),
                             ),
                     )
                     .child(header_actions),
@@ -109,10 +109,10 @@ impl AgentPanelView {
 
         let send_label = match session.state.run_state {
             AgentRunState::Working | AgentRunState::WaitingForApproval => {
-                "Stop current turn and send now"
+                tr!("agents.queue.stop_current_turn_and_send_now")
             }
-            AgentRunState::Connecting => "Send when connected",
-            _ => "Send now",
+            AgentRunState::Connecting => tr!("agents.queue.send_when_connected"),
+            _ => tr!("agents.shared.send_now"),
         };
         let header_attachment_count = item
             .attachments
@@ -128,9 +128,9 @@ impl AgentPanelView {
                 .text_xs()
                 .text_color(theme.foreground)
                 .child(if session.state.send_now == Some(id) {
-                    format!(
-                        "Sending next · {}",
-                        format_queue_preview(&item.text, header_attachment_count)
+                    tr!(
+                        "agents.queue.sending_next",
+                        queue_preview = format_queue_preview(&item.text, header_attachment_count)
                     )
                 } else {
                     format_queue_preview(&item.text, header_attachment_count)
@@ -153,10 +153,10 @@ impl AgentPanelView {
                 Button::new(("agent-queue-steer", id))
                     .xsmall()
                     .ghost()
-                    .label("Steer")
-                    .tooltip(shortcut_text(
-                        "Add to the running turn without stopping it ({steer_agent_prompt})",
-                    ))
+                    .label(tr!("agents.queue.steer"))
+                    .tooltip(shortcut_text(tr_template!(
+                        "agents.queue.add_to_the_running_turn_without"
+                    )))
                     .disabled(!session.state.can_steer() || session.ui.queue_edit.is_some())
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.steer_queued_prompt(local_id, id, cx);
@@ -167,7 +167,7 @@ impl AgentPanelView {
             Button::new(("agent-queue-edit", id))
                 .xsmall()
                 .ghost()
-                .label("Edit")
+                .label(tr!("common.edit"))
                 .disabled(session.ui.queue_edit.is_some() || session.state.send_now == Some(id))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.edit_queued_prompt(local_id, id, window, cx);
@@ -178,8 +178,8 @@ impl AgentPanelView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Trash).xsmall())
-                .tooltip("Remove queued message")
-                .accessibility_label("Remove queued message")
+                .tooltip(tr!("agents.queue.remove_queued_message"))
+                .accessibility_label(tr!("agents.queue.remove_queued_message"))
                 .on_click(self.workspace_listener(move |this, _, window, cx| {
                     this.remove_queued_prompt(local_id, id, window, cx);
                 })),
@@ -218,7 +218,7 @@ impl AgentPanelView {
                         Button::new(("agent-queue-edit-cancel", id))
                             .xsmall()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.finish_queued_prompt_edit(local_id, id, false, window, cx);
                             })),
@@ -226,7 +226,7 @@ impl AgentPanelView {
                     .child(
                         Button::new(("agent-queue-edit-save", id))
                             .xsmall()
-                            .label("Save")
+                            .label(tr!("common.save"))
                             .on_click(self.workspace_listener(move |this, _, window, cx| {
                                 this.finish_queued_prompt_edit(local_id, id, true, window, cx);
                             })),

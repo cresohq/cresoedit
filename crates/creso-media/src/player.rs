@@ -1,4 +1,5 @@
-//! One playback session: a picture decoder, an optional sound decoder, and the clock.
+//! One playback session: a picture decoder, a sound decoder (either may be missing), and the
+//! clock.
 
 #[cfg(test)]
 mod tests;
@@ -45,22 +46,36 @@ pub struct VideoFrame {
 #[derive(Debug)]
 pub struct Player {
     start: Duration,
-    fps: f64,
-    size: FrameSize,
-    video: VideoDecoder,
+    /// The picture; `None` for a sound file, which the sound alone drives.
+    video: Option<Picture>,
     audio: Option<AudioOutput>,
     /// Times playback while there is no sound to follow.
     clock: PlaybackClock,
     playing: bool,
-    next_index: u64,
-    /// The next frame, decoded but not due yet.
-    pending: Option<VideoFrame>,
-    video_done: bool,
+    /// The first frame was shown, or there is no picture to wait for.
     shown_first: bool,
     error: Option<String>,
+    /// When the last sound of a file without a picture went to the device.
+    sound_ended: Option<Instant>,
     /// Notices a sound device that stops taking samples.
     audio_watch: AudioWatch,
 }
+
+/// The picture half of a session.
+#[derive(Debug)]
+struct Picture {
+    decoder: VideoDecoder,
+    fps: f64,
+    size: FrameSize,
+    next_index: u64,
+    /// The next frame, decoded but not due yet.
+    pending: Option<VideoFrame>,
+    done: bool,
+}
+
+/// How long a sound file keeps its device after the last sample was handed over, so the
+/// device's buffer plays out.
+const SOUND_TAIL: Duration = Duration::from_millis(200);
 
 /// How long the sound may stand still during playback before the wall clock takes over.
 const AUDIO_STALL: Duration = Duration::from_secs(2);
@@ -114,18 +129,32 @@ impl Player {
     /// # Errors
     ///
     /// [`MediaError::ToolMissing`] without `ffmpeg`, [`MediaError::Io`] when a process or thread
-    /// cannot start. A missing sound device is not an error: the video plays silently.
+    /// cannot start. A missing sound device is not an error here: a video plays silently, a
+    /// sound file reports it through [`Self::error`].
     pub fn start(
         path: &Path,
         info: &MediaInfo,
         options: PlayerOptions,
     ) -> Result<Self, MediaError> {
-        let size = fit_within(info.video.size, MAX_FRAME_SIZE);
-        let fps = output_fps(info.video.fps);
-        let video = VideoDecoder::spawn(path, options.start, size, fps)?;
+        let video = match &info.video {
+            Some(stream) => {
+                let size = fit_within(stream.size, MAX_FRAME_SIZE);
+                let fps = output_fps(stream.fps);
+                Some(Picture {
+                    decoder: VideoDecoder::spawn(path, options.start, size, fps)?,
+                    fps,
+                    size,
+                    next_index: 0,
+                    pending: None,
+                    done: false,
+                })
+            }
+            None => None,
+        };
         let audio = if info.has_audio() {
             match AudioOutput::spawn(path, options.start, options.playing, options.muted) {
                 Ok(audio) => Some(audio),
+                Err(err) if video.is_none() => return Err(err),
                 Err(err) => {
                     debug!(%err, "playing without sound");
                     None
@@ -136,17 +165,13 @@ impl Player {
         };
         Ok(Self {
             start: options.start,
-            fps,
-            size,
+            shown_first: video.is_none(),
             video,
             audio,
             clock: PlaybackClock::paused_at(options.start),
             playing: options.playing,
-            next_index: 0,
-            pending: None,
-            video_done: false,
-            shown_first: false,
             error: None,
+            sound_ended: None,
             audio_watch: AudioWatch::new(Instant::now()),
         })
     }
@@ -156,17 +181,12 @@ impl Player {
         self.playing
     }
 
-    /// Pixel size of the frames.
-    pub const fn frame_size(&self) -> FrameSize {
-        self.size
+    /// Frames per second the decoder produces; `None` without a picture.
+    pub fn fps(&self) -> Option<f64> {
+        self.video.as_ref().map(|picture| picture.fps)
     }
 
-    /// Frames per second the decoder produces.
-    pub const fn fps(&self) -> f64 {
-        self.fps
-    }
-
-    /// Why the picture could not be decoded, once the decoder gave up.
+    /// Why the file could not be played, once [`Self::finished`] returned `true`.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }
@@ -204,6 +224,10 @@ impl Player {
         if let Some(audio) = &self.audio {
             let played = audio.progress.played();
             let audio_position = self.start + played;
+            if self.video.is_none() {
+                // Nothing else to time: the position waits with the sound.
+                return audio_position;
+            }
             let running = self.playing && self.shown_first;
             let stalled = self.audio_watch.stalled(played, running, now);
             if !audio.progress.finished() && !stalled {
@@ -226,58 +250,85 @@ impl Player {
     pub fn take_due_frame(&mut self) -> Option<VideoFrame> {
         let mut due = None;
         loop {
-            if self.pending.is_none() && !self.receive() {
+            if !self.receive() {
                 break;
             }
             let position = self.position();
-            let Some(frame) = self
-                .pending
-                .take_if(|frame| !self.shown_first || frame.position <= position)
-            else {
+            let shown_first = self.shown_first;
+            let Some(frame) = self.video.as_mut().and_then(|picture| {
+                picture
+                    .pending
+                    .take_if(|frame| !shown_first || frame.position <= position)
+            }) else {
                 break;
             };
-            if !self.shown_first {
+            due = Some(frame);
+            if !shown_first {
                 self.shown_first = true;
                 if self.playing {
                     self.clock.play(Instant::now());
                 }
-                due = Some(frame);
                 break;
             }
-            due = Some(frame);
         }
         due
     }
 
-    /// Returns `true` when every frame was shown (end of file or decoder failure).
-    pub const fn finished(&self) -> bool {
-        self.video_done && self.pending.is_none()
-    }
-
-    /// Moves one decoded frame into `pending`; `false` when none is ready.
-    fn receive(&mut self) -> bool {
-        if self.video_done {
+    /// Returns `true` at the end: every frame was shown, the sound of a file without a picture
+    /// played out, or nothing could be played ([`Self::error`] then says why).
+    pub fn finished(&mut self) -> bool {
+        if let Some(picture) = &self.video {
+            return picture.done && picture.pending.is_none();
+        }
+        let Some(audio) = &self.audio else {
+            return true;
+        };
+        if !audio.progress.finished() {
             return false;
         }
-        match self.video.frames.try_recv() {
+        if audio.progress.no_device() {
+            self.error = Some(String::from("no sound output device is available"));
+            return true;
+        }
+        if self.start.is_zero() && audio.progress.played().is_zero() {
+            self.error = Some(String::from("FFmpeg decoded no sound"));
+            return true;
+        }
+        let now = Instant::now();
+        let ended = *self.sound_ended.get_or_insert(now);
+        now.saturating_duration_since(ended) >= SOUND_TAIL
+    }
+
+    /// Makes sure a decoded frame is pending; `false` when none is ready.
+    fn receive(&mut self) -> bool {
+        let Some(picture) = self.video.as_mut() else {
+            return false;
+        };
+        if picture.pending.is_some() {
+            return true;
+        }
+        if picture.done {
+            return false;
+        }
+        match picture.decoder.frames.try_recv() {
             Ok(VideoMessage::Frame(bgra)) => {
-                let position = frame_position(self.start, self.next_index, self.fps);
-                self.next_index += 1;
-                self.pending = Some(VideoFrame {
+                let position = frame_position(self.start, picture.next_index, picture.fps);
+                picture.next_index += 1;
+                picture.pending = Some(VideoFrame {
                     position,
-                    size: self.size,
+                    size: picture.size,
                     bgra,
                 });
                 true
             }
             Ok(VideoMessage::Failed(reason)) => {
                 self.error = Some(reason);
-                self.video_done = true;
+                picture.done = true;
                 false
             }
             Err(TryRecvError::Empty) => false,
             Err(TryRecvError::Disconnected) => {
-                self.video_done = true;
+                picture.done = true;
                 false
             }
         }

@@ -49,17 +49,17 @@ pub(crate) fn summary(rows: &[ProblemRow]) -> String {
     let warnings = count(Severity::Warning);
     let notes = rows.len() - errors - warnings;
     let mut parts = Vec::new();
-    for (count, one, many) in [
-        (errors, "error", "errors"),
-        (warnings, "warning", "warnings"),
-        (notes, "note", "notes"),
-    ] {
-        if count > 0 {
-            parts.push(format!("{count} {}", if count == 1 { one } else { many }));
-        }
+    if errors > 0 {
+        parts.push(tr_n!("language_tools.problems.errors", errors));
+    }
+    if warnings > 0 {
+        parts.push(tr_n!("language_tools.problems.warnings", warnings));
+    }
+    if notes > 0 {
+        parts.push(tr_n!("language_tools.problems.notes", notes));
     }
     if parts.is_empty() {
-        "No problems".to_owned()
+        tr!("language_tools.problems.no_problems").to_owned()
     } else {
         parts.join(", ")
     }

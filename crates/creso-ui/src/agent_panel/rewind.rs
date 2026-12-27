@@ -135,7 +135,7 @@ impl CresoWorkspace {
         };
         if rewinding || is_busy || !hub_connected {
             if hub_connected && is_busy {
-                self.set_info("Wait for this chat to be ready, then try again.");
+                self.set_info(tr!("agents.rewind.wait_for_this_chat_to_be"));
                 cx.notify();
             }
             return;
@@ -179,13 +179,13 @@ impl CresoWorkspace {
             prompt.text = text;
             prompt.context_chips = attachments;
             if prompt.text.is_empty() && prompt.context_chips.is_empty() {
-                self.set_error("Enter a prompt or keep an attachment before sending.");
+                self.set_error(tr!("agents.rewind.enter_a_prompt_or_keep_an"));
                 cx.notify();
                 return;
             }
         }
         let Some(checkpoints) = checkpoints else {
-            self.set_error("A later message is missing its Codex checkpoint.");
+            self.set_error(tr!("agents.rewind.a_later_message_is_missing_its"));
             cx.notify();
             return;
         };
@@ -246,7 +246,7 @@ impl CresoWorkspace {
             Ok(Some(result)) => result,
             Ok(None) => return,
             Err(err) => {
-                self.set_error(format!("Could not rewind this chat. {err}"));
+                self.set_error(tr!("agents.rewind.could_not_rewind_this_chat", err));
                 return;
             }
         };
@@ -269,17 +269,15 @@ impl CresoWorkspace {
                 return;
             }
         } else {
-            self.set_error(
-                "Chat rewound with new file conflicts. Review the skipped files before sending.",
-            );
+            self.set_error(tr!("agents.rewind.chat_rewound_with_new_file_conflicts"));
             // A notice only: nothing waits for the answer.
             drop(
                 crate::modals::ConfirmDialog::new(
                     "rewind-late-conflicts",
-                    "Some files changed during rewind",
+                    tr!("agents.rewind.some_files_changed_during_rewind"),
                 )
                 .detail(describe_conflicts(&result.late_conflicts))
-                .primary("OK")
+                .primary(tr!("common.ok"))
                 .open(window, cx),
             );
         }
@@ -416,48 +414,48 @@ fn confirm_rewind(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) -> impl Future<Output = bool> + use<> {
-    let mut detail = format!(
-        "This removes the selected prompt and later messages from this chat. {} file(s) can be restored.",
-        plan.file_count(),
+    let mut detail = tr!(
+        "agents.rewind.this_removes_the_selected_prompt_and",
+        file_count = plan.file_count()
     );
     if plan.has_untracked_tools() {
-        detail.push_str(
-            "\n\nShell commands and other tools may have made unrecorded file changes that will remain on disk.",
-        );
+        detail.push_str(tr!("agents.rewind.shell_commands_and_other_tools_may"));
     }
     if !plan.conflicts().is_empty() {
-        detail.push_str("\n\nFiles to leave as they are:\n");
+        detail.push_str(tr!("agents.rewind.files_to_leave_as_they_are"));
         detail.push_str(&describe_conflicts(plan.conflicts()));
     }
     let action = rewind_action(plan.file_count(), !plan.conflicts().is_empty(), edit);
-    let answer =
-        crate::modals::ConfirmDialog::new("rewind-confirm", "Rewind to before this message?")
-            .detail(detail)
-            .secondary("Cancel")
-            .danger(action)
-            .open(window, cx);
+    let answer = crate::modals::ConfirmDialog::new(
+        "rewind-confirm",
+        tr!("agents.rewind.rewind_to_before_this_message"),
+    )
+    .detail(detail)
+    .secondary(tr!("common.cancel"))
+    .danger(action)
+    .open(window, cx);
     async move { answer.await == Some(1) }
 }
 
-const fn rewind_action(restored: usize, conflicts: bool, edit: bool) -> &'static str {
+fn rewind_action(restored: usize, conflicts: bool, edit: bool) -> &'static str {
     match (conflicts, restored, edit) {
-        (_, 0, false) => "Rewind Chat Only",
-        (_, 0, true) => "Rewind Chat and Send",
-        (false, _, false) => "Rewind and Restore Files",
-        (false, _, true) => "Restore Files and Send",
-        (true, _, false) => "Restore Other Files",
-        (true, _, true) => "Restore Other Files and Send",
+        (_, 0, false) => tr!("agents.rewind.rewind_chat_only"),
+        (_, 0, true) => tr!("agents.rewind.rewind_chat_and_send"),
+        (false, _, false) => tr!("agents.rewind.rewind_and_restore_files"),
+        (false, _, true) => tr!("agents.rewind.restore_files_and_send"),
+        (true, _, false) => tr!("agents.rewind.restore_other_files"),
+        (true, _, true) => tr!("agents.rewind.restore_other_files_and_send"),
     }
 }
 
 fn rewind_status(result: &RewindResult) -> String {
-    let mut status = format!(
-        "Chat rewound. Restored {} file(s), skipped {}.",
-        result.restored.len(),
-        result.skipped,
+    let mut status = tr!(
+        "agents.rewind.chat_rewound_restored_file_s_skipped",
+        count = result.restored.len(),
+        skipped = result.skipped
     );
     if result.has_untracked_tools {
-        status.push_str(" Unrecorded tool changes may still be on disk.");
+        status.push_str(tr!("agents.rewind.unrecorded_tool_changes_may_still_be"));
     }
     status
 }
@@ -522,7 +520,7 @@ async fn confirm_and_rewind(
         let confirmed = reply
             .recv()
             .await
-            .map_err(|_| String::from("Codex disconnected while rewinding the chat."))?
+            .map_err(|_| String::from(tr!("agents.rewind.codex_disconnected_while_rewinding_the")))?
             .map_err(|err| err.to_string())?;
         let protected = this
             .update_in(cx, |ws, _, cx| {

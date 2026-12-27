@@ -156,9 +156,9 @@ impl CresoWorkspace {
         };
         let editor = slot.state.read(cx);
         if editor.text().len() > MAX_SELECTION_OCCURRENCE_BYTES {
-            self.set_info(format!(
-                "File is too large to select all occurrences (over {} MiB)",
-                MAX_SELECTION_OCCURRENCE_BYTES / (1024 * 1024)
+            self.set_info(tr!(
+                "workspace.selection_occurrences.file_is_too_large_to_select",
+                max_selection_occurrence_bytes = MAX_SELECTION_OCCURRENCE_BYTES / (1024 * 1024)
             ));
             cx.notify();
             return;
@@ -222,8 +222,9 @@ impl CresoWorkspace {
             slot.selection_occurrences.mark_added();
         }
         if plan.truncated {
-            self.set_info(format!(
-                "Selected the first {MAX_SELECTION_OCCURRENCES} occurrences (limit reached)"
+            self.set_info(tr!(
+                "workspace.selection_occurrences.selected_the_first_occurrences_limit",
+                max_selection_occurrences = MAX_SELECTION_OCCURRENCES
             ));
             cx.notify();
         }

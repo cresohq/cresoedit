@@ -10,6 +10,134 @@ announcement start with these bullets.
 
 ### Features
 
+- **Phone app for Android and iPhone:** a native app that does what the Remote Companion web app does and pairs with several computers, so you can switch between them at the top. Pair it with the same QR code, or try it without a computer in its demo. It is not in a store yet; build it from source for [Android](mobile/README.md#building-for-android) or the [iPhone](mobile/README.md#building-for-the-iphone).
+- **Manage routines from your phone:** create, edit, run, pause, stop, and delete routines in the **Routines** tab of the Remote Companion and the phone app, with the same choices as on the desktop. Times are those of your computer. While **Allow remote approvals** is off, you can only pause, stop, and delete them from the phone.
+- **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
+- **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. On a new installation, the setup opens in the language of your system if CresoEdit has it, otherwise in English, and its first page lets you choose another one. Corrections from native speakers are welcome (#676).
+
+### Fixes
+
+- **Bold links in chats:** a web address in bold or italics no longer shows stray `**` around it, and clicking it opens the right address. This also applies to links in the editor and the terminal.
+- **Remote Companion in a wide window:** the counts next to **Chats**, **Archive**, and the other sections no longer overlap their names. The sections now show an icon with the count above the name, as on the phone, and the selected one follows your theme's colors.
+
+## 4.5.0
+
+### Highlights
+
+- **Keep your computer awake while agents work:** on external power, CresoEdit prevents automatic sleep while agents, routines, Creso Pilot, or the Remote Companion are active.
+- **Mark chats to come back to:** highlight important chats from the tab menu on the desktop or by swiping right in the Remote Companion.
+- **One-click missing language packs:** opening a file without syntax highlighting now offers to install its language pack right away, including a new **Fish** pack.
+- **Faster Remote Companion on slow connections:** long chats stream only what changed instead of resending every running chat in full.
+- **Clickable GitHub Stars & `open_url` for extensions:** click the star count in the status bar to open the repository on GitHub.
+- Thanks to @docfallingapart for reporting!
+
+### Features
+
+- **Keep computer awake:** on external power, the computer no longer goes to sleep on its own while agents, routines, or Creso Pilot work, or while the Remote Companion is on. The display still turns off. On Linux this depends on the desktop. Change it under **Settings → Application → Power**.
+- **Mark chats to come back to:** right-click a chat tab and choose **Mark Chat** to highlight it in the agent dock and the AI workspace. In the Remote Companion, swipe a chat from left to right. The mark shows on both and stays until you remove it.
+- **Missing language packs are offered when you need them:** opening a file without syntax highlighting now shows a small toast that installs its language pack with one click. Choose **Don't ask again** for a language, or turn it off under **Settings → Editor → Suggest missing language packs** (`suggest_language_packs`).
+- **Fish files are highlighted to the end:** `.fish` files such as `config.fish` now have their own **Fish** language pack. Before, they used the Shell pack, which lost its way at the first `function … end` block. Install **Fish** from **Extensions → Languages**; the Shell pack no longer colors fish files. Thanks @docfallingapart for reporting (#673).
+- **GitHub Stars:** click the star count in the status bar to open the repository on GitHub. Update the extension to 1.1.0 to use it.
+- For extension authors: status items, trees, and panels can open a web page in the browser with the new `open_url` action.
+
+### Fixes
+
+- **Remote Companion on slow connections:** replies now stream without falling behind on mobile data or a weak upload. CresoEdit sends the phone only what is new in the open chat instead of every running chat in full several times a second, and compresses what it loads. Before, long chats could lag far behind until you closed and reopened them.
+- **Dictation in a wide chat:** the waveform now fills the whole row in the fullscreen chat instead of ending partway on wide windows.
+- **Claude Code updates that changed nothing:** when GitHub could not be asked for the newest version, **Update** downloaded the version you already had and reported success. It now keeps your version and says why, for example that GitHub's hourly request limit is used up and when to try again. CresoEdit also asks GitHub less often.
+
+## 4.4.0
+
+### Note from the maintainer
+
+Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent ideas, and contributed. Your feedback shaped every release.
+
+### Highlights
+
+- **Agent CLIs stay up to date on their own:** CresoEdit installs new versions of Claude Code, Codex, and the other agent CLIs as soon as it finds them. You can turn this off in the settings.
+- **New Claude models arrive faster**, without waiting for a CresoEdit release.
+- **Claude Code on Ollama stays on Ollama:** your own Anthropic address, key, and model settings no longer take over, and your key is never sent there.
+- **Switching models on your own servers** works reliably in Claude Code chats, for queued messages and subagents too.
+
+### Changes
+
+- **Agent CLIs stay up to date on their own:** when the regular check finds a newer version of Claude Code, Codex, or another agent CLI, CresoEdit installs it right away and says so in a short notice. New chats use the new version; open chats keep running. Turn it off under **Settings → Application → Updates → Update agent CLIs automatically** (`auto_update_agent_clis`); then the update toast offers them as before.
+- **New Claude models arrive faster:** Claude Code now installs the newest `claude-agent-acp` release from GitHub, checked against the SHA-256 GitHub publishes for it, so new Claude Code versions and models no longer wait for a CresoEdit release. Without a connection to GitHub, CresoEdit installs the release built into it (now 0.119.2).
+- **OpenCode** now shows when a newer version is available, and updates like the other agent CLIs.
+
+### Fixes
+
+- Claude Code chats on Ollama always go to Ollama. Before, an address, key, custom headers, or model in Claude Code's own settings took over, so such a chat could end up at another server or send your Anthropic key to Ollama. Subagents now also run on the chat's model when their definition names a cloud model.
+- Claude Code chats on custom servers: picking another model in an idle chat no longer fails with "Failed to update option 'model'", and a message queued during a turn runs on the model you picked meanwhile, including its subagents.
+
+## 4.3.0
+
+### Highlights
+
+- **Claude Code on your own models:** Claude Code chats run on custom servers such as LM Studio and llama.cpp, without sending your Anthropic sign-in or key there.
+- **Sound files play in a tab**, with the same controls and keys as videos.
+- **A pacman package** for Arch-based Linux systems on x86_64 and aarch64.
+- **Better image previews:** they zoom at the pointer, and you drag to move an enlarged image.
+- **Remote Companion** takes photos from the **+** button and shows when an agent only works in the background.
+- Thanks to @docfallingapart for reporting!
+
+### Features
+
+- Sound files (`.mp3`, `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.m4a`, `.aac`, `.aif`, `.aiff`, `.wma`) now open in their own tab and play there, with the same controls and keys as videos. Before, they could not be opened. The sound keeps playing while you work in another tab; pause it or close its tab to stop it. Like videos, this needs FFmpeg.
+- Releases include a pacman package (`.pkg.tar.zst`) for Arch-based systems on x86_64 and aarch64. Install it with `sudo pacman -U`. For updates, CresoEdit downloads the new package and gives you the command that installs it. Thanks @docfallingapart for reporting (#657).
+- Claude Code chats run on your own model server too, when it has an Anthropic-compatible API (`/v1/messages`), such as LM Studio 0.4.1 or newer, llama.cpp, and vLLM. Servers you already set up under **Settings → Providers → Custom servers** appear as Claude Code accounts without adding them again; the page shows when a server lacks the API. Your Anthropic sign-in and API key are never sent to the server.
+
+### Changes
+
+- A chat whose agent only has background tasks or a wake-up left now shows **Background** instead of "Idle" in the Remote Companion, and the status bar on the desktop counts such chats. Other agents see it as `background` too, so they no longer take the chat for finished.
+- The message box in agent chats always shows the 5-hour limit when the account has one. Before, the weekly limit took its place once it was fuller and at least 70% used. Click it to see all limits, as before.
+- Remote Companion shows the 5-hour limit, provider, and account of an open chat in one row: the limit on the left, provider and account on the right. Tap the limit to see all limits and when they reset.
+
+### Fixes
+
+- Linux: a `.tar.gz` install starts from the launcher even when `~/.local/bin` is not in the `PATH` of the desktop session. Start CresoEdit once from a terminal; it then writes its full path into its menu entry. Thanks @docfallingapart for reporting (#660).
+- Remote Companion: **+** in the message box now offers **Take photo** on phones and tablets. Before, Android only let you choose existing images.
+- Image and SVG previews zoom where the pointer is instead of always in the middle, and drag to move an enlarged image. The mouse wheel now zooms in when you scroll up; it was the wrong way round.
+- Files with a few very long lines, such as HTML pages with embedded images, keep their syntax colors. Before, one line over 16 KB turned them off for the whole file; now only the very long lines stay uncolored. Minified bundles and files over 2 MB still open as plain text.
+
+## 4.2.0
+
+### Highlights
+
+- **More room on Linux and Windows:** the separate title bar row is gone, so the editor, sidebar, and agent dock start right at the top of the window.
+- **A cleaner message box in agent chats:** the usage limits moved into the box with a popup for every limit, and the thinking level and planned-message clock sit next to the approval menu.
+- **Dictation keeps your text:** what you type or attach while it records stays, and Whisper no longer adds lines nobody said.
+- **Windows setup in two presses of Enter**, with the Explorer menu and `PATH` entries on by default and CresoEdit opening afterwards.
+- Thanks to @docfallingapart for reporting!
+
+### Changes
+
+- The message box in agent chats moved down to the bottom edge: the usage line below it is gone. The 5-hour limit now stands at the top left of the box, next to its refresh button; click it for all limits with their reset times, the context, tokens, and plan. Another limit takes its place when it is fuller and at least 70% used.
+- In agent chats, the thinking level and the clock for planned messages now sit next to the approval menu above the message, and the Whisper model menu next to the microphone is gone (choose the model under **Settings → Speech**). The usage popup no longer cuts off long reset times and stays open while you refresh the limits.
+- The button that stops a dictation and transcribes it is a red square instead of a check mark, which looked as if it would send the message.
+- Windows setup is done after two presses of Enter: **Open with CresoEdit** in the Explorer menu and `cresoedit` in the `PATH` are now on unless you answer `n`, CresoEdit opens by itself, and the setup window closes. An upgrade keeps your earlier answers. `--no-launch` leaves CresoEdit closed, and `--quiet` still asks, turns on, and opens nothing unless you add `--explorer`, `--path`, or `--launch`.
+- On Linux and Windows, the separate title bar row is gone: the editor, the sidebar, and the agent dock start right at the top of the window. The app menu button sits in the top-left corner and the window buttons, where your desktop does not provide them, in the top-right corner. Move the window by the empty space next to the tabs or above a side panel; double-click it to maximize.
+
+### Fixes
+
+- Dictation no longer replaces what you wrote in the message box. Text you type and files you attach while it records or transcribes stay, also when you discard the dictation, and the transcript is added after them.
+- Dictation no longer adds lines nobody said, such as "Copyright WDR 2020", to the end of the text. Whisper learned them from subtitled TV programs.
+- Zsh and fish files (`.zshrc`, `.zshenv`, `.zsh`, `config.fish`, and others) are highlighted as shell scripts instead of shown as plain text. Format Document leaves them alone, because not every `shfmt` version can read them. Thanks @docfallingapart for reporting (#651).
+- On macOS, the level bars no longer freeze for seconds and then jump while you dictate. The cause also held back other work while anything on screen was animated, such as agent output; it now arrives without that delay.
+- Windows setup no longer leaves a `CresoEdit.setup-new-…` folder in `%LOCALAPPDATA%\Programs` when it has to stop, for example because CresoEdit is still running. The next setup or update also removes such folders from earlier runs.
+
+## 4.1.0
+
+### Highlights
+
+- **Resolve merge conflicts in the editor:** accept a side with one click above each conflict, or let an agent propose the resolution.
+- **Run chats on your own server:** LM Studio, llama.cpp, vLLM, and other OpenAI-compatible servers work with Codex, OpenCode, GitHub Copilot, and Qwen Code.
+- **One `AGENTS.md` for everything:** your global instructions reach every new agent chat, in all projects and with every provider.
+- **Much faster in large projects:** project search takes about a quarter of the time, Git checks only the files that changed, and long chat answers no longer slow down while they stream.
+- A tidier message box in agent chats, with a clear recording bar while you dictate.
+
+### Features
+
 - Resolve merge conflicts in the editor: every conflict of a conflicted file has **Accept Current**, **Accept Incoming**, **Accept Both**, and **Resolve with Agent** above it, and its sides are tinted. The agent proposes a resolution for one conflict that you accept or reject; **Resolve All Conflicts with Agent** asks for all of them. Saving after the last one stages the file. Clicking a conflicted file in the Git panel now opens the editor instead of the read-only conflict view.
 - Global agent instructions: one `AGENTS.md` that every new agent chat gets, in all projects and with every provider, also in Creso Pilot, routines, and subagents. Open it with **Settings → Agents → Open AGENTS.md** or `>Global Instructions` in Quick Open.
 - Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp, Unsloth, or vLLM: **Settings → Providers → Custom servers** adds servers with an address and an optional API key and shows whether they answer and which models they offer. Codex, OpenCode, GitHub Copilot, and Qwen Code then list the server as an account and its models in the model picker. Codex needs a server with the Responses API (`/v1/responses`).
@@ -18,7 +146,8 @@ announcement start with these bullets.
 ### Changes
 
 - **Open** in the Git panel and **Open in Editor** in a diff show the file at its first change instead of at the top, and a conflicted file at its first conflict.
-- Dictation has a clearer recording bar: while you speak, the bottom row of the message box shows level bars across its whole width, the recorded time, and buttons to discard, finish, or send right away. Before, a tiny wave was squeezed in next to the microphone.
+- A tidier message box in agent chats: the approval menu moved to the top right, next to attached files, and the **+ Context** button and its hint are gone (attach with `⌘⇧L` or by dragging files and tabs in). The thinking level, fast mode, and other agent options show an icon in front of their value, so `Off ▾ Off ▾` no longer leaves you guessing, and the model button drops "(recommended)" to keep the row on one line.
+- Dictation has a clearer recording bar: while you speak, the bottom row of the message box shows level bars across its whole width, the recorded time, and buttons to discard, finish, or send right away, all three on the right. The bars scale to your microphone, so they move clearly even with a quiet headset. Before, a tiny wave was squeezed in next to the microphone.
 - New chats no longer always show the same two example questions. Instead, at most once a day, one tip shows something CresoEdit can do, such as creating a theme, a routine, or an extension. Each tip appears only once and only if the features it needs are on. **×** or **Settings → Agents → Tips in new chats** turns them off.
 - The setup wizard now preselects **Let agents propose changes to CresoEdit**, so a chat can set things up for you from the start. You still confirm every change.
 - When Git refuses a repository because another user owns the folder or it is on a network share, the Git panel says so and shows the command that allows it, with a button to copy it. Before, it said "No Git repository in this project folder."
@@ -28,6 +157,8 @@ announcement start with these bullets.
 - For extension authors: the extension SDK is on crates.io (`cargo add creso-extension-api`), with its API on docs.rs. The extension template uses it from there.
 
 ### Fixes
+
+- The first start with a folder (`cresoedit <folder> [file]`, without a saved session) opens one window with that project. Before, an extra empty window often opened next to it.
 - Terminal tabs stay with their project. Switching projects with the terminal open shows the new project's tabs, or a new shell in its folder; the other project's terminals and tasks keep running and are there again when you switch back. Before, the old project's terminal stayed on screen, in the wrong folder.
 - The lines an agent proposes in **Edit with Agent** are drawn in the editor's font, also when the font from the settings is not installed. Before, they appeared in the interface font.
 - **Use Ours** and **Use Theirs** now also work when one side deleted the file: the file is removed or kept as chosen. Before, Git's error "does not have our version" appeared and the conflict stayed, also for the other selected files.
@@ -51,6 +182,7 @@ announcement start with these bullets.
 - The **Ollama host** row in **Settings → Providers** stays readable when the server cannot be reached. Before, its text showed one character per line. Long model, theme, font, icon pack, and formatter names no longer squeeze their settings rows either, and Settings leaves its pages more room in a small window with a large interface zoom.
 - On the phone, the status of a subagent (**Running**, **Done**) is no longer cut off at the edge of its card, its task has its own line, and the card has its own color as in the app.
 - The provider cards in **Settings → Providers** stay readable in a small window or with a large interface zoom: the switch and buttons move below the name and status instead of squeezing them to one character per line, and **Update All** is no longer cut off. Text fields in Settings, such as the dictation **Vocabulary**, no longer run past their row.
+- The rest of Settings also fits a small window with a large interface zoom: the rows under **Speech → Whisper models** wrap by words and move their buttons below the text, choice buttons such as **Indentation** (Spaces / Tabs) wrap instead of running past their row, and **Done (Esc)** in the footer is no longer cut off.
 
 ### Performance
 

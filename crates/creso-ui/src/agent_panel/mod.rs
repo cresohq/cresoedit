@@ -19,6 +19,7 @@ mod cli_toast;
 mod command_menu;
 mod config;
 mod conversation;
+mod dictation_text;
 mod dictation_waveform;
 mod dock;
 mod event_ui;
@@ -47,13 +48,14 @@ mod targets;
 mod text_handoff;
 mod view;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId,
 };
-use gpui_kit::component::input::{InputContent, InputState, TextareaState};
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::speech::SpeechState;
 use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
@@ -81,7 +83,7 @@ pub(crate) use settings_view::{
 };
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
 pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
-pub(crate) use view::{AgentSessionRef, SessionViewUi};
+pub(crate) use view::{AGENT_BAR_REMS, AgentSessionRef, SessionViewUi};
 
 use state::SpeechCancelMode;
 
@@ -119,8 +121,7 @@ pub(crate) struct AgentPanelState {
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
     speech_locale: Option<&'static str>,
-    speech_prefix: InputContent,
-    /// How the next [`SpeechEvent::Cancelled`](gpui_kit::component::speech::SpeechEvent::Cancelled) should treat the prompt/status.
+    /// How the next [`SpeechEvent::Cancelled`](gpui_kit::component::speech::SpeechEvent::Cancelled) should be reported.
     speech_cancel_mode: SpeechCancelMode,
     /// After Local Whisper finishes transcribing, send this session's prompt.
     speech_send_after_final: Option<LocalSessionId>,
@@ -137,7 +138,11 @@ impl AgentPanelState {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder("Ask the agent… Type / for commands and skills")
+                .localized_placeholder(
+                    || tr!("agents.agent_panel.ask_the_agent_type_for_commands"),
+                    window,
+                    cx,
+                )
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
@@ -148,9 +153,15 @@ impl AgentPanelState {
         let mut new_profile_inputs = BTreeMap::new();
         for provider in ALL_PROVIDERS {
             if provider.supports_isolated_profiles() {
-                let placeholder =
-                    format!("New {} account name (e.g. Work)…", provider.display_name());
-                let entity = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+                let placeholder = move || {
+                    tr!(
+                        "agents.agent_panel.new_account_name_e_g_work",
+                        provider = provider.display_name()
+                    )
+                };
+                let entity = cx.new(|cx| {
+                    InputState::new(window, cx).localized_placeholder(placeholder, window, cx)
+                });
                 new_profile_inputs.insert(provider, entity);
             }
         }
@@ -178,8 +189,7 @@ impl AgentPanelState {
             speech_state,
             speech_sub,
             speech_locale,
-            speech_prefix: InputContent::new(""),
-            speech_cancel_mode: SpeechCancelMode::RestorePrompt,
+            speech_cancel_mode: SpeechCancelMode::Discard,
             speech_send_after_final: None,
             new_profile_inputs,
         }

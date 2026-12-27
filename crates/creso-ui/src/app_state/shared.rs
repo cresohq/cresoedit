@@ -80,14 +80,17 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
     .detach();
 }
 
-/// Applies the app-wide services of `config` (Remote Companion, routines, the MCP server).
+/// Applies the app-wide services of `config` (Remote Companion, routines, keeping the
+/// computer awake, the MCP server).
 pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
+    crate::interface_language::apply(&config.language, cx);
     crate::remote_bridge::RemoteService::apply_config(&config.remote, cx);
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(
         config.planned_messages_enabled,
         cx,
     );
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
+    crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);
     crate::creso_mcp::apply_setting(crate::creso_mcp::groups_from_config(config), cx);
 }
 
@@ -224,6 +227,15 @@ pub(crate) fn remove_saved_project(root_path: &Path, cx: &mut App) -> bool {
         notify_all_windows_async(cx);
     }
     changed
+}
+
+/// Points the saved projects to their new paths after a project folder was renamed.
+pub(crate) fn follow_folder_move(moved: &creso_core::FolderMove, cx: &mut App) {
+    cx.update_global::<AppState, _>(|state, _| {
+        state.project_store.follow_folder_move(moved);
+        persist_project_store(state);
+    });
+    notify_all_windows_async(cx);
 }
 
 fn notify_all_windows_async(cx: &App) {

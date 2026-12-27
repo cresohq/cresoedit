@@ -7,6 +7,7 @@
 mod history;
 mod matches;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -65,7 +66,13 @@ impl TerminalView {
             return;
         }
         let find = self.find.take().unwrap_or_else(|| {
-            let query = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
+            let query = cx.new(|cx| {
+                InputState::new(window, cx).localized_placeholder(
+                    || tr!("terminal.find.find"),
+                    window,
+                    cx,
+                )
+            });
             let subscription = cx.subscribe_in(
                 &query,
                 window,

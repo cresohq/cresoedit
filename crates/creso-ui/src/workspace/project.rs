@@ -165,6 +165,12 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if creso_ui_shared::moving_folder::is_moving(dir, cx) {
+            self.set_error(tr!("agents.shared.project_folder_is_being_renamed"));
+            self.finish_session_restore(window, cx);
+            cx.notify();
+            return;
+        }
         let Some(restore) =
             super::remote_project::connect_before_open(self, dir, restore, window, cx)
         else {
@@ -180,7 +186,7 @@ impl CresoWorkspace {
         let entry = match app_state::add_or_open_project(dir, cx) {
             Ok(entry) => entry,
             Err(err) => {
-                self.set_error(format!("Could not open project: {err}"));
+                self.set_error(tr!("workspace.project.could_not_open_project", err));
                 self.finish_session_restore(window, cx);
                 cx.notify();
                 return;
@@ -209,7 +215,7 @@ impl CresoWorkspace {
         let restored_search = entry.search;
         let project_name = entry.name;
 
-        self.set_routine_info(format!("Opening “{project_name}”…"));
+        self.set_routine_info(tr!("workspace.project.opening", project_name));
         cx.notify();
 
         let scan_root = root_path.clone();
@@ -251,7 +257,7 @@ impl CresoWorkspace {
                         ws.pending_project_path = None;
                         ws.pending_restore.tabs.clear();
                         error!(path = %root_path.display(), ?err, "Failed to list project folder");
-                        ws.set_error(format!("Could not list project folder: {err}"));
+                        ws.set_error(tr!("workspace.project.could_not_list_project_folder", err));
                         ws.finish_session_restore(window, cx);
                         cx.notify();
                     }
@@ -296,7 +302,7 @@ impl CresoWorkspace {
         super::extensions::settings_sync::apply(self, cx);
         self.git.clear_active_diff();
         self.git.pending_discard = None;
-        self.set_routine_info(format!("Opened “{project_name}”"));
+        self.set_routine_info(tr!("workspace.project.opened", project_name));
         self.update_explorer(cx);
         if respect_gitignore != self.config.explorer_respect_gitignore {
             self.refresh_explorer(None, cx);
@@ -472,14 +478,17 @@ impl CresoWorkspace {
         let watcher = match watcher {
             Ok(watcher) => watcher,
             Err(ProjectError::RemoteWatchUnavailable(reason)) => {
-                self.set_info(format!("Outside changes are not watched: {reason}"));
+                self.set_info(tr!(
+                    "workspace.project.outside_changes_are_not_watched",
+                    reason
+                ));
                 return;
             }
             Err(err) => {
                 warn!(path = %root_path.display(), ?err, "Failed to start filesystem watcher");
                 self.set_error(crate::user_error::user_message(
                     crate::user_error::ErrorDomain::Project,
-                    format!("file watcher unavailable ({err})"),
+                    tr!("workspace.project.file_watcher_unavailable", err),
                 ));
                 return;
             }

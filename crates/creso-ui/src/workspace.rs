@@ -13,6 +13,7 @@ pub(crate) mod editor_sync;
 mod editorconfig;
 mod encoding_menu;
 mod keyboard;
+pub(crate) mod language_prompt;
 mod launch_files;
 mod preferences;
 pub(crate) mod render_cx;
@@ -34,6 +35,7 @@ mod external_probe;
 mod external_terminal;
 pub(crate) mod focus_fallback;
 pub(crate) mod fold_commands;
+pub(crate) mod folder_move;
 pub(crate) mod formatting;
 mod git_commit_history;
 mod git_diff;
@@ -71,6 +73,7 @@ mod selection_occurrences;
 pub(crate) mod sidebar;
 pub(crate) mod support_file;
 mod tab_selection;
+pub(crate) mod toast_card;
 mod toasts;
 mod unsaved;
 pub(crate) mod video_view;
@@ -240,14 +243,6 @@ impl Render for CresoWorkspace {
         .size_full()
         .bg(bg_canvas)
         .text_color(text_primary)
-        .children(self.status.title_bar.clone().map(|bar| {
-            bar.cached(
-                gpui_kit::StyleRefinement::default()
-                    .h(gpui_kit::rems(crate::title_bar::TITLE_BAR_REMS))
-                    .w_full()
-                    .flex_shrink_0(),
-            )
-        }))
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
         .child(
             self.status.view.clone().cached(
@@ -265,6 +260,8 @@ impl Render for CresoWorkspace {
         if let Some(picker) = &self.modal.agent_option_picker {
             root = root.child(self.render_agent_option_picker_overlay(picker, cx));
         }
+
+        root = root.children(self.render_buttons_above_modal(cx));
 
         if let Some(stack) = self.render_corner_toasts(cx) {
             root = root.child(stack);

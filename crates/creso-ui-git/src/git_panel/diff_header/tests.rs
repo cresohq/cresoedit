@@ -148,7 +148,7 @@ fn every_label_is_measured() {
         OpenInEditor,
     ];
     for action in actions {
-        assert!(DiffHeaderAction::ALL_LABELS.contains(&action.label()));
+        assert!(DiffHeaderAction::all_labels().contains(&action.label()));
     }
 }
 
@@ -184,12 +184,12 @@ fn measure_reports_no_change_for_same_width() {
         calls += 1;
         10.0
     });
-    assert_eq!(calls, DiffHeaderAction::ALL_LABELS.len());
+    assert_eq!(calls, DiffHeaderAction::all_labels().len());
     let changed = measure.update(500.2, 16.0, |_| {
         calls += 1;
         10.0
     });
     assert!(!changed);
-    assert_eq!(calls, DiffHeaderAction::ALL_LABELS.len());
+    assert_eq!(calls, DiffHeaderAction::all_labels().len());
     assert!(measure.update(500.0, 20.0, |_| 12.0));
 }

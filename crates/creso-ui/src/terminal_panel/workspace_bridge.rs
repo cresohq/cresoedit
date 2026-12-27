@@ -32,7 +32,7 @@ impl CresoWorkspace {
                     spawn_error_message: |error| {
                         crate::user_error::user_message(
                             crate::user_error::ErrorDomain::Terminal,
-                            format!("could not start ({error})"),
+                            tr!("terminal.workspace_bridge.could_not_start", error),
                         )
                     },
                 },

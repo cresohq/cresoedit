@@ -27,6 +27,8 @@ pub(crate) struct PlatformScheduler {
     dispatcher: Arc<dyn PlatformDispatcher>,
     clock: Arc<PlatformClock>,
     next_session_id: AtomicU16,
+    // CresoEdit patch: see `fast::misc::overdue_tasks`.
+    pub(crate) overdue_tasks: Option<Arc<crate::fast::misc::overdue_tasks::OverdueTasks>>,
     #[cfg(feature = "profiler")]
     foreground_runnables: crate::profiler::journal::ForegroundRunnableCounter,
 }
@@ -37,6 +39,7 @@ impl PlatformScheduler {
             dispatcher: dispatcher.clone(),
             clock: Arc::new(PlatformClock { dispatcher }),
             next_session_id: AtomicU16::new(0),
+            overdue_tasks: crate::fast::misc::overdue_tasks::OverdueTasks::for_platform(),
             #[cfg(feature = "profiler")]
             foreground_runnables: crate::profiler::journal::foreground_runnable_counter(),
         }
@@ -102,6 +105,11 @@ impl Scheduler for PlatformScheduler {
     fn schedule_local(&self, _session_id: SessionId, runnable: Runnable<RunnableMeta>) {
         #[cfg(feature = "profiler")]
         self.foreground_runnables.queued();
+        // CresoEdit patch
+        if let Some(overdue_tasks) = &self.overdue_tasks {
+            overdue_tasks.dispatch(runnable, &*self.dispatcher);
+            return;
+        }
         self.dispatcher
             .dispatch_on_main_thread(runnable, Priority::default());
     }

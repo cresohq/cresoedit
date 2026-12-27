@@ -31,7 +31,7 @@ pub(super) fn large_paste_attachment(text: &str) -> Option<ContextAttachment> {
     }
     let name = pasted_text_attachment_name(&normalized);
     Some(ContextAttachment {
-        label: format!("{name} ({line_count} lines)"),
+        label: tr!("agents.shared.lines", name, line_count),
         path: PathBuf::from(format!("clipboard/{name}.txt")),
         line_range: Some((1, line_count)),
         snippet: Some(normalized),
@@ -203,20 +203,6 @@ pub(super) fn build_input_content_from_attachments(
     }
 
     (content, registry, header_attachments)
-}
-
-/// Preserves existing inline tokens when dictation appends text to `prefix`.
-pub(super) fn with_preserved_tokens(prefix: &InputContent, combined: String) -> InputContent {
-    let mut content = InputContent::new(combined);
-    for span in prefix.tokens() {
-        if let Ok(updated) = content
-            .clone()
-            .with_token(span.range(), span.token().clone())
-        {
-            content = updated;
-        }
-    }
-    content
 }
 
 /// Splits a sent chat message into header chips and ordered body blocks with inline chips in place.

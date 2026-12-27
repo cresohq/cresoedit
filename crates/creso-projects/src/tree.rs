@@ -208,6 +208,27 @@ pub fn create_directory(parent_dir: &Path, name: &str) -> Result<PathBuf, Projec
     }
 }
 
+/// Checks whether [`rename_entry`] could give the local entry `from` the name `new_name`.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] if `new_name` is invalid or taken.
+pub fn check_rename(from: &Path, new_name: &str) -> Result<(), ProjectError> {
+    local_rename_target(from, new_name).map(|_| ())
+}
+
+fn local_rename_target(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError> {
+    let clean = validate_local_name(new_name)?;
+    let parent = from
+        .parent()
+        .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;
+    let target = parent.join(clean);
+    if entry_exists(&target) && !case_rename::is_case_only_rename(from, &target) {
+        return Err(ProjectError::AlreadyExists(target));
+    }
+    Ok(target)
+}
+
 /// Renames an existing file, symlink, or directory within the same parent folder.
 ///
 /// A rename that only changes the letter case (`readme.md` -> `README.md`) is allowed on
@@ -220,14 +241,7 @@ pub fn rename_entry(from: &Path, new_name: &str) -> Result<PathBuf, ProjectError
     if creso_ssh::is_remote(from) {
         return remote_ops::rename_entry(from, new_name);
     }
-    let clean = validate_local_name(new_name)?;
-    let parent = from
-        .parent()
-        .ok_or_else(|| ProjectError::InvalidDirectory(from.to_path_buf()))?;
-    let target = parent.join(clean);
-    if entry_exists(&target) && !case_rename::is_case_only_rename(from, &target) {
-        return Err(ProjectError::AlreadyExists(target));
-    }
+    let target = local_rename_target(from, new_name)?;
     fs::rename(from, &target)?;
     Ok(target)
 }

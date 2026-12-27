@@ -85,24 +85,32 @@ impl<'a> MenuChoice<'a> {
                 description: skills
                     .get(name)
                     .and_then(|text| text.lines().map(str::trim).find(|line| !line.is_empty())),
-                source: "Skill",
+                source: tr!("agents.command_menu.skill"),
             },
             Self::Create => MenuRow {
                 command: String::from("/create"),
                 hint: None,
-                description: Some("Create skill…"),
-                source: "Skill",
+                description: Some(tr!("agents.command_menu.create_skill")),
+                source: tr!("agents.command_menu.skill"),
             },
         }
     }
 
     /// Keyboard hints for the selected row.
-    pub(super) const fn shortcuts(self) -> &'static [&'static str] {
+    pub(super) fn shortcuts(self) -> Vec<&'static str> {
         match self {
-            Self::Agent(command) if command.input_hint.is_some() => &["Enter  Insert command"],
-            Self::Agent(_) => &["Enter  Insert command", "Shift+Enter  Run command"],
-            Self::Skill(_) => &["Enter  Attach skill", "Shift+Enter  Insert text"],
-            Self::Create => &[],
+            Self::Agent(command) if command.input_hint.is_some() => {
+                vec![tr!("agents.command_menu.enter_insert_command")]
+            }
+            Self::Agent(_) => vec![
+                tr!("agents.command_menu.enter_insert_command"),
+                tr!("agents.command_menu.shift_enter_run_command"),
+            ],
+            Self::Skill(_) => vec![
+                tr!("agents.command_menu.enter_attach_skill"),
+                tr!("agents.command_menu.shift_enter_insert_text"),
+            ],
+            Self::Create => Vec::new(),
         }
     }
 }

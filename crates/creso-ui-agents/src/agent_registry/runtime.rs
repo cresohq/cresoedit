@@ -27,6 +27,17 @@ pub enum StoreLoadState {
     Loaded,
 }
 
+/// How many chats of a workspace are in each status the status bar shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct StatusCounts {
+    /// Running a turn or connecting.
+    pub working: usize,
+    /// Waiting for the user's approval.
+    pub approvals: usize,
+    /// Between turns, with background tasks running or a wake-up pending.
+    pub background: usize,
+}
+
 /// Single source of truth for all agent chats and headless state belonging to one workspace root.
 pub struct WorkspaceAgentRuntime {
     pub workspace_id: String,
@@ -121,6 +132,17 @@ impl WorkspaceAgentRuntime {
             .any(|session| session.background.keeps_alive(now))
     }
 
+    /// True if any session runs in a live target of an extension.
+    #[must_use]
+    pub fn has_live_target(&self) -> bool {
+        self.sessions.iter().any(|session| {
+            session
+                .target
+                .as_ref()
+                .is_some_and(super::targets::Target::is_live)
+        })
+    }
+
     /// True if any session is waiting for a usage-limit reset to auto-continue.
     #[must_use]
     pub fn has_usage_limit_continues(&self) -> bool {
@@ -175,11 +197,7 @@ impl WorkspaceAgentRuntime {
             && self.restoring_chats.is_empty()
             && self.load_state != StoreLoadState::Loading
             && !self.has_active_work()
-            && !self.sessions.iter().any(|s| {
-                s.target
-                    .as_ref()
-                    .is_some_and(super::targets::Target::is_live)
-            })
+            && !self.has_live_target()
             && !self.has_background_work()
             && !self.has_scheduled_prompts()
             && !self.has_usage_limit_continues()
@@ -200,26 +218,28 @@ impl WorkspaceAgentRuntime {
             .max()
     }
 
-    /// Returns `(working_or_connecting, waiting_for_approval)` counts for timer and badge updates.
+    /// Counts the chats per status for the status bar badge.
     #[must_use]
-    pub fn status_counts(&self, profiles: &AgentProfilesConfig) -> (usize, usize) {
-        let mut working = 0_usize;
-        let mut approvals = 0_usize;
+    pub fn status_counts(&self, profiles: &AgentProfilesConfig) -> StatusCounts {
+        let mut counts = StatusCounts::default();
         for session in &self.sessions {
             if !session.ephemeral && !profiles.is_provider_enabled(session.provider) {
                 continue;
             }
             match session.run_state {
                 AgentRunState::Working | AgentRunState::Connecting => {
-                    working = working.saturating_add(1);
+                    counts.working = counts.working.saturating_add(1);
                 }
                 AgentRunState::WaitingForApproval => {
-                    approvals = approvals.saturating_add(1);
+                    counts.approvals = counts.approvals.saturating_add(1);
+                }
+                AgentRunState::Idle if session.has_background_work() => {
+                    counts.background = counts.background.saturating_add(1);
                 }
                 AgentRunState::Idle | AgentRunState::Error => {}
             }
         }
-        (working, approvals)
+        counts
     }
 
     /// Non-ephemeral sessions for currently enabled providers.
@@ -384,6 +404,11 @@ impl WorkspaceAgentRuntime {
                     session.title_locked = stored.title_locked;
                 }
                 session.title.clone_from(&stored.title);
+                // The open chat was made from the stored one, so its mark is the newer one.
+                if stored.marked != session.marked {
+                    stored.marked = session.marked;
+                    changed = true;
+                }
             } else {
                 if !has_title {
                     session.title = self.chat_store.next_chat_title();

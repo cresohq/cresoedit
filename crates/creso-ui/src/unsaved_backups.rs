@@ -6,7 +6,7 @@ mod writer;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use creso_core::{BufferBackup, SlotId, UnsavedStore};
+use creso_core::{BufferBackup, FolderMove, SlotId, UnsavedStore};
 use gpui_kit::{App, Global};
 use tracing::warn;
 
@@ -84,6 +84,16 @@ impl UnsavedBackups {
         Self::send(Job::Release(slot), cx);
     }
 
+    /// Keeps the backups of a project whose folder was renamed. Send it before the project
+    /// opens again, which adopts them.
+    ///
+    /// The receiver gets whether every backup follows; it closes when there are no backups.
+    pub(crate) fn follow_folder_move(moved: FolderMove, cx: &App) -> async_channel::Receiver<bool> {
+        let (reply, done) = async_channel::bounded(1);
+        Self::send(Job::FollowFolderMove { moved, reply }, cx);
+        done
+    }
+
     /// Releases `slots` later, when the window that adopted them may already be gone.
     pub(crate) fn releaser(cx: &App) -> Option<SlotReleaser> {
         cx.try_global::<Self>().map(|backups| SlotReleaser {
@@ -100,6 +110,18 @@ impl UnsavedBackups {
         cx.try_global::<Self>()?;
         let (reply, answer) = async_channel::bounded(1);
         Self::send(Job::Adopt { project, reply }, cx);
+        Some(answer)
+    }
+
+    /// Answers whether `project` (`None`: buffers without a project) has backups that no open
+    /// window owns, without taking them over. `None` without a writer.
+    pub(crate) fn has_unowned(
+        project: Option<PathBuf>,
+        cx: &App,
+    ) -> Option<async_channel::Receiver<bool>> {
+        cx.try_global::<Self>()?;
+        let (reply, answer) = async_channel::bounded(1);
+        Self::send(Job::HasUnowned { project, reply }, cx);
         Some(answer)
     }
 

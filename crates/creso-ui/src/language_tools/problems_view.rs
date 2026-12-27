@@ -83,10 +83,10 @@ impl ProblemsView {
         let selected = index == self.selected;
         let color = severity_color(row.severity, cx);
         let label = match row.severity {
-            Severity::Error => "Error",
-            Severity::Warning => "Warning",
-            Severity::Info => "Info",
-            Severity::Hint => "Hint",
+            Severity::Error => tr!("language_tools.shared.error"),
+            Severity::Warning => tr!("language_tools.shared.warning"),
+            Severity::Info => tr!("language_tools.shared.info"),
+            Severity::Hint => tr!("language_tools.shared.hint"),
         };
         let location = format!("{}:{}:{}", row.file, row.line, row.column);
         let source = row.code.as_ref().map_or_else(
@@ -159,16 +159,15 @@ impl Render for ProblemsView {
             .py_2p5()
             .border_b_1()
             .border_color(theme.border)
-            .child(
-                div()
-                    .text_sm()
-                    .child(format!("Problems · {}", summary(&self.rows))),
-            )
+            .child(div().text_sm().child(tr!(
+                "language_tools.problems_view.problems",
+                rows = summary(&self.rows)
+            )))
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("↑↓ · Enter to open · Esc"),
+                    .child(tr!("language_tools.shared.enter_to_open_esc")),
             );
         let mut list = div()
             .id("problems-list")
@@ -184,9 +183,9 @@ impl Render for ProblemsView {
         }
         if self.rows.is_empty() {
             let note = if self.active {
-                "No problems in open files."
+                tr!("language_tools.problems_view.no_problems_in_open_files")
             } else {
-                "Install an extension with language tools to see problems here."
+                tr!("language_tools.problems_view.install_an_extension_with_language")
             };
             list = list.child(
                 div()

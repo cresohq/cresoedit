@@ -57,7 +57,7 @@ impl AgentPanelView {
                         .min_w(px(0.0))
                         .cursor_pointer()
                         .hover(move |style| style.text_color(hover))
-                        .child(format!("Try: {prompt}"))
+                        .child(tr!("agents.chat_tip.try", prompt))
                         .on_click(self.workspace_listener(move |ws, _, window, cx| {
                             let input = ws.agent_state(cx).prompt_input.clone();
                             input.update(cx, |input, cx| {
@@ -76,7 +76,7 @@ impl AgentPanelView {
                                 .xsmall()
                                 .ghost()
                                 .icon(Icon::new(LucideIcon::X).xsmall())
-                                .tooltip("Turn off tips in new chats")
+                                .tooltip(tr!("agents.chat_tip.turn_off_tips_in_new_chats"))
                                 .on_click(self.workspace_listener(|ws, _, window, cx| {
                                     crate::settings_modal::set_chat_tips(ws, false, cx);
                                     ws.focus_agent_prompt_input(window, cx);

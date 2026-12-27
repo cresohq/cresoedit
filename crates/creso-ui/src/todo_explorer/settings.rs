@@ -1,6 +1,7 @@
 //! The TODO Explorer markers field in Settings.
 
 use creso_core::AppConfig;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
 
@@ -15,7 +16,7 @@ pub(crate) fn markers_input(
     let initial = ws.config.format_todo_markers();
     let input = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder("TODO, FIXME, HACK")
+            .localized_placeholder(|| tr!("app.settings.todo_fixme_hack"), window, cx)
             .default_value(initial)
     });
     let subscription = cx.subscribe_in(

@@ -19,6 +19,7 @@ pub mod desktop;
 mod ephemeral;
 pub mod events;
 pub mod image_paste;
+mod mark;
 pub mod open_order;
 mod parking;
 pub mod persistence;
@@ -38,7 +39,9 @@ pub mod snapshot;
 pub mod targets;
 mod turn_activity;
 pub mod unattended;
+mod unload;
 pub mod usage_limit;
+mod work;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -57,10 +60,11 @@ pub use cli_cache::SharedCliState;
 pub use ephemeral::{EphemeralFailure, EphemeralRequest, EphemeralResult};
 pub use events::sanitize_ai_commit_message;
 use persistence::ChatPersistenceTracker;
-pub use runtime::{StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
+pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
 pub use turn_activity::TurnActivity;
-pub use unattended::{TurnEnd, UnattendedChat};
+pub use unattended::{TurnEnd, UnattendedChat, is_provider_unavailable};
+pub use work::AgentWork;
 
 /// Most queued agent events handled per UI-thread turn before yielding to the event loop, so
 /// scrolling, dragging, and typing stay responsive under heavy multi-window streaming bursts.
@@ -302,7 +306,8 @@ impl AgentRegistry {
 
     /// Loads `WorkspaceChatStore` for `canonical_cwd` off the UI thread and hydrates dormant chats.
     pub fn load_workspace_store_async(canonical_cwd: PathBuf, cx: &mut App) {
-        if !cx.has_global::<Self>() {
+        if !cx.has_global::<Self>() || creso_ui_shared::moving_folder::is_moving(&canonical_cwd, cx)
+        {
             return;
         }
         let should_start = cx.update_global::<Self, _>(|reg, _| {
@@ -550,24 +555,7 @@ impl AgentRegistry {
             if !runtime.should_evict() {
                 return;
             }
-            let Some(mut rt) = reg.workspaces.remove(canonical_cwd) else {
-                return;
-            };
-            if rt.load_state == StoreLoadState::Loaded
-                && rt.chat_store.load_error().is_none()
-                && (rt.flush_sessions_into_store() || rt.chat_store.has_pending_archive_write())
-            {
-                let snapshot = rt.chat_store.take_persist_snapshot();
-                reg.persistence
-                    .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
-            }
-            Self::forget_delegations(canonical_cwd, cx);
-            for s in &rt.sessions {
-                if s.hub_connected {
-                    reg.close_hub_session(s.local_id);
-                }
-                reg.session_index.remove(&s.local_id);
-            }
+            reg.remove_workspace(canonical_cwd, cx);
         });
     }
 

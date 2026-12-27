@@ -4,6 +4,8 @@
 
 <h1 align="center">CresoEdit</h1>
 
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+
 <p align="center"><strong>One editor. Multiple AI agents.</strong></p>
 
 <p align="center">
@@ -85,6 +87,7 @@ Everything goes through the GitHub CLI (`gh`), and nothing runs while the views 
 
 - **See what changed.** A **Changed files** bar above the composer lists every file the chat edited, with live `+added / −removed` counts. Undo the edits of a single message, or rewind a Codex chat.
 - **Reuse your prompts.** Type `/` to insert a saved skill or run an agent command such as Claude Code's `/compact` or Codex `/review`.
+- **Use your own models.** Add a server such as LM Studio or llama.cpp under **Settings → Providers → Custom servers**. Claude Code, Codex, OpenCode, Copilot, and Qwen Code can then run on its models. Claude Code needs a server with the Anthropic Messages API, Codex one with the Responses API. **Local models** on the same page sets up Ollama.
 - **Agents come back on their own.** When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what is still running. Creso Pilot waits for the answer instead of giving up.
 - **Routines run prompts on a schedule.** "Every weekday at 08:00" or every two weeks on Monday and Thursday: each run starts a new full-auto chat in the project or its own worktree, with its own agent, model, and thinking, and falls back to the Creso Pilot providers when a usage limit is hit. Create, pause, or run them by hand under **Routines** in the AI workspace.
 - **Out of usage? Schedule the next message.** Use the clock in the composer to pick a time. Planned messages send on their own while CresoEdit is running, even when the project's window is closed.
@@ -130,7 +133,7 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 - **Large files stay smooth.** Multi-megabyte SQL dumps, logs, and minified bundles open, scroll, and edit without dropped frames.
 - **Git without leaving the window.** Stage, commit, sync, and publish; switch branches with `⌘⇧B` (`Ctrl+Shift+B` on Linux and Windows); read inline blame; and let your agent write the commit message.
 - **Terminal and tasks.** `⌘`-click (`Ctrl`-click on Linux and Windows) a `file:line` in the integrated terminal to open it, and run saved commands such as `cargo test` with `⌘⌥R` (`Ctrl+Alt+R`). Switch named environments (Staging, Production, …) per project from the status bar; new terminals and tasks pick up their variables.
-- **And more.** Split view, Markdown, image, and PDF previews, video playback through your system's FFmpeg, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, file icons, and Workspace Profiles that switch layout, theme, and shortcuts per project.
+- **And more.** Split view, Markdown, image, and PDF previews, video and sound playback through your system's FFmpeg, Local History, `.editorconfig` support, customizable shortcuts with an optional Emacs keymap, fonts, file icons, and Workspace Profiles that switch layout, theme, and shortcuts per project.
 
 ![The Git branch switcher with search, four branches with their last commit, and a New branch button.](docs/media/git-branch-switcher.webp)
 
@@ -259,7 +262,7 @@ brew install --cask cresohq/tap/cresoedit
 
 **Manual download**
 
-1. Download [`CresoEdit-v4.0.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/CresoEdit-v4.0.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
+1. Download [`CresoEdit-v4.5.0-macOS-arm64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/CresoEdit-v4.5.0-macOS-arm64.zip) from the [latest release](https://github.com/cresohq/cresoedit/releases/latest).
 2. Unzip it and move `CresoEdit.app` to **Applications**.
 3. Open the app in Finder. Release builds are signed with an Apple Developer ID certificate and notarized by Apple.
 
@@ -275,15 +278,16 @@ CresoEdit checks for updates automatically; check manually with **CresoEdit → 
 
 <p align="center"><img src="docs/media/linux/editor.png" width="800" alt="CresoEdit on Linux in the Paper theme with a Rust file, the agent dock, and the file tree"></p>
 
-CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Every release offers three downloads per architecture, each with a `.sha256` checksum file:
+CresoEdit runs natively on Linux under Wayland and X11, on x86_64 and aarch64. Every release offers these downloads per architecture, each with a `.sha256` checksum file:
 
 | Package | Install |
 | --- | --- |
-| [`CresoEdit-4.0.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/CresoEdit-4.0.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
-| [`cresoedit_4.0.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit_4.0.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
-| [`cresoedit-4.0.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit-4.0.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu |
+| [`CresoEdit-4.5.0-x86_64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/CresoEdit-4.5.0-x86_64.AppImage) | `chmod +x CresoEdit-*.AppImage`, then run it |
+| [`cresoedit_4.5.0_amd64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit_4.5.0_amd64.deb) | `sudo apt install ./cresoedit_*.deb` (Debian, Ubuntu, and relatives) |
+| [`cresoedit-4.5.0-1-x86_64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-1-x86_64.pkg.tar.zst) | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` (Arch, Omarchy, and relatives) |
+| [`cresoedit-4.5.0-linux-x86_64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-linux-x86_64.tar.gz) | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1` puts `cresoedit` into `~/.local/bin` and adds it to the application menu. Start it once with `~/.local/bin/cresoedit` (quit a running CresoEdit first): it writes its full path into the menu entry, so the launcher finds it. Use the full path in your own keybinds, too |
 
-On aarch64, download [`CresoEdit-4.0.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/CresoEdit-4.0.0-aarch64.AppImage), [`cresoedit_4.0.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit_4.0.0_arm64.deb), or [`cresoedit-4.0.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit-4.0.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
+On aarch64, download [`CresoEdit-4.5.0-aarch64.AppImage`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/CresoEdit-4.5.0-aarch64.AppImage), [`cresoedit_4.5.0_arm64.deb`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit_4.5.0_arm64.deb), [`cresoedit-4.5.0-1-aarch64.pkg.tar.zst`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-1-aarch64.pkg.tar.zst), or [`cresoedit-4.5.0-linux-aarch64.tar.gz`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-linux-aarch64.tar.gz). The checksums are on the [release page](https://github.com/cresohq/cresoedit/releases/latest).
 
 The packages need glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedora 40, or a current Arch) and a graphics driver with Vulkan or OpenGL ES. Install `ffmpeg` from your distribution to play videos.
 
@@ -299,7 +303,7 @@ With the macOS style, the Super key acts as Cmd. Mac keyboards that switch betwe
 
 Desktops bind many Super shortcuts themselves (KDE Plasma: `Super+I` System Settings, `Super+P` displays, `Super+E` Dolphin, `Super+L` lock, `Super+V` clipboard, …), and those win over CresoEdit's. Move them in the desktop's shortcut settings, or turn on **Capture desktop shortcuts** under **Settings → Keyboard Shortcuts** (shown with the macOS style, off by default): on Wayland, while a CresoEdit window is focused, the desktop sends it every key combination, `Super+Tab` included. Click another window to get the desktop shortcuts back (GNOME also restores them with `Super+Esc`). The setting needs Wayland and a compositor that supports it; under X11 it is disabled.
 
-CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer.
+CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. An AppImage or `.tar.gz` install downloads the update, verifies its checksum, replaces itself, and offers a restart. A `.deb` install downloads the new package for the system's installer. A pacman install downloads the new package and shows the `pacman -U` command that installs it.
 
 ### Windows
 
@@ -309,10 +313,12 @@ CresoEdit runs natively on Windows x64. Neither download needs admin rights or a
 
 | Package | Install |
 | --- | --- |
-| [`cresoedit-4.0.0-windows-x86_64-setup.exe`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit-4.0.0-windows-x86_64-setup.exe) | Run it. It installs CresoEdit for your Windows user, adds a Start menu entry, and asks before it adds **Open with CresoEdit** to the Explorer menu or `cresoedit` to your `PATH` |
-| [`cresoedit-4.0.0-windows-x86_64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.0.0/cresoedit-4.0.0-windows-x86_64.zip) | Portable: unpack it anywhere and start `CresoEdit\cresoedit.exe` |
+| [`cresoedit-4.5.0-windows-x86_64-setup.exe`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-windows-x86_64-setup.exe) | Run it. It installs CresoEdit for your Windows user, adds a Start menu entry, and asks before it adds **Open with CresoEdit** to the Explorer menu or `cresoedit` to your `PATH` |
+| [`cresoedit-4.5.0-windows-x86_64.zip`](https://github.com/cresohq/cresoedit/releases/download/v4.5.0/cresoedit-4.5.0-windows-x86_64.zip) | Portable: unpack it anywhere and start `CresoEdit\cresoedit.exe` |
 
 The packages have no Windows publisher certificate, so SmartScreen may show **Windows protected your PC** at the first start: choose **More info → Run anyway**.
+
+**Smart App Control**, which is often on by default on newer Windows 11 PCs, can block CresoEdit completely, without a **Run anyway** button. Windows has no exception for single apps: CresoEdit then runs only with Smart App Control turned off (**Windows Security → App & browser control → Smart App Control settings**), which lowers the protection for every app on the PC. On an up-to-date Windows 11 you can turn it on again later without reinstalling. If you are not sure, leave it on. Signed packages through the [SignPath Foundation](https://signpath.org) are planned, see the [code signing policy](docs/code-signing-policy.md).
 
 Install [Git for Windows](https://git-scm.com/downloads/win) to use the Git panel, the [GitHub CLI](https://cli.github.com) for pull requests and Creso Pilot, and `ffmpeg` to play videos. Terminals start PowerShell; choose another shell under **Settings → Terminal → Shell**.
 
@@ -381,6 +387,10 @@ cargo install --locked cargo-deny --version 0.22.2
 Bug reports, fixes, and new language packs are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); the detailed code rules are in [AGENTS.md](AGENTS.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 Maintainers: local app bundles, signed releases, and Sparkle updates are documented in [docs/releasing.md](docs/releasing.md).
+
+## Code signing policy
+
+The Windows packages are not signed yet. Signing through [SignPath.io](https://about.signpath.io) with a certificate by the [SignPath Foundation](https://signpath.org) is planned; the [code signing policy](docs/code-signing-policy.md) says what will be signed, who approves it, and what the app sends over the network.
 
 ## License
 

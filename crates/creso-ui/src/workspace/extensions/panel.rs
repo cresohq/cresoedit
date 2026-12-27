@@ -15,13 +15,13 @@ use super::{ConnectionView, CresoWorkspace, ExtensionList};
 impl CresoWorkspace {
     fn render_extensions_header(&self, cx: &Context<'_, Self>) -> Div {
         let discovering = self.extensions.discovering;
-        header("Extensions")
+        header(tr!("extensions.panel.extensions"))
             .children(super::store::update_ui::render_update_all_button(self, cx))
             .child(
                 icon_button(
                     "extensions-reload",
                     IconName::RefreshCw,
-                    "Refresh extensions",
+                    tr!("extensions.panel.refresh_extensions"),
                 )
                 .disabled(discovering)
                 .on_click(cx.listener(|ws, _, window, cx| {
@@ -51,15 +51,15 @@ impl CresoWorkspace {
             let name = extension.name.clone();
             let extension = extension.clone();
             let open = Button::new(format!("extension-package-{}", extension.id))
-                .label("Open")
+                .label(tr!("extensions.shared.open"))
                 .small()
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     ws.select_extension(&extension, window, cx);
                 }));
             extension_row(
                 name,
-                Some("Installed"),
-                message(NATIVE_EXTENSION_PERMISSIONS, cx),
+                Some(tr!("extensions.shared.installed")),
+                message(NATIVE_EXTENSION_PERMISSIONS.text(), cx),
                 open,
                 cx,
             )
@@ -67,7 +67,7 @@ impl CresoWorkspace {
         list = list.children(state.catalog.errors.iter().map(|error| message(error, cx)));
         let languages = self.render_language_extensions(&filter, cx);
         if !filter.trim().is_empty() && !has_addons && !has_local && languages.is_none() {
-            list = list.child(message("No matching extensions.", cx));
+            list = list.child(message(tr!("extensions.panel.no_matching_extensions"), cx));
         }
         list = list.children(languages);
         panel()
@@ -80,7 +80,7 @@ impl CresoWorkspace {
                     .gap_1()
                     .child(
                         Button::new("extensions-import")
-                            .label("Install ZIP…")
+                            .label(tr!("extensions.panel.install_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
                                 Self::import_addon(window, cx, false);
@@ -88,7 +88,7 @@ impl CresoWorkspace {
                     )
                     .child(
                         Button::new("extensions-import-native")
-                            .label("Install Trusted Native ZIP…")
+                            .label(tr!("extensions.panel.install_trusted_native_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
                                 Self::import_addon(window, cx, true);
@@ -96,7 +96,7 @@ impl CresoWorkspace {
                     )
                     .child(
                         Button::new("extensions-install-url")
-                            .label("Install from URL…")
+                            .label(tr!("extensions.panel.install_from_url"))
                             .small()
                             .on_click(cx.listener(|ws, _, window, cx| {
                                 super::store::toggle_url_field(ws, window, cx);
@@ -104,7 +104,7 @@ impl CresoWorkspace {
                     )
                     .child(
                         Button::new("extensions-load-folder")
-                            .label("Load Extension Folder…")
+                            .label(tr!("extensions.panel.load_extension_folder"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
                                 super::store::load_extension_folder(window, cx);
@@ -112,7 +112,7 @@ impl CresoWorkspace {
                     )
                     .child(
                         Button::new("extensions-open-folder")
-                            .label("Open extensions folder")
+                            .label(tr!("extensions.panel.open_extensions_folder"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
                                 Self::open_extensions_folder(window, cx);
@@ -129,18 +129,22 @@ impl CresoWorkspace {
             return panel();
         };
         let mut heading = header(&extension.name).child(
-            icon_button("extension-refresh", IconName::RefreshCw, "Refresh")
-                .disabled(state.busy)
-                .on_click(
-                    cx.listener(|ws, _, window, cx| ws.list_extension_items(None, 1, window, cx)),
-                ),
+            icon_button(
+                "extension-refresh",
+                IconName::RefreshCw,
+                tr!("common.refresh"),
+            )
+            .disabled(state.busy)
+            .on_click(
+                cx.listener(|ws, _, window, cx| ws.list_extension_items(None, 1, window, cx)),
+            ),
         );
         if extension.credential_help.is_some() {
             heading = heading.child(
                 icon_button(
                     "extension-credentials",
                     IconName::KeyRound,
-                    "Connection settings",
+                    tr!("extensions.panel.connection_settings"),
                 )
                 .disabled(state.busy)
                 .on_click(cx.listener(|ws, _, window, cx| {
@@ -174,14 +178,18 @@ impl CresoWorkspace {
             );
             if !state.query.is_empty() {
                 search = search.child(
-                    icon_button("extension-clear-search", IconName::CircleX, "Clear search")
-                        .disabled(state.busy)
-                        .on_click(cx.listener(|ws, _, window, cx| {
-                            ws.extensions
-                                .search
-                                .update(cx, |input, cx| input.clean(window, cx));
-                            ws.search_extension(String::new(), window, cx);
-                        })),
+                    icon_button(
+                        "extension-clear-search",
+                        IconName::CircleX,
+                        tr!("extensions.panel.clear_search"),
+                    )
+                    .disabled(state.busy)
+                    .on_click(cx.listener(|ws, _, window, cx| {
+                        ws.extensions
+                            .search
+                            .update(cx, |input, cx| input.clean(window, cx));
+                        ws.search_extension(String::new(), window, cx);
+                    })),
                 );
             }
             content = content.child(search);
@@ -199,10 +207,14 @@ impl CresoWorkspace {
             cx,
         ));
         if state.busy {
-            list = list.child(message("Loading…", cx));
+            list = list.child(message(tr!("common.loading"), cx));
         } else if listing.items.is_empty() && state.error.is_none() {
             list = list.child(message(
-                if searching { "No results" } else { "No items" },
+                if searching {
+                    tr!("extensions.panel.no_results")
+                } else {
+                    tr!("extensions.panel.no_items")
+                },
                 cx,
             ));
         }
@@ -221,7 +233,7 @@ impl CresoWorkspace {
             branch = branch.child(
                 div()
                     .pl(depth_indent_rems(depth))
-                    .child(message("No items", cx)),
+                    .child(message(tr!("extensions.panel.no_items"), cx)),
             );
         }
         for (index, item) in listing.items.iter().enumerate() {
@@ -250,7 +262,7 @@ impl CresoWorkspace {
                     Button::new("extension-next-page")
                         .ghost()
                         .xsmall()
-                        .label("Load more")
+                        .label(tr!("extensions.panel.load_more"))
                         .disabled(self.extensions.busy)
                         .on_click(cx.listener(move |ws, _, window, cx| {
                             ws.list_extension_items(parent.clone(), page, window, cx);
@@ -272,9 +284,9 @@ impl CresoWorkspace {
                 Button::new("extension-connect")
                     .small()
                     .label(if self.extensions.busy {
-                        "Connecting…"
+                        tr!("extensions.panel.connecting")
                     } else {
-                        "Connect"
+                        tr!("extensions.panel.connect")
                     })
                     .disabled(self.extensions.busy)
                     .on_click(cx.listener(|ws, _, window, cx| ws.connect_extension(window, cx))),
@@ -284,7 +296,8 @@ impl CresoWorkspace {
     fn connect_extension(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let secret = self.extensions.secret.read(cx).value().trim().to_owned();
         if secret.is_empty() {
-            self.extensions.error = Some("Enter an authorization token".into());
+            self.extensions.error =
+                Some(tr!("extensions.panel.enter_an_authorization_token").into());
             cx.notify();
             return;
         }
@@ -406,8 +419,8 @@ pub(super) fn icon_button(id: &'static str, icon: IconName, tooltip: &'static st
         .xsmall()
 }
 
-pub(super) const NATIVE_EXTENSION_PERMISSIONS: &str =
-    "Native extension · runs with your user permissions";
+pub(super) const NATIVE_EXTENSION_PERMISSIONS: creso_i18n::Key =
+    tr_key!("extensions.panel.native_extension_runs_with_your_user");
 
 pub(super) fn extension_row(
     name: String,

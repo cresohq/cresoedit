@@ -183,11 +183,11 @@ impl SearchToggle {
         }
     }
 
-    const fn label(self) -> &'static str {
+    fn label(self) -> &'static str {
         match self {
-            Self::MatchCase => "Match case",
-            Self::Regex => "Use regular expression",
-            Self::WholeWord => "Match whole word",
+            Self::MatchCase => tr!("app.search_toggle.match_case"),
+            Self::Regex => tr!("app.search_toggle.use_regular_expression"),
+            Self::WholeWord => tr!("app.search_toggle.match_whole_word"),
         }
     }
 

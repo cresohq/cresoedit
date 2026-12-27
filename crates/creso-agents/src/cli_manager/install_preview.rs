@@ -1,6 +1,6 @@
 //! What an in-app agent CLI install will run or download, shown to the user before it starts.
 
-use super::claude_install::release::{CLAUDE_ACP_VERSION, current_release_asset};
+use super::claude_install::release::{CLAUDE_ACP_VERSION, RELEASES_BASE, current_asset_name};
 use crate::ProviderId;
 
 /// A description of one install, for the confirmation shown before it runs.
@@ -32,27 +32,26 @@ pub fn install_preview(provider: ProviderId) -> Result<InstallPreview, String> {
         .install_command()
         .ok_or_else(|| install_unavailable(provider))?;
     Ok(match provider {
-        ProviderId::Claude => current_release_asset().map_or_else(
+        ProviderId::Claude => current_asset_name().map_or_else(
             || InstallPreview {
-                summary: format!(
-                    "claude-agent-acp {CLAUDE_ACP_VERSION} has no download for this platform. \
-                     The install will stop without changing anything."
+                summary: String::from(
+                    "claude-agent-acp has no download for this platform. \
+                     The install will stop without changing anything.",
                 ),
                 command: command.to_owned(),
             },
             |asset| InstallPreview {
                 summary: format!(
-                    "Downloads claude-agent-acp {CLAUDE_ACP_VERSION} from GitHub, checks it \
-                     against the SHA-256 {}, and installs it into \
-                     ~/.local/share/claude-agent-acp{}.",
-                    asset.sha256,
+                    "Downloads {asset} of the newest claude-agent-acp release (at least \
+                     {CLAUDE_ACP_VERSION}) from GitHub, checks it against the SHA-256 GitHub \
+                     lists for it, and installs it into ~/.local/share/claude-agent-acp{}.",
                     if cfg!(windows) {
                         ""
                     } else {
                         ", linked from ~/.local/bin"
                     }
                 ),
-                command: asset.url(),
+                command: String::from(RELEASES_BASE),
             },
         ),
         ProviderId::Pi => InstallPreview {
@@ -114,17 +113,18 @@ mod tests {
     }
 
     #[test]
-    fn claude_preview_names_the_pinned_download_and_its_hash() -> Result<(), String> {
+    fn claude_preview_names_the_release_source_and_the_hash_check() -> Result<(), String> {
         let preview = install_preview(ProviderId::Claude)?;
         assert!(
             preview
                 .command
                 .starts_with("https://github.com/agentclientprotocol/")
         );
-        assert!(preview.summary.contains(super::CLAUDE_ACP_VERSION));
-        if let Some(asset) = super::current_release_asset() {
-            assert_eq!(preview.command, asset.url());
-            assert!(preview.summary.contains(asset.sha256));
+        if let Some(asset) = super::current_asset_name() {
+            assert_eq!(preview.command, super::RELEASES_BASE);
+            assert!(preview.summary.contains(asset));
+            assert!(preview.summary.contains(super::CLAUDE_ACP_VERSION));
+            assert!(preview.summary.contains("SHA-256"));
             // Windows runs the adapter from its install folder, next to the bundled claude.exe.
             assert_eq!(preview.summary.contains("~/.local/bin"), !cfg!(windows));
         }

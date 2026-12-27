@@ -15,6 +15,7 @@ fn chat(provider: ProviderId, approval_mode: Option<ApprovalMode>) -> ChatDetail
             provider_label: String::new(),
             profile_label: String::new(),
             title: String::new(),
+            marked: false,
             selected_model: None,
             run_state: RemoteRunState::Idle,
             has_pending_permission: false,

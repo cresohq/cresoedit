@@ -89,7 +89,7 @@ fn follow_args_read_the_whole_file_and_keep_following() {
 
 #[test]
 fn no_output_hint_only_while_the_task_runs_without_output() {
-    assert_eq!(no_output_hint(true, false), Some(NO_OUTPUT_HINT));
+    assert_eq!(no_output_hint(true, false), Some(NO_OUTPUT_HINT.text()));
     assert_eq!(no_output_hint(true, true), None);
     assert_eq!(no_output_hint(false, false), None);
     assert_eq!(no_output_hint(false, true), None);

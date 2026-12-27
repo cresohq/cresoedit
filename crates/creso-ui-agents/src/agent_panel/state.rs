@@ -4,6 +4,7 @@ mod api_key_choice;
 mod cli_task;
 mod dormant_choice;
 pub mod handoff_files;
+mod model_restart;
 mod permissions;
 mod queue;
 mod session_switch;
@@ -11,6 +12,7 @@ mod steering;
 
 pub use cli_task::CliTaskProgress;
 pub use dormant_choice::DormantChoice;
+pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -61,6 +63,8 @@ pub struct AgentSessionState {
     pub title: String,
     /// User renamed this chat; ignore subsequent provider title updates.
     pub title_locked: bool,
+    /// The user marked this chat to come back to it.
+    pub marked: bool,
     pub run_state: AgentRunState,
     pub selected_model: Option<String>,
     pub models: Vec<ModelInfo>,
@@ -121,6 +125,8 @@ pub struct AgentSessionState {
     pub mcp: crate::host::SessionMcp,
     /// The enabled MCP servers changed since this session started.
     pub mcp_changed: bool,
+    /// A picked model the agent only applies fully after a restart.
+    pub model_restart: ModelRestart,
     /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
     pub delegation: crate::agent_registry::delegation::SessionDelegation,
 }
@@ -175,6 +181,7 @@ impl AgentSessionState {
             hub_connected: true,
             title,
             title_locked: false,
+            marked: false,
             run_state: AgentRunState::Connecting,
             selected_model: initial_model,
             models: Vec::new(),
@@ -214,6 +221,7 @@ impl AgentSessionState {
             opened_at_ms: now_epoch_ms(),
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart: ModelRestart::default(),
             delegation: crate::agent_registry::delegation::SessionDelegation::default(),
         }
     }
@@ -246,6 +254,7 @@ impl AgentSessionState {
             hub_connected,
             title: stored.title,
             title_locked: stored.title_locked,
+            marked: stored.marked,
             run_state: if hub_connected {
                 AgentRunState::Connecting
             } else {
@@ -291,6 +300,7 @@ impl AgentSessionState {
             opened_at_ms: stored.opened_at_ms,
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
+            model_restart: ModelRestart::default(),
             delegation: crate::agent_registry::delegation::SessionDelegation::enabled(
                 stored.delegation.is_on(),
             ),
@@ -341,13 +351,15 @@ impl AgentSessionState {
 
     /// Keeps the profile change after a failed reconnect so the next retry uses the new account.
     pub fn mark_account_switch_failed(&mut self, profile: &AccountProfile, err: &str) {
+        self.model_restart = ModelRestart::default();
         self.apply_profile(Some(profile));
         self.forget_remote_session();
         self.hub_connected = false;
         self.needs_history_handoff = self.has_handoff_history();
-        self.last_error = Some(format!(
-            "Failed to reconnect under “{}”: {err}",
-            profile.label
+        self.last_error = Some(tr!(
+            "agents.general.failed_to_reconnect_under",
+            profile = profile.label,
+            err
         ));
         self.usage_limit_continue = None;
         self.run_state = AgentRunState::Error;
@@ -436,6 +448,7 @@ impl AgentSessionState {
             model_id: self.selected_model.clone(),
             title: self.title.clone(),
             title_locked: self.title_locked,
+            marked: self.marked,
             target: self.target.as_ref().map(|t| t.binding.clone()),
             cwd: self.cwd.clone(),
             messages,
@@ -544,6 +557,7 @@ impl AgentSessionState {
     /// Marks the UI session as dormant after its hub subprocess has been closed.
     pub fn mark_parked(&mut self) {
         self.hub_connected = false;
+        self.settle_model_restart();
         self.turn_started_at = None;
         // The CLI process took its background work and wake-up timer with it.
         self.background.clear();
@@ -607,14 +621,16 @@ impl AgentSessionState {
 
     pub fn activity_label(&self) -> &str {
         if self.usage_limit_continue.is_some() {
-            return "Waiting for usage limit reset";
+            return tr!("agents.general.waiting_for_usage_limit_reset");
         }
         match self.run_state {
-            AgentRunState::Idle if self.has_background_work() => "Running in background",
-            AgentRunState::Idle => "Ready",
-            AgentRunState::Connecting => "Connecting…",
-            AgentRunState::WaitingForApproval => "Waiting for approval",
-            AgentRunState::Error => "Error",
+            AgentRunState::Idle if self.has_background_work() => {
+                tr!("agents.general.running_in_background")
+            }
+            AgentRunState::Idle => tr!("agents.shared.ready"),
+            AgentRunState::Connecting => tr!("agents.shared.connecting"),
+            AgentRunState::WaitingForApproval => tr!("agents.general.waiting_for_approval"),
+            AgentRunState::Error => tr!("agents.shared.error"),
             AgentRunState::Working => {
                 if let Some(message) = self.messages.last().filter(|m| m.is_streaming) {
                     if let Some(tool) = message.tool_calls.iter().rev().find(|tool| {
@@ -626,16 +642,16 @@ impl AgentSessionState {
                         return [&tool.summary, &tool.name]
                             .into_iter()
                             .find(|label| !label.trim().is_empty())
-                            .map_or("Running a tool…", String::as_str);
+                            .map_or_else(|| tr!("agents.general.running_a_tool"), String::as_str);
                     }
                     if !message.text.is_empty() && !self.text_needs_break {
-                        return "Writing reply…";
+                        return tr!("agents.general.writing_reply");
                     }
                     if !message.thinking.is_empty() {
-                        return "Thinking…";
+                        return tr!("agents.general.thinking");
                     }
                 }
-                "Working…"
+                tr!("agents.shared.working")
             }
         }
     }

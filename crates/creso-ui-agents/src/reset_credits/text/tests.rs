@@ -1,7 +1,7 @@
 use creso_agents::{ResetCredit, ResetCreditStatus, ResetCredits, ResetOutcome};
 use jiff::tz::TimeZone;
 
-use super::{confirm_detail, credits_summary, redeem_result};
+use super::{CODEX_NOT_INSTALLED, confirm_detail, credits_summary, redeem_result};
 
 const NOW: u64 = 1_800_000_000;
 // 2027-01-16 08:00:00 UTC
@@ -54,6 +54,12 @@ fn errors_keep_the_attempt_for_a_retry() {
     assert_eq!(
         offline.notice.text,
         "Could not redeem the reset: timed out waiting for consume. Check your connection and try again."
+    );
+
+    let no_cli = redeem_result(&Err(CODEX_NOT_INSTALLED.text().to_owned()));
+    assert_eq!(
+        no_cli.notice.text,
+        "Install the Codex CLI to redeem resets."
     );
 }
 

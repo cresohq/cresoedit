@@ -201,10 +201,13 @@ fn delete_prompt(pending: &[PathBuf]) -> Option<String> {
             let name = path
                 .file_name()
                 .and_then(|name| name.to_str())
-                .unwrap_or("Item");
-            Some(format!("Permanently delete “{name}”?"))
+                .unwrap_or_else(|| tr!("explorer.explorer_model.item"));
+            Some(tr!("explorer.explorer_model.permanently_delete", name))
         }
-        paths => Some(format!("Permanently delete {} items?", paths.len())),
+        paths => Some(tr!(
+            "explorer.explorer_model.permanently_delete_items",
+            count = paths.len()
+        )),
     }
 }
 

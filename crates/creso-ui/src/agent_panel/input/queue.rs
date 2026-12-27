@@ -119,7 +119,7 @@ impl CresoWorkspace {
             })
             .unwrap_or(false);
             if !saved {
-                self.set_error("Add a message or keep a file attachment before saving.");
+                self.set_error(tr!("agents.queue.add_a_message_or_keep_a"));
                 cx.notify();
                 return;
             }

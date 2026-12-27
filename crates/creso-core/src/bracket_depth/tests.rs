@@ -175,6 +175,7 @@ fn markup_and_prose_have_no_bracket_colors() {
         LanguageId::Xml,
         LanguageId::Xliff,
         LanguageId::Shell,
+        LanguageId::Fish,
     ] {
         assert!(BracketDepthCache::for_language(language).is_none());
     }

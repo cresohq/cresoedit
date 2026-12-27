@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 
-use gpui_kit::component::input::InlineTokenSpan;
-
 use super::*;
 
 fn sample_chip(label: &str, path: &str, snippet: Option<&str>) -> ContextAttachment {
@@ -84,25 +82,6 @@ fn extracts_shifted_inline_ranges_after_trimming_and_roundtrips_to_input_content
     assert_eq!(rebuilt.text().as_ref(), prompt);
     assert_eq!(rebuilt.tokens().len(), 2);
     assert_eq!(rebuilt_reg.len(), 2);
-    Ok(())
-}
-
-#[test]
-fn preserves_inline_tokens_when_dictation_appends_text() -> Result<(), Box<dyn std::error::Error>> {
-    let chip = sample_chip("error (50 lines)", "clipboard/error.txt", Some("boom"));
-    let token = inline_token_for_attachment("att-1", &chip);
-    let prefix_text = format!("Sieh dir {} an", token.text());
-    let start = "Sieh dir ".len();
-    let end = start + token.text().len();
-    let prefix = InputContent::new(prefix_text).with_token(start..end, token)?;
-
-    let combined = format!("{} und sag Bescheid", prefix.text());
-    let updated = with_preserved_tokens(&prefix, combined);
-    assert_eq!(updated.tokens().len(), 1);
-    assert_eq!(
-        updated.tokens().first().map(InlineTokenSpan::range),
-        Some(start..end)
-    );
     Ok(())
 }
 

@@ -78,7 +78,7 @@ pub(super) fn base_branch(setting: Option<&str>, repo: Option<&RepoInfo>) -> Str
 /// that was never pushed stops the Pilot with a clear message instead of failing issues.
 pub(super) fn check_base(project: &Path, base: &str) -> Result<(), QueueLoadFailure> {
     let repo = GitRepo::discover(project).map_err(|err| {
-        QueueLoadFailure::BaseBranch(format!("Could not open the Git repository: {err}"))
+        QueueLoadFailure::BaseBranch(tr!("pilot.ops.could_not_open_the_git_repository", err))
     })?;
     let _git = git_lock();
     repo.fetch_branch(REMOTE, base)
@@ -87,9 +87,9 @@ pub(super) fn check_base(project: &Path, base: &str) -> Result<(), QueueLoadFail
 
 fn base_fetch_error(base: &str, err: &str) -> String {
     if err.contains("couldn't find remote ref") {
-        format!("The base branch {base} is not on {REMOTE}. Push it, then press Play again.")
+        tr!("pilot.ops.the_base_branch_is_not_on", base, remote = REMOTE)
     } else {
-        format!("Could not fetch the base branch {base}: {err}")
+        tr!("pilot.ops.could_not_fetch_the_base_branch", base, err)
     }
 }
 
@@ -110,7 +110,8 @@ pub(super) struct Finish {
     pub(super) chat_id: Option<String>,
 }
 
-/// Result of [`finish_issue`].
+/// Result of [`finish_issue`]. Its details are saved, posted on the issue, and given to the agent
+/// of a retry, so they stay English in every interface language.
 pub(super) enum FinishOutcome {
     /// The issue ended (done, blocked, or failed).
     Done(Finished),
@@ -328,11 +329,12 @@ pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<()
     // An issue for another platform keeps its labels (the other machine's Pilot owns it).
     let issue = gh
         .issue(number)
-        .map_err(|err| format!("Could not queue #{number} again: {err}"))?;
+        .map_err(|err| tr!("pilot.ops.could_not_queue_again", number, err))?;
     if let Some(platform) = other_platform(&issue, Platform::current()) {
-        return Err(format!(
-            "#{number} is labeled {}, so Creso Pilot on this machine does not queue it again.",
-            platform.label()
+        return Err(tr!(
+            "pilot.ops.labeled_for_another_platform",
+            number,
+            platform = platform.label()
         ));
     }
     // A run that ended while `gh` was not ready still has the working label.
@@ -341,7 +343,7 @@ pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<()
         .filter(|label| issue.has_label(label))
         .collect();
     gh.edit_issue_labels(number, &[pickup], &ended)
-        .map_err(|err| format!("Could not queue #{number} again: {err}"))
+        .map_err(|err| tr!("pilot.ops.could_not_queue_again", number, err))
 }
 
 /// Labels a failed issue so it is not picked again, and explains why on the issue.

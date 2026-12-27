@@ -56,6 +56,7 @@ fn seed_chat(
             provider_label: String::from("Codex"),
             profile_label: String::new(),
             title: String::from("Test queue"),
+            marked: false,
             selected_model: None,
             run_state: RemoteRunState::Working,
             has_pending_permission: false,

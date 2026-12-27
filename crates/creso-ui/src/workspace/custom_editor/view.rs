@@ -224,7 +224,9 @@ impl CustomEditorView {
                         }
                     }
                     Err(error) => {
-                        view.phase = Phase::Failed(format!("Could not open: {error}").into());
+                        view.phase = Phase::Failed(
+                            tr!("extensions.custom_editor.could_not_open", error).into(),
+                        );
                     }
                 }
                 cx.notify();
@@ -265,8 +267,16 @@ impl CustomEditorView {
                         .as_ref()
                         .and_then(|document| document.limit_notice())
                         .map_or_else(
-                            || "The editor extension stopped unexpectedly.".to_owned(),
-                            |notice| format!("The editor extension was stopped: {notice}."),
+                            || {
+                                tr!("extensions.custom_editor.the_editor_extension_stopped")
+                                    .to_owned()
+                            },
+                            |notice| {
+                                tr!(
+                                    "extensions.custom_editor.the_editor_extension_was_stopped",
+                                    notice
+                                )
+                            },
                         );
                     view.request_stop(&reason, cx);
                 }
@@ -392,7 +402,7 @@ impl CustomEditorView {
         };
         if !self.queue.push(operation) {
             cx.emit(CustomEditorEvent::Message(
-                "Editor busy, input skipped".into(),
+                tr!("extensions.custom_editor.editor_busy_input_skipped").into(),
             ));
             return;
         }
@@ -549,7 +559,7 @@ impl CustomEditorView {
     ) {
         if self.document.is_none() || !self.queue.push(Operation::Save(target, close_after)) {
             cx.emit(CustomEditorEvent::SaveFailed(
-                "The editor is unavailable or busy".into(),
+                tr!("extensions.custom_editor.the_editor_is_unavailable_or_busy").into(),
             ));
             return;
         }
@@ -578,11 +588,13 @@ impl CustomEditorView {
                 .background_executor()
                 .spawn(async move {
                     if expected.is_some() && stamp_of(&path) != expected {
-                        return Err(String::from(
-                            "The file changed on disk since it was opened. Use Save As to keep both versions.",
-                        ));
+                        return Err(String::from(tr!(
+                            "extensions.custom_editor.the_file_changed_on_disk_since"
+                        )));
                     }
-                    let effect = document.save(save_as.as_deref()).map_err(|error| error.to_string())?;
+                    let effect = document
+                        .save(save_as.as_deref())
+                        .map_err(|error| error.to_string())?;
                     Ok((effect, stamp_of(&path)))
                 })
                 .await;

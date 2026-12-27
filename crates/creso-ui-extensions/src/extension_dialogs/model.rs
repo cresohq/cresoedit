@@ -154,8 +154,8 @@ fn value(field: &Field, entry: Option<&Entry>) -> Result<Value, String> {
         (FieldKind::Choice { options }, Some(Entry::Choice(choice))) => choice
             .and_then(|index| options.get(index))
             .map(|option| Value::String(option.clone()))
-            .ok_or_else(|| "Choose one".to_owned()),
-        _ => Err("Missing value".to_owned()),
+            .ok_or_else(|| tr!("extensions.extension_dialogs.choose_one").to_owned()),
+        _ => Err(tr!("extensions.extension_dialogs.missing_value").to_owned()),
     }
 }
 
@@ -175,10 +175,20 @@ fn number_value(number: f64) -> Value {
 
 fn number_hint(min: Option<f64>, max: Option<f64>) -> String {
     match (min, max) {
-        (Some(min), Some(max)) => format!("Enter a number from {min} to {max}"),
-        (Some(min), None) => format!("Enter a number of at least {min}"),
-        (None, Some(max)) => format!("Enter a number of at most {max}"),
-        (None, None) => "Enter a number".to_owned(),
+        (Some(min), Some(max)) => tr!(
+            "extensions.extension_dialogs.enter_a_number_from_to",
+            min,
+            max
+        ),
+        (Some(min), None) => tr!(
+            "extensions.extension_dialogs.enter_a_number_of_at_least",
+            min
+        ),
+        (None, Some(max)) => tr!(
+            "extensions.extension_dialogs.enter_a_number_of_at_most",
+            max
+        ),
+        (None, None) => tr!("extensions.shared.enter_a_number_2").to_owned(),
     }
 }
 

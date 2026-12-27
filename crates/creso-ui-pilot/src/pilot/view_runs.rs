@@ -3,8 +3,6 @@
 //! Cards show when a run started (not a ticking clock), so a running Pilot redraws the view only
 //! when a run changes.
 
-use std::fmt::Write as _;
-
 use creso_pilot::{FleetEvent, FleetMode, RunStep};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -34,9 +32,9 @@ impl PilotView {
     pub(super) fn render_runs(pilot: &PilotProject, cx: &Context<'_, Self>) -> Div {
         let count = pilot.runs.len();
         let title = if count > 1 {
-            format!("NOW · {count} ISSUES")
+            tr!("pilot.view_runs.now_issues", count)
         } else {
-            String::from("NOW")
+            String::from(tr!("pilot.view_runs.now"))
         };
         let mut section = div()
             .flex()
@@ -75,12 +73,17 @@ impl PilotView {
             .as_ref()
             .filter(|_| step == RunStep::Waiting)
             .map(|reason| hint_row(LucideIcon::Info, reason.to_string(), cx));
-        let mut status = step.label().to_owned();
+        let mut status = creso_i18n::library_text(step.label()).to_owned();
         if let Some(at) = retry_at.filter(|_| step == RunStep::Waiting) {
-            let _ = write!(status, " · retry at {}", format_unix_time(at));
+            status.push_str(" · ");
+            status.push_str(&tr!(
+                "pilot.view_runs.retry_at",
+                time = format_unix_time(at)
+            ));
         }
         if count > 1 {
-            let _ = write!(status, " · slot {}", run.slot);
+            status.push_str(" · ");
+            status.push_str(&tr!("pilot.view_runs.slot", slot = run.slot));
         }
         let provider = run.entry.as_ref().map_or_else(
             || {
@@ -118,7 +121,7 @@ impl PilotView {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::Bot).xsmall())
-                            .label("Open chat")
+                            .label(tr!("pilot.view_runs.open_chat"))
                             .disabled(chat_id.is_none())
                             .on_click(cx.listener(move |view, _, window, cx| {
                                 if let Some(chat_id) = chat_id.clone() {
@@ -138,10 +141,8 @@ impl PilotView {
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(LucideIcon::Square).xsmall())
-                            .label("Stop")
-                            .tooltip(
-                                "Give only this issue back to the queue; the others keep running",
-                            )
+                            .label(tr!("pilot.shared.stop"))
+                            .tooltip(tr!("pilot.view_runs.give_only_this_issue_back_to"))
                             .disabled(!can_stop_run(step))
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 view.pilot.update(cx, |pilot, cx| {
@@ -151,10 +152,12 @@ impl PilotView {
                     ),
             )
             .child(muted(
-                format!(
-                    "{status} · {provider} · branch {} · since {}",
-                    run.branch,
-                    format_unix_time(run.started_at)
+                tr!(
+                    "pilot.view_runs.branch_since",
+                    status,
+                    provider,
+                    branch = run.branch,
+                    unix_time = format_unix_time(run.started_at)
                 ),
                 cx,
             ))

@@ -39,7 +39,7 @@ pub(crate) fn command_box(
                 .xsmall()
                 .ghost()
                 .flex_none()
-                .label("Copy")
+                .label(tr!("common.copy"))
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
                 }),

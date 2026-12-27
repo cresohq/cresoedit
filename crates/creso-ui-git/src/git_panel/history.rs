@@ -52,7 +52,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Changes"),
+                    .child(tr!("git.history.changes")),
             )
             .child(
                 div()
@@ -75,7 +75,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("History"),
+                    .child(tr!("git.history.history")),
             )
     }
 
@@ -108,7 +108,7 @@ impl GitPanelCx<'_> {
                     .py_2()
                     .text_xs()
                     .text_color(muted)
-                    .child("No commits yet."),
+                    .child(tr!("git.history.no_commits_yet")),
             );
         } else {
             for (idx, node) in view.history.iter().enumerate() {
@@ -224,7 +224,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Create branch from…"),
+                    .child(tr!("git.history.create_branch_from")),
             )
     }
 }

@@ -56,23 +56,29 @@ pub(super) fn markdown_editor_menu(
 ) -> NativeMenu {
     let no_selection = state.selected_range().is_empty();
     menu.menu_with_disabled(
-        "Go to Definition",
+        tr!("workspace.markdown_preview.go_to_definition"),
         state.lsp().definition_provider.is_none(),
         Box::new(GoToDefinition),
     )
     .menu_with_disabled(
-        "Show Code Actions",
+        tr!("workspace.markdown_preview.show_code_actions"),
         state.lsp().code_action_providers.is_empty(),
         Box::new(ToggleCodeActions),
     )
     .separator()
-    .menu_with_disabled("Cut", no_selection, Box::new(Cut))
-    .menu_with_disabled("Copy", no_selection, Box::new(Copy))
-    .menu("Paste", Box::new(Paste))
+    .menu_with_disabled(tr!("common.cut"), no_selection, Box::new(Cut))
+    .menu_with_disabled(tr!("common.copy"), no_selection, Box::new(Copy))
+    .menu(tr!("common.paste"), Box::new(Paste))
     .separator()
-    .menu("Select All", Box::new(SelectAll))
+    .menu(
+        tr!("workspace.markdown_preview.select_all"),
+        Box::new(SelectAll),
+    )
     .separator()
-    .menu("Open Markdown Preview", Box::new(preview))
+    .menu(
+        tr!("workspace.markdown_preview.open_markdown_preview"),
+        Box::new(preview),
+    )
 }
 
 impl CresoWorkspace {
@@ -131,7 +137,10 @@ impl CresoWorkspace {
             return;
         }
 
-        let name = format!("{} (Preview)", source.display_name());
+        let name = tr!(
+            "workspace.markdown_preview.preview",
+            source = source.display_name()
+        );
         let text = source.text();
         let preview_id = self.tabs.open_scratch(name, LanguageId::Markdown, "");
         self.insert_markdown_preview(preview_id, source_id, &text, cx);

@@ -28,10 +28,9 @@ pub(super) fn send(
     let Some((provider, model)) = provider_and_model(ws, cx) else {
         update(ws, doc_id, cx, |inline, cx| {
             inline.back_to_prompt(
-                Some(Note::error(
-                    "No agent available: install one in Settings → Providers, or pick an Inline \
-                     edit agent in Settings → Agents.",
-                )),
+                Some(Note::error(tr!(
+                    "app.request.no_agent_available_install_one_in"
+                ))),
                 cx,
             );
         });
@@ -53,9 +52,9 @@ pub(super) fn send(
     if snapshot.selection.len() > MAX_SELECTION_BYTES {
         update(ws, doc_id, cx, |inline, cx| {
             inline.back_to_prompt(
-                Some(Note::error(
-                    "The selection is too large for Edit with Agent (64 KB at most).",
-                )),
+                Some(Note::error(tr!(
+                    "app.request.the_selection_is_too_large_for"
+                ))),
                 cx,
             );
         });
@@ -73,7 +72,7 @@ pub(super) fn send(
         EphemeralRequest {
             provider,
             model,
-            title: "Inline edit",
+            title: tr!("app.request.inline_edit"),
             prompt,
         },
         cx,
@@ -116,7 +115,7 @@ pub(crate) fn handle_result(
     update(ws, doc_id, cx, move |inline, _| match outcome {
         Ok(proposal) if proposal.diff.is_empty() => {
             inline.phase = Phase::Prompt;
-            inline.note = Some(Note::info("The agent proposed no change."));
+            inline.note = Some(Note::info(tr!("app.request.the_agent_proposed_no_change")));
         }
         Ok(proposal) => {
             inline.phase = Phase::Proposal(Rc::new(proposal));
@@ -137,14 +136,16 @@ fn proposal_from(
 ) -> Result<Proposal, Note> {
     let reply = match result {
         Ok(Some(reply)) => reply,
-        Ok(None) => return Err(Note::error("The agent returned no answer.")),
+        Ok(None) => return Err(Note::error(tr!("app.request.the_agent_returned_no_answer"))),
         Err(EphemeralFailure::Error(err)) => return Err(Note::error(err)),
         Err(EphemeralFailure::Exited) => {
-            return Err(Note::error("The agent exited before finishing."));
+            return Err(Note::error(tr!(
+                "app.request.the_agent_exited_before_finishing"
+            )));
         }
     };
     let replacement = extract_replacement(&reply, &snapshot.selection)
-        .map_err(|_| Note::error("The agent returned no answer."))?;
+        .map_err(|_| Note::error(tr!("app.request.the_agent_returned_no_answer")))?;
     let new_lines = replaced_lines(&snapshot, &replacement);
     let diff = line_diff(&snapshot.lines, &new_lines);
     // The reply comes back with `\n` breaks: keep a CRLF file CRLF.

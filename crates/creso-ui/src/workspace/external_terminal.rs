@@ -40,13 +40,19 @@ fn spawn_external_terminal(cwd: &Path) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
 fn run_external_terminal_command(mut command: Command) -> Result<(), String> {
-    let status = command
-        .status()
-        .map_err(|err| format!("Could not open Terminal.app ({err})"))?;
+    let status = command.status().map_err(|err| {
+        tr!(
+            "workspace.external_terminal.could_not_open_terminal_app_2",
+            err
+        )
+    })?;
     if status.success() {
         Ok(())
     } else {
-        Err(format!("Could not open Terminal.app ({status})"))
+        Err(tr!(
+            "workspace.external_terminal.could_not_open_terminal_app",
+            status
+        ))
     }
 }
 
@@ -86,10 +92,13 @@ impl CresoWorkspace {
         self.set_launch_terminal_cwd(cwd);
         NativeMenu::new()
             .menu(
-                "Open in Integrated Terminal",
+                tr!("workspace.external_terminal.open_in_integrated_terminal"),
                 Box::new(OpenIntegratedTerminal),
             )
-            .menu("Open in External Terminal", Box::new(OpenExternalTerminal))
+            .menu(
+                tr!("workspace.external_terminal.open_in_external_terminal"),
+                Box::new(OpenExternalTerminal),
+            )
             .show(position, window, cx);
     }
 
@@ -109,7 +118,9 @@ impl CresoWorkspace {
                 .await;
             let _ = this.update(cx, |ws, cx| {
                 match result {
-                    Ok(()) => ws.set_info("Opened external Terminal"),
+                    Ok(()) => {
+                        ws.set_info(tr!("workspace.external_terminal.opened_external_terminal"));
+                    }
                     Err(err) => {
                         warn!(%err, "external terminal open failed");
                         ws.set_error(err);
@@ -145,7 +156,9 @@ impl CresoWorkspace {
         self.terminal.update(cx, |term, cx| {
             term.open_new_tab_at(cwd, props, window, cx);
         });
-        self.set_info("Opened integrated terminal");
+        self.set_info(tr!(
+            "workspace.external_terminal.opened_integrated_terminal"
+        ));
         cx.notify();
     }
 }

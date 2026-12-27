@@ -47,14 +47,15 @@ mod speech;
 mod tasks;
 mod updates;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
 };
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
-    relative, rems,
+    AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, StatefulInteractiveElement, Styled, Subscription, div,
+    prelude::FluentBuilder as _, px, relative, rems,
 };
 pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
@@ -174,14 +175,20 @@ pub(crate) fn page_opened(
     }
 }
 
-/// Prepares the sections a settings search shows (lazy reads, the API key form).
-pub(crate) fn search_subscription(
-    search_input: &Entity<InputState>,
-    window: &gpui_kit::Window,
+/// The search field, which prepares the sections a search shows (lazy reads, the API key form).
+pub(crate) fn search_input(
+    window: &mut gpui_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
-) -> Subscription {
-    cx.subscribe_in(
-        search_input,
+) -> (Entity<InputState>, Subscription) {
+    let search_input = cx.new(|cx| {
+        InputState::new(window, cx).localized_placeholder(
+            || tr!("workspace.preferences.search_settings"),
+            window,
+            cx,
+        )
+    });
+    let subscription = cx.subscribe_in(
+        &search_input,
         window,
         |ws, input, event: &InputEvent, window, cx| {
             if !matches!(event, InputEvent::Change) {
@@ -197,7 +204,8 @@ pub(crate) fn search_subscription(
             prepare_search(ws, input, window, cx);
             cx.notify();
         },
-    )
+    );
+    (search_input, subscription)
 }
 
 fn prepare_search(
@@ -259,6 +267,7 @@ impl CresoWorkspace {
                 !settings.show_modified && (searching || *category == settings.category)
             })
             .filter_map(|&(category, label, id)| {
+                let label = label.text();
                 let query = if settings_query_matches(&query, &[label]) {
                     ""
                 } else {
@@ -352,7 +361,7 @@ impl CresoWorkspace {
                     .flex_shrink_0()
                     .text_sm()
                     .text_color(body_text)
-                    .child("Settings"),
+                    .child(tr!("settings.settings_modal.settings")),
             )
             .when(!settings.shortcut_lookup.active(), |header| {
                 header.child(
@@ -447,7 +456,7 @@ impl CresoWorkspace {
                     .py_4()
                     .text_xs()
                     .text_color(muted)
-                    .child("No settings match your search."),
+                    .child(tr!("settings.settings_modal.no_settings_match_your_search")),
             );
         }
 
@@ -477,45 +486,37 @@ impl CresoWorkspace {
         let btn_hover = theme.secondary_hover;
         let btn_text = theme.secondary_foreground;
 
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
+        let open = div()
+            .id("settings-open-toml")
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(btn_surface)
+            .text_xs()
+            .text_color(btn_text)
+            .hover(move |s| s.bg(btn_hover))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.open_settings_file_from_modal(window, cx);
+            }))
+            .child(tr!("settings.settings_modal.open_config_toml_in_editor"));
+        let done = div()
+            .id("settings-done-btn")
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(theme.primary)
+            .text_xs()
+            .text_color(theme.primary_foreground)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.dismiss_modal(window, cx);
+            }))
+            .child(tr!("settings.settings_modal.done_esc"));
+        controls::settings_footer_layout(open, done)
             .flex_shrink_0()
             .pt_2()
             .border_t_1()
             .border_color(theme.border)
-            .child(
-                div()
-                    .id("settings-open-toml")
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(btn_surface)
-                    .text_xs()
-                    .text_color(btn_text)
-                    .hover(move |s| s.bg(btn_hover))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_settings_file_from_modal(window, cx);
-                    }))
-                    .child("Open config.toml in editor"),
-            )
-            .child(
-                div()
-                    .id("settings-done-btn")
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .bg(theme.primary)
-                    .text_xs()
-                    .text_color(theme.primary_foreground)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.dismiss_modal(window, cx);
-                    }))
-                    .child("Done (Esc)"),
-            )
     }
 }

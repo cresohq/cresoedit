@@ -8,6 +8,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 mod terminal_panel;
 
 pub use terminal_panel::{

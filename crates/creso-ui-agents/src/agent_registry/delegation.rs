@@ -146,9 +146,10 @@ impl AgentRegistry {
     }
 
     /// Before chat session `local_id` gets a prompt: closes its CLI when it started with other
-    /// delegation tools than the chat now wants, so connecting it again brings the right ones.
+    /// delegation tools or for another model than the chat now wants, so connecting it again
+    /// brings the right ones.
     /// Only an idle chat that loses nothing by reconnecting is closed.
-    pub(in crate::agent_registry) fn close_if_delegation_changed(
+    pub(in crate::agent_registry) fn close_if_restart_due(
         canonical: &Path,
         local_id: LocalSessionId,
         cx: &mut App,
@@ -158,13 +159,15 @@ impl AgentRegistry {
             let runtime = reg.workspaces.get(canonical)?;
             let chat_id = runtime
                 .session(local_id)
-                .filter(|session| model::delegation_restart_due(session, active))?
+                .filter(|session| {
+                    model::delegation_restart_due(session, active) || session.is_model_restart_due()
+                })?
                 .chat_id
                 .clone();
             reg.close_hub_session(local_id);
             let session = reg.workspaces.get_mut(canonical)?.session_mut(local_id)?;
             session.mark_parked();
-            info!(local_id, "Reconnecting agent chat for its delegation tools");
+            info!(local_id, "Restarting agent before the next prompt");
             Some(chat_id)
         });
         if let Some(chat_id) = chat_id {

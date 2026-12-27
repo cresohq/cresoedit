@@ -11,6 +11,13 @@ pub(crate) struct GithubRepo {
     pub(crate) name: String,
 }
 
+impl GithubRepo {
+    /// The repository's page on GitHub.
+    pub(crate) fn url(&self) -> String {
+        format!("https://github.com/{self}")
+    }
+}
+
 impl fmt::Display for GithubRepo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}/{}", self.owner, self.name)

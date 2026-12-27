@@ -6,7 +6,7 @@ use std::path::Path;
 use creso_agents::{CwdRestore, LocalSessionId, SessionLaunchSpec};
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
-use creso_remote::PilotControl;
+use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 use gpui_kit::{App, Global, Task};
 
 use crate::agent_registry::AgentRegistry;
@@ -69,6 +69,8 @@ pub struct AgentHost {
     pub revoke_chat: fn(&Path, &str, &App),
     pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
     pub pilot_control: fn(&Path, PilotControl, &mut App),
+    /// Reads, changes, or runs a routine for the Remote Companion.
+    pub routine_action: fn(&Path, RoutineAction, RoutineReply, &mut App),
     pub sync_remote_workspaces: fn(bool, &mut App),
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     /// Files the turns of a chat changed, read from the local history in the background.

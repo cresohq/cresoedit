@@ -28,12 +28,12 @@ impl PullRequestsView {
             .child(self.render_detail_header(cx));
         match &self.model.detail {
             Loadable::Idle | Loadable::Loading => {
-                root = root.child(muted("Loading pull request…", cx));
+                root = root.child(muted(tr!("git.detail.loading_pull_request"), cx));
             }
             Loadable::Failed(err) => {
                 root = root.child(hint_row(
                     LucideIcon::CircleAlert,
-                    format!("Could not load the pull request: {err}"),
+                    tr!("git.detail.could_not_load_the_pull_request", err),
                     cx,
                 ));
             }
@@ -92,9 +92,11 @@ impl PullRequestsView {
                     .items_center()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child(format!(
-                        "{} wants to merge {} into {}",
-                        pr.author, pr.head, pr.base
+                    .child(tr!(
+                        "git.detail.wants_to_merge_into",
+                        author = pr.author,
+                        head = pr.head,
+                        base = pr.base
                     ))
                     .child(badges),
             );
@@ -117,7 +119,7 @@ impl PullRequestsView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Copy).xsmall())
-                .label("Copy")
+                .label(tr!("common.copy"))
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
                 }),
@@ -130,18 +132,20 @@ impl PullRequestsView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Bot).xsmall())
-                    .label("Fix and merge with agent ▾")
+                    .label(tr!("git.detail.fix_and_merge_with_agent"))
                     .disabled(fork || self.model.selected_busy().is_some())
                     .tooltip(if fork {
-                        "The PR comes from a fork; an agent cannot push to it"
+                        tr!("git.detail.the_pr_comes_from_a_fork")
                     } else {
-                        "An agent resolves what blocks the merge in a separate worktree, then merges"
+                        tr!("git.detail.an_agent_resolves_what_blocks_the")
                     })
                     .dropdown_menu(move |mut menu, _, cx| {
                         let providers = host.review_providers(cx);
                         if providers.is_empty() {
-                            return menu
-                                .item(PopupMenuItem::new("No agent CLI installed").disabled(true));
+                            return menu.item(
+                                PopupMenuItem::new(tr!("git.detail.no_agent_cli_installed"))
+                                    .disabled(true),
+                            );
                         }
                         for provider in providers {
                             let view = view.clone();
@@ -187,8 +191,8 @@ impl PullRequestsView {
                 Button::new("pr-checkout")
                     .small()
                     .ghost()
-                    .label("Check out")
-                    .tooltip("Switch this project to the PR branch (open editors are protected)")
+                    .label(tr!("git.detail.check_out"))
+                    .tooltip(tr!("git.detail.switch_this_project_to_the_pr"))
                     .disabled(busy)
                     .on_click(cx.listener(|view, _, window, cx| view.checkout(window, cx))),
             )
@@ -197,13 +201,15 @@ impl PullRequestsView {
                     .small()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Bot).xsmall())
-                    .label("Review with agent ▾")
+                    .label(tr!("git.detail.review_with_agent"))
                     .disabled(busy)
                     .dropdown_menu(move |mut menu, _, cx| {
                         let providers = host.review_providers(cx);
                         if providers.is_empty() {
-                            return menu
-                                .item(PopupMenuItem::new("No agent CLI installed").disabled(true));
+                            return menu.item(
+                                PopupMenuItem::new(tr!("git.detail.no_agent_cli_installed"))
+                                    .disabled(true),
+                            );
                         }
                         for provider in providers {
                             let view = review_view.clone();
@@ -224,13 +230,13 @@ impl PullRequestsView {
             Button::new("pr-merge-options")
                 .small()
                 .ghost()
-                .label(format!("{} ▾", method.label()))
+                .label(format!("{} ▾", creso_i18n::library_text(method.label())))
                 .disabled(busy)
                 .dropdown_menu(move |mut menu, _, _| {
                     for option in MergeMethod::ALL {
                         let view = merge_view.clone();
                         menu = menu.item(
-                            PopupMenuItem::new(option.label())
+                            PopupMenuItem::new(creso_i18n::library_text(option.label()))
                                 .checked(option == method)
                                 .on_click(move |_, _, cx| {
                                     let _ = view.update(cx, |view, cx| {
@@ -241,7 +247,7 @@ impl PullRequestsView {
                     }
                     let view = merge_view.clone();
                     menu.separator().item(
-                        PopupMenuItem::new("Delete branch after merge")
+                        PopupMenuItem::new(tr!("git.detail.delete_branch_after_merge"))
                             .checked(delete_branch)
                             .on_click(move |_, _, cx| {
                                 let _ = view.update(cx, Self::toggle_delete_branch);
@@ -253,7 +259,11 @@ impl PullRequestsView {
             Button::new("pr-merge")
                 .small()
                 .primary()
-                .label(self.model.selected_busy().unwrap_or("Merge"))
+                .label(
+                    self.model
+                        .selected_busy()
+                        .unwrap_or_else(|| tr!("git.detail.merge")),
+                )
                 .disabled(busy)
                 .on_click(cx.listener(|view, _, window, cx| {
                     view.run_action(PrAction::Merge, window, cx);
@@ -272,7 +282,7 @@ impl PullRequestsView {
                 .label(label)
                 .disabled(busy || blocked)
                 .when(blocked, |button| {
-                    button.tooltip("GitHub does not allow this on your own pull request")
+                    button.tooltip(tr!("git.detail.github_does_not_allow_this_on"))
                 })
                 .on_click(cx.listener(move |view, _, window, cx| {
                     view.run_action(action, window, cx);
@@ -287,23 +297,30 @@ impl PullRequestsView {
                     .flex_row()
                     .justify_end()
                     .gap_1()
-                    .child(button("pr-comment", "Comment", PrAction::Comment))
+                    .child(button(
+                        "pr-comment",
+                        tr!("git.detail.comment"),
+                        PrAction::Comment,
+                    ))
                     .child(button(
                         "pr-request-changes",
-                        "Request changes",
+                        tr!("git.detail.request_changes"),
                         PrAction::RequestChanges,
                     ))
-                    .child(button("pr-approve", "Approve", PrAction::Approve)),
+                    .child(button(
+                        "pr-approve",
+                        tr!("git.detail.approve"),
+                        PrAction::Approve,
+                    )),
             )
     }
 
     fn render_files(detail: &Arc<PullRequestDetail>, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
-        let mut section = div()
-            .flex()
-            .flex_col()
-            .gap_0p5()
-            .child(section_title(format!("FILES ({})", detail.files.len()), cx));
+        let mut section = div().flex().flex_col().gap_0p5().child(section_title(
+            tr!("git.detail.files", count = detail.files.len()),
+            cx,
+        ));
         for (index, file) in detail.files.iter().enumerate() {
             let path = file.path.clone();
             section = section.child(
@@ -340,7 +357,7 @@ impl PullRequestsView {
 
 fn render_description(detail: &PullRequestDetail, cx: &App) -> Div {
     let body = if detail.body.trim().is_empty() {
-        String::from("_No description._")
+        String::from(tr!("git.detail.no_description"))
     } else {
         detail.body.clone()
     };
@@ -353,7 +370,7 @@ fn render_description(detail: &PullRequestDetail, cx: &App) -> Div {
 
 fn render_checks(detail: &PullRequestDetail, cx: &App) -> Div {
     let mut section = div().flex().flex_col().gap_0p5().child(section_title(
-        format!("CHECKS ({})", detail.checks.len()),
+        tr!("git.detail.checks", count = detail.checks.len()),
         cx,
     ));
     for check in &detail.checks {
@@ -384,7 +401,7 @@ fn render_conversation(detail: &PullRequestDetail, cx: &App) -> Div {
         .flex()
         .flex_col()
         .gap_1p5()
-        .child(section_title(format!("REVIEWS & COMMENTS ({count})"), cx));
+        .child(section_title(tr!("git.detail.reviews_comments", count), cx));
     let number = detail.summary.number;
     let entry = |key: usize, meta: String, body: &str| {
         card(cx)

@@ -8,6 +8,7 @@ use tokio::sync::watch;
 use tracing::debug;
 
 use crate::auth::AuthenticatedDevice;
+use crate::live::LiveChat;
 use crate::protocol::{ClientWsCommand, RemoteCommand, ServerEvent};
 use crate::state::RemoteBridge;
 
@@ -64,12 +65,25 @@ where
     let _ = tokio::time::timeout(CLOSE_HANDSHAKE_WAIT, answered).await;
 }
 
+/// Sends one event; `false` when the connection is gone.
+async fn send_event<T>(ws_tx: &mut T, event: &ServerEvent) -> bool
+where
+    T: SinkExt<Message> + Unpin,
+{
+    match serde_json::to_string(event) {
+        Ok(text) => ws_tx.send(Message::Text(text.into())).await.is_ok(),
+        Err(_) => true,
+    }
+}
+
 /// Runs an authenticated bidirectional WebSocket session until close, error, server shutdown,
-/// or until the device is revoked.
+/// or until the device is revoked. `chat_deltas`: the client follows its open chat itself
+/// ([`ClientWsCommand::WatchChat`]) and does not want every chat in full.
 pub(crate) async fn run_ws_session(
     socket: WebSocket,
     bridge: RemoteBridge,
     device: AuthenticatedDevice,
+    chat_deltas: bool,
     mut shutdown_rx: watch::Receiver<bool>,
 ) {
     let _client = ClientGuard::new(&bridge);
@@ -86,12 +100,12 @@ pub(crate) async fn run_ws_session(
         return;
     }
     let mut events_rx = bridge.subscribe_events();
+    let mut chats_rx = bridge.subscribe_chat_changes();
+    let mut live: Option<LiveChat> = None;
     let mut ping_ticker = tokio::time::interval(WS_PING_INTERVAL);
 
     // Subscribed above, so nothing the client reloads after this event can be missed.
-    if let Ok(text) = serde_json::to_string(&resync_event(&bridge))
-        && ws_tx.send(Message::Text(text.into())).await.is_err()
-    {
+    if !send_event(&mut ws_tx, &resync_event(&bridge)).await {
         return;
     }
 
@@ -125,17 +139,15 @@ pub(crate) async fn run_ws_session(
             event = events_rx.recv() => {
                 match event {
                     Ok(ev) => {
-                        if let Ok(text) = serde_json::to_string(&ev)
-                            && ws_tx.send(Message::Text(text.into())).await.is_err()
+                        if let Some(ev) = event_for_client(ev, chat_deltas)
+                            && !send_event(&mut ws_tx, &ev).await
                         {
                             break;
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
                         debug!(skipped, "WebSocket client lagged; sending workspace resync");
-                        if let Ok(text) = serde_json::to_string(&resync_event(&bridge))
-                            && ws_tx.send(Message::Text(text.into())).await.is_err()
-                        {
+                        if !send_event(&mut ws_tx, &resync_event(&bridge)).await {
                             break;
                         }
                     }
@@ -145,9 +157,13 @@ pub(crate) async fn run_ws_session(
             incoming = ws_rx.next() => {
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
-                        if let Some(reply) = handle_ws_command(&bridge, text.as_str())
-                            && let Ok(payload) = serde_json::to_string(&reply)
-                            && ws_tx.send(Message::Text(payload.into())).await.is_err()
+                        let reply = handle_ws_command(&bridge, &mut live, text.as_str());
+                        // The chat may have changed since the client loaded it.
+                        if live.as_ref().is_some_and(LiveChat::is_new) {
+                            chats_rx.mark_changed();
+                        }
+                        if let Some(reply) = reply
+                            && !send_event(&mut ws_tx, &reply).await
                         {
                             break;
                         }
@@ -162,6 +178,18 @@ pub(crate) async fn run_ws_session(
                     Some(Ok(_)) => {}
                 }
             }
+            // Last and only while the client keeps up: a change it has no room for stays marked
+            // and goes out with the next update.
+            changed = chats_rx.changed(), if live.as_ref().is_some_and(LiveChat::can_send) => {
+                if changed.is_err() {
+                    break;
+                }
+                if let Some(update) = live.as_mut().and_then(|live| live.next_update(&bridge))
+                    && !send_event(&mut ws_tx, &update).await
+                {
+                    break;
+                }
+            }
         }
     }
 
@@ -172,6 +200,28 @@ pub(crate) async fn run_ws_session(
 fn resync_event(bridge: &RemoteBridge) -> ServerEvent {
     ServerEvent::Resync {
         workspaces: bridge.list_workspaces(),
+        chat_deltas: true,
+    }
+}
+
+/// Leaves out of a broadcast event what a `chat_deltas` client does not need: chats it follows
+/// itself, and lists that did not change.
+fn event_for_client(event: ServerEvent, chat_deltas: bool) -> Option<ServerEvent> {
+    match event {
+        ServerEvent::ChatUpdated { .. } if chat_deltas => None,
+        ServerEvent::WorkspaceChatsChanged {
+            workspace_id,
+            active,
+            only_active_changed: true,
+            ..
+        } if chat_deltas => Some(ServerEvent::WorkspaceChatsChanged {
+            workspace_id,
+            active,
+            archived: None,
+            providers: None,
+            only_active_changed: true,
+        }),
+        other => Some(other),
     }
 }
 
@@ -179,7 +229,11 @@ fn resync_event(bridge: &RemoteBridge) -> ServerEvent {
 ///
 /// Anything the socket does not know, including the commands that only exist as REST routes,
 /// is answered with [`ServerEvent::CommandError`]; the session stays open.
-fn handle_ws_command(bridge: &RemoteBridge, raw_text: &str) -> Option<ServerEvent> {
+fn handle_ws_command(
+    bridge: &RemoteBridge,
+    live: &mut Option<LiveChat>,
+    raw_text: &str,
+) -> Option<ServerEvent> {
     let cmd: ClientWsCommand = match serde_json::from_str(raw_text) {
         Ok(c) => c,
         Err(err) => {
@@ -188,30 +242,40 @@ fn handle_ws_command(bridge: &RemoteBridge, raw_text: &str) -> Option<ServerEven
             });
         }
     };
-    let Some(remote_cmd) = convert_ws_command(cmd) else {
-        return Some(ServerEvent::Pong);
+    let remote_cmd = match cmd {
+        ClientWsCommand::Ping => return Some(ServerEvent::Pong),
+        ClientWsCommand::WatchChat {
+            watch,
+            workspace_id,
+            chat_id,
+            base,
+        } => {
+            let sent = base.and_then(|id| bridge.take_live_base(&workspace_id, &chat_id, &id));
+            *live = Some(LiveChat::new(watch, workspace_id, chat_id, sent));
+            return None;
+        }
+        ClientWsCommand::UnwatchChat => {
+            *live = None;
+            return None;
+        }
+        ClientWsCommand::ConfirmChat { watch, seq } => {
+            if let Some(live) = live {
+                live.confirm(watch, seq);
+            }
+            return None;
+        }
+        ClientWsCommand::RefreshGit { workspace_id } => RemoteCommand::RefreshGit { workspace_id },
+        ClientWsCommand::PilotControl {
+            workspace_id,
+            action,
+        } => RemoteCommand::PilotControl {
+            workspace_id,
+            action,
+        },
     };
     match bridge.send_command(remote_cmd) {
         Ok(()) => None,
         Err(message) => Some(ServerEvent::CommandError { message }),
-    }
-}
-
-/// Maps a socket command to the command CresoEdit runs; `None` for [`ClientWsCommand::Ping`],
-/// which the socket answers itself with [`ServerEvent::Pong`].
-fn convert_ws_command(cmd: ClientWsCommand) -> Option<RemoteCommand> {
-    match cmd {
-        ClientWsCommand::Ping => None,
-        ClientWsCommand::RefreshGit { workspace_id } => {
-            Some(RemoteCommand::RefreshGit { workspace_id })
-        }
-        ClientWsCommand::PilotControl {
-            workspace_id,
-            action,
-        } => Some(RemoteCommand::PilotControl {
-            workspace_id,
-            action,
-        }),
     }
 }
 

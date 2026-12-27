@@ -83,7 +83,7 @@ impl ShortcutLookup {
             return div()
                 .text_sm()
                 .text_color(muted)
-                .child("This shortcut is available in CresoEdit.");
+                .child(tr!("settings.lookup.this_shortcut_is_available_in"));
         }
         list.when(!fixed.is_empty(), |list| {
             list.child(
@@ -95,7 +95,7 @@ impl ShortcutLookup {
                         div()
                             .text_xs()
                             .text_color(muted)
-                            .child("Built-in actions (read-only)"),
+                            .child(tr!("settings.lookup.built_in_actions_read_only")),
                     )
                     .children(fixed.iter().map(|label| {
                         div()
@@ -167,9 +167,9 @@ pub(in crate::settings_modal) fn lookup_controls(
         .child(CresoWorkspace::render_pill_choice(
             "shortcut-lookup-record",
             if listening {
-                "Cancel (Esc)"
+                tr!("settings.lookup.cancel_esc")
             } else {
-                "Record keys"
+                tr!("settings.lookup.record_keys")
             },
             listening,
             cx,
@@ -189,7 +189,7 @@ pub(in crate::settings_modal) fn lookup_controls(
         .when(matches!(lookup, ShortcutLookup::Found { .. }), |controls| {
             controls.child(CresoWorkspace::render_step_button(
                 "shortcut-lookup-clear",
-                "Clear",
+                tr!("settings.lookup.clear"),
                 cx,
                 |ws, _, cx| {
                     if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {

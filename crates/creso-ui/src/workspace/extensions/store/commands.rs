@@ -198,7 +198,7 @@ fn apply(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let edited = |capture: Option<Capture>| capture.ok_or(capture::NOT_CAPTURED);
+    let edited = |capture: Option<Capture>| capture.ok_or_else(|| capture::NOT_CAPTURED.text());
     let result = match outcome {
         CommandOutcome::Editor(CommandEffect::None) => Ok(()),
         CommandOutcome::Editor(CommandEffect::Message { text }) => {

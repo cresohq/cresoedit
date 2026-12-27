@@ -6,12 +6,14 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
+use crate::live::tests::{apply, chat, sync};
 use crate::server::tests::{http_request, pair_device};
 use crate::ws::CLOSE_CODE_REVOKED;
 use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
@@ -45,7 +47,16 @@ where
 }
 
 async fn connect(addr: SocketAddr, token: &str, origin: Option<&str>) -> Result<Socket, WsError> {
-    let mut request = format!("ws://{addr}/api/v1/ws").into_client_request()?;
+    connect_to(&format!("ws://{addr}/api/v1/ws"), addr, token, origin).await
+}
+
+async fn connect_to(
+    url: &str,
+    addr: SocketAddr,
+    token: &str,
+    origin: Option<&str>,
+) -> Result<Socket, WsError> {
+    let mut request = url.into_client_request()?;
     let headers = request.headers_mut();
     if let Ok(value) = HeaderValue::from_str(&format!("Bearer {token}")) {
         headers.insert("Authorization", value);
@@ -250,5 +261,78 @@ fn a_client_close_is_answered() -> TestResult {
         }
         wait_for_clients(&bridge, 0).await?;
         Ok(())
+    })
+}
+
+async fn next_event(socket: &mut Socket) -> Result<Value, Box<dyn Error>> {
+    Ok(serde_json::from_str(&next_text(socket).await?)?)
+}
+
+#[test]
+fn an_open_chat_is_followed_from_the_loaded_state() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        sync(&bridge, chat(&["question", "Hel"]));
+
+        let url = format!("ws://{addr}/api/v1/ws?chat_deltas=1");
+        let mut socket = connect_to(&url, addr, &token, None).await?;
+        let resync = next_event(&mut socket).await?;
+        assert_eq!(resync.get("chat_deltas"), Some(&Value::Bool(true)));
+
+        let request = format!(
+            "GET /api/v1/workspaces/w/chats/c?live=1 HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+        );
+        let response = http_request(addr, &request).await?;
+        let (_, body) = response.split_once("\r\n\r\n").ok_or("no body")?;
+        let mut detail: Value = serde_json::from_str(body)?;
+        let base = detail
+            .as_object_mut()
+            .and_then(|detail| detail.remove("live_base"))
+            .ok_or("no live_base")?;
+
+        // Changed between loading and following: nothing may get lost.
+        sync(&bridge, chat(&["question", "Hello"]));
+        let watch = json!({
+            "type": "watch_chat", "watch": 1, "workspace_id": "w", "chat_id": "c", "base": base,
+        });
+        socket.send(Message::Text(watch.to_string().into())).await?;
+
+        // Only the open chat's difference arrives, never a `chat_updated` with the whole chat.
+        let mut texts = vec!["question", "Hello world"];
+        loop {
+            let event = next_event(&mut socket).await?;
+            match event.get("type").and_then(Value::as_str) {
+                Some("workspace_chats_changed") => continue,
+                Some("chat_delta") => {}
+                _ => return Err(format!("unexpected {event}").into()),
+            }
+            let patch = event.get("patch").ok_or("no patch")?;
+            detail = apply(&detail, patch).ok_or("patch does not fit")?;
+            if texts.is_empty() {
+                break;
+            }
+            sync(&bridge, chat(&texts));
+            texts.clear();
+        }
+        assert_eq!(
+            detail,
+            serde_json::to_value(chat(&["question", "Hello world"]))?
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn clients_without_deltas_still_get_whole_chats() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let mut socket = connect_live(addr, &token, None).await?;
+        sync(&bridge, chat(&["hi"]));
+        loop {
+            let event = next_event(&mut socket).await?;
+            if event.get("type").and_then(Value::as_str) == Some("chat_updated") {
+                return Ok(());
+            }
+        }
     })
 }

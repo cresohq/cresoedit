@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use super::{FrontWindow, LaunchTargets, OpenWindow, Step, plan, unreadable_notice};
+use super::{
+    FirstWindow, FrontWindow, LaunchTargets, OpenWindow, Step, first_window, plan,
+    unreadable_notice,
+};
 
 fn targets(dirs: &[&str], files: &[&str]) -> LaunchTargets {
     LaunchTargets {
@@ -364,4 +367,39 @@ fn notice_falls_back_when_new_window_fails_or_front_closes() {
     let empty: [usize; 0] = [];
     let front = FrontWindow::from_open(&empty, None, |&id| id);
     assert_eq!(front.resolve(&empty, |&id| id), None);
+}
+
+#[test]
+fn a_start_without_saved_windows_leaves_its_window_to_a_launch_with_paths() {
+    assert_eq!(first_window(0, true, false), FirstWindow::FromLaunch);
+    assert_eq!(first_window(0, false, false), FirstWindow::Fallback);
+    assert_eq!(first_window(2, true, false), FirstWindow::Restored);
+    assert_eq!(first_window(1, false, true), FirstWindow::Restored);
+}
+
+#[test]
+fn unsaved_tabs_without_a_project_keep_the_empty_window_of_a_start() {
+    // They come back in the empty window; the launch's folder opens next to it.
+    assert_eq!(first_window(0, true, true), FirstWindow::Fallback);
+    assert_eq!(first_window(0, false, true), FirstWindow::Fallback);
+}
+
+#[test]
+fn a_launch_into_no_windows_opens_one_window_with_the_folder_and_its_files() {
+    // `cresoedit <project> <project>/README.md` on a first start: one window, the file in front.
+    assert_eq!(
+        plan(&targets(&["/p"], &["/p/README.md"]), &[], None),
+        [Step::NewWindow {
+            project: Some(PathBuf::from("/p")),
+            files: paths(&["/p/README.md"])
+        }]
+    );
+    // Files outside a folder share one new window without a project.
+    assert_eq!(
+        plan(&targets(&[], &["/a.txt", "/b.txt"]), &[], None),
+        [Step::NewWindow {
+            project: None,
+            files: paths(&["/a.txt", "/b.txt"])
+        }]
+    );
 }

@@ -81,9 +81,9 @@ pub(crate) fn run_extension_input(
             let view = view.read(cx);
             view.extension_id() == extension && view.path() == path
         })
-        .ok_or("No open tab of this extension shows that file")?;
+        .ok_or_else(|| tr!("extensions.custom_editor.no_open_tab_of_this_extension"))?;
     if !view.read(cx).is_loaded() {
-        return Err("The tab is still loading");
+        return Err(tr!("extensions.custom_editor.the_tab_is_still_loading"));
     }
     view.clone().update(cx, |view, cx| view.send(input, cx));
     Ok(())
@@ -127,7 +127,9 @@ pub(crate) fn render_document(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App)
                 .p_4()
                 .text_sm()
                 .text_color(gpui_kit::component::ActiveTheme::theme(cx).muted_foreground)
-                .child("No installed extension opens this file.")
+                .child(tr!(
+                    "extensions.custom_editor.no_installed_extension_opens_this_file"
+                ))
                 .into_any_element()
         },
         |view| {
@@ -230,7 +232,9 @@ fn save(
     if let Some(view) = ws.extensions.custom_editors.view(doc_id) {
         view.update(cx, |view, cx| view.save(target, close_after, cx));
     } else {
-        ws.set_error("No installed extension can save this file.");
+        ws.set_error(tr!(
+            "extensions.custom_editor.no_installed_extension_can_save_this"
+        ));
         cx.notify();
     }
 }
@@ -289,7 +293,7 @@ pub(super) fn on_event(
             close_after,
         } => ws.finish_viewer_save(doc_id, &path, stamp, close_after, window, cx),
         CustomEditorEvent::SaveFailed(message) => {
-            ws.set_error(format!("Save failed: {message}"));
+            ws.set_error(tr!("extensions.custom_editor.save_failed", message));
             cx.notify();
         }
         CustomEditorEvent::Message(message) => {
@@ -309,7 +313,9 @@ pub(crate) fn open_with(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     if creso_ssh::is_remote(&path) {
-        ws.set_error("Files on SSH hosts cannot open in extension editors yet.");
+        ws.set_error(tr!(
+            "extensions.custom_editor.files_on_ssh_hosts_cannot_open"
+        ));
         cx.notify();
         return;
     }
@@ -320,7 +326,7 @@ pub(crate) fn open_with(
             .view(open)
             .is_some_and(|view| view.read(cx).queue.running)
         {
-            ws.set_info("Wait for the current edit to finish before changing editors.");
+            ws.set_info(tr!("extensions.shared.wait_for_the_current_edit_to"));
             cx.notify();
             return;
         }
@@ -334,8 +340,9 @@ pub(crate) fn open_with(
         };
         if doc.is_dirty() {
             let name = doc.display_name();
-            ws.set_error(format!(
-                "Save or revert the changes in “{name}” before opening it with another editor."
+            ws.set_error(tr!(
+                "extensions.custom_editor.save_or_revert_the_changes_in",
+                name
             ));
             cx.notify();
             return;
@@ -400,7 +407,7 @@ pub(crate) fn load_tab(
                     ws.register_doc_in_focused_pane(doc, load.focus, preview, window, cx);
                     ws.update_window_title(window, cx);
                 }
-                Err(error) => ws.set_error(format!("Could not open: {error}")),
+                Err(error) => ws.set_error(tr!("extensions.custom_editor.could_not_open", error)),
             }
             cx.notify();
         });

@@ -53,7 +53,7 @@ fn user_stops_are_noted_once_in_the_chat() {
         [
             (ChatMessageRole::User, "hi", false),
             (ChatMessageRole::Assistant, "partial", false),
-            (ChatMessageRole::System, USER_STOP_NOTICE, false),
+            (ChatMessageRole::System, USER_STOP_NOTICE.text(), false),
         ]
     );
     assert_eq!(session.run_state, AgentRunState::Idle);

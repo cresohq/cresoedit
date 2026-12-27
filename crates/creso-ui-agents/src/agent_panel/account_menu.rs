@@ -49,15 +49,15 @@ pub struct ApiKeyMenu {
 impl ApiKeyMenu {
     /// The menu for a chat that `uses_api_key` while a key is `stored` (`None`: not read yet).
     #[must_use]
-    pub const fn new(uses_api_key: bool, stored: Option<bool>) -> Self {
+    pub fn new(uses_api_key: bool, stored: Option<bool>) -> Self {
         let missing = matches!(stored, Some(false));
         Self {
             uses_api_key,
             key_enabled: !missing,
             key_label: if missing {
-                "API key (none stored)"
+                tr!("agents.account_menu.api_key_none_stored")
             } else {
-                "API key"
+                tr!("agents.shared.api_key")
             },
         }
     }
@@ -96,7 +96,7 @@ pub fn profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> St
         account_hint
             .map(str::trim)
             .filter(|hint| !hint.is_empty())
-            .unwrap_or("Account")
+            .unwrap_or_else(|| tr!("agents.shared.account"))
             .to_owned()
     } else {
         label.to_owned()

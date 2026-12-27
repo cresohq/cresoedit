@@ -1,0 +1,88 @@
+[apply]
+changed = "{changed}。"
+changed_on_disk_since_the_preview = "预览后文件在磁盘上发生了更改"
+changed_open_files_are_not_saved = "{changed}。打开的文件尚未保存。"
+could_not_write = "{changed}；无法写入 {failed}"
+renamed = { other = "已重命名 {count} 处，涉及 {files}" }
+the_edits_do_not_fit = "编辑内容与文件不匹配"
+the_file_is_read_only = "文件为只读"
+
+[find_references]
+find_references = "查找引用（{extension}）：{error}"
+finding_references = "正在查找引用（{extension}）…"
+no_extension_offers_references_for = "没有扩展为此文件提供引用查找"
+no_references_found = "未找到引用"
+
+[fixes]
+the_text_is_read_only = "文本为只读。"
+
+[interaction]
+extension_decorations_off = "扩展装饰：关"
+extension_decorations_on = "扩展装饰：开"
+
+[language_tools]
+extension_language_tools_off = "扩展语言工具：关"
+extension_language_tools_on = "扩展语言工具：开"
+
+[navigation]
+find_references = "查找引用"
+
+[problems]
+errors = { other = "{count} 个错误" }
+no_problems = "没有问题"
+notes = { other = "{count} 条提示信息" }
+warnings = { other = "{count} 个警告" }
+
+[problems_view]
+install_an_extension_with_language = "安装带有语言工具的扩展后，可在此处查看问题。"
+no_problems_in_open_files = "打开的文件中没有问题。"
+problems = "问题 · {rows}"
+
+[references]
+file_not_found = "未找到文件"
+file_too_large_for_previews = "文件过大，无法预览"
+not_a_text_file = "不是文本文件"
+references = { other = "{count} 处引用，涉及 {files}" }
+
+[references_view]
+byte = "字节 {offset}"
+outside_the_project = "项目之外"
+references = "引用 · {groups}"
+
+[rename]
+enter_a_name_on_one_line = "输入单行名称，最多 256 字节"
+no_extension_offers_rename_for_this = "没有扩展为此文件提供重命名"
+nothing_to_rename_here = "此处没有可重命名的内容"
+rename_symbol = "重命名符号（{extension}）：{error}"
+renaming = "正在重命名（{extension}）…"
+review_the_rename_and_apply_it = "检查重命名并应用"
+the_file_changed_while_you_entered = "输入名称期间文件发生了更改。请重试。"
+
+[rename_plan]
+invalid_range = "扩展返回的编辑内容与 {file} 不匹配。"
+opened_since = "{file} 是在预览之后打开的。再次重命名即可包含该文件。"
+read_only = "{file} 在编辑器中为只读。"
+the_file_cannot_be_read = "无法读取文件"
+the_file_changed_after_the_extension = "扩展计算重命名后文件发生了更改。请重试。"
+the_file_is_not_utf_8 = "文件不是 UTF-8 文本"
+the_file_is_too_large = "文件过大"
+unreadable = "无法在 {file} 中重命名：{why}。"
+unsaved = "{file} 有扩展无法看到的未保存更改。请保存后重试。"
+
+[rename_view]
+apply = "应用"
+changes = { other = "{count} 处更改" }
+enter_to_preview_esc = "Enter 预览 · Esc"
+first_changed_lines_shown = "仅显示前 {max_preview_lines} 个更改行"
+new_name = "新名称"
+open_files_change_in_the_editor = "打开的文件将在编辑器中更改，但不会保存。"
+title = "重命名 · {changes} 处更改，涉及 {files}"
+
+[shared]
+enter_to_open_esc = "↑↓ · Enter 打开 · Esc"
+error = "错误"
+files = { other = "{count} 个文件" }
+hint = "提示"
+info = "信息"
+rename_symbol = "重命名符号"
+warning = "警告"

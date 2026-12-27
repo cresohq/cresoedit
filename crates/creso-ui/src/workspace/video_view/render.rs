@@ -1,4 +1,4 @@
-//! The video tab's element tree: the picture, the control bar, and the error state.
+//! The media tab's element tree: the picture (or the name of a sound file), the control bar, and the error state.
 
 use std::path::PathBuf;
 
@@ -30,7 +30,8 @@ impl Render for VideoView {
             Phase::Failed(message) => self.render_failure(message.clone(), cx),
             Phase::MissingFfmpeg(install) => install.clone().into_any_element(),
             Phase::Ready(_) if self.image.is_some() => self.render_picture(cx),
-            _ => message("Loading video…", cx),
+            Phase::Ready(info) if info.video.is_none() => self.render_sound(cx),
+            _ => message(tr!("common.loading"), cx),
         };
         let controls = matches!(self.phase, Phase::Ready(_)).then(|| self.render_controls(cx));
         let focus = self.focus.clone();
@@ -75,7 +76,7 @@ fn message(text: &'static str, cx: &Context<'_, VideoView>) -> AnyElement {
 pub(super) fn system_player_button(path: PathBuf) -> Button {
     Button::new("video-open-system")
         .small()
-        .label("Open in System Player")
+        .label(tr!("workspace.video_view.open_in_system_player"))
         .on_click(move |_, _, cx| cx.open_with_system(&path))
 }
 
@@ -94,6 +95,31 @@ impl VideoView {
             .justify_center()
             .bg(gpui_kit::black())
             .children(picture)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
+            .into_any_element()
+    }
+
+    /// What a sound file shows where a video has its picture.
+    fn render_sound(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let theme = cx.theme();
+        let name = self
+            .path
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned());
+        div()
+            .id("video-sound")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(0.0))
+            .gap_3()
+            .p_4()
+            .items_center()
+            .justify_center()
+            .text_sm()
+            .text_color(theme.muted_foreground)
+            .child(Icon::new(IconName::Volume2).size(px(48.0)))
+            .child(div().max_w_full().truncate().child(name))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
             .into_any_element()
     }
@@ -176,9 +202,9 @@ impl VideoView {
                     .ghost()
                     .icon(Icon::new(play_icon).xsmall())
                     .tooltip(if self.playing() {
-                        "Pause (Space)"
+                        tr!("workspace.video_view.pause_space")
                     } else {
-                        "Play (Space)"
+                        tr!("workspace.video_view.play_space")
                     })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx))),
             )
@@ -196,7 +222,11 @@ impl VideoView {
                     .ghost()
                     .icon(Icon::new(mute_icon).xsmall())
                     .disabled(!has_audio)
-                    .tooltip(if self.muted { "Unmute (M)" } else { "Mute (M)" })
+                    .tooltip(if self.muted {
+                        tr!("workspace.video_view.unmute_m")
+                    } else {
+                        tr!("workspace.video_view.mute_m")
+                    })
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_mute(cx))),
             )
             .into_any_element()

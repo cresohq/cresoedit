@@ -86,13 +86,40 @@ impl Confirm {
                 operation,
                 repo,
                 run,
-            } => operation.confirmation(repo, run),
+            } => operation_question(*operation, repo, run),
             Self::Dispatch {
                 repo,
                 workflow,
                 request,
             } => dispatch_question(repo, workflow, request),
         }
+    }
+}
+
+/// "Cancel CI run #42 (attempt 1, push on main @ 0123456) in o/r?"
+fn operation_question(operation: RunOperation, repo: &str, run: &WorkflowRun) -> String {
+    let run = tr!(
+        "git.github_actions.run",
+        workflow = run.workflow_name,
+        number = run.number,
+        attempt = run.attempt,
+        event = run.event,
+        branch = run.branch,
+        sha = run.short_sha()
+    );
+    match operation {
+        RunOperation::RerunFailed => tr!("git.github_actions.ask_rerun_failed", run, repo),
+        RunOperation::RerunAll => tr!("git.github_actions.ask_rerun_all", run, repo),
+        RunOperation::Cancel => tr!("git.github_actions.ask_cancel", run, repo),
+    }
+}
+
+/// Result line after GitHub accepted the request.
+pub(crate) fn operation_requested(operation: RunOperation, number: u64) -> String {
+    match operation {
+        RunOperation::RerunFailed => tr!("git.github_actions.requested_rerun_failed", number),
+        RunOperation::RerunAll => tr!("git.github_actions.requested_rerun_all", number),
+        RunOperation::Cancel => tr!("git.github_actions.requested_cancel", number),
     }
 }
 
@@ -110,11 +137,15 @@ pub(crate) fn dispatch_question(
             .iter()
             .map(|(name, value)| format!("{name}={value}"))
             .collect();
-        format!(" with {}", pairs.join(", "))
+        tr!("git.github_actions.with", pairs = pairs.join(", "))
     };
-    format!(
-        "Run workflow {} ({}) on {} in {repo}{inputs}?",
-        workflow.name, workflow.path, request.git_ref
+    tr!(
+        "git.github_actions.run_workflow_on_in",
+        workflow = workflow.name,
+        path = workflow.path,
+        git_ref = request.git_ref,
+        repo,
+        inputs
     )
 }
 
@@ -430,16 +461,14 @@ impl ActionsModel {
             if !still_valid || self.submitted.contains(&(run.id, run.attempt, *operation)) {
                 self.notice = Some(Notice {
                     ok: false,
-                    text: String::from(
-                        "The run changed since you were asked. Check its state and try again.",
-                    ),
+                    text: String::from(tr!("git.github_actions.the_run_changed_since_you_were")),
                 });
                 return None;
             }
         }
         self.busy = Some(match &confirm {
-            Confirm::Operation { operation, .. } => operation.progress(),
-            Confirm::Dispatch { .. } => "Starting the workflow…",
+            Confirm::Operation { operation, .. } => creso_i18n::library_text(operation.progress()),
+            Confirm::Dispatch { .. } => tr!("git.github_actions.starting_the_workflow"),
         });
         self.tokens.operation = self.tokens.issue();
         Some((confirm, self.tokens.operation))

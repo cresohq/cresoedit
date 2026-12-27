@@ -21,7 +21,7 @@ pub(crate) use bridge::{active_profile, apply_assigned, open_manage, switch};
 pub(crate) use bridge::{create_from_current, remove};
 pub(crate) use choices::{ProfileChoice, quick_open_entries};
 pub(crate) use editor::ProfileEditor;
-pub(crate) use registry::{ensure_loaded, forget_window};
+pub(crate) use registry::{ensure_loaded, follow_folder_move, forget_window};
 
 /// The saved profiles (empty until they are read).
 #[cfg(test)]

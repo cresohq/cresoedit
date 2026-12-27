@@ -84,9 +84,9 @@ impl CresoWorkspace {
         if entries.is_empty() {
             list = list.child(div().px_1().py_2().text_xs().text_color(muted_color).child(
                 if query.trim().is_empty() {
-                    "No saved projects yet. Add a folder or drag one into the window."
+                    tr!("app.projects_panel.no_saved_projects_yet_add_a")
                 } else {
-                    "No matching projects."
+                    tr!("app.projects_panel.no_matching_projects")
                 },
             ));
         } else {
@@ -111,14 +111,14 @@ impl CresoWorkspace {
                     .items_center()
                     .justify_between()
                     .child(div().text_xs().text_color(muted_color).child(
-                        crate::actions::shortcut_text("PROJECTS ({toggle_project_manager})"),
+                        crate::actions::shortcut_text(tr_template!("app.projects_panel.projects")),
                     ))
                     .child(
                         Button::new("sidebar-pm-add-folder")
                             .icon(Icon::new(LucideIcon::FolderPlus))
-                            .tooltip(crate::actions::shortcut_text(
-                                "Open Project Folder ({open_folder})",
-                            ))
+                            .tooltip(crate::actions::shortcut_text(tr_template!(
+                                "app.projects_panel.open_project_folder"
+                            )))
                             .ghost()
                             .xsmall()
                             .on_click(cx.listener(|_this, _, window, cx| {
@@ -132,19 +132,23 @@ impl CresoWorkspace {
                 div()
                     .text_xs()
                     .text_color(muted_color)
-                    .child(crate::actions::shortcut_text(
-                        "{click}Click / ↗ New window · ★ Pin · × Remove",
-                    )),
+                    .child(crate::actions::shortcut_text(tr_template!(
+                        "app.projects_panel.click_new_window_pin_remove"
+                    ))),
             )
     }
 
     fn render_sidebar_project_actions(
         index: usize,
-        root_path: &Path,
-        pinned: bool,
+        entry: &ProjectEntry,
+        exists: bool,
         remote_pinned: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
+        let root_path: &Path = &entry.root_path;
+        let pinned = entry.pinned;
+        // Folders on an SSH host are renamed there.
+        let renamable = (exists && !entry.is_remote()).then(|| entry.clone());
         let theme = cx.theme();
         let muted_text = theme.muted_foreground;
         let primary_text = theme.foreground;
@@ -173,15 +177,29 @@ impl CresoWorkspace {
                         muted_text
                     })
                     .tooltip(if remote_pinned {
-                        "Always available via Remote Companion (click to remove)"
+                        tr!("app.projects_panel.always_available_via_remote_companion")
                     } else {
-                        "Keep available via Remote Companion"
+                        tr!("app.projects_panel.keep_available_via_remote_companion")
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.toggle_remote_pinned_project(&path_remote, cx);
                     })),
             )
+            .when_some(renamable, |row, entry| {
+                row.child(
+                    Button::new(("sidebar-pm-rename", index))
+                        .xsmall()
+                        .ghost()
+                        .icon(Icon::new(LucideIcon::Pencil).xsmall())
+                        .text_color(muted_text)
+                        .tooltip(tr!("app.projects_panel.rename_project_and_folder"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            crate::project_rename::open_rename_project(this, &entry, window, cx);
+                        })),
+                )
+            })
             .child(
                 div()
                     .id(("sidebar-pm-new-window", index))
@@ -255,7 +273,10 @@ impl CresoWorkspace {
         let subtitle = if exists {
             compact_home_path(&entry.root_path)
         } else {
-            format!("(Missing) {}", compact_home_path(&entry.root_path))
+            tr!(
+                "app.projects_panel.missing",
+                root_path = compact_home_path(&entry.root_path)
+            )
         };
 
         div()
@@ -321,8 +342,8 @@ impl CresoWorkspace {
             )
             .child(Self::render_sidebar_project_actions(
                 index,
-                &entry.root_path,
-                entry.pinned,
+                entry,
+                exists,
                 remote_pinned,
                 cx,
             ))

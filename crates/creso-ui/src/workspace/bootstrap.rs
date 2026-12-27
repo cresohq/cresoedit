@@ -2,6 +2,7 @@ use super::{
     CresoWorkspace, ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState,
     SearchWorkspaceState, StatusNotice, TabBarUiState,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{explorer, extensions, search};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
@@ -9,6 +10,7 @@ use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::language_addons::LanguageAddons;
 use crate::theme::ThemeCatalog;
+use crate::window_frame::WindowFrame;
 use creso_core::{AppConfig, AppMetadata, SplitTree, TabManager, WindowSession};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
@@ -29,7 +31,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> (Entity<InputState>, Subscription) {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter projects…"));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("workspace.bootstrap.filter_projects"),
+                window,
+                cx,
+            )
+        });
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -98,7 +106,14 @@ impl CresoWorkspace {
         let window_id = window.window_handle().window_id();
         let mut window_subscriptions = Self::build_window_subscriptions(window, cx);
         let terminal = Self::create_terminal_view(&mut window_subscriptions, window, cx);
-        let agent_panel = Self::create_agent_panel(&config, &mut window_subscriptions, window, cx);
+        let window_frame = WindowFrame::create(&metadata.window_title(None), window, cx);
+        let agent_panel = Self::create_agent_panel(
+            &config,
+            &window_frame,
+            &mut window_subscriptions,
+            window,
+            cx,
+        );
         let (agent_option_picker_input, agent_option_picker_sub) =
             Self::new_agent_option_picker_input(window, cx);
         let startup_notice = app_state::take_startup_notice(cx);
@@ -111,8 +126,6 @@ impl CresoWorkspace {
             initial_sidebar_tab(pending_project_path.is_some(), has_saved_projects);
         let onboarding_completed = config.onboarding_completed;
         super::install_view_syncs(&mut window_subscriptions, window, cx);
-        let title = metadata.window_title(None);
-        let title_bar = crate::title_bar::WindowTitleBar::create(&title, window, cx);
         Self {
             installed_languages: cx.global::<LanguageAddons>().installed(),
             window_id,
@@ -132,51 +145,23 @@ impl CresoWorkspace {
             saves: super::autosave::SaveState::default(),
             unsaved: super::unsaved::UnsavedTracker::default(),
             layout: SplitTree::new(),
-            sidebar_view: super::sidebar::SidebarView::create(cx),
+            sidebar_view: super::sidebar::SidebarView::create(window_frame.clone(), cx),
             terminal_open: false,
             terminal,
             status: super::status_bar::WorkspaceStatus::new(
                 startup_notice.map(StatusNotice::startup),
-                title_bar,
+                window_frame,
                 cx,
             ),
             git: GitWorkspaceState::new(git_commit_input),
             search,
-            explorer: ExplorerWorkspaceState {
-                focus_handle: cx.focus_handle(),
-                scroll: UniformListScrollHandle::new(),
-                tree: None,
-                visible_rows: explorer::ExplorerState::default(),
-                quick_open_files: Vec::new(),
-                quick_open_unlisted: super::quick_open_index::UnlistedFiles::default(),
-                quick_open_index_task: None,
-                quick_open_index_dirty: false,
-                expanded_dirs: HashSet::new(),
-                selected_tree_paths: HashSet::new(),
-                selection_anchor: None,
-                focused_tree_path: None,
-                file_clipboard: Vec::new(),
-                path_copy_targets: Vec::new(),
-                reveal_target: None,
-                launch_terminal_cwd: None,
-                undo_stack: Vec::new(),
-                redo_stack: Vec::new(),
-                watcher: None,
-                watcher_task: None,
-                projectless_probe_task: None,
-                history_recording: None,
-                canonical_paths: super::canonical_paths::CanonicalPathCache::default(),
-                external_open_probe: super::external_probe::ExternalOpenProbe::default(),
-                recent_save_stamps: HashMap::new(),
-                editorconfig: super::editorconfig::EditorConfigState::default(),
-                snippets: crate::snippets::SnippetLibraryHandle::default(),
-                remote: super::remote_project::RemoteProjectState::default(),
-            },
+            explorer: Self::create_explorer_state(cx),
             modal: ModalWorkspaceState {
                 agent_option_picker: None,
                 agent_option_picker_input,
                 _agent_option_picker_sub: agent_option_picker_sub,
                 cli_update_toast_dismissed: false,
+                language_prompts: super::language_prompt::LanguagePrompts::default(),
                 pending_close: None,
                 active: Self::initial_onboarding_modal(onboarding_completed, window, cx),
                 explorer_prompt: None,
@@ -191,6 +176,40 @@ impl CresoWorkspace {
             symbols: crate::symbol_navigation::SymbolIndexState::default(),
             sidebar_tab: initial_sidebar_tab,
             extensions: extensions::ExtensionSidebar::new(window, cx),
+        }
+    }
+
+    /// An Explorer without a project.
+    fn create_explorer_state(cx: &Context<'_, Self>) -> ExplorerWorkspaceState {
+        ExplorerWorkspaceState {
+            focus_handle: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
+            tree: None,
+            visible_rows: explorer::ExplorerState::default(),
+            quick_open_files: Vec::new(),
+            quick_open_unlisted: super::quick_open_index::UnlistedFiles::default(),
+            quick_open_index_task: None,
+            quick_open_index_dirty: false,
+            expanded_dirs: HashSet::new(),
+            selected_tree_paths: HashSet::new(),
+            selection_anchor: None,
+            focused_tree_path: None,
+            file_clipboard: Vec::new(),
+            path_copy_targets: Vec::new(),
+            reveal_target: None,
+            launch_terminal_cwd: None,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            watcher: None,
+            watcher_task: None,
+            projectless_probe_task: None,
+            history_recording: None,
+            canonical_paths: super::canonical_paths::CanonicalPathCache::default(),
+            external_open_probe: super::external_probe::ExternalOpenProbe::default(),
+            recent_save_stamps: HashMap::new(),
+            editorconfig: super::editorconfig::EditorConfigState::default(),
+            snippets: crate::snippets::SnippetLibraryHandle::default(),
+            remote: super::remote_project::RemoteProjectState::default(),
         }
     }
 

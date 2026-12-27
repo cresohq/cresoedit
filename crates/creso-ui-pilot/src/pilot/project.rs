@@ -113,6 +113,8 @@ pub struct PilotProject {
     pub(crate) store: PilotStore,
     /// `None` until loaded from disk.
     pub(crate) settings: Option<PilotSettings>,
+    /// Why `settings.json` could not be read: `settings` are defaults the user did not choose.
+    pub(crate) settings_error: Option<String>,
     /// Edits left unsaved when Settings closed; the next Settings → Creso Pilot continues them.
     pub(super) unsaved_settings: Option<UnsavedSettings>,
     /// Coalesces rapid settings edits so at most one save runs at a time and the newest lands last.
@@ -209,6 +211,7 @@ impl PilotProject {
             project,
             store,
             settings: None,
+            settings_error: None,
             unsaved_settings: None,
             settings_saves: CoalescedSave::new(),
             settings_save: None,
@@ -278,6 +281,7 @@ impl PilotProject {
                     Ok(settings) => pilot.settings = Some(settings),
                     Err(err) => {
                         pilot.settings = Some(PilotSettings::default());
+                        pilot.settings_error = Some(err.to_string());
                         pilot.error = Some(err.to_string());
                     }
                 }
@@ -315,11 +319,21 @@ impl PilotProject {
         }
         let to_save = settings.clone();
         self.settings = Some(settings);
+        self.settings_error = None;
         if let Some(next) = self.settings_saves.enqueue(to_save) {
             self.start_settings_save(next, cx);
         }
         self.sync_max_parallel(cx);
         self.changed(cx);
+    }
+
+    /// `true` while a change is not on disk yet.
+    pub(crate) const fn has_unsaved_changes(&self) -> bool {
+        self.loading
+            || self.settings_save.is_some()
+            || self.archive_save.is_some()
+            || self.retries_save.is_some()
+            || self.manual_test_save.is_some()
     }
 
     /// `true` while the Pilot is stopped and nothing runs.
@@ -408,19 +422,19 @@ impl PilotProject {
             .settings
             .as_ref()
             .is_some_and(|s| s.full_auto_confirmed);
-        (!confirmed).then_some("Confirm the full-auto warning once on the desktop.")
+        (!confirmed).then_some(tr!("pilot.project.confirm_the_full_auto_warning_once"))
     }
 
     /// Why Play is disabled, if it is.
     pub(crate) fn play_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
         let Some(settings) = self.settings.as_ref() else {
-            return Some("Loading the Pilot settings…");
+            return Some(tr!("pilot.project.loading_the_pilot_settings"));
         };
         if settings.providers.is_empty() {
-            return Some("Add at least one provider in Settings → Creso Pilot.");
+            return Some(tr!("pilot.project.add_at_least_one_provider_in"));
         }
         if self.gh(cx).is_none() {
-            return Some("The GitHub CLI (gh) must be installed and signed in.");
+            return Some(tr!("pilot.project.the_github_cli_gh_must_be"));
         }
         None
     }

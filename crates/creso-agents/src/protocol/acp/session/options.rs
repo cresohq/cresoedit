@@ -63,6 +63,8 @@ pub(super) fn set_acp_config_option(
                 });
             }
         }
+        // The chat closed its agent while it applied the change; the next start brings it.
+        Err(_) if rpc.was_aborted() => return,
         Err(err) => {
             let _ = event_tx.send_blocking(AgentEvent::Error {
                 local_id,

@@ -34,7 +34,7 @@ impl CresoWorkspace {
             return;
         };
         if summary.detached {
-            self.set_error("Cannot sync a detached HEAD. Switch to a branch first.");
+            self.set_error(tr!("git.git_remote.cannot_sync_a_detached_head_switch"));
             cx.notify();
             return;
         }
@@ -206,7 +206,7 @@ impl CresoWorkspace {
             GitRemoteOperation::Push { force }
                 if force != ForcePushMode::None && !self.config.git.allow_force_push =>
             {
-                self.set_error("Force push is turned off (Allow Force Push in the Git menu).");
+                self.set_error(tr!("git.git_remote.force_push_is_turned_off_allow"));
                 cx.notify();
             }
             GitRemoteOperation::Push { force } if force_push_needs_confirmation(force) => {
@@ -233,18 +233,15 @@ impl CresoWorkspace {
             .git_summary_for_root(&repo_root)
             .and_then(|summary| summary.upstream.as_ref())
             .map_or_else(
-                || String::from("the upstream branch"),
+                || String::from(tr!("git.git_remote.the_upstream_branch")),
                 |name| format!("\"{name}\""),
             );
-        let answer = crate::modals::ConfirmDialog::new("git-force-push", "Force push?")
-            .detail(format!(
-                "This runs \"git push --force\" to {upstream} and replaces the remote branch \
-                 with your local one. Commits on the remote that you have not fetched are lost.\n\n\
-                 Set git.use_force_push_with_lease = true to force push with a lease instead."
-            ))
-            .secondary("Cancel")
-            .danger("Force Push")
-            .open(window, cx);
+        let answer =
+            crate::modals::ConfirmDialog::new("git-force-push", tr!("git.git_remote.force_push_2"))
+                .detail(tr!("git.git_remote.this_runs_git_push_force_to", upstream))
+                .secondary(tr!("common.cancel"))
+                .danger(tr!("git.git_remote.force_push"))
+                .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Some(1) {
                 return;
@@ -277,9 +274,11 @@ impl CresoWorkspace {
         token.cancel();
         self.set_git_operation_status_for_root(
             repo_root,
-            Some(GitOperationStatus::running_remote("Cancelling…")),
+            Some(GitOperationStatus::running_remote(tr!(
+                "git.git_remote.cancelling"
+            ))),
         );
-        self.set_info("Cancelling…");
+        self.set_info(tr!("git.git_remote.cancelling"));
         cx.notify();
     }
 
@@ -337,7 +336,7 @@ impl CresoWorkspace {
                                 Some(GitOperationStatus::Finished(success))
                             }
                             Err(error) if error.is_cancelled() => {
-                                ws.set_info("Cancelled");
+                                ws.set_info(tr!("git.shared.cancelled"));
                                 Some(GitOperationStatus::Cancelled)
                             }
                             Err(error) => {
@@ -397,7 +396,7 @@ impl CresoWorkspace {
         };
         let message = input.read(cx).value().to_string();
         if message.trim().is_empty() {
-            self.set_error("Enter a commit message first.");
+            self.set_error(tr!("git.git_remote.enter_a_commit_message_first"));
             cx.notify();
             return;
         }
@@ -432,7 +431,7 @@ impl CresoWorkspace {
                     cx,
                 );
             } else {
-                self.set_error("There are no staged changes to commit.");
+                self.set_error(tr!("git.git_remote.there_are_no_staged_changes_to"));
                 cx.notify();
             }
             return;
@@ -475,7 +474,9 @@ impl CresoWorkspace {
             };
             ws.set_git_operation_status_for_root(
                 &repo_root,
-                Some(GitOperationStatus::running_local("Creating commit…")),
+                Some(GitOperationStatus::running_local(tr!(
+                    "git.git_remote.creating_commit"
+                ))),
             );
             let root = repo_root;
             let sent = options.message.clone();
@@ -503,11 +504,11 @@ impl CresoWorkspace {
                             Ok(_) => {
                                 ws.clear_sent_commit_message(&root, &sent, window, cx);
                                 ws.git.clear_active_diff();
-                                ws.set_info("Commit created locally");
+                                ws.set_info(tr!("git.git_remote.commit_created_locally"));
                                 ws.refresh_git_async(window, cx);
                                 run_post = Some(post);
                                 Some(GitOperationStatus::Finished(
-                                    "Commit created locally".to_owned(),
+                                    tr!("git.git_remote.commit_created_locally").to_owned(),
                                 ))
                             }
                             Err(err) => {
@@ -568,7 +569,9 @@ impl CresoWorkspace {
             };
             ws.set_git_operation_status_for_root(
                 &repo_root,
-                Some(GitOperationStatus::running_local("Undoing local commit…")),
+                Some(GitOperationStatus::running_local(tr!(
+                    "git.git_remote.undoing_local_commit"
+                ))),
             );
             let root = repo.root().to_path_buf();
             cx.notify();
@@ -589,10 +592,13 @@ impl CresoWorkspace {
                                     });
                                 }
                                 ws.git.clear_active_diff();
-                                ws.set_info("Undid last commit (changes kept staged)");
+                                ws.set_info(tr!(
+                                    "git.git_remote.undid_last_commit_changes_kept_staged"
+                                ));
                                 ws.refresh_git_async(window, cx);
                                 Some(GitOperationStatus::Finished(
-                                    "Undid last commit (changes kept staged)".to_owned(),
+                                    tr!("git.git_remote.undid_last_commit_changes_kept_staged")
+                                        .to_owned(),
                                 ))
                             }
                             // The cached summary was stale: the commit is pushed after all.
@@ -625,7 +631,7 @@ impl CresoWorkspace {
             .git_summary_for_root(&repo_root)
             .is_some_and(|s| s.upstream.is_some() && s.ahead == 0)
         {
-            self.set_error("Cannot amend: last commit is already pushed.");
+            self.set_error(tr!("git.git_remote.cannot_amend_last_commit_is_already"));
             cx.notify();
             return;
         }
@@ -645,7 +651,9 @@ impl CresoWorkspace {
             let root = repo.root().to_path_buf();
             ws.set_git_operation_status_for_root(
                 &root,
-                Some(GitOperationStatus::running_local("Amending commit…")),
+                Some(GitOperationStatus::running_local(tr!(
+                    "git.git_remote.amending_commit"
+                ))),
             );
             cx.notify();
 
@@ -669,10 +677,10 @@ impl CresoWorkspace {
                             Ok(_) => {
                                 ws.clear_sent_commit_message(&root, &sent, window, cx);
                                 ws.git.clear_active_diff();
-                                ws.set_info("Amended last commit");
+                                ws.set_info(tr!("git.git_remote.amended_last_commit"));
                                 ws.refresh_git_async(window, cx);
                                 Some(GitOperationStatus::Finished(
-                                    "Amended last commit".to_owned(),
+                                    tr!("git.git_remote.amended_last_commit").to_owned(),
                                 ))
                             }
                             Err(err) => {

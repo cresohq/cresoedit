@@ -96,6 +96,21 @@ impl HistoryStore {
         }
     }
 
+    /// Moves the history of a project whose folder was renamed. Blocking; no open store may
+    /// record into it meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the history cannot be moved.
+    pub fn follow_folder_move(
+        data_root: &Path,
+        moved: &creso_core::FolderMove,
+    ) -> Result<(), HistoryError> {
+        let dir = |root| Self::new(root, data_root, HistoryLimits::default()).dir;
+        creso_core::move_stored_data(&dir(moved.from()), &dir(moved.to()))?;
+        Ok(())
+    }
+
     /// Project root this history belongs to.
     pub fn root(&self) -> &Path {
         &self.root

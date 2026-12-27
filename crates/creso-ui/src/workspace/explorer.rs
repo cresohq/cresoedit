@@ -29,7 +29,7 @@ impl ExplorerListing {
                     return None;
                 }
                 tree.listing_error(&row.path).map_or_else(
-                    || (!tree.has_listing(&row.path)).then(|| "Loading…".to_owned()),
+                    || (!tree.has_listing(&row.path)).then(|| tr!("common.loading").to_owned()),
                     |error| Some(error.to_string()),
                 )
             })

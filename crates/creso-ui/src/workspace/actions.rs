@@ -11,9 +11,9 @@ use super::CresoWorkspace;
 use crate::actions::{
     ArchiveAgentChat, AttachSelectionToAgent, DuplicateLineDown, DuplicateLineUp, EditWithAgent,
     MinimizeWindow, OpenCresoPilot, OpenFile, OpenFolder, RefreshExplorer, RenameAgentChat,
-    ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentDock,
-    ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap, ZoomWindow,
-    shortcut_text,
+    ReopenClosedTab, ReportBug, RunSetupWizard, ShowLocalHistory, ToggleAgentChatMark,
+    ToggleAgentDock, ToggleAgentFullscreen, ToggleFullscreen, ToggleLineComment, ToggleMinimap,
+    ZoomWindow, shortcut_text,
 };
 
 impl CresoWorkspace {
@@ -77,6 +77,9 @@ impl CresoWorkspace {
             }))
             .on_action(cx.listener(|this, _: &ArchiveAgentChat, _, cx| {
                 this.archive_context_menu_agent_chat(cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleAgentChatMark, _, cx| {
+                this.toggle_context_menu_agent_chat_mark(cx);
             }))
             .on_action(cx.listener(|this, _: &AttachSelectionToAgent, window, cx| {
                 this.attach_active_editor_context_to_agent(window, cx);
@@ -260,9 +263,9 @@ impl CresoWorkspace {
         self.modal.pending_close = None;
         self.git.clear_active_diff();
         self.focus_active_editor(window, cx);
-        self.set_info(shortcut_text(
-            "Opened demo tabs (Rust · TypeScript · PHP) — press {quick_open} to find a file",
-        ));
+        self.set_info(shortcut_text(tr_template!(
+            "workspace.general.opened_demo_tabs_rust_typescript_php"
+        )));
         self.update_window_title(window, cx);
         cx.notify();
     }

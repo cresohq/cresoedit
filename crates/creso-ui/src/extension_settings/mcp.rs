@@ -21,7 +21,10 @@ impl ExtensionSettingsEditor {
         let enabled = self.stored.mcp_enabled(&entry.id, &server.id);
         let id = format!("ext-mcp-{}-{}", entry.id, server.id);
         let mut control = div().flex().flex_row().items_center().gap_1();
-        for (value, label) in [(true, "On"), (false, "Off")] {
+        for (value, label) in [
+            (true, tr!("extensions.shared.on")),
+            (false, tr!("extensions.shared.off")),
+        ] {
             control = control.child(Self::mcp_pill(
                 format!("{id}-{label}"),
                 label,
@@ -39,10 +42,10 @@ impl ExtensionSettingsEditor {
             .rounded_md()
             .bg(theme.sidebar)
             .child(row(
-                format!("MCP server: {}", server.name),
-                format!(
-                    "{} · New agent chats get its tools; running chats keep theirs until restarted",
-                    server.description
+                tr!("extensions.mcp.mcp_server", server = server.name),
+                tr!(
+                    "extensions.mcp.new_agent_chats_get_its_tools",
+                    description = server.description
                 ),
                 control,
                 cx,

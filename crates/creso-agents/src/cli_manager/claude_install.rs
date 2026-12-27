@@ -21,7 +21,7 @@ pub(super) mod publish;
 pub(super) mod release;
 
 use super::download_verify::{verify_file_or_delete, verify_sha256};
-use release::{CLAUDE_ACP_VERSION, current_release_asset};
+use release::{forget_latest_release, resolve_release};
 
 /// Detail shown when the standalone `claude` CLI is installed but the ACP adapter is missing.
 pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
@@ -85,7 +85,10 @@ const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Spawns a background thread that downloads and installs the standalone `claude-agent-acp`
 /// release into `~/.local/share/claude-agent-acp/` and symlinks `~/.local/bin/claude-agent-acp`.
+///
+/// `installed` is the version an update replaces, `None` for a new install.
 pub(super) fn spawn_standalone_install(
+    installed: Option<String>,
     custom_override: Option<PathBuf>,
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
@@ -94,7 +97,7 @@ pub(super) fn spawn_standalone_install(
         .name(String::from("creso-cli-claude-install"))
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
-            let outcome = run_standalone_install(&tx);
+            let outcome = run_standalone_install(installed.as_deref(), &tx);
             let status = detect_cli_after_task(ProviderId::Claude, custom_override.as_deref());
             match outcome {
                 Ok(()) => {
@@ -132,14 +135,11 @@ fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {
     });
 }
 
-fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
-    let release = current_release_asset().ok_or_else(|| {
-        format!(
-            "No standalone claude-agent-acp release for {}/{}; install via npm instead.",
-            env::consts::OS,
-            env::consts::ARCH
-        )
-    })?;
+fn run_standalone_install(
+    installed: Option<&str>,
+    tx: &Sender<CliTaskEvent>,
+) -> Result<(), String> {
+    let release = resolve_release(installed)?;
     let home = dirs::home_dir()
         .ok_or_else(|| String::from("Could not determine home directory for installation."))?;
     let install_dir = standalone_install_dir(&home);
@@ -158,19 +158,25 @@ fn run_standalone_install(tx: &Sender<CliTaskEvent>) -> Result<(), String> {
 
     let staging = tempfile::tempdir_in(&share_parent)
         .map_err(|err| format!("Failed to create staging directory: {err}"))?;
-    let asset = release.name;
+    let asset = release.name.as_str();
     let archive_path = staging.path().join(asset);
-    let url = release.url();
+    let url = release.url.as_str();
 
     emit_log(
         tx,
-        format!("Downloading claude-agent-acp {CLAUDE_ACP_VERSION} from {url}"),
+        format!(
+            "Downloading claude-agent-acp {} from {url}",
+            release.version
+        ),
     );
-    download_to_file(&url, &archive_path)?;
-    emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
-    verify_file_or_delete(&archive_path, |file| {
-        verify_sha256(file, Some(release.sha256))
-    })?;
+    download_to_file(url, &archive_path)
+        .and_then(|()| {
+            emit_log(tx, format!("Verifying SHA-256 {}…", release.sha256));
+            verify_file_or_delete(&archive_path, |file| {
+                verify_sha256(file, Some(release.sha256.as_str()))
+            })
+        })
+        .inspect_err(|_| forget_latest_release())?;
 
     emit_log(tx, format!("Extracting {asset}…"));
     let installed_bin = install_from_archive(

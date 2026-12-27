@@ -126,6 +126,7 @@ impl ConfigFileSync {
             loaded: LoadedConfig {
                 config: next,
                 notice,
+                first_start: false,
             },
         })))
     }
@@ -152,6 +153,7 @@ impl ConfigFileSync {
                     loaded: LoadedConfig {
                         config,
                         notice: loaded.notice,
+                        first_start: false,
                     },
                 }))
             }

@@ -14,7 +14,8 @@ use gpui_kit::{AnyElement, IntoElement, WeakEntity};
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::workspace::CresoWorkspace;
 
-const PLAN_TOOLTIP: &str = "Plan: Claude plans before it changes files";
+const PLAN_TOOLTIP: creso_i18n::Key =
+    tr_key!("agents.approval_control.plan_claude_plans_before_it_changes");
 
 /// Plan mode of a Claude chat, as its own mode reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,11 +27,14 @@ struct PlanState {
 /// Label and tooltip of the dropdown button: plan mode wins while it is on.
 fn approval_button_text(current: ApprovalMode, plan_active: bool) -> (String, &'static str) {
     if plan_active {
-        (String::from("Plan ▾"), PLAN_TOOLTIP)
+        (
+            String::from(tr!("agents.approval_control.plan")),
+            PLAN_TOOLTIP.text(),
+        )
     } else {
         (
-            format!("{} ▾", current.display_name()),
-            current.description(),
+            format!("{} ▾", creso_i18n::library_text(current.display_name())),
+            creso_i18n::library_text(current.description()),
         )
     }
 }
@@ -41,8 +45,12 @@ fn full_auto_chip(local_id: u64) -> Button {
     Button::new(("agent-approval-mode", local_id))
         .xsmall()
         .ghost()
-        .label(ApprovalMode::AutoApprove.display_name())
-        .tooltip("This chat was started by Creso Pilot or a routine and approves every action.")
+        .label(creso_i18n::library_text(
+            ApprovalMode::AutoApprove.display_name(),
+        ))
+        .tooltip(tr!(
+            "agents.approval_control.this_chat_was_started_by_creso"
+        ))
 }
 
 fn approval_item(
@@ -99,21 +107,21 @@ impl AgentPanelView {
                 let target = (workspace.clone(), local_id);
                 let menu = menu
                     .item(approval_item(
-                        "Ask — confirm every action",
+                        tr!("agents.approval_control.ask_confirm_every_action"),
                         ApprovalMode::Ask,
                         current,
                         plan.active,
                         target.clone(),
                     ))
                     .item(approval_item(
-                        "Auto — auto-decide safe vs. risky",
+                        tr!("agents.approval_control.auto_auto_decide_safe_vs_risky"),
                         ApprovalMode::Auto,
                         current,
                         plan.active,
                         target.clone(),
                     ))
                     .item(approval_item(
-                        "Full Auto — approve everything",
+                        tr!("agents.approval_control.full_auto_approve_everything"),
                         ApprovalMode::AutoApprove,
                         current,
                         plan.active,
@@ -124,13 +132,15 @@ impl AgentPanelView {
                 }
                 let ws = workspace.clone();
                 menu.separator().item(
-                    PopupMenuItem::new("Plan — plan before changing files")
-                        .checked(plan.active)
-                        .on_click(move |_, _, cx| {
-                            let _ = ws.update(cx, |this, cx| {
-                                this.set_claude_plan_mode(local_id, !plan.active, cx);
-                            });
-                        }),
+                    PopupMenuItem::new(tr!(
+                        "agents.approval_control.plan_plan_before_changing_files"
+                    ))
+                    .checked(plan.active)
+                    .on_click(move |_, _, cx| {
+                        let _ = ws.update(cx, |this, cx| {
+                            this.set_claude_plan_mode(local_id, !plan.active, cx);
+                        });
+                    }),
                 )
             })
             .into_any_element()
@@ -148,12 +158,12 @@ mod tests {
             approval_button_text(ApprovalMode::AutoApprove, false),
             (
                 String::from("Full Auto ▾"),
-                ApprovalMode::AutoApprove.description()
+                creso_i18n::library_text(ApprovalMode::AutoApprove.description())
             )
         );
         assert_eq!(
             approval_button_text(ApprovalMode::Ask, true),
-            (String::from("Plan ▾"), PLAN_TOOLTIP)
+            (String::from("Plan ▾"), PLAN_TOOLTIP.text())
         );
     }
 }

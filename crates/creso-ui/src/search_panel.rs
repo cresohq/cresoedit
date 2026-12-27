@@ -28,14 +28,11 @@ impl CresoWorkspace {
                 .flex_col()
                 .flex_1()
                 .gap_2()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted_color)
-                        .child(crate::actions::shortcut_text(
-                            "Open a project with {open_folder} or drag in a folder to search its files.",
-                        )),
-                )
+                .child(div().text_xs().text_color(muted_color).child(
+                    crate::actions::shortcut_text(tr_template!(
+                        "app.search_panel.open_a_project_with_or_drag"
+                    )),
+                ))
                 .into_any_element();
         }
 
@@ -78,7 +75,7 @@ impl CresoWorkspace {
                         div()
                             .text_xs()
                             .text_color(muted_color)
-                            .child(crate::actions::shortcut_text("PROJECT SEARCH ({focus_project_search})")),
+                            .child(crate::actions::shortcut_text(tr_template!("app.search_panel.project_search"))),
                     )
                     .child(self.render_search_options(cx)),
             )
@@ -101,12 +98,12 @@ impl CresoWorkspace {
 
         panel = panel
             .child(Self::render_search_filter(
-                "Files to include",
+                tr!("app.search_panel.files_to_include"),
                 &self.search.inputs.include,
                 cx,
             ))
             .child(Self::render_search_filter(
-                "Files to exclude",
+                tr!("app.search_panel.files_to_exclude"),
                 &self.search.inputs.exclude,
                 cx,
             ))
@@ -132,20 +129,18 @@ impl CresoWorkspace {
     fn search_summary_text(&self, cx: &Context<'_, Self>) -> String {
         match &self.search.results {
             None if self.search.inputs.query.read(cx).value().trim().is_empty() => {
-                String::from("Enter a search term")
+                String::from(tr!("app.search_panel.enter_a_search_term"))
             }
-            None => String::from("Searching…"),
+            None => String::from(tr!("app.search_panel.searching")),
             Some(Err(error)) => error.clone(),
             Some(Ok(result)) if self.search.inputs.in_progress => match result.hits.len() {
-                0 => String::from("Searching…"),
-                1 => String::from("Searching… (1 match so far)"),
-                count => format!("Searching… ({count} matches so far)"),
+                0 => String::from(tr!("app.search_panel.searching")),
+                count => tr_n!("app.search_panel.searching_matches_so_far", count),
             },
             Some(Ok(result)) => match result.hits.len() {
-                count if result.truncated => format!("{count}+ matches (limit reached)"),
-                0 => String::from("No matches"),
-                1 => String::from("1 match"),
-                count => format!("{count} matches"),
+                count if result.truncated => tr!("app.search_panel.matches_limit_reached", count),
+                0 => String::from(tr!("app.search_panel.no_matches")),
+                count => tr_n!("app.search_panel.matches", count),
             },
         }
     }
@@ -160,7 +155,7 @@ impl CresoWorkspace {
                     .ghost()
                     .xsmall()
                     .icon(IconName::Replace)
-                    .tooltip("Show or hide Replace")
+                    .tooltip(tr!("app.shared.show_or_hide_replace"))
                     .selected(self.search.prefs.replace_mode)
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.toggle_project_search_replace_mode(window, cx);
@@ -205,9 +200,9 @@ impl CresoWorkspace {
                     .xsmall()
                     .icon(Icon::default().path("sidebar/source-control.svg").xsmall())
                     .tooltip(if self.search.prefs.respect_gitignore {
-                        ".gitignore is on. Click to show ignored files."
+                        tr!("app.search_panel.gitignore_is_on_click_to_show")
                     } else {
-                        ".gitignore is off. Click to hide ignored files."
+                        tr!("app.search_panel.gitignore_is_off_click_to_hide")
                     })
                     .selected(self.search.prefs.respect_gitignore)
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -237,7 +232,7 @@ impl CresoWorkspace {
             )
             .child(
                 Button::new("project-replace-all")
-                    .label("Replace All")
+                    .label(tr!("app.shared.replace_all"))
                     .disabled(no_matches || busy)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.request_project_replace_all(cx);
@@ -262,9 +257,17 @@ impl CresoWorkspace {
             _ => (0, 0, false),
         };
         let prompt = if truncated {
-            format!("Replace all matches for this search? ({matches}+ shown across {files}+ files)")
+            tr!(
+                "app.search_panel.replace_all_matches_for_this_search",
+                matches,
+                files
+            )
         } else {
-            format!("Replace {matches} matches across {files} files?")
+            tr!(
+                "app.search_panel.replace_matches_across_files",
+                matches,
+                files
+            )
         };
 
         Some(
@@ -296,7 +299,7 @@ impl CresoWorkspace {
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.confirm_project_replace_all(window, cx);
                                 }))
-                                .child("Replace All"),
+                                .child(tr!("app.shared.replace_all")),
                         )
                         .child(
                             div()
@@ -311,7 +314,7 @@ impl CresoWorkspace {
                                     this.search.pending_replace = None;
                                     cx.notify();
                                 }))
-                                .child("Cancel"),
+                                .child(tr!("common.cancel")),
                         ),
                 ),
         )
@@ -395,7 +398,7 @@ impl CresoWorkspace {
                                 .ghost()
                                 .xsmall()
                                 .icon(IconName::Close)
-                                .tooltip("Dismiss")
+                                .tooltip(tr!("common.dismiss"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.search.replace_failures = None;
                                     cx.notify();
@@ -512,7 +515,7 @@ impl CresoWorkspace {
                         div()
                             .flex_shrink_0()
                             .text_color(preview_text)
-                            .child(format!("Line {line_number}")),
+                            .child(tr!("app.search_panel.line", line_number)),
                     ),
             )
             .child(

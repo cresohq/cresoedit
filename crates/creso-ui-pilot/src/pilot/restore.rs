@@ -63,7 +63,7 @@ impl Restore {
                 let gh = self.gh()?;
                 let head = gh
                     .pr_detail(number)
-                    .map_err(|err| format!("Could not look up PR #{number}: {err}"))?
+                    .map_err(|err| tr!("pilot.restore.could_not_look_up_pr", number, err))?
                     .summary
                     .head;
                 let dir = path.parent().unwrap_or(path);
@@ -83,7 +83,7 @@ impl Restore {
         let plan = plan_issue_restore(number, &self.chat_title, &names, REMOTE, &base);
         if let Some(branch) = plan.fetch.as_deref() {
             repo.fetch_branch(REMOTE, branch)
-                .map_err(|err| format!("Could not fetch {branch}: {err}"))?;
+                .map_err(|err| tr!("pilot.shared.could_not_fetch_2", branch, err))?;
         }
         // Drops Git's record of the removed worktree so the path can be used again.
         let _ = repo.remove_worktree(path);
@@ -91,7 +91,7 @@ impl Restore {
             fs::create_dir_all(parent).map_err(|err| err.to_string())?;
         }
         repo.add_worktree(path, &plan.branch, &plan.start_point)
-            .map_err(|err| format!("Could not create the worktree: {err}"))?;
+            .map_err(|err| tr!("pilot.shared.could_not_create_the_worktree", err))?;
         tracing::info!(
             issue = number,
             branch = %plan.branch,
@@ -119,7 +119,7 @@ impl Restore {
     fn gh(&self) -> Result<&GhCli, String> {
         self.gh
             .as_ref()
-            .ok_or_else(|| String::from("The GitHub CLI (gh) is not ready."))
+            .ok_or_else(|| String::from(tr!("pilot.shared.the_github_cli_gh_is_not")))
     }
 }
 

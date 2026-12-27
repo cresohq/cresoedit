@@ -23,6 +23,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-pilot`: Creso Pilot logic without UI (queue, provider fallback, state machine, workflow prompt, per-project storage).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
+- `creso-i18n`: Every interface text by language (`locales/<language>/<area>.toml`, compiled in), used by the UI crates only.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API. `creso-extension-api` is the extension SDK: published on crates.io under its own semver version and `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL); see "Publish the extension SDK" in `docs/releasing.md`.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
 - `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
@@ -33,18 +34,20 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-ui`: Native GPU UI on `gpui-kit` (GPUI), including window and workspace integration.
 - `creso-ui-*`: Shared UI actions and helpers, extension views, terminal, Git and GitHub views, Pilot and routines, and agent session integration.
 - `creso-app`: Thin binary entrypoint (`cresoedit`).
+- `mobile/`: Phone app for the Remote Companion (Kotlin, Compose Multiplatform; Android and iPhone). Its own Gradle project outside the Cargo workspace, so `check.sh` never builds it; CI does when it or `creso-remote` changes. Read `mobile/README.md` before touching it. API changes in `creso-remote` re-record `crates/creso-remote/tests/api-fixtures/`, which the app's tests read.
 - `vendor/`: Patched upstream crates (currently `gpui-base`, `gpui-component`, `gpui-fast`, `gpui-fast-linux`, and `gpui-fast-wgpu`, via `[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture
-- **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic.
+- **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-setup`, `creso-update`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-setup`, `creso-update`, `creso-i18n`) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
   - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
   - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.
   - `crates/creso-ui/clippy.toml` replaces the workspace `clippy.toml` for that crate; keep shared settings (e.g. `doc-valid-idents`) identical — `check.sh` verifies it.
+- **Interface texts live in `crates/creso-i18n/locales/en`**, not in code: look them up with `tr!` / `tr_n!` ([docs/translating.md](docs/translating.md)). Add or change the translation in every other language folder (`zh-CN`, terms in its `GLOSSARY.md`) in the same change. Prompts and answers for agents, GitHub texts, logs, and identifiers stay English literals. `scripts/check-ui-texts.py` (part of `check.sh`) rejects new literals.
 - **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. `gpui::Window::prompt` and `gpui::App::set_prompt_builder` are in `disallowed-methods` of every `crates/creso-ui*/clippy.toml`, and `check.sh` rejects `PromptLevel`, `PromptButton`, and `set_prompt_builder`. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
 
 ## 2. Forbidden shortcuts ("no cheating")
@@ -84,7 +87,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 The last releases were spent on performance. A new feature must not give any of it back.
 - **Unused means free.** A feature that is turned off, hidden, or not in use does no work: no timers, no subscriptions that fire on edits or scrolls, no reads in `render`, no per-frame computation, no eager loading. It is not enough to hide the result.
 - **Per-keystroke and per-frame work** (editor drawing, gutter, overlays, scrolling, typing) is limited to the visible viewport and skipped by a cheap revision check when nothing changed.
-- **Render counts are guarded.** `./scripts/perf-check.sh` (part of `check.sh`) replays typing, cursor, and scroll scenarios in a headless workspace and compares the renders per view with `crates/creso-ui/perf-baseline.json` (on Linux: `perf-baseline-linux.json`, on Windows: `perf-baseline-windows.json`; both also count the window's own title bar). More renders than the baseline fails the check: find the extra notify or render-time read instead of raising the number. When renders drop, lock in the gain with `./scripts/perf-check.sh --update`. Add a scenario to `crates/creso-ui/src/perf_harness/scenarios.rs` when a feature adds work to a path the existing scenarios do not cover. Put the counts in the PR or the final report. Explain any baseline increase in the PR.
+- **Render counts are guarded.** `./scripts/perf-check.sh` (part of `check.sh`) replays typing, cursor, and scroll scenarios in a headless workspace and compares the renders per view with `crates/creso-ui/perf-baseline.json` (on Linux: `perf-baseline-linux.json`, on Windows: `perf-baseline-windows.json`). More renders than the baseline fails the check: find the extra notify or render-time read instead of raising the number. When renders drop, lock in the gain with `./scripts/perf-check.sh --update`. Add a scenario to `crates/creso-ui/src/perf_harness/scenarios.rs` when a feature adds work to a path the existing scenarios do not cover. Put the counts in the PR or the final report. Explain any baseline increase in the PR.
 - **Settings by default.** Add a setting (Settings modal and config) when a feature has an ongoing cost, changes how the editor looks or behaves, or reasonable users could want it off. When in doubt, add the setting. New behavior that costs something or changes what existing users see starts disabled unless the issue says otherwise.
 - **Pick the faster design** when two designs give the same result, without asking. Do not trade away features to get it.
 
@@ -97,14 +100,14 @@ The last releases were spent on performance. A new feature must not give any of 
 
 ## 5. Definition of done
 A task is complete only when:
-1. `./scripts/check.sh` passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
+1. `./scripts/check.sh` (for a small change: `--small`, see below) passes with **0 Rust warnings** **for the agent's own changes** (see §5.1):
    - `cargo fmt --all -- --check`
    - `cargo clippy --locked --workspace --all-targets -- -D warnings`
    - Rust tests: `cargo nextest run --locked --workspace` plus the doctests (`cargo test --doc`); without `cargo-nextest`, `cargo test --locked --workspace`
    - `cargo doc --locked --workspace --no-deps --document-private-items` with `RUSTDOCFLAGS="-D warnings"`
    - Render-count check (`./scripts/perf-check.sh`, §3.3)
    - Remote Companion JavaScript tests (`node --test crates/creso-remote/tests/*.test.mjs`; skipped with a warning without `node` locally, required in CI)
-   - Anti-shortcut audit, embedded asset budget guard, and file-size guard passed
+   - Anti-shortcut audit, interface text audit, embedded asset budget guard, and file-size guard passed
    - `cargo deny --locked check` passed
 2. The testing requirements in §4 are met for the changed logic.
 3. **Changelog:** User-visible behavior changes (features, fixes, UX) get a short
@@ -128,6 +131,13 @@ A task is complete only when:
    `CRESO_UPDATE_DOCS=1 cargo test -p creso-ui-shared shortcut_docs`).
 
 **Quick checks while working:** `./scripts/check.sh --changed` runs the source checks plus Clippy, rustdoc, and tests only for the packages your change touches and every package that depends on them (`scripts/check-scope.py`), and the render-count, JavaScript, and `cargo-deny` checks only when they are affected. Use it during implementation and after review fixes. It ends with `QUICK CHECKS PASSED (not a merge gate …)`: the full `./scripts/check.sh` still has to pass once on the final state.
+
+**Small changes:** `./scripts/check.sh --small` replaces the full check, also as the merge gate, and ends with `SMALL CHANGE CHECKS PASSED.` It runs the source checks plus Clippy, rustdoc, and tests of the one package you changed, without its dependents (and the render counts for `creso-ui`). Use it, and do not run the full check or `--changed`, when all of this holds:
+- The change stays inside one package and does not touch manifests, `vendor/`, or the extension SDK (the script refuses those).
+- No public item that other crates use changes its signature or its meaning.
+- It is small and easy to oversee: a text, an icon, a color, a list entry, or a fix in one function with its tests.
+
+Do not use it for concurrency, file writes and other data-loss risks, security, protocols, or saved formats. The full check still runs on `main` before every release.
 
 **No code, no checks:** A change without code (Markdown, changelog, or version records such as `extensions/released.toml`) needs no `check.sh` run, neither the full one nor `--changed`. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
 
@@ -199,7 +209,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 2. Post a short plan as an issue comment: files and modules, approach, settings, expected performance impact.
 3. Implement it with tests (§4), a changelog entry, and the matching `docs/user/` update (§5). Stay inside the issue's scope; open a new issue (without `agent:ready`) for anything else you find. Check your work with `./scripts/check.sh --changed` (§5) until it passes.
 4. Review your own diff against `origin/main` with a fresh reviewer (the `code-review` skill or a separate review agent). Fix every confirmed finding and run `./scripts/check.sh --changed` again.
-5. Commit, then run the full `./scripts/check.sh` **once** until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
+5. Commit, then run the full `./scripts/check.sh` **once** (for a small change `--small` instead, §5) until it ends with `CHECKS PASSED.` (fix failures, commit, and rerun). Do not run the full check before the review: it would only have to run again. A branch made from `main` has no "other agent's" failures: if `main` itself is red, comment on the issue, label it `agent:blocked`, and stop.
 6. Open a PR titled like a commit and starting with `Closes #<issue>`. The body covers what changed, new settings and their defaults, performance numbers (§3.3), risk, what you verified, and any remaining manual checks (§7.3).
 7. Do not wait for CI. GitHub's macOS runners are often not assigned for a long time, so the local `./scripts/check.sh` on the final, fully committed branch is the merge gate. CI still runs on the PR for information: if a job has already failed when you look, fix it. Then merge (§7.3).
 8. Afterwards, remove the worktree and the local branch. The next issue starts from the new `origin/main`.
@@ -208,7 +218,7 @@ Creso Pilot runs unattended work: it starts one agent per `agent:ready` issue an
 Never push to `main` directly in autonomous mode, and never sign, release, or publish builds (§6.1). Test builds are fine and expected (§7.3).
 
 ### 7.3 Merge or hand over
-**Merge it yourself** (`gh pr merge --squash --delete-branch`) when all of these hold: `check.sh` passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and your own test in the app (below) found nothing open. A remaining human check alone does not block merging. Exception: Creso Pilot set to "Open a pull request" never merges (its prompt says so); in its "Merge into the base branch" mode CresoEdit merges for you.
+**Merge it yourself** (`gh pr merge --squash --delete-branch`) when all of these hold: `check.sh` (for a small change `--small`, §5) passed locally on the final commit with no uncommitted changes, no CI job has failed (pending jobs do not block), the review left no open findings, and your own test in the app (below) found nothing open. A remaining human check alone does not block merging. Exception: Creso Pilot set to "Open a pull request" never merges (its prompt says so); in its "Merge into the base branch" mode CresoEdit merges for you.
 
 **Test it yourself first.** Before you merge or hand anything over, build the app (§6.1), start it with a throwaway config, and walk through the steps a person would: drive it with the `run` skill or computer use, take screenshots, and compare against `main` where behavior should be unchanged. Fix what you find. Write in the PR which steps you checked yourself and how.
 

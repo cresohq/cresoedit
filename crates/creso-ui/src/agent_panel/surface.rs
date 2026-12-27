@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, EntityId, EventEmitter, IntoElement, Render,
-    Subscription, WeakEntity, Window,
+    App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
+    Render, Subscription, WeakEntity, Window,
 };
 
 use gpui_kit::component::input::InputEvent;
@@ -18,19 +18,19 @@ use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_
 use super::file_picker::FileMenuView;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
-use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::agent_registry::{AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime};
+use crate::window_frame::{HeldCorners, WindowFrame};
 use crate::workspace::CresoWorkspace;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgentPanelLayout {
     Dock { window_fullscreen: bool },
-    Fullscreen { reserve_traffic_lights: bool },
+    Fullscreen { corners: HeldCorners },
 }
 
 pub(super) enum AgentPanelEvent {
     OpenFile(PathBuf),
     OpenGitDiff(PathBuf),
-    RequestAttachActiveTab,
     RefreshChangedFiles,
     SendPrompt(LocalSessionId),
     ToggleFullscreen,
@@ -39,6 +39,7 @@ pub(super) enum AgentPanelEvent {
 pub(crate) struct AgentPanelView {
     pub(super) state: AgentPanelState,
     pub(super) workspace: WeakEntity<CresoWorkspace>,
+    pub(super) window_frame: Entity<WindowFrame>,
     layout: Option<AgentPanelLayout>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
@@ -59,6 +60,11 @@ pub(crate) struct AgentPanelView {
     pub(super) tab_strip: Entity<ChatTabStripView>,
     /// The composer's `@` menu; it notifies only itself while its query changes.
     pub(super) file_menu: Entity<FileMenuView>,
+    /// Focused while the composer's usage popover is open.
+    pub(super) usage_menu_focus: FocusHandle,
+    /// Set by a press on the refresh button next to the usage popover, so that press does not
+    /// close the open popover.
+    pub(super) usage_refresh_pressed: std::rc::Rc<std::cell::Cell<bool>>,
     /// Chat, pull requests, or Creso Pilot in the fullscreen stage.
     pub(super) stage_views: super::stage::StageViews,
     /// Search results across the project's chats (see [`super::chat_search`]).
@@ -96,6 +102,7 @@ impl AgentPanelView {
     fn new(
         state: AgentPanelState,
         workspace: WeakEntity<CresoWorkspace>,
+        window_frame: Entity<WindowFrame>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -165,6 +172,7 @@ impl AgentPanelView {
         Self {
             state,
             workspace,
+            window_frame,
             layout: None,
             rail_peek: false,
             rail_scroll: super::fullscreen_rail::RailScroll::default(),
@@ -174,6 +182,8 @@ impl AgentPanelView {
             clock,
             tab_strip,
             file_menu,
+            usage_menu_focus: cx.focus_handle(),
+            usage_refresh_pressed: std::rc::Rc::default(),
             stage_views: super::stage::StageViews::default(),
             chat_search,
             chat_search_field,
@@ -360,10 +370,8 @@ impl Render for AgentPanelView {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
                 .render_agent_dock(window_fullscreen, cx)
                 .into_any_element(),
-            Some(AgentPanelLayout::Fullscreen {
-                reserve_traffic_lights,
-            }) => self
-                .render_agent_fullscreen_view(reserve_traffic_lights, window.rem_size(), cx)
+            Some(AgentPanelLayout::Fullscreen { corners }) => self
+                .render_agent_fullscreen_view(corners, window.rem_size(), cx)
                 .into_any_element(),
             None => gpui_kit::div().into_any_element(),
         }
@@ -387,13 +395,15 @@ impl CresoWorkspace {
 
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
+        window_frame: &Entity<WindowFrame>,
         subscriptions: &mut Vec<gpui_kit::Subscription>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<AgentPanelView> {
         let state = AgentPanelState::new(config, window, cx);
         let workspace = cx.weak_entity();
-        let panel = cx.new(|cx| AgentPanelView::new(state, workspace, window, cx));
+        let panel =
+            cx.new(|cx| AgentPanelView::new(state, workspace, window_frame.clone(), window, cx));
         subscriptions.push(cx.subscribe_in(
             &panel,
             window,
@@ -403,9 +413,6 @@ impl CresoWorkspace {
                 }
                 AgentPanelEvent::OpenGitDiff(path) => {
                     this.open_agent_edited_file_diff(path.clone(), window, cx);
-                }
-                AgentPanelEvent::RequestAttachActiveTab => {
-                    this.attach_active_editor_context_to_agent(window, cx);
                 }
                 AgentPanelEvent::RefreshChangedFiles => {
                     this.refresh_active_chat_changed_files_stats(false, window, cx);
@@ -441,20 +448,24 @@ impl CresoWorkspace {
     }
 }
 
-/// The status bar displays approvals before working turns, then the open chat count.
+/// The status bar displays approvals before working turns, then chats that only work in the
+/// background, then the open chat count.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum AgentStatusBadge {
     Idle(usize),
+    Background(usize),
     Working(usize),
     Approval(usize),
 }
 
 impl AgentStatusBadge {
-    const fn new((working, approvals): (usize, usize), chats: usize) -> Self {
-        if approvals > 0 {
-            Self::Approval(approvals)
-        } else if working > 0 {
-            Self::Working(working)
+    const fn new(counts: StatusCounts, chats: usize) -> Self {
+        if counts.approvals > 0 {
+            Self::Approval(counts.approvals)
+        } else if counts.working > 0 {
+            Self::Working(counts.working)
+        } else if counts.background > 0 {
+            Self::Background(counts.background)
         } else {
             Self::Idle(chats)
         }
@@ -463,22 +474,21 @@ impl AgentStatusBadge {
 
 #[cfg(test)]
 mod tests {
-    use super::AgentStatusBadge;
+    use super::{AgentStatusBadge, StatusCounts};
 
     #[test]
-    fn badge_tracks_only_counts_displayed_in_the_status_bar() {
-        assert_eq!(
-            AgentStatusBadge::new((1, 0), 2),
-            AgentStatusBadge::Working(1)
-        );
-        assert_eq!(
-            AgentStatusBadge::new((1, 0), 3),
-            AgentStatusBadge::Working(1)
-        );
-        assert_eq!(
-            AgentStatusBadge::new((1, 2), 3),
-            AgentStatusBadge::Approval(2)
-        );
-        assert_eq!(AgentStatusBadge::new((0, 0), 3), AgentStatusBadge::Idle(3));
+    fn badge_shows_the_most_urgent_status() {
+        let badge = |approvals, working, background| {
+            let counts = StatusCounts {
+                approvals,
+                working,
+                background,
+            };
+            AgentStatusBadge::new(counts, 3)
+        };
+        assert_eq!(badge(2, 1, 1), AgentStatusBadge::Approval(2));
+        assert_eq!(badge(0, 1, 2), AgentStatusBadge::Working(1));
+        assert_eq!(badge(0, 0, 2), AgentStatusBadge::Background(2));
+        assert_eq!(badge(0, 0, 0), AgentStatusBadge::Idle(3));
     }
 }

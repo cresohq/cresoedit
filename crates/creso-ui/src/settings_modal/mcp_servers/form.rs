@@ -102,7 +102,7 @@ pub(crate) fn parse(
     let mut env = Vec::new();
     for line in lines(&text.env) {
         let Some((name, value)) = line.split_once('=') else {
-            return Err(format!("Write each variable as NAME=value: “{line}”."));
+            return Err(tr!("settings.form.write_each_variable_as_name_value", line));
         };
         env.push(UserMcpEnv {
             name: name.trim().to_owned(),
@@ -119,21 +119,17 @@ pub(crate) fn parse(
             None => (line, None),
         };
         if !valid_env_name(name) {
-            return Err(format!(
-                "“{name}” is not a variable name: use uppercase letters, digits, and underscores."
-            ));
+            return Err(tr!("settings.form.is_not_a_variable_name_use", name));
         }
         match value {
             Some(value) if !value.is_empty() => {
                 if !valid_env_value(value) {
-                    return Err(format!(
-                        "The secret {name} must be a single line of at most 4096 bytes."
-                    ));
+                    return Err(tr!("settings.form.the_secret_must_be_a_single", name));
                 }
                 plan.store.push((name.to_owned(), value.to_owned()));
             }
             _ if stored_secret(name) => plan.keep.push(name.to_owned()),
-            _ => return Err(format!("Enter a value for the secret {name} (NAME=value).")),
+            _ => return Err(tr!("settings.form.enter_a_value_for_the_secret", name)),
         }
         env.push(UserMcpEnv {
             name: name.to_owned(),
@@ -169,13 +165,13 @@ pub(crate) fn parse(
 /// How the chosen scope reads in the editor and the list.
 pub(crate) fn scope_label(project: Option<&str>) -> String {
     project.map_or_else(
-        || String::from("All projects"),
+        || String::from(tr!("settings.form.all_projects")),
         |folder| {
             let name = std::path::Path::new(folder).file_name().map_or_else(
                 || folder.to_owned(),
                 |name| name.to_string_lossy().into_owned(),
             );
-            format!("Only {name}")
+            tr!("settings.form.only", name)
         },
     )
 }

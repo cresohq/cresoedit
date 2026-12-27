@@ -51,6 +51,12 @@ The **App Release** workflow refuses to create a draft while the release commit 
 extension, and so do `./scripts/build-macos-release.sh`, the **Linux Packages** workflow for a
 release tag, and the **Published Release** workflow before it publishes the feed.
 
+A new language pack (an entry in `ADDONS` in `crates/creso-core/src/language_addons.rs`) also has
+to be in the catalog before the app release, or users cannot install it. The list above does not
+cover language packs; check them with
+`cargo test --locked -p creso-ui --lib -- --ignored signed_catalog_has_every_language_pack` and
+publish missing ones with **Publish Extension** (package: the language ID, such as `fish`).
+
 The publishing workflow records each first-party version and build commit in
 `extensions/released.toml`. For initial setup, sync the [caller workflow](../extensions/download-repo/.github/workflows/publish-extension.yml)
 to the add-ons repository and set its `CRESO_RELEASE_RECORD_TOKEN` secret to a fine-grained
@@ -122,13 +128,13 @@ git push --atomic origin main "refs/tags/$tag"
 The tag push starts the **App Release** workflow (`.github/workflows/app-release.yml`):
 
 1. It checks that every extension is published, that the tag matches the workspace version, and that the changelog section has Highlights, then creates the draft `CresoEdit vX.Y.Z` with those notes (or updates the notes of an existing draft).
-2. The **Linux Packages** workflow builds the six Linux packages on GitHub; the workflow checks them against their `.sha256` files and uploads both.
+2. The **Linux Packages** workflow builds the eight Linux packages on GitHub; the workflow checks them against their `.sha256` files and uploads both.
 3. The **Windows Packages** workflow builds the portable ZIP and the setup program on GitHub and installs, upgrades, and uninstalls the setup program once. The `creso-mac` runner checks them against their `.sha256` files, signs the setup program for in-app updates (see [Signed Windows updates](#signed-windows-updates)), and uploads them.
 4. At the same time the `creso-mac` runner builds, signs, notarizes, and staples the app with `./scripts/build-macos-release.sh` and uploads `CresoEdit-vX.Y.Z-macOS-arm64.zip` and the signed `appcast.xml`.
 
 GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files. A rerun takes the workflow files from `main` but builds the tag's code and scripts, so a fix in the app or its build scripts needs a new patch version and tag.
 
-Once the run is green, open the draft, check that it lists 21 files (the macOS ZIP, `appcast.xml`, six Linux packages with their `.sha256` files, the two AppImage `.zsync` files, the Windows ZIP and setup program with their `.sha256` files, and the setup program's `.minisig`), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
+Once the run is green, open the draft, check that it lists 25 files (the macOS ZIP, `appcast.xml`, eight Linux packages with their `.sha256` files, the two AppImage `.zsync` files, the Windows ZIP and setup program with their `.sha256` files, and the setup program's `.minisig`), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
 
 To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
@@ -140,9 +146,12 @@ To test a signed macOS build on your Mac without a draft, run `./scripts/build-m
 | --- | --- |
 | AppImage | `CresoEdit-X.Y.Z-x86_64.AppImage`, `CresoEdit-X.Y.Z-aarch64.AppImage` |
 | Debian package | `cresoedit_X.Y.Z_amd64.deb`, `cresoedit_X.Y.Z_arm64.deb` |
+| pacman package (Arch) | `cresoedit-X.Y.Z-1-x86_64.pkg.tar.zst`, `cresoedit-X.Y.Z-1-aarch64.pkg.tar.zst` |
 | Archive | `cresoedit-X.Y.Z-linux-x86_64.tar.gz`, `cresoedit-X.Y.Z-linux-aarch64.tar.gz` |
 
 The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
+
+The pacman package is built without `makepkg`, so it also builds on Ubuntu. CresoEdit downloads an update of it and shows the `pacman -U` command that installs it. It is not in a pacman repository, so `pacman -Syu` does not update it. It is not signed, and pacman refuses unsigned packages from a URL, so users download the file first. The Linux Packages workflow installs the x86_64 package in a clean Arch container.
 
 Each AppImage also gets a `CresoEdit-X.Y.Z-<arch>.AppImage.zsync` file (no `.sha256`) and carries the update information `gh-releases-zsync|cresohq|cresoedit|latest|CresoEdit-*-<arch>.AppImage.zsync`, plus `X-AppImage-Name`, `-Version`, `-Arch`, `-Homepage`, and `-UpdateURL` in its desktop entry. AppImageUpdate and AppImage managers (AppManager, Gear Lever) use them to find and download only the changed blocks of the latest release. The Linux Packages workflow checks all of this for every build, and the App Release workflow uploads both `.zsync` files.
 
@@ -158,7 +167,7 @@ Every package carries the license under `share/doc/cresoedit/`: `copyright`, the
 
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 
-To build locally instead, install `cargo-about` (see above), ImageMagick, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
+To build locally instead, install `cargo-about` (see above), ImageMagick, `bsdtar` (`libarchive-tools` on Ubuntu) and `zstd` for the pacman package, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, `pacman`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
 ## Windows package
 
@@ -189,7 +198,7 @@ Both programs carry the icon (`packaging/windows/cresoedit.ico`, made from the b
 
 ### Setup program
 
-The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admin rights. It stages the new files in a sibling folder, renames the old install aside and the new one into place, and only then writes the registry, so a failed step restores the previous install and registry values (`RolledBack`). Upgrades refuse while a file of the install is open, refuse foreign folders without an `install.json` record and downgrades (unless `--allow-downgrade`), and move files the user added into the new install. Uninstall deletes only files the record names, then empty folders, and removes only registry entries that still point at that folder. It never deletes a folder with its contents, and it never touches `%APPDATA%\cresoedit`. It writes, all under `HKEY_CURRENT_USER`:
+The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admin rights. It stages the new files in a sibling folder, renames the old install aside and the new one into place, and only then writes the registry, so a failed step restores the previous install and registry values (`RolledBack`). Upgrades refuse while a file of the install is open, refuse foreign folders without an `install.json` record and downgrades (unless `--allow-downgrade`), and move files the user added into the new install. Each run also removes `CresoEdit.setup-new-…` folders that an earlier run could not delete, and after a successful install old `setup-old-…` and `setup-failed-…` folders (files the user added move into the install first), unless one of their files is in use. An interactive run then opens the Start menu shortcut through Explorer, so CresoEdit gets the user's normal rights and the new `PATH`. Uninstall deletes only files the record names, then empty folders, and removes only registry entries that still point at that folder. It never deletes a folder with its contents, and it never touches `%APPDATA%\cresoedit`. It writes, all under `HKEY_CURRENT_USER`:
 
 | What | Where | When |
 | --- | --- | --- |
@@ -198,7 +207,7 @@ The setup program installs into `%LOCALAPPDATA%\Programs\CresoEdit` without admi
 | Explorer menu | `Software\Classes\{*,Directory,Directory\Background}\shell\CresoEdit` | `--explorer` or yes at the prompt |
 | `PATH` entry | `<install>\bin` appended to `Environment\Path`, other entries kept as written | `--path` or yes at the prompt |
 
-Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
+Try it without touching your profile with `--sandbox <dir>`: everything, including a `registry.json` in place of the registry, then goes into `<dir>`. CresoEdit does not start from a sandbox unless you add `--launch`; it would open your real settings and chats. `cargo test -p creso-setup` runs the real program this way (`tests/setup_exe.rs`).
 
 ### First release with Windows packages
 

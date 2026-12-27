@@ -13,7 +13,7 @@ import {
 
 const WIDTH = 360;
 
-test("only a mostly horizontal move to the left starts a swipe", () => {
+test("without a mark button only a mostly horizontal move to the left starts a swipe", () => {
   assert.equal(gestureKind(-4, 2, false), null, "too short to tell");
   assert.equal(gestureKind(-20, 5, false), "swipe");
   assert.equal(gestureKind(-20, 30, false), "scroll");
@@ -37,6 +37,29 @@ test("letting go closes, opens, or archives depending on the distance", () => {
 test("a flick decides by its direction and never archives a short swipe", () => {
   assert.equal(settle(20, WIDTH, -1), "open");
   assert.equal(settle(220, WIDTH, 1), "closed");
+});
+
+test("a row with a mark button can be swiped to the right as well", () => {
+  assert.equal(gestureKind(20, 5, false, true), "swipe");
+  assert.equal(gestureKind(20, 30, false, true), "scroll");
+  assert.equal(revealFor(0, 50, WIDTH, true), -50);
+  assert.equal(revealFor(0, 900, WIDTH, true), -WIDTH);
+  assert.equal(revealFor(0, 50, WIDTH), 0, "nothing to reveal without the button");
+});
+
+test("swiping an open row back stops at closed on both sides", () => {
+  assert.equal(revealFor(ACTION_WIDTH, 200, WIDTH, true), 0);
+  assert.equal(revealFor(-ACTION_WIDTH, -200, WIDTH, true), 0);
+  assert.equal(revealFor(-ACTION_WIDTH, 900, WIDTH, true), -WIDTH);
+});
+
+test("letting go on the mark side mirrors the archive side", () => {
+  assert.equal(settle(-20, WIDTH, 0), "closed");
+  assert.equal(settle(-60, WIDTH, 0), "open");
+  assert.equal(settle(-220, WIDTH, 0), "commit");
+  assert.equal(settle(-20, WIDTH, 1), "open");
+  assert.equal(settle(-220, WIDTH, -1), "closed");
+  assert.equal(settle(0, WIDTH, 1), "closed");
 });
 
 test("chats with running or waiting work ask first", () => {

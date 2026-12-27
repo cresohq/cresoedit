@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Works out what `./scripts/check.sh --changed` has to check.
+"""Works out what `./scripts/check.sh --changed` and `--small` have to check.
 
 Reads the changed files (against the merge base with origin/main, plus uncommitted and untracked
 files), maps them to workspace packages, and adds every package that depends on one of them.
-Prints shell assignments for check.sh to `eval`:
+With `--small`, only the changed package itself is checked, and changes that can affect more than
+that are refused (see `small_refusal`). Prints shell assignments for check.sh to `eval`:
 
     FULL=0            1 when a workspace-wide file changed (then everything is checked)
     PACKAGES='a b'    packages to lint, document, and test
@@ -105,8 +106,20 @@ def with_dependents(packages, deps):
     return result
 
 
-def scope(files, metadata):
-    """Returns the assignments for check.sh as a dict."""
+def small_refusal(files, metadata):
+    """Why `files` are not a small change, or None when checking one package is enough."""
+    result = scope(files, metadata, small=True)
+    if result["FULL"] == "1" or result["DENY"] == "1":
+        return "workspace files or dependencies changed"
+    if result["SDK"] == "1":
+        return "the extension SDK or its packaging check changed"
+    if len(result["PACKAGES"].split()) > 1:
+        return "more than one package changed: " + result["PACKAGES"]
+    return None
+
+
+def scope(files, metadata, small=False):
+    """Returns the assignments for check.sh as a dict. `small` leaves out dependents."""
     dirs = package_dirs(metadata)
     deps = path_dependencies(metadata)
     full_reasons = sorted(
@@ -121,8 +134,10 @@ def scope(files, metadata):
         reason = "workspace files changed: " + ", ".join(full_reasons[:5])
     else:
         direct = {p for p in (owning_package(f, dirs) for f in files) if p}
-        packages = with_dependents(direct, deps)
-        if direct:
+        packages = direct if small else with_dependents(direct, deps)
+        if direct and small:
+            reason = "changed: {}; without dependents".format(" ".join(sorted(direct)))
+        elif direct:
             reason = "changed: {}; with dependents: {} packages".format(
                 " ".join(sorted(direct)), len(packages)
             )
@@ -168,7 +183,13 @@ def main():
             text=True,
         ).stdout
     )
-    for key, value in scope(changed_files(), metadata).items():
+    files = changed_files()
+    small = "--small" in sys.argv[1:]
+    refusal = small_refusal(files, metadata) if small else None
+    if refusal:
+        print(f"ERROR: not a small change ({refusal}). Run ./scripts/check.sh.", file=sys.stderr)
+        return 1
+    for key, value in scope(files, metadata, small).items():
         print(f"{key}={shlex.quote(value)}")
     return 0
 

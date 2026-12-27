@@ -7,6 +7,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 pub mod account_usage;
 pub mod agent_panel;
 pub mod agent_registry;

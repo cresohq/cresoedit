@@ -22,7 +22,10 @@ pub(crate) fn marker_row(
     let muted = theme.muted_foreground;
     let location = format!("{}:{}", hit.relative_path, hit.line_number);
     let message = if hit.message.is_empty() {
-        div().text_sm().text_color(muted).child("No description")
+        div()
+            .text_sm()
+            .text_color(muted)
+            .child(tr!("app.todo_explorer.no_description"))
     } else {
         div().text_sm().truncate().child(hit.message.clone())
     };

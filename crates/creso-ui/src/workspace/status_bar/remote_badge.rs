@@ -27,29 +27,36 @@ impl StatusBarView {
             .px_1p5()
             .rounded_sm();
         if remote.connected {
-            let tip = SharedString::from(format!(
-                "Remote project over SSH as {}. Terminals, tasks, Git, search, and agents run \
-                 on this host.",
-                remote.identity
+            let tip = SharedString::from(tr!(
+                "workspace.remote_badge.remote_project_over_ssh_as_terminals",
+                identity = remote.identity
             ));
             badge
                 .text_color(theme.foreground)
                 .hover(move |s| s.bg(hover_surface))
                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                .child(format!("SSH: {}", remote.identity))
+                .child(tr!(
+                    "workspace.remote_badge.ssh",
+                    identity = remote.identity
+                ))
         } else {
             badge
                 .cursor_pointer()
                 .bg(theme.danger)
                 .text_color(theme.danger_foreground)
                 .tooltip(|window, cx| {
-                    Tooltip::new("The SSH connection is down. Click to reconnect.")
-                        .build(window, cx)
+                    Tooltip::new(tr!(
+                        "workspace.remote_badge.the_ssh_connection_is_down_click"
+                    ))
+                    .build(window, cx)
                 })
                 .on_click(self.listener(|ws, _, window, cx| {
                     crate::workspace::remote_project::reconnect_remote_project(ws, window, cx);
                 }))
-                .child(format!("SSH: {} (disconnected)", remote.host))
+                .child(tr!(
+                    "workspace.remote_badge.ssh_disconnected",
+                    host = remote.host
+                ))
         }
     }
 }

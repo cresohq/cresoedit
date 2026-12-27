@@ -1,0 +1,89 @@
+[batch]
+duplicate_failed = "创建副本失败：{err}"
+duplicated = { other = "已为 {count} 项创建副本" }
+duplicated_before_error = { other = "为 {count} 项创建副本后出错：{err}" }
+import_failed = "导入失败：{err}"
+imported = { other = "已导入 {count} 项" }
+imported_before_error = { other = "导入 {count} 项后出错：{err}" }
+
+[chrome]
+source_control_changes = { other = "源代码管理（{count} 个更改）" }
+
+[clipboard]
+copied_items_right_click_to_paste = { other = "已复制 {count} 项（右键单击或按 {paste} 粘贴）" }
+paste_failed = "粘贴失败：{err}"
+pasted_items = { other = "已粘贴 {count} 项" }
+pasted_items_before_an_error = "粘贴 {count} 项后出错：{err}"
+the_clipboard_does_not_contain_files = "剪贴板中没有文件或图片。"
+
+[context_menu]
+copy_items = "复制（{count} 项）"
+delete_items = "删除（{count} 项）"
+duplicate = "创建副本"
+duplicate_items = "创建副本（{count} 项）"
+open_in_external_terminal = "在外部终端中打开"
+open_in_integrated_terminal = "在集成终端中打开"
+
+[crud]
+could_not_open = "无法打开 {path}：{err}"
+delete_failed = "删除失败：{err}"
+e_g_components = "例如 components"
+e_g_src_handler_rs = "例如 src/handler.rs"
+error = "错误：{err}"
+file_operation_complete = "文件操作已完成"
+move_failed = "移动失败：{err}"
+moved_items = { other = "已移动 {count} 项" }
+new_name = "新名称"
+
+[delete_guard]
+a_tab_edited_meanwhile_stays_open = "{deleted}。有 1 个标签页在此期间被编辑，将保持打开并保留未保存的更改。"
+deleted_items = { other = "已删除 {count} 项" }
+tabs_edited_meanwhile_stay_open_with = "{deleted}。有 {kept} 个标签页在此期间被编辑，将保持打开并保留未保存的更改。"
+
+[explorer_model]
+item = "该项"
+permanently_delete = "永久删除“{name}”？"
+permanently_delete_items = "永久删除 {count} 项？"
+
+[files_view]
+collapse_all_folders = "折叠所有文件夹"
+demo = "演示"
+drag_a_folder_into_the_window = "将文件夹拖入窗口即可打开。"
+folder_is_empty = "文件夹为空"
+ignored_files_are_hidden_click_to = "已忽略的文件处于隐藏状态。单击可显示。"
+ignored_files_are_visible_click_to = "已忽略的文件处于显示状态。单击可隐藏。"
+open_folder = "打开文件夹"
+
+[outline_view]
+filter_symbols = "筛选符号"
+no_symbols_in_this_file = "此文件中没有符号。"
+no_symbols_match_the_filter = "没有符合筛选条件的符号。"
+open_a_file_to_see_its = "打开文件以查看其大纲。"
+symbol_navigation_is_turned_off_in = "符号导航已在“设置 → 编辑器”中关闭。"
+this_file_is_too_large_for = "此文件过大，无法显示大纲。"
+
+[shared]
+new_file = "新建文件"
+new_folder = "新建文件夹"
+
+[sidebar]
+explorer_gitignore_off_showing_ignored = "资源管理器 .gitignore：关（显示已忽略的文件）"
+explorer_gitignore_on = "资源管理器 .gitignore：开"
+extensions = "扩展"
+files = "文件"
+outline = "大纲"
+outline_in_sidebar_off = "侧边栏中的大纲：关"
+outline_in_sidebar_on = "侧边栏中的大纲：开"
+projects = "项目（{toggle_project_manager}）"
+removed_project_from_project_manager = "已从项目管理器中移除项目"
+search = "搜索（{focus_project_search}）"
+sidebar_position_left = "侧边栏位置：左侧"
+sidebar_position_right = "侧边栏位置：右侧"
+
+[undo]
+creation_of_items = { other = "创建 {count} 项" }
+deletion_of_items = { other = "删除 {count} 项" }
+failed = "{is_undo}失败：{error}"
+move_of_items = { other = "移动/重命名 {count} 项" }
+redid = "已重做：{message}"
+undid = "已撤销：{message}"

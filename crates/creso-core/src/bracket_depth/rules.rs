@@ -259,7 +259,8 @@ pub(crate) const fn rules_for(language: LanguageId) -> Option<&'static Rules> {
         | LanguageId::Xml
         | LanguageId::Xliff
         | LanguageId::PlainText
-        | LanguageId::Shell => return None,
+        | LanguageId::Shell
+        | LanguageId::Fish => return None,
     })
 }
 
@@ -290,7 +291,7 @@ const GENERIC: Rules = Rules {
 /// where every line is text.
 pub(crate) const fn comment_rules_for(language: LanguageId) -> Option<&'static Rules> {
     match language {
-        LanguageId::Shell => Some(&SHELL),
+        LanguageId::Shell | LanguageId::Fish => Some(&SHELL),
         LanguageId::Html | LanguageId::Xml | LanguageId::Xliff => Some(&MARKUP),
         _ => rules_for(language),
     }

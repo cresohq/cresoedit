@@ -226,7 +226,7 @@ fn color_picker_actions(workspace: WeakEntity<CresoWorkspace>, doc_id: DocumentI
             Button::new(("color-picker-cancel", doc_id.raw()))
                 .small()
                 .ghost()
-                .label("Cancel")
+                .label(tr!("common.cancel"))
                 .on_click(move |_, window, cx| {
                     let _ = cancel_ws.update(cx, |this, cx| {
                         this.dismiss_modal(window, cx);
@@ -237,7 +237,7 @@ fn color_picker_actions(workspace: WeakEntity<CresoWorkspace>, doc_id: DocumentI
             Button::new(("color-picker-save", doc_id.raw()))
                 .small()
                 .primary()
-                .label("Save")
+                .label(tr!("common.save"))
                 .on_click(move |_, window, cx| {
                     let _ = save_ws.update(cx, |this, cx| {
                         this.save_color_picker(window, cx);
@@ -283,7 +283,7 @@ fn color_picker_header(
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(muted)
                         .flex_shrink_0()
-                        .child("Hex"),
+                        .child(tr!("app.color_preview.hex")),
                 )
                 .child(
                     div()
@@ -434,7 +434,7 @@ impl CresoWorkspace {
         };
         let editor = slot.state.read(cx);
         let Some(lit) = color_at(slot, editor.cursor()).cloned() else {
-            self.set_info("No color under cursor");
+            self.set_info(tr!("app.color_preview.no_color_under_cursor"));
             cx.notify();
             return;
         };
@@ -514,7 +514,9 @@ impl CresoWorkspace {
             color_tools::format_color(self, doc_id, literal, byte_channels(color))
         else {
             // The allowlist or the extension changed while the picker was open.
-            self.set_info("No color extension follows this file any longer");
+            self.set_info(tr!(
+                "app.color_preview.no_color_extension_follows_this_file"
+            ));
             cx.notify();
             return;
         };
@@ -522,7 +524,7 @@ impl CresoWorkspace {
             let result = reply
                 .recv()
                 .await
-                .unwrap_or_else(|_| Err("The extension stopped".into()));
+                .unwrap_or_else(|_| Err(tr!("app.color_preview.the_extension_stopped").into()));
             let _ = this.update_in(cx, |ws, window, cx| {
                 let Some(slot) = ws.editors.get(&doc_id) else {
                     return;
@@ -532,7 +534,7 @@ impl CresoWorkspace {
                     return;
                 }
                 if slot.revision != revision || editor.upgrade().as_ref() != Some(&slot.state) {
-                    ws.set_info("The color could not be changed because the document was edited");
+                    ws.set_info(tr!("app.color_preview.the_color_could_not_be_changed"));
                     cx.notify();
                     return;
                 }
@@ -541,7 +543,9 @@ impl CresoWorkspace {
                         editor.set_selected_range(range, cx);
                         editor.replace(SharedString::from(text), window, cx);
                     }),
-                    Ok(None) => ws.set_info("The extension could not format this color"),
+                    Ok(None) => {
+                        ws.set_info(tr!("app.color_preview.the_extension_could_not_format_this"));
+                    }
                     Err(error) => ws.set_error(error),
                 }
                 cx.notify();

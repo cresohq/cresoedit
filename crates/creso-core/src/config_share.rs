@@ -84,6 +84,8 @@ struct ShareableConfig<'a> {
     autosave_timing: crate::AutosaveTiming,
     format_on_save: bool,
     formatter_prompts_dismissed: &'a [String],
+    suggest_language_packs: bool,
+    language_prompts_dismissed: &'a [String],
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     formatters: &'a BTreeMap<String, String>,
     agent_input_font_size: f32,
@@ -120,12 +122,15 @@ struct ShareableConfig<'a> {
     file_display: FileDisplay,
     auto_check_updates: bool,
     auto_check_extension_updates: bool,
+    auto_update_agent_clis: bool,
     commit_message_agent: &'a str,
     inline_edit_agent: &'a str,
     inline_edit_model: &'a str,
     #[serde(skip_serializing_if = "PromptSkills::is_empty")]
     prompt_skills: &'a PromptSkills,
     log_level: LogLevel,
+    language: &'a str,
+    keep_awake: crate::keep_awake::KeepAwakeMode,
 }
 
 /// Identities, absolute paths, remote companion, onboarding, and per-window layout.
@@ -224,6 +229,8 @@ impl<'a> ShareableConfig<'a> {
             autosave_timing: config.autosave_timing,
             format_on_save: config.format_on_save,
             formatter_prompts_dismissed: &config.formatter_prompts_dismissed,
+            suggest_language_packs: config.suggest_language_packs,
+            language_prompts_dismissed: &config.language_prompts_dismissed,
             formatters: &config.formatters,
             agent_input_font_size: config.agent_input_font_size,
             terminal: config.terminal,
@@ -258,11 +265,14 @@ impl<'a> ShareableConfig<'a> {
             file_display: config.file_display,
             auto_check_updates: config.auto_check_updates,
             auto_check_extension_updates: config.auto_check_extension_updates,
+            auto_update_agent_clis: config.auto_update_agent_clis,
             commit_message_agent: config.commit_message_agent.as_str(),
             inline_edit_agent: config.inline_edit_agent.as_str(),
             inline_edit_model: config.inline_edit_model.as_str(),
             prompt_skills: &config.prompt_skills,
             log_level: config.log_level,
+            language: &config.language,
+            keep_awake: config.keep_awake,
         }
     }
 }

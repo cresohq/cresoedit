@@ -5,7 +5,13 @@ use ureq::http::Uri;
 use crate::AgentError;
 
 /// Endpoints people paste along with the base URL.
-const ENDPOINTS: [&str; 4] = ["/chat/completions", "/completions", "/responses", "/models"];
+const ENDPOINTS: [&str; 5] = [
+    "/chat/completions",
+    "/completions",
+    "/responses",
+    "/messages",
+    "/models",
+];
 
 /// Turns what the user entered into the API's base URL, for example `http://127.0.0.1:1234/v1`.
 ///
@@ -63,6 +69,12 @@ pub fn normalize_base_url(raw: &str) -> Result<String, AgentError> {
         return Err(invalid(NOT_AN_ADDRESS));
     }
     Ok(url)
+}
+
+/// The address Claude Code needs for the server at `base_url` (a normalized base URL): without
+/// the `/v1` at the end, because Claude Code appends `/v1/messages` itself.
+pub(super) fn anthropic_root(base_url: &str) -> &str {
+    base_url.strip_suffix("/v1").unwrap_or(base_url)
 }
 
 const NOT_AN_ADDRESS: &str =

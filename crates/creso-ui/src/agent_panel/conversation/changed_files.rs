@@ -138,11 +138,7 @@ pub(crate) fn build_chat_changed_files_summary(
 /// Formats the header label (`"1 file changed"` / `"N files changed"`).
 #[must_use]
 pub(crate) fn header_file_count_label(count: usize) -> String {
-    if count == 1 {
-        String::from("1 file changed")
-    } else {
-        format!("{count} files changed")
-    }
+    tr_n!("agents.changed_files.files_changed", count)
 }
 
 /// Chooses the appropriate center diff mode for a file's Git status.
@@ -364,11 +360,14 @@ impl AgentPanelView {
         let diff_path = row.path.clone();
         let editor_path = row.path.clone();
         let tooltip_text = if row.stat.is_some() {
-            format!("{} — click to view Git diff", row.path.display())
+            tr!(
+                "agents.changed_files.click_to_view_git_diff",
+                path = row.path.display()
+            )
         } else {
-            format!(
-                "{} — no uncommitted Git diff, click to open file",
-                row.path.display()
+            tr!(
+                "agents.changed_files.no_uncommitted_git_diff_click_to",
+                path = row.path.display()
             )
         };
         let row_id = local_id
@@ -441,8 +440,8 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::FileText).xsmall())
-                    .tooltip("Open file in editor")
-                    .accessibility_label("Open file in editor")
+                    .tooltip(tr!("agents.changed_files.open_file_in_editor"))
+                    .accessibility_label(tr!("agents.changed_files.open_file_in_editor"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         cx.emit(AgentPanelEvent::OpenFile(editor_path.clone()));
                     })),

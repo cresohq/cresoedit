@@ -1,5 +1,6 @@
 use std::error::Error;
 use std::fs;
+use std::path::Path;
 
 use creso_core::LanguageId;
 use tempfile::tempdir;
@@ -253,4 +254,29 @@ fn incremental_update_file_adds_replaces_and_removes_symbols_reusing_slots()
     assert_eq!(index.files.len(), slots_before);
     assert_eq!(index.symbols_by_name("third_fn").count(), 1);
     Ok(())
+}
+
+#[test]
+fn shell_and_fish_functions_are_symbols() {
+    for (path, language, source) in [
+        (
+            "build.sh",
+            LanguageId::Shell,
+            "function build {\n  make\n}\n",
+        ),
+        (
+            "config.fish",
+            LanguageId::Fish,
+            "function build\n  make\nend\n",
+        ),
+    ] {
+        let symbols = extract_file_symbols(Path::new(path), path, language, source);
+        assert_eq!(symbols.len(), 1, "{path}");
+        assert!(
+            symbols
+                .iter()
+                .all(|symbol| &*symbol.name == "build" && symbol.kind == SymbolKind::Function),
+            "{path}"
+        );
+    }
 }

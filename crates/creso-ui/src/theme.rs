@@ -62,6 +62,9 @@ impl Scheme {
     fn matches_query(&self, query: &str) -> bool {
         self.config.name.to_lowercase().contains(query)
             || self.category.label().to_lowercase().contains(query)
+            || creso_i18n::library_text(self.category.label())
+                .to_lowercase()
+                .contains(query)
     }
 }
 
@@ -108,9 +111,9 @@ impl ThemeCatalog {
     /// The badge a theme gets in the picker: `None` for built-in themes.
     pub(crate) fn origin(&self, id: &str) -> Option<&'static str> {
         if self.custom.contains_key(id) {
-            Some("User")
+            Some(tr!("app.theme.user"))
         } else if self.packaged.contains_key(id) {
-            Some("Extension")
+            Some(tr!("app.theme.extension"))
         } else {
             None
         }

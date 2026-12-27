@@ -15,6 +15,7 @@ creso-agents.workspace = true
 creso-core.workspace = true
 creso-extensions.workspace = true
 creso-github.workspace = true
+creso-i18n.workspace = true
 creso-projects.workspace = true
 gpui-kit.workspace = true
 jiff.workspace = true

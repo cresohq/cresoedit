@@ -1,0 +1,24 @@
+[picker]
+run_a_task = "Run a task…"
+this_task_was_renamed_or_removed = "This task was renamed or removed in the tasks file."
+
+[picker_view]
+add_task = "Add Task"
+confirm_delete = "Confirm delete"
+could_not_read_the_tasks_file = "Could not read the tasks file: {err}"
+edit_task = "Edit Task"
+enter_to_run_esc = "↑↓ · Enter to run · Esc"
+enter_to_save_esc_to_go = "Enter to save · Esc to go back"
+loading_tasks = "Loading tasks…"
+no_task_matches_the_filter = "No task matches the filter."
+no_tasks_yet_add_one_to = "No tasks yet. Add one to run commands like cargo test or npm run dev."
+open_a_project_folder_to_save = "Open a project folder to save and run tasks."
+open_tasks_file = "Open tasks file"
+run_task = "Run Task"
+
+[tasks]
+copied_tasks_file_path = "Copied tasks file path"
+could_not_open_the_tasks_file = "Could not open the tasks file: {err}"
+could_not_save_tasks = "Could not save tasks: {err}"
+open_a_project_folder_to_edit = "Open a project folder to edit its tasks."
+opened_tasks_file_run_task_reloads = "Opened tasks file (Run Task reloads it)"

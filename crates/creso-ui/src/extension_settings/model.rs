@@ -29,19 +29,24 @@ pub(crate) fn parse_input(
                 .parse()
                 .ok()
                 .filter(|number: &f64| number.is_finite())
-                .ok_or_else(|| "Enter a number".to_owned())?;
-            number_value(number).ok_or_else(|| "Enter a number".to_owned())?
+                .ok_or_else(|| tr!("extensions.shared.enter_a_number_2").to_owned())?;
+            number_value(number)
+                .ok_or_else(|| tr!("extensions.shared.enter_a_number_2").to_owned())?
         }
         SettingType::String if valid_string(text) => Value::String(text.to_owned()),
-        SettingType::String => return Err("Use a single line of at most 4096 bytes".into()),
-        _ => return Err("This setting has no text field".into()),
+        SettingType::String => {
+            return Err(tr!("extensions.extension_settings.use_a_single_line_of_at").into());
+        }
+        _ => {
+            return Err(tr!("extensions.extension_settings.this_setting_has_no_text_field").into());
+        }
     };
     if setting.accepts(&value) {
         Ok(Some(value))
     } else {
         Err(limits(setting).map_or_else(
-            || "This value is not allowed".to_owned(),
-            |limits| format!("Enter a number {limits}"),
+            || tr!("extensions.extension_settings.this_value_is_not_allowed").to_owned(),
+            |limits| tr!("extensions.extension_settings.enter_a_number", limits),
         ))
     }
 }
@@ -62,8 +67,8 @@ fn number_value(number: f64) -> Option<Value> {
 /// A value as shown in a field or label.
 pub(crate) fn display(value: &Value) -> String {
     match value {
-        Value::Bool(true) => "On".into(),
-        Value::Bool(false) => "Off".into(),
+        Value::Bool(true) => tr!("extensions.shared.on").into(),
+        Value::Bool(false) => tr!("extensions.shared.off").into(),
         Value::String(text) => text.clone(),
         Value::Number(number) => number.to_string(),
         _ => String::new(),
@@ -74,9 +79,19 @@ pub(crate) fn display(value: &Value) -> String {
 pub(crate) fn limits(setting: &SettingContribution) -> Option<String> {
     let format = |number: f64| display(&number_value(number).unwrap_or(Value::Null));
     match (setting.min_value(), setting.max_value()) {
-        (Some(min), Some(max)) => Some(format!("from {} to {}", format(min), format(max))),
-        (Some(min), None) => Some(format!("of at least {}", format(min))),
-        (None, Some(max)) => Some(format!("of at most {}", format(max))),
+        (Some(min), Some(max)) => Some(tr!(
+            "extensions.extension_settings.from_to",
+            min = format(min),
+            max = format(max)
+        )),
+        (Some(min), None) => Some(tr!(
+            "extensions.extension_settings.of_at_least",
+            min = format(min)
+        )),
+        (None, Some(max)) => Some(tr!(
+            "extensions.extension_settings.of_at_most",
+            max = format(max)
+        )),
         (None, None) => None,
     }
 }
@@ -88,13 +103,21 @@ pub(crate) fn placeholder(
     scope: Scope,
 ) -> String {
     match (scope, inherited) {
-        (Scope::Project, Some(value)) => format!("Global: {}", display(value)),
-        (Scope::Project, None) => "Global: not set".into(),
-        (Scope::Global, Some(value)) => format!("Default: {}", display(value)),
-        (Scope::Global, None) if setting.kind == SettingType::Number => {
-            limits(setting).map_or_else(|| "Not set".into(), |limits| format!("A number {limits}"))
-        }
-        (Scope::Global, None) => "Not set".into(),
+        (Scope::Project, Some(value)) => tr!(
+            "extensions.extension_settings.global",
+            value = display(value)
+        ),
+        (Scope::Project, None) => tr!("extensions.extension_settings.global_not_set").into(),
+        (Scope::Global, Some(value)) => tr!(
+            "extensions.extension_settings.default",
+            value = display(value)
+        ),
+        (Scope::Global, None) if setting.kind == SettingType::Number => limits(setting)
+            .map_or_else(
+                || tr!("extensions.extension_settings.not_set").into(),
+                |limits| tr!("extensions.extension_settings.a_number", limits),
+            ),
+        (Scope::Global, None) => tr!("extensions.extension_settings.not_set").into(),
     }
 }
 

@@ -1,0 +1,46 @@
+[dialog]
+could_not_connect = "无法连接：{detail}"
+could_not_install_the_watch_helper = "无法在 {host} 上安装监视助手：{err}"
+could_not_open_the_folder = "无法打开文件夹：{other}"
+files_changed_outside_cresoedit_on_are = "不会监视 {host} 上在 CresoEdit 之外更改的文件。刷新文件树即可查看这些更改，或从命令面板运行“远程：安装监视助手”。"
+folder_on_the_host_default_home = "主机上的文件夹（默认：主目录）"
+host_from_ssh_config_or_user = "~/.ssh/config 中的主机，或 user@host"
+the_login_shell_is_not_supported = "不支持登录 Shell {shell}。请在主机上使用 sh、bash、zsh 或 fish。"
+
+[remote_bridge]
+enable_remote_companion_before_pairing = "配对前请先启用 Remote Companion"
+remote_service_unavailable = "远程服务不可用"
+
+[remote_project]
+connect_the_projects_ssh_host_first = "请先连接项目的 SSH 主机"
+disconnected_from_open_tabs_keep_their = "已断开与 {host} 的连接。打开的标签页会保留其更改；单击状态栏中的 {host} 可重新连接。"
+lost_the_ssh_connection_to_open = "与 {host} 的 SSH 连接已中断。打开的标签页会保留其更改；单击状态栏中的 {host} 可重新连接。"
+no_ssh_host_is_connected_for = "打开的项目没有已连接的 SSH 主机"
+reconnected_to = "已重新连接到 {host}"
+the_open_project_is_not_on = "打开的项目不在 SSH 主机上"
+the_watch_helper_is_already_installed = "{host} 上已安装监视助手"
+
+[ssh_remote]
+answer_yes_only_if_the_fingerprint = "仅当指纹与你预期的主机一致时，才选择“是”。"
+asks = "{host} 询问："
+connect = "连接"
+connect_to_ssh_host = "连接到 SSH 主机"
+connecting = "正在连接…"
+connecting_to = "正在连接到 {host}…"
+folder = "文件夹"
+host = "主机"
+host_keys_are_checked_against_your = "主机密钥会与你的 known_hosts 文件进行核对。"
+install_helper = "安装助手"
+install_the_watch_helper = "安装监视助手？"
+installing = "正在安装…"
+installing_on = "正在 {host} 上安装…"
+no = "否"
+not_now = "以后再说"
+opens_a_folder_on_the_host = "通过 SSH 打开主机上的文件夹。使用你的 SSH 配置、密钥和 ssh-agent；密码会在此处询问，且绝不会保存。"
+sent_to_ssh_only_cresoedit_does = "仅发送给 ssh。CresoEdit 不会保存或记录此内容。"
+yes = "是"
+
+[target]
+enter_a_host_from_your_ssh = "输入 SSH 配置中的主机或 user@host。"
+that_host_name_is_not_valid = "主机名无效：不能以“-”开头，也不能包含空格或斜杠。"
+the_folder_may_not_contain_line = "文件夹不能包含换行符。"

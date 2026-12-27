@@ -73,11 +73,7 @@ impl CresoWorkspace {
             added = added.saturating_add(1);
         }
         if added > 0 {
-            self.set_info(if added == 1 {
-                String::from("Attached file to agent prompt.")
-            } else {
-                format!("Attached {added} files to agent prompt.")
-            });
+            self.set_info(tr_n!("agents.input.attached_files_to_agent_prompt", added));
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -204,12 +200,12 @@ impl CresoWorkspace {
             return false;
         };
         if supports_images == Some(false) {
-            self.set_error("This agent does not accept image attachments.");
+            self.set_error(tr!("agents.shared.this_agent_does_not_accept_image"));
             cx.notify();
             return true;
         }
         if image.bytes.len() > MAX_CLIPBOARD_IMAGE_BYTES {
-            self.set_error("Clipboard images must be 12 MiB or smaller.");
+            self.set_error(tr!("agents.input.clipboard_images_must_be_12_mib"));
             cx.notify();
             return true;
         }
@@ -271,7 +267,7 @@ impl CresoWorkspace {
         if self.active_agent_session_id(cx).is_some() {
             let label = captured.attachment.label.clone();
             self.insert_inline_attachment(captured.attachment, window, cx);
-            self.set_info(format!("Attached {label} to agent prompt."));
+            self.set_info(tr!("agents.input.attached_to_agent_prompt", label));
             return true;
         }
         false
@@ -296,7 +292,7 @@ impl CresoWorkspace {
         };
         let label = chip.label.clone();
         self.insert_inline_attachment(chip, window, cx);
-        self.set_info(format!("Attached {label} to agent prompt."));
+        self.set_info(tr!("agents.input.attached_to_agent_prompt", label));
         true
     }
 
@@ -340,7 +336,7 @@ impl CresoWorkspace {
         let Ok(scheduled_for) =
             validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
         else {
-            self.set_info("Enter a valid hour (0–23) and minute (0–59) to schedule.");
+            self.set_info(tr!("agents.input.enter_a_valid_hour_0_23"));
             cx.notify();
             return;
         };
@@ -450,7 +446,7 @@ impl CresoWorkspace {
         }
 
         let Some(doc) = self.active_focused_document() else {
-            self.set_info("Open a file first to attach context to an agent.");
+            self.set_info(tr!("agents.input.open_a_file_first_to_attach"));
             cx.notify();
             return;
         };
@@ -500,11 +496,7 @@ impl CresoWorkspace {
             return false;
         };
         let line_count = text.lines().count().max(1);
-        let label = if line_count == 1 {
-            String::from("Terminal selection")
-        } else {
-            format!("Terminal selection ({line_count} lines)")
-        };
+        let label = tr_n!("agents.input.terminal_selection_lines", line_count);
         let chip = ContextAttachment {
             label,
             path: PathBuf::from("terminal"),
@@ -548,7 +540,7 @@ impl CresoWorkspace {
             return;
         };
         let Some(provider) = self.default_chat_provider(cx) else {
-            self.set_error("Install an agent CLI in Settings → Providers to ask an agent.");
+            self.set_error(tr!("agents.input.install_an_agent_cli_in_settings"));
             self.open_provider_settings(window, cx);
             return;
         };
@@ -566,7 +558,7 @@ impl CresoWorkspace {
         }
         let label = chip.label.clone();
         self.insert_inline_attachment(chip, window, cx);
-        self.set_info(format!("Attached {label} to a new agent chat."));
+        self.set_info(tr!("agents.input.attached_to_a_new_agent_chat", label));
     }
 
     /// Inserts a non-image context chip inline at the composer cursor, falling back to the top

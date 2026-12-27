@@ -1,5 +1,6 @@
-// Swipe a chat card to the left to archive it, like a mail in a phone's inbox: a short swipe
-// reveals the button, a long one archives at once. Mouse users archive from the open chat.
+// Swipe a chat card to the left to archive it or to the right to mark it, like a mail in a phone's
+// inbox: a short swipe reveals the button, a long one acts at once. Mouse users do both from the
+// open chat. The card's offset ("reveal") is positive to the left and negative to the right.
 // Listeners beyond the card's own `pointerdown` exist only during a gesture or while a row is open.
 
 /** Width in px of the revealed button. */
@@ -8,35 +9,46 @@ export const ACTION_WIDTH = 88;
 const SLOP_PX = 8;
 /** Speed in px/ms above which a flick decides, however short it was. */
 const FLICK_SPEED = 0.4;
-/** Share of the card's width after which letting go archives at once. */
+/** Share of the card's width after which letting go acts at once. */
 const COMMIT_SHARE = 0.55;
 /** Matches the transition in `styles.css`. */
 const SLIDE_MS = 200;
 
-/** Whether a touch that moved by `dx`/`dy` is a `"swipe"`, a `"scroll"`, or still undecided (`null`). */
-export function gestureKind(dx, dy, isOpen) {
+/**
+ * Whether a touch that moved by `dx`/`dy` is a `"swipe"`, a `"scroll"`, or still undecided (`null`).
+ * `canMark`: the row also has a button on its left side.
+ */
+export function gestureKind(dx, dy, isOpen, canMark = false) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP_PX) return null;
   if (Math.abs(dx) <= Math.abs(dy)) return "scroll";
-  // A closed row has nothing to reveal on its left side.
-  return dx < 0 || isOpen ? "swipe" : "scroll";
+  return dx < 0 || isOpen || canMark ? "swipe" : "scroll";
 }
 
-/** How far the card is moved to the left, within the card's width. */
-export function revealFor(startReveal, dx, width) {
-  return Math.min(width, Math.max(0, startReveal - dx));
+/**
+ * The card's offset within its width. A row that was open stops at closed, so swiping it back
+ * never reveals the button of the other side.
+ */
+export function revealFor(startReveal, dx, width, canMark = false) {
+  const min = canMark && startReveal <= 0 ? -width : 0;
+  const max = startReveal < 0 ? 0 : width;
+  return Math.min(max, Math.max(min, startReveal - dx));
 }
 
-/** Whether letting go at `reveal` archives without another tap. */
+/** Whether letting go at `reveal` acts without another tap. */
 export function commits(reveal, width) {
-  return reveal > ACTION_WIDTH && reveal >= width * COMMIT_SHARE;
+  const distance = Math.abs(reveal);
+  return distance > ACTION_WIDTH && distance >= width * COMMIT_SHARE;
 }
 
 /** State after letting go: `"commit"`, `"open"`, or `"closed"`. `velocity` is px/ms, negative = left. */
 export function settle(reveal, width, velocity) {
-  if (velocity > FLICK_SPEED) return "closed";
+  const distance = Math.abs(reveal);
+  // Speed away from the closed position, whichever side is revealed.
+  const opening = reveal < 0 ? velocity : -velocity;
+  if (opening < -FLICK_SPEED) return "closed";
   if (commits(reveal, width)) return "commit";
-  if (velocity < -FLICK_SPEED && reveal > 0) return "open";
-  return reveal >= ACTION_WIDTH / 2 ? "open" : "closed";
+  if (opening > FLICK_SPEED && distance > 0) return "open";
+  return distance >= ACTION_WIDTH / 2 ? "open" : "closed";
 }
 
 /** Whether archiving `chat` would stop something, so the user is asked first. */
@@ -51,8 +63,8 @@ export function archiveNeedsConfirm(chat) {
 }
 
 // The open row survives list rebuilds through its key. `close` belongs to its current elements.
-let openRow = null; // { key, row, close }
-let dragging = false; // also while an archived card slides out
+let openRow = null; // { key, row, close, reveal }
+let dragging = false; // also while a card slides out or back
 let deferredRender = null;
 
 /**
@@ -81,19 +93,27 @@ function setOpenRow(next) {
   else document.removeEventListener("pointerdown", closeOnOutsideTouch, true);
 }
 
+function actionButton(className, icon, text) {
+  const button = document.createElement("button");
+  button.className = `swipe-action ${className}`;
+  const label = document.createElement("span");
+  label.textContent = text;
+  button.append(icon, label);
+  return button;
+}
+
 /**
- * Wraps `card` in a row that can be swiped to the left. `key` identifies the chat, `icon` is the
- * button's icon, `confirmFirst` keeps the card in place because `onArchive` asks first.
+ * Wraps `card` in a row that can be swiped to the left to archive the chat. `key` identifies the
+ * chat, `icon` is the button's icon, `confirmFirst` keeps the card in place because `onArchive`
+ * asks first. `mark` (`{ icon, label, onMark }`) adds the swipe to the right; `null` leaves it out.
  */
-export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
+export function swipeableChat(card, { key, icon, confirmFirst, onArchive, mark = null }) {
   const row = document.createElement("div");
   row.className = "swipe-row";
-  const action = document.createElement("button");
-  action.className = "swipe-action";
-  const label = document.createElement("span");
-  label.textContent = "Archive";
-  action.append(icon, label);
-  row.append(action, card);
+  const archiveButton = actionButton("swipe-archive", icon, "Archive");
+  const markButton = mark ? actionButton("swipe-mark", mark.icon, mark.label) : null;
+  const buttons = markButton ? [archiveButton, markButton] : [archiveButton];
+  row.append(...buttons, card);
 
   let reveal = 0;
   let suppressClick = false;
@@ -101,17 +121,19 @@ export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
   const show = (px) => {
     reveal = px;
     row.classList.toggle("revealed", px > 0);
-    card.style.transform = px > 0 ? `translateX(${-px}px)` : "";
-    action.style.width = `${px}px`;
+    row.classList.toggle("revealed-mark", px < 0);
+    card.style.transform = px === 0 ? "" : `translateX(${-px}px)`;
+    archiveButton.style.width = `${Math.max(0, px)}px`;
+    if (markButton) markButton.style.width = `${Math.max(0, -px)}px`;
   };
   const close = () => {
     if (openRow?.row === row) setOpenRow(null);
     show(0);
   };
-  const open = () => {
+  const open = (px) => {
     if (openRow && openRow.row !== row) openRow.close();
-    setOpenRow({ key, row, close });
-    show(ACTION_WIDTH);
+    setOpenRow({ key, row, close, reveal: px });
+    show(px);
   };
   const archive = () => {
     if (confirmFirst) {
@@ -129,12 +151,24 @@ export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
     }, SLIDE_MS);
   };
 
-  action.addEventListener("click", archive);
+  const applyMark = () => {
+    if (openRow?.row === row) setOpenRow(null);
+    // The rebuilt list shows the new state once the card is back in place.
+    dragging = true;
+    show(0);
+    setTimeout(() => {
+      endDrag();
+      mark.onMark();
+    }, SLIDE_MS);
+  };
+
+  archiveButton.addEventListener("click", archive);
+  markButton?.addEventListener("click", applyMark);
   // Capture phase: runs before the card's own click handler that opens the chat.
   row.addEventListener(
     "click",
     (event) => {
-      if (action.contains(event.target)) return;
+      if (buttons.some((button) => button.contains(event.target))) return;
       if (!suppressClick && reveal === 0) return;
       event.stopPropagation();
       event.preventDefault();
@@ -165,7 +199,7 @@ export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
       if (!swiping) {
         // A live update may have replaced this card since the touch began.
         const kind = row.isConnected
-          ? gestureKind(dx, event.clientY - down.clientY, startReveal > 0)
+          ? gestureKind(dx, event.clientY - down.clientY, startReveal !== 0, mark !== null)
           : "scroll";
         if (kind === "scroll") stop();
         if (kind !== "swipe") return;
@@ -177,19 +211,23 @@ export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
       const elapsed = event.timeStamp - last.t;
       if (elapsed > 0) velocity = (event.clientX - last.x) / elapsed;
       last = { x: event.clientX, t: event.timeStamp };
-      show(revealFor(startReveal, dx, width));
+      show(revealFor(startReveal, dx, width, mark !== null));
       row.classList.toggle("commit", commits(reveal, width));
     };
     const finish = (decide) => {
       stop();
       if (!swiping) return;
       const next = decide();
+      if (next === "commit" && reveal < 0) {
+        applyMark();
+        return;
+      }
       if (next === "commit" && !confirmFirst) {
         archive();
         return;
       }
       if (next === "commit") archive();
-      else if (next === "open") open();
+      else if (next === "open") open(reveal < 0 ? -ACTION_WIDTH : ACTION_WIDTH);
       else close();
       endDrag();
     };
@@ -200,13 +238,19 @@ export function swipeToArchive(card, { key, icon, confirmFirst, onArchive }) {
       finish(() => settle(reveal, width, speed));
     };
     const cancel = (event) => {
-      if (event.pointerId === down.pointerId) finish(() => (startReveal > 0 ? "open" : "closed"));
+      if (event.pointerId === down.pointerId) {
+        finish(() => {
+          if (startReveal === 0) return "closed";
+          reveal = startReveal;
+          return "open";
+        });
+      }
     };
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
     document.addEventListener("pointercancel", cancel);
   });
 
-  if (openRow?.key === key) open();
+  if (openRow?.key === key && (openRow.reveal > 0 || mark)) open(openRow.reveal);
   return row;
 }

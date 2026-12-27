@@ -23,11 +23,14 @@ pub(super) fn remove(
         ws.change_addons(window, cx, move |store| store.remove(&id));
         return;
     };
-    let answer = crate::modals::ConfirmDialog::new("extension-remove", format!("Remove “{name}”?"))
-        .detail("Its settings and the secrets stored for it are deleted too.")
-        .secondary("Cancel")
-        .danger("Remove")
-        .open(window, cx);
+    let answer = crate::modals::ConfirmDialog::new(
+        "extension-remove",
+        tr!("extensions.remove.remove", name),
+    )
+    .detail(tr!("extensions.remove.its_settings_and_the_secrets_stored"))
+    .secondary(tr!("common.cancel"))
+    .danger(tr!("common.remove"))
+    .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
         if answer.await != Some(1) {
             return;
@@ -35,7 +38,7 @@ pub(super) fn remove(
         let _ = this.update_in(cx, |ws, window, cx| {
             // A running change would skip this one, and the settings must not go without it.
             if ws.extensions.addons.change != super::Change::Idle {
-                ws.set_error("Another extension change is running. Try again in a moment");
+                ws.set_error(tr!("extensions.shared.another_extension_change_is_running"));
                 cx.notify();
                 return;
             }

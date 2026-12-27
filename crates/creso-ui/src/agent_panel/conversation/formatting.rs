@@ -28,9 +28,9 @@ pub(super) fn format_queue_preview(text: &str, attachment_count: usize) -> Strin
     if attachment_count == 0 {
         truncated
     } else if truncated.is_empty() {
-        format!("{attachment_count} attachment(s)")
+        tr!("agents.formatting.attachment_s", attachment_count)
     } else {
-        format!("{truncated} (+{attachment_count} ctx)")
+        tr!("agents.formatting.ctx", truncated, attachment_count)
     }
 }
 
@@ -77,7 +77,9 @@ pub(super) fn describe_tool_call(tc: &ToolCallInfo, mcp_servers: &[(String, Stri
     let name = tc.name.trim();
     let summary = tc.summary.trim();
     if is_command_execution(name) {
-        return command_text(summary).unwrap_or("Command").to_owned();
+        return command_text(summary)
+            .unwrap_or_else(|| tr!("agents.formatting.command"))
+            .to_owned();
     }
     match (name.is_empty(), summary.is_empty()) {
         (false, false) if !summary.eq_ignore_ascii_case(name) => {
@@ -94,7 +96,10 @@ pub(super) fn describe_tool_call(tc: &ToolCallInfo, mcp_servers: &[(String, Stri
             .first()
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
-            .map_or_else(|| String::from("Step"), |f| format!("File: {f}")),
+            .map_or_else(
+                || String::from(tr!("agents.formatting.step")),
+                |f| tr!("agents.formatting.file", f),
+            ),
     }
 }
 
@@ -125,18 +130,19 @@ pub(super) fn tool_call_detail(tc: &ToolCallInfo) -> Option<(&'static str, &str)
     let name = tc.name.trim();
     let summary = tc.summary.trim();
     if is_command_execution(name) {
-        command_text(summary).map(|command| ("Command", command))
+        command_text(summary).map(|command| (tr!("agents.formatting.command"), command))
     } else {
-        (!summary.is_empty() && !summary.eq_ignore_ascii_case(name)).then_some(("Details", summary))
+        (!summary.is_empty() && !summary.eq_ignore_ascii_case(name))
+            .then_some((tr!("agents.formatting.details"), summary))
     }
 }
 
 /// Heading of a call's output panel: MCP calls show their result, or the error when they failed.
-pub(super) const fn tool_call_output_label(tc: &ToolCallInfo) -> &'static str {
+pub(super) fn tool_call_output_label(tc: &ToolCallInfo) -> &'static str {
     match (&tc.mcp, tc.status) {
-        (None, _) => "Output",
-        (Some(_), ToolCallStatus::Failed) => "Error",
-        (Some(_), _) => "Result",
+        (None, _) => tr!("agents.formatting.output"),
+        (Some(_), ToolCallStatus::Failed) => tr!("agents.shared.error"),
+        (Some(_), _) => tr!("agents.formatting.result"),
     }
 }
 
@@ -163,11 +169,17 @@ fn summarize_statuses(statuses: impl Iterator<Item = ToolCallStatus>) -> (String
         ToolCallStatus::Completed => (active, failed),
     });
     match (active, failed) {
-        (0, 0) => (String::from("Done"), ToolCallStatus::Completed),
-        (0, failed) => (format!("{failed} failed"), ToolCallStatus::Failed),
-        (active, 0) => (format!("{active} active"), ToolCallStatus::Running),
+        (0, 0) => (String::from(tr!("common.done")), ToolCallStatus::Completed),
+        (0, failed) => (
+            tr!("agents.formatting.failed", failed),
+            ToolCallStatus::Failed,
+        ),
+        (active, 0) => (
+            tr!("agents.formatting.active", active),
+            ToolCallStatus::Running,
+        ),
         (active, failed) => (
-            format!("{failed} failed · {active} active"),
+            tr!("agents.formatting.failed_active", failed, active),
             ToolCallStatus::Failed,
         ),
     }
@@ -212,20 +224,12 @@ pub(super) fn subagent_activity(
 
 /// Header of the strip above the composer: `Subagent running`, `3 subagents running`.
 pub(super) fn active_subagents_heading(count: usize) -> String {
-    if count == 1 {
-        String::from("Subagent running")
-    } else {
-        format!("{count} subagents running")
-    }
+    tr_n!("agents.formatting.subagents_running", count)
 }
 
 /// `1 tool call`, `3 tool calls`.
 pub(super) fn tool_call_count(count: usize) -> String {
-    if count == 1 {
-        String::from("1 tool call")
-    } else {
-        format!("{count} tool calls")
-    }
+    tr_n!("agents.formatting.tool_calls", count)
 }
 
 #[cfg(test)]

@@ -26,14 +26,11 @@ pub(crate) fn gutter_row(hit: Option<InputHit>) -> Option<usize> {
 }
 
 /// Labels and actions of the gutter menu for zero-based buffer row `row` of `doc_id`.
-const fn gutter_path_items(
-    doc_id: DocumentId,
-    row: usize,
-) -> [(&'static str, CopyPathWithLine); 2] {
+fn gutter_path_items(doc_id: DocumentId, row: usize) -> [(&'static str, CopyPathWithLine); 2] {
     let line = row.saturating_add(1);
     [
         (
-            "Copy Path with Line",
+            tr!("workspace.editor_context_menu.copy_path_with_line"),
             CopyPathWithLine {
                 doc_id,
                 line,
@@ -41,7 +38,7 @@ const fn gutter_path_items(
             },
         ),
         (
-            "Copy Relative Path with Line",
+            tr!("workspace.editor_context_menu.copy_relative_path_with_line"),
             CopyPathWithLine {
                 doc_id,
                 line,

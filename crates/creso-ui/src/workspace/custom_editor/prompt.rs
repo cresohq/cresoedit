@@ -118,7 +118,7 @@ impl CustomEditorView {
             && !self.cache.current(cell.row)
         {
             cx.emit(super::CustomEditorEvent::Message(
-                "The cell is still loading. Please try again.".into(),
+                tr!("extensions.prompt.the_cell_is_still_loading_please").into(),
             ));
             return;
         }
@@ -215,7 +215,7 @@ impl CustomEditorView {
                     let value = input.read(cx).value();
                     if value.len() > creso_extensions::editors::MAX_CELL {
                         cx.emit(super::CustomEditorEvent::Message(
-                            "Cell exceeds 1 MiB.".into(),
+                            tr!("extensions.prompt.cell_exceeds_1_mib").into(),
                         ));
                         return;
                     }
@@ -230,7 +230,7 @@ impl CustomEditorView {
             placeholder,
             input: Field::Cell(input.clone()),
             loading: typed.is_none(),
-            message: typed.is_none().then(|| "Loading…".into()),
+            message: typed.is_none().then(|| tr!("common.loading").into()),
             _subscription: subscription,
         });
         input.update(cx, |state, cx| {
@@ -290,7 +290,7 @@ impl CustomEditorView {
             .is_some_and(|target| target != self.edit_target())
         {
             cx.emit(super::CustomEditorEvent::Message(
-                "The cell changed. Reopen it before editing.".into(),
+                tr!("extensions.prompt.the_cell_changed_reopen_it_before").into(),
             ));
             self.close_prompt(window, cx);
             return;
@@ -405,7 +405,7 @@ impl CustomEditorView {
                     Button::new(("custom-editor-prompt-close", id))
                         .xsmall()
                         .ghost()
-                        .label("Close")
+                        .label(tr!("common.close"))
                         .on_click(cx.listener(|this, _, window, cx| this.close_prompt(window, cx))),
                 )
                 .into_any_element(),

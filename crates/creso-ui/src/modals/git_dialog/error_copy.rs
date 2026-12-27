@@ -11,107 +11,105 @@ pub(super) fn error_dialog_copy(
     let Some((kind, title, message)) = static_error_copy(code) else {
         return (
             GitDialogKind::Error,
-            "Git Error",
+            tr!("dialogs.shared.git_error"),
             concise_error_summary(err),
         );
     };
     (kind, title, message.to_owned())
 }
 
-const fn static_error_copy(
-    code: GitErrorCode,
-) -> Option<(GitDialogKind, &'static str, &'static str)> {
+fn static_error_copy(code: GitErrorCode) -> Option<(GitDialogKind, &'static str, &'static str)> {
     use GitDialogKind::{Error, Info, Warning};
     Some(match code {
         GitErrorCode::DirtyWorkTree => (
             Error,
-            "Git: Working Tree Not Clean",
-            "Please clean your repository working tree before continuing.",
+            tr!("dialogs.error_copy.git_working_tree_not_clean"),
+            tr!("dialogs.error_copy.please_clean_your_repository_working"),
         ),
         GitErrorCode::PushRejected => (
             Error,
-            "Git: Push Rejected",
-            "Can't push refs to remote. Try running \"Pull\" first to integrate your changes.",
+            tr!("dialogs.error_copy.git_push_rejected"),
+            tr!("dialogs.error_copy.cant_push_refs_to_remote_try"),
         ),
         GitErrorCode::ForcePushWithLeaseRejected => (
             Error,
-            "Git: Force Push Rejected",
-            "Can't force push refs to remote. The tip of the remote-tracking branch has been updated since the last fetch. Pull the latest changes first.",
+            tr!("dialogs.error_copy.git_force_push_rejected"),
+            tr!("dialogs.error_copy.cant_force_push_refs_to_remote"),
         ),
         GitErrorCode::PushRejectedFileTooLarge => (
             Error,
-            "Git: File Exceeds Size Limit",
-            "Can't push refs to remote because a file exceeds the remote's file size limit. Track large files with Git LFS or remove them from commit history.",
+            tr!("dialogs.error_copy.git_file_exceeds_size_limit"),
+            tr!("dialogs.error_copy.cant_push_refs_to_remote_because"),
         ),
         GitErrorCode::Conflict => (
             Warning,
-            "Git: Merge Conflicts",
-            "There are merge conflicts. Please resolve them before committing your changes.",
+            tr!("dialogs.error_copy.git_merge_conflicts"),
+            tr!("dialogs.error_copy.there_are_merge_conflicts_please"),
         ),
         GitErrorCode::StashConflict => (
             Warning,
-            "Git: Stash Conflicts",
-            "There are merge conflicts while applying the stash. Please resolve them before committing your changes.",
+            tr!("dialogs.error_copy.git_stash_conflicts"),
+            tr!("dialogs.error_copy.there_are_merge_conflicts_while"),
         ),
         GitErrorCode::CherryPickConflict => (
             Warning,
-            "Git: Cherry-Pick Conflicts",
-            "There were merge conflicts while cherry-picking the changes. Resolve them before committing.",
+            tr!("dialogs.error_copy.git_cherry_pick_conflicts"),
+            tr!("dialogs.error_copy.there_were_merge_conflicts_while"),
         ),
         GitErrorCode::AuthenticationFailed => (
             Error,
-            "Git: Authentication Failed",
-            "Failed to authenticate to the Git remote. Verify your credentials or SSH key.",
+            tr!("dialogs.error_copy.git_authentication_failed"),
+            tr!("dialogs.error_copy.failed_to_authenticate_to_the_git"),
         ),
         GitErrorCode::PermissionDenied => (
             Error,
-            "Git: Permission Denied",
-            "Permission denied by the remote repository. Check your SSH key or repository permissions.",
+            tr!("dialogs.error_copy.git_permission_denied"),
+            tr!("dialogs.error_copy.permission_denied_by_the_remote"),
         ),
         GitErrorCode::RemoteConnectionError => (
             Error,
-            "Git: Remote Connection Error",
-            "Could not read from the remote repository. Check your network connection and remote URL.",
+            tr!("dialogs.error_copy.git_remote_connection_error"),
+            tr!("dialogs.error_copy.could_not_read_from_the_remote"),
         ),
         GitErrorCode::NoUserNameConfigured => (
             Error,
-            "Git: Author Identity Missing",
-            "Make sure you configure your \"user.name\" and \"user.email\" in Git.",
+            tr!("dialogs.error_copy.git_author_identity_missing"),
+            tr!("dialogs.error_copy.make_sure_you_configure_your_user"),
         ),
         GitErrorCode::NoUpstreamBranch => (
             Error,
-            "Git: No Upstream Branch",
-            "The current branch has no upstream branch configured. Publish the branch first.",
+            tr!("dialogs.error_copy.git_no_upstream_branch"),
+            tr!("dialogs.error_copy.the_current_branch_has_no_upstream"),
         ),
         GitErrorCode::TagConflict => (
             Error,
-            "Git: Tag Conflict",
-            "Pulling failed because a local tag conflicts with a tag on the remote repository.",
+            tr!("dialogs.error_copy.git_tag_conflict"),
+            tr!("dialogs.error_copy.pulling_failed_because_a_local_tag"),
         ),
         GitErrorCode::BranchNotFullyMerged => (
             Warning,
-            "Git: Branch Not Fully Merged",
-            "This branch is not fully merged yet and could not be deleted safely.",
+            tr!("dialogs.error_copy.git_branch_not_fully_merged"),
+            tr!("dialogs.error_copy.this_branch_is_not_fully_merged"),
         ),
         GitErrorCode::LocalChangesOverwritten => (
             Error,
-            "Git: Local Files Would Be Overwritten",
-            "Local or untracked files would be overwritten by this operation. Commit, stash, or remove them first.",
+            tr!("dialogs.error_copy.git_local_files_would_be_overwritten"),
+            tr!("dialogs.error_copy.local_or_untracked_files_would_be"),
         ),
         GitErrorCode::EmptyCommitMessage => (
             Info,
-            "Git: Empty Commit Message",
-            "Commit operation was cancelled due to an empty commit message.",
+            tr!("dialogs.error_copy.git_empty_commit_message"),
+            tr!("dialogs.error_copy.commit_operation_was_cancelled_due_to"),
         ),
         GitErrorCode::CaseInsensitiveRefConflict => (
             Warning,
-            "Git: Conflicting Branch Names",
-            "The remote has branches that differ only by letter casing. On this case-insensitive disk, Git cannot store all of them. Rename or delete the duplicate remote branches, or migrate the repository to the reftable ref format.",
+            tr!("dialogs.error_copy.git_conflicting_branch_names"),
+            tr!("dialogs.error_copy.the_remote_has_branches_that_differ"),
         ),
         GitErrorCode::NetworkTimeout => (
             Error,
-            "Git: No Progress",
-            "Git stopped the operation because it made no progress for too long. Check your network connection, VPN, or SSH setup, and any Git hooks that run during it, then try again.",
+            tr!("dialogs.error_copy.git_no_progress"),
+            tr!("dialogs.error_copy.git_stopped_the_operation_because_it"),
         ),
         GitErrorCode::RepositoryIsLocked
         | GitErrorCode::CantLockRef
@@ -124,22 +122,34 @@ const fn static_error_copy(
 pub(super) fn error_dialog_buttons(code: GitErrorCode) -> Vec<GitDialogButton> {
     match code {
         GitErrorCode::PushRejected => vec![
-            GitDialogButton::primary("Pull & Push (Sync)", GitDialogAction::RunSyncNow),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
+            GitDialogButton::primary(
+                tr!("dialogs.error_copy.pull_push_sync"),
+                GitDialogAction::RunSyncNow,
+            ),
+            GitDialogButton::secondary(tr!("common.close"), GitDialogAction::Dismiss),
         ],
         GitErrorCode::DirtyWorkTree
         | GitErrorCode::Conflict
         | GitErrorCode::StashConflict
         | GitErrorCode::CherryPickConflict
         | GitErrorCode::LocalChangesOverwritten => vec![
-            GitDialogButton::primary("Show Changes", GitDialogAction::ShowGitChanges),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
+            GitDialogButton::primary(
+                tr!("dialogs.error_copy.show_changes"),
+                GitDialogAction::ShowGitChanges,
+            ),
+            GitDialogButton::secondary(tr!("common.close"), GitDialogAction::Dismiss),
         ],
         GitErrorCode::NoUserNameConfigured => vec![
-            GitDialogButton::primary("Select Git Profile", GitDialogAction::OpenGitProfilePicker),
-            GitDialogButton::secondary("Close", GitDialogAction::Dismiss),
+            GitDialogButton::primary(
+                tr!("dialogs.error_copy.select_git_profile"),
+                GitDialogAction::OpenGitProfilePicker,
+            ),
+            GitDialogButton::secondary(tr!("common.close"), GitDialogAction::Dismiss),
         ],
-        _ => vec![GitDialogButton::primary("Close", GitDialogAction::Dismiss)],
+        _ => vec![GitDialogButton::primary(
+            tr!("common.close"),
+            GitDialogAction::Dismiss,
+        )],
     }
 }
 
@@ -166,6 +176,6 @@ fn concise_error_summary(err: &GitError) -> String {
     if cleaned.is_empty() {
         err.to_string()
     } else {
-        format!("Git: {cleaned}")
+        tr!("dialogs.error_copy.git", cleaned)
     }
 }

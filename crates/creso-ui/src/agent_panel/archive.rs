@@ -62,15 +62,14 @@ impl AgentPanelView {
 
         let status = runtime
             .and_then(|rt| rt.chat_store.load_error())
-            .map(|error| format!("Could not load chat archive: {error}"))
+            .map(|error| tr!("agents.archive.could_not_load_chat_archive", error))
             .or_else(|| {
                 if runtime.is_some_and(|rt| rt.load_state != StoreLoadState::Loaded) {
-                    Some(String::from("Loading chat archive…"))
+                    Some(String::from(tr!("agents.archive.loading_chat_archive")))
                 } else {
-                    filtered
-                        .peek()
-                        .is_none()
-                        .then(|| String::from("No archived chats in this workspace yet."))
+                    filtered.peek().is_none().then(|| {
+                        String::from(tr!("agents.archive.no_archived_chats_in_this_workspace"))
+                    })
                 }
             });
         let has_rows = status.is_none();
@@ -129,12 +128,12 @@ impl AgentPanelView {
                     .is_some_and(|reg| reg.is_archive_connecting(cwd, &item.id))
             });
         let subtitle = if restoring {
-            String::from("Restoring chat…")
+            String::from(tr!("agents.archive.restoring_chat"))
         } else {
-            format!(
-                "{} · {} msg",
-                item.provider.display_name(),
-                item.message_count
+            tr!(
+                "agents.archive.msg",
+                provider = item.provider.display_name(),
+                message_count = item.message_count
             )
         };
         div()
@@ -176,9 +175,9 @@ impl AgentPanelView {
                             .disabled(restoring && !stoppable)
                             .label("×")
                             .tooltip(if restoring {
-                                "Stop restoring"
+                                tr!("agents.archive.stop_restoring")
                             } else {
-                                "Delete permanently"
+                                tr!("agents.archive.delete_permanently")
                             })
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -264,7 +263,7 @@ impl AgentPanelView {
                     this.update_agent_state(cx, |agents| agents.archive_filter = None);
                     cx.notify();
                 }))
-                .child("All"),
+                .child(tr!("agents.archive.all")),
         );
 
         for provider in self.state.profiles.enabled_providers() {

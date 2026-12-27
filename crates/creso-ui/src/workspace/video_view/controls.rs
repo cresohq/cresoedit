@@ -39,6 +39,15 @@ pub(crate) fn progress(position: Duration, duration: Option<Duration>) -> f32 {
     }
 }
 
+/// Smallest step of the seek bar worth a redraw, as a fraction of its width.
+const BAR_STEP: f32 = 0.002;
+
+/// Whether going from `shown` to `position` changes the time label or visibly moves the bar.
+pub(crate) fn bar_moved(shown: Duration, position: Duration, duration: Option<Duration>) -> bool {
+    shown.as_secs() != position.as_secs()
+        || (progress(position, duration) - progress(shown, duration)).abs() >= BAR_STEP
+}
+
 /// `position` moved by `step` forwards or backwards, kept inside the file.
 pub(crate) fn stepped(
     position: Duration,
@@ -101,7 +110,9 @@ impl VisibilityWatch {
 mod tests {
     use std::time::Duration;
 
-    use super::{VisibilityWatch, bar_fraction, position_at, progress, stepped, time_label};
+    use super::{
+        VisibilityWatch, bar_fraction, bar_moved, position_at, progress, stepped, time_label,
+    };
 
     const fn secs(value: u64) -> Duration {
         Duration::from_secs(value)
@@ -119,6 +130,16 @@ mod tests {
         assert!((progress(secs(90), Some(secs(80))) - 1.0).abs() < f32::EPSILON);
         assert!(progress(secs(5), None).abs() < f32::EPSILON);
         assert!(progress(secs(5), Some(Duration::ZERO)).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn redraws_only_when_the_bar_or_label_changes() {
+        let ms = Duration::from_millis;
+        // A short sound moves the bar on every tick, a long one mostly with the label.
+        assert!(bar_moved(ms(100), ms(200), Some(secs(2))));
+        assert!(!bar_moved(ms(100), ms(200), Some(secs(3_600))));
+        assert!(bar_moved(ms(950), ms(1_050), Some(secs(3_600))));
+        assert!(!bar_moved(ms(100), ms(900), None));
     }
 
     #[test]

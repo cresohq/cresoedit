@@ -15,6 +15,7 @@ creso-agents.workspace = true
 creso-core.workspace = true
 creso-git.workspace = true
 creso-github.workspace = true
+creso-i18n.workspace = true
 creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-ui-agents.workspace = true

@@ -6,7 +6,7 @@ use gpui_kit::{Context, Div};
 use crate::workspace::CresoWorkspace;
 
 /// Label of the settings row.
-pub(super) const LABEL: &str = "Tips in new chats";
+pub(super) const LABEL: creso_i18n::Key = tr_key!("settings.shared.tips_in_new_chats");
 
 /// Search keywords of the settings row.
 pub(super) const KEYWORDS: &[&str] = &["tip", "hint", "suggestion", "example", "prompt", "try"];
@@ -20,12 +20,12 @@ pub(super) fn render_chat_tips_setting_row(
     let switch = Switch::new("settings-agent-chat-tips")
         .small()
         .checked(workspace.config.agent_chat_tips)
-        .accessibility_label(String::from(LABEL))
-        .tooltip("Each tip is a prompt to try, such as creating a theme, and shows only once.")
+        .accessibility_label(String::from(LABEL.text()))
+        .tooltip(tr!("settings.chat_tips.each_tip_is_a_prompt_to"))
         .on_change(cx.listener(|this, enabled, _, cx| set_chat_tips(this, *enabled, cx)));
     workspace.render_setting_row(
         label,
-        "Show at most one tip a day above the message box of a new chat (on by default)",
+        tr!("settings.chat_tips.show_at_most_one_tip_a"),
         switch,
         cx,
     )
@@ -43,9 +43,9 @@ pub(crate) fn set_chat_tips(
     workspace.config.agent_chat_tips = enabled;
     workspace.persist_config_async(cx);
     workspace.set_info(if enabled {
-        "Tips in new chats: On"
+        tr!("settings.chat_tips.tips_in_new_chats_on")
     } else {
-        "Tips in new chats: Off (Settings → Agents)"
+        tr!("settings.chat_tips.tips_in_new_chats_off_settings")
     });
     cx.notify();
 }

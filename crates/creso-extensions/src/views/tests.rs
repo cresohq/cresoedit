@@ -87,3 +87,18 @@ fn hidden_views_start_nothing_and_queue_nothing() -> Result<(), Box<dyn Error>> 
     assert!(!views.any_visible());
     Ok(())
 }
+
+#[test]
+fn clicks_may_only_open_web_pages() {
+    let answer = |action| is_click_answer(&Activation::new().with_action(action));
+    assert!(is_click_answer(&Activation::new().with_message("Done")));
+    assert!(answer(HostAction::OpenUrl {
+        url: "https://github.com/cresohq/cresoedit".into()
+    }));
+    assert!(!answer(HostAction::OpenUrl {
+        url: "file:///etc/passwd".into()
+    }));
+    assert!(!answer(HostAction::OpenFile {
+        path: "src/main.rs".into()
+    }));
+}

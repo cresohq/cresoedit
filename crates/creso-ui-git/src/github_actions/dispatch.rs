@@ -23,7 +23,7 @@ impl ActionsView {
             div()
                 .text_lg()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child("Run workflow"),
+                .child(tr!("git.dispatch.run_workflow_2")),
         );
         if let Some(field) = &self.ref_field {
             root = root.child(
@@ -31,7 +31,7 @@ impl ActionsView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(section_title("BRANCH OR TAG", cx))
+                    .child(section_title(tr!("git.dispatch.branch_or_tag"), cx))
                     .child(div().max_w_96().child(Input::new(field).small())),
             );
         }
@@ -60,19 +60,21 @@ impl ActionsView {
             .flex()
             .flex_col()
             .gap_1()
-            .child(section_title("WORKFLOW", cx));
+            .child(section_title(tr!("git.dispatch.workflow"), cx));
         match &dispatch.workflows {
-            Loadable::Idle | Loadable::Loading => section.child(muted("Loading workflows…", cx)),
+            Loadable::Idle | Loadable::Loading => {
+                section.child(muted(tr!("git.dispatch.loading_workflows"), cx))
+            }
             Loadable::Failed(err) => section.child(hint_row(
                 LucideIcon::CircleAlert,
-                format!("Could not load the workflows: {err}"),
+                tr!("git.dispatch.could_not_load_the_workflows", err),
                 cx,
             )),
             Loadable::Ready(_) => {
                 let workflows = dispatch.active_workflows();
                 if workflows.is_empty() {
                     return section.child(muted(
-                        "This repository has no workflows that can be started by hand.",
+                        tr!("git.dispatch.this_repository_has_no_workflows_that"),
                         cx,
                     ));
                 }
@@ -92,7 +94,7 @@ impl ActionsView {
                     );
                 }
                 section.child(pills).child(muted(
-                    "Inputs are read from the workflow file at the branch or tag above.",
+                    tr!("git.dispatch.inputs_are_read_from_the_workflow"),
                     cx,
                 ))
             }
@@ -104,22 +106,22 @@ impl ActionsView {
             .flex()
             .flex_col()
             .gap_2()
-            .child(section_title("INPUTS", cx));
+            .child(section_title(tr!("git.dispatch.inputs"), cx));
         let inputs = match &dispatch.inputs {
             Loadable::Idle | Loadable::Loading => {
-                return section.child(muted("Reading the workflow…", cx));
+                return section.child(muted(tr!("git.dispatch.reading_the_workflow"), cx));
             }
             Loadable::Failed(err) => {
                 return section.child(hint_row(
                     LucideIcon::CircleAlert,
-                    format!("Could not read the workflow: {err}"),
+                    tr!("git.dispatch.could_not_read_the_workflow", err),
                     cx,
                 ));
             }
             Loadable::Ready(None) => {
                 return section.child(hint_row(
                     LucideIcon::Info,
-                    "This workflow has no workflow_dispatch trigger at this ref, so it cannot be started by hand.",
+                    tr!("git.dispatch.this_workflow_has_no_workflow_dispatch"),
                     cx,
                 ));
             }
@@ -127,7 +129,7 @@ impl ActionsView {
         };
         let mut section = section;
         if inputs.is_empty() {
-            section = section.child(muted("This workflow has no inputs.", cx));
+            section = section.child(muted(tr!("git.dispatch.this_workflow_has_no_inputs"), cx));
         }
         for (index, input) in inputs.iter().enumerate() {
             section = section.child(self.render_input(index, input, cx));
@@ -137,7 +139,7 @@ impl ActionsView {
                 Button::new("actions-dispatch-submit")
                     .small()
                     .primary()
-                    .label("Run workflow…")
+                    .label(tr!("git.shared.run_workflow"))
                     .disabled(self.model.busy.is_some() || self.model.confirm.is_some())
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.request_dispatch(window, cx);
@@ -149,7 +151,7 @@ impl ActionsView {
     fn render_input(&self, index: usize, input: &WorkflowInput, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let label = if input.required {
-            format!("{} (required)", input.name)
+            tr!("git.dispatch.required", input = input.name)
         } else {
             input.name.clone()
         };

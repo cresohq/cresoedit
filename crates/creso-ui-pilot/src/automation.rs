@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_pilot::{FailureKind, classify_failure};
+use creso_ui_agents::agent_registry::is_provider_unavailable;
 use gpui_kit::{App, Global};
 
 pub use creso_ui_agents::agent_registry::{TurnEnd, UnattendedChat};
@@ -79,5 +81,15 @@ pub(crate) fn host(cx: &App) -> Option<&'static dyn AutomationHost> {
 }
 
 pub(crate) fn required(cx: &App) -> Result<&'static dyn AutomationHost, String> {
-    host(cx).ok_or_else(|| String::from("Agent registry unavailable."))
+    host(cx).ok_or_else(|| String::from(tr!("pilot.automation.agent_registry_unavailable")))
+}
+
+/// Why [`AutomationHost::start_chat`] failed for `provider` with `err`. Its own errors are in the
+/// interface language, the agent CLI's are not.
+pub(crate) fn start_failure(provider: ProviderId, err: &str) -> FailureKind {
+    if is_provider_unavailable(provider, err) {
+        FailureKind::Unavailable
+    } else {
+        classify_failure(err)
+    }
 }

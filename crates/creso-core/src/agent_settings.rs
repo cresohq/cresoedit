@@ -91,6 +91,7 @@ pub const SECTIONS: &[SettingsSection] = &[
         keys: &[
             "format_on_save",
             "formatters",
+            "suggest_language_packs",
             "extension_language_tools",
             "extension_decorations",
         ],
@@ -127,7 +128,13 @@ pub const SECTIONS: &[SettingsSection] = &[
     },
     SettingsSection {
         id: "application",
-        keys: &["log_level", "shortcut_style", "capture_desktop_shortcuts"],
+        keys: &[
+            "language",
+            "keep_awake",
+            "log_level",
+            "shortcut_style",
+            "capture_desktop_shortcuts",
+        ],
     },
 ];
 
@@ -140,6 +147,7 @@ pub const PROTECTED_KEYS: &[&str] = &[
     "agent_delegation",
     "auto_check_updates",
     "auto_check_extension_updates",
+    "auto_update_agent_clis",
     "cresoedit_mcp_server",
     "agent_setup_changes",
     "agent_setup_mcp_servers",
@@ -165,6 +173,7 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "last_light_theme",
     "extension_decorations_hidden",
     "formatter_prompts_dismissed",
+    "language_prompts_dismissed",
     "remote_helper_declined",
     "chat_tips",
     "sidebar_width",

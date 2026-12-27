@@ -12,6 +12,7 @@ use gpui_kit::{Context, Task};
 use jiff::tz::TimeZone;
 
 use super::RoutinesHub;
+use super::recent::RecentRequests;
 use super::runner::ActiveRun;
 use crate::automation::{self, Readiness};
 use crate::pilot::save_queue::CoalescedSave;
@@ -37,8 +38,14 @@ pub struct RoutineProject {
     pub(crate) next_wake: Option<i64>,
     saves: CoalescedSave<Vec<Routine>>,
     save_task: Option<Task<()>>,
+    /// The last write failed: the file is older than what is shown.
+    save_failed: bool,
+    /// Who waits for the writes in progress, see [`Self::saved`].
+    save_waiters: Vec<async_channel::Sender<bool>>,
     /// Runs in progress by routine id.
     pub(super) runs: HashMap<String, ActiveRun>,
+    /// Requests of the Remote Companion that must not have their effect twice.
+    pub(super) recent: RecentRequests,
 }
 
 impl std::fmt::Debug for RoutineProject {
@@ -66,7 +73,10 @@ impl RoutineProject {
             next_wake: None,
             saves: CoalescedSave::new(),
             save_task: None,
+            save_failed: false,
+            save_waiters: Vec::new(),
             runs: HashMap::new(),
+            recent: RecentRequests::default(),
         }
     }
 
@@ -86,7 +96,11 @@ impl RoutineProject {
                         // Stays unloaded, so no save can overwrite the file.
                         tracing::warn!(%err, "Could not read routines");
                         let path = project.store.routines_path();
-                        project.error = Some(format!("Could not read {}: {err}", path.display()));
+                        project.error = Some(tr!(
+                            "routines.project.could_not_read",
+                            path = path.display(),
+                            err
+                        ));
                         project.changed(cx);
                         return;
                     }
@@ -101,6 +115,11 @@ impl RoutineProject {
             });
         })
         .detach();
+    }
+
+    /// `true` while a change is not on disk yet.
+    pub(crate) const fn has_unsaved_changes(&self) -> bool {
+        self.save_task.is_some()
     }
 
     /// Marks a visible change, recomputes when the timer is needed, and re-arms it.
@@ -138,6 +157,7 @@ impl RoutineProject {
         self.save_task = Some(cx.spawn(async move |this, cx| {
             let saved = task.await;
             let _ = this.update(cx, |project, cx| {
+                project.save_failed = saved.is_err();
                 if let Err(err) = saved {
                     project.error = Some(err.to_string());
                     cx.notify();
@@ -146,9 +166,33 @@ impl RoutineProject {
                     project.start_save(next, cx);
                 } else {
                     project.save_task = None;
+                    // The newest routines were written last, so this result counts for everyone.
+                    for waiter in project.save_waiters.drain(..) {
+                        let _ = waiter.try_send(!project.save_failed);
+                    }
                 }
             });
         }));
+    }
+
+    /// `true` when routine `id` is gone here, but the last write failed.
+    pub(super) fn is_deletion_unsaved(&self, id: &str) -> bool {
+        self.save_failed && self.routine(id).is_none()
+    }
+
+    /// Receives `true` once every change so far is on disk, or `false` when it could not be
+    /// written. A write that failed before is tried again.
+    pub(super) fn saved(&mut self, cx: &Context<'_, Self>) -> async_channel::Receiver<bool> {
+        let (waiter, result) = async_channel::bounded(1);
+        if self.save_task.is_none() && self.save_failed {
+            self.save(cx);
+        }
+        if self.save_task.is_some() {
+            self.save_waiters.push(waiter);
+        } else {
+            let _ = waiter.try_send(true);
+        }
+        result
     }
 
     /// The loaded routines, `None` while they load or could not be read.
@@ -279,13 +323,7 @@ impl RoutineProject {
             DuePlan::Wait(_) => {}
             DuePlan::SkipMissed { due, missed } => {
                 routine.done_until = due;
-                let detail = if missed == 1 {
-                    String::from("Missed while CresoEdit was closed or the computer slept")
-                } else {
-                    format!(
-                        "Missed {missed} times while CresoEdit was closed or the computer slept"
-                    )
-                };
+                let detail = tr_n!("routines.project.missed_times_while_cresoedit_was", missed);
                 routine.push_run(RunRecord::skipped(now, true, detail));
             }
             DuePlan::Run { due, missed } => {
@@ -318,7 +356,7 @@ impl RoutineProject {
         let mut changed = false;
         for run in routines.iter_mut().filter_map(Routine::running_mut) {
             run.result = RunResult::Stopped;
-            run.detail = String::from("Routines were turned off");
+            run.detail = String::from(tr!("routines.project.routines_were_turned_off"));
             run.finished_at = Some(now);
             changed = true;
         }

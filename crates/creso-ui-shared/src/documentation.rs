@@ -13,7 +13,7 @@ pub fn pilot_docs_button(id: &'static str) -> Button {
         .xsmall()
         .ghost()
         .icon(Icon::new(LucideIcon::Info).xsmall())
-        .label("Docs")
-        .tooltip("How Creso Pilot and the pull request view work")
+        .label(tr!("shared.documentation.docs"))
+        .tooltip(tr!("shared.documentation.how_creso_pilot_and_the_pull"))
         .on_click(|_, _, cx| cx.open_url(DOCS_URL))
 }

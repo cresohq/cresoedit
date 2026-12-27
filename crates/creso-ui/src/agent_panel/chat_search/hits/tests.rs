@@ -71,6 +71,7 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             model_id: None,
             title: (*title).to_owned(),
             title_locked: false,
+            marked: false,
             cwd: std::path::PathBuf::from("/tmp"),
             messages: vec![message(1, ChatMessageRole::User, "hay")],
             usage: creso_agents::UsageSnapshot::default(),

@@ -34,6 +34,7 @@ impl AppConfig {
             return Ok(LoadedConfig {
                 config: Self::default(),
                 notice: None,
+                first_start: true,
             });
         }
         let raw = fs::read_to_string(path)?;
@@ -63,6 +64,7 @@ impl AppConfig {
         Ok(LoadedConfig {
             config: parsed,
             notice: (!ignored.is_empty()).then_some(ConfigNotice::IgnoredKeys(ignored)),
+            first_start: false,
         })
     }
 
@@ -113,6 +115,7 @@ impl AppConfig {
                         reason: ConfigNotice::reason(&err),
                         backup,
                     }),
+                    first_start: false,
                 }
             }
         }

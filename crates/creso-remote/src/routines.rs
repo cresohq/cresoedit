@@ -1,8 +1,16 @@
-//! Read-only Routines overview for the Companion (`GET /api/v1/workspaces/{id}/routines` and the
-//! `routines_updated` event). Routines are created, edited, and run on the desktop only.
+//! Routines overview for the Companion (`GET /api/v1/workspaces/{id}/routines` and the
+//! `routines_updated` event). Creating, editing, and running them is in [`manage`].
+
+mod manage;
 
 use creso_pilot::routine::{Routine, RunRecord, RunResult};
 use serde::{Deserialize, Serialize};
+
+pub use manage::{
+    CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineError,
+    RoutineFields, RoutineFormDto, RoutineReply, RunRoutineRequest, routine_id_for_request,
+    routine_version,
+};
 
 /// Chats of a routine listed on the phone (newest first).
 const MAX_CHATS: usize = 5;
@@ -39,7 +47,7 @@ pub struct RoutineDto {
     pub schedule: String,
     /// Unix seconds of the next scheduled run (`None` while paused or after it ended).
     pub next_run_at: Option<i64>,
-    /// Paused on the desktop.
+    /// Paused: no scheduled runs.
     pub paused: bool,
     /// Newest run.
     pub last_run: Option<RoutineRunDto>,

@@ -2,12 +2,12 @@ pub(crate) use creso_ui_agents::agent_panel::state::{
     ARCHIVE_PREVIEW_ID, AgentSessionState, CliTaskProgress,
 };
 
-/// Controls side effects of `SpeechEvent::Cancelled`.
+/// Why a dictation is cancelled. The message field keeps its text either way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum SpeechCancelMode {
-    /// Restore the pre-dictation prompt and show a status message (Discard button).
+    /// The user discarded it: show a status message.
     #[default]
-    RestorePrompt,
+    Discard,
     /// Prompt text was already taken for send/queue; just release the microphone.
     KeepForSend,
 }

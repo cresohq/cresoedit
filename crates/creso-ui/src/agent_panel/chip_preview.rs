@@ -71,11 +71,14 @@ fn fill_text(preview: &mut ChipPreview, text: &str) {
         })
         .collect();
     preview.cut_note = match (total > MAX_PREVIEW_LINES, cut_chars) {
-        (true, _) => Some(format!(
-            "Showing the first {MAX_PREVIEW_LINES} of {total} lines. Copy copies all of them."
+        (true, _) => Some(tr!(
+            "agents.chip_preview.showing_the_first_of_lines_copy",
+            max_preview_lines = MAX_PREVIEW_LINES,
+            total
         )),
-        (false, true) => Some(format!(
-            "Lines longer than {MAX_PREVIEW_LINE_CHARS} characters are cut. Copy copies all of them."
+        (false, true) => Some(tr!(
+            "agents.chip_preview.lines_longer_than_characters_are_cut",
+            max_preview_line_chars = MAX_PREVIEW_LINE_CHARS
         )),
         (false, false) => None,
     };
@@ -97,25 +100,21 @@ fn clip_line(line: &str) -> (String, bool) {
 }
 
 fn line_count_label(count: usize) -> String {
-    if count == 1 {
-        String::from("1 line")
-    } else {
-        format!("{count} lines")
-    }
+    tr_n!("agents.chip_preview.lines", count)
 }
 
 fn source_label(chip: &ContextAttachment) -> String {
     if chip.prompt_skill {
-        return String::from("Saved prompt");
+        return String::from(tr!("agents.chip_preview.saved_prompt"));
     }
     if let Some(image) = &chip.image {
-        return format!("Image ({})", image.mime_type);
+        return tr!("agents.chip_preview.image", mime_type = image.mime_type);
     }
     if chip.path.starts_with("clipboard") {
-        return String::from("Pasted text");
+        return String::from(tr!("agents.chip_preview.pasted_text"));
     }
     if chip.path == Path::new("terminal") {
-        return String::from("Terminal");
+        return String::from(tr!("agents.chip_preview.terminal"));
     }
     let path = chip.path.display();
     match chip.line_range {

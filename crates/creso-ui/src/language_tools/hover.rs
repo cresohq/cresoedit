@@ -63,10 +63,10 @@ pub(crate) fn request(
 /// One problem as hover text: severity, message, rule and extension.
 fn message(item: &Diagnostic, extension: &str) -> String {
     let severity = match item.severity {
-        Severity::Error => "Error",
-        Severity::Warning => "Warning",
-        Severity::Info => "Info",
-        Severity::Hint => "Hint",
+        Severity::Error => tr!("language_tools.shared.error"),
+        Severity::Warning => tr!("language_tools.shared.warning"),
+        Severity::Info => tr!("language_tools.shared.info"),
+        Severity::Hint => tr!("language_tools.shared.hint"),
     };
     let source = item.code.as_ref().map_or_else(
         || extension.to_owned(),

@@ -16,7 +16,7 @@ pub(super) fn named_text_attachment(name: &str, text: &str) -> Option<ContextAtt
     let label = if line_count == 1 {
         name.to_owned()
     } else {
-        format!("{name} ({line_count} lines)")
+        tr!("agents.shared.lines", name, line_count)
     };
     Some(ContextAttachment {
         label,

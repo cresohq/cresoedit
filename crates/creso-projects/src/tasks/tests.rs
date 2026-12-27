@@ -96,6 +96,16 @@ fn serialize_omits_empty_optional_fields_and_round_trips() -> Result<(), Box<dyn
 }
 
 #[test]
+fn a_renamed_project_folder_is_not_created_again() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("renamed");
+    assert!(save_tasks(&root, &[task("Test", "cargo test")]).is_err());
+    assert!(ensure_tasks_file(&root).is_err());
+    assert!(!root.exists());
+    Ok(())
+}
+
+#[test]
 fn save_load_and_ensure_use_project_local_file() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();

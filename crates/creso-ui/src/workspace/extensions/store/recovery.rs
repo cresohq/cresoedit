@@ -197,8 +197,8 @@ fn offer_recovery(ws: &CresoWorkspace, window: &mut Window, cx: &mut Context<'_,
     let generation = state.generation;
     let answer = crate::modals::ConfirmDialog::new("extension-recovery", title)
         .detail(detail)
-        .secondary("Later")
-        .primary("Update all")
+        .secondary(tr!("common.later"))
+        .primary(tr!("extensions.shared.update_all"))
         .open(window, cx);
     // Only an explicit "Later" saves the reminder; a dismissal asks again next time.
     cx.spawn_in(window, async move |this, cx| match answer.await {
@@ -261,7 +261,7 @@ pub(super) fn confirm_updates(
         dialog
             .centered()
             .w((rem * 44.).min(viewport.width * 0.94))
-            .title("Trust and update these extensions?")
+            .title(tr!("extensions.recovery.trust_and_update_these_extensions"))
             .child(
                 div()
                     .w_full()
@@ -274,13 +274,13 @@ pub(super) fn confirm_updates(
                 DialogFooter::new()
                     .child(
                         Button::new("cancel-updates")
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
                         Button::new("confirm-updates")
                             .primary()
-                            .label("Update all")
+                            .label(tr!("extensions.shared.update_all"))
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
                                 let _ = this.update(cx, |ws, cx| {

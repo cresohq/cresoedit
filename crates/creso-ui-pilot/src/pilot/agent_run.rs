@@ -7,8 +7,8 @@
 use creso_agents::ProviderId;
 use creso_pilot::{
     ChatStart, FailureKind, FleetEvent, PilotProvider, PilotSettings, ProviderAvailability,
-    ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, classify_failure,
-    conflict_prompt, keeps_chat, pick_provider,
+    ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, conflict_prompt, keeps_chat,
+    pick_provider,
 };
 use gpui_kit::Context;
 
@@ -93,7 +93,7 @@ impl PilotProject {
                     if let Some(tried) = run.tried.get_mut(index) {
                         *tried = true;
                     }
-                    let kind = classify_failure(&err);
+                    let kind = automation::start_failure(entry.provider, &err);
                     if let Some(block) = run.blocks.get_mut(index) {
                         *block = Some(ProviderBlock::Failed(kind));
                     }
@@ -250,7 +250,7 @@ impl PilotProject {
                     host.continue_chat(&self.project, &chat_id, provider, &prompt, env, cx)
                 })
                 .map(|()| (chat_id, provider)),
-            _ => Err(String::from("The run has no chat to continue.")),
+            _ => Err(String::from(tr!("pilot.agent_run.the_run_has_no_chat_to"))),
         };
         match sent {
             Ok((chat_id, provider)) => {

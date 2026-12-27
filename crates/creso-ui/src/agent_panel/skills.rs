@@ -177,7 +177,8 @@ impl CresoWorkspace {
             PromptSkillCommand::Insert(name) => {
                 let Some(text) = self.config.prompt_skills.get(name) else {
                     self.update_agent_state(cx, |agents| {
-                        agents.skill_command_error = Some(format!("Skill ‘{name}’ was not found."));
+                        agents.skill_command_error =
+                            Some(tr!("agents.skills.skill_was_not_found", name));
                     });
                     cx.notify();
                     return true;
@@ -191,9 +192,8 @@ impl CresoWorkspace {
             && !plain
         {
             let line_count = text.lines().count();
-            let unit = if line_count == 1 { "line" } else { "lines" };
             let chip = ContextAttachment {
-                label: format!("{name} ({line_count} {unit})"),
+                label: tr_n!("agents.skills.lines", line_count, name),
                 path: PathBuf::new(),
                 line_range: None,
                 snippet: Some(text),
@@ -212,7 +212,7 @@ impl CresoWorkspace {
                 .is_err()
             {
                 self.update_agent_state(cx, |agents| {
-                    agents.skill_command_error = Some(format!("Could not insert ‘{name}’."));
+                    agents.skill_command_error = Some(tr!("agents.skills.could_not_insert", name));
                 });
                 cx.notify();
                 return true;
@@ -317,13 +317,16 @@ impl AgentPanelView {
             .active_agent_session_id(cx)
             .and_then(|id| self.runtime(cx)?.session(id));
         let commands = self.active_commands(cx);
-        let agent_label = session.map_or("Agent", |session| session.provider.display_name());
+        let agent_label = session.map_or_else(
+            || tr!("agents.skills.agent"),
+            |session| session.provider.display_name(),
+        );
         let skills = &self.state.config.prompt_skills;
         let (_, choices) = picker.options(commands, skills)?;
         let theme = cx.theme();
         let shortcuts = choices
             .get(picker.selected)
-            .map_or(&[][..], |choice| choice.shortcuts());
+            .map_or_else(Vec::new, |choice| choice.shortcuts());
         let list = div()
             .id("agent-skill-picker")
             .track_scroll(&picker.scroll)

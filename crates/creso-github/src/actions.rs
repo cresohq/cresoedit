@@ -283,36 +283,6 @@ impl RunOperation {
             Self::Cancel => "Cancelling the run…",
         }
     }
-
-    /// Question shown before the request, naming the repository and the run.
-    pub fn confirmation(self, repo: &str, run: &WorkflowRun) -> String {
-        let action = match self {
-            Self::RerunFailed => "Rerun the failed jobs of",
-            Self::RerunAll => "Rerun all jobs of",
-            Self::Cancel => "Cancel",
-        };
-        format!(
-            "{action} {} run #{} (attempt {}, {} on {} @ {}) in {repo}?",
-            run.workflow_name,
-            run.number,
-            run.attempt,
-            run.event,
-            run.branch,
-            run.short_sha()
-        )
-    }
-
-    /// Result line after GitHub accepted the request.
-    pub fn done(self, run: &WorkflowRun) -> String {
-        match self {
-            Self::RerunFailed => format!(
-                "Requested a rerun of the failed jobs of run #{}.",
-                run.number
-            ),
-            Self::RerunAll => format!("Requested a rerun of all jobs of run #{}.", run.number),
-            Self::Cancel => format!("Requested cancellation of run #{}.", run.number),
-        }
-    }
 }
 
 #[derive(Debug, Deserialize)]

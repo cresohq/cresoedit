@@ -81,6 +81,10 @@ impl Shell for FakeShell {
         self.started.borrow_mut().push(program.to_path_buf());
         Ok(())
     }
+
+    fn open_shortcut(&self, link: &Path) -> std::io::Result<()> {
+        self.start(link)
+    }
 }
 
 /// A [`FileRegistry`] whose `fail_at`-th `set` call fails (counting from 1); later ones work again, as a rollback needs.

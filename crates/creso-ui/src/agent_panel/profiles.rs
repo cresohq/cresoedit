@@ -30,7 +30,10 @@ impl CresoWorkspace {
         });
         AgentRegistry::push_approval_mode(&workspace_cwd, mode, cx);
         self.persist_agent_profiles_async(cx);
-        self.set_info(format!("Agent approval mode: {}", mode.display_name()));
+        self.set_info(tr!(
+            "agents.profiles.agent_approval_mode",
+            mode = creso_i18n::library_text(mode.display_name())
+        ));
 
         // Immediately approve waiting permission requests in this workspace allowed by the policy.
         if matches!(mode, ApprovalMode::Auto | ApprovalMode::AutoApprove) {
@@ -89,9 +92,9 @@ impl CresoWorkspace {
         AgentRegistry::set_codex_network_access_all(enabled, cx);
         self.persist_agent_profiles_async(cx);
         self.set_info(if enabled {
-            String::from("Codex network access enabled")
+            String::from(tr!("agents.profiles.codex_network_access_enabled"))
         } else {
-            String::from("Codex network access disabled")
+            String::from(tr!("agents.profiles.codex_network_access_disabled"))
         });
         cx.notify();
     }
@@ -124,10 +127,10 @@ impl CresoWorkspace {
                     input.update(cx, |state, cx| state.set_value("", window, cx));
                 }
                 self.persist_agent_profiles_async(cx);
-                self.set_info(format!(
-                    "Created {} profile “{}” — click Sign In to authenticate it.",
-                    provider.display_name(),
-                    profile.label
+                self.set_info(tr!(
+                    "agents.profiles.created_profile_click_sign_in_to",
+                    provider = provider.display_name(),
+                    profile = profile.label
                 ));
             }
             Err(err) => {
@@ -158,9 +161,10 @@ impl CresoWorkspace {
             .profile_by_id(profile_id)
             .map_or("profile", |p| p.label.as_str())
             .to_owned();
-        self.set_info(format!(
-            "Active {} account set to “{label}”.",
-            provider.display_name()
+        self.set_info(tr!(
+            "agents.profiles.active_account_set_to",
+            provider = provider.display_name(),
+            label
         ));
         cx.notify();
     }
@@ -178,15 +182,20 @@ impl CresoWorkspace {
         match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, cx) {
             Ok(AccountSwitchOutcome::Switched { live_id, label }) => {
                 self.remap_session_id_refs(local_id, live_id);
-                self.set_info(format!(
-                    "Switched this chat to “{label}” — conversation kept; prior context will be sent with your next message."
+                self.set_info(tr!(
+                    "agents.profiles.switched_this_chat_to_conversation",
+                    label
                 ));
             }
             Ok(AccountSwitchOutcome::Unchanged { label }) => {
                 let provider = self
                     .agent_session(local_id, cx)
                     .map_or("agent", |session| session.provider.display_name());
-                self.set_info(format!("Active {provider} account set to “{label}”."));
+                self.set_info(tr!(
+                    "agents.profiles.active_account_set_to",
+                    provider,
+                    label
+                ));
             }
             Err(err) => self.set_error(err),
         }
@@ -219,10 +228,10 @@ impl CresoWorkspace {
                     AgentRegistry::reset_profile_account(&profile, cx);
                 }
                 if enabled {
-                    self.set_info("New chats on this account use the stored API key.");
+                    self.set_info(tr!("agents.profiles.new_chats_on_this_account_use_2"));
                 } else {
                     self.refresh_cli_statuses_async(cx);
-                    self.set_info("New chats on this account use its own sign-in again.");
+                    self.set_info(tr!("agents.profiles.new_chats_on_this_account_use"));
                 }
             }
             Err(err) => self.report_error(crate::user_error::ErrorDomain::Agent, &err),
@@ -259,9 +268,9 @@ impl CresoWorkspace {
     ) {
         match result {
             Ok(true) => self.set_info(if use_api_key {
-                "This chat now uses the stored API key, starting with your next message."
+                tr!("agents.profiles.this_chat_now_uses_the_stored")
             } else {
-                "This chat now uses the account's sign-in, starting with your next message."
+                tr!("agents.profiles.this_chat_now_uses_the_accounts")
             }),
             Ok(false) => return,
             Err(err) => self.set_error(err),
@@ -274,7 +283,7 @@ impl CresoWorkspace {
         match self.update_agent_state(cx, |agents| agents.profiles.remove_profile(profile_id)) {
             Ok(_) => {
                 self.persist_agent_profiles_async(cx);
-                self.set_info("Removed account profile.");
+                self.set_info(tr!("agents.profiles.removed_account_profile"));
             }
             Err(err) => self.report_error(crate::user_error::ErrorDomain::Agent, &err),
         }

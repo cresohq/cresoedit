@@ -117,7 +117,14 @@ impl EnvironmentEditor {
         cx: &mut Context<'_, Self>,
     ) -> EnvironmentForm {
         let mut subscriptions = Vec::new();
-        let name = text_input(&env.name, "Name", false, window, cx, &mut subscriptions);
+        let name = text_input(
+            &env.name,
+            tr!("environments.shared.name"),
+            false,
+            window,
+            cx,
+            &mut subscriptions,
+        );
         let color = text_input(&env.color, "#RRGGBB", false, window, cx, &mut subscriptions);
         let rows = env
             .vars

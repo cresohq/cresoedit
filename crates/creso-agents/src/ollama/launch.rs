@@ -99,25 +99,57 @@ fn opencode_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, S
     vec![(String::from("OPENCODE_CONFIG_CONTENT"), config.to_string())]
 }
 
-/// Claude Code environment. Besides what `ollama launch claude` sets, `ANTHROPIC_MODEL` replaces
-/// its `--model` flag (the ACP adapter starts Claude Code itself), and `CLAUDE_MODEL_CONFIG`
-/// lists the installed models so the adapter's model picker offers them.
+/// Claude Code environment on Ollama at `host`.
 fn claude_env(host: &str, model: &str, models: &[ModelInfo]) -> Vec<(String, String)> {
-    let mut available: Vec<&str> = models.iter().map(|info| info.id.as_str()).collect();
+    let models = models.iter().map(|info| info.id.as_str()).collect();
+    claude_server_env(host, PLACEHOLDER_KEY, model, models)
+}
+
+/// Claude Code environment on the server at `root` (the address before `/v1/messages`), which
+/// gets `token` as its key. Besides what `ollama launch claude` sets, `ANTHROPIC_MODEL` replaces
+/// its `--model` flag (the ACP adapter starts Claude Code itself), and `CLAUDE_MODEL_CONFIG`
+/// lists the server's models so the adapter's model picker offers them.
+///
+/// Claude Code applies the `env` block and the `apiKeyHelper` of the user's and the project's
+/// settings after its own environment, so without `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` they
+/// could send the chat to another address, or the user's own key to this server. The variables
+/// set to nothing do the same when `CresoEdit` itself inherited them.
+pub(crate) fn claude_server_env<'a>(
+    root: &str,
+    token: &str,
+    model: &'a str,
+    mut available: Vec<&'a str>,
+) -> Vec<(String, String)> {
     if !available.contains(&model) {
         available.insert(0, model);
     }
     let model_config = json!({ "availableModels": available }).to_string();
     [
-        ("ANTHROPIC_BASE_URL", host),
-        ("ANTHROPIC_AUTH_TOKEN", PLACEHOLDER_KEY),
+        ("ANTHROPIC_BASE_URL", root),
+        ("ANTHROPIC_AUTH_TOKEN", token),
         ("ANTHROPIC_API_KEY", ""),
         ("ANTHROPIC_MODEL", model),
         ("ANTHROPIC_DEFAULT_OPUS_MODEL", model),
         ("ANTHROPIC_DEFAULT_SONNET_MODEL", model),
         ("ANTHROPIC_DEFAULT_HAIKU_MODEL", model),
+        ("ANTHROPIC_DEFAULT_FABLE_MODEL", model),
         ("CLAUDE_CODE_SUBAGENT_MODEL", model),
+        ("CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL", model),
+        // Subagent definitions can name a cloud model.
+        ("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"),
         ("CLAUDE_MODEL_CONFIG", model_config.as_str()),
+        ("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"),
+        ("ANTHROPIC_CUSTOM_HEADERS", ""),
+        ("ANTHROPIC_DEFAULT_MODEL", ""),
+        // Older versions prefer it to the Haiku model for background tasks.
+        ("ANTHROPIC_SMALL_FAST_MODEL", ""),
+        ("CLAUDE_CODE_OAUTH_TOKEN", ""),
+        ("CLAUDE_CODE_USE_ANTHROPIC_AWS", ""),
+        ("CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", ""),
+        ("CLAUDE_CODE_USE_BEDROCK", ""),
+        ("CLAUDE_CODE_USE_FOUNDRY", ""),
+        ("CLAUDE_CODE_USE_MANTLE", ""),
+        ("CLAUDE_CODE_USE_VERTEX", ""),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))

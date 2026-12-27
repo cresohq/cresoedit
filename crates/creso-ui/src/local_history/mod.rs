@@ -40,17 +40,20 @@ const RECORD_INTERVAL: Duration = Duration::from_millis(300);
 const LIMITS_DELAY: Duration = Duration::from_millis(1500);
 
 /// Context menu entry that opens the Local History dialog, and whether it is disabled.
-pub(crate) const fn menu_entry(enabled: bool) -> (&'static str, bool) {
+pub(crate) fn menu_entry(enabled: bool) -> (&'static str, bool) {
     if enabled {
-        ("Local History…", false)
+        (tr!("local_history.local_history.local_history"), false)
     } else {
-        ("Local History (Turned Off)", true)
+        (
+            tr!("local_history.local_history.local_history_turned_off"),
+            true,
+        )
     }
 }
 
 /// Shown where a Local History action is unavailable because the setting is off.
-pub(crate) const TURNED_OFF_NOTICE: &str =
-    "Local History is turned off. Turn it on in Settings → Files & Folders.";
+pub(crate) const TURNED_OFF_NOTICE: creso_i18n::Key =
+    tr_key!("local_history.local_history.local_history_is_turned_off_turn");
 
 /// Shared history stores keyed by canonical project root.
 #[derive(Default)]
@@ -103,6 +106,14 @@ impl LocalHistory {
                 .entry(root.to_path_buf())
                 .or_insert_with(|| Arc::new(HistoryStore::new(root, &Self::data_root(), limits))),
         )
+    }
+
+    /// Forgets the store of a project whose folder is about to be renamed. It may still be
+    /// recording a change: that is over once the returned store has no other owner.
+    pub(crate) fn forget(root: &Path, cx: &mut App) -> Option<Arc<HistoryStore>> {
+        cx.has_global::<Self>()
+            .then(|| cx.global_mut::<Self>().stores.remove(root))
+            .flatten()
     }
 
     /// Every store created in this session.

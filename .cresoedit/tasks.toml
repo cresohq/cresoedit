@@ -55,3 +55,32 @@ perl -MPOSIX -e 'exit if fork; POSIX::setsid(); exit if fork; exec @ARGV' \
 [[task]]
 name = "build mac"
 command = "git pull --ff-only && ./scripts/bundle-macos.sh"
+
+[[task]]
+name = "install phone"
+command = '''
+# Builds the phone app from the latest main and installs it on the Android phone
+# connected by USB (USB debugging on). Pairing and settings on the phone are kept.
+set -eu
+if [ -z "${ANDROID_HOME:-}" ]; then
+  for sdk in "$HOME/Android/Sdk" "$HOME/Library/Android/sdk"; do
+    if [ -d "$sdk" ]; then export ANDROID_HOME="$sdk"; fi
+  done
+fi
+if [ -z "${JAVA_HOME:-}" ] && jdk=$(mise where java@temurin-21 2>/dev/null); then export JAVA_HOME="$jdk"; fi
+if [ -z "${JAVA_HOME:-}" ] && [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then export JAVA_HOME=/opt/homebrew/opt/openjdk@21; fi
+adb="${ANDROID_HOME:?Android SDK not found}/platform-tools/adb"
+git pull --ff-only || echo "Could not pull, building the current state."
+./scripts/build-android.sh debug
+"$adb" start-server
+i=0
+until [ "$("$adb" -d get-state 2>/dev/null)" = device ]; do
+  if [ "$i" -eq 0 ]; then echo "Waiting for the phone: plug it in, turn on USB debugging, and allow this computer."; fi
+  i=$((i + 1))
+  if [ "$i" -gt 60 ]; then echo "No phone found."; "$adb" devices -l; exit 1; fi
+  sleep 2
+done
+"$adb" -d install -r mobile/androidApp/build/outputs/apk/debug/androidApp-debug.apk
+"$adb" -d shell am start -n dev.creso.edit.debug/dev.creso.edit.MainActivity
+echo "Done: the app is on the phone."
+'''

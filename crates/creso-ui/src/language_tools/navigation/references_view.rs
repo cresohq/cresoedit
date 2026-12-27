@@ -107,7 +107,9 @@ impl ReferencesView {
                                     .flex_shrink_0()
                                     .text_xs()
                                     .text_color(theme.warning)
-                                    .child("outside the project"),
+                                    .child(tr!(
+                                        "language_tools.references_view.outside_the_project"
+                                    )),
                             )
                         })
                         .into_any_element(),
@@ -120,7 +122,7 @@ impl ReferencesView {
                 let location = if row.preview.is_some() {
                     format!("{}:{}", row.line, row.column)
                 } else {
-                    format!("byte {}", row.offset)
+                    tr!("language_tools.references_view.byte", offset = row.offset)
                 };
                 let mut line = div()
                     .flex()
@@ -184,16 +186,15 @@ impl Render for ReferencesView {
             .py_2p5()
             .border_b_1()
             .border_color(theme.border)
-            .child(
-                div()
-                    .text_sm()
-                    .child(format!("References · {}", summary(&self.groups))),
-            )
+            .child(div().text_sm().child(tr!(
+                "language_tools.references_view.references",
+                groups = summary(&self.groups)
+            )))
             .child(
                 div()
                     .text_xs()
                     .text_color(theme.muted_foreground)
-                    .child("↑↓ · Enter to open · Esc"),
+                    .child(tr!("language_tools.shared.enter_to_open_esc")),
             );
         #[expect(
             clippy::cast_precision_loss,

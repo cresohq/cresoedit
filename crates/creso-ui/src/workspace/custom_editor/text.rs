@@ -107,8 +107,12 @@ impl CustomEditorView {
                         match document.resume_view(&token) {
                             Ok((effect, top)) => return Ok((effect, Some(top))),
                             Err(_) => {
-                                initial.message =
-                                    Some("The previous table view could not be restored.".into());
+                                initial.message = Some(
+                                    tr!(
+                                        "extensions.custom_editor.the_previous_table_view_could_not"
+                                    )
+                                    .into(),
+                                );
                             }
                         }
                     }
@@ -132,8 +136,9 @@ impl CustomEditorView {
                     }
                     Err(error) => {
                         view.stop(
-                            &format!(
-                                "Could not update the grid. The text is still available. {error}"
+                            &tr!(
+                                "extensions.custom_editor.could_not_update_the_grid_the",
+                                error
                             ),
                             cx,
                         );
@@ -168,13 +173,16 @@ impl CustomEditorView {
         let revision = text.revision;
         let result = text.editor.update(cx, |editor, cx| {
             if !editor.is_editable() || self.layout.read_only {
-                return Err("The text is read-only.");
+                return Err(tr!("extensions.custom_editor.the_text_is_read_only"));
             }
             match action {
                 Apply::History(true) => editor.redo_edit(window, cx),
                 Apply::History(false) => editor.undo_edit(window, cx),
                 Apply::Edit(mut effect) => {
-                    let transaction = effect.transaction.take().ok_or("Missing text changes.")?;
+                    let transaction = effect
+                        .transaction
+                        .take()
+                        .ok_or_else(|| tr!("extensions.custom_editor.missing_text_changes"))?;
                     validate_transaction(&transaction, revision, editor.text())?;
                     let edits: Vec<_> = transaction
                         .edits
@@ -266,7 +274,8 @@ impl CustomEditorView {
                         if let Some(text) = &mut view.text {
                             if result.is_err() {
                                 cx.emit(CustomEditorEvent::Message(
-                                    "Could not save the table view.".into(),
+                                    tr!("extensions.custom_editor.could_not_save_the_table_view")
+                                        .into(),
                                 ));
                             }
                             text.token = result.ok().map(|token| SavedView {

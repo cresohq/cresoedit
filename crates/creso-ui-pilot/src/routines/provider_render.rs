@@ -46,7 +46,7 @@ impl RoutinesView {
             .xsmall()
             .outline()
             .label(format!("{} ▾", current.display_name()))
-            .tooltip("Agent that runs the routine")
+            .tooltip(tr!("routines.provider_render.agent_that_runs_the_routine"))
             .dropdown_menu(move |mut menu, _, cx| {
                 for provider in ALL_PROVIDERS {
                     let reason = block_reason(provider, cx);
@@ -93,7 +93,7 @@ impl RoutinesView {
             .as_ref()
             .and_then(|id| profiles.iter().find(|(pid, _)| pid == id))
             .map_or_else(
-                || String::from("Active account"),
+                || String::from(tr!("routines.provider_render.active_account")),
                 |(_, label)| label.clone(),
             );
         let view = cx.weak_entity();
@@ -102,9 +102,16 @@ impl RoutinesView {
             .outline()
             .min_w(px(0.0))
             .label(format!("{label} ▾"))
-            .tooltip(format!("Account used for the runs: {label}"))
+            .tooltip(tr!(
+                "routines.provider_render.account_used_for_the_runs",
+                label
+            ))
             .dropdown_menu(move |mut menu, _, _| {
-                let choices = std::iter::once((None, String::from("Active account"))).chain(
+                let choices = std::iter::once((
+                    None,
+                    String::from(tr!("routines.provider_render.active_account")),
+                ))
+                .chain(
                     profiles
                         .iter()
                         .map(|(id, label)| (Some(id.clone()), label.clone())),
@@ -130,13 +137,15 @@ impl RoutinesView {
         let current = form.provider.model.clone();
         let label = current
             .clone()
-            .unwrap_or_else(|| String::from("Default model"));
+            .unwrap_or_else(|| String::from(tr!("routines.provider_render.default_model")));
         let view = cx.weak_entity();
         let fill = Rc::new(
             move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
                 let known = ModelCatalog::menu(provider, cx);
-                let mut choices: Vec<(Option<String>, String)> =
-                    vec![(None, String::from("Default model"))];
+                let mut choices: Vec<(Option<String>, String)> = vec![(
+                    None,
+                    String::from(tr!("routines.provider_render.default_model")),
+                )];
                 choices.extend(known.choices.into_iter().map(|c| (Some(c.id), c.label)));
                 // Keep a saved model selectable even when the CLI did not report it.
                 if let Some(saved) = current.as_ref()
@@ -158,7 +167,10 @@ impl RoutinesView {
                     ));
                 }
                 if only_default && known.loading {
-                    menu = menu.item(PopupMenuItem::new("Loading models…").disabled(true));
+                    menu = menu.item(
+                        PopupMenuItem::new(tr!("routines.provider_render.loading_models"))
+                            .disabled(true),
+                    );
                 }
                 menu
             },
@@ -168,7 +180,7 @@ impl RoutinesView {
             .outline()
             .min_w(px(0.0))
             .label(format!("{label} ▾"))
-            .tooltip(format!("Model: {label}"))
+            .tooltip(tr!("routines.provider_render.model", label))
             .dropdown_menu(move |menu, window, cx| {
                 live_catalog_menu(menu, Some(provider), window, cx, &fill)
             })
@@ -181,7 +193,7 @@ impl RoutinesView {
             Some(form.provider.provider),
             form.provider.model.clone(),
             form.provider.thinking.clone(),
-            "Thinking level for the runs",
+            tr!("routines.provider_render.thinking_level_for_the_runs"),
             true,
             Rc::new(move |thinking, cx| {
                 let _ = view.update(cx, |view, cx| {

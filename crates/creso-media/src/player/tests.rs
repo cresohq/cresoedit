@@ -129,13 +129,52 @@ fn plays_files_with_unusual_names_and_sound() -> Result<(), Box<dyn std::error::
 }
 
 #[test]
+fn plays_a_sound_file_to_its_end() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("tone.wav");
+    let tone = Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .args(["sine=frequency=440:duration=1", "-y"])
+        .arg(&path)
+        .status();
+    match tone {
+        Ok(status) => assert!(status.success()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(err) => return Err(err.into()),
+    }
+    let info = probe(&path)?;
+    assert!(info.video.is_none() && info.has_audio());
+    let options = PlayerOptions {
+        start: Duration::ZERO,
+        playing: true,
+        muted: true,
+    };
+    let mut player = Player::start(&path, &info, options)?;
+    assert_eq!(player.fps(), None);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !player.finished() {
+        assert!(player.take_due_frame().is_none());
+        assert!(Instant::now() < deadline, "playback did not end");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // A machine without a sound device (CI) says so instead of pretending to play.
+    if player.error().is_none() {
+        assert!(player.position() >= Duration::from_millis(990));
+    } else {
+        assert_eq!(player.error(), Some("no sound output device is available"));
+    }
+    Ok(())
+}
+
+#[test]
 fn decodes_a_real_file_when_ffmpeg_is_installed() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let Some(path) = test_video(dir.path()) else {
         return Ok(());
     };
     let info = probe(&path)?;
-    assert_eq!((info.video.size.width, info.video.size.height), (64, 48));
+    let size = info.video.as_ref().map(|video| video.size);
+    assert_eq!(size.map(|size| (size.width, size.height)), Some((64, 48)));
     assert!(!info.has_audio());
 
     let options = PlayerOptions {

@@ -112,7 +112,7 @@ fn tabs_without_ffmpeg_start_over_when_it_is_there(cx: &mut TestAppContext) {
         });
     }
     unreadable.update(cx, |view, cx| {
-        view.fail(&creso_media::MediaError::NoVideo, cx);
+        view.fail(&creso_media::MediaError::NoStreams, cx);
         assert!(matches!(view.phase, Phase::Failed(_)));
     });
     cx.update(|cx| cx.set_global(FfmpegReady));

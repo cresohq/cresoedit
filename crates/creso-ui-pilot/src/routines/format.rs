@@ -1,16 +1,13 @@
 //! Words for the routines list: when a run happens, and how a run ended.
 
-use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, Weekday};
+use creso_pilot::routine::calendar::{CivilDate, TimeOfDay};
 use creso_pilot::routine::{Routine, RunRecord, RunResult};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use super::describe::date_label;
+use creso_ui_shared::dates;
 use creso_ui_shared::view_helpers::Tone;
-
-/// Short month names.
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 /// `Today 08:00`, `Tomorrow 08:00`, `Yesterday 08:00`, `Mon, Dec 14 08:00`, or with the year when
 /// it differs from `now`'s (`Jan 4, 2028 08:00`).
@@ -21,19 +18,14 @@ pub(super) fn when_label(at: i64, now: i64, tz: &TimeZone, twelve_hour: bool) ->
     let today = local_parts(now, tz).map(|(date, _)| date);
     let time = time.label(twelve_hour);
     let offset = today.map(|today| date.epoch_day() - today.epoch_day());
-    let month = MONTHS
-        .get(usize::from(date.month.saturating_sub(1)))
-        .copied()
-        .unwrap_or("?");
     match offset {
-        Some(0) => format!("Today {time}"),
-        Some(1) => format!("Tomorrow {time}"),
-        Some(-1) => format!("Yesterday {time}"),
+        Some(0) => tr!("routines.routines.today", time),
+        Some(1) => tr!("routines.routines.tomorrow", time),
+        Some(-1) => tr!("routines.routines.yesterday", time),
         _ if today.is_some_and(|today| today.year == date.year) => {
-            let weekday = Weekday::short(date.weekday());
-            format!("{weekday}, {month} {} {time}", date.day)
+            format!("{} {time}", date_label(date, dates::weekday_month_day))
         }
-        _ => format!("{month} {}, {} {time}", date.day, date.year),
+        _ => format!("{} {time}", date_label(date, dates::short_month_day_year)),
     }
 }
 
@@ -61,11 +53,16 @@ pub(super) fn next_run_label(
     twelve_hour: bool,
 ) -> String {
     if routine.paused {
-        return String::from("Paused");
+        return String::from(tr!("routines.routines.paused"));
     }
     routine.next_run(tz).map_or_else(
-        || String::from("No more runs"),
-        |at| format!("Next run {}", when_label(at, now, tz, twelve_hour)),
+        || String::from(tr!("routines.routines.no_more_runs")),
+        |at| {
+            tr!(
+                "routines.routines.next_run",
+                twelve_hour = when_label(at, now, tz, twelve_hour)
+            )
+        },
     )
 }
 
@@ -86,7 +83,7 @@ pub(super) fn run_line(run: &RunRecord, now: i64, tz: &TimeZone, twelve_hour: bo
         parts.push(provider.display_name().to_owned());
     }
     if !run.scheduled {
-        parts.push(String::from("Run by hand"));
+        parts.push(String::from(tr!("routines.routines.run_by_hand")));
     }
     if !run.detail.trim().is_empty() {
         parts.push(run.detail.clone());

@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use creso_core::{DocumentId, ReadOnlyPolicy};
 
 /// The question a save of a read-only file asks.
-pub(in crate::workspace) const QUESTION: &str = "File is read-only – overwrite anyway?";
+pub(in crate::workspace) const QUESTION: creso_i18n::Key =
+    tr_key!("workspace.read_only.file_is_read_only_overwrite_anyway");
 
-/// The answers to [`QUESTION`] per tab, for the file the tab saves to.
+/// The answers to `QUESTION` per tab, for the file the tab saves to.
 #[derive(Debug, Default)]
 pub(in crate::workspace) struct ReadOnlySaves {
     /// Tabs with the question open, and whether a save that asked wants to close the tab.

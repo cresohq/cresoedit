@@ -1,0 +1,325 @@
+[autosave]
+autosave_off = "自动保存：关"
+autosave_on = "自动保存：开"
+
+[bootstrap]
+filter_projects = "筛选项目…"
+
+[config]
+automatic_agent_cli_updates_off = "自动更新智能体 CLI：关"
+automatic_agent_cli_updates_on = "自动更新智能体 CLI：开"
+bracket_pair_colors_off = "括号对着色：关"
+bracket_pair_colors_on = "括号对着色：开"
+editorconfig_off = "EditorConfig：关"
+editorconfig_on = "EditorConfig：开"
+file_list_labels = "文件列表显示方式：{value}"
+keymap_preset = "快捷键预设：{preset}"
+shortcut_style = "快捷键风格：{style}"
+
+[documents]
+could_not_open_file = "无法打开文件：{err}"
+drag_a_sidebar_file_or_another = "将侧边栏中的文件或另一个标签页拖到边缘以拆分编辑器"
+new_file = "新建文件（{language}）"
+split_pane_closed = "已关闭拆分窗格"
+split_view_opened_drag_files_or = "已打开拆分视图（拖动文件或标签页即可拆分）"
+
+[editor_commands]
+changed_line_endings_to = "已将行尾符更改为 {label}"
+could_not_reopen_as = "无法以 {encoding} 编码重新打开 {name}：{err}"
+font_size_px = "字号：{size} px"
+language = "语言：{next_lang}"
+minimap_off = "缩略图：关"
+minimap_on = "缩略图：开"
+reopen = "重新打开"
+reopen_with = "以 {encoding} 编码重新打开 {doc}？"
+reopened_as = "已以 {actual} 编码重新打开 {name}。"
+show_whitespace_off = "显示空白字符：关"
+show_whitespace_on = "显示空白字符：开"
+soft_wrap_off_exceptions_still_wrap = "自动换行：关（例外情况仍会换行）"
+soft_wrap_on = "自动换行：开"
+sticky_scroll_max_lines = "粘性滚动最大行数：{lines}"
+sticky_scroll_off = "粘性滚动：关"
+sticky_scroll_on = "粘性滚动：开"
+surround_selection_off = "包围所选内容：关"
+surround_selection_on = "包围所选内容：开"
+the_unsaved_changes_in_this_tab = "此标签页中未保存的更改将被放弃。"
+this_tab_cannot_be_saved_in = "此标签页无法以其他编码保存。"
+
+[editor_context_menu]
+copy_path_with_line = "复制路径和行号"
+copy_relative_path_with_line = "复制相对路径和行号"
+
+[encoding_menu]
+reopen_with_encoding = "通过编码重新打开"
+save_with_encoding = "通过编码保存"
+
+[external_terminal]
+could_not_open_a_terminal = "无法在 {cwd} 中打开终端"
+could_not_open_terminal_app = "无法打开 Terminal.app（{status}）"
+could_not_open_terminal_app_2 = "无法打开 Terminal.app（{err}）"
+open_in_external_terminal = "在外部终端中打开"
+open_in_integrated_terminal = "在集成终端中打开"
+opened_external_terminal = "已打开外部终端"
+opened_integrated_terminal = "已打开集成终端"
+
+[ffmpeg_install]
+a_package_manager = "包管理器"
+cancelling = "正在取消…"
+cresoedit_plays_videos_and_sound_with = "CresoEdit 使用 ffmpeg 和 ffprobe 播放视频和声音，但在此计算机上未找到它们。"
+download_ffmpeg = "下载 FFmpeg"
+ffmpeg_is_installed = "FFmpeg 已安装。"
+ffmpeg_is_not_installed = "未安装 FFmpeg"
+install_ffmpeg = "安装 FFmpeg"
+install_it_with = "使用 {installer} 安装："
+install_it_with_this_command_in = "在终端中使用此命令安装，然后选择“重试”："
+install_it_with_your_systems_package = "使用系统的包管理器或从下载页面安装，然后选择“重试”。"
+installing = "正在安装…"
+installing_ffmpeg_with_this_can_take = "正在使用 {installer} 安装 FFmpeg。这可能需要几分钟…"
+looking_for_a_way_to_install = "正在查找安装方式…"
+stopping = "正在停止 {installer}…"
+the_install_failed = "安装失败："
+
+[formatting]
+format_on_save_off = "保存时格式化：关"
+format_on_save_on = "保存时格式化：开"
+the_extension_stopped = "扩展已停止"
+timed_out = "超时"
+
+[general]
+autosave = "自动保存"
+color_theme = "颜色主题"
+cursor_position = "光标位置"
+drag_a_folder_into_the_window = "将文件夹拖入窗口即可打开，或将侧边栏中的文件拖到边缘以拆分编辑器"
+encoding = "编码"
+environment = "环境"
+file_labels = "文件显示方式"
+file_path = "文件路径"
+find_file_terminal_sidebar_move_line = "{quick_open} 查找文件 · {toggle_terminal} 终端 · {toggle_sidebar} 侧边栏 · {move_line_up}/↓ 移动行 · {zoom_in}/{zoom_out} 缩放 · {open_settings} 设置"
+git_branch = "Git 分支"
+git_profile = "Git 身份"
+language = "语言"
+line_ending = "行尾符"
+open_project_folder = "打开项目文件夹（{open_folder}）"
+opened_demo_tabs_rust_typescript_php = "已打开演示标签页（Rust · TypeScript · PHP）— 按 {quick_open} 查找文件"
+project_manager = "项目管理器（{toggle_project_manager}）"
+save_changes_to_before_closing = "关闭前保存对“{doc}”的更改？"
+save_close = "保存并关闭"
+settings = "设置"
+soft_wrap = "自动换行"
+status_messages = "状态消息"
+zoom_level = "缩放级别"
+
+[install_modal]
+cancelled_the_install = "已取消安装 {tool}"
+format_on_save_asks_again_about = "保存时格式化将再次询问缺少的格式化工具"
+installed = "已安装 {tool}"
+
+[language_prompt]
+dont_ask_again = "不再询问"
+gets_its_colors_as_soon_as = "语言包就绪后，“{file}”会立即显示语法高亮。"
+has_no_syntax_highlighting_without_it = "没有它，“{file}”就没有语法高亮。"
+install_the_language_pack = "安装 {name} 语言包？"
+installing_the_language_pack = "正在安装 {name} 语言包…"
+the_language_pack_is_not_working = "{name} 语言包无法正常工作"
+try_again = "重试"
+
+[lifecycle]
+answer_the_open_dialog_about_unsaved = "请先处理已打开的未保存更改对话框。"
+cresoedit_recovered_from_a_crash = "CresoEdit 已从崩溃中恢复。"
+log_level_set_to_restart_cresoedit = "日志级别已设为 {level}。重启 CresoEdit 后生效。"
+project_folder_not_found = "未找到项目文件夹：{missing}"
+saving_took_too_long_nothing_was = "保存用时过长。未关闭任何内容。"
+
+[linux]
+no_terminal_emulator_found_set = "未找到终端模拟器。请将 $TERMINAL 设为你的终端命令。"
+
+[markdown_preview]
+go_to_definition = "转到定义"
+open_markdown_preview = "打开 Markdown 预览"
+preview = "{source}（预览）"
+select_all = "全选"
+show_code_actions = "显示代码操作"
+
+[modals]
+file_dialog_failed = "文件对话框出错：{err}"
+files_line_symbol_project_symbol_todo = "文件、:行号、@符号、#项目内符号、!待办或 >命令…"
+folder_dialog_failed = "文件夹对话框出错：{err}"
+open_files_in_cresoedit = "在 CresoEdit 中打开文件"
+open_project_folder_in_cresoedit = "在 CresoEdit 中打开项目文件夹"
+
+[open_paths]
+could_not_open = "无法打开 {path}：{err}"
+files_changed_on_disk_use_save = "{tabs}{count} 个文件在磁盘上已更改：使用“另存为”保留你的编辑。"
+n_1_file_changed_on_disk_use = "{tabs}1 个文件在磁盘上已更改：使用“另存为”保留你的编辑。"
+restored_1_unsaved_tab = "已恢复 1 个未保存的标签页。"
+restored_unsaved_tabs = "已恢复 {count} 个未保存的标签页。"
+
+[path_clipboard]
+copied_path_with_line = "已复制路径和行号"
+copied_paths = { other = "已复制 {count} 个路径" }
+copied_relative_path_with_line = "已复制相对路径和行号"
+copied_relative_paths = { other = "已复制 {count} 个相对路径" }
+copy_path = "复制路径"
+copy_relative_path = "复制相对路径"
+reveal_in_finder = "在 Finder 中显示"
+show_in_file_explorer = "在文件资源管理器中显示"
+show_in_file_manager = "在文件管理器中显示"
+
+[plan]
+and_more = "以及另外 {rest} 个"
+discard_delete = "放弃并删除"
+has_changes_that_are_not_saved = "“{name}”有未保存的更改。"
+save_changes_before_closing_the_window = "关闭窗口前保存更改？"
+save_changes_before_deleting = "删除前保存更改？"
+save_changes_before_quitting = "退出前保存更改？"
+save_changes_before_switching_projects = "切换项目前保存更改？"
+save_delete = "保存并删除"
+save_writes_them_before_the_delete = "选择保存会在删除前写入这些更改，撤销删除后即可恢复。如果放弃，更改将丢失。"
+these_files_have_changes_that_are = "以下文件有未保存的更改："
+they_cannot_be_restored_later_if = "这些更改以后无法恢复：如果放弃，更改将丢失。"
+
+[policy]
+allow_or_deny_this_projects_first = "请先允许或拒绝此项目的 {tool}"
+could_not_run = "{tool} 无法运行"
+document_is_already_formatted = "文档无需格式化（{tool}）"
+formatted_with = "已使用 {tool} 格式化"
+formatting_skipped_because_the = "文档已更改，因此跳过格式化。"
+install_from_extensions_languages = "请从“扩展 → 语言”安装 {language}"
+install_from_extensions_languages_to = "从“扩展 → 语言”安装 {language} 以格式化此文件"
+no_formatter_for = "没有适用于 {language} 的格式化工具"
+not_found = "未找到 {tool}"
+pick_a_formatter_in_settings_editor = "请在“设置 → 编辑器 → 格式化工具”中选择 {language} 格式化工具"
+reported_an_error = "{tool} 报告了错误"
+saved = "已保存：{display_name}"
+saved_already_formatted = "已保存：{display_name}（无需格式化，{tool}）"
+saved_formatted_with = "已保存：{display_name}（已使用 {tool} 格式化）"
+saved_without_formatting = "已保存 {display_name}，但未格式化：{reason}"
+several_extensions_format_pick_one_in = "有多个扩展可格式化 {language}：请在“设置 → 编辑器 → 格式化工具”中选择一个"
+timed_out = "{tool} 超时"
+
+[preferences]
+all_files_e_g_json_css = "所有文件（例如 json, css）"
+automatic_update_checks_off = "自动检查更新：关"
+automatic_update_checks_on = "自动检查更新：开"
+confirm_file_deletion_off = "删除文件前确认：关"
+confirm_file_deletion_on = "删除文件前确认：开"
+could_not_load_icon_packs = "无法加载图标包：{err}"
+indent_guides_off = "缩进参考线：关"
+indent_guides_on = "缩进参考线：开"
+interface_zoom = "界面缩放：{scale}%"
+interface_zoom_reset_to_100 = "界面缩放已重置为 100%"
+opened_config_toml_save_to_apply = "已打开 config.toml（保存后应用更改）"
+preview_tabs = "预览标签页"
+preview_tabs_off = "预览标签页：关"
+preview_tabs_on = "预览标签页：开"
+preview_toolbar = "预览工具栏：{position}"
+project_symbols_in_completions_need = "补全中的项目符号需要启用“符号搜索和转到定义”"
+project_symbols_in_completions_off = "补全中的项目符号：关"
+project_symbols_in_completions_on = "补全中的项目符号：开"
+search_settings = "搜索设置…"
+show_close_button = "显示关闭按钮"
+show_tab_icons = "显示标签页图标"
+snippets_in_completion_off = "补全中的代码片段：关"
+snippets_in_completion_on = "补全中的代码片段：开"
+symbol_search_go_to_definition_off = "符号搜索和转到定义：关"
+symbol_search_go_to_definition_on = "符号搜索和转到定义：开"
+tab_size = "制表符大小：{tab_size}"
+toolbar_bottom = "工具栏在底部"
+toolbar_top = "工具栏在顶部"
+
+[project]
+could_not_list_project_folder = "无法列出项目文件夹：{err}"
+could_not_open_project = "无法打开项目：{err}"
+file_watcher_unavailable = "文件监视器不可用（{err}）"
+opened = "已打开“{project_name}”"
+opening = "正在打开“{project_name}”…"
+outside_changes_are_not_watched = "未监视外部更改：{reason}"
+
+[read_only]
+file_is_read_only_overwrite_anyway = "文件是只读的，仍要覆盖吗？"
+
+[remote_badge]
+remote_project_over_ssh_as_terminals = "以 {identity} 通过 SSH 连接的远程项目。终端、任务、Git、搜索和智能体都在此主机上运行。"
+ssh = "SSH：{identity}"
+ssh_disconnected = "SSH：{host}（已断开连接）"
+the_ssh_connection_is_down_click = "SSH 连接已断开。单击以重新连接。"
+
+[replace_report]
+files_could_not_be_changed = { other = "{count} 个文件无法更改" }
+no_replacements_made = "未进行任何替换"
+replaced_matches_across_files = "已替换 {files} 个文件中的 {replacements} 个匹配项"
+see_project_search = "{done}。{failed}（请查看项目搜索）"
+
+[save]
+not_saved_is_read_only = "未保存：{name} 是只读的。"
+overwrite = "覆盖"
+save_dialog_failed = "保存对话框出错：{err}"
+saved_the_earlier_revision_the_tab = "已保存较早的版本。标签页中仍有未保存的更改。"
+wait_for_the_current_save_to_2 = "请等待当前保存完成"
+
+[search]
+exclude_example = "例如 tests, .snap"
+find_in_project = "在项目中查找…"
+include_example = "例如 ./src, .rs"
+replace_in_project = "在项目中替换…"
+
+[selection_occurrences]
+file_is_too_large_to_select = "文件过大，无法选择所有匹配项（超过 {max_selection_occurrence_bytes} MiB）"
+selected_the_first_occurrences_limit = "已选择前 {max_selection_occurrences} 个匹配项（已达上限）"
+
+[shared]
+save_failed = "保存失败：{err}"
+saved = "已保存：{name}"
+wait_for_the_current_save_to = "请等待当前保存完成。"
+
+[status_bar]
+ai = "✦ AI"
+ai_2 = "✦ AI ({count})"
+ai_3 = "✦ AI ({count}!)"
+ai_background = "✦ AI（后台 {count}）"
+audio = "音频"
+auto_off = "自动保存：关"
+auto_on = "自动保存：开"
+environment_for_new_terminals_and = "此项目的新终端和任务所用的环境"
+extension = "扩展"
+image = "图像"
+labels = "文件显示：{file_display}"
+ln_col = "行 {line}，列 {column}"
+no_environment = "无环境"
+open_config_toml = "打开 config.toml"
+show_in_extensions = "在扩展中显示"
+video = "视频"
+wrap_auto = "换行：自动"
+wrap_off = "换行：关"
+wrap_on = "换行：开"
+
+[support_file]
+could_not_open = "无法打开 {name}：{err}"
+
+[trust_modal]
+allow = "允许"
+allow_it_only_if_you_trust = "仅在你信任此项目时才允许。{deny}CresoEdit 会记住你对此项目的选择。"
+allowed_this_projects_config = "已允许此项目的 {tool} 配置"
+allowed_this_projects_own = "已允许此项目自带的 {tool}"
+comes_with_its_own_it_is = "“{project}”自带 {tool}。它是项目文件中的程序，将以你的权限运行。"
+dont_allow = "不允许"
+dont_allow_formats_with_the_installed = "选择“不允许”时，将使用此计算机上安装的 {tool} 进行格式化，且不使用会运行代码的项目设置。"
+dont_allow_formats_without_the = "选择“不允许”时，格式化将不使用此项目的 {tool} 设置。"
+has_a_config_that_runs_code = "“{project}”的 {tool} 配置会以你的权限运行项目文件中的代码（脚本或插件），使用此计算机上安装的 {tool} 时也是如此。"
+load_this_projects_config = "加载此项目的 {tool} 配置？"
+run_this_projects = "运行此项目的 {tool}？"
+this_project_formats_with_the = "此项目将使用已安装的 {tool} 进行格式化"
+this_project_formats_without_its = "此项目格式化时将不使用其 {tool} 配置"
+
+[video_view]
+ffmpeg_cannot_play_this_file = "FFmpeg 无法播放此文件：{reason}"
+mute_m = "静音（M）"
+open_in_system_player = "在系统播放器中打开"
+pause_space = "暂停（Space）"
+play_space = "播放（Space）"
+the_video_has_no_frames = "视频没有任何帧。"
+this_file_cannot_be_played = "无法播放此文件：{reason}。"
+unmute_m = "取消静音（M）"
+
+[viewers]
+saved_a_copy = "已保存副本：{name}"

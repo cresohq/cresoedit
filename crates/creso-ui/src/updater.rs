@@ -167,6 +167,15 @@ pub(crate) fn register(cx: &mut App) {
         report_setup_outcome(cx);
         cx.on_app_quit(start_setup_on_quit).detach();
     }
+    if cfg!(target_os = "linux") {
+        cx.background_executor()
+            .spawn(async {
+                if let Some(installation) = linux::installation() {
+                    creso_update::repair_menu_entry(&installation);
+                }
+            })
+            .detach();
+    }
     cx.on_action(|_: &CheckForUpdates, cx| start_check(cx, CheckKind::Manual));
     if cfg!(target_os = "macos") {
         schedule_automatic_check(cx);
@@ -291,8 +300,7 @@ pub(crate) fn install_and_relaunch(cx: &mut App) {
                 // Sparkle should have terminated us; if we are still running, surface a hint.
                 set_phase(
                     UpdatePhase::Failed(
-                        "Update installer started. Quit CresoEdit if it does not relaunch."
-                            .to_owned(),
+                        tr!("updater.updater.update_installer_started_quit").to_owned(),
                     ),
                     cx,
                 );
@@ -480,10 +488,7 @@ fn report_setup_outcome(cx: &App) {
         cx.update(|cx| {
             cx.update_global::<UpdateState, _>(|state, _| {
                 state.dismissed = false;
-                state.phase = UpdatePhase::Failed(format!(
-                    "CresoEdit {} was not installed. {}",
-                    outcome.version, outcome.message
-                ));
+                state.phase = UpdatePhase::Failed(tr!("updater.updater.cresoedit_was_not_installed", version = outcome.version, message = outcome.message));
             });
         });
     })

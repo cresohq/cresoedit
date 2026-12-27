@@ -410,6 +410,15 @@ class AppReleaseTests(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertIn("actions/attest-build-provenance@", job_block(text, job))
 
+    def test_every_linux_package_kind_is_uploaded_and_attested(self):
+        upload = job_block(APP_RELEASE.read_text(), "linux-upload")
+        script = (WORKFLOWS.parent.parent / "scripts/package-linux.sh").read_text()
+        for name in ("AppImage", "deb", "tar.gz", "pkg.tar.zst"):
+            with self.subTest(name=name):
+                self.assertIn(f".{name}\"", script)
+                self.assertIn(f".{name}\"", upload)
+                self.assertIn(f"linux/*.{name}\n", upload)
+
 
 class ArchiveTestTests(unittest.TestCase):
     """First-party extension packages are loaded by the ignored archive tests before publishing."""

@@ -143,6 +143,16 @@ impl PilotStore {
         }
     }
 
+    /// Moves the Pilot folder of a project whose folder was renamed from the store `from`
+    /// to this one. Returns whether there was anything to move. Blocking.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError`] when the folder cannot be moved.
+    pub fn take_over(&self, from: &Self) -> Result<bool, StoreError> {
+        Ok(creso_core::move_stored_data(&from.dir, &self.dir)?)
+    }
+
     /// The project's Pilot folder.
     pub fn dir(&self) -> &Path {
         &self.dir

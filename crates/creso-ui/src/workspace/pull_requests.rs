@@ -40,7 +40,7 @@ pub(crate) fn open_patch_diff(
             live_diff_content_fingerprint(patch),
             cx,
         ),
-        Err(err) => ws.set_error(format!("Could not parse the PR diff: {err}")),
+        Err(err) => ws.set_error(tr!("git.pull_requests.could_not_parse_the_pr_diff", err)),
     }
     cx.notify();
 }
@@ -48,7 +48,7 @@ pub(crate) fn open_patch_diff(
 pub(crate) fn parse_target_diff(patch: &str) -> Result<(Vec<DiffFile>, u64), String> {
     let files = DiffFile::parse(patch).map_err(|e| e.to_string())?;
     if files.is_empty() && !patch.is_empty() {
-        return Err("Cannot display this patch".into());
+        return Err(tr!("git.pull_requests.cannot_display_this_patch").into());
     }
     Ok((files, live_diff_content_fingerprint(patch)))
 }
@@ -92,13 +92,13 @@ pub(crate) fn checkout_pull_request(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     let Some(repo_root) = ws.git.repo.as_ref().map(|repo| repo.root().to_path_buf()) else {
-        ws.set_error("This project is not a Git repository.");
+        ws.set_error(tr!("git.pull_requests.this_project_is_not_a_git"));
         cx.notify();
         return;
     };
     ws.run_git_file_operation(
         repo_root,
-        format!("Checked out PR #{number} ({head})"),
+        tr!("git.pull_requests.checked_out_pr", number, head),
         move |repo| {
             GhCli::for_repo(repo.root())
                 .and_then(|gh| gh.pr_checkout(number))
@@ -120,7 +120,13 @@ pub(crate) fn install_gh_cli(window: &Window, cx: &Context<'_, CresoWorkspace>) 
         let homebrew = task.await;
         let _ = this.update_in(cx, |ws, window, cx| match gh_install_command(homebrew) {
             Some(command) => {
-                run_command_in_terminal(ws, "Install gh", command, window, cx);
+                run_command_in_terminal(
+                    ws,
+                    tr!("git.pull_requests.install_gh"),
+                    command,
+                    window,
+                    cx,
+                );
             }
             None => cx.open_url(GH_INSTALL_URL),
         });

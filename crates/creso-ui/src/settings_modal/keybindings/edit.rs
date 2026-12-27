@@ -75,11 +75,19 @@ pub(super) fn edit_keys(
     stop_recording(ws, cx);
     let message = match &edit {
         KeyEdit::Add(key) | KeyEdit::Replace(_, key) => {
-            format!("Shortcut updated: {}", format_shortcut_display(key))
+            tr!(
+                "settings.edit.shortcut_updated",
+                shortcut_display = format_shortcut_display(key)
+            )
         }
         KeyEdit::Remove(index) => current.get(*index).map_or_else(
-            || String::from("Shortcut removed"),
-            |key| format!("Shortcut removed: {}", format_shortcut_display(key)),
+            || String::from(tr!("settings.edit.shortcut_removed_2")),
+            |key| {
+                tr!(
+                    "settings.edit.shortcut_removed",
+                    shortcut_display = format_shortcut_display(key)
+                )
+            },
         ),
     };
     let edited = edited_keys(&current, edit, style);
@@ -112,7 +120,7 @@ pub(super) fn reset_keys(
     if ws.config.keybindings.remove(action_id.key()).is_some() {
         ws.reapply_keybindings(cx);
         ws.persist_config_async(cx);
-        ws.set_info("Shortcut reset to default");
+        ws.set_info(tr!("settings.edit.shortcut_reset_to_default"));
         cx.notify();
     }
 }
@@ -123,7 +131,7 @@ pub(super) fn reset_all(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorks
         ws.config.keybindings.clear();
         ws.reapply_keybindings(cx);
         ws.persist_config_async(cx);
-        ws.set_info("All shortcuts reset to defaults");
+        ws.set_info(tr!("settings.edit.all_shortcuts_reset_to_defaults"));
         cx.notify();
     }
 }

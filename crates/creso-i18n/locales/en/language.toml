@@ -1,0 +1,5 @@
+# The language itself. See docs/translating.md.
+name = "English"
+plural = "one_other"
+component_locale = "en"
+system_locales = ["en"]

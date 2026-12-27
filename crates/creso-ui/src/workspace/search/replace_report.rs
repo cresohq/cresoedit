@@ -34,9 +34,13 @@ pub(crate) fn replace_outcome_message(
     failed: usize,
 ) -> ReplaceOutcomeMessage {
     let done = if files == 0 {
-        String::from("No replacements made")
+        String::from(tr!("workspace.replace_report.no_replacements_made"))
     } else {
-        format!("Replaced {replacements} matches across {files} files")
+        tr!(
+            "workspace.replace_report.replaced_matches_across_files",
+            replacements,
+            files
+        )
     };
     if failed == 0 {
         return ReplaceOutcomeMessage {
@@ -45,9 +49,10 @@ pub(crate) fn replace_outcome_message(
         };
     }
     ReplaceOutcomeMessage {
-        text: format!(
-            "{done}. {} (see Project Search)",
-            could_not_change_heading(failed)
+        text: tr!(
+            "workspace.replace_report.see_project_search",
+            done,
+            failed = could_not_change_heading(failed)
         ),
         is_error: true,
     }
@@ -55,11 +60,10 @@ pub(crate) fn replace_outcome_message(
 
 /// "1 file could not be changed" / "N files could not be changed".
 fn could_not_change_heading(failed: usize) -> String {
-    if failed == 1 {
-        String::from("1 file could not be changed")
-    } else {
-        format!("{failed} files could not be changed")
-    }
+    tr_n!(
+        "workspace.replace_report.files_could_not_be_changed",
+        failed
+    )
 }
 
 #[cfg(test)]

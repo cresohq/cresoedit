@@ -24,7 +24,7 @@ pub(super) fn render_remote_pairing_card(
             .bg(theme.sidebar)
             .text_xs()
             .text_color(theme.muted_foreground)
-            .child("Pair new devices in the CresoEdit window that serves the Remote Companion.");
+            .child(tr!("settings.pairing.pair_new_devices_in_the_cresoedit"));
     }
     if !matches!(status, RemoteServerStatus::Running { .. }) {
         return div()
@@ -34,7 +34,7 @@ pub(super) fn render_remote_pairing_card(
             .bg(theme.sidebar)
             .text_xs()
             .text_color(theme.muted_foreground)
-            .child("Enable Remote Companion above to generate a pairing QR code.");
+            .child(tr!("settings.pairing.enable_remote_companion_above_to"));
     }
 
     let Some((pairing, pairing_url, qr)) = RemoteService::active_pairing_display(cx) else {
@@ -67,19 +67,20 @@ fn render_idle_pairing_prompt(cx: &Context<'_, CresoWorkspace>) -> Div {
                     div()
                         .text_sm()
                         .text_color(theme.foreground)
-                        .child("Pair a Phone or Mobile Browser"),
+                        .child(tr!("settings.pairing.pair_a_phone_or_mobile_browser")),
                 )
                 .child(
-                    div().text_xs().text_color(theme.muted_foreground).child(
-                        "Generates a one-time QR code & 12-character code (valid 2 minutes).",
-                    ),
+                    div()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(tr!("settings.pairing.generates_a_one_time_qr_code")),
                 ),
         )
         .child(
             Button::new("settings-remote-start-pair")
                 .primary()
                 .small()
-                .label("Pair Device")
+                .label(tr!("settings.pairing.pair_device"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     if let Err(err) = RemoteService::start_pairing(cx) {
                         this.set_error(err);
@@ -121,15 +122,16 @@ fn render_active_pairing_qr(
                     div()
                         .text_xs()
                         .text_color(theme.foreground)
-                        .child("Scan with your phone camera"),
+                        .child(tr!("settings.pairing.scan_with_your_phone_camera")),
                 )
                 .child(
                     div()
                         .text_xs()
                         .text_color(theme.muted_foreground)
-                        .child(format!(
-                            "One-time code: {}  (expires in {remaining}s)",
-                            pairing.code
+                        .child(tr!(
+                            "settings.pairing.one_time_code_expires_in_s",
+                            pairing = pairing.code,
+                            remaining
                         )),
                 )
                 .child(
@@ -156,27 +158,27 @@ fn render_pairing_action_buttons(
         .child(
             Button::new("settings-remote-copy-pair-url")
                 .small()
-                .label("Copy Link")
+                .label(tr!("settings.pairing.copy_link"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(url_copy.clone()));
-                    this.set_info("Copied pairing link.");
+                    this.set_info(tr!("settings.pairing.copied_pairing_link"));
                     cx.notify();
                 })),
         )
         .child(
             Button::new("settings-remote-copy-pair-code")
                 .small()
-                .label("Copy Code")
+                .label(tr!("settings.pairing.copy_code"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(code_copy.clone()));
-                    this.set_info("Copied pairing code.");
+                    this.set_info(tr!("settings.pairing.copied_pairing_code"));
                     cx.notify();
                 })),
         )
         .child(
             Button::new("settings-remote-cancel-pair")
                 .small()
-                .label("Cancel")
+                .label(tr!("common.cancel"))
                 .on_click(cx.listener(|_, _, _, cx| {
                     RemoteService::cancel_pairing(cx);
                 })),

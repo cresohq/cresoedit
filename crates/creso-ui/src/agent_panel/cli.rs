@@ -56,12 +56,12 @@ impl CresoWorkspace {
         };
         let answer = crate::modals::ConfirmDialog::new(
             "install-agent-cli",
-            format!("Install {}?", provider.product_name()),
+            tr!("agents.cli.install", product_name = provider.product_name()),
         )
         .detail(preview.summary)
         .code(preview.command)
-        .secondary("Cancel")
-        .primary("Install")
+        .secondary(tr!("common.cancel"))
+        .primary(tr!("common.install"))
         .open(window, cx);
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Some(1) {
@@ -74,7 +74,10 @@ impl CresoWorkspace {
                 .unwrap_or(false);
             if started {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_info(format!("Installing {} CLI…", provider.display_name()));
+                    ws.set_info(tr!(
+                        "agents.cli.installing_cli",
+                        provider = provider.display_name()
+                    ));
                     cx.notify();
                 });
             }
@@ -85,7 +88,10 @@ impl CresoWorkspace {
     /// Runs the CLI updater for `provider` asynchronously.
     pub(crate) fn update_agent_cli(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
         if SharedCliState::update_cli(provider, cx) {
-            self.set_info(format!("Updating {} CLI…", provider.display_name()));
+            self.set_info(tr!(
+                "agents.cli.updating_cli",
+                provider = provider.display_name()
+            ));
             cx.notify();
         }
     }
@@ -106,7 +112,7 @@ impl CresoWorkspace {
             outdated
         };
         if targets.is_empty() {
-            self.set_info("No agent CLI installations can be updated from CresoEdit.");
+            self.set_info(tr!("agents.cli.no_agent_cli_installations_can_be"));
             cx.notify();
             return;
         }
@@ -150,9 +156,9 @@ impl CresoWorkspace {
     ) {
         match SharedCliState::trigger_account_login(provider, profile_id, cx) {
             Ok(Some(AccountLogin::Browser)) => {
-                self.set_info(format!(
-                    "Opening {} login flow in your browser…",
-                    provider.display_name()
+                self.set_info(tr!(
+                    "agents.cli.opening_login_flow_in_your_browser",
+                    provider = provider.display_name()
                 ));
             }
             Ok(Some(AccountLogin::Code(sender))) => {
@@ -189,10 +195,10 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) {
         let Some(binary) = self.resolve_provider_binary(ProviderId::Cursor, cx) else {
-            self.set_error("The Cursor CLI is not installed.");
+            self.set_error(tr!("agents.cli.the_cursor_cli_is_not_installed"));
             return;
         };
-        self.set_info("Trusting this folder for the Cursor CLI…");
+        self.set_info(tr!("agents.cli.trusting_this_folder_for_the_cursor"));
         let registry_cwd = self.bound_agent_cwd(cx);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -206,12 +212,12 @@ impl CresoWorkspace {
                         s.last_error = None;
                         s.run_state = AgentRunState::Idle;
                     });
-                    this.set_info("Folder trusted. Send your message again.");
+                    this.set_info(tr!("agents.cli.folder_trusted_send_your_message_again"));
                     cx.notify();
                 }
                 Err(err) => {
                     tracing::warn!(%err, "could not trust the folder for the Cursor CLI");
-                    this.set_error(format!("Could not trust this folder: {err}"));
+                    this.set_error(tr!("agents.cli.could_not_trust_this_folder", err));
                 }
             });
         })

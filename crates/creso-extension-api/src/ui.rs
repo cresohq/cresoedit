@@ -19,6 +19,12 @@ use serde::{Deserialize, Serialize};
 
 /// Capability name in the session handshake.
 pub const CAPABILITY: &str = "ui.views";
+/// Capability of hosts that carry out [`HostAction::OpenUrl`].
+///
+/// Such hosts accept it also in answers to [`method::ACTIVATE`]. Serve it next to
+/// [`CAPABILITY`] and send the action only when [`crate::session::Service::start`] received it:
+/// older hosts reject such an answer.
+pub const OPEN_URL_CAPABILITY: &str = "ui.open-url";
 /// Shortest interval between two renders of one view after refresh requests.
 pub const MIN_REFRESH_MS: u64 = 500;
 /// Most views per package.
@@ -205,8 +211,8 @@ pub struct Activation {
     /// Render the view again right away.
     #[serde(default)]
     pub refresh: bool,
-    /// Something for the host to do. Only honored in answers to
-    /// [`method::PANEL_EVENT`]; an answer to [`method::ACTIVATE`] that sets it is rejected.
+    /// Something for the host to do. Answers to [`method::PANEL_EVENT`] may carry every action,
+    /// answers to [`method::ACTIVATE`] only [`HostAction::OpenUrl`]; others are rejected there.
     #[serde(default)]
     pub action: Option<HostAction>,
 }
@@ -215,8 +221,10 @@ pub struct Activation {
 pub const MAX_ACTION_PATH: usize = 1024;
 /// Longest tool id or text of a [`HostAction::EditorInput`] in bytes.
 pub const MAX_ACTION_INPUT: usize = 1024;
+/// Longest address of a [`HostAction::OpenUrl`] in bytes.
+pub const MAX_ACTION_URL: usize = 2048;
 
-/// What a panel asks the host to do for the user.
+/// What a view asks the host to do for the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -237,6 +245,12 @@ pub enum HostAction {
         /// Only [`crate::editors::Input::Command`] and [`crate::editors::Input::Submit`] are
         /// accepted, with ids and texts of at most [`MAX_ACTION_INPUT`] bytes.
         input: crate::editors::Input,
+    },
+    /// Open a web page in the user's browser. Needs [`OPEN_URL_CAPABILITY`].
+    OpenUrl {
+        /// A complete `https://` address of at most [`MAX_ACTION_URL`] bytes, with everything
+        /// but printable ASCII percent-encoded.
+        url: String,
     },
 }
 
@@ -266,6 +280,7 @@ impl HostAction {
                     _ => Err("unsupported editor input"),
                 }
             }
+            Self::OpenUrl { url } => valid_url(url).then_some(()).ok_or("invalid action url"),
         }
     }
 }
@@ -285,6 +300,15 @@ impl Activation {
         }
         self.action.as_ref().map_or(Ok(()), HostAction::validate)
     }
+}
+
+/// Whether `url` is a complete `https://` address without spaces or control characters.
+fn valid_url(url: &str) -> bool {
+    url.len() <= MAX_ACTION_URL
+        && url.bytes().all(|byte| byte.is_ascii_graphic())
+        && url
+            .strip_prefix("https://")
+            .is_some_and(|rest| !rest.is_empty() && !rest.starts_with(['/', '?', '#']))
 }
 
 /// Whether `text` is a nonempty single line of at most `max` bytes.
@@ -426,6 +450,28 @@ mod tests {
             serde_json::from_str::<HostAction>(&wire)?,
             input(command("x"))
         );
+        let url = |url: &str| HostAction::OpenUrl { url: url.into() };
+        assert!(
+            url("https://github.com/cresohq/cresoedit")
+                .validate()
+                .is_ok()
+        );
+        for refused in [
+            "",
+            "https://",
+            "https:///path",
+            "http://github.com",
+            "file:///etc/passwd",
+            "github.com",
+            "https://git hub.com",
+            "https://github.com/a\nb",
+        ] {
+            assert!(url(refused).validate().is_err(), "{refused:?}");
+        }
+        let long = format!("https://a.example/{}", "x".repeat(MAX_ACTION_URL));
+        assert!(url(&long).validate().is_err());
+        let wire = serde_json::to_string(&url("https://a.example"))?;
+        assert_eq!(wire, r#"{"type":"open_url","url":"https://a.example"}"#);
         let answer = Activation {
             action: Some(open("a")),
             ..Activation::default()

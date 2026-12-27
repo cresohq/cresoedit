@@ -72,8 +72,7 @@ impl Conflicted {
     }
 
     /// `autosave` on keeps the default settings of `typing_single_pane`, whose counts the typing
-    /// scenario must not exceed: with autosave off, the window title gains the unsaved marker on
-    /// the first key, which the Linux and Windows title bar draws once more.
+    /// scenario must not exceed.
     fn boot_with_autosave(scenario: &str, autosave: bool, cx: &TestAppContext) -> Self {
         let harness = Harness::boot_with(
             scenario,

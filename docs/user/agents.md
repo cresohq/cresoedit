@@ -6,7 +6,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 - **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
 - **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left rail lists your chats and has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**. It can show two chats side by side.
-- **Attach the current file or selection** to the chat with `⌘⇧L`.
+- **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
 
 ## Providers and accounts
@@ -27,10 +27,10 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 - Expand a provider to sign in, add accounts (isolated profiles), update it, and see where it is installed. **Update All** updates every CLI. **Install** first shows what will run and asks you to confirm (for example "Install GitHub Copilot?").
 - On Windows, CresoEdit finds agent CLIs only as `.exe` files. **Install** for Claude Code puts the adapter and its bundled `claude.exe` in `~/.local/share/claude-agent-acp` and runs it from there. For Codex, Antigravity, and Grok Build it runs the official PowerShell installer. CresoEdit cannot install the other CLIs on Windows: install a version with an `.exe` yourself and restart CresoEdit.
-- CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that; nothing runs at startup if you do not use agents.
+- CresoEdit checks the CLIs the first time you use an agent feature and every four hours after that, and installs newer versions on its own (`auto_update_agent_clis`, see the `updates` topic); nothing runs at startup if you do not use agents.
 - Agents find your installed tools like in a terminal: Homebrew, `~/.local/bin`, `~/.cargo/bin`, and similar folders come before the tools of the operating system, also when CresoEdit was started from the Dock. Folders you set in `PATH` yourself keep their order.
 - Claude Code can run on an Anthropic API key stored in **Settings → Providers**. The key is kept in a private credential file, never in `config.toml`, and is not sent to SSH hosts. A chat can switch between the account sign-in and the key from the account menu at the top of the chat.
-- **Local models** under **Settings → Providers** sets up Ollama.
+- **Local models** under **Settings → Providers** sets up Ollama. Claude Code chats on Ollama do not use your Anthropic sign-in and API key, nor the addresses, keys, custom headers, and models in Claude Code's own settings. Background tasks and subagents use the model of the chat, also when a subagent's definition names another one. After you pick another model, Claude Code starts again with your next message (once the running turn and its background tasks have finished).
 - **Custom servers** under **Settings → Providers** run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp, Unsloth, or vLLM (see Custom servers below).
 - **Usage-limit resets (Codex):** OpenAI sometimes gives Codex accounts free resets of their usage limit (for example as a gift or through referrals). Expand **OpenAI Codex** in **Settings → Providers**: an account with resets shows how many it has (for example "2 resets available") and when the first one expires. **Reset limit** asks you to confirm, then redeems one reset for that account only. Chats waiting on that account's limit continue right away, and so does a Creso Pilot run waiting for it. If the account has not hit a limit, nothing is used ("No limit to reset right now"). Resets are never redeemed automatically. Claude Code has no such option in CresoEdit: its free resets exist only on claude.ai and in Claude Desktop.
 - Switch the provider or account of a chat from its header and keep the same tab: the next message carries recent history, and the new agent also learns which files the chat already changed (`handoff_changed_files`). Both switches wait until the current turn finishes and no approval is pending. Earlier replies keep the name of the agent that wrote them; replies saved by older CresoEdit versions show the chat's provider until its first switch. The Remote Companion offers the same controls.
@@ -47,11 +47,13 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 |---|---|
 | OpenCode, GitHub Copilot, Qwen Code | Servers with the chat completions API (`/v1/chat/completions`), which is practically every one |
 | Codex | Servers that also have the Responses API (`/v1/responses`), such as current versions of LM Studio, llama.cpp, Unsloth, and vLLM. Without it, the server is not offered in Codex chats. |
+| Claude Code | Servers that also have the Anthropic Messages API (`/v1/messages`), such as LM Studio 0.4.1 or newer, llama.cpp, and vLLM. Without it, the server is not offered in Claude Code chats, and a chat already on it stays there with a notice instead of moving to another account. |
 | Pi | Not from CresoEdit: Pi reads servers from its own `models.json` |
-| Claude Code, Cursor, Antigravity, Grok | Not available |
+| Cursor, Antigravity, Grok | Not available |
 
 - **Model:** the model has to support tool calls, or the agent cannot read or change files (llama.cpp may need `--jinja` for that).
 - **Context size:** agents send long instructions. Give the model a context of at least 32,000 tokens (llama.cpp: `-c 32768`; LM Studio: **Context Length** when loading the model). CresoEdit tells the agent the size when the server reports it.
+- **Claude Code:** its instructions alone take more than 10,000 tokens, so 64,000 or more work better. When the server does not report the size (LM Studio does not), Claude Code cannot tell when the context is full: send `/compact` or start a new chat before that. Background tasks and subagents use the model of the chat, also when a subagent's definition names another one. After you pick another model, the agent starts again with your next message (once the running turn and its background tasks have finished). Your Anthropic sign-in and API key, and the addresses, keys, and custom headers in Claude Code's own settings, are not used in these chats. With llama.cpp, the answer of a model that thinks first can appear twice: llama.cpp ends the thinking block late, and Claude Code's adapter then sends the text again.
 - **Codex and chat templates:** some models refuse the system messages Codex sends during a chat, for example Qwen3.5 on llama.cpp ("System message must be at the beginning" in the server's log). The chat then says that the server could not answer. Pick another model, or use one of the other agents with it.
 - **API key:** kept in a private credential file, never in `config.toml` or `agents.json`, and deleted with the server. The agent gets it through its environment.
 - The agents' own configuration files are not changed.
@@ -63,10 +65,11 @@ Run chats on models you serve yourself, on this computer or in your network. Cre
 - `Enter` sends, `Shift+Enter` starts a new line. While the agent works, `⌘Enter` steers your message into the running turn; a plain send queues it.
 - `@` opens a menu of project files and folders (`agent_file_mentions`). Paste or attach images.
 - `/` inserts a saved **skill** (reusable prompt text, managed under **Settings → Skills** or `>Skills` in Quick Open) or runs an agent command such as Claude Code's `/compact` or Codex `/review`.
-- **Planned messages:** the clock in the message box sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`).
+- **Planned messages:** the clock above the message, right of the approval menu, sends a message at a time you pick, for example after a usage limit resets. Planned messages are sent while CresoEdit runs, even with the project's window closed, and survive a restart (`planned_messages_enabled`).
+- **Usage limits:** the top left of the message box shows how much of the account's 5-hour limit is used, for example `5h 62%`. Accounts without a 5-hour limit show their first limit, or a fuller one that is at least 70% used. The context window is added from 80%. Click it for every limit with its reset time, the context, the chat's tokens, and the plan. The button next to it reads the limits again; the open list stays open. Chats without limits (such as those on an API key) show the context or tokens instead.
 - **Continue after usage limit:** a chat that hit its usage limit sends `continue` on its own when the limit resets (`continue_after_usage_limit`). It also continues right away when you redeem a reset for its Codex account, or when Codex lifts the limit early: while a chat waits, CresoEdit checks the account's limits about every 15 minutes (nothing is checked while no chat waits).
 - **Dictation:** the microphone in the message box (see the `speech-input` topic).
-- The chat header also switches the model, thinking level (reasoning effort), and mode the provider offers (for Claude Code, its mode is set by the approval menu; see Approvals).
+- The thinking level (reasoning effort) stands above the message, left of the approval menu. The row under the message switches the model and the other options the provider offers, such as Claude Code's fast mode (for Claude Code, its mode is set by the approval menu; see Approvals). Each option except the model shows an icon in front of its value (a brain for the thinking level, a bolt for speed); hover it for its name.
 
 ## Global instructions
 
@@ -83,7 +86,7 @@ The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not r
 
 ## Approvals
 
-Each chat has an approval mode:
+Each chat has an approval mode, set in the menu at the top right of the message box:
 
 | Mode | What the agent may do |
 |---|---|
@@ -110,6 +113,8 @@ Permission and plan requests appear in the chat; you can also answer them from y
 ## Background work and wake-ups
 
 When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+
+While only such work is left, the chat's status is **Background** instead of Ready or Idle, also in the Remote Companion. The status bar then shows how many chats work in the background, for example `✦ AI (1 background)`, unless another chat is working or needs an approval.
 
 ## Subagents and delegation
 
@@ -163,5 +168,6 @@ Agents can answer questions about CresoEdit and, if you allow it, set it up for 
 - **Resolve with Agent** proposes how to resolve a single merge conflict in the editor (see the `git-and-github` topic).
 - **Pull request reviews** and **Fix and merge with agent** (see the `git-and-github` topic).
 - **Creso Pilot** turns GitHub issues into pull requests (see the `creso-pilot` topic); **Routines** run prompts on a schedule (see the `routines-and-tasks` topic).
+- **Mark a chat** to come back to it: right-click its tab and choose **Mark Chat**. It is highlighted in the dock, the AI workspace, and the Remote Companion until you choose **Remove Mark**, also after a restart or after archiving and restoring it.
 - **Archive** finished chats; archived chats can be searched and restored.
 - **Message times** next to each message's author: only the time for today, otherwise **Yesterday** or the date. Turn them off under **Settings → Agents → Chat → Message times** (`agent_message_times`). Messages saved before this feature have no time.

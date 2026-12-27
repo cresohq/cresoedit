@@ -48,7 +48,7 @@ struct SwitchSource {
 }
 
 /// Message shown when a chat is asked to switch while it is busy.
-const BUSY_SWITCH: &str = "Wait until the current turn finishes, then switch again.";
+const BUSY_SWITCH: creso_i18n::Key = tr_key!("agents.shared.wait_until_the_current_turn_finishes");
 
 /// Checks that the chat on `provider` may move to `profile_id`, and returns that profile.
 fn target_profile(
@@ -57,25 +57,28 @@ fn target_profile(
     profile_id: &str,
 ) -> Result<AccountProfile, String> {
     if !profiles.has_profile_choice(provider) {
-        return Err(format!(
-            "{} has no accounts to switch between.",
-            provider.display_name()
+        return Err(tr!(
+            "agents.account_switch.has_no_accounts_to_switch_between",
+            provider = provider.display_name()
         ));
     }
     if !profiles.is_provider_enabled(provider) {
-        return Err(format!(
-            "{} is disabled — enable it in Settings → Providers.",
-            provider.display_name()
+        return Err(tr!(
+            "agents.shared.is_disabled_enable_it_in_settings",
+            provider = provider.display_name()
         ));
     }
-    let profile = profiles
-        .profile_by_id(profile_id)
-        .ok_or_else(|| format!("Account profile “{profile_id}” was not found."))?;
+    let profile = profiles.profile_by_id(profile_id).ok_or_else(|| {
+        tr!(
+            "agents.account_switch.account_profile_was_not_found",
+            profile_id
+        )
+    })?;
     if profile.provider != provider {
-        return Err(format!(
-            "Account “{}” does not belong to {}.",
-            profile.label,
-            provider.display_name()
+        return Err(tr!(
+            "agents.account_switch.account_does_not_belong_to",
+            profile = profile.label,
+            provider = provider.display_name()
         ));
     }
     Ok(profile.clone())
@@ -100,7 +103,9 @@ impl AgentRegistry {
             .try_global::<SharedAgentProfiles>()
             .map(|shared| shared.config.clone())
         else {
-            return Err(String::from("Agent profiles unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_profiles_unavailable"
+            )));
         };
         let source = cx
             .try_global::<Self>()
@@ -114,7 +119,7 @@ impl AgentRegistry {
                 connected: s.hub_connected,
                 can_switch: s.can_switch_account(),
             })
-            .ok_or_else(|| String::from("This chat is no longer open."))?;
+            .ok_or_else(|| String::from(tr!("agents.shared.this_chat_is_no_longer_open")))?;
         let provider = source.provider;
         let profile = target_profile(&profiles, provider, profile_id)?;
         let label = profile.label.clone();
@@ -123,12 +128,12 @@ impl AgentRegistry {
             return Ok(AccountSwitchOutcome::Unchanged { label });
         }
         if !source.can_switch {
-            return Err(String::from(BUSY_SWITCH));
+            return Err(String::from(BUSY_SWITCH.text()));
         }
         let binary = SharedCliState::resolve_binary(provider, &profiles, cx).ok_or_else(|| {
-            format!(
-                "{} CLI is not installed yet — install it in Settings → Providers.",
-                provider.display_name()
+            tr!(
+                "agents.shared.cli_is_not_installed_yet_install",
+                provider = provider.display_name()
             )
         })?;
         Self::make_active_profile(&mut profiles, provider, profile_id, cx)?;
@@ -159,7 +164,7 @@ impl AgentRegistry {
             source.connected,
             cx,
         )
-        .map_err(|err| format!("Failed to switch account: {err}"))?;
+        .map_err(|err| tr!("agents.account_switch.failed_to_switch_account", err))?;
         info!(
             old_id = local_id,
             new_id = live_id,
@@ -183,7 +188,9 @@ impl AgentRegistry {
         cx: &mut App,
     ) -> Result<LocalSessionId, String> {
         if !cx.has_global::<Self>() {
-            return Err(String::from("Agent registry unavailable."));
+            return Err(String::from(tr!(
+                "agents.shared.agent_registry_unavailable"
+            )));
         }
         let canonical = normalize_workspace_path(cwd);
         let session_meta = cx
@@ -303,7 +310,9 @@ impl AgentRegistry {
                 .spawn(async move {
                     CredentialStore::for_user()
                         .ok_or_else(|| {
-                            AgentError::Unsupported(String::from("no configuration folder"))
+                            AgentError::Unsupported(String::from(tr!(
+                                "agents.api_key.no_configuration_folder"
+                            )))
                         })?
                         .is_set(ProviderId::Claude)
                 })
@@ -316,13 +325,15 @@ impl AgentRegistry {
                     }
                     Ok(false) => {
                         StoredApiKeyStatus::record(false, cx);
-                        Err(String::from(
-                            "No API key is stored. Set one in Settings → Providers.",
-                        ))
+                        Err(String::from(tr!(
+                            "agents.account_switch.no_api_key_is_stored_set"
+                        )))
                     }
                     Err(err) => {
                         warn!(%err, "could not check the stored Claude Code API key");
-                        Err(String::from("The stored API key could not be read."))
+                        Err(String::from(tr!(
+                            "agents.account_switch.the_stored_api_key_could_not"
+                        )))
                     }
                 };
                 done(result, cx);
@@ -359,7 +370,9 @@ impl AgentRegistry {
         cx: &mut App,
     ) {
         let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
-            reply.respond(Err(String::from("This chat is no longer open.")));
+            reply.respond(Err(String::from(tr!(
+                "agents.shared.this_chat_is_no_longer_open"
+            ))));
             return;
         };
         match switch {
@@ -387,7 +400,7 @@ impl AgentRegistry {
         cx: &mut App,
     ) {
         let result = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
-            .ok_or_else(|| String::from("This chat is no longer open."))
+            .ok_or_else(|| String::from(tr!("agents.shared.this_chat_is_no_longer_open")))
             .and_then(|local_id| Self::switch_session_provider(cwd, local_id, provider, cx));
         if let Err(err) = &result {
             warn!(%err, chat_id, "Remote provider switch refused");

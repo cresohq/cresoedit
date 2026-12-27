@@ -6,7 +6,8 @@
 //!
 //! On real takes Whisper sometimes adds a line it learned from subtitled
 //! videos ("Untertitel im Auftrag des ZDF", "Thanks for watching!") or writes
-//! its prompt back. Those segments are dropped on their own.
+//! its prompt back. Those segments are dropped on their own, and a credit that
+//! follows real speech in the same segment is cut off its end.
 
 use crate::prompt::{echoes_prompt, words};
 
@@ -22,6 +23,7 @@ const SUBTITLE_CREDITS: &[&[&str]] = &[
     &["im", "auftrag", "des", "zdf"],
     &["untertitelung", "des", "zdf"],
     &["untertitel", "im", "auftrag"],
+    &["mediagroup", "gmbh", "im", "auftrag", "des", "wdr"],
     &["amara", "org"],
     &["stephanie", "geiges"],
     &["fürs", "zuschauen"],
@@ -36,6 +38,12 @@ const SUBTITLE_CREDITS: &[&[&str]] = &[
 /// mentions the phrase.
 const CREDIT_EXTRA_WORDS: usize = 3;
 
+/// Broadcasters whose copyright line Whisper learned from subtitles
+/// ("Copyright WDR 2020", "SWR 2021").
+const BROADCASTERS: &[&str] = &[
+    "ard", "br", "mdr", "ndr", "orf", "rbb", "srf", "swr", "wdr", "zdf",
+];
+
 /// One transcribed Whisper segment.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Segment {
@@ -48,7 +56,7 @@ pub(crate) struct Segment {
 /// Joins the non-empty segments with single spaces.
 ///
 /// Returns an empty string when every non-empty segment is marked as no-speech.
-/// Otherwise drops only segments that are subtitle credits or repeat `prompt`.
+/// Otherwise drops only subtitle credits and segments that repeat `prompt`.
 pub(crate) fn speech_text(segments: &[Segment], prompt: &str) -> String {
     let spoken: Vec<&Segment> = segments
         .iter()
@@ -62,22 +70,66 @@ pub(crate) fn speech_text(segments: &[Segment], prompt: &str) -> String {
     }
     spoken
         .iter()
-        .map(|segment| segment.text.trim())
-        .filter(|text| !is_subtitle_credit(text) && !echoes_prompt(text, prompt))
+        .map(|segment| without_trailing_credits(segment.text.trim()))
+        .filter(|text| !text.is_empty() && !echoes_prompt(text, prompt))
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-/// Whether `text` is one of the [`SUBTITLE_CREDITS`] with at most
-/// [`CREDIT_EXTRA_WORDS`] around it.
+/// `text` without the subtitle credits at its end; empty when it is nothing else.
+fn without_trailing_credits(mut text: &str) -> &str {
+    loop {
+        if is_subtitle_credit(text) {
+            return "";
+        }
+        let Some((speech, sentence)) = split_last_sentence(text) else {
+            return text;
+        };
+        if !is_subtitle_credit(sentence) {
+            return text;
+        }
+        text = speech;
+    }
+}
+
+/// Splits `text` before its last sentence, or `None` when it is a single one.
+fn split_last_sentence(text: &str) -> Option<(&str, &str)> {
+    text.rmatch_indices(char::is_whitespace)
+        .map(|(at, _)| text.split_at(at))
+        .find(|(before, _)| before.ends_with(['.', '!', '?', '…']))
+        .map(|(before, sentence)| (before, sentence.trim_start()))
+}
+
+/// Whether `text` is a broadcaster's copyright line or one of the
+/// [`SUBTITLE_CREDITS`] with at most [`CREDIT_EXTRA_WORDS`] around it.
 fn is_subtitle_credit(text: &str) -> bool {
     let words = words(text);
+    if is_broadcaster_copyright(&words) {
+        return true;
+    }
     SUBTITLE_CREDITS.iter().any(|credit| {
         words.len() <= credit.len() + CREDIT_EXTRA_WORDS
             && words
                 .windows(credit.len())
                 .any(|window| window.iter().zip(credit.iter()).all(|(a, b)| a == b))
     })
+}
+
+/// Whether `words` are only a broadcaster with "copyright", a year, or both.
+/// Any other word makes it a sentence someone may have dictated.
+fn is_broadcaster_copyright(words: &[String]) -> bool {
+    let is_broadcaster = |word: &String| BROADCASTERS.contains(&word.as_str());
+    let is_mark = |word: &String| word == "copyright" || is_year(word);
+    words.iter().any(is_broadcaster)
+        && words.iter().any(is_mark)
+        && words
+            .iter()
+            .all(|word| is_broadcaster(word) || is_mark(word))
+}
+
+/// Whether `word` is a year from 1900 to 2099.
+fn is_year(word: &str) -> bool {
+    word.len() == 4 && word.parse().is_ok_and(|year| (1900..2100).contains(&year))
 }
 
 #[cfg(test)]

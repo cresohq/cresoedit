@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use creso_projects::delete_entries_with_snapshots;
 
-use super::{SidebarCopyOutcome, duplicate_entries_batch, import_entries_batch};
+use super::{CopyAction, SidebarCopyOutcome, duplicate_entries_batch, import_entries_batch};
 
 fn entry_names(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let mut names = fs::read_dir(dir)?
@@ -39,7 +39,7 @@ fn partial_duplicate_keeps_the_copies_made_before_the_error() -> Result<(), Box<
     assert!(outcome.error.is_some());
     assert_eq!(fs::read_to_string(&copy)?, "first");
     assert_eq!(entry_names(&root)?, ["a copy.txt", "a.txt", "c.txt"]);
-    let message = outcome.message("Duplicated", "Duplicate");
+    let message = outcome.message(CopyAction::Duplicate);
     assert!(
         matches!(&message, Err(text) if text.starts_with("Duplicated 1 item before an error: "))
     );
@@ -68,7 +68,7 @@ fn partial_import_keeps_the_copies_made_before_the_error() -> Result<(), Box<dyn
     assert!(outcome.error.is_some());
     assert_eq!(fs::read_to_string(&copy)?, "first");
     assert_eq!(entry_names(&root)?, ["a.txt"]);
-    let message = outcome.message("Imported", "Import");
+    let message = outcome.message(CopyAction::Import);
     assert!(matches!(&message, Err(text) if text.starts_with("Imported 1 item before an error: ")));
 
     undo_created(&outcome.created, &root)?;
@@ -138,18 +138,18 @@ fn copy_messages_cover_success_and_total_failure() {
         error: None,
     };
     assert_eq!(
-        outcome.message("Duplicated", "Duplicate"),
+        outcome.message(CopyAction::Duplicate),
         Ok(String::from("Duplicated 2 items"))
     );
     outcome.created.truncate(1);
     assert_eq!(
-        outcome.message("Imported", "Import"),
+        outcome.message(CopyAction::Import),
         Ok(String::from("Imported 1 item"))
     );
     outcome.created.clear();
     outcome.error = Some(creso_projects::ProjectError::InvalidDirectory(
         PathBuf::from("/p"),
     ));
-    let message = outcome.message("Duplicated", "Duplicate");
+    let message = outcome.message(CopyAction::Duplicate);
     assert!(matches!(&message, Err(text) if text.starts_with("Duplicate failed: ")));
 }

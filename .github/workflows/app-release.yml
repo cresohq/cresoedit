@@ -122,6 +122,15 @@ jobs:
             sha256sum --check "$name.sha256"
             printf '%s\n%s\n' "$PWD/$name" "$PWD/$name.sha256" >> "$RUNNER_TEMP/linux-files"
           done
+          # Older tags build no pacman packages; the Linux Packages workflow checks newer ones.
+          if compgen -G "cresoedit-$version-*.pkg.tar.zst" >/dev/null; then
+            for arch in x86_64 aarch64; do
+              name="cresoedit-$version-1-$arch.pkg.tar.zst"
+              [ -s "$name" ] && [ -s "$name.sha256" ] || { echo "::error::Missing $name or $name.sha256"; exit 1; }
+              sha256sum --check "$name.sha256"
+              printf '%s\n%s\n' "$PWD/$name" "$PWD/$name.sha256" >> "$RUNNER_TEMP/linux-files"
+            done
+          fi
           # AppImageUpdate finds these through the update information inside each AppImage.
           # Older tags build no .zsync files; the Linux Packages workflow checks newer ones.
           if compgen -G "CresoEdit-$version-*.AppImage.zsync" >/dev/null; then
@@ -136,6 +145,7 @@ jobs:
           subject-path: |
             linux/*.AppImage
             linux/*.deb
+            linux/*.pkg.tar.zst
             linux/*.tar.gz
       - name: Upload to the draft
         env:

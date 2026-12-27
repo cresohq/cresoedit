@@ -56,7 +56,11 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child(format!("{chevron} STASHES ({})", view.stashes.len())),
+                    .child(tr!(
+                        "git.stashes.stashes",
+                        chevron,
+                        count = view.stashes.len()
+                    )),
             );
 
         if collapsed {
@@ -137,7 +141,7 @@ impl GitPanelCx<'_> {
                                     cx,
                                 );
                             }))
-                            .child("Apply"),
+                            .child(tr!("git.stashes.apply")),
                     )
                     .child(
                         div()
@@ -157,7 +161,7 @@ impl GitPanelCx<'_> {
                                     cx,
                                 );
                             }))
-                            .child("Drop"),
+                            .child(tr!("git.stashes.drop")),
                     ),
             )
     }

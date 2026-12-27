@@ -1,5 +1,5 @@
 import { api, RemoteSocket } from "/api.js";
-import { buildBackgroundBadge, fillBackgroundSlot } from "/background.js";
+import { buildBackgroundBadge, fillBackgroundSlot, runStatus } from "/background.js";
 import {
   isModelOption,
   isThoughtOption,
@@ -12,6 +12,7 @@ import {
   saveChoice,
   thinkingLevels,
 } from "/chat_choice.js";
+import { LiveChat } from "/chat_live.js";
 import { autoScrollAfterScroll, jumpButtonHidden, pinToBottom } from "/chat_scroll.js";
 import { fillSwitchSlot } from "/chat_switch.js";
 import {
@@ -30,13 +31,14 @@ import {
   subagentStatus,
 } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
+import { openRoutineSheet, routineProblem } from "/routine_sheet.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
 import { messageAuthor } from "/message_author.js";
 import { MESSAGE_TIMES_KEY, formatMessageTime, messageTimesEnabled } from "/message_time.js";
 import { attachPlanToolbar } from "/schedule.js";
-import { archiveNeedsConfirm, deferWhileSwiping, swipeToArchive } from "/swipe_archive.js";
+import { archiveNeedsConfirm, deferWhileSwiping, swipeableChat } from "/swipe_archive.js";
 import {
   isLikelyRepeat,
   isRefillOfSent,
@@ -99,6 +101,7 @@ const socket = new RemoteSocket({
     updateConnDot();
   },
 });
+const liveChat = new LiveChat((command) => socket.send(command));
 
 applyEffectiveTheme();
 systemColorQuery.addEventListener("change", () => {
@@ -197,9 +200,14 @@ async function loadWorkspaceData(wsId) {
 
 async function openChatView(workspaceId, chatId) {
   try {
-    const detail = await api.chatDetail(workspaceId, chatId);
+    const { detail, base } = await api.chatDetail(workspaceId, chatId);
+    // Opened from a message of another project: its lists may not be loaded yet.
+    if (state.selectedWorkspaceId !== workspaceId) {
+      loadWorkspaceData(workspaceId).then(renderHomePreservingScroll);
+    }
     state.selectedWorkspaceId = workspaceId;
     state.openChat = { workspaceId, chatId, detail };
+    liveChat.follow(workspaceId, chatId, detail, base);
     state.chatAutoScroll = true;
     state.lastChatScrollTop = 0;
     state.expandedDetails.clear();
@@ -242,7 +250,7 @@ async function resyncAfterReconnect() {
   const seq = ++state.resyncSeq;
   const open = state.openChat;
   const chatRevision = state.openChatRevision;
-  const [me, detail] = await Promise.all([
+  const [me, loaded] = await Promise.all([
     api.me().catch(() => null),
     open ? api.chatDetail(open.workspaceId, open.chatId).catch(() => null) : null,
     loadWorkspaceData(state.selectedWorkspaceId),
@@ -257,10 +265,12 @@ async function resyncAfterReconnect() {
   const sameChat =
     current && open && current.workspaceId === open.workspaceId && current.chatId === open.chatId;
   // A live `chat_updated` that arrived during the request is newer than this snapshot.
+  const unchanged = sameChat && state.openChatRevision === chatRevision;
+  const detail = loaded?.detail;
+  if (unchanged) liveChat.follow(open.workspaceId, open.chatId, detail, loaded?.base);
   const freshDetail =
     detail &&
-    sameChat &&
-    state.openChatRevision === chatRevision &&
+    unchanged &&
     JSON.stringify(detail) !== JSON.stringify(current.detail);
   if (freshDetail) current.detail = detail;
   // Re-render only on a real change, so the scroll position stays put otherwise.
@@ -276,6 +286,7 @@ function handleServerEvent(ev) {
   switch (ev.type) {
     case "resync": {
       state.pilotOpenedFor = null;
+      liveChat.supported = Boolean(ev.chat_deltas);
       state.workspaces = ev.workspaces || [];
       ensureValidWorkspaceSelection();
       resyncAfterReconnect();
@@ -300,7 +311,7 @@ function handleServerEvent(ev) {
       state.chatsByWs.set(ev.workspace_id, {
         ...prev,
         active: ev.active || [],
-        archived: ev.archived || [],
+        archived: ev.archived || prev.archived || [], // absent: unchanged
         providers: ev.providers || prev.providers || [],
       });
       if (state.pendingOpenNewChatWs === ev.workspace_id) {
@@ -316,6 +327,16 @@ function handleServerEvent(ev) {
       }
       break;
     }
+    case "chat_delta": {
+      const detail = liveChat.receive(ev, state.openChat);
+      if (detail) {
+        state.openChat.detail = detail;
+        state.openChatRevision += 1;
+        renderChatTimelineOnly();
+      }
+      break;
+    }
+    // Hosts without `chat_deltas` send every changed chat in full.
     case "chat_updated": {
       if (
         state.openChat &&
@@ -365,6 +386,8 @@ function handleServerEvent(ev) {
         state.me.allow_approvals = Boolean(ev.allow_approvals);
         state.me.planned_messages = Boolean(ev.planned_messages);
         if (composerPlan?.sync) composerPlan.sync();
+        // Which buttons a routine has follows Allow remote approvals.
+        if (state.activeTab === "routines") renderHomePreservingScroll();
         if (state.openChat) {
           renderChatTimelineOnly();
         }
@@ -533,35 +556,8 @@ function fillDesktopSidebar(sidebar) {
   const selectedWs = state.workspaces.find((w) => w.id === state.selectedWorkspaceId);
 
   const tabBar = el("nav", "desktop-sidebar-tabs");
-  const tabs = [
-    { id: "chats", label: "Chats", count: wsData.active.length },
-    { id: "archive", label: "Archive", count: wsData.archived.length },
-    { id: "git", label: "Git", count: selectedWs?.git_dirty_count || 0 },
-    { id: "pilot", label: "Pilot", count: pilotBadge(state.selectedWorkspaceId) },
-  ];
-  if (state.routinesByWs.has(state.selectedWorkspaceId)) {
-    tabs.push({ id: "routines", label: "Routines", count: 0 });
-  }
-  for (const t of tabs) {
-    const btn = el(
-      "button",
-      `desktop-tab-btn${state.activeTab === t.id ? " active" : ""}`,
-    );
-    btn.append(el("span", "", t.label));
-    if (t.count > 0) {
-      btn.append(el("span", "badge badge-muted", String(t.count)));
-    }
-    btn.addEventListener("click", async () => {
-      state.activeTab = t.id;
-      state.pilotOpenedFor = null;
-      renderHomePreservingScroll();
-      if (state.selectedWorkspaceId) {
-        await loadWorkspaceData(state.selectedWorkspaceId);
-        renderHomePreservingScroll();
-      }
-    });
-    tabBar.append(btn);
-  }
+  tabBar.setAttribute("aria-label", "Primary navigation");
+  tabBar.append(...buildNavButtons(wsData, selectedWs, renderHomePreservingScroll));
   sidebar.append(tabBar);
 
   if (state.selectedWorkspaceId && state.activeTab === "chats") {
@@ -817,6 +813,12 @@ function renderHomeScreen() {
   // App-Style Bottom Navigation Bar
   const bottomNav = el("nav", "bottom-nav");
   bottomNav.setAttribute("aria-label", "Primary navigation");
+  bottomNav.append(...buildNavButtons(wsData, selectedWs, render));
+  appRoot.append(bottomNav);
+}
+
+/** The section buttons of the phone's bottom bar and the desktop sidebar; `redraw` shows the picked section. */
+function buildNavButtons(wsData, selectedWs, redraw) {
   const tabs = [
     { id: "chats", label: "Chats", icon: "chat", count: wsData.active.length },
     { id: "archive", label: "Archive", icon: "archive", count: wsData.archived.length },
@@ -826,11 +828,8 @@ function renderHomeScreen() {
   if (state.routinesByWs.has(state.selectedWorkspaceId)) {
     tabs.push({ id: "routines", label: "Routines", icon: "routines", count: 0 });
   }
-  for (const t of tabs) {
-    const btn = el(
-      "button",
-      `bottom-nav-btn${state.activeTab === t.id ? " active" : ""}`,
-    );
+  return tabs.map((t) => {
+    const btn = el("button", `nav-btn${state.activeTab === t.id ? " active" : ""}`);
     const iconWrap = el("span", "nav-icon-wrap");
     iconWrap.append(svgIcon(t.icon));
     if (t.count > 0) {
@@ -840,15 +839,14 @@ function renderHomeScreen() {
     btn.addEventListener("click", async () => {
       state.activeTab = t.id;
       state.pilotOpenedFor = null;
-      render();
+      redraw();
       if (state.selectedWorkspaceId) {
         await loadWorkspaceData(state.selectedWorkspaceId);
         renderHomePreservingScroll();
       }
     });
-    bottomNav.append(btn);
-  }
-  appRoot.append(bottomNav);
+    return btn;
+  });
 }
 
 function openAppMenuSheet() {
@@ -957,14 +955,14 @@ function renderChatList(container, chats, isArchive) {
       state.openChat.chatId === chat.chat_id;
     const card = el(
       "button",
-      `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}`,
+      `chat-card${needsApproval ? " needs-approval" : ""}${isSelected ? " selected" : ""}${chat.marked && !isArchive ? " marked" : ""}`,
     );
 
     const waitingUsageLimit = !isArchive && chat.usage_limit_continue_at_secs != null;
     const top = el("div", "chat-card-top");
     top.append(el("div", "chat-card-title", chat.title || "Untitled chat"));
     if (!isArchive) {
-      top.append(buildRunStatePill(chat.run_state, needsApproval, waitingUsageLimit));
+      top.append(buildRunStatePill(chat, needsApproval));
     }
 
     const meta = el("div", "chat-card-meta");
@@ -996,14 +994,58 @@ function renderChatList(container, chats, isArchive) {
     }
     const confirmFirst = archiveNeedsConfirm(chat);
     container.append(
-      swipeToArchive(card, {
+      swipeableChat(card, {
         key: `${chat.workspace_id}\n${chat.chat_id}`,
         icon: svgIcon("archive"),
         confirmFirst,
         onArchive: () => (confirmFirst ? confirmArchiveFromList(chat) : archiveFromList(chat)),
+        // Hosts that cannot mark chats do not send the field.
+        mark:
+          typeof chat.marked === "boolean"
+            ? {
+                icon: svgIcon("bookmark"),
+                label: chat.marked ? "Remove mark" : "Mark",
+                onMark: () => setChatMarked(chat.workspace_id, chat.chat_id, !chat.marked),
+              }
+            : null,
       }),
     );
   }
+}
+
+/** Shows a chat's mark in the list and the open chat. */
+function showChatMarked(workspaceId, chatId, marked) {
+  const data = state.chatsByWs.get(workspaceId);
+  if (data) {
+    const active = data.active.map((c) => (c.chat_id === chatId ? { ...c, marked } : c));
+    state.chatsByWs.set(workspaceId, { ...data, active });
+  }
+  const open = state.openChat;
+  if (open?.detail && open.workspaceId === workspaceId && open.chatId === chatId) {
+    open.detail = { ...open.detail, summary: { ...open.detail.summary, marked } };
+    updateMarkButton(open.detail.summary);
+  }
+  if (isDesktopLayout() || !open) renderHomePreservingScroll();
+}
+
+/** Marks a chat to come back to it, or removes the mark: shown at once, undone when it fails. */
+async function setChatMarked(workspaceId, chatId, marked) {
+  showChatMarked(workspaceId, chatId, marked);
+  try {
+    await api.setChatMarked(workspaceId, chatId, marked);
+  } catch (err) {
+    showChatMarked(workspaceId, chatId, !marked);
+    showToast(err.message || "Could not change the mark", "error");
+  }
+}
+
+/** `button` is passed while the chat is built, because it is not in the document yet. */
+function updateMarkButton(summary, button = document.getElementById("chat-mark-btn")) {
+  if (!button) return;
+  const label = summary.marked ? "Remove Mark" : "Mark Chat";
+  button.classList.toggle("marked", summary.marked);
+  button.title = label;
+  button.setAttribute("aria-label", label);
 }
 
 function confirmArchiveFromList(chat) {
@@ -1172,7 +1214,81 @@ function setRoutines(workspaceId, routines) {
 function renderRoutinesInto(container, workspaceId) {
   renderRoutinesTab(container, state.routinesByWs.get(workspaceId), {
     openChat: (chatId) => openChatView(workspaceId, chatId),
+    create: () => editRoutine(workspaceId, null),
+    act: (action, routine) => runRoutineAction(workspaceId, action, routine),
+    canStart: state.me?.allow_approvals !== false,
+    computer: { timeZone: state.me?.time_zone, offsetSecs: state.me?.utc_offset_secs },
   });
+}
+
+/** Opens the form for a routine, or for a new one (`null`). */
+function editRoutine(workspaceId, routineId) {
+  openRoutineSheet({
+    api,
+    workspaceId,
+    routineId,
+    providers: state.chatsByWs.get(workspaceId)?.providers || [],
+    show: (sheet) => showSheet(sheet, { closeOnBackdrop: false }),
+    close: closeSheet,
+    saved: () => {
+      showToast("Routine saved", "turn_completed");
+      refreshRoutines(workspaceId);
+    },
+  });
+}
+
+/**
+ * Button presses on their way (`<id> <action>`), so a double tap does not count twice. Another
+ * action of the same routine still goes out: Stop must work while Pause waits for its answer.
+ */
+const busyRoutines = new Set();
+
+function runRoutineAction(workspaceId, action, routine) {
+  if (action === "edit") {
+    editRoutine(workspaceId, routine.id);
+    return;
+  }
+  if (action !== "delete") {
+    sendRoutineAction(workspaceId, action, routine);
+    return;
+  }
+  const stops = routine.last_run?.result === "running" ? " The run in progress is stopped." : "";
+  openConfirmSheet({
+    title: "Delete this routine?",
+    message: `“${routine.name}” is deleted. Its chats stay.${stops}`,
+    confirmLabel: "Delete",
+    confirmClass: "btn-danger",
+    onConfirm: () => sendRoutineAction(workspaceId, action, routine),
+  });
+}
+
+async function sendRoutineAction(workspaceId, action, { id }) {
+  const press = `${id} ${action}`;
+  if (busyRoutines.has(press)) return;
+  busyRoutines.add(press);
+  const requestId = newRequestId();
+  const send = {
+    run: () => api.runRoutine(workspaceId, id, requestId),
+    delete: () => api.deleteRoutine(workspaceId, id),
+  }[action];
+  try {
+    await sendWithRetry(send || (() => api.controlRoutine(workspaceId, id, action)));
+  } catch (err) {
+    // Deleted already, here or elsewhere: that is what was asked for.
+    if (action !== "delete" || err.code !== "gone") showToast(routineProblem(err), "error");
+  } finally {
+    busyRoutines.delete(press);
+  }
+  refreshRoutines(workspaceId);
+}
+
+/** Without a live connection no `routines_updated` arrives: load the list. */
+async function refreshRoutines(workspaceId) {
+  if (state.connStatus === "online") return;
+  const loaded = await api.workspaceRoutines(workspaceId).catch(() => null);
+  if (!loaded) return;
+  setRoutines(workspaceId, loaded.routines);
+  renderHomePreservingScroll();
 }
 
 /** Untested manual tests, shown as the Pilot tab badge. */
@@ -1238,13 +1354,7 @@ function renderChatInto(container, showBackButton) {
 
   const actions = el("div", "top-bar-actions");
   if (!isArchived) {
-    actions.append(
-      buildRunStatePill(
-        summary.run_state,
-        needsApproval,
-        summary.usage_limit_continue_at_secs != null,
-      ),
-    );
+    actions.append(buildRunStatePill(summary, needsApproval));
     const optBtn = el("button", "icon-btn");
     optBtn.append(svgIcon("sliders"));
     optBtn.title = "Model & Options";
@@ -1253,6 +1363,18 @@ function renderChatInto(container, showBackButton) {
       openOptionsSheet(workspaceId, chatId, state.openChat.detail),
     );
     actions.append(optBtn);
+
+    if (typeof summary.marked === "boolean") {
+      const markBtn = el("button", "icon-btn");
+      markBtn.id = "chat-mark-btn";
+      markBtn.append(svgIcon("bookmark"));
+      updateMarkButton(summary, markBtn);
+      markBtn.addEventListener("click", () => {
+        const current = state.openChat?.detail?.summary;
+        if (current) setChatMarked(workspaceId, chatId, !current.marked);
+      });
+      actions.append(markBtn);
+    }
 
     const archBtn = el("button", "icon-btn");
     archBtn.append(svgIcon("archive"));
@@ -1279,17 +1401,17 @@ function renderChatInto(container, showBackButton) {
   topBar.append(left, actions);
   container.append(topBar);
 
-  // Provider and account controls (empty for archived chats and older hosts)
-  const switchSlot = el("div");
-  switchSlot.id = "chat-switch-slot";
-  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
-  container.append(switchSlot);
-
-  // Usage limits of the chat's account (empty when it has none)
+  // One row: usage limit of the chat's account on the left (empty when it has none), provider and
+  // account controls on the right (empty for archived chats and older hosts)
+  const infoBar = el("div", "chat-info-bar");
   const usageSlot = el("div");
   usageSlot.id = "chat-usage-slot";
   fillUsageLine(usageSlot, detail, usageUi());
-  container.append(usageSlot);
+  const switchSlot = el("div");
+  switchSlot.id = "chat-switch-slot";
+  fillSwitchSlot(switchSlot, detail, switchUi(workspaceId, chatId));
+  infoBar.append(usageSlot, switchSlot);
+  container.append(infoBar);
 
   // Messages Container with Scroll Tracking + Jump-to-Bottom Button
   const timelineWrap = el("div", "chat-timeline-wrap");
@@ -1414,6 +1536,7 @@ function renderChatTimelineOnly() {
   }
   const prevScroll = timeline.scrollTop;
   fillChatTimeline(timeline, detail);
+  updateMarkButton(detail.summary);
 
   const approvalSlot = document.getElementById("chat-approval-slot");
   if (approvalSlot) fillApprovalSlot(approvalSlot, workspaceId, chatId, detail);
@@ -1443,13 +1566,7 @@ function renderChatTimelineOnly() {
   const pill = document.querySelector(".top-bar .status-pill");
   if (pill) {
     const needsApproval = Boolean(detail.pending_permission || detail.pending_plan);
-    pill.replaceWith(
-      buildRunStatePill(
-        detail.summary.run_state,
-        needsApproval,
-        detail.summary.usage_limit_continue_at_secs != null,
-      ),
-    );
+    pill.replaceWith(buildRunStatePill(detail.summary, needsApproval));
   }
   const subtitle = document.querySelector(".top-bar-subtitle");
   if (subtitle) {
@@ -2320,7 +2437,7 @@ async function removeQueuedPromptFromChat(chat, promptId) {
   refreshQueueActions(chat, wasConnecting);
   try {
     await api.removeQueuedPrompt(chat.workspaceId, chat.chatId, promptId);
-    dropQueuedPromptLocally(chat.detail, promptId);
+    chat.detail = withoutQueuedPrompt(chat.detail, promptId);
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -2331,12 +2448,18 @@ async function removeQueuedPromptFromChat(chat, promptId) {
 
 // Hides a removed message until the next chat update confirms it. `queued_prompts` mirrors
 // `queue_items` and must shrink with it, or its text-only fallback rows would show instead.
-function dropQueuedPromptLocally(detail, promptId) {
+// Returns a copy: live updates build on the unchanged detail.
+function withoutQueuedPrompt(detail, promptId) {
   const index = detail.queue_items?.findIndex((item) => item.id === promptId) ?? -1;
-  if (index < 0) return;
-  detail.queue_items.splice(index, 1);
-  detail.queued_prompts?.splice(index, 1);
-  if (detail.connecting_prompt_id === promptId) detail.connecting_prompt_id = null;
+  if (index < 0) return detail;
+  const others = (list) => list?.filter((_, i) => i !== index);
+  return {
+    ...detail,
+    queue_items: others(detail.queue_items),
+    queued_prompts: others(detail.queued_prompts),
+    connecting_prompt_id:
+      detail.connecting_prompt_id === promptId ? null : detail.connecting_prompt_id,
+  };
 }
 
 // The "Connecting to agent…" prompt lives in the timeline, the rest of the queue in its strip.
@@ -2892,11 +3015,12 @@ function selectField(text, sel) {
   return label;
 }
 
-function showSheet(sheetEl) {
+/** Shows a sheet; one with typed text keeps it when the page behind is tapped. */
+function showSheet(sheetEl, { closeOnBackdrop = true } = {}) {
   sheetRoot.replaceChildren();
   const backdrop = el("div", "sheet-backdrop");
   backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) closeSheet();
+    if (closeOnBackdrop && e.target === backdrop) closeSheet();
   });
   backdrop.append(sheetEl);
   sheetRoot.append(backdrop);
@@ -2921,25 +3045,9 @@ function updateConnDot() {
   }
 }
 
-function buildRunStatePill(runState, needsApproval, waitingUsageLimit = false) {
-  const effective = needsApproval
-    ? "waiting_for_approval"
-    : waitingUsageLimit
-      ? "waiting_for_approval"
-      : runState || "idle";
-  const label =
-    needsApproval
-      ? "Approval"
-      : waitingUsageLimit
-        ? "Waiting"
-        : effective === "working"
-          ? "Working"
-          : effective === "connecting"
-            ? "Starting"
-            : effective === "error"
-              ? "Error"
-              : "Idle";
-  const pill = el("span", `status-pill ${effective}`);
+function buildRunStatePill(summary, needsApproval) {
+  const { kind, label } = runStatus(summary, needsApproval);
+  const pill = el("span", `status-pill ${kind}`);
   pill.append(el("span", "status-dot"), el("span", "", label));
   return pill;
 }
@@ -3156,6 +3264,8 @@ function svgIcon(name, className = "ui-icon") {
     add("rect", { x: "2", y: "4", width: "20", height: "5", rx: "1" });
     add("path", { d: "M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" });
     add("path", { d: "M10 13h4" });
+  } else if (name === "bookmark") {
+    add("path", { d: "M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" });
   } else if (name === "git") {
     add("line", { x1: "6", y1: "3", x2: "6", y2: "15" });
     add("circle", { cx: "18", cy: "6", r: "3" });

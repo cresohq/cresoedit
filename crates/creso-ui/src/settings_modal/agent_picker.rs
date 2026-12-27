@@ -71,7 +71,7 @@ pub(super) fn agent_pills(
                 .text_xs()
                 .text_color(if auto_active { active_text } else { idle_text })
                 .on_click(cx.listener(move |this, _, _, cx| select(this, None, cx)))
-                .child("Auto"),
+                .child(tr!("settings.agent_picker.auto")),
         );
     for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
         if !ws.agent_state(cx).profiles.is_provider_enabled(provider)
@@ -98,7 +98,7 @@ pub(super) fn inline_edit_model_menu(
 ) -> AnyElement {
     let current = ws.config.inline_edit_model.clone();
     let label = if current.is_empty() {
-        String::from("Small fast model")
+        String::from(tr!("settings.agent_picker.small_fast_model"))
     } else {
         current.clone()
     };
@@ -113,8 +113,10 @@ pub(super) fn inline_edit_model_menu(
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = ModelCatalog::menu(provider, cx);
-            let mut choices: Vec<(String, String)> =
-                vec![(String::new(), String::from("Small fast model"))];
+            let mut choices: Vec<(String, String)> = vec![(
+                String::new(),
+                String::from(tr!("settings.agent_picker.small_fast_model")),
+            )];
             choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
             // Keep a saved model selectable even when the CLI did not report it.
             if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
@@ -137,11 +139,14 @@ pub(super) fn inline_edit_model_menu(
             }
             if only_default {
                 let note = if known.loading {
-                    String::from("Loading models…")
+                    String::from(tr!("settings.shared.loading_models"))
                 } else if let Some(err) = known.error {
-                    format!("Could not load models: {err}")
+                    tr!("settings.agent_picker.could_not_load_models", err)
                 } else {
-                    format!("{} reported no models", provider.display_name())
+                    tr!(
+                        "settings.agent_picker.reported_no_models",
+                        provider = provider.display_name()
+                    )
                 };
                 menu = menu.item(PopupMenuItem::new(note).disabled(true));
             }

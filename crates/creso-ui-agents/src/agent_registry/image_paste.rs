@@ -128,7 +128,7 @@ fn finish_session_paste(
                 .count()
                 + 1;
             session.attachments.push(ContextAttachment {
-                label: format!("Screenshot {next}"),
+                label: tr!("agents.image_paste.screenshot", next),
                 path: PathBuf::new(),
                 line_range: None,
                 snippet: None,

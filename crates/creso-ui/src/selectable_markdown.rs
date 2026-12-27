@@ -24,7 +24,7 @@ fn callbacks(
         move |url, window, cx| open_agent_markdown_link(&links, url, window, cx),
         move |cx| {
             let _ = notices.update(cx, |workspace, cx| {
-                workspace.set_info("Copied code to clipboard.");
+                workspace.set_info(tr!("app.selectable_markdown.copied_code_to_clipboard"));
                 cx.notify();
             });
         },

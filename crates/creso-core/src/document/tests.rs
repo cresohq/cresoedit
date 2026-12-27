@@ -436,7 +436,7 @@ proptest! {
 }
 
 #[test]
-fn from_file_opens_video_by_path_without_reading_it() -> Result<(), Box<dyn Error>> {
+fn from_file_opens_media_by_path_without_reading_it() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let file_path = dir.path().join("clip.mp4");
     fs::write(&file_path, b"\x00\x00\x00\x18ftypmp42\xff binary")?;
@@ -447,6 +447,12 @@ fn from_file_opens_video_by_path_without_reading_it() -> Result<(), Box<dyn Erro
     assert_eq!(doc.text(), "");
     doc.set_viewer_dirty(true);
     assert!(!doc.is_dirty());
+
+    let song = dir.path().join("song.mp3");
+    fs::write(&song, b"ID3\x04\x00\xff\xfb binary")?;
+    let song = Document::from_file(DocumentId::new(9), song)?;
+    assert_eq!(song.kind(), FileKind::Audio);
+    assert!(song.is_media() && !song.is_video() && song.is_viewer_only());
     assert!(Document::from_file(DocumentId::new(8), dir.path().join("missing.mov")).is_err());
     Ok(())
 }

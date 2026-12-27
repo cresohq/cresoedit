@@ -554,7 +554,7 @@ fn hidden_oneshot_sessions_without_reject_option_fail_instead_of_approving_or_wa
         let mut hidden = session();
         hidden.ephemeral = true;
         assert!(
-            matches!(reduce(&mut hidden, mode), Effect::Error(ref message) if message == EPHEMERAL_TOOL_REFUSED),
+            matches!(reduce(&mut hidden, mode), Effect::Error(ref message) if message == EPHEMERAL_TOOL_REFUSED.text()),
             "{mode:?}"
         );
         assert!(hidden.pending_permission.is_none(), "{mode:?}");

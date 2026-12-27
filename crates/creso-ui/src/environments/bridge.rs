@@ -77,14 +77,16 @@ pub(crate) fn choose(
     cx: &mut WorkspaceCx<'_>,
 ) {
     let Some(root) = active_root(ws) else {
-        ws.set_error("Open a project folder to use environments.");
+        ws.set_error(tr!("environments.shared.open_a_project_folder_to_use"));
         cx.notify();
         return;
     };
     match choice {
         EnvironmentChoice::Select(id) => request_switch(ws, root, id, window, cx),
         EnvironmentChoice::New => {
-            match registry::modify(&root, cx, |set| Ok(set.add("Environment"))) {
+            match registry::modify(&root, cx, |set| {
+                Ok(set.add(tr!("environments.shared.environment")))
+            }) {
                 Ok(id) => open_manage(ws, Some(&id), window, cx),
                 Err(err) => report(ws, err, cx),
             }
@@ -115,15 +117,16 @@ pub(crate) fn request_switch(
         return;
     };
     let name = name.unwrap_or_default();
-    let answer =
-        crate::modals::ConfirmDialog::new("environment-switch", format!("Switch to “{name}”?"))
-            .detail(
-                "This looks like a production environment. New terminals and tasks of this project \
-             (and AI agents, if enabled) will use its variables. Running processes keep theirs.",
-            )
-            .secondary("Cancel")
-            .danger("Switch")
-            .open(window, cx);
+    let answer = crate::modals::ConfirmDialog::new(
+        "environment-switch",
+        tr!("environments.environments.switch_to", name),
+    )
+    .detail(tr!(
+        "environments.environments.this_looks_like_a_production"
+    ))
+    .secondary(tr!("common.cancel"))
+    .danger(tr!("environments.environments.switch"))
+    .open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
         if answer.await != Some(1) {
             return;
@@ -139,11 +142,13 @@ fn apply_switch(ws: &mut CresoWorkspace, root: &Path, id: Option<&str>, cx: &mut
         Ok(set.active_environment().map(|env| env.name.clone()))
     });
     match result {
-        Ok(Some(name)) => ws.set_info(format!(
-            "Environment “{name}” is active for new processes. Running processes keep their \
-             variables."
+        Ok(Some(name)) => ws.set_info(tr!(
+            "environments.environments.environment_is_active_for_new",
+            name
         )),
-        Ok(None) => ws.set_info("No environment: new processes use the inherited variables."),
+        Ok(None) => ws.set_info(tr!(
+            "environments.environments.no_environment_new_processes_use_the"
+        )),
         Err(err) => ws.set_error(err),
     }
     cx.notify();
@@ -192,9 +197,9 @@ pub(crate) fn open_manage(
 /// Asks for a `.env` file and imports it as a new environment (the file is only read).
 pub(crate) fn import_dotenv(root: PathBuf, window: &Window, cx: &WorkspaceCx<'_>) {
     let prompt = if cfg!(target_os = "macos") {
-        "Import .env file (⇧⌘. shows hidden files)"
+        tr!("environments.environments.import_env_file_shows_hidden_files")
     } else {
-        "Import .env file"
+        tr!("environments.environments.import_env_file")
     };
     let receiver = cx.prompt_for_paths(PathPromptOptions {
         files: true,
@@ -218,7 +223,11 @@ pub(crate) fn import_dotenv(root: PathBuf, window: &Window, cx: &WorkspaceCx<'_>
             .await;
         let _ = this.update_in(cx, |ws, window, cx| match read {
             Ok(text) => finish_import(ws, &root, &file_name, &text, window, cx),
-            Err(err) => report(ws, format!("Could not read {file_name}: {err}"), cx),
+            Err(err) => report(
+                ws,
+                tr!("environments.environments.could_not_read", file_name, err),
+                cx,
+            ),
         });
     })
     .detach();
@@ -247,11 +256,14 @@ fn finish_import(
         Ok(id) => {
             let skipped = match skipped {
                 0 => String::new(),
-                1 => " (1 line skipped)".to_owned(),
-                n => format!(" ({n} lines skipped)"),
+                1 => tr!("environments.environments.n_1_line_skipped").to_owned(),
+                n => tr!("environments.environments.lines_skipped", n),
             };
-            ws.set_info(format!(
-                "Imported {count} variables from {file_name}{skipped}. The file was not changed."
+            ws.set_info(tr!(
+                "environments.environments.imported_variables_from_the_file_was",
+                count,
+                file_name,
+                skipped
             ));
             open_manage(ws, Some(&id), window, cx);
             cx.notify();

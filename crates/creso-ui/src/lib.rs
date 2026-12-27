@@ -8,6 +8,9 @@
     )
 )]
 
+#[macro_use]
+extern crate creso_i18n;
+
 macro_rules! render_span {
     ($name:literal) => {
         creso_ui_shared::render_span!($name);
@@ -49,6 +52,8 @@ mod home_path;
 mod icon_pack_registry;
 mod inline_edit;
 mod install_prompt;
+mod interface_language;
+mod keep_awake;
 mod language_addons;
 mod language_tools;
 mod launch;
@@ -61,6 +66,7 @@ mod onboarding;
 mod perf_harness;
 mod pilot;
 mod preview_toolbar;
+mod project_rename;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;
@@ -82,7 +88,6 @@ mod tasks;
 mod terminal_panel;
 mod theme;
 mod theme_picker;
-mod title_bar;
 mod todo_explorer;
 mod ui_scale;
 mod unsaved_backups;
@@ -92,6 +97,7 @@ mod user_error;
 mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
+mod window_frame;
 mod workspace;
 mod workspace_profiles;
 
@@ -113,7 +119,7 @@ pub enum UiError {
 /// # Errors
 ///
 /// Returns [`UiError`] if the application fails during initial setup.
-pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
+pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
     let metadata = AppMetadata::current();
     info!(
         app = metadata.name(),
@@ -139,16 +145,18 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
     app.run(move |cx| {
         gpui_kit::init(cx);
         ui_scale::init(cx);
-        gpui_kit::component::set_locale("en");
-        let ready = app_state::bootstrap(metadata, config, cx);
+        config.config.language =
+            interface_language::at_launch(config.config.language, config.first_start);
+        interface_language::activate(&config.config.language);
+        let ready = app_state::bootstrap(metadata, config, launch.has_paths(), cx);
         #[cfg(unix)]
         app_state::quit_on_termination_signals(cx);
         if cfg!(target_os = "macos") {
             shell_command::register(cx);
         }
         cx.spawn(async move |cx| {
-            if ready.await {
-                cx.update(|cx| launch.start(cx));
+            if let Some(after_launch) = ready.await {
+                cx.update(|cx| launch.start(after_launch, cx));
             }
         })
         .detach();

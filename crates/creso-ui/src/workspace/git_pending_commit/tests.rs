@@ -57,19 +57,22 @@ fn clear_forgets_everything() {
 fn delayed_commit_shows_busy_until_running() {
     // Idle repository with a queued commit: busy with the commit notice.
     let queued = panel_status(None, true);
-    assert_eq!(queued, Some(GitOperationStatus::Queued(WAITING_TO_COMMIT)));
+    assert_eq!(
+        queued,
+        Some(GitOperationStatus::Queued(WAITING_TO_COMMIT.text()))
+    );
     assert!(queued.as_ref().is_some_and(GitOperationStatus::is_busy));
 
     // A generic queue notice or a finished status is replaced while the commit waits.
     let waiting = GitOperationStatus::Queued("Waiting for Git…");
     assert_eq!(
         panel_status(Some(&waiting), true),
-        Some(GitOperationStatus::Queued(WAITING_TO_COMMIT))
+        Some(GitOperationStatus::Queued(WAITING_TO_COMMIT.text()))
     );
     let finished = GitOperationStatus::Finished("Fetched".to_owned());
     assert_eq!(
         panel_status(Some(&finished), true),
-        Some(GitOperationStatus::Queued(WAITING_TO_COMMIT))
+        Some(GitOperationStatus::Queued(WAITING_TO_COMMIT.text()))
     );
 
     // Running work keeps its own progress text.

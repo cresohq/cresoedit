@@ -77,10 +77,10 @@ fn validate_location(source: &Prepared, root: &Path) -> Result<PathBuf, String> 
     } else if location.is_absolute() && location.is_dir() {
         location = location.canonicalize().map_err(error)?;
         if location.starts_with(root) || root.starts_with(&location) {
-            return Err("Target must be separate from the local project.".into());
+            return Err(tr!("agents.targets.target_must_be_separate_from_the").into());
         }
     } else {
-        return Err("Invalid target location".into());
+        return Err(tr!("agents.targets.invalid_target_location").into());
     }
     Ok(location)
 }
@@ -115,7 +115,7 @@ impl Offer {
         let base = repo
             .head_oid()
             .map_err(error)?
-            .ok_or("Commit the project before using a target.")?;
+            .ok_or_else(|| tr!("agents.targets.commit_the_project_before_using_a"))?;
         let session = self.start()?;
         let (stop, ending) = async_channel::bounded::<()>(1);
         let (done, stopped) = async_channel::bounded::<()>(1);
@@ -205,7 +205,7 @@ impl Target {
     pub fn unavailable(binding: TargetBinding) -> Self {
         Self {
             binding,
-            status: Status::new(Phase::Ended, "Target not available"),
+            status: Status::new(Phase::Ended, tr!("agents.targets.target_not_available")),
             live: None,
             review: None,
         }
@@ -225,7 +225,7 @@ impl Target {
         {
             Ok(&self.binding.location)
         } else {
-            Err("Target not available".into())
+            Err(tr!("agents.targets.target_not_available").into())
         }
     }
     pub(super) fn map_attachments(
@@ -299,7 +299,7 @@ impl Updates {
                         .await
                         .unwrap_or_else(|message| Status::new(Phase::Lost, message))
                 } else {
-                    Status::new(Phase::Ended, "Target disconnected")
+                    Status::new(Phase::Ended, tr!("agents.targets.target_disconnected"))
                 };
                 let ended = next.state == Phase::Ended;
                 let active = cx.update(|cx| {

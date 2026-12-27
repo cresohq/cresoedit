@@ -36,15 +36,15 @@ impl HintExtension {
     }
 
     /// Label of the hint's link.
-    pub(crate) const fn link_label(self) -> &'static str {
+    pub(crate) fn link_label(self) -> &'static str {
         match self {
-            Self::PdfViewer => "Show PDF Viewer",
-            Self::HexEditor => "Show Hex Editor",
+            Self::PdfViewer => tr!("extensions.binary.show_pdf_viewer"),
+            Self::HexEditor => tr!("extensions.binary.show_hex_editor"),
         }
     }
 }
 
-/// Creates the view of a video or custom editor tab. `false` for every other kind of tab.
+/// Creates the view of a video, sound, or custom editor tab. `false` for every other kind of tab.
 pub(crate) fn attach_viewer_tab(
     ws: &mut CresoWorkspace,
     doc_id: DocumentId,
@@ -55,7 +55,7 @@ pub(crate) fn attach_viewer_tab(
     let Some(doc) = ws.tabs.document(doc_id) else {
         return false;
     };
-    if doc.is_video() {
+    if doc.is_media() {
         ws.attach_video_view(doc_id, focus, window, cx);
         true
     } else if doc.is_custom() {
@@ -165,8 +165,10 @@ fn show_binary_hint(ws: &mut CresoWorkspace, path: &Path) {
     );
     let extension = HintExtension::for_path(path);
     let message = match extension {
-        HintExtension::PdfViewer => format!("“{name}” needs an extension that opens PDFs."),
-        HintExtension::HexEditor => format!("“{name}” looks binary and cannot open as text."),
+        HintExtension::PdfViewer => {
+            tr!("extensions.binary.needs_an_extension_that_opens_pdfs", name)
+        }
+        HintExtension::HexEditor => tr!("extensions.binary.looks_binary_and_cannot_open_as", name),
     };
     ws.status.notice_held_until = None;
     ws.status.notice = Some(StatusNotice {

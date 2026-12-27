@@ -82,6 +82,11 @@ pub(super) struct TasksState {
 }
 
 impl TasksState {
+    /// Projects without running or waiting work have no queue.
+    pub(super) fn is_working(&self) -> bool {
+        !self.queues.is_empty()
+    }
+
     pub(super) fn root(&self) -> Option<&Path> {
         self.root.as_deref()
     }
@@ -242,7 +247,7 @@ impl TasksState {
         match result {
             Ok(()) => (self.save_error.take().is_some(), next),
             Err(err) => {
-                self.save_error = Some(format!("Could not save tasks: {err}"));
+                self.save_error = Some(tr!("tasks.tasks.could_not_save_tasks", err));
                 (true, next)
             }
         }

@@ -25,7 +25,7 @@ pub(super) fn render_community(release: &Release, cx: &Context<'_, CresoWorkspac
             Button::new(format!("addon-source-{}", release.manifest.id))
                 .small()
                 .link()
-                .label("Source")
+                .label(tr!("extensions.community.source"))
                 .on_click(move |_, _, cx| cx.open_url(&url)),
         );
     }
@@ -35,8 +35,13 @@ pub(super) fn render_community(release: &Release, cx: &Context<'_, CresoWorkspac
 /// `Community · by <author>`, or just `Community` without a recorded source.
 fn community_label(source: Option<&CatalogSource>) -> String {
     source.map_or_else(
-        || "Community".to_owned(),
-        |source| format!("Community · by {}", source.author.trim()),
+        || tr!("extensions.community.community").to_owned(),
+        |source| {
+            tr!(
+                "extensions.community.community_by",
+                author = source.author.trim()
+            )
+        },
     )
 }
 

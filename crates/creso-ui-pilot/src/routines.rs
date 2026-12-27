@@ -6,6 +6,7 @@
 //! setting off there is no hub, no timer, and nothing is read in `render`; with it on and no
 //! routine due, there is still no timer.
 
+mod describe;
 mod form;
 mod form_fields;
 mod form_render;
@@ -13,7 +14,9 @@ mod format;
 mod list_render;
 pub(crate) mod project;
 mod provider_render;
+mod recent;
 pub mod remote;
+pub mod remote_edit;
 mod runner;
 mod view;
 mod worktree;
@@ -114,6 +117,18 @@ impl RoutinesHub {
             .projects
             .get(&canonicalize_project_path(project))
             .cloned()
+    }
+
+    /// Forgets the project's runner, because its folder is about to be renamed. Only after
+    /// [`crate::activity::can_unload`] said so.
+    pub(crate) fn forget(project: &Path, cx: &mut App) {
+        if Self::get(project, cx).is_none() {
+            return;
+        }
+        cx.update_global::<Self, _>(|hub, _| {
+            hub.projects.remove(&canonicalize_project_path(project));
+        });
+        Self::reschedule(cx);
     }
 
     /// All runners (remote sync).

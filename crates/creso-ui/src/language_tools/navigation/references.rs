@@ -45,9 +45,9 @@ pub(crate) fn build_group(
     let (label, outside) = text::path_label(&path, root);
     let note = match file {
         FileText::Text(_) => None,
-        FileText::Missing => Some("File not found"),
-        FileText::TooLarge => Some("File too large for previews"),
-        FileText::Binary => Some("Not a text file"),
+        FileText::Missing => Some(tr!("language_tools.references.file_not_found")),
+        FileText::TooLarge => Some(tr!("language_tools.references.file_too_large_for_previews")),
+        FileText::Binary => Some(tr!("language_tools.references.not_a_text_file")),
     };
     let rows = file.text().map_or_else(
         || {
@@ -132,11 +132,6 @@ pub(crate) fn step(entries: &[Entry], current: usize, delta: isize) -> Option<us
 /// "3 references in 2 files" for the header.
 pub(crate) fn summary(groups: &[ReferenceGroup]) -> String {
     let references: usize = groups.iter().map(|group| group.rows.len()).sum();
-    let noun = if references == 1 {
-        "reference"
-    } else {
-        "references"
-    };
-    let files = if groups.len() == 1 { "file" } else { "files" };
-    format!("{references} {noun} in {} {files}", groups.len())
+    let files = tr_n!("language_tools.shared.files", groups.len());
+    tr_n!("language_tools.references.references", references, files)
 }

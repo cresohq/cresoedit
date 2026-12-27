@@ -20,15 +20,23 @@ impl Render for ProfileEditor {
         let theme = cx.theme();
         let (muted, danger) = (theme.muted_foreground, theme.danger);
         let Some(registry) = registry::registry(cx) else {
-            return div().text_xs().text_color(muted).child("Loading…");
+            return div()
+                .text_xs()
+                .text_color(muted)
+                .child(tr!("common.loading"));
         };
         match &registry.load {
-            ProfilesLoad::Loading => return div().text_xs().text_color(muted).child("Loading…"),
+            ProfilesLoad::Loading => {
+                return div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(tr!("common.loading"));
+            }
             ProfilesLoad::Failed(err) => {
                 return div()
                     .text_xs()
                     .text_color(danger)
-                    .child(format!("Workspace profiles could not be read: {err}"));
+                    .child(tr!("app.shared.workspace_profiles_could_not_be_read", err));
             }
             ProfilesLoad::Loaded => {}
         }
@@ -39,13 +47,13 @@ impl Render for ProfileEditor {
             .and_then(|id| profiles.iter().find(|p| p.id == id))
             .map(|p| p.name.clone());
         let scope = if self.root.is_some() {
-            "this project"
+            tr!("app.editor_view.this_project")
         } else {
-            "this window"
+            tr!("app.editor_view.this_window")
         };
         let current = active_name.map_or_else(
-            || format!("No profile for {scope}: it keeps its current setup."),
-            |name| format!("Profile of {scope}: {name}"),
+            || tr!("app.editor_view.no_profile_for_it_keeps_its", scope),
+            |name| tr!("app.editor_view.profile_of", scope, name),
         );
         div()
             .flex()
@@ -75,11 +83,11 @@ impl ProfileEditor {
                     .small()
                     .primary()
                     .label(if compact {
-                        "Save Profile"
+                        tr!("app.editor_view.save_profile")
                     } else {
-                        "Save Current Setup as Profile"
+                        tr!("app.editor_view.save_current_setup_as_profile")
                     })
-                    .tooltip("Save the current setup as a profile")
+                    .tooltip(tr!("app.editor_view.save_the_current_setup_as_a"))
                     .on_click(cx.listener(|editor, _, window, cx| editor.create(window, cx))),
             )
     }
@@ -94,10 +102,12 @@ impl ProfileEditor {
         let theme = cx.theme();
         let mut list = div().flex().flex_col().gap_1();
         if profiles.is_empty() {
-            return list.child(div().text_xs().text_color(theme.muted_foreground).child(
-                "No profiles yet. Arrange the panels, theme, font and shortcuts the way you \
-                 want them, then save them as a profile.",
-            ));
+            return list.child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(tr!("app.editor_view.no_profiles_yet_arrange_the_panels")),
+            );
         }
         for (index, profile) in profiles.iter().enumerate() {
             let is_active = active == Some(profile.id.as_str());
@@ -121,14 +131,14 @@ impl ProfileEditor {
                         Button::new(("profile-rename-save", index))
                             .small()
                             .primary()
-                            .label("Save")
+                            .label(tr!("common.save"))
                             .on_click(cx.listener(|editor, _, _, cx| editor.finish_rename(cx))),
                     )
                     .child(
                         Button::new(("profile-rename-cancel", index))
                             .small()
                             .ghost()
-                            .label("Cancel")
+                            .label(tr!("common.cancel"))
                             .on_click(cx.listener(|editor, _, _, cx| editor.cancel_rename(cx))),
                     ),
                 _ => self.render_row(row, index, profile, is_active, compact, cx),
@@ -141,7 +151,7 @@ impl ProfileEditor {
                     Button::new("profile-none")
                         .small()
                         .ghost()
-                        .label("Use No Profile")
+                        .label(tr!("app.editor_view.use_no_profile"))
                         .on_click(cx.listener(|editor, _, window, cx| {
                             editor.switch(None, window, cx);
                         })),
@@ -173,7 +183,12 @@ impl ProfileEditor {
                     .child(profile.name.clone()),
             )
             .when(is_active && !(compact && confirming), |row| {
-                row.child(div().text_xs().text_color(theme.primary).child("Active"))
+                row.child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.primary)
+                        .child(tr!("app.editor_view.active")),
+                )
             });
         if compact && confirming {
             return row
@@ -181,7 +196,7 @@ impl ProfileEditor {
                     Button::new(("profile-confirm", index))
                         .small()
                         .danger()
-                        .label("Remove")
+                        .label(tr!("common.remove"))
                         .on_click(
                             cx.listener(move |editor, _, _, cx| editor.remove(&remove_id, cx)),
                         ),
@@ -190,7 +205,7 @@ impl ProfileEditor {
                     Button::new(("profile-cancel", index))
                         .small()
                         .ghost()
-                        .label("Cancel")
+                        .label(tr!("common.cancel"))
                         .on_click(cx.listener(|editor, _, _, cx| {
                             editor.confirm_remove = None;
                             cx.notify();
@@ -201,7 +216,11 @@ impl ProfileEditor {
             Button::new(("profile-switch", index))
                 .small()
                 .ghost()
-                .label(if is_active { "Reapply" } else { "Use" })
+                .label(if is_active {
+                    tr!("app.editor_view.reapply")
+                } else {
+                    tr!("app.editor_view.use")
+                })
                 .on_click(cx.listener(move |editor, _, window, cx| {
                     editor.switch(Some(&switch_id), window, cx);
                 })),
@@ -215,7 +234,7 @@ impl ProfileEditor {
             Button::new(("profile-update", index))
                 .small()
                 .ghost()
-                .label("Update from Current")
+                .label(tr!("app.editor_view.update_from_current"))
                 .on_click(cx.listener(move |editor, _, _, cx| {
                     editor.update_from_current(&update_id, cx);
                 })),
@@ -224,7 +243,7 @@ impl ProfileEditor {
             Button::new(("profile-rename", index))
                 .small()
                 .ghost()
-                .label("Rename")
+                .label(tr!("common.rename"))
                 .on_click(cx.listener(move |editor, _, window, cx| {
                     editor.start_rename(&renamed, window, cx);
                 })),
@@ -234,9 +253,9 @@ impl ProfileEditor {
                 .small()
                 .ghost()
                 .label(if confirming {
-                    "Click again to remove"
+                    tr!("app.editor_view.click_again_to_remove")
                 } else {
-                    "Remove"
+                    tr!("common.remove")
                 })
                 .on_click(cx.listener(move |editor, _, _, cx| editor.remove(&remove_id, cx))),
         )
@@ -251,7 +270,7 @@ impl ProfileEditor {
         Button::new(("profile-more", index))
             .small()
             .ghost()
-            .label("More ▾")
+            .label(tr!("app.editor_view.more"))
             .dropdown_menu(move |menu, _, _| {
                 let update = editor.clone();
                 let rename = editor.clone();
@@ -260,19 +279,25 @@ impl ProfileEditor {
                 let renamed = profile.clone();
                 let remove_id = profile.id.clone();
                 menu.item(
-                    PopupMenuItem::new("Update from Current").on_click(move |_, _, cx| {
-                        let _ = update.update(cx, |editor, cx| {
-                            editor.update_from_current(&update_id, cx);
-                        });
+                    PopupMenuItem::new(tr!("app.editor_view.update_from_current")).on_click(
+                        move |_, _, cx| {
+                            let _ = update.update(cx, |editor, cx| {
+                                editor.update_from_current(&update_id, cx);
+                            });
+                        },
+                    ),
+                )
+                .item(
+                    PopupMenuItem::new(tr!("common.rename")).on_click(move |_, window, cx| {
+                        let _ = rename
+                            .update(cx, |editor, cx| editor.start_rename(&renamed, window, cx));
                     }),
                 )
-                .item(PopupMenuItem::new("Rename").on_click(move |_, window, cx| {
-                    let _ =
-                        rename.update(cx, |editor, cx| editor.start_rename(&renamed, window, cx));
-                }))
-                .item(PopupMenuItem::new("Remove…").on_click(move |_, _, cx| {
-                    let _ = remove.update(cx, |editor, cx| editor.remove(&remove_id, cx));
-                }))
+                .item(PopupMenuItem::new(tr!("app.editor_view.remove")).on_click(
+                    move |_, _, cx| {
+                        let _ = remove.update(cx, |editor, cx| editor.remove(&remove_id, cx));
+                    },
+                ))
             })
     }
 }

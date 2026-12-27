@@ -1,6 +1,9 @@
 //! The "Routines" view of the fullscreen AI workspace: the list of a project's routines, the
 //! create/edit form, and the one-time full-auto warning (shared with Creso Pilot).
 
+#[cfg(test)]
+mod tests;
+
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -8,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
 use creso_pilot::routine::{Routine, new_routine_id};
+use creso_remote::routine_version;
 use gpui_kit::{
     Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
 };
@@ -15,6 +19,7 @@ use jiff::tz::TimeZone;
 
 use super::RoutineProject;
 use super::form::RoutineForm;
+use super::form_fields::{Conflict, conflict};
 use super::project::now_secs;
 use crate::automation;
 use crate::pilot::{ModelCatalog, PilotHub};
@@ -85,9 +90,10 @@ impl RoutinesView {
         cx: &mut Context<'_, Self>,
     ) {
         let existing = id.and_then(|id| self.project.read(cx).routine(id).cloned());
-        let provider = existing
-            .as_ref()
-            .map_or_else(|| self.default_provider(cx), |r| r.provider.clone());
+        let provider = existing.as_ref().map_or_else(
+            || default_provider(&self.project.read(cx).project, cx),
+            |r| r.provider.clone(),
+        );
         ModelCatalog::ensure(provider.provider, cx);
         let Some(today) = local_date(now_secs(), &TimeZone::system()) else {
             tracing::warn!("routines: the system clock is outside the supported date range");
@@ -109,25 +115,6 @@ impl RoutinesView {
         cx.notify();
     }
 
-    /// Provider, account, and model of a new chat in this project (the current defaults).
-    fn default_provider(&self, cx: &gpui_kit::App) -> PilotProvider {
-        let project = canonicalize_project_path(&self.project.read(cx).project);
-        let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
-            return PilotProvider::new(creso_agents::ProviderId::Claude);
-        };
-        let config = &profiles.config;
-        let provider = config.default_provider;
-        PilotProvider {
-            provider,
-            profile_id: config.active_profile(provider).map(|p| p.id.clone()),
-            model: config
-                .preferred_model_for_workspace(&project, provider)
-                .map(ToOwned::to_owned),
-            thinking: None,
-            priority: 0,
-        }
-    }
-
     /// Whether the project's full-auto warning was confirmed (shared with Creso Pilot);
     /// `None` while the Pilot settings load.
     fn full_auto_confirmed(&self, cx: &gpui_kit::App) -> Option<bool> {
@@ -140,6 +127,23 @@ impl RoutinesView {
             .map(|s| s.full_auto_confirmed)
     }
 
+    /// Why the edited routine cannot be saved yet: it was changed or deleted elsewhere (on a
+    /// phone, by an agent) while the form was open. Saving again then does what the user wants.
+    fn changed_elsewhere(&mut self, cx: &gpui_kit::App) -> Option<String> {
+        let form = self.form.as_mut()?;
+        let id = form.editing.as_deref()?;
+        let current = self.project.read(cx).routine(id).map(routine_version);
+        let message = match conflict(form.version.as_deref(), current.as_deref())? {
+            Conflict::Changed => tr!("routines.routines.changed_elsewhere"),
+            Conflict::Deleted => {
+                form.editing = None;
+                tr!("routines.routines.deleted_elsewhere")
+            }
+        };
+        form.version = current;
+        Some(String::from(message))
+    }
+
     /// Save: checks the form; a new routine asks for the full-auto confirmation first.
     pub(super) fn save_form(&mut self, cx: &mut Context<'_, Self>) {
         let Some(form) = self.form.as_mut() else {
@@ -150,6 +154,16 @@ impl RoutinesView {
             cx.notify();
             return;
         }
+        if let Some(message) = self.changed_elsewhere(cx) {
+            if let Some(form) = self.form.as_mut() {
+                form.error = Some(message);
+            }
+            cx.notify();
+            return;
+        }
+        let Some(form) = self.form.as_ref() else {
+            return;
+        };
         let creating = form.editing.is_none();
         if creating && self.full_auto_confirmed(cx) != Some(true) {
             self.confirming = true;
@@ -165,9 +179,9 @@ impl RoutinesView {
         let pilot = PilotHub::project(&project, cx);
         if pilot.read(cx).settings.is_none() {
             if let Some(form) = self.form.as_mut() {
-                form.error = Some(String::from(
-                    "The project's settings are still loading. Try again in a moment.",
-                ));
+                form.error = Some(String::from(tr!(
+                    "routines.routines.the_projects_settings_are_still"
+                )));
             }
             self.confirming = false;
             cx.notify();
@@ -254,6 +268,25 @@ impl RoutinesView {
             }),
             cx,
         );
+    }
+}
+
+/// Provider, account, and model of a new chat in `project` (the current defaults).
+pub(super) fn default_provider(project: &std::path::Path, cx: &gpui_kit::App) -> PilotProvider {
+    let project = canonicalize_project_path(project);
+    let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
+        return PilotProvider::new(creso_agents::ProviderId::Claude);
+    };
+    let config = &profiles.config;
+    let provider = config.default_provider;
+    PilotProvider {
+        provider,
+        profile_id: config.active_profile(provider).map(|p| p.id.clone()),
+        model: config
+            .preferred_model_for_workspace(&project, provider)
+            .map(ToOwned::to_owned),
+        thinking: None,
+        priority: 0,
     }
 }
 

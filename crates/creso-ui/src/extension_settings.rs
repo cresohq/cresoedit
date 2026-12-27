@@ -212,7 +212,9 @@ impl ExtensionSettingsEditor {
 
     fn placeholder(&self, key: &FieldKey) -> String {
         match self.setting(&key.extension, &key.setting) {
-            Some(setting) if setting.kind == SettingType::Secret => "Enter a new value".into(),
+            Some(setting) if setting.kind == SettingType::Secret => {
+                tr!("extensions.extension_settings.enter_a_new_value").into()
+            }
             Some(setting) => model::placeholder(setting, self.inherited(key), key.scope),
             None => String::new(),
         }
@@ -279,7 +281,8 @@ impl ExtensionSettingsEditor {
         };
         let value = field.input.read(cx).value().trim().to_owned();
         if !valid_secret(&value) {
-            field.error = Some("Enter a single line of at most 8192 bytes".into());
+            field.error =
+                Some(tr!("extensions.extension_settings.enter_a_single_line_of_at").into());
             cx.notify();
             return;
         }
@@ -327,7 +330,10 @@ impl ExtensionSettingsEditor {
                     Err(error) => {
                         tracing::warn!(%error, "could not change an extension secret");
                         if let Some(field) = editor.fields.get_mut(&key) {
-                            field.error = Some("The secret could not be saved".into());
+                            field.error = Some(
+                                tr!("extensions.extension_settings.the_secret_could_not_be_saved")
+                                    .into(),
+                            );
                         }
                     }
                 }

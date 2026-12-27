@@ -6,7 +6,7 @@
 //! shown in it. A pane renders from a read of the workspace ([`RenderCx`]), so drawing one pane
 //! never invalidates another.
 
-use creso_core::{DocumentId, PaneId, SplitNode};
+use creso_core::{DocumentId, PaneId, SplitAxis, SplitNode};
 use gpui_kit::{Context, IntoElement, Render, Styled as _, WeakEntity, Window, div};
 
 use crate::workspace::CresoWorkspace;
@@ -34,11 +34,29 @@ impl Render for PaneView {
     }
 }
 
-/// The pane in the top-left corner, which sits next to the macOS window controls.
+/// The pane in the top-left corner, whose tab bar holds that corner of the center area.
 pub(super) fn top_left_pane(node: &SplitNode) -> PaneId {
     match node {
         SplitNode::Leaf(pane) => pane.id,
         SplitNode::Split { first, .. } => top_left_pane(first),
+    }
+}
+
+/// The pane in the top-right corner.
+pub(super) fn top_right_pane(node: &SplitNode) -> PaneId {
+    match node {
+        SplitNode::Leaf(pane) => pane.id,
+        SplitNode::Split {
+            axis,
+            first,
+            second,
+            ..
+        } => top_right_pane(match axis {
+            // One above the other.
+            SplitAxis::Horizontal => first,
+            // Side by side.
+            SplitAxis::Vertical => second,
+        }),
     }
 }
 
@@ -70,7 +88,7 @@ pub(super) fn shown_in_earlier_pane(node: &SplitNode, pane_id: PaneId, doc_id: D
 mod tests {
     use creso_core::{DocumentId, EditorPane, PaneId, SplitAxis, SplitNode};
 
-    use super::{shown_in_earlier_pane, top_left_pane};
+    use super::{shown_in_earlier_pane, top_left_pane, top_right_pane};
 
     fn leaf(id: u64, doc: Option<u64>) -> SplitNode {
         let mut pane = EditorPane::new(PaneId::new(id));
@@ -95,6 +113,26 @@ mod tests {
         let tree = split(split(leaf(3, None), leaf(4, None)), leaf(2, None));
         assert_eq!(top_left_pane(&tree), PaneId::new(3));
         assert_eq!(top_left_pane(&leaf(9, None)), PaneId::new(9));
+    }
+
+    #[test]
+    fn top_right_follows_the_axis_of_each_split() {
+        let stacked = |first, second| SplitNode::Split {
+            id: 2,
+            axis: SplitAxis::Horizontal,
+            ratio: 0.5,
+            first: Box::new(first),
+            second: Box::new(second),
+        };
+        assert_eq!(top_right_pane(&leaf(9, None)), PaneId::new(9));
+        let columns = split(leaf(1, None), leaf(2, None));
+        assert_eq!(top_right_pane(&columns), PaneId::new(2));
+        let rows = stacked(leaf(1, None), leaf(2, None));
+        assert_eq!(top_right_pane(&rows), PaneId::new(1));
+        let right_column_split = split(leaf(1, None), stacked(leaf(2, None), leaf(3, None)));
+        assert_eq!(top_right_pane(&right_column_split), PaneId::new(2));
+        let columns_over_a_row = stacked(split(leaf(1, None), leaf(2, None)), leaf(3, None));
+        assert_eq!(top_right_pane(&columns_over_a_row), PaneId::new(2));
     }
 
     #[test]

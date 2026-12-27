@@ -1,6 +1,7 @@
 //! Searchable, scrollable overlay picker for large agent config option lists (e.g. 30+ Cursor models).
 
 use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, LocalSessionId};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
@@ -71,7 +72,7 @@ impl CresoWorkspace {
                                 .text_xs()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                 .text_color(fg)
-                                .child(format!("Select {}", picker.label)),
+                                .child(tr!("agents.option_picker.select", picker = picker.label)),
                         )
                         .child(
                             div()
@@ -87,7 +88,7 @@ impl CresoWorkspace {
                                     this.focus_agent_prompt_input(window, cx);
                                     cx.notify();
                                 }))
-                                .child("Esc"),
+                                .child(tr!("agents.option_picker.esc")),
                         ),
                 )
                 .child(Input::new(&self.modal.agent_option_picker_input))
@@ -168,7 +169,7 @@ impl CresoWorkspace {
         if filtered.is_empty() {
             let message = resolved
                 .empty_message
-                .unwrap_or_else(|| String::from("No matching options."));
+                .unwrap_or_else(|| String::from(tr!("agents.option_picker.no_matching_options")));
             return list.child(
                 div()
                     .px_2p5()
@@ -266,8 +267,13 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> (Entity<InputState>, Subscription) {
-        let option_picker_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Search models…"));
+        let option_picker_input = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("agents.option_picker.search_models"),
+                window,
+                cx,
+            )
+        });
         let option_picker_sub = cx.subscribe_in(
             &option_picker_input,
             window,

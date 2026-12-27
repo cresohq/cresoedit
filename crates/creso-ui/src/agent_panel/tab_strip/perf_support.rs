@@ -74,6 +74,12 @@ impl AgentPanelView {
         true
     }
 
+    /// Whether each visible chat is marked, in tab order.
+    pub(crate) fn chat_marks_for_perf(&self, cx: &App) -> Vec<bool> {
+        let sessions = self.visible_agent_sessions(cx);
+        sessions.iter().map(|session| session.marked).collect()
+    }
+
     /// The laid-out chat tabs (Expanded rows or the Compact row) and whether they overflow one
     /// row.
     pub(crate) fn chat_tabs_for_perf(&self, cx: &App) -> (Vec<Bounds<Pixels>>, bool) {

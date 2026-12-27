@@ -296,7 +296,7 @@ impl AgentPanelView {
         let prs = stage_tile(
             "ai-stage-prs",
             LucideIcon::Inbox,
-            "Pull requests",
+            tr!("agents.stage.pull_requests"),
             stage == AiStage::PullRequests,
             cx,
         )
@@ -306,7 +306,7 @@ impl AgentPanelView {
         let actions = stage_tile(
             "ai-stage-actions",
             LucideIcon::Workflow,
-            "Actions",
+            tr!("agents.stage.actions"),
             stage == AiStage::Actions,
             cx,
         )
@@ -326,7 +326,7 @@ impl AgentPanelView {
         let routines = stage_tile(
             "ai-stage-routines",
             LucideIcon::CalendarClock,
-            "Routines",
+            tr!("agents.stage.routines"),
             stage == AiStage::Routines,
             cx,
         )

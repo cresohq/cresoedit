@@ -20,12 +20,14 @@ pub mod editor_session;
 pub mod encoding;
 pub mod file_kind;
 pub mod file_uri;
+pub mod folder_move;
 pub mod font;
 pub mod formatter;
 pub mod git_settings;
 pub mod icon_pack;
 pub mod image_size;
 pub mod indent_detect;
+pub mod keep_awake;
 pub mod language;
 pub mod language_addons;
 pub mod large_file;
@@ -41,6 +43,7 @@ pub mod search_path;
 pub mod sharing;
 pub mod theme;
 pub mod tool_install;
+pub use folder_move::{FolderMove, move_stored_data};
 pub use font::resolve_mono_font;
 pub mod line_ops;
 pub mod line_range;
@@ -93,7 +96,8 @@ pub use large_file::{
     MAX_CONFLICT_SCAN_BYTES, MAX_GUTTER_DIFF_BYTES, MAX_SELECTION_OCCURRENCE_BYTES,
     MAX_SELECTION_OCCURRENCES, MAX_SYMBOL_NAVIGATION_BYTES, MAX_SYNTAX_HIGHLIGHT_BYTES,
     MAX_SYNTAX_HIGHLIGHT_LINE_BYTES, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES,
-    exceeds_syntax_highlight_limits, rope_exceeds_syntax_highlight_limits,
+    exceeds_syntax_highlight_limits, rope_allows_syntax_highlighting,
+    rope_exceeds_syntax_highlight_limits,
 };
 pub use launch::{LaunchActivation, LaunchRequest};
 pub use layout::{

@@ -59,15 +59,19 @@ impl Disclosure {
             text.push_str("\n\n");
         }
         if !self.capabilities.is_empty() {
-            text.push_str("What it can do:\n");
+            text.push_str(tr!("extensions.disclosure.what_it_can_do"));
             for line in &self.capabilities {
-                text.push_str(if line.new { "• NEW: " } else { "• " });
+                text.push_str(if line.new {
+                    tr!("extensions.disclosure.new")
+                } else {
+                    "• "
+                });
                 text.push_str(&line.text);
                 text.push('\n');
             }
         }
         if !self.contributions.is_empty() {
-            text.push_str("What it adds:\n");
+            text.push_str(tr!("extensions.disclosure.what_it_adds"));
             for line in &self.contributions {
                 text.push_str("• ");
                 text.push_str(line);

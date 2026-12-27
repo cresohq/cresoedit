@@ -257,6 +257,7 @@ pub fn spawn_install_cli(
 ) {
     if provider == ProviderId::Claude {
         claude_install::spawn_standalone_install(
+            None,
             custom_override,
             ("Installed", "Install failed"),
             tx,
@@ -289,7 +290,12 @@ pub fn spawn_update_cli(
     if provider == ProviderId::Claude
         && current_status.and_then(|s| s.install_method) != Some(InstallMethod::Npm)
     {
-        claude_install::spawn_standalone_install(custom_override, ("Updated", "Update failed"), tx);
+        claude_install::spawn_standalone_install(
+            current_status.and_then(|status| status.version.clone()),
+            custom_override,
+            ("Updated", "Update failed"),
+            tx,
+        );
         return;
     }
     if provider == ProviderId::Pi

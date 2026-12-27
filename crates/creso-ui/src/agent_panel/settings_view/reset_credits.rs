@@ -90,7 +90,7 @@ pub(super) fn reset_button(
         return Some(
             button
                 .text_color(theme.muted_foreground)
-                .child("Resetting…"),
+                .child(tr!("agents.reset_credits.resetting")),
         );
     }
     let hover_bg = theme.secondary_hover;
@@ -103,7 +103,7 @@ pub(super) fn reset_button(
             .on_click(cx.listener(move |_, _, window, cx| {
                 confirm_reset(&profile_id, window, cx);
             }))
-            .child("Reset limit"),
+            .child(tr!("agents.reset_credits.reset_limit")),
     )
 }
 
@@ -124,11 +124,14 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut Context<'_, Cre
         |hint| format!("{} ({hint})", profile.label),
     );
     let detail = confirm_detail(&account_name, credit.as_ref(), &TimeZone::system());
-    let answer = crate::modals::ConfirmDialog::new("codex-reset-limit", "Reset usage limit?")
-        .detail(detail)
-        .secondary("Cancel")
-        .primary("Reset limit")
-        .open(window, cx);
+    let answer = crate::modals::ConfirmDialog::new(
+        "codex-reset-limit",
+        tr!("agents.reset_credits.reset_usage_limit"),
+    )
+    .detail(detail)
+    .secondary(tr!("common.cancel"))
+    .primary(tr!("agents.reset_credits.reset_limit"))
+    .open(window, cx);
     let profile_id = profile.id;
     let credit_id = credit.map(|credit| credit.id);
     cx.spawn_in(window, async move |_, cx| {

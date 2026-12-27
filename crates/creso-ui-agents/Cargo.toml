@@ -17,6 +17,7 @@ creso-extension-api.workspace = true
 creso-extensions.workspace = true
 creso-git.workspace = true
 creso-history.workspace = true
+creso-i18n.workspace = true
 creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-ssh.workspace = true

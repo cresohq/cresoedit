@@ -30,8 +30,8 @@ impl AgentPanelView {
                 Button::new(("agent-scheduled-clear-btn", local_id))
                     .xsmall()
                     .ghost()
-                    .label("Clear")
-                    .tooltip("Remove all planned messages")
+                    .label(tr!("agents.shared.clear"))
+                    .tooltip(tr!("agents.scheduled.remove_all_planned_messages"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.clear_scheduled_prompts(local_id, cx);
                     })),
@@ -67,7 +67,7 @@ impl AgentPanelView {
                                     .text_xs()
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                     .text_color(muted)
-                                    .child(format!("Scheduled ({count})")),
+                                    .child(tr!("agents.scheduled.scheduled", count)),
                             ),
                     )
                     .child(header_actions),
@@ -113,15 +113,15 @@ impl AgentPanelView {
                     .truncate()
                     .text_xs()
                     .text_color(theme.foreground)
-                    .child(format!("Send at {when} · {preview}")),
+                    .child(tr!("agents.scheduled.send_at", when, preview)),
             )
             .child(
                 Button::new(("agent-scheduled-send-now", id))
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::ArrowUp).xsmall())
-                    .tooltip("Send now")
-                    .accessibility_label("Send planned message now")
+                    .tooltip(tr!("agents.shared.send_now"))
+                    .accessibility_label(tr!("agents.scheduled.send_planned_message_now"))
                     .disabled(session.state.rewinding)
                     .on_click(self.workspace_listener(move |this, _, window, cx| {
                         this.send_scheduled_prompt_now(local_id, id, window, cx);
@@ -132,8 +132,8 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Trash).xsmall())
-                    .tooltip("Remove planned message")
-                    .accessibility_label("Remove planned message")
+                    .tooltip(tr!("agents.scheduled.remove_planned_message"))
+                    .accessibility_label(tr!("agents.scheduled.remove_planned_message"))
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         this.remove_scheduled_prompt(local_id, id, cx);
                     })),

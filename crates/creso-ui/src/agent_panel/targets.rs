@@ -25,13 +25,17 @@ pub(super) fn pick_target(
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     let cwd = ws.bound_agent_cwd(cx);
-    let mut dialog = crate::modals::ConfirmDialog::new("run-in-target", "Run in")
-        .detail("Only committed files transfer to targets. Uncommitted changes stay here.")
-        .option("This project", "Run the chat in this checkout.");
+    let mut dialog =
+        crate::modals::ConfirmDialog::new("run-in-target", tr!("agents.targets.run_in"))
+            .detail(tr!("agents.targets.only_committed_files_transfer_to"))
+            .option(
+                tr!("agents.targets.this_project"),
+                tr!("agents.targets.run_the_chat_in_this_checkout"),
+            );
     for offer in &offers {
         dialog = dialog.option(offer.target.name.clone(), offer.target.description.clone());
     }
-    let answer = dialog.secondary("Cancel").open(window, cx);
+    let answer = dialog.secondary(tr!("common.cancel")).open(window, cx);
     cx.spawn_in(window, async move |this, cx| {
         let Some(index) = answer.await else { return };
         if index == 0 {
@@ -138,12 +142,12 @@ fn review_target(ws: &CresoWorkspace, id: LocalSessionId, cx: &Context<'_, Creso
                         return;
                     }
                     if empty {
-                        ws.set_info("No target changes");
+                        ws.set_info(tr!("agents.targets.no_target_changes"));
                     } else {
                         show_parsed_diff(
                             ws,
                             cwd,
-                            format!("Target {chat}"),
+                            tr!("agents.targets.target", chat),
                             review.commit().into(),
                             files,
                             fingerprint,
@@ -182,11 +186,13 @@ fn finish_target_review(
                 match action {
                     Action::Apply => copy
                         .apply()
-                        .map(|()| String::from("Applied target changes")),
-                    Action::Branch => copy.branch(&branch).map(|()| format!("Created {branch}")),
+                        .map(|()| String::from(tr!("agents.targets.applied"))),
+                    Action::Branch => copy
+                        .branch(&branch)
+                        .map(|()| tr!("agents.targets.created", branch)),
                     Action::Discard => copy
                         .discard()
-                        .map(|()| String::from("Discarded target review")),
+                        .map(|()| String::from(tr!("agents.targets.discarded_target_review"))),
                 }
             })
             .await;
@@ -237,7 +243,7 @@ impl AgentPanelView {
             row = row.child(
                 Button::new("review-target")
                     .xsmall()
-                    .label("Review changes")
+                    .label(tr!("agents.targets.review_changes"))
                     .on_click(self.workspace_listener(move |ws, _, _, cx| {
                         review_target(ws, id, cx);
                     })),
@@ -246,7 +252,7 @@ impl AgentPanelView {
                 row = row.child(
                     Button::new("reconnect-target")
                         .xsmall()
-                        .label("Reconnect")
+                        .label(tr!("agents.targets.reconnect"))
                         .on_click(self.workspace_listener(move |ws, _, _, cx| {
                             AgentRegistry::ensure_session_connected(
                                 &ws.bound_agent_cwd(cx),
@@ -262,7 +268,7 @@ impl AgentPanelView {
                 Button::new("end-target")
                     .xsmall()
                     .ghost()
-                    .label("End target")
+                    .label(tr!("agents.targets.end_target"))
                     .on_click(self.workspace_listener(move |ws, _, _, cx| {
                         AgentRegistry::target_status(
                             &ws.bound_agent_cwd(cx),
@@ -275,9 +281,9 @@ impl AgentPanelView {
         }
         if t.review.is_some() {
             for (label, action) in [
-                ("Apply to working tree", Action::Apply),
-                ("Create branch", Action::Branch),
-                ("Discard", Action::Discard),
+                (tr!("agents.targets.apply_to_working_tree"), Action::Apply),
+                (tr!("agents.targets.create_branch"), Action::Branch),
+                (tr!("common.discard"), Action::Discard),
             ] {
                 row = row.child(Button::new(label).xsmall().label(label).on_click(
                     self.workspace_listener(move |ws, _, _, cx| {

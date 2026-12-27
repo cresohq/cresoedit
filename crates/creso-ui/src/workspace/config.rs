@@ -32,10 +32,25 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(crate) fn toggle_auto_update_agent_clis(&mut self, cx: &mut Context<'_, Self>) {
+        self.config.auto_update_agent_clis = !self.config.auto_update_agent_clis;
+        self.persist_config_async(cx);
+        self.set_info(if self.config.auto_update_agent_clis {
+            tr!("workspace.config.automatic_agent_cli_updates_on")
+        } else {
+            tr!("workspace.config.automatic_agent_cli_updates_off")
+        });
+        cx.notify();
+    }
+
     fn replace_config(&mut self, next: AppConfig, window: &Window, cx: &mut Context<'_, Self>) {
         let changed = self.config.extension_editor_recovery != next.extension_editor_recovery;
         let autosave_changed = self.config.autosave != next.autosave
             || self.config.autosave_timing != next.autosave_timing;
+        self.modal.language_prompts.setting_changed(
+            self.config.suggest_language_packs,
+            next.suggest_language_packs,
+        );
         self.config = next;
         if autosave_changed {
             self.reschedule_autosaves(window, cx);
@@ -96,7 +111,10 @@ impl CresoWorkspace {
     pub(crate) fn set_file_display(&mut self, display: FileDisplay, cx: &mut Context<'_, Self>) {
         self.config.file_display = display;
         self.persist_config_async(cx);
-        self.set_info(format!("File list labels: {}", display.display_name()));
+        self.set_info(tr!(
+            "workspace.config.file_list_labels",
+            value = creso_i18n::library_text(display.display_name())
+        ));
         cx.notify();
     }
 
@@ -142,7 +160,10 @@ impl CresoWorkspace {
         self.config.shortcut_style = style;
         self.reapply_keybindings(cx);
         self.persist_config_async(cx);
-        self.set_info(format!("Shortcut style: {}", style.display_name()));
+        self.set_info(tr!(
+            "workspace.config.shortcut_style",
+            style = creso_i18n::library_text(style.display_name())
+        ));
         cx.notify();
     }
 
@@ -158,7 +179,10 @@ impl CresoWorkspace {
         self.config.keymap_preset = preset;
         self.reapply_keybindings(cx);
         self.persist_config_async(cx);
-        self.set_info(format!("Keymap preset: {}", preset.display_name()));
+        self.set_info(tr!(
+            "workspace.config.keymap_preset",
+            preset = creso_i18n::library_text(preset.display_name())
+        ));
         cx.notify();
     }
 
@@ -431,9 +455,9 @@ impl CresoWorkspace {
         self.sync_all_bracket_colors(cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.bracket_pair_colors {
-            "Bracket pair colors: On"
+            tr!("workspace.config.bracket_pair_colors_on")
         } else {
-            "Bracket pair colors: Off"
+            tr!("workspace.config.bracket_pair_colors_off")
         });
         cx.notify();
     }
@@ -557,9 +581,9 @@ impl CresoWorkspace {
         self.apply_editorconfig_setting(window, cx);
         self.persist_config_async(cx);
         self.set_info(if self.config.editorconfig {
-            "EditorConfig: On"
+            tr!("workspace.config.editorconfig_on")
         } else {
-            "EditorConfig: Off"
+            tr!("workspace.config.editorconfig_off")
         });
         cx.notify();
     }

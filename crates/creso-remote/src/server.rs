@@ -3,6 +3,8 @@
 mod background;
 mod chat_detail;
 mod chat_switch;
+mod compress;
+mod mark;
 mod new_chat;
 mod origin;
 mod prompt;
@@ -21,7 +23,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -36,14 +38,14 @@ use tracing::{info, warn};
 use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::protocol::{
-    API_VERSION, ChatDetailDto, MeResponse, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
+    API_VERSION, ChatDetailDto, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
 use crate::state::RemoteBridge;
 use crate::ws::run_ws_session;
 use background::{handle_cancel_wakeup, handle_stop_background_task};
-use chat_detail::{handle_archive_chat, handle_chat_detail, handle_restore_chat};
+use chat_detail::handle_chat_detail;
 use new_chat::{handle_create_chat, handle_provider_models};
 use origin::{normalize_origin, origin_allowed, require_same_origin};
 use prompt::handle_send_prompt;
@@ -52,7 +54,7 @@ use queue::{
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
 use schedule::handle_schedule_prompt;
-use session::{authenticate, handle_logout, handle_pair};
+use session::{authenticate, handle_logout, handle_me, handle_pair};
 use usage_limit::handle_cancel_usage_limit_continue;
 
 /// Maximum time `axum::serve` waits for in-flight HTTP connections to drain after shutdown is
@@ -390,14 +392,7 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/config",
             post(handle_set_config_option),
         )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/restore",
-            post(handle_restore_chat),
-        )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/archive",
-            post(handle_archive_chat),
-        )
+        .merge(chat_detail::list_action_routes())
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
             get(handle_provider_models),
@@ -406,39 +401,20 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/git",
             get(handle_workspace_git),
         )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/routines",
-            get(routines::handle_routines),
-        )
         .merge(chat_switch::routes().merge(usage::routes()))
+        .merge(routines::routes())
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             require_same_origin,
         ))
+        .layer(axum::middleware::from_fn(compress::compress_response))
         .with_state(state)
 }
 
 async fn handle_health() -> impl IntoResponse {
     Json(json!({ "ok": true, "api_version": API_VERSION }))
-}
-
-async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap) -> Response {
-    let Some(device) = authenticate(&state.bridge, &headers) else {
-        return unauthorized_response();
-    };
-    Json(MeResponse {
-        api_version: API_VERSION,
-        device_id: device.id,
-        device_label: device.label,
-        allow_approvals: state.bridge.allow_approvals(),
-        planned_messages: state.bridge.planned_messages_enabled(),
-        host_name: state.bridge.host_name().to_owned(),
-        host_theme: state.bridge.host_theme(),
-        account_usage: true,
-    })
-    .into_response()
 }
 
 async fn handle_workspaces(
@@ -567,8 +543,16 @@ async fn handle_workspace_git(
     Json(git).into_response()
 }
 
+/// Query of the WebSocket route.
+#[derive(Debug, serde::Deserialize)]
+struct WsQuery {
+    /// Present when the client follows its open chat itself (`watch_chat`).
+    chat_deltas: Option<String>,
+}
+
 async fn handle_ws(
     State(state): State<Arc<AppRouterState>>,
+    Query(query): Query<WsQuery>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -581,7 +565,8 @@ async fn handle_ws(
     };
     let bridge = state.bridge.clone();
     let shutdown = state.shutdown.clone();
-    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, shutdown))
+    let chat_deltas = query.chat_deltas.is_some();
+    ws.on_upgrade(move |socket| run_ws_session(socket, bridge, device, chat_deltas, shutdown))
 }
 
 async fn handle_static(State(state): State<Arc<AppRouterState>>, uri: Uri) -> Response {

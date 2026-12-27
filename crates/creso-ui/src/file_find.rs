@@ -2,6 +2,7 @@
 mod history;
 mod options;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::borrow::Cow;
 
 pub(crate) use creso_ui_shared::file_find::{FindRow, PatternToggles, render_find_row};
@@ -48,8 +49,20 @@ pub(crate) struct FileFind {
 
 impl FileFind {
     fn new(doc_id: DocumentId, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
-        let replacement = cx.new(|cx| InputState::new(window, cx).placeholder("Replace"));
+        let query = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.file_find.find"),
+                window,
+                cx,
+            )
+        });
+        let replacement = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.file_find.replace"),
+                window,
+                cx,
+            )
+        });
         let query_events = cx.subscribe_in(
             &query,
             window,
@@ -443,8 +456,8 @@ impl CresoWorkspace {
                     .child(Input::new(&find.replacement).small()),
             );
             for (key, label, all) in [
-                ("replace-one", "Replace", false),
-                ("replace-all", "Replace All", true),
+                ("replace-one", tr!("app.file_find.replace"), false),
+                ("replace-all", tr!("app.shared.replace_all"), true),
             ] {
                 let input = find.replacement.clone();
                 row = row.child(
@@ -476,7 +489,7 @@ impl CresoWorkspace {
             .ghost()
             .xsmall()
             .icon(IconName::Replace)
-            .tooltip("Show or hide Replace")
+            .tooltip(tr!("app.shared.show_or_hide_replace"))
             .selected(self.config.find_mode.shows_replacement())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.config.find_mode.toggle();

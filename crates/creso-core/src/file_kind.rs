@@ -15,6 +15,8 @@ pub enum FileKind {
     Pdf,
     /// Video file played in a video tab.
     Video,
+    /// Sound file played in the same kind of tab, without a picture.
+    Audio,
     /// A file shown by an extension's custom editor, which reads and writes it itself. Never
     /// detected from the path alone: the editor chooses it from the installed extensions.
     Custom,
@@ -32,6 +34,8 @@ impl FileKind {
             | "webp" => Self::Image,
             "pdf" => Self::Pdf,
             "mp4" | "m4v" | "webm" | "mov" | "mkv" => Self::Video,
+            "mp3" | "wav" | "flac" | "ogg" | "oga" | "opus" | "m4a" | "aac" | "aif" | "aiff"
+            | "wma" => Self::Audio,
             _ => Self::Text,
         }
     }
@@ -46,19 +50,24 @@ impl FileKind {
         matches!(self, Self::Video)
     }
 
+    /// Returns `true` for files the media player opens (videos and sound files).
+    pub const fn is_media(self) -> bool {
+        matches!(self, Self::Video | Self::Audio)
+    }
+
     /// Returns `true` for files shown by an extension's custom editor.
     pub const fn is_custom(self) -> bool {
         matches!(self, Self::Custom)
     }
 
     /// Returns `true` when a file of this kind at `path` opens with its text in the editor
-    /// (plain text and SVG source). Raster images, PDFs, videos, and custom editors are shown by
-    /// a viewer and keep no text.
+    /// (plain text and SVG source). Raster images, PDFs, videos, sound files, and custom editors are
+    /// shown by a viewer and keep no text.
     pub fn opens_as_text(self, path: &Path) -> bool {
         match self {
             Self::Text => true,
             Self::Image => Self::is_svg_path(path),
-            Self::Pdf | Self::Video | Self::Custom => false,
+            Self::Pdf | Self::Video | Self::Audio | Self::Custom => false,
         }
     }
 
@@ -142,6 +151,10 @@ mod tests {
             ("talk.webm", FileKind::Video),
             ("phone.MOV", FileKind::Video),
             ("film.mkv", FileKind::Video),
+            ("song.mp3", FileKind::Audio),
+            ("BEEP.WAV", FileKind::Audio),
+            ("voice.opus", FileKind::Audio),
+            ("memo.m4a", FileKind::Audio),
             ("main.rs", FileKind::Text),
             ("README.md", FileKind::Text),
             ("Makefile", FileKind::Text),
@@ -165,6 +178,8 @@ mod tests {
         assert!(!FileKind::is_raster_image_path(Path::new("main.rs")));
         assert!(FileKind::from_path(Path::new("a.mp4")).is_video());
         assert!(!FileKind::from_path(Path::new("a.mp4")).is_image());
+        assert!(FileKind::Video.is_media() && FileKind::Audio.is_media());
+        assert!(!FileKind::Audio.is_video() && !FileKind::Image.is_media());
         assert_eq!(
             FileKind::from_path(Path::new("Budget.xlsx")),
             FileKind::Text
@@ -181,6 +196,7 @@ mod tests {
         assert_eq!(rename(FileKind::Image, false, "shot.txt"), FileKind::Image);
         assert_eq!(rename(FileKind::Image, false, "shot.svg"), FileKind::Image);
         assert_eq!(rename(FileKind::Video, false, "clip.txt"), FileKind::Video);
+        assert_eq!(rename(FileKind::Audio, false, "song.txt"), FileKind::Audio);
         assert_eq!(rename(FileKind::Custom, false, "doc.png"), FileKind::Custom);
         // Text tabs follow the name while it still opens as text.
         assert_eq!(rename(FileKind::Text, true, "logo.svg"), FileKind::Image);

@@ -25,7 +25,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if !self.config.local_history.enabled {
-            self.set_info(super::TURNED_OFF_NOTICE);
+            self.set_info(super::TURNED_OFF_NOTICE.text());
             cx.notify();
             return;
         }
@@ -49,7 +49,10 @@ impl CresoWorkspace {
                 Ok(plan) => plan,
                 Err(err) => {
                     let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(format!("Could not read the local history. {err}"));
+                        ws.set_error(tr!(
+                            "local_history.turn_undo.could_not_read_the_local_history",
+                            err
+                        ));
                         cx.notify();
                     });
                     return;
@@ -57,7 +60,9 @@ impl CresoWorkspace {
             };
             if plan.file_count() == 0 && plan.conflicts().is_empty() {
                 let _ = this.update(cx, |ws, cx| {
-                    ws.set_info("No recorded file changes to undo for this message.");
+                    ws.set_info(tr!(
+                        "local_history.turn_undo.no_recorded_file_changes_to_undo"
+                    ));
                     cx.notify();
                 });
                 return;
@@ -79,8 +84,8 @@ impl CresoWorkspace {
                 let title = modal_title_for_preview(plan.file_count());
                 crate::modals::ConfirmDialog::new("turn-undo", title)
                     .detail(describe_undo_plan(&plan))
-                    .secondary("Cancel")
-                    .danger("Undo Changes")
+                    .secondary(tr!("common.cancel"))
+                    .danger(tr!("local_history.shared.undo_changes"))
                     .open(window, cx)
             }) else {
                 return;

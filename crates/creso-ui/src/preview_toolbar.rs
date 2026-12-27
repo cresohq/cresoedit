@@ -143,7 +143,7 @@ fn zoom_controls(zoom: ZoomControls, cx: &App) -> AnyElement {
                 .xsmall()
                 .ghost()
                 .label("−")
-                .tooltip("Zoom out")
+                .tooltip(tr!("app.preview_toolbar.zoom_out"))
                 .on_click(zoom.on_out),
         )
         .child(
@@ -159,7 +159,7 @@ fn zoom_controls(zoom: ZoomControls, cx: &App) -> AnyElement {
                 .xsmall()
                 .ghost()
                 .label("+")
-                .tooltip("Zoom in")
+                .tooltip(tr!("app.preview_toolbar.zoom_in"))
                 .on_click(zoom.on_in),
         )
         .child(separator(cx))

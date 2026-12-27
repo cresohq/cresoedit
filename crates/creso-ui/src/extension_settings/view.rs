@@ -17,10 +17,9 @@ impl Render for ExtensionSettingsEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         if self.extensions.is_empty() {
-            return div()
-                .text_xs()
-                .text_color(muted)
-                .child("No enabled extension declares settings or MCP servers.");
+            return div().text_xs().text_color(muted).child(tr!(
+                "extensions.extension_settings.no_enabled_extension_declares_settings"
+            ));
         }
         let mut page = div().flex().flex_col().gap_4();
         for entry in &self.extensions {
@@ -65,7 +64,10 @@ impl ExtensionSettingsEditor {
         if setting.kind == SettingType::Number
             && let Some(limits) = model::limits(setting)
         {
-            description = join(&description, &format!("A number {limits}"));
+            description = join(
+                &description,
+                &tr!("extensions.extension_settings.a_number", limits),
+            );
         }
         let mut card = div()
             .flex()
@@ -96,10 +98,9 @@ impl ExtensionSettingsEditor {
     ) -> Div {
         let muted = cx.theme().muted_foreground;
         if self.root.is_none() {
-            return div()
-                .text_xs()
-                .text_color(muted)
-                .child("Open a project folder to override this setting there.");
+            return div().text_xs().text_color(muted).child(tr!(
+                "extensions.extension_settings.open_a_project_folder_to_override"
+            ));
         }
         let control = self.render_control(setting, key, cx);
         div()
@@ -107,8 +108,8 @@ impl ExtensionSettingsEditor {
             .flex_col()
             .gap_1()
             .child(row(
-                "This project".into(),
-                "Overrides the global value in the open project".into(),
+                tr!("extensions.extension_settings.this_project").into(),
+                tr!("extensions.extension_settings.overrides_the_global_value_in_the").into(),
                 control,
                 cx,
             ))
@@ -139,7 +140,10 @@ impl ExtensionSettingsEditor {
                 }
             }
             SettingType::Boolean => {
-                let options = [(Value::Bool(true), "On"), (Value::Bool(false), "Off")];
+                let options = [
+                    (Value::Bool(true), tr!("extensions.shared.on")),
+                    (Value::Bool(false), tr!("extensions.shared.off")),
+                ];
                 control = self.choices(control, &id, key, setting, &options, cx);
             }
             SettingType::Choice => {
@@ -173,8 +177,10 @@ impl ExtensionSettingsEditor {
         };
         if key.scope == Scope::Project {
             let inherited = self.inherited(key).map(model::display);
-            let label =
-                inherited.map_or_else(|| "Use global".into(), |value| format!("Global ({value})"));
+            let label = inherited.map_or_else(
+                || tr!("extensions.extension_settings.use_global").into(),
+                |value| tr!("extensions.extension_settings.global_2", value),
+            );
             control = control.child(Self::pill(
                 format!("{id}-global"),
                 label,
@@ -201,7 +207,7 @@ impl ExtensionSettingsEditor {
                 Button::new(format!("{id}-reset"))
                     .xsmall()
                     .ghost()
-                    .label("Reset")
+                    .label(tr!("common.reset"))
                     .on_click(cx.listener(move |editor, _, _, cx| editor.store(&reset, None, cx))),
             );
         }
@@ -256,9 +262,9 @@ impl ExtensionSettingsEditor {
                 .is_some_and(|ids| ids.contains(&key.setting))
         });
         let status = match stored {
-            None => "Loading…",
-            Some(true) => "Stored",
-            Some(false) => "Not set",
+            None => tr!("common.loading"),
+            Some(true) => tr!("extensions.extension_settings.stored"),
+            Some(false) => tr!("extensions.extension_settings.not_set"),
         };
         control = control.child(
             div()
@@ -275,7 +281,7 @@ impl ExtensionSettingsEditor {
             Button::new(format!("{id}-set"))
                 .xsmall()
                 .primary()
-                .label("Set")
+                .label(tr!("extensions.extension_settings.set"))
                 .on_click(
                     cx.listener(move |editor, _, window, cx| editor.set_secret(&set, window, cx)),
                 ),
@@ -286,7 +292,7 @@ impl ExtensionSettingsEditor {
                 Button::new(format!("{id}-clear"))
                     .xsmall()
                     .ghost()
-                    .label("Clear")
+                    .label(tr!("extensions.extension_settings.clear"))
                     .on_click(cx.listener(move |_, _, _, cx| {
                         Self::change_secret(clear.clone(), None, cx);
                     })),

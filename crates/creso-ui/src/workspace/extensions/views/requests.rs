@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use creso_extensions::ui::HostAction;
 use creso_extensions::views::RefreshDecision;
 use gpui_kit::Context;
 
@@ -70,6 +71,10 @@ pub(crate) fn activate_extension_view(
                 Ok(activation) => {
                     if let Some(message) = activation.message {
                         ws.set_info(message);
+                    }
+                    // The only action a click may answer with.
+                    if let Some(HostAction::OpenUrl { url }) = activation.action {
+                        cx.open_url(&url);
                     }
                     if activation.refresh {
                         render_extension_views(ws, live, vec![key.view], cx);

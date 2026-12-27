@@ -55,7 +55,12 @@ class PruneBuildUnits(unittest.TestCase):
         outside.mkdir(parents=True)
         os.utime(outside, (0, 0))
         self.build.mkdir(parents=True)
-        (self.build / "creso-link").symlink_to(outside.parent)
+        try:
+            (self.build / "creso-link").symlink_to(outside.parent)
+        except OSError as error:
+            if os.name != "nt" or error.winerror != 1314:
+                raise
+            self.skipTest("creating links needs Developer Mode or admin rights on Windows")
         (self.build / "creso-core").mkdir()
         (self.build / "creso-core" / "link").symlink_to(outside)
         self.assertEqual(self.prune(), 0)

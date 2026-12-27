@@ -125,7 +125,7 @@ impl CustomEditorView {
                     Button::new("custom-edit-text")
                         .xsmall()
                         .ghost()
-                        .label("Edit as Text")
+                        .label(tr!("extensions.custom_editor.edit_as_text"))
                         .on_click(cx.listener(|this, _, _, cx| this.show_text(cx)))
                 }))
                 .children(buttons.filter(|_| self.phase == Phase::Open))
@@ -164,11 +164,11 @@ impl CustomEditorView {
 
     fn render_failure(&self, text: SharedString, cx: &Context<'_, Self>) -> AnyElement {
         let info = if !self.available {
-            "Enable a compatible version of this extension to continue."
+            tr!("extensions.custom_editor.enable_a_compatible_version_of_this")
         } else if self.dirty && self.recovery.is_none() {
-            "Recovery was unavailable for this tab. Unsaved changes cannot be restored."
+            tr!("extensions.custom_editor.recovery_was_unavailable_for_this_tab")
         } else if self.dirty {
-            "Restore confirmed edits in this tab. The file stays unchanged until you save."
+            tr!("extensions.custom_editor.restore_confirmed_edits_in_this_tab")
         } else {
             ""
         };
@@ -185,9 +185,9 @@ impl CustomEditorView {
                         .small()
                         .primary()
                         .label(if self.dirty {
-                            "Restore edits"
+                            tr!("extensions.custom_editor.restore_edits")
                         } else {
-                            "Restart editor"
+                            tr!("extensions.custom_editor.restart_editor")
                         })
                         .on_click(cx.listener(|view, _, window, cx| {
                             if matches!(view.phase, Phase::Failed(_)) {
@@ -226,7 +226,9 @@ impl CustomEditorView {
                     .into_any_element();
             }
             Phase::Idle | Phase::Opening => {
-                return base.child(message("Opening…", cx)).into_any_element();
+                return base
+                    .child(message(tr!("extensions.custom_editor.opening"), cx))
+                    .into_any_element();
             }
         }
         if self.canvas.is_some() {

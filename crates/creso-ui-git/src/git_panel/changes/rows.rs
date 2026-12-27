@@ -143,7 +143,7 @@ impl GitPanelCx<'_> {
                         cx,
                     );
                 }))
-                .child("Open"),
+                .child(tr!("git.shared.open")),
         )
     }
 
@@ -304,7 +304,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Ours"),
+                    .child(tr!("git.shared.ours")),
             )
             .child(
                 div()
@@ -322,7 +322,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Theirs"),
+                    .child(tr!("git.shared.theirs")),
             )
             .child(
                 div()
@@ -340,7 +340,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Open"),
+                    .child(tr!("git.shared.open")),
             )
     }
 }

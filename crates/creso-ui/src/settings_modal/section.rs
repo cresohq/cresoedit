@@ -1,3 +1,4 @@
+use creso_i18n::Key;
 use gpui_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div};
 
 pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
@@ -8,6 +9,45 @@ pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
     })
 }
 
+/// Like [`settings_query_matches`] for names from the language files, shown or English.
+pub(crate) fn settings_names_match(query: &str, names: &[Key]) -> bool {
+    query
+        .split_whitespace()
+        .all(|word| names.iter().any(|name| Label::from(*name).matches(word)))
+}
+
+/// The name of a section or row: the text shown, and the English one the search also finds, because
+/// the documentation and agents use it.
+#[derive(Clone, Copy)]
+pub(crate) struct Label {
+    text: &'static str,
+    english: &'static str,
+}
+
+impl Label {
+    fn matches(self, query: &str) -> bool {
+        settings_query_matches(query, &[self.text, self.english])
+    }
+}
+
+impl From<Key> for Label {
+    fn from(key: Key) -> Self {
+        Self {
+            text: key.text(),
+            english: key.english(),
+        }
+    }
+}
+
+impl From<&'static str> for Label {
+    fn from(text: &'static str) -> Self {
+        Self {
+            text,
+            english: text,
+        }
+    }
+}
+
 pub(crate) struct SettingsSection<'a> {
     title: &'static str,
     query: &'a str,
@@ -15,15 +55,15 @@ pub(crate) struct SettingsSection<'a> {
 }
 
 impl<'a> SettingsSection<'a> {
-    pub(crate) fn new(title: &'static str, query: &'a str, keywords: &[&str]) -> Self {
-        let query =
-            if settings_query_matches(query, &[title]) || settings_query_matches(query, keywords) {
-                ""
-            } else {
-                query
-            };
+    pub(crate) fn new(title: impl Into<Label>, query: &'a str, keywords: &[&str]) -> Self {
+        let title = title.into();
+        let query = if title.matches(query) || settings_query_matches(query, keywords) {
+            ""
+        } else {
+            query
+        };
         Self {
-            title,
+            title: title.text,
             query,
             rows: None,
         }
@@ -35,15 +75,16 @@ impl<'a> SettingsSection<'a> {
 
     pub(crate) fn row<E: IntoElement>(
         &mut self,
-        label: &'static str,
+        label: impl Into<Label>,
         keywords: &[&str],
         render: impl FnOnce(&'static str) -> E,
     ) {
-        if settings_query_matches(self.query, &[label])
+        let label = label.into();
+        if label.matches(self.query)
             || settings_query_matches(self.query, keywords)
-            || super::modified::search_label(self.query) == Some(label)
+            || super::modified::search_label(self.query) == Some(label.text)
         {
-            self.child(render(label));
+            self.child(render(label.text));
         }
     }
 
@@ -81,7 +122,7 @@ pub(crate) fn settings_page(sections: impl IntoIterator<Item = Option<Div>>) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{SettingsSection, settings_query_matches};
+    use super::{Label, SettingsSection, settings_query_matches};
 
     #[test]
     fn search_matches_displayed_labels_and_keywords() {
@@ -94,6 +135,17 @@ mod tests {
             &["Model downloads"]
         ));
         assert!(!settings_query_matches("width", &["Show sidebar"]));
+    }
+
+    #[test]
+    fn a_translated_label_is_also_found_by_its_english_name() {
+        let label = Label {
+            text: "粘性滚动",
+            english: "Sticky scroll",
+        };
+        assert!(label.matches("粘性"));
+        assert!(label.matches("sticky scroll"));
+        assert!(!label.matches("font"));
     }
 
     #[test]

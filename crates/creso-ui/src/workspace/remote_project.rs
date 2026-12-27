@@ -68,7 +68,7 @@ pub(crate) fn reconnect_remote_project(
 ) {
     let root = active_remote_root(ws);
     if root.is_none() {
-        ws.set_info("The open project is not on an SSH host");
+        ws.set_info(tr!("remote.remote_project.the_open_project_is_not_on"));
         cx.notify();
         return;
     }
@@ -82,7 +82,7 @@ pub(crate) fn disconnect_remote_project(
     cx: &mut WorkspaceCx<'_>,
 ) {
     let Some(connection) = active_remote_connection(ws) else {
-        ws.set_info("No SSH host is connected for the open project");
+        ws.set_info(tr!("remote.remote_project.no_ssh_host_is_connected_for"));
         cx.notify();
         return;
     };
@@ -100,13 +100,18 @@ pub(crate) fn offer_remote_helper(
 ) {
     let (Some(root), Some(connection)) = (active_remote_root(ws), active_remote_connection(ws))
     else {
-        ws.set_info("Connect the project's SSH host first");
+        ws.set_info(tr!(
+            "remote.remote_project.connect_the_projects_ssh_host_first"
+        ));
         cx.notify();
         return;
     };
     let host = connection.host_name().to_owned();
     if connection.info().helper_installed {
-        ws.set_info(format!("The watch helper is already installed on {host}"));
+        ws.set_info(tr!(
+            "remote.remote_project.the_watch_helper_is_already_installed",
+            host
+        ));
         cx.notify();
         return;
     }
@@ -201,16 +206,16 @@ fn note_remote_connection(
     status.connected = connected;
     let user_disconnected = std::mem::take(&mut ws.explorer.remote.user_disconnected);
     if connected {
-        ws.set_info(format!("Reconnected to {host}"));
+        ws.set_info(tr!("remote.remote_project.reconnected_to", host));
     } else if user_disconnected {
-        ws.set_info(format!(
-            "Disconnected from {host}. Open tabs keep their changes; click {host} in the \
-             status bar to reconnect."
+        ws.set_info(tr!(
+            "remote.remote_project.disconnected_from_open_tabs_keep_their",
+            host
         ));
     } else {
-        ws.set_error(format!(
-            "Lost the SSH connection to {host}. Open tabs keep their changes; click {host} in \
-             the status bar to reconnect."
+        ws.set_error(tr!(
+            "remote.remote_project.lost_the_ssh_connection_to_open",
+            host
         ));
     }
     cx.notify();

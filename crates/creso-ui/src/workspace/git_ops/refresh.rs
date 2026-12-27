@@ -316,8 +316,9 @@ impl CresoWorkspace {
                     .as_ref()
                     .is_some_and(GitOperationStatus::is_busy)
                 {
-                    self.git.operation_status =
-                        Some(GitOperationStatus::Queued("Waiting for Git…"));
+                    self.git.operation_status = Some(GitOperationStatus::Queued(tr!(
+                        "git.refresh.waiting_for_git"
+                    )));
                     cx.notify();
                 }
             }

@@ -22,7 +22,7 @@ struct Recorded {
 }
 
 #[derive(Clone, Default)]
-struct Recognizer(Rc<RefCell<Recorded>>);
+pub(super) struct Recognizer(Rc<RefCell<Recorded>>);
 
 struct Session(Rc<RefCell<Recorded>>);
 
@@ -49,7 +49,7 @@ impl RecognitionSession for Session {
 }
 
 #[derive(Clone, Default)]
-struct Input {
+pub(super) struct Input {
     sink: Rc<RefCell<Option<AudioSink>>>,
     capturing: Rc<RefCell<bool>>,
 }
@@ -68,7 +68,10 @@ impl AudioInput for Input {
     }
 }
 
-fn started(tail: Duration, cx: &mut TestAppContext) -> (Entity<SpeechState>, Recognizer, Input) {
+pub(super) fn started(
+    tail: Duration,
+    cx: &mut TestAppContext,
+) -> (Entity<SpeechState>, Recognizer, Input) {
     let recognizer = Recognizer::default();
     let input = Input::default();
     let state = cx.update(|cx| {
@@ -86,10 +89,15 @@ fn started(tail: Duration, cx: &mut TestAppContext) -> (Entity<SpeechState>, Rec
 }
 
 fn push(input: &Input, samples: usize, cx: &TestAppContext) {
+    push_samples(input, vec![1; samples], cx);
+}
+
+/// Hands `samples` to the state as if the microphone delivered them.
+pub(super) fn push_samples(input: &Input, samples: Vec<i16>, cx: &TestAppContext) {
     let sink = input.sink.borrow().clone();
     cx.update(|cx| {
         if let Some(sink) = sink {
-            sink.push(vec![1; samples], cx);
+            sink.push(samples, cx);
         }
     });
     cx.run_until_parked();

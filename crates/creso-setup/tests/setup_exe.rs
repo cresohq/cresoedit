@@ -210,6 +210,61 @@ fn an_update_waits_for_the_running_app_then_installs_restarts_and_reports() -> T
     Ok(())
 }
 
+/// Without `--quiet` setup asks both questions, and Enter says yes on a new install. A sandbox
+/// starts no app.
+#[test]
+fn enter_turns_both_integrations_on_and_an_upgrade_keeps_the_answers() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    let setup = setup_exe(temp.path())?;
+    let answer = |sandbox: &Path, text: &str| -> Result<_, Box<dyn Error>> {
+        let mut child = Command::new(&setup)
+            .args(["install", "--sandbox"])
+            .arg(sandbox)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(text.as_bytes())?;
+        }
+        let output = child.wait_with_output()?;
+        let text = [output.stdout, output.stderr].concat();
+        Ok((
+            output.status.success(),
+            String::from_utf8_lossy(&text).into_owned(),
+        ))
+    };
+    let choices = |sandbox: &Path| -> Result<(bool, bool), Box<dyn Error>> {
+        let dir = sandbox.join(r"LocalAppData\Programs\CresoEdit");
+        let record = creso_setup::Manifest::read(&dir)?.ok_or("no install record")?;
+        Ok((record.explorer, record.path))
+    };
+
+    let sandbox = temp.path().join("yes");
+    let (ok, out) = answer(&sandbox, "\n\n")?;
+    assert!(ok && out.matches("[Y/n]").count() == 2, "{out}");
+    assert!(
+        !out.contains("Press Enter") && !out.contains("Could not start"),
+        "{out}"
+    );
+    assert_eq!(choices(&sandbox)?, (true, true));
+
+    let sandbox = temp.path().join("no");
+    let (ok, out) = answer(&sandbox, "n\nno\n")?;
+    assert!(ok, "{out}");
+    assert_eq!(choices(&sandbox)?, (false, false));
+    let (ok, out) = answer(&sandbox, "\n\n")?;
+    assert!(ok && out.matches("[y/N]").count() == 2, "{out}");
+    assert_eq!(choices(&sandbox)?, (false, false));
+
+    // Without console input nobody has answered, so nothing is turned on.
+    let sandbox = temp.path().join("no input");
+    let (ok, out) = answer(&sandbox, "")?;
+    assert!(ok, "{out}");
+    assert_eq!(choices(&sandbox)?, (false, false));
+    Ok(())
+}
+
 #[test]
 fn a_setup_program_without_package_installs_nothing() -> TestResult {
     let temp = tempfile::tempdir()?;

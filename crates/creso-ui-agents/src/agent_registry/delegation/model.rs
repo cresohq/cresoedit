@@ -498,12 +498,8 @@ pub fn settle_interrupted_runs(mut messages: Vec<Arc<ChatMessage>>) -> Vec<Arc<C
 #[must_use]
 pub fn delegation_restart_due(session: &AgentSessionState, active: bool) -> bool {
     session.mcp.delegate_wanted != (active && session.delegation.enabled)
-        && !session.ephemeral
         && session.target.is_none()
-        && session.can_park_subprocess()
-        && session.pending_permission.is_none()
-        && session.pending_plan.is_none()
-        && (session.remote_session_id.is_some() || session.messages.is_empty())
+        && session.can_restart_before_prompt()
 }
 
 /// The subagent's final answer and the files it changed (relative to `cwd` when inside it).

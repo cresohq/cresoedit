@@ -67,7 +67,7 @@ impl PilotView {
             .xsmall()
             .ghost()
             .icon(Icon::new(LucideIcon::Inbox).xsmall())
-            .tooltip("Archive")
+            .tooltip(tr!("pilot.view_archive.archive"))
             .on_click(cx.listener(move |view, _, _, cx| {
                 let item = item.clone();
                 view.pilot
@@ -98,7 +98,7 @@ impl PilotView {
                         })
                         .xsmall(),
                     )
-                    .label(format!("Archived ({})", archive.len()))
+                    .label(tr!("pilot.view_archive.archived", count = archive.len()))
                     .on_click(cx.listener(|view, _, _, cx| {
                         view.archive_open = !view.archive_open;
                         cx.notify();
@@ -109,7 +109,7 @@ impl PilotView {
             return section;
         }
         if archive.is_empty() {
-            return section.child(muted("No archived results.", cx));
+            return section.child(muted(tr!("pilot.view_archive.no_archived_results"), cx));
         }
         let now = ZonedDateTime::now();
         let twelve_hour = is_12_hour(ClockFormat::System);
@@ -129,7 +129,7 @@ impl PilotView {
                     Button::new("pilot-archive-more")
                         .xsmall()
                         .ghost()
-                        .label(format!("Show older ({older})"))
+                        .label(tr!("pilot.view_archive.show_older", older))
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.archive_shown += ARCHIVE_PAGE;
                             cx.notify();
@@ -154,7 +154,11 @@ impl PilotView {
             .items_center()
             .gap_2()
             .text_sm()
-            .child(badge(result.kind.label(), result_tone(result.kind), cx))
+            .child(badge(
+                creso_i18n::library_text(result.kind.label()),
+                result_tone(result.kind),
+                cx,
+            ))
             .child(
                 div()
                     .flex_1()
@@ -170,11 +174,11 @@ impl PilotView {
                 .xsmall()
                 .ghost()
                 .icon(Icon::new(LucideIcon::Undo2).xsmall())
-                .label("Restore")
+                .label(tr!("pilot.view_archive.restore"))
                 .tooltip(if shown.restorable {
-                    "Move back to the results"
+                    tr!("pilot.view_archive.move_back_to_the_results")
                 } else {
-                    "The results list is full of newer results: archive some first"
+                    tr!("pilot.view_archive.the_results_list_is_full_of")
                 })
                 .disabled(!shown.restorable)
                 .on_click(cx.listener(move |view, _, _, cx| {
@@ -216,13 +220,12 @@ impl PilotView {
                     .shadow_lg()
                     .child(hint_row(
                         LucideIcon::TriangleAlert,
-                        "Archive results that still need you?",
+                        tr!("pilot.view_archive.archive_results_that_still_need_you"),
                         cx,
                     ))
-                    .child(div().text_sm().child(format!(
-                        "{waiting} of the results still need you: failed, blocked, or with an \
-                         open pull request. Archived results leave the list and the Remote \
-                         Companion. You can restore them from \"Archived\"."
+                    .child(div().text_sm().child(tr!(
+                        "pilot.view_archive.of_the_results_still_need_you",
+                        waiting
                     )))
                     .child(
                         div()
@@ -234,7 +237,7 @@ impl PilotView {
                                 Button::new("pilot-archive-confirm-cancel")
                                     .small()
                                     .ghost()
-                                    .label("Cancel")
+                                    .label(tr!("common.cancel"))
                                     .on_click(cx.listener(|view, _, _, cx| {
                                         view.confirming_archive_all = false;
                                         cx.notify();
@@ -244,7 +247,7 @@ impl PilotView {
                                 Button::new("pilot-archive-confirm-ok")
                                     .small()
                                     .primary()
-                                    .label("Archive all")
+                                    .label(tr!("pilot.shared.archive_all"))
                                     .on_click(
                                         cx.listener(|view, _, _, cx| view.confirm_archive_all(cx)),
                                     ),

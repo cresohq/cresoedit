@@ -117,3 +117,46 @@ fn ordinary_thanks_and_credits_words_stay() {
         "Danke, und füge Untertitel hinzu."
     );
 }
+
+#[test]
+fn broadcaster_copyright_lines_are_dropped() {
+    for credit in [
+        " Copyright WDR 2020",
+        " Copyright WDR 2021.",
+        " © WDR 2020",
+        " SWR 2021",
+        " WDR mediagroup GmbH im Auftrag des WDR, 2021",
+    ] {
+        let segments = [segment(" Mach das bitte.", 0.02), segment(credit, 0.02)];
+        assert_eq!(speech_text(&segments, ""), "Mach das bitte.", "{credit}");
+    }
+}
+
+#[test]
+fn credits_at_the_end_of_a_spoken_segment_are_cut_off() {
+    for text in [
+        " Mach das bitte. Copyright WDR 2020",
+        " Mach das bitte. Copyright WDR 2020. Copyright WDR 2020.",
+        " Mach das bitte. Untertitel der Amara.org-Community",
+    ] {
+        assert_eq!(
+            speech_text(&[segment(text, 0.02)], ""),
+            "Mach das bitte.",
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn dictated_sentences_about_broadcasters_and_years_stay() {
+    for text in [
+        "Schreib Copyright WDR 2020 in den Footer.",
+        "Copyright WDR im Footer anzeigen.",
+        "Ändere das Copyright. Es ist 2020.",
+        "Öffne die Seite vom WDR.",
+        "Copyright 2020",
+        "Was läuft im ZDF?",
+    ] {
+        assert_eq!(speech_text(&[segment(text, 0.02)], ""), text);
+    }
+}

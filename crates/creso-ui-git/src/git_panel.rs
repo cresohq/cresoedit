@@ -138,27 +138,27 @@ pub enum GitRemoteOperation {
 }
 
 impl GitRemoteOperation {
-    pub const fn progress(self) -> &'static str {
+    pub fn progress(self) -> &'static str {
         match self {
-            Self::Fetch { .. } => "Fetching…",
-            Self::Pull { rebase: Some(true) } => "Pulling with rebase…",
-            Self::Pull { .. } => "Pulling…",
+            Self::Fetch { .. } => tr!("git.git_panel.fetching"),
+            Self::Pull { rebase: Some(true) } => tr!("git.git_panel.pulling_with_rebase"),
+            Self::Pull { .. } => tr!("git.git_panel.pulling"),
             Self::Push {
                 force: ForcePushMode::None,
-            } => "Pushing…",
-            Self::Push { .. } => "Force pushing…",
-            Self::Sync { .. } => "Synchronizing…",
-            Self::Publish => "Publishing branch…",
+            } => tr!("git.git_panel.pushing"),
+            Self::Push { .. } => tr!("git.git_panel.force_pushing"),
+            Self::Sync { .. } => tr!("git.git_panel.synchronizing"),
+            Self::Publish => tr!("git.git_panel.publishing_branch"),
         }
     }
 
-    pub const fn success(self) -> &'static str {
+    pub fn success(self) -> &'static str {
         match self {
-            Self::Fetch { .. } => "Fetch complete",
-            Self::Pull { .. } => "Pull complete",
-            Self::Push { .. } => "Push complete",
-            Self::Sync { .. } => "Sync complete",
-            Self::Publish => "Branch published",
+            Self::Fetch { .. } => tr!("git.git_panel.fetch_complete"),
+            Self::Pull { .. } => tr!("git.git_panel.pull_complete"),
+            Self::Push { .. } => tr!("git.git_panel.push_complete"),
+            Self::Sync { .. } => tr!("git.git_panel.sync_complete"),
+            Self::Publish => tr!("git.git_panel.branch_published"),
         }
     }
 
@@ -280,10 +280,10 @@ impl GitOperationStatus {
 
     /// The notice shown under the branch header: progress while queued or running, and
     /// `Cancelled` after the user stopped an operation. `None` once it finished.
-    pub const fn panel_notice(&self) -> Option<&'static str> {
+    pub fn panel_notice(&self) -> Option<&'static str> {
         match self {
             Self::Queued(message) | Self::Running { message, .. } => Some(message),
-            Self::Cancelled => Some("Cancelled"),
+            Self::Cancelled => Some(tr!("git.shared.cancelled")),
             Self::Finished(_) => None,
         }
     }
@@ -527,7 +527,9 @@ impl GitPanelCx<'_> {
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
-                    .tooltip(|window, cx| Tooltip::new("Move section up").build(window, cx))
+                    .tooltip(|window, cx| {
+                        Tooltip::new(tr!("git.git_panel.move_section_up")).build(window, cx)
+                    })
                     .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.dispatch(GitPanelAction::MoveGitRepoSection(&key_up, -1), window, cx);
@@ -548,7 +550,9 @@ impl GitPanelCx<'_> {
                     .text_color(muted)
                     .cursor_pointer()
                     .hover(move |s| s.text_color(fg))
-                    .tooltip(|window, cx| Tooltip::new("Move section down").build(window, cx))
+                    .tooltip(|window, cx| {
+                        Tooltip::new(tr!("git.git_panel.move_section_down")).build(window, cx)
+                    })
                     .on_click(self.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.dispatch(GitPanelAction::MoveGitRepoSection(&key_down, 1), window, cx);
@@ -575,7 +579,7 @@ impl GitPanelCx<'_> {
                             cx,
                         );
                     }))
-                    .child("Open"),
+                    .child(tr!("git.shared.open")),
             );
         }
 

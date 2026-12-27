@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/creso-core",
+    "crates/creso-i18n",
     "crates/creso-projects",
     "crates/creso-git",
     "crates/creso-github",
@@ -46,7 +47,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "4.0.0"
+version = "4.5.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 # CresoEdit is an application: MSRV == pinned toolchain in rust-toolchain.toml.
@@ -54,6 +55,7 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 creso-core = { path = "crates/creso-core" }
+creso-i18n = { path = "crates/creso-i18n" }
 creso-projects = { path = "crates/creso-projects" }
 creso-git = { path = "crates/creso-git" }
 creso-github = { path = "crates/creso-github" }

@@ -32,7 +32,7 @@ pub(crate) fn open<E: std::fmt::Display + Send + 'static>(
                     ws.open_paths_with_active_async(restore, window, cx);
                     ws.set_info(opened);
                 }
-                Err(err) => ws.set_error(format!("Could not open {name}: {err}")),
+                Err(err) => ws.set_error(tr!("workspace.support_file.could_not_open", name, err)),
             }
             cx.notify();
         });

@@ -31,17 +31,18 @@ fn keys(spec: &ShortcutSpec, style: KeyStyle, preset: KeymapPreset) -> String {
 /// The generated part of the reference: one table per category, then the Emacs changes.
 fn generated() -> String {
     let mut parts: Vec<String> = Vec::new();
-    let mut category = "";
+    let mut category = None;
     for spec in SHORTCUT_SPECS {
-        if spec.category != category {
-            category = spec.category;
+        if category != Some(spec.category) {
+            category = Some(spec.category);
             parts.push(format!(
-                "\n### {category}\n\n| Action | Id | macOS | Linux |\n|---|---|---|---|\n"
+                "\n### {}\n\n| Action | Id | macOS | Linux |\n|---|---|---|---|\n",
+                spec.category.english()
             ));
         }
         parts.push(format!(
             "| {} | `{}` | {} | {} |\n",
-            spec.label,
+            spec.label.english(),
             spec.id,
             keys(spec, KeyStyle::Mac, KeymapPreset::Default),
             keys(spec, KeyStyle::LinuxCtrl, KeymapPreset::Default),
@@ -62,7 +63,8 @@ fn generated() -> String {
         {
             parts.push(format!(
                 "| {} | `{}` | {mac} | {linux} |\n",
-                spec.label, spec.id
+                spec.label.english(),
+                spec.id
             ));
         }
     }

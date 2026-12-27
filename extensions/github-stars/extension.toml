@@ -1,7 +1,7 @@
 id = "creso.github-stars"
 name = "GitHub Stars"
-description = "Shows the star count of the project's GitHub repository in the status bar, refreshed every ten minutes while it is shown."
-version = "1.0.3"
+description = "Shows the star count of the project's GitHub repository in the status bar, refreshed every ten minutes while it is shown. Click it to open the repository on GitHub."
+version = "1.1.0"
 api_version = 1
 kind = "extension"
 platform = "linux-x86_64"

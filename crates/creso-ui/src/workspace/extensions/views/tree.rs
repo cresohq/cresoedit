@@ -23,21 +23,25 @@ pub(crate) fn render_extension_view_panel(
     let (key, title, state) = active_extension_tree(ws)?;
     let refresh_key = key.clone();
     let heading = header(title).child(
-        icon_button("extension-view-refresh", IconName::RefreshCw, "Refresh").on_click(
-            cx.listener(move |ws, _, _, cx| {
-                refresh_extension_view(ws, &refresh_key, cx);
-            }),
-        ),
+        icon_button(
+            "extension-view-refresh",
+            IconName::RefreshCw,
+            tr!("common.refresh"),
+        )
+        .on_click(cx.listener(move |ws, _, _, cx| {
+            refresh_extension_view(ws, &refresh_key, cx);
+        })),
     );
     let content = panel().child(heading);
     let body = match state {
-        None | Some(ViewState::Loading) => message("Loading…", cx),
+        None | Some(ViewState::Loading) => message(tr!("common.loading"), cx),
         Some(ViewState::Failed(error)) => message(error, cx),
         Some(ViewState::Ready(model)) => match super::tree_items(model) {
-            None => message("This view returned no tree", cx),
-            Some((items, empty)) if items.is_empty() => {
-                message(empty.map_or("Nothing to show", String::as_str), cx)
-            }
+            None => message(tr!("extensions.tree.this_view_returned_no_tree"), cx),
+            Some((items, empty)) if items.is_empty() => message(
+                empty.map_or_else(|| tr!("extensions.shared.nothing_to_show"), String::as_str),
+                cx,
+            ),
             Some((items, _)) => {
                 let empty = std::collections::HashSet::new();
                 let toggled = extension_tree_toggled(ws, key).unwrap_or(&empty);
