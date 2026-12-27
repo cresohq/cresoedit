@@ -9,7 +9,7 @@ WHAT YOU CAN DO
 • Attach photos and screenshots
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
-• Call your Mac with Live and talk to your agents, in German or English
+• Call your computer with Live and talk to your agents, in German or English
 
 PAIRING
 In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.

@@ -47,7 +47,7 @@ from what is written here, take a screenshot.
 
 ## 4. Talk to it (Live)
 
-Only with a Mac: download the voice there under **Settings → Speech → Live voice** first.
+Download the voice on the computer under **Settings → Speech → Live voice** first.
 
 1. Tap the sound wave at the top. The iPhone asks for the microphone and for speech recognition. Allow both.
 2. When the screen shows **Listening**, ask: "What are my agents doing?" The answer comes from the loudspeaker, and

@@ -69,6 +69,8 @@ Results from the VM. "Not verified" items need real hardware or accounts and sta
 | Speech models: download, use after a restart, a download cut off by a killed app counts as missing and can start again | Verified on 2026-12-22 | #558 |
 | Whisper speed: a 3.5 s sentence with **Small** takes 2.7 s in the VM (12 cores); 30.5 s before `scripts/cmake/whisper-msvc-release.cmake` | Verified on 2026-12-22 | #558 |
 | Live microphone dictation | Verified on a real PC on 2026-12-22, at normal speed with the optimized build | #558 |
+| Voice of Live calls on the processor (VM with 12 cores of a Core Ultra 9 285K, no graphics card): starts without Vulkan or with a broken driver, 1.1 to 1.3 times as fast as speech, ends with the call, a closed or killed CresoEdit, and a killed guard | Verified on 2026-12-27 | #696 |
+| Voice of Live calls on a graphics card | Not verified (needs a real PC) | #696 |
 | Video in the app: message without FFmpeg, unreadable file, clip without sound, Unicode name, play, seek, pause; closing the tab ends the decoders | Verified on 2026-12-22 | #559 |
 | Audible video playback | No problems reported on a real PC on 2026-12-22; unplugging the audio device not tried | #559 |
 | Agent chats with real Claude Code and Codex accounts: streaming, approval of a shell command, edits, `list_active_agents` and `get_editor_state` through the built-in MCP server, no processes left after a killed app | Verified on 2026-12-22 | #552, #553 |

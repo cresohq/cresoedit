@@ -2,16 +2,17 @@
 """Checks Windows x64 executables before they go into a package.
 
 For every file: it is an x64 PE image, and every DLL it loads (normal and delay-load imports)
-ships with Windows, so the package runs on a clean system. API sets (api-ms-win-*, ext-ms-*) are
-part of Windows. The Visual C++ runtime (vcruntime, msvcp, the debug CRT) is not: the package links
-the C runtime statically.
+ships with Windows or is another FILE in the same folder, so the package runs on a clean
+system. API sets (api-ms-win-*, ext-ms-*) are part of Windows. The Visual C++ runtime (vcruntime,
+msvcp, the debug CRT) is not: the package links the C runtime statically.
 
-    check-windows-binary.py [--subsystem gui|console] FILE...
+    check-windows-binary.py [--subsystem gui|console] [--optional DLL] FILE...
     check-windows-binary.py --set-gui-subsystem CONSOLE_EXE GUI_EXE
 
 A `.zip` is a native extension package: its `plugin` is checked. `--subsystem` applies to the files
-after it. `--set-gui-subsystem` writes a copy of a console
-program for the Windows subsystem, like `editbin /SUBSYSTEM:WINDOWS`.
+after it, and so does `--optional`: these files are only loaded where that DLL exists.
+`--set-gui-subsystem` writes a copy of a console program for the Windows subsystem, like
+`editbin /SUBSYSTEM:WINDOWS`.
 """
 
 import argparse
@@ -129,7 +130,7 @@ def read_program(path):
         raise PeError(f"not a native extension package: {err}") from err
 
 
-def check(path, subsystem, system_dir):
+def check(path, subsystem, optional, files, system_dir):
     machine, actual, names = read_pe(read_program(path))
     problems = []
     if machine != MACHINE_AMD64:
@@ -137,7 +138,8 @@ def check(path, subsystem, system_dir):
     if subsystem and actual != SUBSYSTEMS[subsystem]:
         problems.append(f"subsystem {actual} is not {subsystem} ({SUBSYSTEMS[subsystem]})")
     for name in sorted(set(names), key=str.lower):
-        if not is_windows_dll(name, system_dir):
+        packaged = str(Path(path).with_name(name)).lower() in files
+        if not packaged and name.lower() != optional and not is_windows_dll(name, system_dir):
             problems.append(f"loads {name}, which does not ship with Windows")
     return problems, sorted(set(names), key=str.lower)
 
@@ -158,9 +160,10 @@ def main():
             return 1
         return 0
     system_dir = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-    subsystem = None
-    failed = False
+    subsystem = optional = None
+    failed = checked = False
     index = 0
+    files = {str(Path(item)).lower() for item in raw}
     while index < len(raw):
         item = raw[index]
         if item == "--subsystem":
@@ -169,8 +172,14 @@ def main():
                 parser.error(f"unknown subsystem {subsystem}")
             index += 2
             continue
+        if item == "--optional":
+            optional = raw[index + 1].lower() if index + 1 < len(raw) else ""
+            if not optional.endswith(".dll") or Path(optional).name != optional:
+                parser.error("--optional needs the name of a DLL")
+            index += 2
+            continue
         try:
-            problems, names = check(item, subsystem, system_dir)
+            problems, names = check(item, subsystem, optional, files, system_dir)
         except (OSError, PeError, struct.error, ValueError) as err:
             problems, names = [str(err)], []
         if problems:
@@ -178,8 +187,11 @@ def main():
             for problem in problems:
                 print(f"{item}: {problem}", file=sys.stderr)
         else:
-            print(f"{item}: ok ({len(names)} system DLLs)")
+            print(f"{item}: ok ({len(names)} DLLs)")
         index += 1
+        checked = True
+    if not checked:
+        parser.error("no files to check")
     return 1 if failed else 0
 
 

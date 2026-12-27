@@ -8,10 +8,11 @@
 # Layout of cresoedit-<version>-windows-x86_64.zip:
 #   CresoEdit/cresoedit.exe          the app (Windows subsystem: no console window)
 #   CresoEdit/bin/cresoedit.exe      the same program for terminals and the Creso Pilot checks gate
+#   CresoEdit/cresoedit-voice.exe    the voice of Live calls, and its ggml*.dll
 #   CresoEdit/addons/                add-ons that ship with the app (Color Picker)
 #   CresoEdit/LICENSE.txt, Third-Party-Notices/
 #
-# Both programs link the C runtime statically, so no Visual C++ Redistributable is needed. Nothing
+# All of them link the C runtime statically, so no Visual C++ Redistributable is needed. Nothing
 # is signed and nothing is published. See docs/releasing.md.
 set -euo pipefail
 
@@ -59,7 +60,7 @@ need() {
         fi
     done
 }
-need cargo sha256sum powershell.exe
+need cargo sha256sum powershell.exe cmake curl
 if ! command -v cargo-about >/dev/null 2>&1; then
     echo "Install cargo-about with: cargo install --locked --features cli cargo-about --version 0.9.3" >&2
     exit 1
@@ -169,6 +170,10 @@ addon_archive="$(python3 "${ROOT_DIR}/scripts/package-addon.py" \
     --native "${TARGET_DIR}/${TRIPLE}/release/creso-color-picker.exe" | tail -n 1 | tr -d '\r')"
 install -m 644 "${addon_archive}" "${APP_DIR}/addons/${COLOR_PICKER_ID}.zip"
 
+echo "==> Building the voice of Live calls..."
+VOICE_PROGRAM="$(CARGO_TARGET_DIR="${TARGET_DIR}" "${ROOT_DIR}/scripts/build-voice.sh" | tr -d '\r')"
+install -m 755 "$(dirname "${VOICE_PROGRAM}")"/* "${APP_DIR}/"
+
 echo "==> Generating third-party notices..."
 cargo about generate --locked --fail --workspace --target "${TRIPLE}" \
     --manifest-path "${ROOT_DIR}/Cargo.toml" --output-file "${APP_DIR}/Third-Party-Notices/Cargo.txt" \
@@ -186,6 +191,7 @@ python3 "${ROOT_DIR}/scripts/check-windows-binary.py" \
     --subsystem gui "${APP_DIR}/${BIN_NAME}.exe" \
     --subsystem console "${APP_DIR}/bin/${BIN_NAME}.exe" \
     "${TARGET_DIR}/${TRIPLE}/release/creso-color-picker.exe"
+"${ROOT_DIR}/scripts/check-windows-voice.sh" "${APP_DIR}"
 # Explorer reads the version from the resource the build script embeds.
 for exe in "${APP_DIR}/${BIN_NAME}.exe" "${APP_DIR}/bin/${BIN_NAME}.exe"; do
     # The path goes through the environment: a quote in it must not end the PowerShell string.

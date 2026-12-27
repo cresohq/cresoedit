@@ -27,6 +27,9 @@ SOFTWARE.
 ggml
 ====
 
+Changed in the Windows build of CresoEdit: each of its threads names a processor to start on
+(scripts/cmake/voice-windows-threads.patch in the source code of CresoEdit).
+
 MIT License
 
 Copyright (c) 2023-2026 The ggml authors
