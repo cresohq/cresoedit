@@ -9,7 +9,7 @@ use async_signal::{Signal, Signals};
 use creso_agents::{AgentEvent, AgentHub, LocalSessionId, PLAN_CONTINUE_PROMPT, SessionLaunchSpec};
 use futures_util::StreamExt as _;
 
-use crate::events::{CliSessionState, handle_event, show_front};
+use crate::events::{CliSessionState, flush_held, handle_event, show_front};
 use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
 use crate::prompts::PendingPrompt;
 
@@ -26,6 +26,8 @@ trait SessionControl {
     fn cancel_turn(&self) -> Result<(), String>;
     fn respond_permission(&self, request_id: String, option_id: String) -> Result<(), String>;
     fn respond_plan(&self, request_id: String, accepted: bool) -> Result<(), String>;
+    /// Switches a session in plan mode to the mode that carries plans out.
+    fn leave_plan_mode(&self) -> Result<(), String>;
 }
 
 struct HubControl<'a> {
@@ -55,6 +57,12 @@ impl SessionControl for HubControl<'_> {
     fn respond_plan(&self, request_id: String, accepted: bool) -> Result<(), String> {
         self.hub
             .respond_plan(self.local_id, request_id, accepted, None)
+            .map_err(|err| err.to_string())
+    }
+
+    fn leave_plan_mode(&self) -> Result<(), String> {
+        self.hub
+            .set_config_option(self.local_id, String::from("mode"), String::from("agent"))
             .map_err(|err| err.to_string())
     }
 }
@@ -141,6 +149,7 @@ where
         continue_accepted_plan(&mut state, &control, err);
     }
 
+    let _ = flush_held(&mut state, out);
     hub.shutdown_all();
     if !user_quit && let Some(reason) = state.failure {
         return Err(reason);
@@ -273,7 +282,14 @@ fn handle_input_line(
         if let Err(msg) = sent {
             let _ = writeln!(err, "error: failed to send reply: {msg}");
         }
-        state.plan_accepted |= plan_accepted;
+        if plan_accepted {
+            state.plan_accepted = true;
+            if state.has_agent_mode
+                && let Err(msg) = control.leave_plan_mode()
+            {
+                let _ = writeln!(err, "error: failed to leave plan mode: {msg}");
+            }
+        }
         let _ = show_front(state, out);
         return InputOutcome::Continue;
     }

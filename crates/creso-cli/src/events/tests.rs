@@ -1,6 +1,6 @@
 use creso_agents::{
-    AgentEvent, AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
-    ToolCallInfo, ToolCallStatus,
+    AgentEvent, AgentPlan, ConfigOption, ConfigOptionChoice, PermissionOption,
+    PermissionOptionKind, PermissionRequest, PlanDecision, ToolCallInfo, ToolCallStatus,
 };
 
 use super::{CliSessionState, handle_event};
@@ -232,6 +232,14 @@ fn output_waits_until_the_open_prompt_is_answered() -> std::io::Result<()> {
     handle_event(&mut state, &text("[permission required] fake"), &mut out)?;
     assert_eq!(out.len(), shown);
 
+    let mut at_exit = Vec::new();
+    let mut leaving = CliSessionState {
+        held: state.held.clone(),
+        ..CliSessionState::default()
+    };
+    super::flush_held(&mut leaving, &mut at_exit)?;
+    assert!(String::from_utf8_lossy(&at_exit).contains("fake"));
+
     state.prompts.pop();
     super::show_front(&mut state, &mut out)?;
     handle_event(&mut state, &text(" end"), &mut out)?;
@@ -303,4 +311,21 @@ fn plan() -> AgentPlan {
         phases: Vec::new(),
         decision: PlanDecision::Pending,
     }
+}
+
+#[test]
+fn only_a_mode_option_with_agent_can_leave_plan_mode() {
+    let option = |id: &str, value: &str| ConfigOption {
+        id: String::from(id),
+        category: None,
+        label: String::new(),
+        current_value: String::new(),
+        choices: vec![ConfigOptionChoice {
+            value: String::from(value),
+            label: String::new(),
+        }],
+    };
+    assert!(super::has_agent_mode(&[option("mode", "agent")]));
+    assert!(!super::has_agent_mode(&[option("mode", "plan")]));
+    assert!(!super::has_agent_mode(&[option("model", "agent")]));
 }

@@ -15,6 +15,7 @@ struct RecordingControl {
     cancels: RefCell<usize>,
     permissions: RefCell<Vec<(String, String)>>,
     plans: RefCell<Vec<(String, bool)>>,
+    mode_switches: RefCell<usize>,
 }
 
 impl SessionControl for RecordingControl {
@@ -35,6 +36,11 @@ impl SessionControl for RecordingControl {
 
     fn respond_plan(&self, request_id: String, accepted: bool) -> Result<(), String> {
         self.plans.borrow_mut().push((request_id, accepted));
+        Ok(())
+    }
+
+    fn leave_plan_mode(&self) -> Result<(), String> {
+        *self.mode_switches.borrow_mut() += 1;
         Ok(())
     }
 }
@@ -215,6 +221,7 @@ fn quit_cancels_active_turn_and_signals_exit() {
 #[test]
 fn accepted_plan_starts_once_after_the_planning_turn() {
     let mut state = CliSessionState::default();
+    state.has_agent_mode = true;
     state.turn_active = true;
     state.prompts.enqueue(sample_plan("plan-1"));
     let control = RecordingControl::default();
@@ -224,6 +231,7 @@ fn accepted_plan_starts_once_after_the_planning_turn() {
     handle_input_line(&mut state, "y", &control, &mut out, &mut err);
     continue_accepted_plan(&mut state, &control, &mut err);
     assert!(control.prompts.borrow().is_empty());
+    assert_eq!(*control.mode_switches.borrow(), 1);
 
     state.turn_active = false;
     continue_accepted_plan(&mut state, &control, &mut err);

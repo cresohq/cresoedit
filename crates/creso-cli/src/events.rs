@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::io::{self, Write};
 
-use creso_agents::{AgentEvent, ToolCallInfo, ToolCallStatus};
+use creso_agents::{AgentEvent, ConfigOption, ToolCallInfo, ToolCallStatus};
 
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
@@ -41,6 +41,8 @@ pub(crate) struct CliSessionState {
     held: Vec<u8>,
     /// An accepted plan still has to be started once no turn is running.
     pub(crate) plan_accepted: bool,
+    /// The session has a mode option that can leave plan mode (`agent`).
+    pub(crate) has_agent_mode: bool,
     /// Label and last printed status of each unfinished tool call, by call ID.
     tools: HashMap<String, (String, ToolCallStatus)>,
     /// Whether the underlying agent subprocess exited.
@@ -73,9 +75,11 @@ pub(crate) fn handle_event(
         AgentEvent::Connected {
             remote_session_id,
             account_label,
+            config_options,
             ..
         } => {
             state.connected = true;
+            state.has_agent_mode = has_agent_mode(config_options);
             print_connected(remote_session_id, account_label.as_deref(), out)?;
         }
         AgentEvent::TextDelta { .. }
@@ -139,11 +143,13 @@ pub(crate) fn handle_event(
             }
             out.flush()?;
         }
+        AgentEvent::ConfigOptionsUpdated { options, .. } => {
+            state.has_agent_mode = has_agent_mode(options);
+        }
         AgentEvent::SteerFinished { .. }
         | AgentEvent::TitleUpdated { .. }
         | AgentEvent::TodosUpdated { .. }
         | AgentEvent::AcpPlanUpdated { .. }
-        | AgentEvent::ConfigOptionsUpdated { .. }
         | AgentEvent::CommandsUpdated { .. }
         | AgentEvent::UsageUpdated { .. }
         | AgentEvent::AccountUpdated { .. }
@@ -153,6 +159,12 @@ pub(crate) fn handle_event(
         | AgentEvent::WakeupChanged { .. } => {}
     }
     Ok(())
+}
+
+fn has_agent_mode(options: &[ConfigOption]) -> bool {
+    options.iter().any(|option| {
+        option.id == "mode" && option.choices.iter().any(|choice| choice.value == "agent")
+    })
 }
 
 fn print_output(
@@ -274,6 +286,17 @@ fn print_tool_update(
 /// Prints the output held back while a prompt was open.
 fn release_held(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {
     out.write_all(&std::mem::take(&mut state.held))
+}
+
+/// Prints what an open prompt still held back when the chat ends.
+pub(crate) fn flush_held(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {
+    if state.held.is_empty() {
+        return Ok(());
+    }
+    writeln!(out)?;
+    release_held(state, out)?;
+    finish_stream(state, out)?;
+    out.flush()
 }
 
 /// Prints the held output and then the next open prompt, if there is one.
