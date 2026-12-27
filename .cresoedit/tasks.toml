@@ -68,6 +68,7 @@ if [ -z "${ANDROID_HOME:-}" ]; then
   done
 fi
 if [ -z "${JAVA_HOME:-}" ] && jdk=$(mise where java@temurin-21 2>/dev/null); then export JAVA_HOME="$jdk"; fi
+if [ -z "${JAVA_HOME:-}" ] && [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then export JAVA_HOME=/opt/homebrew/opt/openjdk@21; fi
 adb="${ANDROID_HOME:?Android SDK not found}/platform-tools/adb"
 git pull --ff-only || echo "Could not pull, building the current state."
 ./scripts/build-android.sh debug
