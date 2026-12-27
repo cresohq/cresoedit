@@ -35,7 +35,7 @@ Whisper writes a whole dictation in one language. When a short take mixes langua
 
 ## Live voice
 
-**Settings → Speech → Live voice** downloads the voice for [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app. It has nothing to do with dictation: it only speaks. The voice needs about 1.3 GB, is checked against a built-in checksum, and runs on your computer. It is available on macOS.
+**Settings → Speech → Live voice** downloads the voice for [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app. It has nothing to do with dictation: it only speaks. The voice needs about 1.3 GB, is checked against a built-in checksum, and runs on your computer. It is available on macOS and Linux.
 
 ## Privacy
 

@@ -96,7 +96,7 @@ need() {
         fi
     done
 }
-need cargo python3 tar sha256sum ldd
+need cargo python3 tar sha256sum ldd cmake glslc
 if wants deb; then need ar md5sum; fi
 if wants pacman; then need bsdtar gzip zstd; fi
 if wants appimage; then need curl; fi
@@ -201,6 +201,9 @@ if [ ! -x "${BINARY}" ]; then
     exit 1
 fi
 
+echo "==> Building the voice of Live calls..."
+VOICE_PROGRAM="$(CARGO_TARGET_DIR="${TARGET_DIR}" "${ROOT_DIR}/scripts/build-voice.sh")"
+
 echo "==> Generating third-party notices..."
 NOTICES="${WORK_DIR}/third-party-notices.txt"
 cargo about generate --locked --fail --workspace --target "${ARCH}-unknown-linux-gnu" \
@@ -217,7 +220,8 @@ done
 
 # Fills a prefix (usr/ in the .deb, the pacman package and the AppImage, cresoedit/ in the archive):
 #   bin/cresoedit -> ../lib/cresoedit/cresoedit
-#   lib/cresoedit/   the binary, its data, and the marker that tells the updater the package kind
+#   lib/cresoedit/   the binary, the voice of Live calls (cresoedit-voice and its libggml*.so), and
+#                    the marker that tells the updater the package kind
 #   share/           desktop entry, icons, AppStream metadata, license and notices
 assemble_prefix() {
     local prefix="$1" kind="$2" bundle_libraries="$3"
@@ -226,6 +230,7 @@ assemble_prefix() {
         "${prefix}/share/applications" "${prefix}/share/icons/hicolor" "${prefix}/share/metainfo"
 
     install -m 755 "${BINARY}" "${payload}/${BIN_NAME}"
+    install -m 755 "$(dirname "${VOICE_PROGRAM}")"/* "${payload}/"
     ln -s "../lib/${BIN_NAME}/${BIN_NAME}" "${prefix}/bin/${BIN_NAME}"
     printf '%s\n' "${kind}" >"${payload}/package-kind"
 

@@ -66,6 +66,12 @@ impl Pauses {
     }
 }
 
+/// How many bytes of silence `sound`, made of whole frames, starts with.
+pub(super) fn leading_silence(sound: &[u8]) -> usize {
+    let frames = sound.as_chunks::<FRAME>().0;
+    frames.iter().take_while(|frame| is_quiet(*frame)).count() * FRAME
+}
+
 fn is_quiet(frame: &[u8]) -> bool {
     let samples = frame.as_chunks::<2>().0;
     samples

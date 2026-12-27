@@ -3,6 +3,7 @@
 use std::io::Read as _;
 use std::time::{Duration, Instant};
 
+use creso_speech::VOICES;
 use serde_json::{Value, json};
 
 use super::VoiceError;
@@ -14,7 +15,7 @@ const READY_TIMEOUT: Duration = Duration::from_secs(2);
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
 const CHUNK: usize = 8 * 1024;
 /// Bytes of one second of sound: 24 kHz, 16 bit, mono.
-const BYTES_PER_SEC: f64 = 48_000.0;
+const BYTES_PER_SEC: u64 = 48_000;
 
 /// Sound frames of the model per second.
 const MODEL_FRAMES: usize = 12;
@@ -29,6 +30,8 @@ pub(crate) struct VoiceClient {
     /// The name the program was started with.
     name: String,
     agent: ureq::Agent,
+    /// Measured before the first call, see [`Generated::speed`]. `None` when nobody measured it.
+    pub(super) speed: Option<f64>,
 }
 
 /// How long a sentence is and how long the model needed for it.
@@ -45,20 +48,41 @@ impl Generated {
     }
 }
 
+fn agent(read_timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        // Never through a proxy from the environment: it is this computer.
+        .proxy(None)
+        .timeout_connect(Some(READY_TIMEOUT))
+        .timeout_recv_response(Some(read_timeout))
+        .timeout_per_read(Some(read_timeout))
+        .build()
+        .into()
+}
+
+/// How long this many bytes of sound play.
+pub(super) fn sound_length(bytes: usize) -> Duration {
+    let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+    Duration::from_micros(bytes.saturating_mul(1_000_000) / BYTES_PER_SEC)
+}
+
+/// How many bytes play for `length`, in whole samples.
+pub(super) fn sound_bytes(length: Duration) -> usize {
+    let samples = length
+        .as_micros()
+        .saturating_mul(u128::from(BYTES_PER_SEC / 2))
+        / 1_000_000;
+    usize::try_from(samples)
+        .unwrap_or(usize::MAX / 2)
+        .saturating_mul(2)
+}
+
 impl VoiceClient {
     pub(crate) fn new(port: u16, name: String) -> Self {
-        let agent = ureq::Agent::config_builder()
-            // Never through a proxy from the environment: it is this computer.
-            .proxy(None)
-            .timeout_connect(Some(READY_TIMEOUT))
-            .timeout_recv_response(Some(READ_TIMEOUT))
-            .timeout_per_read(Some(READ_TIMEOUT))
-            .build()
-            .into();
         Self {
             base: format!("http://127.0.0.1:{port}"),
             name,
-            agent,
+            agent: agent(READ_TIMEOUT),
+            speed: None,
         }
     }
 
@@ -84,6 +108,22 @@ impl VoiceClient {
         text: &str,
         voice: &str,
         language: Language,
+        play: impl FnMut(Vec<u8>) -> bool,
+    ) -> Result<Generated, VoiceError> {
+        self.generate(text, (voice, language), None, play)
+    }
+
+    /// Speaks for nobody, for `limit` at most, to find out how fast the voice is.
+    pub(super) fn measure(&self, text: &str, limit: Duration) -> Result<Generated, VoiceError> {
+        let voice = VOICES.first().unwrap_or(&"");
+        self.generate(text, (voice, Language::English), Some(limit), |_| true)
+    }
+
+    fn generate(
+        &self,
+        text: &str,
+        (voice, language): (&str, Language),
+        limit: Option<Duration>,
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let started = Instant::now();
@@ -99,17 +139,27 @@ impl VoiceClient {
                 "response_format": "pcm",
                 "max_new_tokens": longest,
             }))
-            .map_err(Box::new)?;
+            .map_err(slow_or_broken)?;
         let mut reader = answer.body_mut().as_reader();
         let mut pauses = Pauses::default();
         let mut chunk = vec![0_u8; CHUNK].into_boxed_slice();
-        let mut bytes = 0_u32;
+        let mut bytes = 0_usize;
+        let mut took = Duration::ZERO;
         loop {
-            let read = reader.read(&mut chunk)?;
+            let read = reader
+                .read(&mut chunk)
+                .map_err(|err| slow_or_broken(err.into()))?;
             let Some(sound) = chunk.get(..read).filter(|sound| !sound.is_empty()) else {
+                took = started.elapsed();
                 break;
             };
-            bytes = bytes.saturating_add(u32::try_from(read).unwrap_or(u32::MAX));
+            // The sound comes in pieces of several reads. One that arrives after the limit does
+            // not count, nor does the wait for it.
+            if limit.is_some_and(|limit| started.elapsed() > limit) {
+                break;
+            }
+            bytes += read;
+            took = started.elapsed();
             // Leaving the loop closes the connection, which stops the model.
             let Next::Play(sound) = pauses.push(sound) else {
                 break;
@@ -119,9 +169,18 @@ impl VoiceClient {
             }
         }
         Ok(Generated {
-            sound: Duration::from_secs_f64(f64::from(bytes) / BYTES_PER_SEC),
-            took: started.elapsed(),
+            sound: sound_length(bytes),
+            took,
         })
+    }
+}
+
+/// A voice that lets a request wait until the time is over is alive, but too slow.
+fn slow_or_broken(err: ureq::Error) -> VoiceError {
+    match err {
+        // One that cannot even be reached is gone. Windows takes a while to say so.
+        ureq::Error::Timeout(limit) if limit != ureq::Timeout::Connect => VoiceError::TooSlow,
+        err => VoiceError::Request(Box::new(err)),
     }
 }
 
@@ -133,7 +192,10 @@ mod tests {
 
     use super::{Generated, VoiceClient};
     use crate::phrases::Language;
+    use crate::voice::VoiceError;
     use crate::voice::test_server::VoiceServer;
+
+    type Failure = Box<dyn std::error::Error>;
 
     #[test]
     fn only_the_program_that_was_started_counts_as_ready() -> std::io::Result<()> {
@@ -165,6 +227,32 @@ mod tests {
         assert_eq!(request.get("voice"), Some(&json!("serena")));
         assert_eq!(request.get("language"), Some(&json!("German")));
         assert_eq!(request.get("max_new_tokens"), Some(&json!(36)));
+        Ok(())
+    }
+
+    #[test]
+    fn a_limited_measurement_counts_whole_pieces_only() -> Result<(), Failure> {
+        // Pieces of 100 ms every 80 ms or a little later.
+        let server = VoiceServer::start_slow("me", 48_000, Duration::from_millis(80))?;
+        let client = VoiceClient::new(server.port, String::from("me"));
+        let made = client.measure("Hallo", Duration::from_millis(300))?;
+        assert!(made.took <= Duration::from_millis(300), "{made:?}");
+        assert!(made.sound >= Duration::from_millis(100), "{made:?}");
+        assert!(made.sound <= Duration::from_millis(300), "{made:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_voice_that_does_not_get_ready_with_a_sentence_is_too_slow() -> Result<(), Failure> {
+        let server = VoiceServer::start_slow("me", 9600, Duration::from_millis(900))?;
+        let mut client = VoiceClient::new(server.port, String::from("me"));
+        client.agent = super::agent(Duration::from_millis(200));
+        let made = client.speak("Hallo", "serena", Language::German, |_| true);
+        assert!(matches!(made, Err(VoiceError::TooSlow)), "{made:?}");
+        drop(server);
+        client.base = String::from("http://127.0.0.1:1");
+        let made = client.speak("Hallo", "serena", Language::German, |_| true);
+        assert!(matches!(made, Err(VoiceError::Request(_))), "{made:?}");
         Ok(())
     }
 

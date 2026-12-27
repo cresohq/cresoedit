@@ -5,7 +5,7 @@ mod agent;
 mod tests;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -179,11 +179,24 @@ impl LiveCalls {
                 )?;
                 let voices = inputs.clone();
                 let used = Arc::clone(&engine);
+                let slow = Arc::clone(&engine);
+                // The voice of this call, once it has one.
+                let given = Arc::new(OnceLock::new());
+                let own = Arc::clone(&given);
                 let speaker = Speaker::new(
                     voice,
                     language,
-                    move || Ok(used.start(&program, &files)?.client.clone()),
+                    move || {
+                        let running = used.start(&program, &files)?;
+                        let _ = given.set(Arc::downgrade(&running));
+                        Ok(running.client.clone())
+                    },
                     move |event| {
+                        if event == VoiceEvent::TooSlow
+                            && let Some(voice) = own.get()
+                        {
+                            slow.give_up(voice);
+                        }
                         let _ = voices.send(Input::Voice(event));
                     },
                 )

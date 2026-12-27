@@ -150,7 +150,7 @@ To test a signed macOS build on your Mac without a draft, run `./scripts/build-m
 | pacman package (Arch) | `cresoedit-X.Y.Z-1-x86_64.pkg.tar.zst`, `cresoedit-X.Y.Z-1-aarch64.pkg.tar.zst` |
 | Archive | `cresoedit-X.Y.Z-linux-x86_64.tar.gz`, `cresoedit-X.Y.Z-linux-aarch64.tar.gz` |
 
-The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
+The in-app updater on Linux finds an update by these names in the latest GitHub release and refuses a package without its `.sha256` file, so a release needs both. The names and the layout (`lib/cresoedit/` with the binary, the voice of Live calls, and the `package-kind` marker, `bin/cresoedit`, `share/`) are shared with `crates/creso-update`; change them together. The packages are not signed: the checksum guards the download, and GitHub's HTTPS guards the checksum.
 
 The pacman package is built without `makepkg`, so it also builds on Ubuntu. CresoEdit downloads an update of it and shows the `pacman -U` command that installs it. It is not in a pacman repository, so `pacman -Syu` does not update it. It is not signed, and pacman refuses unsigned packages from a URL, so users download the file first. The Linux Packages workflow installs the x86_64 package in a clean Arch container.
 
@@ -168,7 +168,7 @@ Every package carries the license under `share/doc/cresoedit/`: `copyright`, the
 
 A release published without Linux packages still works: Linux users get an "Update available" notice that opens the release page.
 
-To build locally instead, install `cargo-about` (see above), ImageMagick, `bsdtar` (`libarchive-tools` on Ubuntu) and `zstd` for the pacman package, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, `pacman`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
+To build locally instead, install `cargo-about` (see above), ImageMagick, `bsdtar` (`libarchive-tools` on Ubuntu) and `zstd` for the pacman package, CMake, `glslc` and `libvulkan-dev` (Arch: `shaderc`, `vulkan-icd-loader`) for the voice of Live calls, and the [Linux build packages](../README.md#build-from-source), then run `./scripts/package-linux.sh`. The packages land in `dist/linux/` (`--out <dir>` for another folder; agents use one under `target/`, see AGENTS.md §6.1) and need the glibc of the build machine or a newer one. `--formats` limits the build to some of `appimage`, `deb`, `pacman`, and `tar.gz`. The script downloads `appimagetool` and the AppImage runtime once into `target/linux-packaging/tools/` and checks them against pinned SHA-256 sums.
 
 ## Windows package
 
