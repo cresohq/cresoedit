@@ -3,6 +3,7 @@
 # on the maintainer's Mac: the keystore in a folder of the user, its password in the login Keychain.
 #
 #   scripts/android-release-key.sh create                   Make the key once and pin its certificate
+#   scripts/android-release-key.sh pin                      Write the fingerprint of the existing key again
 #   scripts/android-release-key.sh sign <in.apk> <out.apk>  Sign an APK, check it, and write its .sha256
 #
 # Needs a JDK (17 or newer) and the Android build tools. For a key without the Keychain, set
@@ -23,7 +24,7 @@ KEYCHAIN=()
 if [ -n "${CRESO_ANDROID_KEYCHAIN:-}" ]; then KEYCHAIN=("$CRESO_ANDROID_KEYCHAIN"); fi
 
 usage() {
-    echo "usage: $0 create | sign <in.apk> <out.apk>" >&2
+    echo "usage: $0 create | pin | sign <in.apk> <out.apk>" >&2
     exit 2
 }
 
@@ -73,6 +74,28 @@ keychain_password() {
     security find-generic-password -a "$ACCOUNT" -s "$SERVICE" -w ${KEYCHAIN[@]+"${KEYCHAIN[@]}"}
 }
 
+# From the environment for a key outside the Keychain.
+key_password() {
+    if [ -n "${CRESO_ANDROID_KEYSTORE:-}" ]; then
+        [ -n "${CRESO_ANDROID_KEYSTORE_PASSWORD:-}" ] || fail "CRESO_ANDROID_KEYSTORE_PASSWORD is not set."
+        printf '%s' "$CRESO_ANDROID_KEYSTORE_PASSWORD"
+    else
+        need_keychain
+        keychain_password || fail "could not read the password of the key from the Keychain ($SERVICE)."
+    fi
+}
+
+# Any answer but a clear yes or no stops: a new key must never replace the password of another one.
+keychain_has_password() {
+    local status=0
+    security find-generic-password -a "$ACCOUNT" -s "$SERVICE" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"} >/dev/null 2>&1 || status=$?
+    case "$status" in
+        0) return 0 ;;
+        44) return 1 ;; # errSecItemNotFound
+        *) fail "could not look into the Keychain (security: $status). Unlock it and try again." ;;
+    esac
+}
+
 # `AB:CD:…` as keytool prints it and `abcd…` as apksigner does, both as the latter.
 plain_fingerprint() {
     tr -d ': \n' | tr '[:upper:]' '[:lower:]'
@@ -86,9 +109,10 @@ pinned_fingerprint() {
 create() {
     need_keychain
     [ -z "${CRESO_ANDROID_KEYSTORE:-}" ] || fail "unset CRESO_ANDROID_KEYSTORE: the key is made in $KEY_DIR."
-    if [ -e "$KEYSTORE" ] || keychain_password >/dev/null 2>&1; then
+    if [ -e "$KEYSTORE" ] || keychain_has_password; then
         echo "An Android release key already exists ($KEYSTORE or the Keychain entry $SERVICE)." >&2
         echo "Installed apps only update to one signed with that key: replacing it cuts them off." >&2
+        echo "To write its fingerprint to $PIN_FILE again: $0 pin" >&2
         exit 1
     fi
     [ -z "$(pinned_fingerprint)" ] || fail "$PIN_FILE already names a certificate. Restore that key from its backup instead of making a new one."
@@ -103,25 +127,23 @@ create() {
     if LC_ALL=C grep -q '[^ -~]' <<<"$password"; then
         fail "use only plain ASCII characters (no umlauts)."
     fi
+    hex="$(printf '%s' "$password" | od -An -v -tx1 | tr -d ' \n')"
     (umask 077 && mkdir -p "$KEY_DIR")
     # From the environment, so the password never shows up in the process list.
     (umask 077 && CRESO_ANDROID_NEW_PASSWORD="$password" "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 \
         -alias "$ALIAS" -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CresoEdit, O=CresoHQ" \
         -storepass:env CRESO_ANDROID_NEW_PASSWORD) || { rm -f -- "$KEYSTORE"; fail "could not make the key."; }
-    hex="$(printf '%s' "$password" | xxd -p | tr -d '\n')"
     printf 'add-generic-password -a %s -s %s -X %s "%s"\n' "$ACCOUNT" "$SERVICE" "$hex" \
         "${CRESO_ANDROID_KEYCHAIN:-$(security default-keychain | sed 's/^ *"//; s/"$//')}" | security -i || true
     # Opens the key with the password read back from the Keychain, whatever `security` reported.
     fingerprint="$(certificate_fingerprint "$(keychain_password 2>/dev/null || true)" || true)"
     if [ -z "$fingerprint" ]; then
-        # Nobody has seen this key yet, so starting over is safe.
+        # Nobody has seen this key yet, and the Keychain had no entry before it, so starting over is safe.
         rm -f -- "$KEYSTORE"
         security delete-generic-password -a "$ACCOUNT" -s "$SERVICE" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"} >/dev/null 2>&1 || true
         fail "could not store the password in the Keychain. Nothing was kept; try again."
     fi
-    printf '%s\n%s\n' \
-        "# SHA-256 of the certificate that signs every release of the Android app (scripts/android-release-key.sh)." \
-        "$fingerprint" >"$PIN_FILE"
+    write_pin "$fingerprint" || fail "the key is made, but $PIN_FILE could not be written. Fix that and run: $0 pin"
     cat <<MESSAGE
 
 Done. The key works.
@@ -134,6 +156,27 @@ Done. The key works.
 $fingerprint
 
 MESSAGE
+}
+
+write_pin() {
+    printf '%s\n%s\n' \
+        "# SHA-256 of the certificate that signs every release of the Android app (scripts/android-release-key.sh)." \
+        "$1" >"$PIN_FILE"
+}
+
+pin() {
+    local password fingerprint pinned
+    [ -f "$KEYSTORE" ] || fail "no Android release key in $KEYSTORE."
+    find_java
+    password="$(key_password)"
+    fingerprint="$(certificate_fingerprint "$password" || true)"
+    [ -n "$fingerprint" ] || fail "could not open $KEYSTORE with its password."
+    pinned="$(pinned_fingerprint)"
+    if [ -n "$pinned" ] && [ "$pinned" != "$fingerprint" ]; then
+        fail "$PIN_FILE names another certificate ($pinned) than this key ($fingerprint). Restore the right key."
+    fi
+    write_pin "$fingerprint"
+    echo "$PIN_FILE names $fingerprint"
 }
 
 certificate_fingerprint() {
@@ -150,13 +193,7 @@ sign() {
     [ -f "$KEYSTORE" ] || fail "no Android release key in $KEYSTORE. Restore it from its backup (docs/releasing.md)."
     find_java
     find_apksigner
-    if [ -n "${CRESO_ANDROID_KEYSTORE:-}" ]; then
-        password="${CRESO_ANDROID_KEYSTORE_PASSWORD:-}"
-        [ -n "$password" ] || fail "CRESO_ANDROID_KEYSTORE_PASSWORD is not set."
-    else
-        need_keychain
-        password="$(keychain_password)" || fail "the Keychain has no password for the key ($SERVICE)."
-    fi
+    password="$(key_password)"
     # Nothing appears under the final name before it is checked.
     partial="$output.partial"
     rm -f -- "$output" "$output.sha256" "$partial"
@@ -179,6 +216,7 @@ sign() {
 
 case "${1:-}" in
     create) [ "$#" -eq 1 ] || usage; create ;;
+    pin) [ "$#" -eq 1 ] || usage; pin ;;
     sign) [ "$#" -eq 3 ] || usage; sign "$2" "$3" ;;
     *) usage ;;
 esac

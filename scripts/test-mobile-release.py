@@ -66,6 +66,14 @@ class VersionTests(unittest.TestCase):
             "mobile/shared/src/iosMain/kotlin/C.kt", "mobile/iosApp/Config.xcconfig", "crates/creso-remote/src/lib.rs",
         ]
         self.assertEqual(mobile.app_files(app + other), app)
+        self.assertEqual(mobile.app_files(["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]), ["LICENSE", "licenses/Lucide.txt"])
+
+    def test_a_tag_alone_is_no_release(self):
+        self.assertTrue(mobile.is_published(0, '{"isDraft":false}', ""))
+        self.assertFalse(mobile.is_published(0, '{"isDraft":true}', ""))
+        self.assertFalse(mobile.is_published(1, "", "release not found\n"))
+        with self.assertRaisesRegex(mobile.Problem, "could not ask GitHub"):
+            mobile.is_published(4, "", "To get started with GitHub CLI, please run: gh auth login")
 
     def test_the_docs_link_to_the_releases_of_the_major_version(self):
         docs = "[here](https://github.com/cresohq/cresoedit/releases?q=mobile-v1)"
@@ -111,6 +119,106 @@ echo "$@" >"$FAKE_ARGUMENTS"
 while [ "$1" != --out ]; do shift; done
 cp "$3" "$2"
 """
+
+
+# The key file holds its password. Without the right one, keytool lists nothing.
+FAKE_KEYTOOL = """#!/usr/bin/env bash
+echo "$@" >>"$FAKE_ARGUMENTS"
+command="$1"
+while [ "$1" != -keystore ]; do shift; done
+if [ "$command" = -genkeypair ]; then
+    printf '%s' "$CRESO_ANDROID_NEW_PASSWORD" >"$2"
+elif [ "$(cat "$2")" = "$CRESO_ANDROID_READ_PASSWORD" ]; then
+    echo "	 SHA256: $(printf '%s' "$FAKE_CERTIFICATE" | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//')"
+fi
+"""
+
+# A Keychain with one entry, the file $FAKE_KEYCHAIN.
+FAKE_SECURITY = """#!/usr/bin/env bash
+echo "$@" >>"$FAKE_ARGUMENTS"
+case "$1" in
+    find-generic-password)
+        [ -z "$FAKE_KEYCHAIN_LOCKED" ] || exit 36
+        [ -f "$FAKE_KEYCHAIN" ] || exit 44
+        case " $* " in *" -w "*) cat "$FAKE_KEYCHAIN" ;; esac ;;
+    delete-generic-password) rm "$FAKE_KEYCHAIN" ;;
+    default-keychain) echo '    "/login.keychain-db"' ;;
+    -i)
+        [ -z "$FAKE_KEYCHAIN_READ_ONLY" ] || exit 1
+        sed 's/.* -X \\([0-9a-f]*\\) .*/\\1/' | python3 -I -c "import sys; print(bytes.fromhex(sys.stdin.read()).decode(), end=str())" >"$FAKE_KEYCHAIN" ;;
+esac
+"""
+
+
+@unittest.skipIf(os.name == "nt", "the key is only made on the Mac")
+class KeyTests(unittest.TestCase):
+    PASSWORD = 'a $long "pass" word'
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        (self.folder / "bin").mkdir()
+        for name, text in {"java": FAKE_JAVA, "keytool": FAKE_KEYTOOL, "security": FAKE_SECURITY, "uname": "#!/bin/sh\necho Darwin\n"}.items():
+            (self.folder / "bin" / name).write_text(text)
+            (self.folder / "bin" / name).chmod(0o755)
+        self.key = self.folder / "keys" / "android-release.jks"
+        self.keychain = self.folder / "keychain"
+        self.pin = self.folder / "pin"
+
+    def run_script(self, command, answers="", **changes):
+        env = {
+            **{name: value for name, value in os.environ.items() if not name.startswith("CRESO_ANDROID_")},
+            "PATH": f"{self.folder / 'bin'}:{os.environ['PATH']}",
+            "JAVA_HOME": str(self.folder),
+            "CRESO_ANDROID_KEY_DIR": str(self.key.parent),
+            "CRESO_ANDROID_PIN_FILE": str(self.pin),
+            "FAKE_CERTIFICATE": PINNED,
+            "FAKE_ARGUMENTS": str(self.folder / "arguments"),
+            "FAKE_KEYCHAIN": str(self.keychain),
+            "FAKE_KEYCHAIN_LOCKED": "",
+            "FAKE_KEYCHAIN_READ_ONLY": "",
+            **changes,
+        }
+        return subprocess.run([SCRIPTS / "android-release-key.sh", command], input=answers, env=env, capture_output=True, text=True)
+
+    def create(self, **changes):
+        return self.run_script("create", f"{self.PASSWORD}\n{self.PASSWORD}\n", **changes)
+
+    def test_makes_the_key_once(self):
+        result = self.create()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.keychain.read_text(), self.PASSWORD)
+        self.assertEqual(self.pin.read_text().splitlines()[1:], [PINNED])
+        self.assertNotIn(self.PASSWORD, (self.folder / "arguments").read_text() + result.stdout + result.stderr)
+        again = self.create()
+        self.assertEqual(again.returncode, 1)
+        self.assertIn("already exists", again.stderr)
+        self.assertEqual(self.key.read_text(), self.PASSWORD)
+
+    def test_never_touches_the_password_of_another_key(self):
+        self.keychain.write_text("old password")
+        for changes, message in (({}, "already exists"), ({"FAKE_KEYCHAIN_LOCKED": "1"}, "could not look into the Keychain")):
+            result = self.create(**changes)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stderr)
+            self.assertEqual(self.keychain.read_text(), "old password")
+            self.assertFalse(self.key.exists())
+
+    def test_keeps_no_key_whose_password_was_not_stored(self):
+        result = self.create(FAKE_KEYCHAIN_READ_ONLY="1")
+        self.assertIn("Nothing was kept", result.stderr)
+        self.assertFalse(self.key.exists())
+
+    def test_the_fingerprint_can_be_written_later(self):
+        result = self.create(CRESO_ANDROID_PIN_FILE=str(self.folder / "missing" / "pin"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("could not be written", result.stderr)
+        self.assertEqual(self.run_script("pin").returncode, 0)
+        self.assertEqual(self.pin.read_text().splitlines()[1:], [PINNED])
+        other = self.run_script("pin", FAKE_CERTIFICATE=OTHER)
+        self.assertIn("names another certificate", other.stderr)
+        self.assertEqual(self.pin.read_text().splitlines()[1:], [PINNED])
 
 
 @unittest.skipIf(os.name == "nt", "the key is only used on the Mac")

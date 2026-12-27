@@ -2,7 +2,8 @@
 """Checks for the releases of the phone app (mobile/), which have their own version and tags.
 
     python3 -I scripts/mobile-release.py state
-        Whether the app changed since its last release, and what is missing for a new one.
+        Whether the app changed since its last release, whether that one was published, and what is
+        missing for a new one. Asks GitHub through `gh`.
     python3 -I scripts/mobile-release.py check
         Whether Android and iPhone have the same version, and the user docs link to its releases
         (part of check.sh).
@@ -30,6 +31,8 @@ USER_DOCS = "docs/user/remote-companion.md"
 TAG = re.compile(r"mobile-v(\d+)\.(\d+)\.(\d+)")
 DESKTOP_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 # Files that change nothing in the installed Android app. The iPhone app has no releases yet.
+# Texts from outside mobile/ that the app shows (mobile/shared/build.gradle.kts).
+SHOWN_IN_THE_APP = ("LICENSE", "licenses/Lucide.txt")
 NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|shared/src/([a-zA-Z]*Test|iosMain)/.*|iosApp/.*)")
 
 
@@ -93,7 +96,19 @@ def check_release(tag, version, earlier):
 
 def app_files(paths):
     """The changed files that make a new release of the app necessary."""
-    return [path for path in paths if path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path)]
+    return [
+        path for path in paths
+        if path in SHOWN_IN_THE_APP or (path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path))
+    ]
+
+
+def is_published(status, output, error):
+    """Reads the answer of `gh release view <tag> --json isDraft`."""
+    if status == 0:
+        return not json.loads(output)["isDraft"]
+    if "release not found" in error:
+        return False
+    raise Problem(f"could not ask GitHub for the release: {error.strip()}")
 
 
 def newest_desktop(releases):
@@ -128,9 +143,14 @@ def state():
         print(f"The phone app has no release yet. Its version is {name} ({code}).")
         return
     last = tags[-1]
-    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile").splitlines())
+    view = subprocess.run(
+        ["gh", "release", "view", last, "--repo", REPO, "--json", "isDraft"], cwd=ROOT, capture_output=True, text=True
+    )
+    if not is_published(view.returncode, view.stdout, view.stderr):
+        print(f"{last} is tagged but not published: finish it (publish its draft, or run the workflow again) or release a newer version.")
+    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines())
     if not changed:
-        print(f"Nothing to release: the phone app did not change since {last}.")
+        print(f"The phone app did not change since {last}: no new version needed.")
         return
     print(f"The phone app changed since {last} ({len(changed)} files): release it.")
     old_name, old_code = android_version(run("git", "show", f"{last}:{GRADLE}"))

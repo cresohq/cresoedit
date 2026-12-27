@@ -100,8 +100,18 @@ class AppUpdates(
             return available
         }.mapNotNull { AppVersion.parse(it.ref.substringAfter("refs/tags/$TAG_PREFIX", "")) }.filter(::isNewer).sortedDescending()
         for (version in newer.take(MAX_LOOKUPS)) {
-            val release = github.request(ApiRequest("GET", "$REPO_PATH/releases/tags/$TAG_PREFIX$version"))
-            if (release.status == 200) return version
+            val release = try {
+                github.request(ApiRequest("GET", "$REPO_PATH/releases/tags/$TAG_PREFIX$version"))
+            } catch (_: NoAnswerException) {
+                // GitHub was already asked today.
+                return available
+            }
+            when (release.status) {
+                200 -> return version
+                404 -> continue
+                // Refused, for example by the rate limit: nothing is known about this version.
+                else -> return available
+            }
         }
         return null
     }

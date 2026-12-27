@@ -108,6 +108,18 @@ class AppUpdatesTest {
     }
 
     @Test
+    fun aRefusedLookupOfAReleaseKeepsWhatIsKnown() = test { phone, github ->
+        github.has("1.1.0", "1.2.0")
+        phone.show()
+        for (status in listOf(403, 429, 500)) {
+            github.answers["GET ${RELEASES}1.2.0"] = ApiResponse(status, "{}")
+            phone.clock.at += 1.days
+            phone.reopen()
+            assertEquals(version("1.2.0"), phone.app.updates.available)
+        }
+    }
+
+    @Test
     fun aVersionThatWasPutOffIsOnlyInTheSettings() = test { phone, github ->
         github.has("1.1.0")
         phone.show()
