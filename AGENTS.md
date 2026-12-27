@@ -2,6 +2,8 @@
 
 Canonical agent context and quality rules for every code change.
 
+**Shared knowledge lives in files, not in an agent's own memory.** Several different agents work on this project, and none sees another's memory. When `.plans/.git` exists in the main checkout, read `.plans/entscheidungen.md` (the maintainer's decisions and machine notes) before you start a task, and add new lasting decisions there. Rules for every contributor go into this file or `docs/`. Do not save anything about this project in a private memory, even when your tool suggests it.
+
 `cresohq/cresoedit` starts at `v1.0.0` with a clean history. No big-bang rewrites — keep splitting large files intentionally (§3).
 
 ## Remotes
@@ -46,15 +48,14 @@ Outside the Cargo workspace:
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.
 - **Strict crate boundaries**:
-  - Library crates (`creso-core`, `creso-projects`, `creso-git`, `creso-github`, `creso-history`, `creso-pilot`, `creso-terminal`, `creso-agents`, `creso-extensions`, `creso-extension-api`, `creso-speech`, `creso-live`, `creso-remote`, `creso-media`, `creso-ssh`, `creso-setup`, `creso-update`, `creso-i18n`) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (list above) must **never** depend on `gpui` or `gpui-kit`.
   - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
-  - `creso-app` is a thin binary entrypoint (logging, bootstrap, OS integration).
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
   - Remaining UI-thread exceptions use `reason = "legacy UI-thread I/O: …"`. Their count is ratcheted in `check.sh` (`legacy_ui_io_limit`): never add one; lower the limit when you remove one.
   - `crates/creso-ui/clippy.toml` replaces the workspace `clippy.toml` for that crate; keep shared settings (e.g. `doc-valid-idents`) identical — `check.sh` verifies it.
 - **Interface texts live in `crates/creso-i18n/locales/en`**, not in code: look them up with `tr!` / `tr_n!` ([docs/translating.md](docs/translating.md)). Add or change the translation in every other language folder (`zh-CN`, terms in its `GLOSSARY.md`) in the same change. Prompts and answers for agents, GitHub texts, logs, and identifiers stay English literals. `scripts/check-ui-texts.py` (part of `check.sh`) rejects new literals.
-- **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. `gpui::Window::prompt` and `gpui::App::set_prompt_builder` are in `disallowed-methods` of every `crates/creso-ui*/clippy.toml`, and `check.sh` rejects `PromptLevel`, `PromptButton`, and `set_prompt_builder`. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
+- **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. Clippy and `check.sh` reject them. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
 
 ## 2. Forbidden shortcuts ("no cheating")
 - **No `unsafe`** (`unsafe_code = "forbid"` in the workspace).
