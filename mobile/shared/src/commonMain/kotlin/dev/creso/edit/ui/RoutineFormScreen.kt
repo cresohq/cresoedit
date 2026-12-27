@@ -84,7 +84,7 @@ fun RoutineFormScreen(form: RoutineForm) {
             return@Column
         }
         Column(
-            Modifier.weight(1f).widthIn(max = FORM_WIDTH).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.weight(1f).closesKeyboard().widthIn(max = FORM_WIDTH).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             TextFields(draft, form.busy, form::edit)

@@ -1,6 +1,9 @@
 //! The "Routines" view of the fullscreen AI workspace: the list of a project's routines, the
 //! create/edit form, and the one-time full-auto warning (shared with Creso Pilot).
 
+#[cfg(test)]
+mod tests;
+
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
