@@ -103,6 +103,13 @@ impl RemoteService {
         }
     }
 
+    /// Mirrors the Read replies aloud setting (Settings → Speech) to the companion server.
+    pub(crate) fn set_read_aloud_enabled(enabled: bool, cx: &App) {
+        if let Some(svc) = cx.try_global::<Self>() {
+            svc.bridge.set_read_aloud_enabled(enabled);
+        }
+    }
+
     /// Forces a clean stop and restart using the current active configuration.
     pub(crate) fn restart(cx: &mut App) {
         if !cx.has_global::<Self>() {
@@ -378,7 +385,7 @@ impl RemoteService {
                 )
             });
         KeepAwake::set_companion_serving(false, cx);
-        crate::live_call::stop(cx);
+        crate::live_call::end_call(cx);
         drop(retry_task);
         drop(sync_task);
         drop(command_task);
@@ -653,6 +660,7 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
             let bridge = cx.global::<RemoteService>().bridge.clone();
             crate::live_call::open(caller, bridge, cx);
         }
+        RemoteCommand::ReadAloud(caller) => crate::read_aloud::on_phone(caller, cx),
         RemoteCommand::LiveProject { change, reply } => {
             crate::live_call::change_project(change, reply, cx);
         }

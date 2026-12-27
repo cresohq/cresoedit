@@ -435,6 +435,19 @@ fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn
 }
 
 #[test]
+fn read_aloud_defaults_off_and_round_trips_on() -> Result<(), Box<dyn Error>> {
+    let missing: AppConfig = toml::from_str("")?;
+    assert!(!missing.read_aloud);
+    let cfg = AppConfig {
+        read_aloud: true,
+        ..AppConfig::default()
+    };
+    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
+    assert!(loaded.read_aloud);
+    Ok(())
+}
+
+#[test]
 fn agent_message_times_default_on_and_round_trip_off() -> Result<(), Box<dyn Error>> {
     let missing: AppConfig = toml::from_str("")?;
     assert!(missing.agent_message_times);

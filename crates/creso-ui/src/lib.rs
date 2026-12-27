@@ -71,6 +71,7 @@ mod project_rename;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;
+mod read_aloud;
 mod remote_bridge;
 mod resize_handle;
 mod routines;

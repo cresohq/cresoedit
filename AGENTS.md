@@ -26,9 +26,9 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-i18n`: Every interface text by language (`locales/<language>/<area>.toml`, compiled in), used by the UI crates only.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API. `creso-extension-api` is the extension SDK: published on crates.io under its own semver version and `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL); see "Publish the extension SDK" in `docs/releasing.md`.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).
-- `creso-live`: Live calls of the phone app without UI (conversation state, agent tools `live_*`, spoken permissions, the voice program `cresoedit-voice` built by `scripts/build-voice.sh`).
+- `creso-live`: Live calls of the phone app without UI (conversation state, agent tools `live_*`, spoken permissions, reading chat replies aloud, the voice program `cresoedit-voice` built by `scripts/build-voice.sh`).
 - `creso-remote`: Remote Companion server (versioned `/api/v1` REST + WebSocket API, pairing and auth, embedded mobile PWA).
-- `creso-media`: Local video playback through the system `ffmpeg`/`ffprobe` (probing, frame and PCM decoding, playback clock, `rodio` output); no codecs in the binary.
+- `creso-media`: Local video playback through the system `ffmpeg`/`ffprobe` (probing, frame and PCM decoding, playback clock, `rodio` output, PCM sound that arrives in pieces); no codecs in the binary.
 - `creso-ssh`: Remote SSH projects (OpenSSH connection multiplexing, remote paths `ssh://host/path`, file reads and atomic saves, listing, search, the optional watch helper, askpass prompts). Other crates route remote paths through its connection registry and never fall back to local execution.
 - `creso-setup`: Per-user Windows setup program (`cresoedit-setup.exe` with the portable ZIP appended): install, upgrade with rollback, and uninstall, limited to files and registry entries its install record names; opt-in Explorer menu and `PATH` entries. No UI toolkit.
 - `creso-update`: In-app updates for the Linux packages (GitHub release lookup, checksum, replacing the AppImage / `.tar.gz` install, `.deb` download). macOS updates stay with Sparkle in `creso-ui`.

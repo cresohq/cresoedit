@@ -230,6 +230,8 @@ data class Me(
     val manageRoutines: Boolean = false,
     /** Whether Live calls are possible; the computer may still lack a voice. */
     val live: Boolean = false,
+    /** Whether the computer reads replies aloud when asked to. */
+    val readAloud: Boolean = false,
     /** Name of the computer's time zone, for example `Europe/Berlin`. */
     val timeZone: String? = null,
     /** How far its clock is ahead of UTC now, for when [timeZone] is missing or unknown here. */

@@ -18,7 +18,7 @@ use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
 use crate::state::RemoteBridge;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// Routes of the actions a chat offers in the Companion's list: archive, restore, and mark.
 pub(super) fn list_action_routes() -> Router<Arc<AppRouterState>> {

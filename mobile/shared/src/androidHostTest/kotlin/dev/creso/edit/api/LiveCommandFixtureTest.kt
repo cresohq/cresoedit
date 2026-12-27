@@ -24,7 +24,8 @@ class LiveCommandFixtureTest {
     fun theComputerAcceptsEveryCommandOfThisApp() = runTest {
         val connection = FakeConnection()
         val environment = SessionEnvironment(
-            backgroundScope, UnconfinedTestDispatcher(testScheduler), Times(), Toasts(), onMe = {}, onRevoked = {},
+            backgroundScope, UnconfinedTestDispatcher(testScheduler), Times(), Toasts(),
+            onChatLeft = {}, onMe = {}, onRevoked = {},
         )
         val session = ComputerSession(
             CompanionApi(RecordedTransport(), UnconfinedTestDispatcher(testScheduler)), { connection }, environment,

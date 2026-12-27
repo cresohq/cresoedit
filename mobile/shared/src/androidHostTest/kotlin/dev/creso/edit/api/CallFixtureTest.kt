@@ -54,6 +54,17 @@ class CallFixtureTest {
     }
 
     @Test
+    fun thisAppReadsHowReadingAloudEnded() {
+        val read = calls.field("read_aloud_ended").jsonArray.map { ReadAloudEvent.parse(it.toString()) }
+        val ends = listOf(
+            ReadAloudEvent.Ended(ReadAloudReason.Done),
+            ReadAloudEvent.Ended(ReadAloudReason.Stopped),
+            ReadAloudEvent.Ended(ReadAloudReason.Failed, "What is wrong."),
+        )
+        assertEquals<List<ReadAloudEvent?>>(ends, read)
+    }
+
+    @Test
     fun soundKnowsItsTurn() {
         val bytes = calls.field("sound").jsonArray.map { it.jsonPrimitive.int.toByte() }.toByteArray()
         val sound = assertNotNull(CallEvent.sound(bytes))

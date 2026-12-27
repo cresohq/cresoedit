@@ -5,7 +5,7 @@ mod agent;
 mod tests;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,7 @@ use tracing::{info, warn};
 use crate::brief;
 use crate::call::{Action, Call, CallInfo};
 use crate::phrases::Language;
+use crate::read_aloud::Reader;
 use crate::tools::{Tools, saved_projects};
 use crate::voice::{Speaker, VoiceEngine, VoiceEvent};
 use crate::watch::{self, Notice, Watch};
@@ -94,10 +95,11 @@ struct Current {
     inputs: Sender<Input>,
 }
 
-/// The one call this computer can be in, and the voice it keeps loaded for a while.
+/// The one call this computer can be in, the one reply it can read aloud, and the voice both use.
 #[derive(Default)]
 pub struct LiveCalls {
-    engine: Arc<VoiceEngine>,
+    pub(crate) engine: Arc<VoiceEngine>,
+    pub(crate) reader: Reader,
     current: Arc<Mutex<Option<Current>>>,
     /// Held by a call until its conversation is saved.
     saving: Arc<Mutex<()>>,
@@ -178,24 +180,16 @@ impl LiveCalls {
                     inputs,
                 )?;
                 let voices = inputs.clone();
-                let used = Arc::clone(&engine);
-                let slow = Arc::clone(&engine);
-                // The voice of this call, once it has one.
-                let given = Arc::new(OnceLock::new());
-                let own = Arc::clone(&given);
+                // Held until the speaker's thread ends.
+                let used = Arc::new(engine.hold());
+                let slow = Arc::clone(&used);
                 let speaker = Speaker::new(
                     voice,
                     language,
-                    move || {
-                        let running = used.start(&program, &files)?;
-                        let _ = given.set(Arc::downgrade(&running));
-                        Ok(running.client.clone())
-                    },
+                    move || used.start(&program, &files),
                     move |event| {
-                        if event == VoiceEvent::TooSlow
-                            && let Some(voice) = own.get()
-                        {
-                            slow.give_up(voice);
+                        if event == VoiceEvent::TooSlow {
+                            slow.give_up();
                         }
                         let _ = voices.send(Input::Voice(event));
                     },
@@ -205,7 +199,6 @@ impl LiveCalls {
                     agent: Box::new(agent),
                     speaker: Box::new(speaker),
                     watch,
-                    released: Some(engine),
                 })
             },
         );
@@ -243,6 +236,8 @@ impl LiveCalls {
                 inputs: inputs.clone(),
             });
         }
+        // The voice speaks one sentence at a time, so a reply that is read would delay the call.
+        self.reader.stop();
         let current = Arc::clone(&self.current);
         let saving = Arc::clone(&self.saving);
         let started = thread::Builder::new()
@@ -288,13 +283,21 @@ impl LiveCalls {
         }
     }
 
-    /// Ends the running call and frees the voice, because CresoEdit or the companion stops.
-    pub fn stop(&self) {
+    /// Ends the running call because the companion stops, and frees the voice unless it reads.
+    pub fn end_call(&self) {
         let call = self.lock().take();
         if let Some(call) = call {
             let _ = call.inputs.send(Input::End);
         }
-        self.engine.stop();
+        if !self.reader.is_reading() {
+            self.engine.stop();
+        }
+    }
+
+    /// Ends everything that is said and frees the voice.
+    pub fn stop(&self) {
+        self.reader.stop();
+        self.end_call();
     }
 }
 
@@ -327,7 +330,7 @@ pub fn refuse(phone: &PhoneSender<LiveFrame>, problem: LiveProblem, message: &st
     }
 }
 
-fn chosen_voice(wanted: Option<&str>) -> String {
+pub(crate) fn chosen_voice(wanted: Option<&str>) -> String {
     VOICES
         .iter()
         .find(|voice| Some(**voice) == wanted)
@@ -356,15 +359,6 @@ struct Parts {
     agent: Box<dyn Agent>,
     speaker: Box<dyn Speak>,
     watch: Arc<Mutex<Watch>>,
-    released: Option<Arc<VoiceEngine>>,
-}
-
-impl Drop for Parts {
-    fn drop(&mut self) {
-        if let Some(engine) = &self.released {
-            engine.release_later();
-        }
-    }
 }
 
 fn lock(watch: &Mutex<Watch>) -> std::sync::MutexGuard<'_, Watch> {

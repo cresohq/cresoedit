@@ -4,7 +4,8 @@
 //! the app. [`probe()`] reads a file's streams; a [`Player`] runs one `ffmpeg` process for the
 //! picture (raw BGRA frames on a pipe) and one for the sound (PCM played with `rodio`), keeps a
 //! clock, and hands out the frame that is due. Seeking starts new processes at the new position.
-//! A file without a picture plays its sound alone.
+//! A file without a picture plays its sound alone. [`PcmOutput`] plays sound that something else
+//! makes, such as speech, without `ffmpeg`.
 //!
 //! Everything here blocks or spawns threads: call it off the UI thread, except the cheap
 //! [`Player`] methods documented as non-blocking.
@@ -14,6 +15,7 @@ mod audio;
 mod clock;
 mod geometry;
 pub mod install;
+mod pcm;
 mod player;
 mod probe;
 mod video;
@@ -22,6 +24,7 @@ use std::time::Duration;
 
 pub use clock::PlaybackClock;
 pub use geometry::{FrameSize, fit_within};
+pub use pcm::{PcmOutput, Silencer};
 pub use player::{Player, PlayerOptions, VideoFrame};
 pub use probe::{MediaInfo, VideoStream, parse_probe_output, probe};
 

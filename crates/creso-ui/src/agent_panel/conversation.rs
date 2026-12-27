@@ -13,6 +13,7 @@ mod dictation;
 mod dormant_options;
 mod formatting;
 mod markdown;
+mod message_header;
 mod messages;
 mod option_controls;
 mod permission;

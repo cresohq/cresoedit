@@ -84,6 +84,7 @@ internal class TestApp(
     val network = TestNetworkAccess()
     val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val callAudio = FakeCallAudio()
+    val replyAudio = FakeReplyAudio()
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
     val computers = mutableMapOf<String, FakeComputer>()
     private val times = Times(clock, { BERLIN })
@@ -100,6 +101,7 @@ internal class TestApp(
                 override fun copy(text: String) = Unit
             },
             callAudio,
+            replyAudio,
             { true },
             allowsHttpEverywhere,
         )

@@ -22,6 +22,7 @@ use super::{
     state::AgentSessionState,
 };
 use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::read_aloud::Reading;
 use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
 use crate::window_frame::HeldCorners;
 use crate::workspace::CresoWorkspace;
@@ -38,6 +39,8 @@ pub(crate) struct SessionViewUi {
     /// Own prompts start collapsed; message ids here are fully expanded.
     pub(crate) expanded_user_messages: HashSet<u64>,
     pub(crate) copied_message_id: Option<u64>,
+    /// The reply that is read aloud.
+    pub(crate) reading: Option<Reading>,
     pub(crate) changed_files_expanded: bool,
     pub(crate) changed_files_stats: ChatFileStatsCache,
     pub(super) timeline: Timeline,
@@ -60,6 +63,7 @@ impl SessionViewUi {
             expanded_tool_calls: HashSet::new(),
             expanded_user_messages: HashSet::new(),
             copied_message_id: None,
+            reading: None,
             changed_files_expanded: false,
             changed_files_stats: ChatFileStatsCache::default(),
             timeline: Timeline::new(),

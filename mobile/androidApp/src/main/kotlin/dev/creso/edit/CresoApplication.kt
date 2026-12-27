@@ -25,6 +25,7 @@ class CresoApplication : Application() {
         scanner = CameraQrScanner(requests),
         clipboard = AndroidClipboard(this),
         callAudio = AndroidCallAudio(this, requests),
+        replyAudio = AndroidReplyAudio(this),
         uses24HourClock = { DateFormat.is24HourFormat(this) },
     )
 

@@ -11,6 +11,7 @@ pub(super) struct AgentPanelConfig {
     /// Whether message headers show the time each message was sent.
     pub(super) message_times: MessageTimes,
     pub(super) speech_model: String,
+    pub(super) read_aloud: ReadAloudButton,
     pub(super) input_font_size: f32,
     pub(super) dock_side: SidebarPosition,
     /// Fullscreen chat sidebar is collapsed to a hover-to-peek edge.
@@ -80,6 +81,19 @@ impl MessageTimes {
     }
 }
 
+/// Whether replies have a button that reads them aloud (the Read replies aloud setting).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReadAloudButton {
+    Shown,
+    Hidden,
+}
+
+impl ReadAloudButton {
+    pub(super) const fn is_shown(self) -> bool {
+        matches!(self, Self::Shown)
+    }
+}
+
 /// Whether the fullscreen rail lists Routines (the Routines setting).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RoutinesEntry {
@@ -144,6 +158,11 @@ impl From<&AppConfig> for AgentPanelConfig {
                 MessageTimes::Hidden
             },
             speech_model: config.speech_model.clone(),
+            read_aloud: if config.read_aloud {
+                ReadAloudButton::Shown
+            } else {
+                ReadAloudButton::Hidden
+            },
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
             rail_collapsed: config.agent_rail_collapsed,
@@ -202,6 +221,9 @@ mod tests {
         assert!(AgentPanelConfig::from(&config).message_times.is_shown());
         config.agent_message_times = false;
         assert!(!AgentPanelConfig::from(&config).message_times.is_shown());
+        assert!(!AgentPanelConfig::from(&config).read_aloud.is_shown());
+        config.read_aloud = true;
+        assert!(AgentPanelConfig::from(&config).read_aloud.is_shown());
         config.local_history.enabled = false;
         assert_eq!(
             AgentPanelConfig::from(&config).undo_changes,

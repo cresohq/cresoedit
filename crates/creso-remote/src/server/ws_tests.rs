@@ -124,7 +124,7 @@ async fn wait_for_clients(bridge: &RemoteBridge, expected: usize) -> TestResult 
     Ok(())
 }
 
-fn device_id_of(bridge: &RemoteBridge, index: usize) -> Result<String, Box<dyn Error>> {
+pub(super) fn device_id_of(bridge: &RemoteBridge, index: usize) -> Result<String, Box<dyn Error>> {
     Ok(bridge
         .list_devices()
         .get(index)

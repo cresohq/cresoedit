@@ -1,4 +1,4 @@
-//! Settings → Speech: dictation, its models, and the voice of Live.
+//! Settings → Speech: dictation, its models, and the voice of CresoEdit.
 
 mod live_voice;
 

@@ -18,6 +18,7 @@ mod live_conversations;
 mod pilot;
 mod protocol;
 mod qr;
+mod read_aloud;
 mod routines;
 mod server;
 mod state;
@@ -67,6 +68,7 @@ pub use protocol::{
     WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
+pub use read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
 pub use routines::{
     CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineDto,
     RoutineError, RoutineFields, RoutineFormDto, RoutineReply, RoutineRunDto, RoutinesResponse,

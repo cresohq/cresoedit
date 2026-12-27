@@ -8,13 +8,16 @@ use creso_remote::{
     LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveServerMessage, LiveSpeaker,
     LiveStart, LiveState,
 };
+use creso_speech::VoiceModelFiles;
 use serde_json::json;
 
 use super::agent::Agent;
 use super::{AgentInput, Input, LiveCalls, Parts, Speak};
+use crate::read_aloud::{Listener, ReadingEnd};
 use crate::test_desk::{Desk, Failure, PROJECT, asks, chat};
 use crate::tools::Tools;
-use crate::voice::VoiceEvent;
+use crate::voice::test_server::VoiceServer;
+use crate::voice::{VoiceClient, VoiceEvent};
 
 const WAIT: Duration = Duration::from_secs(10);
 
@@ -193,7 +196,6 @@ fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, first: Vec<Agen
                 }),
                 speaker: Box::new(FakeVoice(Mutex::new(inputs.clone()))),
                 watch,
-                released: None,
             })
         },
     );
@@ -413,4 +415,45 @@ fn a_call_that_replaces_another_one_continues_its_conversation() -> Result<(), F
     new.wait_for_line(LiveSpeaker::Agent, "You said shop.")?;
     calls.stop();
     new.wait_for_end()
+}
+
+/// Reports how reading a reply ended.
+struct Reader(std::sync::mpsc::Sender<ReadingEnd>);
+
+impl Listener for Reader {
+    fn sound(&mut self, _: Vec<u8>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn ended(self: Box<Self>, end: ReadingEnd) {
+        let _ = self.0.send(end);
+    }
+}
+
+#[test]
+fn a_call_comes_before_reading_a_reply() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let calls = LiveCalls::default();
+    let server = VoiceServer::start("me", 960_000)?;
+    let client = VoiceClient::new(server.port, String::from("me"));
+    let (ends, ended) = std::sync::mpsc::channel();
+    let reader = Box::new(Reader(ends.clone()));
+    calls
+        .reader
+        .start("This is a reply.", move || Ok(client), reader);
+    assert!(calls.reader.is_reading());
+
+    let (phone, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    assert_eq!(ended.recv_timeout(WAIT)?, ReadingEnd::Stopped);
+
+    let files = VoiceModelFiles {
+        talker: "none".into(),
+        codec: "none".into(),
+    };
+    let reader = Box::new(Reader(ends));
+    calls.read_aloud("This is a reply.", "none".into(), files, reader);
+    assert_eq!(ended.recv_timeout(WAIT)?, ReadingEnd::InCall);
+    calls.end_call();
+    phone.wait_for_end()
 }

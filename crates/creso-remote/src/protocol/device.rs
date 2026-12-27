@@ -35,6 +35,9 @@ pub struct MeResponse {
     /// Whether the host serves Live calls at `/api/v1/live` (absent on older hosts).
     #[serde(default)]
     pub live: bool,
+    /// Whether chat replies can be read aloud (the host's setting; absent on older hosts).
+    #[serde(default)]
+    pub read_aloud: bool,
     /// IANA name of the host's time zone, which routines run in (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,

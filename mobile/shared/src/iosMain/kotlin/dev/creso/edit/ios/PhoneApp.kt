@@ -33,6 +33,7 @@ class PhoneApp {
             scanner = CameraQrScanner(),
             clipboard = IosClipboard(),
             callAudio = IosCallAudio(),
+            replyAudio = IosReplyAudio(),
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,
             canCloseKeyboard = false,

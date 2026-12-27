@@ -43,6 +43,7 @@ struct RemoteBridgeInner {
     allow_approvals: AtomicBool,
     /// Mirrors the host's Planned messages setting (Settings → Agents).
     planned_messages: AtomicBool,
+    read_aloud: AtomicBool,
     /// Colors of the desktop's active theme, once the desktop sent them.
     host_theme: RwLock<Option<HostThemeDto>>,
     /// Every theme installed in CresoEdit, for choosing one on the phone.
@@ -78,6 +79,7 @@ impl RemoteBridge {
                 status: RwLock::new(RemoteServerStatus::Stopped),
                 allow_approvals: AtomicBool::new(allow_approvals),
                 planned_messages: AtomicBool::new(true),
+                read_aloud: AtomicBool::new(false),
                 host_icon: RwLock::new(None),
                 host_theme: RwLock::new(None),
                 themes: RwLock::new(Arc::new(Vec::new())),
@@ -164,10 +166,25 @@ impl RemoteBridge {
         }
     }
 
+    /// Returns whether phones can have chat replies read aloud.
+    #[must_use]
+    pub fn read_aloud_enabled(&self) -> bool {
+        self.inner.read_aloud.load(Ordering::Relaxed)
+    }
+
+    /// Mirrors the host's Read replies aloud setting and notifies clients when it changes.
+    pub fn set_read_aloud_enabled(&self, enabled: bool) {
+        let prev = self.inner.read_aloud.swap(enabled, Ordering::Relaxed);
+        if prev != enabled {
+            self.broadcast_host_settings();
+        }
+    }
+
     fn broadcast_host_settings(&self) {
         self.broadcast(ServerEvent::HostSettingsUpdated {
             allow_approvals: self.allow_approvals(),
             planned_messages: self.planned_messages_enabled(),
+            read_aloud: self.read_aloud_enabled(),
         });
     }
 

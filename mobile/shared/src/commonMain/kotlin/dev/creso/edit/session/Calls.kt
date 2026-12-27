@@ -10,7 +10,12 @@ import dev.creso.edit.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 
 /** The Live call of the app: there is at most one, and nothing of it exists before the first. */
-class Calls(private val platform: Platform, private val scope: CoroutineScope) {
+class Calls(
+    private val platform: Platform,
+    private val scope: CoroutineScope,
+    /** A call begins and needs the sound of the phone. */
+    private val onOpen: () -> Unit = {},
+) {
     var current by mutableStateOf<LiveCall?>(null)
         private set
 
@@ -28,6 +33,7 @@ class Calls(private val platform: Platform, private val scope: CoroutineScope) {
     fun open(computer: Computer, session: ComputerSession, conversation: String? = null) {
         val isInIt = isRunning && conversation != null && current?.conversation == conversation
         if (!isInIt) {
+            onOpen()
             current?.hangUp()
             this.computer = computer.id
             val call = LiveCall(

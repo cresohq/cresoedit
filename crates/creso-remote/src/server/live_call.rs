@@ -208,7 +208,7 @@ async fn serve(
 }
 
 /// Sends one message. Returns `false` when the phone is gone.
-async fn send(tx: &mut SplitSink<WebSocket, Message>, message: Message) -> bool {
+pub(super) async fn send(tx: &mut SplitSink<WebSocket, Message>, message: Message) -> bool {
     matches!(
         tokio::time::timeout(SEND_TIMEOUT, tx.send(message)).await,
         Ok(Ok(()))

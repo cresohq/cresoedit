@@ -308,6 +308,8 @@ pub struct AppConfig {
     pub speech_locale: Option<String>,
     /// Names and terms Local Whisper should expect when dictating (`speech_vocabulary`).
     pub speech_vocabulary: Vec<String>,
+    /// Whether agent replies have a button that reads them aloud, here and in the phone app.
+    pub read_aloud: bool,
     /// Saved Git author profiles (name + email) selectable per repository.
     pub git_profiles: Vec<GitProfile>,
     /// Maps canonical repository roots to a [`GitProfile::id`].
@@ -477,6 +479,7 @@ impl Default for AppConfig {
             speech_model: String::from("base-q5_1"),
             speech_locale: None,
             speech_vocabulary: Vec::new(),
+            read_aloud: false,
             git_profiles: Vec::new(),
             git_profile_bindings: BTreeMap::new(),
             git_panel_workspaces: BTreeMap::new(),

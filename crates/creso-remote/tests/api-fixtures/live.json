@@ -682,6 +682,7 @@
     "host_settings_updated": {
       "allow_approvals": false,
       "planned_messages": true,
+      "read_aloud": true,
       "type": "host_settings_updated"
     },
     "host_theme_updated": {

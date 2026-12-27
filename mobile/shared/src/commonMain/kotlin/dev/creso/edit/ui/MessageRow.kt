@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +36,7 @@ import dev.creso.edit.logic.isShowable
 import dev.creso.edit.logic.messageAuthor
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.OpenChat
+import dev.creso.edit.session.Reply
 import androidx.compose.runtime.remember
 
 private val BubbleShape = RoundedCornerShape(14.dp)
@@ -65,7 +68,7 @@ fun MessageRow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalAlignment = if (fromUser) Alignment.End else Alignment.Start,
     ) {
-        if (message.role != MessageRole.System) Author(message, chatProvider, showTime)
+        if (message.role != MessageRole.System) Author(chat, message, chatProvider, showTime)
         ContextChips(message.contextChips)
         if (message.thinking.isNotBlank()) {
             Foldable("${message.id}:thinking", unfolding, { Text("💭 Thinking", color = Creso.colors.muted) }) {
@@ -88,7 +91,7 @@ fun MessageRow(
 }
 
 @Composable
-private fun Author(message: ChatMessage, chatProvider: String, showTime: Boolean) {
+private fun Author(chat: OpenChat, message: ChatMessage, chatProvider: String, showTime: Boolean) {
     val times = LocalApp.current.times
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -97,6 +100,27 @@ private fun Author(message: ChatMessage, chatProvider: String, showTime: Boolean
         )
         val time = if (showTime) times.message(message.createdAtSecs) else ""
         if (time.isNotEmpty()) Text(time, color = Creso.colors.muted, style = MaterialTheme.typography.labelSmall)
+        val isFinishedReply = message.role == MessageRole.Assistant && !message.isStreaming && message.text.isNotBlank()
+        if (isFinishedReply) ReadAloudButton(Reply(chat.ref, message.id))
+    }
+}
+
+/** Lower than an [IconAction], so that it does not push the reply down; the touch area is larger than it looks. */
+@Composable
+private fun ReadAloudButton(reply: Reply) {
+    val app = LocalApp.current
+    val session = app.session ?: return
+    val isRead = app.reading.current == reply
+    if (!isRead && session.me?.readAloud != true) return
+    Box(
+        Modifier.size(32.dp, 24.dp).clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button) { app.reading.toggle(session.api, reply) },
+        Alignment.Center,
+    ) {
+        Icon(
+            if (isRead) Icons.Stop else Icons.Speaker, if (isRead) "Stop reading" else "Read aloud",
+            Modifier.size(18.dp), if (isRead) Creso.colors.accent else Creso.colors.muted,
+        )
     }
 }
 

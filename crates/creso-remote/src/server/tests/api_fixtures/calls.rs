@@ -7,6 +7,7 @@ use crate::live_call::{
     LiveAnswer, LiveClientMessage, LiveFrame, LiveProblem, LiveRequest, LiveServerMessage,
     LiveSpeaker, LiveState,
 };
+use crate::read_aloud::{ReadAloudEnded, ReadAloudReason};
 
 fn request(id: &str, answer: LiveAnswer) -> LiveRequest {
     LiveRequest {
@@ -117,5 +118,17 @@ fn api_fixtures_of_calls_are_current() -> TestResult {
     calls.insert(String::from("received"), json!(received));
     let sound = LiveFrame::sound_bytes(258, &[1, 0, 255, 127]);
     calls.insert(String::from("sound"), json!(sound));
+    let ended = [
+        ReadAloudEnded {
+            reason: ReadAloudReason::Done,
+            message: None,
+        },
+        ReadAloudEnded {
+            reason: ReadAloudReason::Stopped,
+            message: None,
+        },
+        ReadAloudEnded::failed("What is wrong."),
+    ];
+    calls.insert(String::from("read_aloud_ended"), json!(ended));
     check("calls.json", &json!(calls))
 }

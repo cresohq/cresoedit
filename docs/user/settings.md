@@ -284,6 +284,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, `"small-q5_1"`, or `"large-v3-turbo-q5_0"`. Download it under **Whisper models**. |
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: Whisper detects the language. |
 | `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Whisper should expect, for example `["Tauri", "Hyprland"]`. |
+| `read_aloud` | `false` | **Read replies aloud**: adds a button to agent replies, on the desktop and in the phone app, that [reads them aloud](speech-input.md#read-replies-aloud). Needs the voice. |
 
 ## Extensions
 

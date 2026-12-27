@@ -142,6 +142,7 @@ fn planning_is_rejected_without_reaching_the_host() -> Result<(), Box<dyn std::e
             ServerEvent::HostSettingsUpdated {
                 allow_approvals: false,
                 planned_messages: false,
+                read_aloud: false,
             }
         ));
         let me = http_request(addr, &me_request(&token)).await?;

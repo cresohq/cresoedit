@@ -5,7 +5,7 @@
 //! `CRESO_UPDATE_API_FIXTURES=1 cargo test -p creso-remote api_fixtures`.
 
 mod calls;
-mod desk;
+pub(in crate::server) mod desk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

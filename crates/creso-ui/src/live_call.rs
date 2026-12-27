@@ -25,23 +25,37 @@ struct LiveCallService(Arc<LiveCalls>);
 
 impl Global for LiveCallService {}
 
-/// Ends the running call and frees the voice.
-pub(crate) fn stop(cx: &App) {
+/// The calls and the voice, made when somebody needs them first.
+pub(crate) fn calls(cx: &mut App) -> Arc<LiveCalls> {
+    if !cx.has_global::<LiveCallService>() {
+        cx.set_global(LiveCallService(Arc::default()));
+    }
+    Arc::clone(&cx.global::<LiveCallService>().0)
+}
+
+/// Ends the running call. A reply that is read aloud here goes on.
+pub(crate) fn end_call(cx: &App) {
+    stop_with(LiveCalls::end_call, cx);
+}
+
+/// Ends the running call and reading aloud, and frees the voice.
+pub(crate) fn free_voice(cx: &App) {
+    stop_with(LiveCalls::stop, cx);
+}
+
+fn stop_with(stop: fn(&LiveCalls), cx: &App) {
     if let Some(service) = cx.try_global::<LiveCallService>() {
         let calls = Arc::clone(&service.0);
         // Waits for the voice program to end.
         cx.background_executor()
-            .spawn(async move { calls.stop() })
+            .spawn(async move { stop(&calls) })
             .detach();
     }
 }
 
 /// Starts or resumes the call a phone asks for.
 pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
-    if !cx.has_global::<LiveCallService>() {
-        cx.set_global(LiveCallService(Arc::default()));
-    }
-    let calls = Arc::clone(&cx.global::<LiveCallService>().0);
+    let calls = calls(cx);
     let Some(caller) = calls.resume(caller) else {
         return;
     };

@@ -40,6 +40,7 @@
       "live": true,
       "manage_routines": true,
       "planned_messages": true,
+      "read_aloud": true,
       "time_zone": "time_zone",
       "utc_offset_secs": 3600
     },

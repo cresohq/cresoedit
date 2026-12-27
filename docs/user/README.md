@@ -17,7 +17,7 @@ How to use CresoEdit, written for users. Agents in CresoEdit chats read these fi
 | [local-history](local-history.md) | Restoring earlier versions and undoing an agent message |
 | [remote-companion](remote-companion.md) | Using CresoEdit from your phone |
 | [ssh-projects](ssh-projects.md) | Working in folders on other machines |
-| [speech-input](speech-input.md) | Dictation with a local Whisper model |
+| [speech-input](speech-input.md) | Dictation with a local Whisper model, reading replies aloud |
 | [updates](updates.md) | App, agent CLI, and extension updates |
 
 ## Keeping the docs current

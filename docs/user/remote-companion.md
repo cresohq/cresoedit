@@ -73,7 +73,7 @@ In the phone app you can call your computer and talk to it, for example on a wal
 
 It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics card with Vulkan answers at once. Without a graphics card, the processor speaks; that takes a fast desktop processor with many cores and about 3.5 GB of memory during the call, so many computers without one are too slow. When the computer cannot speak without gaps, the call ends and says so. That can also happen while it is busy with something else, such as a large build.
 
-**Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
+**Set it up once on the computer:** open **Settings → Speech → Voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
 
 **Call:** tap the Live button (the sound wave at the top of the app), then **New Conversation**, and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
 
@@ -93,6 +93,12 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 **What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text only. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat. Its text is saved on your computer until you delete it, and every paired device can go on with it; the sound is not saved.
 
 When no call has been made for a few minutes, the voice is removed from memory. While you never use Live, it costs nothing.
+
+## Read replies aloud on the phone
+
+The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop.
+
+The voice is made on your computer and sent to the phone over the connection the app already uses. Reading stops when you leave the chat or the app, lock the phone, unplug your headphones, or start a Live call. The web app in the browser does not have the button.
 
 ## Network options
 

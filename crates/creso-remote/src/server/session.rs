@@ -40,6 +40,7 @@ pub(super) async fn handle_me(
         account_usage: true,
         manage_routines: true,
         live: true,
+        read_aloud: state.bridge.read_aloud_enabled(),
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),
     })

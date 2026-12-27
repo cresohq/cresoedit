@@ -46,7 +46,8 @@ class AppController(
     val toasts = Toasts()
     val appearance = Appearances(platform.settings)
     val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
-    val calls = Calls(platform, scope)
+    val reading = ReadingAloud(platform.replyAudio, scope, toasts)
+    val calls = Calls(platform, scope, onOpen = reading::stop)
 
     var computers by mutableStateOf(store.load())
         private set
@@ -97,6 +98,7 @@ class AppController(
             if (session == null && opening?.isActive != true) showSelected() else connect()
             scope.launch { updates.checkIfDue() }
         } else {
+            reading.stop()
             session?.disconnect()
             savePlace()
         }
@@ -281,6 +283,7 @@ class AppController(
     // Connection
 
     private fun showSelected() {
+        reading.stop()
         opening?.cancel()
         tokenUnreadable = false
         val computer = selected
@@ -316,6 +319,7 @@ class AppController(
             work = work,
             times = times,
             toasts = toasts,
+            onChatLeft = reading::stop,
             onMe = { showMe(computer.id, it) },
             onRevoked = {
                 // Drafts are still there after pairing again.

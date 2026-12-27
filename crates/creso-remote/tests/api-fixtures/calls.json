@@ -1,4 +1,16 @@
 {
+  "read_aloud_ended": [
+    {
+      "reason": "done"
+    },
+    {
+      "reason": "stopped"
+    },
+    {
+      "message": "What is wrong.",
+      "reason": "failed"
+    }
+  ],
   "received": [
     {
       "agent": "Codex",

@@ -102,12 +102,13 @@ impl VoiceClient {
         })
     }
 
-    /// Speaks `text`, which is in `language`, and hands out the sound as it is made, until `play` returns `false`.
+    /// Speaks `text`, which is in `language` if that is known, and hands out the sound as it is
+    /// made, until `play` returns `false`.
     pub(crate) fn speak(
         &self,
         text: &str,
         voice: &str,
-        language: Language,
+        language: Option<Language>,
         play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         self.generate(text, (voice, language), None, play)
@@ -116,29 +117,34 @@ impl VoiceClient {
     /// Speaks for nobody, for `limit` at most, to find out how fast the voice is.
     pub(super) fn measure(&self, text: &str, limit: Duration) -> Result<Generated, VoiceError> {
         let voice = VOICES.first().unwrap_or(&"");
-        self.generate(text, (voice, Language::English), Some(limit), |_| true)
+        self.generate(text, (voice, Some(Language::English)), Some(limit), |_| {
+            true
+        })
     }
 
     fn generate(
         &self,
         text: &str,
-        (voice, language): (&str, Language),
+        (voice, language): (&str, Option<Language>),
         limit: Option<Duration>,
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let started = Instant::now();
         let longest = (text.chars().count() / SLOW_CHARS + SPARE_SECS) * MODEL_FRAMES;
+        let mut request = json!({
+            "input": text,
+            "voice": voice,
+            "response_format": "pcm",
+            "max_new_tokens": longest,
+        });
+        // Left to guess, the model reads short sentences as any language it knows.
+        if let (Some(language), Some(request)) = (language, request.as_object_mut()) {
+            request.insert(String::from("language"), json!(language.name()));
+        }
         let mut answer = self
             .agent
             .post(format!("{}/v1/audio/speech", self.base))
-            .send_json(json!({
-                "input": text,
-                "voice": voice,
-                // Left to guess, the model reads short sentences as any language it knows.
-                "language": language.name(),
-                "response_format": "pcm",
-                "max_new_tokens": longest,
-            }))
+            .send_json(request)
             .map_err(slow_or_broken)?;
         let mut reader = answer.body_mut().as_reader();
         let mut pauses = Pauses::default();
@@ -210,14 +216,14 @@ mod tests {
         let server = VoiceServer::start("me", 48_000)?;
         let client = VoiceClient::new(server.port, String::from("me"));
         let mut played = 0;
-        let made = client.speak("Hallo", "serena", Language::German, |sound| {
+        let made = client.speak("Hallo", "serena", Some(Language::German), |sound| {
             played += sound.len();
             true
         })?;
         assert_eq!(played, 48_000);
         assert_eq!(made.sound, Duration::from_secs(1));
         let mut calls = 0;
-        client.speak("Hallo", "serena", Language::German, |_| {
+        client.speak("Hallo", "serena", None, |_| {
             calls += 1;
             false
         })?;
@@ -227,6 +233,8 @@ mod tests {
         assert_eq!(request.get("voice"), Some(&json!("serena")));
         assert_eq!(request.get("language"), Some(&json!("German")));
         assert_eq!(request.get("max_new_tokens"), Some(&json!(36)));
+        let request: Value = serde_json::from_str(requests.get(1).ok_or("no request")?)?;
+        assert_eq!(request.get("language"), None);
         Ok(())
     }
 
@@ -247,11 +255,11 @@ mod tests {
         let server = VoiceServer::start_slow("me", 9600, Duration::from_millis(900))?;
         let mut client = VoiceClient::new(server.port, String::from("me"));
         client.agent = super::agent(Duration::from_millis(200));
-        let made = client.speak("Hallo", "serena", Language::German, |_| true);
+        let made = client.speak("Hallo", "serena", Some(Language::German), |_| true);
         assert!(matches!(made, Err(VoiceError::TooSlow)), "{made:?}");
         drop(server);
         client.base = String::from("http://127.0.0.1:1");
-        let made = client.speak("Hallo", "serena", Language::German, |_| true);
+        let made = client.speak("Hallo", "serena", Some(Language::German), |_| true);
         assert!(matches!(made, Err(VoiceError::Request(_))), "{made:?}");
         Ok(())
     }

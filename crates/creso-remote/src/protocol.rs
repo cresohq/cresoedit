@@ -25,6 +25,7 @@ use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
 use crate::live_call::{LiveCaller, LiveProjectChange, LiveProjectReply};
+use crate::read_aloud::ReadAloudCaller;
 use crate::routines::{RoutineAction, RoutineReply};
 use crate::usage::{AccountUsageReply, UsageLimitDto};
 
@@ -360,6 +361,8 @@ pub enum ServerEvent {
         allow_approvals: bool,
         /// Whether planning prompts for later is allowed.
         planned_messages: bool,
+        /// Whether chat replies can be read aloud.
+        read_aloud: bool,
     },
     /// The desktop switched to another color theme.
     HostThemeUpdated {
@@ -675,6 +678,8 @@ pub enum RemoteCommand {
     },
     /// Start or resume a Live call (not tied to a workspace).
     OpenLiveCall(LiveCaller),
+    /// Read a reply aloud to a phone (not tied to a workspace).
+    ReadAloud(ReadAloudCaller),
     /// Change which projects paired devices can reach (not tied to a workspace).
     LiveProject {
         /// What to do.

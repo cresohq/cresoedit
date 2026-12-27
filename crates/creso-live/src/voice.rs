@@ -1,8 +1,9 @@
 //! The voice of Live: `tts-server` of qwentts.cpp, run as a separate program.
 //!
 //! It is a program of its own because it brings its own copy of `ggml` next to Whisper's, and so
-//! that a crash in it does not take the editor down. It starts with the first call, listens on
-//! this computer only, and ends [`KEEP_LOADED`] after the last call to free its memory.
+//! that a crash in it does not take the editor down. It starts when a call or a reply that is read
+//! aloud needs it, listens on this computer only, and ends [`KEEP_LOADED`] after its last use to
+//! free its memory.
 
 mod client;
 mod device;
@@ -10,6 +11,7 @@ mod guard;
 mod pace;
 mod pauses;
 mod speaker;
+mod speech;
 #[cfg(test)]
 pub(crate) mod test_server;
 
@@ -18,8 +20,7 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf, absolute};
 use std::process::{Child, Command, Stdio};
 use std::ptr;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,8 +32,9 @@ pub(crate) use client::VoiceClient;
 use device::{DEVICES, Remembered};
 pub use guard::{VOICE_CLI_ARG, run_voice_guard_if_requested};
 pub(crate) use speaker::{Speaker, VoiceEvent};
+pub(crate) use speech::Speech;
 
-/// How long the model stays in memory after the last call, like Whisper after dictation.
+/// How long the model stays in memory after its last use, like Whisper after dictation.
 const KEEP_LOADED: Duration = Duration::from_mins(5);
 /// Longest wait for the program to load the model.
 const START_TIMEOUT: Duration = Duration::from_secs(60);
@@ -87,23 +89,45 @@ fn programs_of(executable: &Path) -> impl Iterator<Item = PathBuf> {
         .map(|folder| folder.join(PROGRAM_NAME))
 }
 
-/// Starts the voice when it is needed and keeps it for a while after a call.
+/// Who needs the voice now.
+#[derive(Debug, Default)]
+struct Uses {
+    active: usize,
+    /// Grows with every use, so an earlier timer does not stop a voice used again since.
+    total: u64,
+}
+
+/// Starts the voice when it is needed and keeps it for a while after its last use.
 #[derive(Debug, Default)]
 pub struct VoiceEngine {
     running: Mutex<Option<Arc<RunningVoice>>>,
-    /// Grows with every use, so an earlier timer does not stop a voice used again since.
-    uses: AtomicU64,
+    uses: Mutex<Uses>,
     device: Mutex<Remembered>,
 }
 
 impl VoiceEngine {
+    fn uses(&self) -> MutexGuard<'_, Uses> {
+        self.uses.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps the voice loaded, once it is started, until the result is dropped and
+    /// [`KEEP_LOADED`] went by.
+    pub(crate) fn hold(self: &Arc<Self>) -> VoiceUse {
+        let mut uses = self.uses();
+        uses.active += 1;
+        uses.total += 1;
+        VoiceUse {
+            engine: Arc::clone(self),
+            voice: OnceLock::new(),
+        }
+    }
+
     /// The running voice, started first when needed. Blocks until the model is loaded.
-    pub(crate) fn start(
+    fn start(
         &self,
         program: &Path,
         files: &VoiceModelFiles,
     ) -> Result<Arc<RunningVoice>, VoiceError> {
-        self.uses.fetch_add(1, Ordering::Relaxed);
         let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(voice) = running.as_ref()
             && voice.client.is_ready()
@@ -132,10 +156,10 @@ impl VoiceEngine {
         self.device.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Ends `slow`, which got too slow. The next call measures again and may take another device.
+    /// Ends `slow`, which got too slow. The next use measures again and may take another device.
     ///
-    /// Leaves another voice alone: a newer call may have started one meanwhile.
-    pub(crate) fn give_up(&self, slow: &Weak<RunningVoice>) {
+    /// Leaves another voice alone: a newer use may have started one meanwhile.
+    fn give_up(&self, slow: &Weak<RunningVoice>) {
         let voice = self
             .running
             .lock()
@@ -147,16 +171,21 @@ impl VoiceEngine {
         drop(voice);
     }
 
+    /// Whether nobody needed the voice since its use number `total` ended.
+    fn is_unused_since(&self, total: u64) -> bool {
+        let uses = self.uses();
+        uses.active == 0 && uses.total == total
+    }
+
     /// Frees the model once nobody used it for [`KEEP_LOADED`].
-    pub(crate) fn release_later(self: &Arc<Self>) {
-        let uses = self.uses.fetch_add(1, Ordering::Relaxed) + 1;
+    fn stop_later(self: &Arc<Self>, total: u64) {
         let engine = Arc::clone(self);
         let timer = thread::Builder::new()
             .name(String::from("creso-voice-idle"))
             .spawn(move || {
                 thread::sleep(KEEP_LOADED);
-                if engine.uses.load(Ordering::Relaxed) == uses {
-                    debug!("Freeing the voice after a time without calls");
+                if engine.is_unused_since(total) {
+                    debug!("Freeing the voice after a time without use");
                     engine.stop();
                 }
             });
@@ -174,6 +203,46 @@ impl VoiceEngine {
             .unwrap_or_else(PoisonError::into_inner)
             .take();
         drop(voice);
+    }
+}
+
+/// Somebody who needs the voice, see [`VoiceEngine::hold`].
+#[derive(Debug)]
+pub(crate) struct VoiceUse {
+    engine: Arc<VoiceEngine>,
+    /// What [`Self::start`] got.
+    voice: OnceLock<Weak<RunningVoice>>,
+}
+
+impl VoiceUse {
+    /// Gets the voice ready. Blocks until the model is loaded.
+    pub(crate) fn start(
+        &self,
+        program: &Path,
+        files: &VoiceModelFiles,
+    ) -> Result<VoiceClient, VoiceError> {
+        let voice = self.engine.start(program, files)?;
+        let _ = self.voice.set(Arc::downgrade(&voice));
+        Ok(voice.client.clone())
+    }
+
+    /// The voice got too slow: the next use starts another one.
+    pub(crate) fn give_up(&self) {
+        if let Some(voice) = self.voice.get() {
+            self.engine.give_up(voice);
+        }
+    }
+}
+
+impl Drop for VoiceUse {
+    fn drop(&mut self) {
+        let mut uses = self.engine.uses();
+        uses.active = uses.active.saturating_sub(1);
+        let (active, total) = (uses.active, uses.total);
+        drop(uses);
+        if active == 0 {
+            self.engine.stop_later(total);
+        }
     }
 }
 
@@ -269,7 +338,7 @@ impl Drop for RunningVoice {
 }
 
 /// A port nobody listens on now. Another program could still take it first; the voice then ends
-/// at once and the call says that it did not get ready.
+/// at once and is reported as not ready.
 fn free_port() -> io::Result<u16> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
         .local_addr()?
@@ -336,5 +405,21 @@ mod tests {
             let found: Vec<_> = programs_of(&folder.join("cresoedit")).collect();
             assert_eq!(found, [folder.join("cresoedit-voice")]);
         }
+    }
+
+    #[test]
+    fn the_voice_stays_while_somebody_needs_it() {
+        let engine = Arc::new(VoiceEngine::default());
+        let reading = engine.hold();
+        let call = engine.hold();
+        // The reading ended while the call goes on: its end must not free the voice.
+        drop(reading);
+        assert!(!engine.is_unused_since(2));
+        drop(call);
+        assert!(engine.is_unused_since(2));
+        // Used again since: only the end of the newest use counts.
+        drop(engine.hold());
+        assert!(!engine.is_unused_since(2));
+        assert!(engine.is_unused_since(3));
     }
 }

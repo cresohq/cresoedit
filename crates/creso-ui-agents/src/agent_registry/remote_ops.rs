@@ -162,6 +162,7 @@ impl AgentRegistry {
             // They need no workspace: answered in `handle_remote_command`, and before it.
             RemoteCommand::ReadAccountUsage { .. }
             | RemoteCommand::OpenLiveCall(_)
+            | RemoteCommand::ReadAloud(_)
             | RemoteCommand::LiveProject { .. } => {}
         }
     }
@@ -492,6 +493,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::Routine { workspace_id, .. } => workspace_id,
         RemoteCommand::ReadAccountUsage { .. }
         | RemoteCommand::OpenLiveCall(_)
+        | RemoteCommand::ReadAloud(_)
         | RemoteCommand::LiveProject { .. } => "",
     }
 }

@@ -1,4 +1,4 @@
-# Speech input
+# Speech input and reading aloud
 
 Dictate a prompt into an agent chat instead of typing it. Click the microphone in the chat's message box, speak, and click the red square to stop; the text lands in the message box for you to edit and send. A Whisper model on your computer does the transcription, so dictation works offline, on every platform.
 
@@ -33,10 +33,22 @@ Whisper spells words better when it expects them. Under **Settings → Speech �
 
 Whisper writes a whole dictation in one language. When a short take mixes languages (for example German with many English technical terms) and Whisper cannot clearly tell which one you speak, it goes with the language you used in your last clear dictation, or your system language at first. A clearly detected language always wins. English terms in a German dictation stay English.
 
-## Live voice
+## Voice
 
-**Settings → Speech → Live voice** downloads the voice for [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app. It has nothing to do with dictation: it only speaks. The voice needs about 1.3 GB, is checked against a built-in checksum, and runs on your computer.
+**Settings → Speech → Voice** downloads the voice that speaks in [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app, and that reads replies aloud. It has nothing to do with dictation: it only speaks. The voice needs about 1.3 GB, is checked against a built-in checksum, and runs on your computer.
+
+## Read replies aloud
+
+Turn on **Settings → Speech → Voice → Read replies aloud** (`read_aloud`, off by default). Every finished agent reply then has a speaker button next to **Copy**, also in archived chats. Click it to hear the reply; click it again to stop. Nothing is ever read on its own.
+
+- The first click after a while takes a few seconds, until the voice is loaded. The sound starts with the first sentence, while the rest is still being made.
+- Code blocks and tables are left out. German and English replies are read in their language.
+- One reply is read at a time: another one takes its place, also when it is started on the phone. Closing the chat stops the reading.
+- A running [Live](remote-companion.md#talk-to-your-agents-live) call has the voice to itself; a call that starts ends the reading.
+- Without the voice, the button opens **Settings → Speech**. A computer that cannot speak without gaps stops and says so; [Live](remote-companion.md#talk-to-your-agents-live) lists what it needs.
+
+The [phone app](remote-companion.md#read-replies-aloud-on-the-phone) has the same button. Five minutes after the last reply, the voice is removed from memory.
 
 ## Privacy
 
-Dictation never sends audio anywhere. The only network access is the model download you start. For Live, see [what leaves your devices](remote-companion.md#talk-to-your-agents-live).
+Dictation never sends audio anywhere, and replies are read aloud by the voice on your computer. The only network access is the model download you start. For Live, see [what leaves your devices](remote-companion.md#talk-to-your-agents-live).

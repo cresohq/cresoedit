@@ -52,6 +52,8 @@ class SessionEnvironment(
     val work: CoroutineDispatcher,
     val times: Times,
     val toasts: Toasts,
+    /** The open chat was closed, or another one took its place. */
+    val onChatLeft: () -> Unit,
     /** The computer reported its name and theme. */
     val onMe: (Me) -> Unit,
     /** The computer no longer knows this device. */
@@ -152,6 +154,7 @@ class ComputerSession(
     internal fun markRevoked() {
         if (revoked) return
         revoked = true
+        env.onChatLeft()
         openChat = null
         routineForm = null
         env.onRevoked()
@@ -317,6 +320,7 @@ class ComputerSession(
             selectedWorkspace = ref.workspaceId
             reload(ref.workspaceId)
         }
+        if (openChat != null) env.onChatLeft()
         val chat = OpenChat(ref, listed(ref), composer(ref))
         openChat = chat
         // Before the first connection there is nothing to ask; connecting loads the open chat too.
@@ -361,6 +365,7 @@ class ComputerSession(
 
     fun closeChat() {
         val chat = openChat ?: return
+        env.onChatLeft()
         openChat = null
         loadingChat?.cancel()
         // A message on its way may come back into its field.
@@ -418,7 +423,11 @@ class ComputerSession(
                 askForPilotQueue()
             }
             is LiveEvent.HostSettings ->
-                me = me?.copy(allowApprovals = event.allowApprovals, plannedMessages = event.plannedMessages)
+                me = me?.copy(
+                    allowApprovals = event.allowApprovals,
+                    plannedMessages = event.plannedMessages,
+                    readAloud = event.readAloud,
+                )
             is LiveEvent.Theme -> me?.copy(hostTheme = event.theme)?.let(::showMe)
             is LiveEvent.Hint -> showHint(event)
             is LiveEvent.CommandError -> env.toasts.error(event.message)

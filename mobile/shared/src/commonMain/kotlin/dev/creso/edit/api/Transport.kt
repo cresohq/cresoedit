@@ -45,4 +45,7 @@ interface Transport {
 
     /** Opens the connection of a Live call. @throws NoAnswerException like [openLive]. */
     suspend fun openCall(): CallConnection = throw NoAnswerException()
+
+    /** Opens the connection at [path] that reads a reply aloud. @throws NoAnswerException like [openLive]. */
+    suspend fun openReadAloud(path: String): ReadAloudConnection = throw NoAnswerException()
 }

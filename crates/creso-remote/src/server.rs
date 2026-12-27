@@ -11,6 +11,7 @@ mod origin;
 mod prompt;
 mod prompt_dedup;
 mod queue;
+mod read_aloud;
 mod routines;
 mod schedule;
 mod session;
@@ -403,7 +404,7 @@ fn build_router(state: AppRouterState) -> Router {
             get(handle_workspace_git),
         )
         .merge(chat_switch::routes().merge(usage::routes()))
-        .merge(routines::routes().merge(live_call::routes()))
+        .merge(routines::routes().merge(live_call::routes().merge(read_aloud::routes())))
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(

@@ -1,6 +1,6 @@
 //! Keeps speech free of gaps on a computer that makes it only a little faster than it plays.
 //!
-//! The phone plays sound as it arrives. A fast voice is always ahead of it. A slow one would run
+//! The phone plays sound as it arrives, and so does this computer when it reads a reply aloud. A fast voice is always ahead of it. A slow one would run
 //! dry in the middle of a word, so its sentences are played once they are complete: the user
 //! waits longer before a sentence instead of hearing it in pieces.
 //!
@@ -37,6 +37,11 @@ impl Pace {
             is_resuming: false,
             held: Vec::new(),
         }
+    }
+
+    /// When the phone runs out of sound.
+    pub(super) const fn plays_until(&self) -> Option<Instant> {
+        self.plays_until
     }
 
     /// The phone dropped what it had.

@@ -1,0 +1,259 @@
+//! Reads one reply of a chat aloud with the voice of Live.
+//!
+//! Only one reply is read at a time, on whatever device: starting another one ends it, and so
+//! does a call. The text is spoken sentence by sentence and only a little ahead of what is
+//! heard, so stopping early wastes no work.
+
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use creso_speech::VoiceModelFiles;
+use tracing::{debug, warn};
+
+use crate::session::{LiveCalls, chosen_voice};
+use crate::speakable::{Piece, pieces_of};
+use crate::spoken_language::language_of;
+use crate::voice::{Speech, VoiceClient, VoiceError, VoiceUse};
+
+/// Sound made ahead of what is heard.
+const AHEAD: Duration = Duration::from_secs(15);
+/// Longest wait between two looks whether the listener is still there.
+const LOOK: Duration = Duration::from_millis(250);
+
+/// Samples per second of the sound a [`Listener`] gets.
+pub const SAMPLE_RATE: u32 = 24_000;
+
+/// How reading a reply ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadingEnd {
+    /// Everything was read.
+    Done,
+    /// Somebody stopped it, or something else is read or said now.
+    Stopped,
+    /// A Live call needs the voice.
+    InCall,
+    /// There is nothing to read, only code or tables.
+    NothingToSay,
+    /// The computer makes sound more slowly than it plays.
+    TooSlow,
+    /// The voice or the sound does not work.
+    Failed(String),
+}
+
+/// Gets the sound of a reply, on a thread of its own.
+pub trait Listener: Send {
+    /// Whether somebody still listens.
+    fn is_wanted(&self) -> bool {
+        true
+    }
+
+    /// Plays more sound: [`SAMPLE_RATE`], 16-bit little-endian, mono.
+    ///
+    /// # Errors
+    /// Returns why it cannot be played, which ends the reading.
+    fn sound(&mut self, pcm: Vec<u8>) -> Result<(), String>;
+
+    /// Called once, at last.
+    fn ended(self: Box<Self>, end: ReadingEnd);
+}
+
+/// A reply that is being read. Dropping `_stop` stops it.
+#[derive(Debug)]
+struct Reading {
+    id: u64,
+    _stop: Sender<()>,
+}
+
+#[derive(Debug, Default)]
+struct Current {
+    reading: Option<Reading>,
+    last_id: u64,
+}
+
+/// The one reply that can be read at a time.
+#[derive(Debug, Default)]
+pub(crate) struct Reader(Arc<Mutex<Current>>);
+
+impl Reader {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Current> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn is_reading(&self) -> bool {
+        self.lock().reading.is_some()
+    }
+
+    /// Stops whatever is read.
+    pub(crate) fn stop(&self) {
+        self.lock().reading = None;
+    }
+
+    fn stop_one(&self, id: u64) {
+        self.lock().reading.take_if(|reading| reading.id == id);
+    }
+
+    /// Reads `text` to `listener` with the voice that `start` gets ready, instead of what is
+    /// read now. Does not block.
+    pub(crate) fn start(
+        &self,
+        text: &str,
+        start: impl FnOnce() -> Result<VoiceClient, VoiceError> + Send + 'static,
+        mut listener: Box<dyn Listener>,
+    ) {
+        let sentences: Vec<String> = pieces_of(text)
+            .into_iter()
+            .filter_map(|piece| match piece {
+                Piece::Say(sentence) => Some(sentence),
+                Piece::Code | Piece::Table => None,
+            })
+            .collect();
+        if sentences.is_empty() {
+            return listener.ended(ReadingEnd::NothingToSay);
+        }
+        let (stop, stopped) = channel();
+        let id = {
+            let mut current = self.lock();
+            current.last_id += 1;
+            let id = current.last_id;
+            current.reading = Some(Reading { id, _stop: stop });
+            id
+        };
+        let current = Self(Arc::clone(&self.0));
+        let spawned = thread::Builder::new()
+            .name(String::from("creso-read-aloud"))
+            .spawn(move || {
+                let end = match start() {
+                    Ok(client) => read(&client, &sentences, &stopped, listener.as_mut()),
+                    Err(err) => end_of(&err),
+                };
+                debug!(?end, "Reading a reply aloud ended");
+                current.stop_one(id);
+                listener.ended(end);
+            });
+        if let Err(err) = spawned {
+            warn!(%err, "Could not read a reply aloud");
+            self.stop_one(id);
+        }
+    }
+}
+
+impl LiveCalls {
+    /// Reads the Markdown `text` of a reply to `listener`, instead of what is read now. Does not
+    /// block. It ends early when [`Listener::is_wanted`] says so.
+    pub fn read_aloud(
+        &self,
+        text: &str,
+        program: PathBuf,
+        files: VoiceModelFiles,
+        listener: Box<dyn Listener>,
+    ) {
+        if self.is_busy() {
+            return listener.ended(ReadingEnd::InCall);
+        }
+        // Held by the reading's thread until it ends.
+        let used = Arc::new(self.engine.hold());
+        let voice = Arc::clone(&used);
+        self.reader.start(
+            text,
+            move || voice.start(&program, &files),
+            Box::new(Holding { listener, used }),
+        );
+        // A call that started meanwhile did not see this reading.
+        if self.is_busy() {
+            self.reader.stop();
+        }
+    }
+}
+
+/// Keeps the voice loaded while somebody listens.
+struct Holding {
+    listener: Box<dyn Listener>,
+    used: Arc<VoiceUse>,
+}
+
+impl Listener for Holding {
+    fn is_wanted(&self) -> bool {
+        self.listener.is_wanted()
+    }
+
+    fn sound(&mut self, pcm: Vec<u8>) -> Result<(), String> {
+        self.listener.sound(pcm)
+    }
+
+    fn ended(self: Box<Self>, end: ReadingEnd) {
+        let Self { listener, used } = *self;
+        if end == ReadingEnd::TooSlow {
+            used.give_up();
+        }
+        drop(used);
+        listener.ended(end);
+    }
+}
+
+fn end_of(err: &VoiceError) -> ReadingEnd {
+    match err {
+        VoiceError::TooSlow => ReadingEnd::TooSlow,
+        err => ReadingEnd::Failed(err.to_string()),
+    }
+}
+
+fn read(
+    client: &VoiceClient,
+    sentences: &[String],
+    stopped: &Receiver<()>,
+    listener: &mut dyn Listener,
+) -> ReadingEnd {
+    let voice = chosen_voice(None);
+    let language = language_of(&sentences.join(" "));
+    let mut speech = Speech::new(client, &voice);
+    for sentence in sentences {
+        let enough = speech
+            .plays_until()
+            .and_then(|until| until.checked_sub(AHEAD));
+        if !wait_until(enough, stopped, listener) {
+            return ReadingEnd::Stopped;
+        }
+        let mut end = None;
+        let said = speech.say(sentence, language, |pcm| {
+            if !listener.is_wanted() || !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
+                end = Some(ReadingEnd::Stopped);
+            } else if !pcm.is_empty()
+                && let Err(problem) = listener.sound(pcm)
+            {
+                end = Some(ReadingEnd::Failed(problem));
+            }
+            end.is_none()
+        });
+        if let Some(end) = end.or_else(|| said.err().as_ref().map(end_of)) {
+            return end;
+        }
+    }
+    if wait_until(speech.plays_until(), stopped, listener) {
+        ReadingEnd::Done
+    } else {
+        ReadingEnd::Stopped
+    }
+}
+
+/// Waits until `time`. Returns `false` as soon as nobody wants to hear more.
+fn wait_until(time: Option<Instant>, stopped: &Receiver<()>, listener: &dyn Listener) -> bool {
+    loop {
+        if !listener.is_wanted() {
+            return false;
+        }
+        let left = time.map_or(Duration::ZERO, |time| {
+            time.saturating_duration_since(Instant::now())
+        });
+        match stopped.recv_timeout(left.min(LOOK)) {
+            Err(RecvTimeoutError::Timeout) if left.is_zero() => return true,
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}

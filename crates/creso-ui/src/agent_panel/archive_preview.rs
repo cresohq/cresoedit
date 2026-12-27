@@ -39,7 +39,11 @@ impl AgentPanelView {
     /// Closes the preview and drops a preview that is still loading.
     pub(crate) fn close_archive_preview(&mut self, cx: &mut Context<'_, Self>) {
         self.archive_preview_request = self.archive_preview_request.wrapping_add(1);
-        if self.archive_preview.take().is_some() {
+        if let Some(preview) = self.archive_preview.take() {
+            // Its stop button is gone with it.
+            if let Some(ui) = self.state.ui_by_chat.get_mut(&preview.session.chat_id) {
+                ui.reading = None;
+            }
             cx.notify();
         }
     }

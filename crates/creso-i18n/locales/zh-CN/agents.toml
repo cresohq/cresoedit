@@ -404,6 +404,17 @@ sending_next = "接下来发送 · {queue_preview}"
 steer = "引导"
 stop_current_turn_and_send_now = "停止当前轮次并立即发送"
 
+[read_aloud]
+could_not_read_it = "无法朗读此回复：{message}"
+download_the_voice_to_have = "请先下载语音，才能朗读回复。"
+only_code_or_tables_to_read = "此回复只包含代码或表格，没有可朗读的内容。"
+read_aloud = "朗读"
+reading_the_reply_aloud = "正在朗读回复…"
+stop_reading = "停止朗读"
+the_sound_output_is_gone = "声音输出已不可用"
+the_voice_is_in_a_live_call = "语音正用于 Live 通话。"
+this_computer_is_too_slow = "这台计算机速度太慢，无法朗读。"
+
 [reconnect]
 does_not_have_the_api_needs = "“{server}”没有 {provider} 所需的 API（参见“设置 → 提供商”）。"
 failed_to_reconnect = "重新连接 {provider} 失败：{err}"

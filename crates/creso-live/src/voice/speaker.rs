@@ -4,15 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Instant;
 
-use super::device::SLOWEST_SPEED;
-use super::pace::Pace;
-use super::{VoiceClient, VoiceError};
+use super::{Speech, VoiceClient, VoiceError};
 use crate::phrases::Language;
-
-/// Slow sentences in a row that end the call. A single one can come from a build that just runs.
-const MOST_SLOW: u8 = 3;
 
 /// What the voice reports while it works.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,43 +79,22 @@ fn speak_all(
     current: &AtomicU32,
     events: &impl Fn(VoiceEvent),
 ) {
-    let mut first = true;
-    let mut slow = 0;
-    let mut speed = client.speed;
-    let mut pace = Pace::default();
+    let mut speech = Speech::new(client, voice);
     let mut last_turn = None;
     for Sentence { turn, text } in queue {
         let wanted = || current.load(Ordering::Acquire) == turn;
         if wanted() {
             if last_turn.replace(turn) != Some(turn) {
-                pace.silence();
+                speech.silence();
             }
-            let play = |pcm: Vec<u8>| {
+            let said = speech.say(&text, Some(language), |pcm| {
                 if !pcm.is_empty() && wanted() {
                     events(VoiceEvent::Sound { turn, pcm });
                 }
-            };
-            let mut sentence = pace.sentence(speed);
-            let made = client.speak(&text, voice, language, |pcm| {
-                play(sentence.push(pcm, Instant::now()));
                 wanted()
             });
-            play(sentence.finish(Instant::now()));
-            match made {
-                // The first sentence also loads the rest of the model, and one that was stopped
-                // early says little.
-                Ok(made) if !std::mem::take(&mut first) && wanted() => {
-                    speed = Some(made.speed());
-                    slow = if made.speed() < SLOWEST_SPEED {
-                        slow + 1
-                    } else {
-                        0
-                    };
-                    if slow >= MOST_SLOW {
-                        return events(VoiceEvent::TooSlow);
-                    }
-                }
-                Ok(_) => {}
+            match said {
+                Ok(()) => {}
                 Err(VoiceError::TooSlow) => return events(VoiceEvent::TooSlow),
                 Err(err) => return events(VoiceEvent::Failed(err.to_string())),
             }

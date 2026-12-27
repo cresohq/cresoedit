@@ -5,6 +5,7 @@ import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.LiveConnection
 import dev.creso.edit.api.NoAnswerException
+import dev.creso.edit.api.ReadAloudConnection
 import dev.creso.edit.api.Transport
 import dev.creso.edit.call.FakeCallConnection
 import dev.creso.edit.live.LiveSocket
@@ -68,6 +69,8 @@ internal class FakeComputer(val name: String) {
     var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
     /** Connections of Live calls. */
     val calls = mutableListOf<FakeCallConnection>()
+    /** Replies that are read aloud. */
+    val readings = mutableListOf<FakeReading>()
     private var pairings = 0
 
     val live: FakeConnection get() = connections.last { !it.isClosed }
@@ -114,6 +117,11 @@ internal class FakeComputer(val name: String) {
             if (!reachable || token !in tokens) throw NoAnswerException()
             return FakeCallConnection().also(calls::add)
         }
+
+        override suspend fun openReadAloud(path: String): ReadAloudConnection {
+            if (!reachable || token !in tokens) throw NoAnswerException()
+            return FakeReading(path).also(readings::add)
+        }
     }
 
     private fun pair(request: ApiRequest): ApiResponse {
@@ -125,7 +133,7 @@ internal class FakeComputer(val name: String) {
     }
 
     private fun answer(path: String): String = when {
-        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true}"""
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true}"""
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""

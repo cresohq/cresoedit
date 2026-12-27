@@ -51,7 +51,11 @@ sealed interface LiveEvent {
     data class Pilot(@SerialName("workspace_id") val workspace: String, val pilot: PilotStatus) : LiveEvent
 
     @Serializable
-    data class HostSettings(val allowApprovals: Boolean = false, val plannedMessages: Boolean = false) : LiveEvent
+    data class HostSettings(
+        val allowApprovals: Boolean = false,
+        val plannedMessages: Boolean = false,
+        val readAloud: Boolean = false,
+    ) : LiveEvent
 
     @Serializable
     data class Theme(val theme: HostTheme) : LiveEvent

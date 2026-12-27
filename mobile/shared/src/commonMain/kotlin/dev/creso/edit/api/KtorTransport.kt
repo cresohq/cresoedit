@@ -74,6 +74,9 @@ class KtorTransport(
 
     override suspend fun openCall(): CallConnection = answered { KtorCallConnection(webSocket("/api/v1/live")) }
 
+    override suspend fun openReadAloud(path: String): ReadAloudConnection =
+        answered { KtorReadAloudConnection(webSocket(path)) }
+
     private suspend fun webSocket(path: String): ClientWebSocketSession =
         client.webSocketSession(address.replaceFirst("http", "ws") + path) {
             token?.let { bearerAuth(it) }
@@ -109,6 +112,21 @@ private class KtorCallConnection(private val session: ClientWebSocketSession) : 
     }
 
     override suspend fun send(command: CallCommand): Boolean = session.trySend(command.toJson())
+
+    override fun close() = session.cancel()
+}
+
+private class KtorReadAloudConnection(private val session: ClientWebSocketSession) : ReadAloudConnection {
+    override suspend fun receive(): ReadAloudEvent? {
+        while (true) {
+            val event = when (val frame = session.incoming.receiveCatching().getOrNull() ?: return null) {
+                is Frame.Text -> ReadAloudEvent.parse(frame.readText())
+                is Frame.Binary -> ReadAloudEvent.Sound(frame.readBytes())
+                else -> null
+            }
+            if (event != null) return event
+        }
+    }
 
     override fun close() = session.cancel()
 }

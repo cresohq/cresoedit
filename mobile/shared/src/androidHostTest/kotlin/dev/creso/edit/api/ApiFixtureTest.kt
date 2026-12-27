@@ -39,7 +39,7 @@ class ApiFixtureTest {
     fun theComputerAndItsThemes() = runTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
-        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines)
+        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud)
         assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
         assertEquals("dark-one", theme.id)
@@ -272,7 +272,7 @@ class ApiFixtureTest {
         assertEquals("next", assertIs<LiveEvent.Git>(read["git_updated"]).git.branch)
         checkPilot(assertIs<LiveEvent.Pilot>(read["pilot_updated"]).pilot, PilotState.Paused)
         assertEquals(listOf(routine(paused = true)), assertIs<LiveEvent.Routines>(read["routines_updated"]).routines)
-        assertEquals(LiveEvent.HostSettings(allowApprovals = false, plannedMessages = true), read["host_settings_updated"])
+        assertEquals(LiveEvent.HostSettings(allowApprovals = false, plannedMessages = true, readAloud = true), read["host_settings_updated"])
         assertEquals("light-one", assertIs<LiveEvent.Theme>(read["host_theme_updated"]).theme.id)
         assertEquals("shop · Coupons: Agent finished turn", assertIs<LiveEvent.Hint>(read["notification_hint"]).text)
         assertEquals(LiveEvent.CommandError("The project window is closed"), read["command_error"])

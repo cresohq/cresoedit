@@ -29,6 +29,11 @@ pub(crate) struct WorkspaceStatus {
 }
 
 impl WorkspaceStatus {
+    /// What the notice in the status bar says.
+    pub(crate) fn message(&self) -> Option<&str> {
+        self.notice.as_ref().map(|notice| notice.message.as_str())
+    }
+
     pub(super) fn new(
         notice: Option<StatusNotice>,
         window_frame: Entity<WindowFrame>,

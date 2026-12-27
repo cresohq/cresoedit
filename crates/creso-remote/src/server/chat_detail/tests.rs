@@ -14,7 +14,9 @@ use crate::{
 const TRANSCRIPT: &str = "One message loaded on demand";
 const CHAT: &str = "/api/v1/workspaces/ws/chats/archived-1";
 
-fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn std::error::Error>> {
+/// One archived chat `archived-1` with a prompt (1) and its answer (2).
+pub(in crate::server) fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn std::error::Error>>
+{
     let mut store = WorkspaceChatStore::default();
     let stored: StoredChat = serde_json::from_value(json!({
         "id": "archived-1",
@@ -24,6 +26,9 @@ fn archive_snapshot() -> Result<WorkspaceSnapshot, Box<dyn std::error::Error>> {
         "cwd": "/tmp/archive-test",
         "messages": [{
             "id": 1, "role": "User", "text": TRANSCRIPT, "thinking": "",
+            "tool_calls": [], "context_chips": [], "is_streaming": false
+        }, {
+            "id": 2, "role": "Assistant", "text": "An old answer", "thinking": "",
             "tool_calls": [], "context_chips": [], "is_streaming": false
         }],
         "usage": UsageSnapshot::default(),

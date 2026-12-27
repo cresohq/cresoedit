@@ -124,7 +124,7 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 ## API: which channel carries what
 
-The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has a third one for [Live calls](#live-calls). Each command exists on exactly one of them.
+The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has two more, for [Live calls](#live-calls) and for [reading replies aloud](#reading-replies-aloud). Each command exists on exactly one of them.
 
 - **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**.
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
@@ -183,6 +183,14 @@ The voice is a program of its own, `cresoedit-voice` next to the CresoEdit progr
 On Linux and Windows the program has libraries next to it (`libggml*.so`, `ggml*.dll`) and loads two of them when it starts: the graphics part, which needs `libvulkan.so.1` or `vulkan-1.dll` and is left out without it, and the best code for the processor. It always runs in its own folder, because it also looks for them in the current one. Before the first call it speaks a few words nobody hears on the graphics card (or integrated graphics, or the processor, whichever it finds first) and moves to the processor when that is not at least 1.5 times as fast as speech (`crates/creso-live/src/voice/device.rs`). When nothing is faster than speech, the call ends with `too_slow` before anything is played. Between 1.05 and 1.5 times, whole sentences are played (`voice/pace.rs`).
 
 On Windows the script applies `scripts/cmake/voice-windows-threads.patch` to ggml. ggml starts new threads for every step of its work, and Windows puts a new thread behind the others that wait for the same processor. While a build keeps every processor busy, the voice then nearly stands still. With the patch each thread prefers another processor, and CresoEdit gives the program the priority "above normal" (`voice/guard/job.rs`); it needs both. The same job object ends the voice when CresoEdit is killed.
+
+### Reading replies aloud
+
+`/me` and the `host_settings_updated` event report `read_aloud: true` while **Read replies aloud** is on. The phone app then opens a WebSocket per reply:
+
+`GET /api/v1/workspaces/{workspace_id}/chats/{chat_id}/messages/{message_id}/read-aloud`
+
+CresoEdit sends the sound as binary messages (16-bit mono PCM at 24 kHz, little endian, without a header) and at the end one JSON text message with a `reason`: `done`, `stopped` (another reply or a Live call took the voice), or `failed` with a `message` for the user. The phone sends nothing; it stops the reading by closing the connection. The text comes from the active or archived chat on the computer, never from the phone. One reply is read at a time on the whole computer (`crates/creso-live/src/read_aloud.rs`).
 
 ### Live updates of the open chat
 

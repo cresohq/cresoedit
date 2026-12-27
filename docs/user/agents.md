@@ -84,6 +84,10 @@ CresoEdit has one global `AGENTS.md` for instructions that should apply everywhe
 
 The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not read or change `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`; Claude Code and Codex still use those themselves.
 
+## Listening to replies
+
+With **Settings → Speech → Voice → Read replies aloud** turned on, finished replies have a speaker button next to **Copy** that reads them aloud with a voice on your computer. See [Read replies aloud](speech-input.md#read-replies-aloud).
+
 ## Approvals
 
 Each chat has an approval mode, set in the menu at the top right of the message box:
