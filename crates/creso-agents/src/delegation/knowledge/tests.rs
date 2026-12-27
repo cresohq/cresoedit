@@ -1,25 +1,16 @@
 use std::error::Error;
-use std::path::PathBuf;
 
-use creso_agents::creso_mcp::delegation::{AccountLimits, LimitAccount, ResolvedTarget};
-use creso_agents::{AgentRunState, ChatMessageRole, ProviderId, UsageSnapshot, UsageWindow};
+use crate::creso_mcp::delegation::{AccountLimits, LimitAccount, ResolvedTarget};
+use crate::{AgentRunState, ChatMessageRole, ProviderId, UsageSnapshot, UsageWindow};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use super::{SeenLimit, TargetProblems, probe_key, session_limit};
-use crate::agent_panel::AgentSessionState;
+use crate::delegation::tests::host::FakeSession;
 
-fn session(provider: ProviderId) -> AgentSessionState {
-    let mut session = AgentSessionState::new(
-        1,
-        String::from("chat-1"),
-        PathBuf::from("/workspace"),
-        provider,
-        None,
-        None,
-        String::from("Chat"),
-    );
+fn session(provider: ProviderId) -> FakeSession {
+    let mut session = FakeSession::new(1, "chat-1", provider);
     session.run_state = AgentRunState::Idle;
     session
 }
@@ -64,17 +55,11 @@ fn a_turn_error_with_a_reset_time_records_that_time() -> Result<(), Box<dyn Erro
 fn a_notice_in_the_reply_or_a_full_codex_window_counts() -> Result<(), Box<dyn Error>> {
     let now = noon()?;
     let mut claude = session(ProviderId::Claude);
-    claude.push_message(
-        ChatMessageRole::User,
-        String::from("review"),
-        Vec::new(),
-        false,
-    );
-    claude.push_message(
+    claude.push(ChatMessageRole::User, "review", Vec::new());
+    claude.push(
         ChatMessageRole::Assistant,
-        String::from("Claude AI usage limit reached."),
+        "Claude AI usage limit reached.",
         Vec::new(),
-        false,
     );
     assert!(session_limit(&claude, None, &now).is_some());
 

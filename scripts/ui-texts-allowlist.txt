@@ -6,8 +6,6 @@
 crates/creso-ui/src/agent_setup/*	*
 crates/creso-ui/src/creso_mcp/*	*
 crates/creso-ui/src/creso_mcp.rs	*
-crates/creso-ui-agents/src/agent_registry/delegation/*	*
-crates/creso-ui-agents/src/agent_registry/delegation.rs	*
 crates/creso-ui-agents/src/agent_panel/state/handoff_files.rs	*
 crates/creso-ui/src/inline_edit/prompt.rs	*
 

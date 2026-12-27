@@ -107,7 +107,12 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::stop_delegation(&cwd, local_id, launch_call_id, cx);
+        creso_agents::delegation::stop_run(
+            &mut crate::agent_registry::delegation::RunHost(cx),
+            &crate::agent_registry::normalize_workspace_path(&cwd),
+            local_id,
+            launch_call_id,
+        );
         cx.notify();
     }
 }

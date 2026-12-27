@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -278,6 +279,17 @@ impl ChatMessage {
     pub fn author_provider(&self, chat_provider: ProviderId) -> ProviderId {
         self.provider.unwrap_or(chat_provider)
     }
+}
+
+/// The last reply with text since the last user message.
+#[must_use]
+pub fn last_non_empty_assistant_text(messages: &[Arc<ChatMessage>]) -> Option<&str> {
+    messages
+        .iter()
+        .rev()
+        .take_while(|msg| msg.role != ChatMessageRole::User)
+        .find(|msg| msg.role == ChatMessageRole::Assistant && !msg.text.trim().is_empty())
+        .map(|msg| msg.text.as_str())
 }
 
 #[cfg(test)]

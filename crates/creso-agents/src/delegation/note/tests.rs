@@ -1,9 +1,9 @@
-use creso_agents::ProviderId;
-use creso_agents::creso_mcp::delegation::{DelegationNote, ResolvedTarget};
+use crate::ProviderId;
+use crate::creso_mcp::delegation::{DelegationNote, ResolvedTarget};
 use creso_core::agent_delegation::AgentDelegationSettings;
 
 use super::{chat_note, wire_with_note};
-use crate::agent_registry::delegation::model::{ChildLink, SessionDelegation};
+use crate::delegation::{ChildLink, SessionDelegation};
 
 fn targets() -> Vec<ResolvedTarget> {
     vec![ResolvedTarget {

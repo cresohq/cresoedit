@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::{App, BorrowAppContext, Task};
 
+use super::delegation::RunHost;
 use super::{AgentRegistry, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};
 use creso_agents::AgentError;
 use creso_ui_shared::moving_folder;
@@ -98,7 +99,7 @@ impl AgentRegistry {
             self.persistence
                 .persist_async(canonical_cwd.to_path_buf(), snapshot, cx);
         }
-        Self::forget_delegations(canonical_cwd, cx);
+        creso_agents::delegation::forget_project(&mut RunHost(cx), canonical_cwd);
         for session in &runtime.sessions {
             if session.hub_connected {
                 self.close_hub_session(session.local_id);

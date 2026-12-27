@@ -5,11 +5,11 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use super::model::{DelegationBook, RunEntry};
-use creso_agents::creso_mcp::delegation::{
+use super::book::{DelegationBook, RunEntry};
+use crate::creso_mcp::delegation::{
     DelegationOutcome, DelegationStatus, MAX_CHANGED_FILES, WaitMode,
 };
-use creso_agents::{LocalSessionId, ToolCallInfo};
+use crate::{LocalSessionId, ToolCallInfo};
 use serde_json::{Value, json};
 
 pub(super) type Reply = mpsc::SyncSender<Result<Value, String>>;
@@ -46,7 +46,7 @@ pub(super) struct History {
 }
 
 impl RunEntry {
-    pub fn belongs_to(&self, project: &Path, chat: &str) -> bool {
+    pub(super) fn belongs_to(&self, project: &Path, chat: &str) -> bool {
         self.project == project && self.parent_chat_id == chat
     }
 }
@@ -77,9 +77,19 @@ impl DelegationBook {
             .is_some_and(|r| r.belongs_to(project, chat))
     }
 
-    pub(super) fn status(&self, id: u64, calls: &impl Fn(&RunEntry) -> Vec<String>) -> Value {
+    /// Waits not answered yet.
+    pub(super) fn wait_ids(&self) -> Vec<u64> {
+        self.history.waits.keys().copied().collect()
+    }
+
+    pub(super) fn status(
+        &self,
+        id: u64,
+        now: Instant,
+        calls: &impl Fn(&RunEntry) -> Vec<String>,
+    ) -> Value {
         if let Some(run) = self.runs.iter().find(|r| r.run_id == id) {
-            return json!({"run_id":id, "status":"running", "duration_seconds":run.started.elapsed().as_secs(), "tool_calls":calls(run)});
+            return json!({"run_id":id, "status":"running", "duration_seconds":now.saturating_duration_since(run.started).as_secs(), "tool_calls":calls(run)});
         }
         self.history
             .finished
@@ -87,11 +97,16 @@ impl DelegationBook {
             .map_or(Value::Null, |r| r.result.to_json())
     }
 
-    fn send_results(&self, waiter: Waiter, calls: &impl Fn(&RunEntry) -> Vec<String>) {
+    fn send_results(
+        &self,
+        waiter: Waiter,
+        now: Instant,
+        calls: &impl Fn(&RunEntry) -> Vec<String>,
+    ) {
         let results: Vec<_> = waiter
             .ids
             .into_iter()
-            .map(|id| self.status(id, calls))
+            .map(|id| self.status(id, now, calls))
             .collect();
         let _ = waiter.reply.try_send(Ok(json!({"runs":results})));
     }
@@ -110,6 +125,7 @@ impl DelegationBook {
         mode: WaitMode,
         timeout: Duration,
         reply: Reply,
+        now: Instant,
         calls: &impl Fn(&RunEntry) -> Vec<String>,
     ) -> Option<u64> {
         let waiter = Waiter { ids, mode, reply };
@@ -119,7 +135,7 @@ impl DelegationBook {
             }
         }
         if timeout.is_zero() || self.ready(&waiter) {
-            self.send_results(waiter, calls);
+            self.send_results(waiter, now, calls);
             return None;
         }
         self.history.next_wait = self.history.next_wait.wrapping_add(1);
@@ -128,9 +144,14 @@ impl DelegationBook {
         Some(id)
     }
 
-    pub(super) fn answer_wait(&mut self, id: u64, calls: &impl Fn(&RunEntry) -> Vec<String>) {
+    pub(super) fn answer_wait(
+        &mut self,
+        id: u64,
+        now: Instant,
+        calls: &impl Fn(&RunEntry) -> Vec<String>,
+    ) {
         if let Some(waiter) = self.history.waits.remove(&id) {
-            self.send_results(waiter, calls);
+            self.send_results(waiter, now, calls);
         }
     }
 
@@ -162,6 +183,7 @@ impl DelegationBook {
         mut entry: RunEntry,
         result: DelegationOutcome,
         wake_enabled: bool,
+        now: Instant,
         calls: &impl Fn(&RunEntry) -> Vec<String>,
     ) -> Option<String> {
         let id = entry.run_id;
@@ -190,7 +212,7 @@ impl DelegationBook {
             Finished {
                 entry,
                 result,
-                ended: Instant::now(),
+                ended: now,
                 available,
                 notify,
             },
@@ -203,7 +225,7 @@ impl DelegationBook {
             .map(|(id, _)| *id)
             .collect();
         for wait in ready {
-            self.answer_wait(wait, calls);
+            self.answer_wait(wait, now, calls);
         }
         if !(last || failed && notify) {
             return None;
@@ -218,7 +240,7 @@ impl DelegationBook {
         (wake_enabled && !notices.is_empty()).then(|| {
             format!(
                 "{}{}. Use wait_for_tasks for results.",
-                creso_agents::ChatMessage::DELEGATION_WAKE,
+                crate::ChatMessage::DELEGATION_WAKE,
                 notices.join(", ")
             )
         })
@@ -238,6 +260,26 @@ impl DelegationBook {
         {
             run.notify = false;
         }
+    }
+
+    /// Finished runs of a chat.
+    pub(super) fn finished_of_chat(&self, project: &Path, chat: &str) -> Vec<u64> {
+        self.history
+            .finished
+            .iter()
+            .filter(|(_, run)| run.entry.belongs_to(project, chat))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// Chats of `project` that finished runs belong to.
+    pub(super) fn chats_with_results(&self, project: &Path) -> BTreeSet<String> {
+        self.history
+            .finished
+            .values()
+            .filter(|run| run.entry.project == project)
+            .map(|run| run.entry.parent_chat_id.clone())
+            .collect()
     }
 
     pub(super) fn remove_closed(

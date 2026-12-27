@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
-    ChatMessageRole, LocalSessionId, PendingUsageLimitContinue, USAGE_LIMIT_CONTINUE_PROMPT,
-    UsageLimitDecision, UsageLimitTurnInput, decide_usage_limit_continue,
+    LocalSessionId, PendingUsageLimitContinue, USAGE_LIMIT_CONTINUE_PROMPT, UsageLimitDecision,
+    UsageLimitTurnInput, decide_usage_limit_continue, last_non_empty_assistant_text,
 };
 use gpui_kit::{App, BorrowAppContext};
 use jiff::ZonedDateTime;
@@ -298,7 +298,7 @@ pub(super) fn arm_session_usage_limit_continue(
     if session.ephemeral || session.usage_limit_continue.is_some() {
         return None;
     }
-    let last_assistant = last_non_empty_assistant_text(session);
+    let last_assistant = last_non_empty_assistant_text(&session.messages);
     let input = match error {
         Some(error) => UsageLimitTurnInput::Error {
             error,
@@ -338,18 +338,6 @@ pub(super) fn queue_due_usage_limit_continue(
         .prompt_queue
         .enqueue_front(String::from(USAGE_LIMIT_CONTINUE_PROMPT), Vec::new());
     true
-}
-
-pub(in crate::agent_registry) fn last_non_empty_assistant_text(
-    session: &AgentSessionState,
-) -> Option<&str> {
-    session
-        .messages
-        .iter()
-        .rev()
-        .take_while(|msg| msg.role != ChatMessageRole::User)
-        .find(|msg| msg.role == ChatMessageRole::Assistant && !msg.text.trim().is_empty())
-        .map(|msg| msg.text.as_str())
 }
 
 fn earliest_usage_limit_send_at<'a>(

@@ -12,15 +12,15 @@ use creso_agents::creso_mcp::delegation::{
 };
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
+use creso_agents::delegation::{self as runs, DelegationCall, probe_key};
 use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
 use futures_util::{StreamExt as _, stream};
 use gpui_kit::App;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
-use crate::agent_registry::AgentRegistry;
-use crate::agent_registry::delegation::DelegationCall;
-use crate::agent_registry::delegation::knowledge::probe_key;
+use crate::agent_registry::delegation::RunHost;
+use crate::agent_registry::{AgentRegistry, normalize_workspace_path};
 use crate::app_state::{AppState, SharedAgentProfiles};
 
 /// A delegation tool call waiting for the UI thread.
@@ -121,19 +121,16 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
         reply,
     } = query;
     let settings = settings(cx);
-    if let Some(mut request) = request {
-        if let DelegationRequest::Start(start) = &mut request {
-            start.apply_role(&settings);
-        }
-        AgentRegistry::start_delegation(
+    if let Some(request) = request {
+        runs::start(
+            &mut RunHost(cx),
             DelegationCall {
-                project: caller.project_root,
+                project: normalize_workspace_path(&caller.project_root),
                 chat_id: caller.chat_id,
                 request,
                 settings,
                 reply,
             },
-            cx,
         );
         return;
     }
@@ -180,7 +177,7 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
                 .or_else(|| limits.limit(target))
         });
         let _ = reply.try_send(Ok(listing));
-        cx.update(|cx| AgentRegistry::record_readiness(problems.into_iter().collect(), cx));
+        cx.update(|cx| runs::record_readiness(&mut RunHost(cx), problems.into_iter().collect()));
     })
     .detach();
 }

@@ -1,7 +1,7 @@
 //! Delegation tools of the `cresoedit` MCP server: an agent hands a focused subtask to a subagent
 //! on another allowed harness, provider, or profile.
 //!
-//! Resolve only allowed accounts, validate requests and format results. The UI schedules
+//! Resolve only allowed accounts, validate requests and format results. The host schedules
 //! readiness probes on the background executor and owns the subagent sessions.
 
 use creso_core::agent_delegation::AgentDelegationSettings;

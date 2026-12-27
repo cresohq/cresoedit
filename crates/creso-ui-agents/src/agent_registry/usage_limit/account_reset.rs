@@ -7,12 +7,14 @@
 
 use std::time::SystemTime;
 
+use creso_agents::delegation::clear_known_limit;
 use creso_agents::{AgentProfilesConfig, ChatProfile, ProviderId, ResetTimeSource};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::info;
 
 use super::super::AgentRegistry;
+use super::super::delegation::RunHost;
 use crate::agent_panel::AgentSessionState;
 
 /// An account whose usage limit was lifted: the provider and the resolved profile id.
@@ -54,7 +56,11 @@ impl AgentRegistry {
 
     /// Lets what waits on `account` continue; see [`LimitLift`] for which chats.
     pub(super) fn lift_account_limit(account: &LimitResetAccount, lift: LimitLift, cx: &mut App) {
-        Self::clear_account_limit(account.provider, Some(&account.profile_id), cx);
+        clear_known_limit(
+            &mut RunHost(cx),
+            account.provider,
+            Some(&account.profile_id),
+        );
         if cx.has_global::<Self>() {
             let profiles = cx
                 .try_global::<SharedAgentProfiles>()
