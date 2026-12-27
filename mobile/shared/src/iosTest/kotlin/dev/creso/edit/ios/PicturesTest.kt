@@ -3,9 +3,19 @@ package dev.creso.edit.ios
 import androidx.compose.ui.graphics.toPixelMap
 import dev.creso.edit.logic.ImageLimits
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.reinterpret
+import platform.CoreFoundation.CFRelease
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.CFBridgingRelease
+import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
+import platform.Foundation.NSMutableData
+import platform.ImageIO.CGImageDestinationAddImageFromSource
+import platform.ImageIO.CGImageDestinationCreateWithData
+import platform.ImageIO.CGImageDestinationFinalize
+import platform.ImageIO.CGImageSourceCopyPropertiesAtIndex
+import platform.ImageIO.CGImageSourceCreateWithData
 import platform.UIKit.UIColor
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIGraphicsImageRendererFormat
@@ -18,6 +28,7 @@ import platform.UIKit.UIRectFill
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -52,6 +63,45 @@ class PicturesTest {
             assertEquals(type, sent.mimeType)
             assertContentEquals(data.toByteArray(), sent.bytes)
         }
+    }
+
+    /** [data] as a camera writes it, with the place where it was taken. */
+    private fun withPlace(data: NSData): NSData {
+        val written = NSMutableData()
+        val target = CFBridgingRetain(written)
+        val bytes = CFBridgingRetain(data)
+        val type = CFBridgingRetain("public.jpeg")
+        val place = mapOf<Any?, Any?>("{GPS}" to mapOf<Any?, Any?>("Latitude" to 52.5, "LatitudeRef" to "N"))
+        val properties = CFBridgingRetain(place)
+        try {
+            val source = CGImageSourceCreateWithData(bytes?.reinterpret(), null)
+            val destination = CGImageDestinationCreateWithData(target?.reinterpret(), type?.reinterpret(), 1u, null)
+            CGImageDestinationAddImageFromSource(destination, source, 0u, properties?.reinterpret())
+            assertTrue(CGImageDestinationFinalize(destination))
+            CFRelease(destination)
+            CFRelease(source)
+        } finally {
+            listOf(target, bytes, type, properties).forEach(::CFRelease)
+        }
+        return written
+    }
+
+    private fun tellsPlace(data: NSData): Boolean {
+        val bytes = CFBridgingRetain(data)
+        val source = CGImageSourceCreateWithData(bytes?.reinterpret(), null)
+        val properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0u, null)) as Map<*, *>
+        CFRelease(source)
+        CFRelease(bytes)
+        return "{GPS}" in properties
+    }
+
+    @Test
+    fun thePlaceOfAPhotoIsNeverSent() {
+        val photo = withPlace(assertNotNull(UIImageJPEGRepresentation(picture(60, 40), 0.9)))
+        assertTrue(tellsPlace(photo), "the test photo needs a place")
+        val sent = assertNotNull(Pictures.forUpload(photo))
+        assertEquals("image/jpeg", sent.mimeType)
+        assertFalse(tellsPlace(sent.bytes.toNSData()))
     }
 
     @Test

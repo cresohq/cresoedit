@@ -41,6 +41,7 @@ import platform.ImageIO.CGImageSourceCreateThumbnailAtIndex
 import platform.ImageIO.CGImageSourceCreateWithData
 import platform.ImageIO.CGImageSourceGetType
 import platform.ImageIO.CGImageSourceRef
+import platform.ImageIO.kCGImagePropertyGPSDictionary
 import platform.ImageIO.kCGImagePropertyPixelHeight
 import platform.ImageIO.kCGImagePropertyPixelWidth
 import platform.ImageIO.kCGImageSourceCreateThumbnailFromImageAlways
@@ -64,7 +65,9 @@ internal object Pictures {
         val size = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0u, null)) as? Map<*, *>
         val width = (size?.get(text(kCGImagePropertyPixelWidth)) as? Number)?.toInt() ?: return@withSource null
         val height = (size[text(kCGImagePropertyPixelHeight)] as? Number)?.toInt() ?: return@withSource null
-        if (!ImageLimits.needsReencode(mimeType, data.length.toInt(), width, height)) {
+        // Writing the picture anew leaves out where it was taken.
+        val tellsPlace = size[text(kCGImagePropertyGPSDictionary)] != null
+        if (!tellsPlace && !ImageLimits.needsReencode(mimeType, data.length.toInt(), width, height)) {
             return@withSource AttachedImage(mimeType, data.toByteArray())
         }
         withScaled(source, ImageLimits.MAX_EDGE) { encode(it, keepsAlpha = mimeType == "image/png") }
