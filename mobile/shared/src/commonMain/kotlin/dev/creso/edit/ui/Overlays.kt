@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.ApiException
 import dev.creso.edit.api.HostTheme
 import dev.creso.edit.logic.Appearance
+import dev.creso.edit.logic.Licenses
 import dev.creso.edit.logic.ThemeMode
 import dev.creso.edit.session.Computer
 import dev.creso.edit.session.ComputerSession
@@ -188,6 +189,7 @@ private fun RenameDialog(id: String, onClose: () -> Unit) {
 private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
+    val open = rememberLinkOpener()
     Sheet("Settings", onClose) {
         app.selected?.let { computer ->
             Card {
@@ -200,6 +202,7 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
         AppearancePicker(session)
         SwitchRow("Message Times", "Shows when each message was written.", app.appearance.messageTimes, app.appearance::showMessageTimes)
         UpdateSettings(app.updates)
+        QuietAction("Privacy Policy", { open(Licenses.PRIVACY_URL) }, Modifier.fillMaxWidth())
         QuietAction("Licenses", { navigator.open(Overlay.Licenses) }, Modifier.fillMaxWidth())
     }
 }

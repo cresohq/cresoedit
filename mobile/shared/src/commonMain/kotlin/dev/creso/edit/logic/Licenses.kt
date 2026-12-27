@@ -6,6 +6,8 @@ data class Notice(val name: String, val license: String, val file: String)
 /** The licenses of the app and of everything it contains. Keep it in step with the dependencies. */
 object Licenses {
     const val SOURCE_URL = "https://github.com/cresohq/cresoedit"
+    /** Google Play and the App Store require a link to it inside the app. */
+    const val PRIVACY_URL = "https://edit.creso.dev/legal/privacy/"
 
     private const val APACHE = "Apache-2.0"
     private const val APACHE_FILE = "apache-2.0"

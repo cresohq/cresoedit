@@ -6,6 +6,8 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+- **Privacy policy in the app:** **Settings → Privacy Policy** opens it in the browser.
+
 ## 1.0.0
 
 ### Highlights
