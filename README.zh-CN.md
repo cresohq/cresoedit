@@ -93,7 +93,7 @@ brew install --cask cresohq/tap/cresoedit
 | `.pkg.tar.zst`（Arch 等） | `sudo pacman -U ./cresoedit-*.pkg.tar.zst` |
 | `.tar.gz` | `tar -xzf cresoedit-*.tar.gz -C ~/.local --strip-components=1`，然后运行 `~/.local/bin/cresoedit` |
 
-### Windows（预览版）
+### Windows
 
 支持 Windows x64。可以使用安装程序（`setup.exe`），也可以使用免安装的 ZIP，两者都不需要管理员权限。
 
