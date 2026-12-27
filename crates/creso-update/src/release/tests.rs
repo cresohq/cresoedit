@@ -269,3 +269,30 @@ fn the_windows_setup_is_offered_only_with_its_signature_and_a_pinned_key() -> Te
     }
     Ok(())
 }
+
+#[test]
+fn the_packages_of_the_creso_command_are_no_app_update() -> TestResult {
+    let release = release_with(
+        "v2.3.0",
+        &[
+            "creso-cli-2.3.0-linux-x86_64.tar.gz",
+            "creso-cli-2.3.0-linux-x86_64.tar.gz.sha256",
+            "creso-cli-2.3.0-linux-aarch64.tar.gz",
+            "creso-cli-2.3.0-linux-aarch64.tar.gz.sha256",
+            "creso-cli-2.3.0-macos-arm64.tar.gz",
+            "creso-cli-2.3.0-macos-arm64.tar.gz.sha256",
+        ],
+    )?;
+    for kind in [
+        PackageKind::AppImage,
+        PackageKind::Tarball,
+        PackageKind::Deb,
+        PackageKind::Pacman,
+        PackageKind::WindowsSetup,
+    ] {
+        for arch in [Arch::X86_64, Arch::Aarch64] {
+            assert_eq!(package_with_key(&release, kind, arch, true), None);
+        }
+    }
+    Ok(())
+}

@@ -216,31 +216,17 @@ Store your credentials with:
     fi
 }
 
-# Submits an app bundle to Apple's Notary service, staples the ticket, and runs spctl.
-notarize_and_staple_app() {
-    local app_bundle="$1"
-    local profile="${2:-${CRESO_NOTARY_PROFILE:-${CRESO_DEFAULT_NOTARY_PROFILE}}}"
-
-    [[ -d "$app_bundle" ]] || {
-        signing_fail "App bundle not found for notarization: $app_bundle"
-        return 1
-    }
-
-    local tmp_dir tmp_zip result_json submission_id status
-    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/creso-notary.XXXXXX")"
-    tmp_zip="${tmp_dir}/$(basename "$app_bundle").zip"
-
-    echo "==> Packaging $(basename "$app_bundle") for Apple notarization..."
-    ditto -c -k --sequesterRsrc --keepParent "$app_bundle" "$tmp_zip"
+# Submits a ZIP to Apple's Notary service and waits until Apple accepts it.
+submit_for_notarization() {
+    local archive="$1"
+    local profile="$2"
 
     echo "==> Submitting to Apple Notary service (profile: ${profile})..."
-    local submit_exit=0
-    result_json="$(xcrun notarytool submit "$tmp_zip" \
+    local result_json submission_id status submit_exit=0
+    result_json="$(xcrun notarytool submit "$archive" \
         --keychain-profile "$profile" \
         --wait \
         --output-format json)" || submit_exit=$?
-
-    rm -rf -- "$tmp_dir"
 
     if [[ $submit_exit -ne 0 && -z "$result_json" ]]; then
         signing_fail "xcrun notarytool submit failed (exit ${submit_exit})."
@@ -272,13 +258,65 @@ print(data.get("status", ""))
         fi
         return 1
     fi
+    echo "==> Notarization accepted (submission: ${submission_id})."
+}
 
-    echo "==> Notarization accepted (submission: ${submission_id}). Stapling ticket..."
+# Submits an app bundle to Apple's Notary service, staples the ticket, and runs spctl.
+notarize_and_staple_app() {
+    local app_bundle="$1"
+    local profile="${2:-${CRESO_NOTARY_PROFILE:-${CRESO_DEFAULT_NOTARY_PROFILE}}}"
+
+    [[ -d "$app_bundle" ]] || {
+        signing_fail "App bundle not found for notarization: $app_bundle"
+        return 1
+    }
+
+    local tmp_dir tmp_zip submitted=0
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/creso-notary.XXXXXX")"
+    tmp_zip="${tmp_dir}/$(basename "$app_bundle").zip"
+
+    echo "==> Packaging $(basename "$app_bundle") for Apple notarization..."
+    ditto -c -k --sequesterRsrc --keepParent "$app_bundle" "$tmp_zip"
+    submit_for_notarization "$tmp_zip" "$profile" || submitted=1
+    rm -rf -- "$tmp_dir"
+    [[ $submitted -eq 0 ]] || return 1
+
+    echo "==> Stapling ticket..."
     xcrun stapler staple "$app_bundle"
     xcrun stapler validate "$app_bundle"
 
     echo "==> Verifying Gatekeeper assessment (spctl)..."
     spctl --assess --type execute --verbose=4 "$app_bundle"
+}
+
+# Notarizes a signed command-line program. Apple can staple a ticket only to bundles, disk images,
+# and installer packages, so macOS looks up the ticket of a plain program online when it first
+# starts. This waits until that lookup finds it.
+notarize_binary() {
+    local binary="$1"
+    local profile="${2:-${CRESO_NOTARY_PROFILE:-${CRESO_DEFAULT_NOTARY_PROFILE}}}"
+
+    [[ -f "$binary" ]] || {
+        signing_fail "Program not found for notarization: $binary"
+        return 1
+    }
+
+    local tmp_dir submitted=0
+    tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/creso-notary.XXXXXX")" || return 1
+    ditto -c -k "$binary" "${tmp_dir}/$(basename "$binary").zip" &&
+        submit_for_notarization "${tmp_dir}/$(basename "$binary").zip" "$profile" || submitted=1
+    rm -rf -- "$tmp_dir"
+    [[ $submitted -eq 0 ]] || return 1
+
+    echo "==> Looking up the notarization ticket..."
+    local attempt
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if codesign --verify --strict --check-notarization --test-requirement="=notarized" "$binary"; then
+            return 0
+        fi
+        [[ $attempt -eq 10 ]] || sleep "${CRESO_NOTARY_LOOKUP_DELAY:-15}"
+    done
+    signing_fail "Apple accepted $binary, but macOS does not find its notarization ticket."
 }
 
 # Runs a non-destructive preflight check of certificates, entitlements, and notary profile.

@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Tests for release-followups.py. Run with python3 -I."""
 
+import contextlib
 import importlib.util
+import io
+import re
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -109,6 +113,70 @@ class CaskTests(unittest.TestCase):
     def test_refuses_an_unexpected_cask(self):
         with self.assertRaisesRegex(followups.FollowupError, "one version"):
             followups.update_cask(CASK.replace('  version "3.5.0"\n', ""), "3.6.0", "b" * 64)
+
+
+class FormulaTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.formula = self.root / "tap" / "Formula" / "creso.rb"
+
+    def write_sums(self, version):
+        sums = {}
+        for digit, package in enumerate(followups.FORMULA_PACKAGES.values(), start=1):
+            name = package.format(v=version)
+            sums[name] = str(digit) * 64
+            (self.root / f"{name}.sha256").write_text(f"{sums[name]}  {name}\n", encoding="utf-8")
+        return sums
+
+    def update(self, version):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            followups.main(["formula", version, str(self.root), str(self.formula)])
+        return out.getvalue()
+
+    def test_the_first_release_creates_the_formula(self):
+        sums = self.write_sums("3.6.0")
+        self.update("3.6.0")
+        text = self.formula.read_text(encoding="utf-8")
+        self.assertIn('  version "3.6.0"\n', text)
+        self.assertNotRegex(text, r"@[A-Z0-9_]+@")
+        # Each address is followed by the checksum of exactly that file.
+        found = re.findall(r'url "([^"]+)"\n\s+sha256 "([0-9a-f]{64})"', text)
+        self.assertEqual(dict(found), {f"{URL}/v3.6.0/{name}": sha for name, sha in sums.items()})
+
+    def test_moves_forward_and_never_back(self):
+        self.write_sums("3.9.0")
+        self.write_sums("3.10.0")
+        self.update("3.9.0")
+        self.update("3.10.0")
+        text = self.formula.read_text(encoding="utf-8")
+        self.assertIn('  version "3.10.0"\n', text)
+        self.assertNotIn("3.9.0", text)
+        for version in ("3.9.0", "3.10.0"):
+            self.assertIn("left unchanged", self.update(version))
+        self.assertEqual(self.formula.read_text(encoding="utf-8"), text)
+
+    def test_refuses_a_missing_or_foreign_checksum(self):
+        self.write_sums("3.6.0")
+        checksum = self.root / "creso-cli-3.6.0-macos-arm64.tar.gz.sha256"
+        checksum.write_text(f"{'a' * 64}  other.tar.gz\n", encoding="utf-8")
+        with self.assertRaisesRegex(followups.FollowupError, "not a checksum of"):
+            self.update("3.6.0")
+        checksum.unlink()
+        with self.assertRaises(OSError):
+            self.update("3.6.0")
+        self.assertFalse(self.formula.exists())
+
+    def test_refuses_an_unexpected_formula_and_a_bad_version(self):
+        self.write_sums("3.6.0")
+        self.formula.parent.mkdir(parents=True)
+        self.formula.write_text("class Creso < Formula\nend\n", encoding="utf-8")
+        with self.assertRaisesRegex(followups.FollowupError, "one version line"):
+            self.update("3.6.0")
+        self.formula.unlink()
+        with self.assertRaises(followups.FollowupError):
+            followups.fill_formula("", "v3.6.0", {})
 
 
 class AnnouncementTests(unittest.TestCase):

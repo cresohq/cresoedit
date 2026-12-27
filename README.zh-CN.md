@@ -101,6 +101,10 @@ brew install --cask cresohq/tap/cresoedit
 
 使用 Git 面板需要安装 [Git for Windows](https://git-scm.com/downloads/win)。
 
+### 终端命令 `creso`（Beta）
+
+`creso` 可以在 macOS 和 Linux 的终端中与智能体对话，不需要 CresoEdit 应用或图形界面，例如通过 SSH 使用。用 `brew install cresohq/tap/creso` 安装，或下载安装包，详见 [creso 文档](docs/user/cli.md)（英文）。
+
 ## 隐私
 
 CresoEdit **没有遥测或数据分析**，崩溃报告只保存在你的电脑上。检查更新、下载扩展、使用智能体等功能需要联网；发送给智能体的消息会由对应的 CLI 发送到你选择的服务商。所有网络连接都列在[英文 README](README.md#privacy) 中。

@@ -2,6 +2,8 @@
 
 CresoEdit releases distributed outside the Mac App Store are signed with a **Developer ID Application** certificate, hardened runtime (`--options runtime`), secure timestamps (`--timestamp`), and notarized + stapled with Apple's Notary service so macOS Gatekeeper opens the app cleanly without a security warning.
 
+The `creso` command (`./scripts/package-cli.sh`) is signed and notarized with the same certificate and profile. Apple cannot staple a ticket to a plain program, so macOS looks it up online when `creso` first starts.
+
 Contributor local builds (`./scripts/bundle-macos.sh`) continue to use ad-hoc signing (`-`) by default and do not require an Apple Developer account.
 
 ## 1. Install a Developer ID Application Certificate

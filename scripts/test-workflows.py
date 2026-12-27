@@ -27,6 +27,7 @@ SUBMISSION_CHECK = WORKFLOWS / "extension-submission-check.yml"
 DOWNLOAD_REPO = WORKFLOWS.parent.parent / "extensions" / "download-repo" / ".github" / "workflows"
 LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
 WINDOWS_PACKAGES = WORKFLOWS / "windows-packages.yml"
+CLI_PACKAGES = WORKFLOWS / "cli-packages.yml"
 APP_RELEASE = WORKFLOWS / "app-release.yml"
 READ_ONLY = {"read", "none"}
 
@@ -272,7 +273,7 @@ class RunnerTests(unittest.TestCase):
         scripts = WORKFLOWS.parent.parent / "scripts"
         packagers = [
             path for path in sorted(scripts.glob("package-*.sh"))
-            if path.name not in ("package-linux.sh", "package-windows.sh")
+            if path.name not in ("package-cli.sh", "package-linux.sh", "package-windows.sh")
         ]
         for path in [*packagers, scripts / "build-community-extension.sh"]:
             with self.subTest(script=path.name):
@@ -333,6 +334,19 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", cask)
         self.assertNotIn("permissions:", cask)
 
+    def test_the_formula_follows_the_cask_and_the_extension_check(self):
+        formula = job_block((WORKFLOWS / "release.yml").read_text(), "homebrew-formula")
+        # Both push to the tap, so they must not run at once; a failed cask does not block it.
+        self.assertIn("needs: [extensions-released, homebrew-cask]", formula)
+        self.assertIn("!cancelled() && needs.extensions-released.result == 'success'", formula)
+        self.assertIn("!github.event.release.prerelease", formula)
+        self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", formula)
+        self.assertNotIn("permissions:", formula)
+        self.assertIn("sha256sum --check", formula)
+        # The template is outside scripts/, and the first release adds a new file.
+        self.assertIn("            packaging/homebrew\n", formula)
+        self.assertLess(formula.index("git add Formula/creso.rb"), formula.index("git diff --cached --quiet"))
+
 
 class SdkReleaseTests(unittest.TestCase):
     """The SDK reaches crates.io only through Trusted Publishing and the maintainer's approval."""
@@ -373,10 +387,11 @@ class AppReleaseTests(unittest.TestCase):
         top, jobs = permissions(APP_RELEASE.read_text())
         self.assertEqual(top, {"contents": "read"})
         writers = sorted(job for job, perms in jobs.items() if grants_write(perms))
-        self.assertEqual(writers, ["draft", "linux-upload", "macos", "windows-upload"])
+        self.assertEqual(writers, ["cli-upload", "draft", "linux-upload", "macos", "windows-upload"])
         self.assertEqual(jobs["draft"], {"contents": "write"})
         attest = {"contents": "write", "id-token": "write", "attestations": "write"}
         self.assertEqual(jobs["linux-upload"], attest)
+        self.assertEqual(jobs["cli-upload"], attest)
         self.assertEqual(jobs["macos"], attest)
         self.assertEqual(jobs["windows-upload"], attest)
 
@@ -406,7 +421,7 @@ class AppReleaseTests(unittest.TestCase):
         self.assertIn("workflow_call:", LINUX_PACKAGES.read_text())
         self.assertIn("uses: ./.github/workflows/windows-packages.yml", job_block(text, "windows"))
         self.assertIn("workflow_call:", WINDOWS_PACKAGES.read_text())
-        for job in ("linux-upload", "windows-upload", "macos"):
+        for job in ("linux-upload", "windows-upload", "cli-upload", "macos"):
             with self.subTest(job=job):
                 self.assertIn("actions/attest-build-provenance@", job_block(text, job))
 
@@ -418,6 +433,67 @@ class AppReleaseTests(unittest.TestCase):
                 self.assertIn(f".{name}\"", script)
                 self.assertIn(f".{name}\"", upload)
                 self.assertIn(f"linux/*.{name}\n", upload)
+
+
+class CliPackageTests(unittest.TestCase):
+    """The packages of the `creso` command."""
+
+    def test_the_packages_are_built_beside_the_others(self):
+        text = APP_RELEASE.read_text()
+        cli = job_block(text, "cli")
+        self.assertIn("needs: draft", cli)
+        self.assertIn("uses: ./.github/workflows/cli-packages.yml", cli)
+        self.assertIn("needs: cli\n", job_block(text, "cli-upload"))
+
+    def test_a_manual_run_builds_but_publishes_nothing(self):
+        text = CLI_PACKAGES.read_text()
+        trigger = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("workflow_dispatch:", trigger)
+        self.assertIn("workflow_call:", trigger)
+        # The Mac holds the signing identity, so nothing from outside may start this.
+        for event in ("pull_request", "push:", "workflow_run", "issue_comment"):
+            self.assertNotIn(event, trigger)
+        top, jobs = permissions(text)
+        self.assertEqual(top, {"contents": "read"})
+        self.assertEqual(jobs, {})
+        code = "\n".join(content_lines(text))
+        for word in ("gh release", "secrets.", "GH_TOKEN"):
+            self.assertNotIn(word, code)
+
+    def test_only_a_manual_run_can_skip_signing(self):
+        text = CLI_PACKAGES.read_text()
+        call = text.split("  workflow_call:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertNotIn("macos:", call)
+        signed = step_block(text, "Build, sign, and notarize")
+        self.assertIn("if: ${{ inputs.macos != 'unsigned' }}", signed)
+        self.assertNotIn("--unsigned", signed)
+        self.assertIn("if: ${{ inputs.macos == 'unsigned' }}", step_block(text, "Build unsigned"))
+        self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", job_block(text, "macos"))
+
+    def test_every_package_is_checked_before_it_is_kept(self):
+        text = CLI_PACKAGES.read_text()
+        for job, step in (("linux", "Check the package in clean containers"), ("macos", "Check the package")):
+            with self.subTest(job=job):
+                block = job_block(text, job)
+                self.assertIn("check-cli-package.sh", step_block(block, step))
+                self.assertLess(block.index(f"- name: {step}"), block.index("uses: actions/upload-artifact@"))
+        linux = step_block(text, "Check the package in clean containers")
+        for argument in ("ubuntu:22.04", "debian:12", "--network none", "-e CRESO_RELEASE_TAG"):
+            self.assertIn(argument, linux)
+
+    def test_the_names_agree_and_match_no_app_package(self):
+        root = WORKFLOWS.parent.parent
+        script = (root / "scripts/package-cli.sh").read_text()
+        self.assertIn('NAME="creso-cli-${VERSION}-${PLATFORM}.tar.gz"', script)
+        upload = job_block(APP_RELEASE.read_text(), "cli-upload")
+        self.assertIn('name="creso-cli-$version-$platform.tar.gz"', upload)
+        platforms = re.search(r"for platform in (.*); do", upload).group(1).split()
+        self.assertEqual(sorted(set(re.findall(r'PLATFORM="([^"]+)"', script))), sorted(platforms))
+        # The artifacts must not land in the folder of the app's packages either.
+        artifacts = re.findall(r"name: (creso-cli-\S+)", CLI_PACKAGES.read_text())
+        self.assertEqual(len(artifacts), 2)
+        self.assertIn("pattern: creso-cli-*", upload)
+        self.assertIn("pattern: cresoedit-linux-*", job_block(APP_RELEASE.read_text(), "linux-upload"))
 
 
 class ArchiveTestTests(unittest.TestCase):

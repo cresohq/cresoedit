@@ -1,0 +1,118 @@
+name: CLI Packages
+run-name: CLI Packages ${{ inputs.release_tag || github.ref_name }}
+
+# Builds the downloads of the `creso` command (agent chat in the terminal) for Linux and macOS and
+# keeps them as workflow artifacts. It publishes nothing itself: the App Release workflow
+# (app-release.yml) calls it for a release tag and uploads the packages to the draft. Run it by hand
+# to test a build. See "creso packages" in docs/releasing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to build (for example v4.6.0). Empty builds the selected ref.
+        required: false
+        default: ''
+      macos:
+        description: The macOS package. "unsigned" needs no certificate and works only without a tag.
+        type: choice
+        options: [signed, unsigned, skip]
+        default: signed
+  workflow_call:
+    inputs:
+      release_tag:
+        description: Release tag to build (for example v4.6.0).
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_TERM_COLOR: always
+  # Empty for a branch. The scripts fail when the version of the code is not that of the tag.
+  CRESO_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name || '') }}
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      # Only a C compiler for musl: `creso` needs none of the app's libraries.
+      - name: Install musl-gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Install Rust tooling
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add ${{ matrix.arch }}-unknown-linux-musl
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install cargo-about
+        run: cargo install --locked --features cli cargo-about --version 0.9.3
+      - name: Build the package
+        run: ./scripts/package-cli.sh --out "$RUNNER_TEMP/cli-packages"
+      # Systems older than the app supports, without a network, a display server, or an agent.
+      - name: Check the package in clean containers
+        run: |
+          package="$(basename "$RUNNER_TEMP"/cli-packages/*.tar.gz)"
+          for image in ubuntu:22.04 debian:12; do
+            echo "==> $image"
+            docker pull --quiet "$image"
+            docker run --rm --network none -e CRESO_RELEASE_TAG \
+              -v "$PWD/scripts:/scripts:ro" -v "$RUNNER_TEMP/cli-packages:/packages:ro" \
+              "$image" bash /scripts/check-cli-package.sh "/packages/$package"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: creso-cli-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/cli-packages/
+          if-no-files-found: error
+
+  # Signs with the Developer ID certificate and the notarytool profile in the Keychain of the
+  # maintainer's Mac. Runs only for a release or a maintainer's dispatch, never for pull requests.
+  macos:
+    name: macos-arm64
+    if: ${{ github.repository == 'cresohq/cresoedit' && inputs.macos != 'skip' }}
+    runs-on: [self-hosted, macOS, ARM64, creso-mac]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+          persist-credentials: false
+      - name: Install Rust tooling
+        run: rustup toolchain install --no-self-update
+      - name: Remove packages of an earlier run
+        run: rm -rf -- "$RUNNER_TEMP/cli-packages"
+      - name: Build, sign, and notarize
+        if: ${{ inputs.macos != 'unsigned' }}
+        run: ./scripts/package-cli.sh --out "$RUNNER_TEMP/cli-packages"
+      - name: Build unsigned
+        if: ${{ inputs.macos == 'unsigned' }}
+        run: ./scripts/package-cli.sh --unsigned --out "$RUNNER_TEMP/cli-packages"
+      - name: Check the package
+        run: ./scripts/check-cli-package.sh "$RUNNER_TEMP"/cli-packages/*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: creso-cli-macos-arm64
+          path: ${{ runner.temp }}/cli-packages/
+          if-no-files-found: error
+      - name: Remove the release build
+        if: always()
+        run: |
+          rm -rf -- "$RUNNER_TEMP/cli-packages"
+          ./scripts/prune-build-artifacts.sh --release
