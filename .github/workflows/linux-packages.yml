@@ -82,6 +82,19 @@ jobs:
         if: hashFiles('.github/actions/ort-cache/action.yml') != ''
       - name: Install cargo-about
         run: cargo install --locked --features cli cargo-about --version 0.9.3
+      # On its own, so only the voice of Live calls gets these settings; the next step reuses the
+      # finished build. Without a limit, its compilers run out of memory. For processors with SME it
+      # needs GCC 14, whose libstdc++ Ubuntu 24.04 ships. Older tags have no voice.
+      - name: Build the voice of Live calls
+        if: hashFiles('scripts/build-voice.sh') != ''
+        env:
+          CRESO_VOICE_JOBS: '4'
+        run: |
+          if [ "${{ matrix.arch }}" = "aarch64" ]; then
+            sudo apt-get install -y --no-install-recommends gcc-14 g++-14
+            export CC=gcc-14 CXX=g++-14
+          fi
+          ./scripts/build-voice.sh
       - name: Build the packages
         env:
           CRESO_RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name || '') }}
