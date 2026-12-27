@@ -101,7 +101,7 @@ private fun ConfirmDialog(confirm: Overlay.Confirm, onClose: () -> Unit) {
 private fun ComputersSheet(onClose: () -> Unit) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
-    LaunchedEffect(app) { app.checkOthers() }
+    LaunchedEffect(app, app.isForeground) { if (app.isForeground) app.watchOthers() }
     Sheet("Computers", onClose) {
         for (computer in app.computers) {
             ComputerRow(computer, app.status(computer), computer.id == app.selectedId) {

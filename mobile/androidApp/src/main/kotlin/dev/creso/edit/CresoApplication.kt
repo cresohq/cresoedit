@@ -19,6 +19,7 @@ class CresoApplication : Application() {
         settings = PreferencesStore(this),
         secrets = KeystoreSecretStore(this),
         localNetwork = AndroidLocalNetwork(this, requests),
+        networkChanges = networkChanges(this),
         images = AndroidImages(this, requests),
         scanner = CameraQrScanner(requests),
         clipboard = AndroidClipboard(this),

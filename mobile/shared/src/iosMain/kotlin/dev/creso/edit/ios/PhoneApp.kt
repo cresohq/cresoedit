@@ -27,6 +27,7 @@ class PhoneApp {
             settings = settings,
             secrets = secrets,
             localNetwork = IosLocalNetwork(),
+            networkChanges = networkChanges(),
             images = IosImages(screen),
             scanner = CameraQrScanner(),
             clipboard = IosClipboard(),
