@@ -36,12 +36,13 @@ object Licenses {
             Notice("SLF4J", "MIT", "slf4j"),
         ),
         "On the iPhone" to listOf(
+            Notice("Kotlin/Native runtime", "BSD-2-Clause and BSD-3-Clause", "kotlin-native"),
             Notice("Skiko", APACHE, APACHE_FILE),
             Notice("Skia", "BSD-3-Clause", "skia"),
             Notice("Adobe DNG SDK", "DNG SDK License", "adobe-dng-sdk"),
             Notice("Expat", "MIT", "expat"),
             Notice("HarfBuzz", "Old MIT", "harfbuzz"),
-            Notice("ICU", "Unicode-3.0", "icu"),
+            Notice("ICU", "Unicode-3.0 and others", "icu"),
             Notice("libjpeg-turbo", "IJG and BSD-3-Clause", "libjpeg-turbo"),
             Notice("libpng", "libpng-2.0", "libpng"),
             Notice("libwebp", "BSD-3-Clause", "libwebp"),
@@ -52,7 +53,7 @@ object Licenses {
 
     private val rule = Regex("""[-=*_\s]{4,}""")
     private val comment = Regex("""^\s*#+""")
-    private val item = Regex("""([-*•]|\d+\.|\(?[a-z0-9]\)|Copyright|©).*""")
+    private val item = Regex("""([-*•]|\.\s|\d+\.|\(?[a-z0-9]\)|Copyright|©).*""")
 
     /**
      * The paragraphs of a license text. License texts break their lines at about 75 characters, which
@@ -61,8 +62,15 @@ object Licenses {
     fun paragraphs(text: String): List<String> {
         val paragraphs = mutableListOf<String>()
         var previous = ""
+        var inComment = false
         for (raw in text.lines()) {
-            val line = if (rule.matches(raw)) "" else raw.replace(comment, "").trim()
+            var line = raw.replace(comment, "").trim()
+            if (line.startsWith("/*")) inComment = true
+            if (inComment) {
+                if (line.endsWith("*/")) inComment = false
+                line = line.removeSuffix("*/").removePrefix("/").trimStart('*').trim()
+            }
+            if (rule.matches(line)) line = ""
             when {
                 line.isEmpty() -> Unit
                 previous.isEmpty() -> paragraphs += line

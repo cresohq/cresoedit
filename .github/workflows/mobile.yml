@@ -1,6 +1,6 @@
 name: Phone app
 
-# Runs only when the app or the API it talks to changed. Nothing here signs or publishes a build.
+# Runs only when the app, the API it talks to, or the licenses it shows changed. Nothing here signs or publishes a build.
 on:
   push:
     branches: [main]
@@ -8,6 +8,9 @@ on:
       - 'mobile/**'
       - 'crates/creso-remote/**'
       - 'scripts/build-android.sh'
+      # The app shows copies of these.
+      - 'LICENSE'
+      - 'licenses/Lucide.txt'
       - '.github/workflows/mobile.yml'
   pull_request:
     paths: *paths

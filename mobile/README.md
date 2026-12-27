@@ -103,7 +103,7 @@ cd mobile
 ./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
 ```
 
-CI (`.github/workflows/mobile.yml`) runs them when this folder or `crates/creso-remote` changed.
+CI (`.github/workflows/mobile.yml`) runs them when this folder, `crates/creso-remote`, or a license text that the app shows changed.
 
 ### Recorded API answers
 
@@ -132,6 +132,8 @@ distributed through app stores, whose terms the GPL alone does not allow, and it
 which is part of Skia on the iPhone. Contributions to this folder are accepted under the same terms. Do not copy
 outside contributions from other parts of the repository here without their authors' consent: they gave them
 under the GPL without these permissions.
+
+Tag the commit of every version you publish, in any store: the permissions need its source code to be available.
 
 **Settings → Licenses** in the app shows this license and the notices of everything the app contains. When you
 add or update a dependency:

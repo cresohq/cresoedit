@@ -28,4 +28,4 @@ A simulator has no camera and never asks for the local network.
   asks for a privacy manifest (`PrivacyInfo.xcprivacy`).
 - **License:** [LICENSE](LICENSE) allows the App Store and TestFlight as long as the source code of the published
   version is available to everyone and the app or its store listing says where. The app does under
-  **Settings → Licenses**. Tag the commit of every version you publish.
+  **Settings → Licenses**. See [README.md](README.md#license) for what every published version needs.

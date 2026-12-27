@@ -41,6 +41,30 @@ class LicensesTest {
     }
 
     @Test
+    fun readsCommentsAsText() {
+        val text = """
+             #  ---------COPYING---- BEGIN
+             # ----------------------
+             #  /*
+             #   * Copyright (c) 1999 Somebody.
+             #   *
+             #   * Redistribution and use in source and binary forms, with or without
+             #   * modification, are permitted.
+             #   */
+             # * A list after the comment
+        """.trimIndent()
+        assertEquals(
+            listOf(
+                "---------COPYING---- BEGIN",
+                "Copyright (c) 1999 Somebody.",
+                "Redistribution and use in source and binary forms, with or without modification, are permitted.",
+                "* A list after the comment",
+            ),
+            Licenses.paragraphs(text),
+        )
+    }
+
+    @Test
     fun dropsRulesAndCommentMarks() {
         val text = "MIT License\n===========\n # Copyright (c) 2026\n #\n # Permission is granted.\n--------\r\n"
         assertEquals(listOf("MIT License", "Copyright (c) 2026", "Permission is granted."), Licenses.paragraphs(text))

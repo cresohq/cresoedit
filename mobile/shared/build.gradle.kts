@@ -73,5 +73,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("creso.apiFixtures", apiFixtures.asFile.absolutePath)
     // The app shows copies of these; a test compares them.
     inputs.files(licenses).withPropertyName("licenses").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/commonMain/composeResources/files/licenses").withPropertyName("licenseTexts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("creso.repository", repository.asFile.absolutePath)
 }
