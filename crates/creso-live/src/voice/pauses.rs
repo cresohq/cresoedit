@@ -14,6 +14,9 @@ const LEAD_FRAMES: usize = 4;
 const LONGEST_PAUSE: usize = 45;
 /// Silence after which the sentence counts as finished, in frames.
 const END_FRAMES: usize = 130;
+/// The same when more sentences may follow: between two of them the model pauses for up to 1.5
+/// seconds, and stopping there would lose the rest.
+const PASSAGE_END_FRAMES: usize = 400;
 
 /// What to do with the speech so far.
 #[derive(Debug, PartialEq, Eq)]
@@ -39,11 +42,16 @@ pub(super) struct Pauses {
 }
 
 impl Pauses {
-    /// For speech that already has this `tempo`.
-    pub(super) fn new(tempo: Tempo) -> Self {
+    /// For this many sentences of speech that already has this `tempo`.
+    pub(super) fn new(tempo: Tempo, sentences: usize) -> Self {
+        let end_frames = if sentences > 1 {
+            PASSAGE_END_FRAMES
+        } else {
+            END_FRAMES
+        };
         Self {
             longest_pause: tempo.length(LONGEST_PAUSE),
-            end_frames: tempo.length(END_FRAMES),
+            end_frames: tempo.length(end_frames),
             rest: Vec::new(),
             held: Vec::new(),
             started: false,
@@ -98,7 +106,7 @@ fn is_quiet(frame: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{END_FRAMES, FRAME, LEAD_FRAMES, LONGEST_PAUSE, Next, Pauses};
+    use super::{END_FRAMES, FRAME, LEAD_FRAMES, LONGEST_PAUSE, Next, PASSAGE_END_FRAMES, Pauses};
     use crate::voice::tempo::Tempo;
 
     fn frames(count: usize, sample: i16) -> Vec<u8> {
@@ -114,14 +122,14 @@ mod tests {
 
     #[test]
     fn silence_before_the_first_word_is_cut() {
-        let mut pauses = Pauses::new(Tempo::NORMAL);
+        let mut pauses = Pauses::new(Tempo::NORMAL, 1);
         assert_eq!(played(&mut pauses, &frames(90, 10)), Some(0));
         assert_eq!(played(&mut pauses, &frames(5, 4000)), Some(LEAD_FRAMES + 5));
     }
 
     #[test]
     fn long_pauses_are_shortened_and_short_ones_kept() {
-        let mut pauses = Pauses::new(Tempo::NORMAL);
+        let mut pauses = Pauses::new(Tempo::NORMAL, 1);
         assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
         assert_eq!(played(&mut pauses, &frames(20, 0)), Some(0));
         assert_eq!(played(&mut pauses, &frames(1, -4000)), Some(21));
@@ -134,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_model_that_went_quiet_is_stopped() {
-        let mut pauses = Pauses::new(Tempo::NORMAL);
+        let mut pauses = Pauses::new(Tempo::NORMAL, 1);
         assert_eq!(
             played(&mut pauses, &frames(END_FRAMES * 2, 0)),
             Some(0),
@@ -145,8 +153,20 @@ mod tests {
     }
 
     #[test]
+    fn a_long_pause_between_sentences_is_not_the_end() {
+        let mut pauses = Pauses::new(Tempo::NORMAL, 2);
+        assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
+        assert_eq!(played(&mut pauses, &frames(200, 0)), Some(0));
+        assert_eq!(
+            played(&mut pauses, &frames(1, 4000)),
+            Some(LONGEST_PAUSE + 1)
+        );
+        assert_eq!(played(&mut pauses, &frames(PASSAGE_END_FRAMES, 0)), None);
+    }
+
+    #[test]
     fn fast_speech_has_short_pauses() {
-        let mut pauses = Pauses::new(Tempo::new(200));
+        let mut pauses = Pauses::new(Tempo::new(200), 1);
         assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
         assert_eq!(played(&mut pauses, &frames(END_FRAMES / 2 - 1, 0)), Some(0));
         assert_eq!(
@@ -162,8 +182,8 @@ mod tests {
         speech.extend(frames(3, 5000));
         speech.extend(frames(10, 100));
         speech.extend(frames(2, 5000));
-        let whole = Pauses::new(Tempo::NORMAL).push(&speech);
-        let mut pauses = Pauses::new(Tempo::NORMAL);
+        let whole = Pauses::new(Tempo::NORMAL, 1).push(&speech);
+        let mut pauses = Pauses::new(Tempo::NORMAL, 1);
         let mut joined = Vec::new();
         for chunk in speech.chunks(333) {
             if let Next::Play(bytes) = pauses.push(chunk) {

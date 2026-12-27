@@ -70,7 +70,7 @@ pub(super) struct Talk {
     /// Until when the phone plays the sound it got, or since when it is silent.
     plays_until: Instant,
     /// Sentences kept back while the user speaks.
-    held: Vec<String>,
+    held: Vec<(String, bool)>,
     /// The phone does not know yet that a new turn began.
     unshown_turn: bool,
 }
@@ -221,7 +221,7 @@ impl Call {
         }
         for piece in pieces {
             match piece {
-                Piece::Say(text) => self.say(&text),
+                Piece::Say(text) => self.speak(text, true),
                 Piece::Code if !self.talk.told_code => {
                     self.talk.told_code = true;
                     self.say(self.language.code());
@@ -273,22 +273,28 @@ impl Call {
         }
     }
 
+    /// Says something of its own, not as part of a reply.
     pub(super) fn say(&mut self, text: &str) {
+        self.speak(text.to_owned(), false);
+    }
+
+    fn speak(&mut self, text: String, joins: bool) {
         if self.hearing.is_some() {
-            self.talk.held.push(text.to_owned());
+            self.talk.held.push((text, joins));
         } else {
             self.talk.waiting += 1;
             self.actions.push(Action::Say {
                 turn: self.turn,
-                text: text.to_owned(),
+                text,
+                joins,
             });
         }
     }
 
     /// Says what was kept back, because the user said nothing after all.
     pub(super) fn release_held(&mut self) {
-        for text in std::mem::take(&mut self.talk.held) {
-            self.say(&text);
+        for (text, joins) in std::mem::take(&mut self.talk.held) {
+            self.speak(text, joins);
         }
     }
 

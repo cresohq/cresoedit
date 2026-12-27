@@ -24,8 +24,8 @@ fn sentences_are_spoken_in_order_and_old_ones_skipped() -> Result<(), Failure> {
     )?;
     assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Ready);
     speaker.begin(2);
-    speaker.say(1, String::from("Old"));
-    speaker.say(2, String::from("New"));
+    speaker.say(1, String::from("Old"), false);
+    speaker.say(2, String::from("New"), false);
     assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Spoken { turn: 1 });
     assert!(matches!(
         seen.recv_timeout(WAIT)?,
@@ -51,10 +51,65 @@ fn events_of(sentences: usize, work: Duration, speed: f64) -> Result<Vec<VoiceEv
         },
     )?;
     for _ in 0..sentences {
-        speaker.say(0, String::from("Hello"));
+        speaker.say(0, String::from("Hello"), false);
     }
     drop(speaker);
     Ok(seen.iter().collect())
+}
+
+/// The texts that the voice is asked for when it gets `sentences` while it still speaks a first one.
+fn asked_for(sentences: &[(u32, &str, bool)], speed: f64) -> Result<Vec<String>, Failure> {
+    // The first one takes long enough for the others to arrive, and plays for a second.
+    let server = VoiceServer::start_slow("me", 48_000, Duration::from_millis(20))?;
+    let mut client = VoiceClient::new(server.port, String::from("me"));
+    client.speed = Some(speed);
+    let (events, seen) = mpsc::channel();
+    let speaker = Speaker::new(
+        String::from("serena"),
+        Language::German,
+        move || Ok(client),
+        move |event| {
+            let _ = events.send(event);
+        },
+    )?;
+    speaker.say(0, String::from("First."), true);
+    while !matches!(seen.recv_timeout(WAIT)?, VoiceEvent::Sound { .. }) {}
+    for (turn, text, joins) in sentences {
+        speaker.say(*turn, String::from(*text), *joins);
+    }
+    drop(speaker);
+    let spoken = seen
+        .iter()
+        .filter(|event| matches!(event, VoiceEvent::Spoken { .. }));
+    assert_eq!(spoken.count(), sentences.len() + 1);
+    let mut texts = Vec::new();
+    for request in server.requests() {
+        let request: serde_json::Value = serde_json::from_str(&request)?;
+        let text = request.get("input").and_then(serde_json::Value::as_str);
+        texts.push(text.unwrap_or_default().to_owned());
+    }
+    Ok(texts)
+}
+
+#[test]
+fn what_waits_is_spoken_in_one_go() -> Result<(), Failure> {
+    let reply = [(0, "Second.", true), (0, "Third.", true)];
+    assert_eq!(asked_for(&reply, 18.0)?, ["First.", "Second. Third."]);
+    // A slow voice would be silent until all of it is made.
+    assert_eq!(asked_for(&reply, 1.2)?, ["First.", "Second.", "Third."]);
+    // A command to allow is read by itself, and another turn is skipped.
+    let mixed = [
+        (0, "Second.", true),
+        (0, "Run ls.", false),
+        (0, "Okay?", false),
+        (0, "Third.", true),
+        (1, "Old.", true),
+    ];
+    assert_eq!(
+        asked_for(&mixed, 18.0)?,
+        ["First.", "Second.", "Run ls.", "Okay?", "Third."]
+    );
+    Ok(())
 }
 
 #[test]

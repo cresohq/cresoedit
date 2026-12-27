@@ -112,6 +112,22 @@ fn a_dropped_sentence_does_not_count_for_the_next() {
     assert_eq!(next.push(sound(), later).len(), 4800);
 }
 
+#[test]
+fn a_long_passage_goes_on_after_a_pause_when_the_voice_gets_slow() {
+    let start = Instant::now();
+    let mut pace = Pace::default();
+    let mut passage = pace.sentence(Some(3.0), Tempo::NORMAL);
+    let second = sound().repeat(10);
+    assert_eq!(passage.push(second.clone(), start).len(), second.len());
+    let late = start + Duration::from_secs(5);
+    let mut held = 0;
+    while passage.push(second.clone(), late).is_empty() {
+        held += 1;
+    }
+    assert_eq!(held, 7, "eight seconds are enough");
+    assert_eq!(passage.push(second.clone(), late).len(), second.len());
+}
+
 proptest! {
     #[test]
     fn nothing_is_lost_and_at_most_one_pause_is_heard(
@@ -138,7 +154,7 @@ fn longest_silence(speech: &[bool], speed: f64) -> u128 {
     let start = Instant::now();
     let mut pace = Pace::default();
     let mut sentence = pace.sentence(Some(speed), Tempo::NORMAL);
-    let mut pauses = Pauses::new(Tempo::NORMAL);
+    let mut pauses = Pauses::new(Tempo::NORMAL, 1);
     let mut now = start;
     let mut played = Vec::new();
     for piece in speech.chunks(64) {

@@ -94,7 +94,8 @@ fn sentences_are_read_in_order_without_code_and_tables() -> TestResult {
     }
     assert_eq!(
         spoken,
-        ["Die Tests sind grün.", "Ich habe nichts weiter geändert."]
+        ["Die Tests sind grün. Ich habe nichts weiter geändert."],
+        "in one go, so both have the same intonation"
     );
     Ok(())
 }
@@ -117,8 +118,9 @@ fn only_a_little_is_made_ahead_and_stopping_is_quick() -> TestResult {
     let server = VoiceServer::start("me", LONG)?;
     let reader = Reader::default();
     let (ear, heard, _) = ear();
-    let text = "This is the first one. This is the second one.";
-    reader.start(text, voice(&server), ear);
+    // Too long for one passage.
+    let text = "This is one more sentence. ".repeat(40);
+    reader.start(&text, voice(&server), ear);
     assert_eq!(heard.recv_timeout(WAIT)?, Heard::Sound);
     std::thread::sleep(Duration::from_millis(500));
     assert!(reader.is_reading());
@@ -186,10 +188,11 @@ fn a_computer_that_cannot_keep_up_says_so() -> TestResult {
     let server = VoiceServer::start_slow("me", 9600, Duration::from_millis(110))?;
     let reader = Reader::default();
     let (ear, heard, _) = ear();
-    let text = &"This is one more sentence. ".repeat(5);
+    // Two passages. The first one does not count, because it also loads the model.
+    let text = &"This is one more sentence. ".repeat(40);
     reader.start(text, voice(&server), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);
-    assert_eq!(server.requests().len(), 4);
+    assert_eq!(server.requests().len(), 2);
     let (ear, heard, _) = self::ear();
     reader.start(text, || Err(VoiceError::TooSlow), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);

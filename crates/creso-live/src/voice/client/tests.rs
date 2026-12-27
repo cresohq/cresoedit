@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::{Generated, VoiceClient};
 use crate::phrases::Language;
 use crate::voice::VoiceError;
+use crate::voice::passage::Passage;
 use crate::voice::tempo::Tempo;
 use crate::voice::test_server::VoiceServer;
 
@@ -24,7 +25,7 @@ fn sound_arrives_and_can_be_stopped() -> Result<(), Box<dyn std::error::Error>> 
     let client = VoiceClient::new(server.port, String::from("me"));
     let mut played = 0;
     let made = client.speak(
-        "Hallo",
+        &Passage::new("Hallo"),
         "serena",
         Some(Language::German),
         Tempo::NORMAL,
@@ -36,10 +37,16 @@ fn sound_arrives_and_can_be_stopped() -> Result<(), Box<dyn std::error::Error>> 
     assert_eq!(played, 48_000);
     assert_eq!(made.sound, Duration::from_secs(1));
     let mut calls = 0;
-    client.speak("Hallo", "serena", None, Tempo::NORMAL, |_| {
-        calls += 1;
-        false
-    })?;
+    client.speak(
+        &Passage::new("Hallo"),
+        "serena",
+        None,
+        Tempo::NORMAL,
+        |_| {
+            calls += 1;
+            false
+        },
+    )?;
     assert_eq!(calls, 1);
     let requests = server.requests();
     let request: Value = serde_json::from_str(requests.first().ok_or("no request")?)?;
@@ -59,10 +66,16 @@ fn a_faster_voice_makes_less_sound_from_the_same_work() -> Result<(), Failure> {
     let server = VoiceServer::start("me", 48_000)?;
     let client = VoiceClient::new(server.port, String::from("me"));
     let mut played = 0;
-    let made = client.speak("Hallo", "serena", None, Tempo::new(200), |sound| {
-        played += sound.len();
-        true
-    })?;
+    let made = client.speak(
+        &Passage::new("Hallo"),
+        "serena",
+        None,
+        Tempo::new(200),
+        |sound| {
+            played += sound.len();
+            true
+        },
+    )?;
     assert_eq!(played, 24_000);
     assert_eq!(made.sound, Duration::from_secs(1));
     Ok(())
@@ -86,7 +99,7 @@ fn a_voice_that_does_not_get_ready_with_a_sentence_is_too_slow() -> Result<(), F
     let mut client = VoiceClient::new(server.port, String::from("me"));
     client.agent = super::agent(Duration::from_millis(200));
     let made = client.speak(
-        "Hallo",
+        &Passage::new("Hallo"),
         "serena",
         Some(Language::German),
         Tempo::NORMAL,
@@ -96,7 +109,7 @@ fn a_voice_that_does_not_get_ready_with_a_sentence_is_too_slow() -> Result<(), F
     drop(server);
     client.base = String::from("http://127.0.0.1:1");
     let made = client.speak(
-        "Hallo",
+        &Passage::new("Hallo"),
         "serena",
         Some(Language::German),
         Tempo::NORMAL,

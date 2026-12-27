@@ -346,13 +346,13 @@ pub(crate) fn chosen_voice(wanted: Option<&str>) -> String {
 
 /// Speaks sentences.
 trait Speak: Send {
-    fn say(&self, turn: u32, text: String);
+    fn say(&self, turn: u32, text: String, joins: bool);
     fn begin(&self, turn: u32);
 }
 
 impl Speak for Speaker {
-    fn say(&self, turn: u32, text: String) {
-        Self::say(self, turn, text);
+    fn say(&self, turn: u32, text: String, joins: bool) {
+        Self::say(self, turn, text, joins);
     }
 
     fn begin(&self, turn: u32) {
@@ -594,7 +594,7 @@ impl Session {
                     Action::Send(message) => self.send(message),
                     Action::Play { turn, pcm } => self.send_frame(LiveFrame::Sound { turn, pcm }),
                     Action::BeginTurn(turn) => parts.speaker.begin(turn),
-                    Action::Say { turn, text } => parts.speaker.say(turn, text),
+                    Action::Say { turn, text, joins } => parts.speaker.say(turn, text, joins),
                     Action::Prompt(prompt) => parts.agent.prompt(prompt),
                     Action::Cancel => parts.agent.cancel(),
                     Action::Answer { request, accepted } => {

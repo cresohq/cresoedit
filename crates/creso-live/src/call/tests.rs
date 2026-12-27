@@ -70,7 +70,7 @@ impl Scene {
                     }
                     Action::Play { .. } => {}
                     Action::BeginTurn(turn) => self.done.push(format!("turn {turn}")),
-                    Action::Say { turn, text } => {
+                    Action::Say { turn, text, .. } => {
                         self.done.push(format!("say {text}"));
                         let pcm = vec![0; 48_000];
                         self.call.voice(VoiceEvent::Sound { turn, pcm }, self.now);

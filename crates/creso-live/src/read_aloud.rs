@@ -1,7 +1,7 @@
 //! Reads one reply of a chat aloud with the voice of Live.
 //!
 //! Only one reply is read at a time, on whatever device: starting another one ends it, and so
-//! does a call. The text is spoken sentence by sentence and only a little ahead of what is
+//! does a call. The text is spoken in passages of a few sentences and only a little ahead of what is
 //! heard, so stopping early wastes no work.
 
 #[cfg(test)]
@@ -19,7 +19,7 @@ use tracing::{debug, warn};
 use crate::session::{LiveCalls, chosen_voice};
 use crate::speakable::{Piece, pieces_of};
 use crate::spoken_language::language_of;
-use crate::voice::{Speech, VoiceClient, VoiceError, VoiceUse};
+use crate::voice::{Passage, Speech, VoiceClient, VoiceError, VoiceUse};
 
 /// Sound made ahead of what is heard.
 const AHEAD: Duration = Duration::from_secs(15);
@@ -212,7 +212,10 @@ fn read(
     let voice = chosen_voice(None);
     let language = language_of(&sentences.join(" "));
     let mut speech = Speech::new(client, &voice);
-    for sentence in sentences {
+    let mut sentences = sentences.iter().peekable();
+    while let Some(sentence) = sentences.next() {
+        let mut passage = Passage::new(sentence);
+        while speech.can_join() && sentences.next_if(|next| passage.add(next)).is_some() {}
         let enough = speech
             .plays_until()
             .and_then(|until| until.checked_sub(AHEAD));
@@ -220,7 +223,7 @@ fn read(
             return ReadingEnd::Stopped;
         }
         let mut end = None;
-        let said = speech.say(sentence, language, |pcm| {
+        let said = speech.say(&passage, language, |pcm| {
             if !listener.is_wanted() || !matches!(stopped.try_recv(), Err(TryRecvError::Empty)) {
                 end = Some(ReadingEnd::Stopped);
             } else if !pcm.is_empty()

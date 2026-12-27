@@ -17,6 +17,10 @@ use super::tempo::Tempo;
 /// The longest piece of sound the voice program makes at once is 0.64 seconds; this has some room.
 const PIECE: Duration = Duration::from_millis(800);
 
+/// Sound collected after the voice got slow in the middle of its speech, so that a short sentence is
+/// interrupted once at most and a long passage does not stay silent until it is complete.
+const CATCH_UP: Duration = Duration::from_secs(8);
+
 /// Silence that belongs to the speech and not to the end of a sound.
 const SHORTEST_PAUSE: Duration = Duration::from_millis(60);
 
@@ -80,7 +84,7 @@ pub(super) struct SentencePace<'a> {
     /// How much sound the phone needs to have when the sentence starts.
     lead: Duration,
     has_started: bool,
-    /// Goes on after a pause of the speaker in which the phone ran dry.
+    /// Goes on after the phone ran dry.
     is_resuming: bool,
     held: Vec<u8>,
 }
@@ -93,14 +97,11 @@ impl SentencePace<'_> {
             return sound;
         }
         if self.has_started && self.held.is_empty() && self.pace.silent_for(now) > Duration::ZERO {
-            if sound_length(leading_silence(&sound)) >= SHORTEST_PAUSE {
-                // The phone ran dry while the speaker paused. That is no gap, but the sentence
-                // needs a new start.
-                self.is_resuming = true;
-            } else {
-                // It got slow within the sentence, for example because a build started. One
-                // pause is enough.
-                self.waits_for_end = true;
+            // The phone ran dry, so the speech needs a new start. While the speaker paused that is
+            // no gap. Otherwise the voice got slow, for example because a build started.
+            self.is_resuming = true;
+            if sound_length(leading_silence(&sound)) < SHORTEST_PAUSE {
+                self.lead = CATCH_UP;
             }
         }
         self.held.extend(sound);

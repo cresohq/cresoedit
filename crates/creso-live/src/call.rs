@@ -43,7 +43,12 @@ pub(crate) enum Action {
     /// Stop the voice and skip what it still had to say.
     BeginTurn(u32),
     /// Speak a sentence.
-    Say { turn: u32, text: String },
+    Say {
+        turn: u32,
+        text: String,
+        /// Whether it may be spoken in one go with its neighbors.
+        joins: bool,
+    },
     /// Send a prompt to the agent of the call.
     Prompt(String),
     /// Stop the running turn of the agent.

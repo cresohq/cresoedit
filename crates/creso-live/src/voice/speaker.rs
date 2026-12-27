@@ -2,11 +2,17 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
+use std::time::{Duration, Instant};
 
-use super::{Speech, VoiceClient, VoiceError};
+use super::{Passage, Speech, VoiceClient, VoiceError};
 use crate::phrases::Language;
+
+/// What the phone still has to play when the next sentences are made at the latest.
+const RESERVE: Duration = Duration::from_secs(4);
+/// Longest wait between two looks whether the turn goes on.
+const LOOK: Duration = Duration::from_millis(50);
 
 /// What the voice reports while it works.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +32,7 @@ pub(crate) enum VoiceEvent {
 struct Sentence {
     turn: u32,
     text: String,
+    joins: bool,
 }
 
 /// Queue of the sentences to speak. Dropping it ends its thread after the current sentence.
@@ -61,9 +68,9 @@ impl Speaker {
         Ok(Self { sentences, turn })
     }
 
-    /// Adds a sentence.
-    pub(crate) fn say(&self, turn: u32, text: String) {
-        let _ = self.sentences.send(Sentence { turn, text });
+    /// Adds a sentence. One that `joins` may be spoken in one go with its neighbors that do, too.
+    pub(crate) fn say(&self, turn: u32, text: String, joins: bool) {
+        let _ = self.sentences.send(Sentence { turn, text, joins });
     }
 
     /// Goes on to `turn`: stops the sentence being spoken and skips the waiting ones.
@@ -81,13 +88,19 @@ fn speak_all(
 ) {
     let mut speech = Speech::new(client, voice);
     let mut last_turn = None;
-    for Sentence { turn, text } in queue {
+    let mut next = None;
+    while let Some(sentence) = next.take().or_else(|| queue.recv().ok()) {
+        let turn = sentence.turn;
         let wanted = || current.load(Ordering::Acquire) == turn;
+        let mut sentences = 1;
         if wanted() {
             if last_turn.replace(turn) != Some(turn) {
                 speech.silence();
             }
-            let said = speech.say(&text, Some(language), |pcm| {
+            let passage;
+            (passage, next) = gather(&sentence, &speech, queue, &wanted);
+            sentences = passage.sentences;
+            let said = speech.say(&passage, Some(language), |pcm| {
                 if !pcm.is_empty() && wanted() {
                     events(VoiceEvent::Sound { turn, pcm });
                 }
@@ -99,8 +112,42 @@ fn speak_all(
                 Err(err) => return events(VoiceEvent::Failed(err.to_string())),
             }
         }
-        events(VoiceEvent::Spoken { turn });
+        for _ in 0..sentences {
+            events(VoiceEvent::Spoken { turn });
+        }
     }
+}
+
+/// Collects what is spoken in one go with `first`, while the phone still has enough to play. Also
+/// returns a sentence that came next but does not belong to it.
+fn gather(
+    first: &Sentence,
+    speech: &Speech<'_>,
+    queue: &mpsc::Receiver<Sentence>,
+    wanted: &impl Fn() -> bool,
+) -> (Passage, Option<Sentence>) {
+    let mut passage = Passage::new(&first.text);
+    if !first.joins || !speech.can_join() {
+        return (passage, None);
+    }
+    let until = speech
+        .plays_until()
+        .and_then(|until| until.checked_sub(RESERVE));
+    while wanted() {
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(Instant::now())
+        });
+        match queue.recv_timeout(left.min(LOOK)) {
+            Ok(next) => {
+                if !next.joins || next.turn != first.turn || !passage.add(&next.text) {
+                    return (passage, Some(next));
+                }
+            }
+            Err(RecvTimeoutError::Timeout) if !left.is_zero() => {}
+            Err(_) => break,
+        }
+    }
+    (passage, None)
 }
 
 #[cfg(test)]

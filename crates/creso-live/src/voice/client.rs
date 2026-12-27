@@ -7,6 +7,7 @@ use creso_speech::VOICES;
 use serde_json::{Value, json};
 
 use super::VoiceError;
+use super::passage::Passage;
 use super::pauses::{Next, Pauses};
 use super::tempo::{SharedTempo, Stretch, Tempo};
 use crate::phrases::Language;
@@ -23,7 +24,7 @@ const MODEL_FRAMES: usize = 12;
 /// Slow speech in characters per second, to limit how long a sentence may get.
 const SLOW_CHARS: usize = 7;
 const SPARE_SECS: usize = 3;
-/// Every sentence is made on its own. The same start and little chance keep the intonation alike.
+/// Every passage is made on its own. The same start and little chance keep the intonation alike.
 const SEED: u32 = 7;
 /// The model's own default is 0.9.
 const TEMPERATURE: f32 = 0.5;
@@ -110,29 +111,35 @@ impl VoiceClient {
         })
     }
 
-    /// Speaks `text`, which is in `language` if that is known, at `tempo` and hands out the sound
+    /// Speaks `passage`, which is in `language` if that is known, at `tempo` and hands out the sound
     /// as it is made, until `play` returns `false`.
     pub(super) fn speak(
         &self,
-        text: &str,
+        passage: &Passage,
         voice: &str,
         language: Option<Language>,
         tempo: Tempo,
         play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
-        self.generate(text, (voice, language), tempo, None, play)
+        self.generate(passage, (voice, language), tempo, None, play)
     }
 
     /// Speaks for nobody, for `limit` at most, to find out how fast the voice is.
     pub(super) fn measure(&self, text: &str, limit: Duration) -> Result<Generated, VoiceError> {
         let voice = VOICES.first().unwrap_or(&"");
         let voice = (*voice, Some(Language::English));
-        self.generate(text, voice, Tempo::NORMAL, Some(limit), |_| true)
+        self.generate(
+            &Passage::new(text),
+            voice,
+            Tempo::NORMAL,
+            Some(limit),
+            |_| true,
+        )
     }
 
     fn generate(
         &self,
-        text: &str,
+        Passage { text, sentences }: &Passage,
         (voice, language): (&str, Option<Language>),
         tempo: Tempo,
         limit: Option<Duration>,
@@ -159,7 +166,7 @@ impl VoiceClient {
             .send_json(request)
             .map_err(slow_or_broken)?;
         let mut reader = answer.body_mut().as_reader();
-        let mut pauses = Pauses::new(tempo);
+        let mut pauses = Pauses::new(tempo, *sentences);
         let mut stretch = Stretch::new(tempo);
         let mut chunk = vec![0_u8; CHUNK].into_boxed_slice();
         let mut bytes = 0_usize;

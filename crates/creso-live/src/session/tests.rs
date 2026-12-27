@@ -56,7 +56,7 @@ impl Agent for FakeAgent {
 struct FakeVoice(Mutex<Sender<Input>>);
 
 impl Speak for FakeVoice {
-    fn say(&self, turn: u32, _: String) {
+    fn say(&self, turn: u32, _: String, _: bool) {
         let inputs = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         for event in [
             VoiceEvent::Sound {
