@@ -149,6 +149,11 @@ sign_app_bundle() {
         sign_sparkle_app "${app_bundle}/Contents/Helpers/sparkle.app" "$identity"
     fi
 
+    if [[ -f "${app_bundle}/Contents/MacOS/cresoedit-voice" ]]; then
+        echo "==> Signing the voice of Live calls..."
+        sign_macho_binary "${app_bundle}/Contents/MacOS/cresoedit-voice" "$identity" dev.cresoedit.voice
+    fi
+
     if [[ "$identity" == "-" ]]; then
         echo "==> Ad-hoc signing ${app_bundle}..."
         codesign --force --sign - "$app_bundle"

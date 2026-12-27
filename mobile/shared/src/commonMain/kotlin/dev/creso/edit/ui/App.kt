@@ -60,8 +60,10 @@ fun CresoApp(app: AppController) {
         CresoTheme(currentPalette(app)) {
             CompositionLocalProvider(LocalContentColor provides Creso.colors.text) {
                 Box(Modifier.fillMaxSize().background(Creso.colors.background)) {
-                    val routineForm = app.session?.routineForm
-                    if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
+                    WithCall(app) {
+                        val routineForm = app.session?.routineForm
+                        if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
+                    }
                     Overlays()
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {

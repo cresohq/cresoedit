@@ -24,6 +24,17 @@ interface LiveConnection {
     fun close()
 }
 
+/** The connection of a Live call. */
+interface CallConnection {
+    /** The next event that means something to this app, or `null` once the connection is closed. */
+    suspend fun receive(): CallEvent?
+
+    /** Sends [command]; `false` when the connection is gone. */
+    suspend fun send(command: CallCommand): Boolean
+
+    fun close()
+}
+
 /** The way to one computer: over the network, or into the demo. */
 interface Transport {
     /** @throws NoAnswerException without an HTTP answer. */
@@ -31,4 +42,7 @@ interface Transport {
 
     /** @throws NoAnswerException when the connection cannot be opened, whatever the reason. */
     suspend fun openLive(): LiveConnection
+
+    /** Opens the connection of a Live call. @throws NoAnswerException like [openLive]. */
+    suspend fun openCall(): CallConnection = throw NoAnswerException()
 }

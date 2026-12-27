@@ -5,11 +5,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.creso.edit.api.ApiException
+import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.ChatSummary
 import dev.creso.edit.api.CompanionApi
 import dev.creso.edit.api.GitOverview
 import dev.creso.edit.api.LiveConnection
 import dev.creso.edit.api.Me
+import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.api.PilotStatus
 import dev.creso.edit.api.Routine
 import dev.creso.edit.api.Workspace
@@ -64,6 +66,8 @@ class ComputerSession(
     val api: CompanionApi,
     openLive: suspend () -> LiveConnection,
     internal val env: SessionEnvironment,
+    /** Opens the connection of a Live call. */
+    internal val openCall: suspend () -> CallConnection = { throw NoAnswerException() },
 ) {
     var link by mutableStateOf(LinkStatus.Connecting)
         private set

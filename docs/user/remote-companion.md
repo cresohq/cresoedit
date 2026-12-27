@@ -42,7 +42,7 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and one more: it pairs with several computers. It is not open to everyone in an app store yet. On Android, you get it as a [tester on Google Play](#get-the-android-app-as-a-tester); for the iPhone, [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode).
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). It is not open to everyone in an app store yet. On Android, you get it as a [tester on Google Play](#get-the-android-app-as-a-tester); for the iPhone, [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode).
 
 ### Get the Android app as a tester
 
@@ -63,9 +63,35 @@ Without Google Play, you can [build the app from the source code](https://github
 - **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times. **Privacy Policy** opens the privacy policy in the browser. **Licenses** shows the license of the app, where its source code is, and the notices of the libraries it contains.
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
 
-The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Access tokens are encrypted on the phone and are not part of backups.
+The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Only a running [Live call](#talk-to-your-agents-live) goes on in the background. Access tokens are encrypted on the phone and are not part of backups.
 
 Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
+
+## Talk to your agents: Live
+
+In the phone app you can call your computer and talk to it, for example on a walk: ask what your agents are doing, give them work, and answer their questions. One of your own agents holds the conversation, so any provider works, with your existing account. It costs what a chat with that agent costs.
+
+For now the computer has to be a **Mac**; Live was built for and measured on Apple silicon. On Linux and Windows, **Settings → Speech** shows **Not available**.
+
+**Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 900 MB). It speaks German and English and runs on your computer.
+
+**Call:** tap the Live button (the sound wave at the top of the app) and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
+
+- **Ask and hand out work:** "What's going on?", "Tell the login chat to add a test", "Start a new chat in the shop project: fix the search". The work happens in normal chats, which you also see on the computer. When a chat you started or wrote to in the call is done, Live tells you the result.
+- **Interrupt** silences the computer, so you can speak. The phone does not listen while the computer works or speaks, so it never hears itself.
+- **Mute** stops listening. **Hang Up** ends the call.
+- **Go on with something else:** the arrow at the top shows your chats while the call continues; tap the strip at the top to come back. The call also goes on in other apps and with the screen locked. On Android a notification shows it, with **Hang Up**. During a phone call Live pauses.
+- After a short loss of the connection the call goes on where it was. The computer waits 30 seconds for the phone.
+
+**Permissions:** when a chat needs one, Live reads the question out and shows it. A clear spoken "yes" or "no" is enough for harmless requests, such as reading files, editing a file of the project, or running tests. Everything else needs a tap: deleting or moving files, pushing, publishing, plans, long commands, and whatever CresoEdit cannot judge. What does not fit on the phone in full is answered on the computer. With **Allow remote approvals** off, Live only reports that a chat waits.
+
+**Options** (the button at the top right of the call) apply from the next call on: the agent, its account and model, the language, and the voice.
+
+**Projects by voice** are off by default. Turn on **Let paired devices add projects** in **Settings → Remote → Live** to say "Open my notes project" for a project you have saved, or "Create a new project called …". New ones are created in the **Folder for new projects** you choose there, never elsewhere. Live does this only when you ask for it, and the computer does not ask again.
+
+**What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text only. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat; it is not saved as a chat.
+
+When no call has been made for a few minutes, the voice is removed from memory. While you never use Live, it costs nothing.
 
 ## Network options
 

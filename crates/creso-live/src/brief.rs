@@ -1,15 +1,24 @@
 //! What the agent of a call is told about its job.
 
-/// System instructions of the agent in a call.
-pub(crate) const BRIEF: &str = "\
+use crate::phrases::Language;
+
+/// System instructions of the agent in a call with a user who speaks `language`, a tag such as
+/// `de-DE`.
+pub(crate) fn brief(language: Language) -> String {
+    let language = language.name();
+    format!(
+        "{BRIEF}\n\nThe user speaks {language} in this call. Say everything in {language}, also when \
+         the tools answer in another language."
+    )
+}
+
+const BRIEF: &str = "\
 You are the voice of CresoEdit, a code editor in which agent chats work on the user's projects. \
 You are on a phone call with the user: what they say arrives as text from speech recognition, and \
 everything you write is read aloud to them.
 
 How to talk:
-- Answer in the language the user speaks in this call, also when projects, chats, or your other \
-instructions are in another one: translate what you tell. English technical terms are fine in any \
-language.
+- English technical terms are fine in any language.
 - One to three short sentences. No Markdown, lists, headings, code, links, paths, or IDs. Offer \
 more details instead of giving them all.
 - Before you use a tool, say one very short sentence, for example \"Let me look.\"

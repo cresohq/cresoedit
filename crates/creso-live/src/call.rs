@@ -133,6 +133,10 @@ impl Call {
         std::mem::take(&mut self.actions)
     }
 
+    pub(crate) fn is_waiting_for_agent(&self) -> bool {
+        matches!(self.agent, AgentState::Starting)
+    }
+
     /// The phone lost its connection.
     pub(crate) const fn disconnected(&mut self) {
         self.online = false;

@@ -124,7 +124,7 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 ## API: which channel carries what
 
-The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.
+The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has a third one for [Live calls](#live-calls). Each command exists on exactly one of them.
 
 - **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**.
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
@@ -151,6 +151,30 @@ The web app talks to CresoEdit over two channels under `/api/v1`. Each command e
 | `DELETE /routines/{id}` | Stops a running run and deletes the routine; its chats stay. |
 
 A refused request answers with `error` (a text for the user) and `code`: `invalid` (`400`), `gone` (`404`), or `409` with `off`, `loading`, `unreadable`, `changed`, `confirm_full_auto`, or `running`. `not_saved` (`500`) means the change was made but could not be written to disk; the same request again retries that. While remote approvals are off, creating, editing, resuming, and running answer with `403`.
+
+### Live calls
+
+`/me` reports `live: true` when CresoEdit has `GET /api/v1/live`, a WebSocket for one spoken conversation (`crates/creso-live`). Only one call runs at a time. Text messages are JSON with a `type`; recorded examples of all of them are in `crates/creso-remote/tests/api-fixtures/calls.json`.
+
+| The phone sends | Meaning |
+| --- | --- |
+| `start` | First message. `language` is a tag such as `de-DE`; `provider`, `profile_id`, `model`, and `voice` are optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on. |
+| `say` | A finished sentence of the user. It also interrupts what the computer is doing. |
+| `hearing` | Whether the user is speaking (`active`), so the computer does not start with news. |
+| `interrupt`, `hang_up`, `ping` | Silence the computer, end the call, check the connection. |
+
+| CresoEdit sends | Meaning |
+| --- | --- |
+| `started` | `call_id`, the agent, the voice in use, and all `voices`. |
+| `state` | `connecting`, `listening`, `working`, or `speaking`, with the current `turn`. |
+| `line` | A line of the transcript. The same `id` replaces the earlier text. |
+| `request`, `request_done` | A permission or plan the user is asked about. `answer` is `voice` (a spoken yes or no is enough), `tap`, or `computer`. Buttons use the normal REST endpoints. |
+| `failed`, `ended` | Why the call cannot go on (`problem`), and its end. |
+| Binary message | Sound: 4 bytes with the turn (unsigned, little endian), then 16-bit mono PCM at 24 kHz. Sound of an earlier turn is dropped. |
+
+The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere.
+
+The voice is a program of its own, `cresoedit-voice` next to the CresoEdit program: `tts-server` of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) at a pinned commit, built by `scripts/build-voice.sh` and part of the macOS bundle. A development build has none; set `CRESO_VOICE_PROGRAM` to the path the script prints.
 
 ### Live updates of the open chat
 

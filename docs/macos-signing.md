@@ -103,6 +103,7 @@ The release script runs these steps automatically:
 2. Runs `./scripts/bundle-macos.sh` with `CRESO_CODESIGN_IDENTITY` set:
    - Builds and signs the bundled native Color Picker executable (`plugin` inside `Contents/Resources/addons/creso.color-picker.zip`) with Hardened Runtime and a secure timestamp so Apple notarization accepts the nested archive.
    - Signs `Contents/Helpers/sparkle.app` **inside-out** (`Downloader.xpc`, `Installer.xpc`, `Updater.app`, `Autoupdate`, `Sparkle.framework`, then `sparkle.app`).
+   - Signs `Contents/MacOS/cresoedit-voice`, the voice of Live calls, which `scripts/build-voice.sh` builds first (needs CMake).
    - Signs `CresoEdit.app` with Hardened Runtime, secure timestamp, and [`crates/creso-app/assets/entitlements.plist`](../crates/creso-app/assets/entitlements.plist).
 3. Submits `CresoEdit.app` to Apple's Notary service via `xcrun notarytool submit --wait`. On failure, it automatically prints the notarization log.
 4. Staples the notarization ticket directly onto `CresoEdit.app` (`xcrun stapler staple`) and verifies Gatekeeper acceptance (`spctl --assess --type execute --verbose=4`).

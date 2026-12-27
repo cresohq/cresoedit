@@ -3,6 +3,7 @@ package dev.creso.edit.session
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.creso.edit.call.FakeCallAudio
 import dev.creso.edit.demo.DemoTransport
 import dev.creso.edit.logic.BERLIN
 import dev.creso.edit.logic.TestClock
@@ -82,6 +83,7 @@ internal class TestApp(
     val secrets = MemorySecrets()
     val network = TestNetworkAccess()
     val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val callAudio = FakeCallAudio()
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
     val computers = mutableMapOf<String, FakeComputer>()
     private val times = Times(clock, { BERLIN })
@@ -97,6 +99,7 @@ internal class TestApp(
             object : Clipboard {
                 override fun copy(text: String) = Unit
             },
+            callAudio,
             { true },
             allowsHttpEverywhere,
         )

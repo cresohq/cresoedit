@@ -1,0 +1,208 @@
+{
+  "received": [
+    {
+      "agent": "Codex",
+      "call_id": "call-1",
+      "type": "started",
+      "voice": "serena",
+      "voices": [
+        "serena",
+        "ryan"
+      ]
+    },
+    {
+      "state": "connecting",
+      "turn": 0,
+      "type": "state"
+    },
+    {
+      "state": "listening",
+      "turn": 1,
+      "type": "state"
+    },
+    {
+      "state": "working",
+      "turn": 2,
+      "type": "state"
+    },
+    {
+      "state": "speaking",
+      "turn": 3,
+      "type": "state"
+    },
+    {
+      "id": 0,
+      "text": "Line 0",
+      "type": "line",
+      "who": "you"
+    },
+    {
+      "id": 1,
+      "text": "Line 1",
+      "type": "line",
+      "who": "agent"
+    },
+    {
+      "id": 2,
+      "text": "Line 2",
+      "type": "line",
+      "who": "host"
+    },
+    {
+      "allow_option": "allow",
+      "answer": "voice",
+      "chat": "Fix the cart",
+      "chat_id": "chat-1",
+      "command": true,
+      "detail": "cargo test",
+      "id": "ws-1/chat-1/1",
+      "plan": false,
+      "project": "shop",
+      "reject_option": "reject",
+      "request_id": "1",
+      "title": "Run command",
+      "type": "request",
+      "workspace_id": "ws-1"
+    },
+    {
+      "answer": "tap",
+      "chat": "Fix the cart",
+      "chat_id": "chat-1",
+      "command": false,
+      "detail": "Splits the checkout into three steps.",
+      "id": "ws-1/chat-1/2",
+      "plan": true,
+      "project": "shop",
+      "request_id": "2",
+      "title": "New checkout",
+      "type": "request",
+      "workspace_id": "ws-1"
+    },
+    {
+      "allow_option": "allow",
+      "answer": "computer",
+      "chat": "Fix the cart",
+      "chat_id": "chat-1",
+      "command": true,
+      "detail": "cargo test",
+      "id": "ws-1/chat-1/3",
+      "plan": false,
+      "project": "shop",
+      "reject_option": "reject",
+      "request_id": "3",
+      "title": "Run command",
+      "type": "request",
+      "workspace_id": "ws-1"
+    },
+    {
+      "id": "ws-1/chat-1/1",
+      "type": "request_done"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "no_voice_model",
+      "type": "failed"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "no_voice",
+      "type": "failed"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "too_slow",
+      "type": "failed"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "busy",
+      "type": "failed"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "agent",
+      "type": "failed"
+    },
+    {
+      "message": "What is wrong.",
+      "problem": "voice",
+      "type": "failed"
+    },
+    {
+      "type": "ended"
+    },
+    {
+      "type": "pong"
+    }
+  ],
+  "sent": [
+    {
+      "message": "Start(LiveStart { call_id: None, provider: None, profile_id: None, model: None, voice: None, language: \"de-DE\" })",
+      "send": {
+        "language": "de-DE",
+        "type": "start"
+      }
+    },
+    {
+      "message": "Start(LiveStart { call_id: Some(\"call-1\"), provider: Some(Codex), profile_id: Some(\"work\"), model: Some(\"fast\"), voice: Some(\"ryan\"), language: \"en-US\" })",
+      "send": {
+        "call_id": "call-1",
+        "language": "en-US",
+        "model": "fast",
+        "profile_id": "work",
+        "provider": "codex",
+        "type": "start",
+        "voice": "ryan"
+      }
+    },
+    {
+      "message": "Say { text: \"What is going on?\" }",
+      "send": {
+        "text": "What is going on?",
+        "type": "say"
+      }
+    },
+    {
+      "message": "Hearing { active: true }",
+      "send": {
+        "active": true,
+        "type": "hearing"
+      }
+    },
+    {
+      "message": "Hearing { active: false }",
+      "send": {
+        "active": false,
+        "type": "hearing"
+      }
+    },
+    {
+      "message": "Interrupt",
+      "send": {
+        "type": "interrupt"
+      }
+    },
+    {
+      "message": "HangUp",
+      "send": {
+        "type": "hang_up"
+      }
+    },
+    {
+      "message": "Ping",
+      "send": {
+        "type": "ping"
+      }
+    }
+  ],
+  "sound": [
+    2,
+    1,
+    0,
+    0,
+    1,
+    0,
+    255,
+    127
+  ]
+}

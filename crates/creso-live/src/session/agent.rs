@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
 
+use creso_agents::creso_mcp::live::LIVE_TOOLS;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::transport::{McpSocketServer, TokenStore};
-use creso_agents::creso_mcp::{ToolAccess, build_launch_server};
+use creso_agents::creso_mcp::{CRESOEDIT_MCP_SERVER_KEY, ToolAccess, build_launch_server};
 use creso_agents::{
     AgentEvent, AgentHub, LocalSessionId, PermissionOptionKind, PermissionRequest, ProviderId,
     SessionLaunchSpec, ToolCallStatus, oneshot_model_choice, trust_workspace,
@@ -15,7 +16,8 @@ use creso_agents::{
 use tracing::{debug, warn};
 
 use super::{AgentInput, Input};
-use crate::brief::BRIEF;
+use crate::brief::brief;
+use crate::phrases::Language;
 use crate::risk::option_of;
 use crate::tools::Tools;
 
@@ -36,6 +38,7 @@ impl HubAgent {
     /// Starts the agent, which reports to `inputs`.
     pub(super) fn start(
         mut spec: SessionLaunchSpec,
+        language: Language,
         tools: Tools,
         inputs: &Sender<Input>,
     ) -> Result<Self, String> {
@@ -64,7 +67,7 @@ impl HubAgent {
             ToolAccess::LIVE,
             0,
         )];
-        spec.system_instructions = Some(String::from(BRIEF));
+        spec.system_instructions = Some(brief(language));
         let (provider, model) = (spec.provider, spec.initial_model.clone());
         let mut hub = AgentHub::new();
         let events = hub.event_receiver();
@@ -172,7 +175,7 @@ impl Reader {
                 AgentInput::Tool
             }
             AgentEvent::PermissionRequested { request, .. } => {
-                let answer = answer_own_request(&request);
+                let answer = answer_own_request(self.provider, &request);
                 debug!(title = %request.title, allowed = !answer.is_empty(), "Live agent asked for permission");
                 self.with_hub(|hub| {
                     hub.respond_permission(self.session, request.request_id, answer)
@@ -206,8 +209,10 @@ impl Reader {
 }
 
 /// The agent of a call may use the tools of CresoEdit and nothing else. An empty answer rejects.
-fn answer_own_request(request: &PermissionRequest) -> String {
-    let kind = if request.is_builtin_cresoedit_mcp() {
+fn answer_own_request(provider: ProviderId, request: &PermissionRequest) -> String {
+    let own_tool = request.is_builtin_cresoedit_mcp()
+        || (provider == ProviderId::Cursor && is_cursor_title_of_own_tool(request));
+    let kind = if own_tool {
         PermissionOptionKind::AllowOnce
     } else {
         PermissionOptionKind::RejectOnce
@@ -223,35 +228,60 @@ fn answer_own_request(request: &PermissionRequest) -> String {
         .to_owned()
 }
 
+/// Cursor names an MCP tool nowhere but in the title, as `<server>-<tool>: <tool>`. Commands and
+/// files have their own kinds of requests there.
+fn is_cursor_title_of_own_tool(request: &PermissionRequest) -> bool {
+    request.tool_name.as_deref() == Some("other")
+        && request.command.is_none()
+        && request.file_path.is_none()
+        && LIVE_TOOLS
+            .iter()
+            .any(|tool| request.title == format!("{CRESOEDIT_MCP_SERVER_KEY}-{tool}: {tool}"))
+}
+
 #[cfg(test)]
 mod tests {
     use creso_agents::PermissionRequest;
     use serde_json::json;
 
-    use super::answer_own_request;
+    use super::{ProviderId, answer_own_request};
 
     #[test]
     fn the_agent_of_a_call_may_only_use_its_tools() -> Result<(), serde_json::Error> {
-        let options = json!([
-            {"option_id": "yes", "label": "Allow", "kind": "AllowOnce"},
-            {"option_id": "no", "label": "Reject", "kind": "RejectOnce"}
-        ]);
-        let request = |server: Option<&str>, command: Option<&str>| {
-            serde_json::from_value::<PermissionRequest>(json!({
-                "request_id": "1", "title": "live_list_projects", "detail": "",
-                "tool_name": "live_list_projects", "command": command, "file_path": null,
-                "mcp_server": server, "options": options
-            }))
+        let answer = |provider, title: &str, kind: &str, more: serde_json::Value| {
+            let mut request = json!({
+                "request_id": "1", "title": title, "detail": "", "tool_name": kind,
+                "command": null, "file_path": null, "mcp_server": null,
+                "options": [
+                    {"option_id": "yes", "label": "Allow", "kind": "AllowOnce"},
+                    {"option_id": "no", "label": "Reject", "kind": "RejectOnce"}
+                ]
+            });
+            if let (Some(request), Some(more)) = (request.as_object_mut(), more.as_object()) {
+                request.extend(more.clone());
+            }
+            serde_json::from_value::<PermissionRequest>(request)
+                .map(|request| answer_own_request(provider, &request))
         };
-        assert_eq!(
-            answer_own_request(&request(Some("cresoedit"), None)?),
-            "yes"
-        );
+        let (claude, cursor) = (ProviderId::Claude, ProviderId::Cursor);
+        let tool = "live_list_projects";
+        let own = json!({ "mcp_server": "cresoedit" });
+        assert_eq!(answer(claude, tool, tool, own)?, "yes");
         // The name of a tool alone proves nothing.
-        assert_eq!(answer_own_request(&request(None, None)?), "no");
-        assert_eq!(answer_own_request(&request(Some("other"), None)?), "no");
-        let command = request(Some("cresoedit"), Some("ls"))?;
-        assert_eq!(answer_own_request(&command), "no");
+        assert_eq!(answer(claude, tool, tool, json!({}))?, "no");
+        let other = json!({ "mcp_server": "other" });
+        assert_eq!(answer(claude, tool, tool, other)?, "no");
+        let command = json!({ "mcp_server": "cresoedit", "command": "ls" });
+        assert_eq!(answer(claude, tool, tool, command)?, "no");
+
+        let title = "cresoedit-live_list_projects: live_list_projects";
+        assert_eq!(answer(cursor, title, "other", json!({}))?, "yes");
+        assert_eq!(answer(claude, title, "other", json!({}))?, "no");
+        assert_eq!(answer(cursor, title, "execute", json!({}))?, "no");
+        let command = json!({ "command": "ls" });
+        assert_eq!(answer(cursor, title, "other", command)?, "no");
+        let title = "cresoedit-live_delete_all: live_delete_all";
+        assert_eq!(answer(cursor, title, "other", json!({}))?, "no");
         Ok(())
     }
 }

@@ -83,6 +83,10 @@
 	<!-- The system's picker needs no permission, so iOS never shows this. Apple's upload check may ask for it. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>CresoEdit attaches the photos you choose to a message for your agent.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CresoEdit uses the microphone while a Live call runs, to hear what you say to the agent.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CresoEdit turns what you say in a Live call into text for the agent on your computer.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -100,6 +104,11 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- A Live call goes on with the screen off. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

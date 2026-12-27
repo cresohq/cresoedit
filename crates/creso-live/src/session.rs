@@ -32,6 +32,8 @@ const TICK: Duration = Duration::from_millis(250);
 const WATCH_INTERVAL: Duration = Duration::from_secs(1);
 /// How long a call goes on without its phone.
 const OFFLINE_LIMIT: Duration = Duration::from_secs(30);
+/// How long an agent may take to start; its first start on a computer can be slow.
+const START_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 90 });
 
 /// Something that happened to a call.
 pub(crate) enum Input {
@@ -141,6 +143,7 @@ impl LiveCalls {
     pub fn start(&self, caller: LiveCaller, setup: CallSetup) {
         let engine = Arc::clone(&self.engine);
         let voice = chosen_voice(caller.start.voice.as_deref());
+        let language = Language::from_tag(&caller.start.language);
         let (program, files) = (setup.voice_program.clone(), setup.voice_files.clone());
         self.start_with(
             caller,
@@ -157,7 +160,7 @@ impl LiveCalls {
                         let _ = asks.send(Input::Ask(Box::new(request)));
                     }),
                 );
-                let agent = HubAgent::start(setup.agent, tools, inputs)?;
+                let agent = HubAgent::start(setup.agent, language, tools, inputs)?;
                 let voices = inputs.clone();
                 let used = Arc::clone(&engine);
                 let speaker = Speaker::new(
@@ -351,7 +354,8 @@ impl Session {
     }
 
     fn run(&mut self, received: &Receiver<Input>, parts: &Parts) {
-        let mut watched = Instant::now();
+        let started = Instant::now();
+        let mut watched = started;
         self.poll_chats(parts);
         self.act(parts);
         loop {
@@ -371,6 +375,10 @@ impl Session {
             {
                 info!("Live call given up: the phone did not come back");
                 return;
+            }
+            if self.call.is_waiting_for_agent() && now.duration_since(started) > START_LIMIT {
+                let message = "The agent did not start. Check it in a chat on the computer.";
+                return self.fail(LiveProblem::Agent, message.to_owned());
             }
             if now.duration_since(watched) >= WATCH_INTERVAL {
                 watched = now;

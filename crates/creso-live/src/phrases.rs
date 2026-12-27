@@ -61,6 +61,11 @@ impl Language {
         )
     }
 
+    /// Its name for the agent.
+    pub(crate) const fn name(self) -> &'static str {
+        self.pick("German", "English")
+    }
+
     pub(crate) const fn answered(self, accepted: bool) -> &'static str {
         if accepted {
             self.pick("Okay, erlaubt.", "Okay, allowed.")

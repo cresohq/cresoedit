@@ -14,6 +14,7 @@ the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/REA
 | `shared/src/commonMain` | The app: everything that is not listed below |
 | `… /api` | Requests, answers, and the transport of `/api/v1` |
 | `… /live` | Live events, chat patches (`chat_delta`), reconnecting |
+| `… /call` | Live calls: the spoken conversation with an agent |
 | `… /logic` | Rules without state: resending, times, Markdown, swipes, usage limits, … |
 | `… /session` | State: computers, open chats, message fields, actions |
 | `… /demo` | The demo computer with sample chats |
@@ -29,7 +30,8 @@ Rules:
 - Shared code uses only libraries that support Android **and** iOS, and no Android class.
 - Anything system-specific goes behind an interface in `platform/Platform.kt`.
 - The app has a connection to the selected computer only, and only while it is in the foreground.
-  No service, timer, or polling in the background.
+  No service, timer, or polling in the background. The one exception is a Live call the user started: it
+  keeps the microphone, the sound, and its own connection until it ends.
 - Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
 - Tokens go into `SecretStore` only: never into settings, logs, or backups.
 
@@ -112,11 +114,12 @@ CI (`.github/workflows/mobile.yml`) runs them when this folder, `crates/creso-re
 
 `crates/creso-remote/tests/api-fixtures/` is the contract between CresoEdit and the app. The Rust
 tests check that the server still answers, accepts, and sends exactly this; the app's tests
-(`ApiFixtureTest`, `LiveCommandFixtureTest`) check that the app understands it.
+(`ApiFixtureTest`, `LiveCommandFixtureTest`, `CallFixtureTest`) check that the app understands it.
 
 - `answers.json`: answers of every endpoint the app reads.
 - `requests.json`: requests the app sends. Written by hand; recording fills in what they do.
 - `live.json`: events of the live connection, including chat patches.
+- `calls.json`: both directions of a Live call.
 
 After an intended API change, record again and run the app's tests:
 

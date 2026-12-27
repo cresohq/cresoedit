@@ -22,6 +22,7 @@ sealed interface Overlay {
     data object Usage : Overlay
     data object Licenses : Overlay
     data class License(val notice: Notice) : Overlay
+    data object CallOptions : Overlay
     data class NewChat(val workspace: String) : Overlay
     data class Options(val chat: OpenChat) : Overlay
     data class Provider(val chat: OpenChat) : Overlay

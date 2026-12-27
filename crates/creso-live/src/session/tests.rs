@@ -152,8 +152,12 @@ impl Phone {
 }
 
 fn call(calls: &LiveCalls, desk: &Desk, caller: LiveCaller) {
+    call_with(calls, desk, caller, true);
+}
+
+fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, agent_starts: bool) {
     let agent = String::from("Fake");
-    calls.start_with(caller, desk.bridge.clone(), agent, |inputs, bridge| {
+    calls.start_with(caller, desk.bridge.clone(), agent, move |inputs, bridge| {
         let watch = Arc::default();
         let asks = inputs.clone();
         let tools = Arc::new(Tools::new(
@@ -164,11 +168,9 @@ fn call(calls: &LiveCalls, desk: &Desk, caller: LiveCaller) {
                 let _ = asks.send(Input::Ask(Box::new(request)));
             }),
         ));
-        for ready in [
-            Input::Agent(AgentInput::Ready),
-            Input::Voice(VoiceEvent::Ready),
-        ] {
-            let _ = inputs.send(ready);
+        let _ = inputs.send(Input::Voice(VoiceEvent::Ready));
+        if agent_starts {
+            let _ = inputs.send(Input::Agent(AgentInput::Ready));
         }
         Ok(Parts {
             agent: Box::new(FakeAgent {
@@ -214,6 +216,19 @@ fn a_call_goes_on_after_a_lost_connection() -> Result<(), Failure> {
         std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
+}
+
+#[test]
+fn a_call_ends_when_its_agent_never_starts() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    call_with(&calls, &desk, caller, false);
+    let problem = phone.wait(|message| match message {
+        LiveServerMessage::Failed { problem, .. } => Some(*problem),
+        _ => None,
+    })?;
+    assert_eq!(problem, LiveProblem::Agent);
+    phone.wait_for_end()
 }
 
 #[test]

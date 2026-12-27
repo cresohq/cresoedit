@@ -1,0 +1,123 @@
+package dev.creso.edit.call
+
+import dev.creso.edit.api.CallCommand
+import dev.creso.edit.api.CallConnection
+import dev.creso.edit.api.CallEvent
+import dev.creso.edit.api.CallState
+import dev.creso.edit.platform.CallAudio
+import dev.creso.edit.platform.CallAudioEvent
+import dev.creso.edit.platform.CallSound
+import dev.creso.edit.platform.Heard
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+
+/** A phone whose ears and voice are the test. */
+internal class FakeCallAudio : CallAudio {
+    override val language = "de-DE"
+    var refusal: String? = null
+    val sounds = mutableListOf<FakeCallSound>()
+    val sound: FakeCallSound get() = sounds.last()
+
+    override suspend fun prepare(): String? = refusal
+
+    override fun start(onEvent: (CallAudioEvent) -> Unit): CallSound = FakeCallSound(onEvent).also(sounds::add)
+}
+
+internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
+    private var ear: CompletableDeferred<Heard>? = null
+    private var onText: (String) -> Unit = {}
+
+    /** Milliseconds of sound that are not played yet. */
+    private var left = 0L
+    var languages = mutableListOf<String>()
+    var played = 0
+    var isClosed = false
+
+    val isListening: Boolean get() = ear != null
+
+    fun hears(text: String) = onText(text)
+
+    fun ends(heard: Heard) {
+        checkNotNull(ear) { "nobody listens" }.complete(heard)
+    }
+
+    fun says(text: String) {
+        hears(text)
+        ends(Heard.Words(text))
+    }
+
+    override suspend fun listen(language: String, onText: (String) -> Unit): Heard {
+        check(ear == null) { "two ears" }
+        val current = CompletableDeferred<Heard>()
+        ear = current
+        this.onText = onText
+        languages.add(language)
+        try {
+            return current.await()
+        } finally {
+            ear = null
+        }
+    }
+
+    override fun play(pcm: ByteArray) {
+        played += 1
+        left += pcm.size
+    }
+
+    override suspend fun awaitSilence() {
+        while (left > 0) {
+            delay(1)
+            left -= 1
+        }
+    }
+
+    override fun stopPlaying() {
+        left = 0
+    }
+
+    override fun close() {
+        isClosed = true
+    }
+}
+
+/** One end of a call whose other end is the test. */
+internal class FakeCallConnection : CallConnection {
+    private val events = Channel<CallEvent>(Channel.UNLIMITED)
+    val sent = mutableListOf<CallCommand>()
+    var answersPings = true
+    var isClosed = false
+        private set
+
+    /** What was sent, without the pings. */
+    val said: List<CallCommand> get() = sent.filter { it != CallCommand.Ping }
+
+    fun emit(event: CallEvent) {
+        events.trySend(event)
+    }
+
+    fun state(turn: Long, state: CallState) = emit(CallEvent.State(turn, state))
+
+    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1") {
+        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan")))
+        state(turn, state)
+    }
+
+    fun drop() {
+        events.close()
+    }
+
+    override suspend fun receive(): CallEvent? = events.receiveCatching().getOrNull()
+
+    override suspend fun send(command: CallCommand): Boolean {
+        if (isClosed) return false
+        sent.add(command)
+        if (command == CallCommand.Ping && answersPings) emit(CallEvent.Pong)
+        return true
+    }
+
+    override fun close() {
+        isClosed = true
+        events.close()
+    }
+}

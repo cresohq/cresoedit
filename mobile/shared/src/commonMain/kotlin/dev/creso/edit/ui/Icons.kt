@@ -41,6 +41,13 @@ object Icons {
     val Close = icon("M6 6L18 18M18 6L6 18")
     val Clock = icon("M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0", "M12 6v6l4 2")
     val Terminal = icon("M4 17l6-6-6-6", "M12 19h8")
+    val Live = icon("M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4")
+    val Microphone = icon("M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3")
+    val MicrophoneOff = icon(
+        "M2 2l20 20", "M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.7",
+        "M17 16.9A7 7 0 0 1 5 12v-2M19 10v2a7 7 0 0 1-.1 1.2", "M12 19v3",
+    )
+    val HangUp = icon("M3 15.5c5-5 13-5 18 0l-2 2.5l-3.5-1.5V14c-2.2-.8-4.8-.8-7 0v2.5L5 18z", filled = true)
     val Send = icon("M12 19V5", "M5 12l7-7 7 7")
     val Stop = icon("M7 7h10v10H7z", filled = true)
     val Camera = icon(

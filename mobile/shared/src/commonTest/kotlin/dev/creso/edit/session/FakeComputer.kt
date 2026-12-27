@@ -2,9 +2,11 @@ package dev.creso.edit.session
 
 import dev.creso.edit.api.ApiRequest
 import dev.creso.edit.api.ApiResponse
+import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.LiveConnection
 import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.api.Transport
+import dev.creso.edit.call.FakeCallConnection
 import dev.creso.edit.live.LiveSocket
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -64,6 +66,8 @@ internal class FakeComputer(val name: String) {
     var answerMillis = 0L
     var chatText = "Hel"
     var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
+    /** Connections of Live calls. */
+    val calls = mutableListOf<FakeCallConnection>()
     private var pairings = 0
 
     val live: FakeConnection get() = connections.last { !it.isClosed }
@@ -104,6 +108,11 @@ internal class FakeComputer(val name: String) {
             connections.add(connection)
             connection.emit("""{"type":"resync","chat_deltas":true,"workspaces":$workspaces}""")
             return connection
+        }
+
+        override suspend fun openCall(): CallConnection {
+            if (!reachable || token !in tokens) throw NoAnswerException()
+            return FakeCallConnection().also(calls::add)
         }
     }
 

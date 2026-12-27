@@ -22,6 +22,11 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.Base64
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +55,31 @@ class KtorTransportTest {
     private val port = runBlocking { server.engine.resolvedConnectors().first().port }
     private val client = createHttpClient()
     private val transport = KtorTransport(client, "http://127.0.0.1:$port", "secret")
+
+    /** A computer that accepts a WebSocket and is gone right after, without a goodbye. */
+    private suspend fun <T> withVanishingComputer(use: suspend (KtorTransport) -> T): T = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+        thread {
+            socket.accept().use { phone ->
+                val headers = phone.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
+                val key = headers.first { it.startsWith("Sec-WebSocket-Key", ignoreCase = true) }.substringAfter(':').trim()
+                val accept = MessageDigest.getInstance("SHA-1").digest("${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".encodeToByteArray())
+                val answer = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n"
+                phone.getOutputStream().write(answer.encodeToByteArray())
+            }
+        }
+        use(KtorTransport(client, "http://127.0.0.1:${socket.localPort}", "secret"))
+    }
+
+    @Test
+    fun aComputerThatVanishesOnlyEndsTheConnections() = runBlocking {
+        withVanishingComputer {
+            val live = it.openLive()
+            assertNull(live.receive())
+            assertNull(live.closeCode())
+        }
+        withVanishingComputer { assertNull(it.openCall().receive()) }
+    }
 
     @AfterTest
     fun stop() {

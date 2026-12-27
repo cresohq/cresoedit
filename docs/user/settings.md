@@ -303,7 +303,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
 | `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
-| `remote.live_project_changes` | `false` | **Let paired devices add projects**: in a [Live call](remote.md#talk-to-your-agents-live), the user can make a saved project available to paired devices or create a new one. |
+| `remote.live_project_changes` | `false` | **Let paired devices add projects**: in a [Live call](remote-companion.md#talk-to-your-agents-live), the user can make a saved project available to paired devices or create a new one. |
 | `remote.live_projects_folder` | `""` | **Folder for new projects**: the folder in which Live creates them. Without one, Live creates none. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
 

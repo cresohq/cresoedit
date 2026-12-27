@@ -33,6 +33,10 @@ Whisper spells words better when it expects them. Under **Settings → Speech �
 
 Whisper writes a whole dictation in one language. When a short take mixes languages (for example German with many English technical terms) and Whisper cannot clearly tell which one you speak, it goes with the language you used in your last clear dictation, or your system language at first. A clearly detected language always wins. English terms in a German dictation stay English.
 
+## Live voice
+
+**Settings → Speech → Live voice** downloads the voice for [Live](remote-companion.md#talk-to-your-agents-live), the spoken conversation with your agents in the phone app. It has nothing to do with dictation: it only speaks. The voice needs about 900 MB, is checked against a built-in checksum, and runs on your computer. It is available on macOS.
+
 ## Privacy
 
-Dictation never sends audio anywhere. The only network access is the model download you start.
+Dictation never sends audio anywhere. The only network access is the model download you start. For Live, see [what leaves your devices](remote-companion.md#talk-to-your-agents-live).
