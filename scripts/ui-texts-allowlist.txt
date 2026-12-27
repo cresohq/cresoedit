@@ -19,7 +19,6 @@ crates/creso-ui/src/command_palette.rs	*
 # Names, key contexts, commands, and texts for agents, GitHub, or saved files.
 crates/creso-ui-agents/src/agent_panel/state.rs	Default
 crates/creso-ui-agents/src/agent_panel/state/session_switch.rs	Default
-crates/creso-ui-agents/src/agent_registry/commands.rs	The plan was approved. Continue executing it now toward completing the user's original request.
 crates/creso-ui-agents/src/agent_registry/ephemeral.rs	The subagent's CLI exited.
 crates/creso-ui-agents/src/agent_registry/snapshot.rs	Default
 crates/creso-ui-git/src/github_actions/detail.rs	GitHub
