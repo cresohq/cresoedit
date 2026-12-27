@@ -58,6 +58,8 @@ fun Overlays() {
     when (overlay) {
         Overlay.Settings -> SettingsSheet(session, close)
         Overlay.Computers -> ComputersSheet(close)
+        Overlay.Licenses -> LicensesSheet(close)
+        is Overlay.License -> LicenseSheet(overlay.notice, close)
         is Overlay.Rename -> RenameDialog(overlay.computer, close)
         is Overlay.Confirm -> ConfirmDialog(overlay, close)
         else -> if (session != null) SessionOverlay(session, overlay, close)
@@ -207,6 +209,7 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
             }
             Switch(app.appearance.messageTimes, onCheckedChange = null)
         }
+        QuietAction("Licenses", { navigator.open(Overlay.Licenses) }, Modifier.fillMaxWidth())
     }
 }
 

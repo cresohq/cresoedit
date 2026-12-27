@@ -113,4 +113,4 @@ CresoEdit **没有遥测或数据分析**，崩溃报告只保存在你的电脑
 
 ## 许可证
 
-CresoEdit 是自由软件，采用 [GNU 通用公共许可证第 3 版或更高版本](LICENSE)。扩展 SDK 采用 MIT 或 Apache-2.0 许可证，可任选其一。
+CresoEdit 是自由软件，采用 [GNU 通用公共许可证第 3 版或更高版本](LICENSE)。扩展 SDK 采用 MIT 或 Apache-2.0 许可证，可任选其一。手机应用（[`mobile/`](mobile/README.md)）同样采用 GPL，并附有允许通过应用商店分发的[附加许可](mobile/LICENSE)。

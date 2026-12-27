@@ -1,0 +1,49 @@
+CresoEdit phone app
+Copyright (C) 2026 CresoHQ and contributors
+
+This license applies to everything in the folder "mobile" of the CresoEdit
+repository (https://github.com/cresohq/cresoedit), except for files from third
+parties, which keep their own license.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version, with the additional permissions below.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with
+this program (the file "LICENSE" in the top folder of the repository). If not,
+see <https://www.gnu.org/licenses/>.
+
+
+ADDITIONAL PERMISSIONS UNDER SECTION 7 OF THE GNU GPL VERSION 3
+
+1. App stores
+
+You may convey this program, or a work based on it, in object code form through
+an app store, such as Apple's App Store (including TestFlight) or Google Play,
+and the operator of the app store may convey those copies to its users, even if
+the terms or the technical measures of the app store restrict the recipients in
+ways that the GNU General Public License does not allow.
+
+This permission applies only if you make the complete Corresponding Source of
+the version you convey available to everyone, at no charge and outside of the
+app store, under the GNU General Public License, version 3 or any later version,
+and name the place where it is available in the app or in its store listing. In
+all other respects the GNU General Public License continues to apply.
+
+2. Libraries of the user interface toolkit
+
+You may combine this program with the Adobe DNG SDK, or a modified version of
+it, as it is contained in the Skia graphics library that Compose Multiplatform
+uses, and convey the resulting work. The Adobe DNG SDK remains under its own
+license, and the Corresponding Source of the resulting work does not need to
+include its source code. The GNU General Public License continues to apply to
+all other parts of the resulting work.
+
+If you modify this program, you may extend these permissions to your version,
+but you are not obliged to do so. If you do not wish to do so, delete the
+permissions from your version.

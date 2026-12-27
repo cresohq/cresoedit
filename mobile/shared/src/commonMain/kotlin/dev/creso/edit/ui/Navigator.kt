@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import dev.creso.edit.api.AgentPlan
 import dev.creso.edit.api.InlineImage
 import dev.creso.edit.api.QueuedPrompt
+import dev.creso.edit.logic.Notice
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.OpenChat
 
@@ -19,6 +20,8 @@ sealed interface Overlay {
     data object Settings : Overlay
     data object Computers : Overlay
     data object Usage : Overlay
+    data object Licenses : Overlay
+    data class License(val notice: Notice) : Overlay
     data class NewChat(val workspace: String) : Overlay
     data class Options(val chat: OpenChat) : Overlay
     data class Provider(val chat: OpenChat) : Overlay

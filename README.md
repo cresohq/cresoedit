@@ -398,4 +398,6 @@ Copyright © 2026 CresoHQ and contributors. CresoEdit is free software under the
 
 The extension SDK ([`crates/creso-extension-api`](crates/creso-extension-api)), its examples, and the extension template are licensed differently: under the [MIT license](crates/creso-extension-api/LICENSE-MIT) or the [Apache License 2.0](crates/creso-extension-api/LICENSE-APACHE), at your option, so extensions can use any license.
 
+The phone app ([`mobile/`](mobile/README.md)) is under the GPL-3.0-or-later as well, with [additional permissions](mobile/LICENSE) that allow distributing it through app stores.
+
 [GPL-3.0-or-later](LICENSE) · [Third-party notices](licenses/README.md)
