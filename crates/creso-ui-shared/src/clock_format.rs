@@ -119,6 +119,25 @@ pub fn message_time_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: boo
     }
 }
 
+/// Shortest label for a list with little room: the time of day for today (`14:32`), otherwise the
+/// day (`03 Dec`, or `03 Dec 2025` before the current year).
+pub fn time_or_day_label(secs: u64, now: &jiff::ZonedDateTime, twelve_hour: bool) -> String {
+    let Some(day) = i64::try_from(secs)
+        .ok()
+        .and_then(|secs| jiff::Timestamp::from_second(secs).ok())
+        .map(|ts| ts.to_zoned_datetime(now.time_zone().clone()).date())
+    else {
+        return String::new();
+    };
+    if day == now.date() {
+        message_time_label(secs, now, twelve_hour)
+    } else if day.year() == now.year() {
+        dates::day_month(day)
+    } else {
+        dates::day_month_year(day)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +150,27 @@ mod tests {
         assert!(!pattern_is_12_hour("HH"));
         assert!(!pattern_is_12_hour("H 'h'"));
         assert!(!pattern_is_12_hour(""));
+    }
+
+    #[test]
+    fn short_labels_show_the_time_today_and_the_day_before() -> Result<(), jiff::Error> {
+        let at = |text: &str| {
+            text.parse::<jiff::Timestamp>()
+                .map(jiff::Timestamp::as_second)
+        };
+        let now = "2026-12-04T18:00:00Z"
+            .parse::<jiff::Timestamp>()?
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        for (text, label) in [
+            ("2026-12-04T14:32:00Z", "14:32"),
+            ("2026-12-03T23:59:00Z", "03 Dec"),
+            ("2025-12-31T08:00:00Z", "31 Dec 2025"),
+        ] {
+            let secs = u64::try_from(at(text)?).unwrap_or_default();
+            assert_eq!(time_or_day_label(secs, &now, false), label);
+        }
+        assert_eq!(time_or_day_label(u64::MAX, &now, false), "");
+        Ok(())
     }
 
     #[test]

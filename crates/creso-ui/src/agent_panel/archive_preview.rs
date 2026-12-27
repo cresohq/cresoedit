@@ -14,6 +14,7 @@ use gpui_kit::{
     Context, Div, FontWeight, ParentElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 
+use super::chat_column::in_column;
 use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
 use super::state::ARCHIVE_PREVIEW_ID;
@@ -92,6 +93,7 @@ impl AgentPanelView {
                     ))),
             )
             .child(self.render_archive_preview_actions(entry, restoring, cx));
+        let column = self.chat_column();
         div()
             .flex()
             .flex_col()
@@ -99,13 +101,14 @@ impl AgentPanelView {
             .min_h(px(0.0))
             .min_w(px(0.0))
             .gap_2()
-            .child(header)
+            .child(in_column(column, header))
             // The timeline view renders the preview while one is open.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()))
             .children(
                 restoring
                     .then(|| self.render_restore_prompt(&entry.id, cx))
-                    .flatten(),
+                    .flatten()
+                    .map(|prompt| in_column(column, prompt)),
             )
     }
 

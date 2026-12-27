@@ -149,12 +149,18 @@ pub(crate) fn run_gh_auth_login(
     );
 }
 
-/// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click).
+/// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click), or says where to
+/// turn it on.
 pub(crate) fn open_pilot_view(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
+    if !ws.config.ai_workspace.pilot {
+        ws.set_info(tr!("pilot.project.turned_off"));
+        cx.notify();
+        return;
+    }
     if !ws.agent_fullscreen_open {
         ws.toggle_agent_fullscreen(window, cx);
     }

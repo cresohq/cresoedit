@@ -244,6 +244,11 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 |---|---|---|
 | `agent_dock_visible` | `false` | Whether the agent dock is open (`⌘L`). Kept per window. |
 | `agent_dock_width` | `320.0` | Agent dock width in pixels, 260–780. Kept per window. |
+| `ai_workspace.pull_requests` | `true` | **Pull requests** in the full-window AI workspace (`⌘I`). Off removes the entry. |
+| `ai_workspace.actions` | `true` | **GitHub Actions** in the AI workspace. Off removes the entry. |
+| `ai_workspace.pilot` | `true` | **Creso Pilot**. Off removes it from the AI workspace, the dock, and Quick Open, and stops a running Pilot. |
+| `ai_workspace.chat_width` | `"normal"` | **Chat width**: how wide a chat gets in the AI workspace: `"narrow"`, `"normal"`, `"wide"`, or `"full"`. |
+| `ai_workspace.chat_tabs` | `true` | **Chats as tabs**: while the AI workspace's chat list is collapsed, the open chats show as a row of tabs above the chat. |
 | `agent_fullscreen_split` | `false` | The full-window AI workspace (`⌘I`) shows two chats side by side. |
 | `agent_rail_collapsed` | `false` | The AI workspace's chat list collapses into an edge that opens on hover. Kept per window. |
 

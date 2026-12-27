@@ -1,8 +1,11 @@
 //! Fullscreen AI Workspace chat sidebar: pinned rail or collapsed hover-to-peek overlay.
 //!
-//! The rail lists the active chats newest first above the archive. Both lists scroll on their
-//! own: the active list takes the height it needs up to half the rail, and the archive keeps the
-//! rest, so a long active list never pushes the archive out of view.
+//! The rail lists the areas that are turned on, then the active chats newest first. The archive is
+//! one row at the bottom until it is opened. Open, both lists scroll on their own: the active list
+//! takes the height it needs up to half the rail, and the archive keeps the rest, so a long active
+//! list never pushes the archive out of view.
+//!
+//! While the rail is collapsed, the open chats show as a row of tabs above the chat (a setting).
 
 use std::cell::RefCell;
 
@@ -15,6 +18,8 @@ use gpui_kit::{
     relative, rems,
 };
 
+use super::chat_column::in_column;
+use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::open_order::newest_first;
 
@@ -145,6 +150,7 @@ impl AgentPanelView {
         }
 
         let peek = self.rail_peek;
+        let stage = self.with_chat_tabs(stage, cx);
         body.child(
             // Fallback close: the overlay occludes the stage, so moves here are outside it.
             stage.on_mouse_move(cx.listener(|this, _, _, cx| this.set_rail_peek(false, cx))),
@@ -168,6 +174,31 @@ impl AgentPanelView {
         .when(peek, |body| {
             body.child(self.render_rail_peek_overlay(rem, cx))
         })
+    }
+
+    /// Puts the open chats as a row of tabs above `stage`, in line with the chat's column.
+    fn with_chat_tabs(&self, stage: Div, cx: &Context<'_, Self>) -> Div {
+        if !self.state.config.areas.chat_tabs || self.visible_agent_sessions(cx).is_empty() {
+            return stage;
+        }
+        let tabs = self
+            .tab_strip
+            .clone()
+            .cached(ChatTabStripView::compact_slot_style());
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px_6()
+                    .pt_2()
+                    .child(in_column(self.chat_column(), tabs)),
+            )
+            .child(stage.min_h(px(0.0)))
     }
 
     /// Topbar button that pins or collapses the chat sidebar.
@@ -289,20 +320,29 @@ impl AgentPanelView {
                     .child(self.render_agent_session_tab(state, true, selected, rem, cx));
             }
         }
+        let archive_open = self.rail_archive_open;
         let active_list = div()
             .flex()
             .flex_col()
             .flex_shrink(1.0)
             .min_h(px(0.0))
-            .max_h(relative(ACTIVE_MAX_SHARE))
+            // The archive's closed row stays at the bottom of the rail.
+            .map(|list| {
+                if archive_open {
+                    list.max_h(relative(ACTIVE_MAX_SHARE))
+                } else {
+                    list.flex_grow(1.0)
+                }
+            })
             .gap_1()
             .child(
                 div()
                     .flex_shrink_0()
+                    .px_1p5()
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(muted)
-                    .child(tr!("agents.fullscreen_rail.active", count = visible.len())),
+                    .child(tr!("agents.fullscreen_rail.chats")),
             )
             .child(active_rows);
 
@@ -317,37 +357,69 @@ impl AgentPanelView {
             .border_color(theme.border)
             .p_2p5()
             .gap_3()
-            .child(self.render_stage_switcher(cx).flex_shrink_0())
             .child(self.render_chat_search_field());
         if self.chat_search_active {
             return rail.child(self.render_chat_search_results());
         }
-        rail.child(active_list).child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_grow(1.0)
-                .flex_shrink(1.0)
-                .flex_basis(rems(ARCHIVE_BASIS_REMS))
-                .min_h(px(0.0))
-                .gap_1p5()
-                .pt_2()
-                .border_t_1()
-                .border_color(theme.border)
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .text_xs()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .text_color(muted)
-                        .child(Icon::new(LucideIcon::Inbox).xsmall())
-                        .child(tr!("agents.fullscreen_rail.archive", archived_count)),
-                )
-                .child(self.render_workspace_archive_list("full", cx)),
-        )
+        rail.children(self.render_stage_switcher(cx).map(Styled::flex_shrink_0))
+            .child(active_list)
+            .child(self.render_rail_archive(archived_count, cx))
+    }
+
+    /// The archive: one row with the number of chats that opens and closes the list below it.
+    fn render_rail_archive(&self, archived_count: usize, cx: &Context<'_, Self>) -> Div {
+        let theme = cx.theme();
+        let open = self.rail_archive_open;
+        let hover = theme.secondary_hover;
+        let header = div()
+            .id("ai-full-rail-archive")
+            .debug_selector(|| String::from("ai-full-rail-archive"))
+            .flex()
+            .flex_row()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .px_1p5()
+            .py_1()
+            .rounded_sm()
+            .text_xs()
+            .text_color(theme.muted_foreground)
+            .cursor_pointer()
+            .hover(move |row| row.bg(hover))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.rail_archive_open = !this.rail_archive_open;
+                cx.notify();
+            }))
+            .child(
+                Icon::new(if open {
+                    LucideIcon::ChevronDown
+                } else {
+                    LucideIcon::ChevronRight
+                })
+                .xsmall(),
+            )
+            .child(div().flex_1().child(tr!("agents.dock.archive")))
+            .child(archived_count.to_string());
+        div()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .gap_1p5()
+            .pt_2()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(header)
+            .map(|archive| {
+                if open {
+                    archive
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(rems(ARCHIVE_BASIS_REMS))
+                        .child(self.render_workspace_archive_list("full", cx))
+                } else {
+                    archive.flex_shrink_0()
+                }
+            })
     }
 }
 

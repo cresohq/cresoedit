@@ -4,6 +4,7 @@
 //! These press the keys and check what opens; they do not count renders, so they have no
 //! baseline entry.
 
+use creso_i18n::tr;
 use gpui_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
@@ -39,6 +40,24 @@ fn the_pilot_shortcut_opens_creso_pilot_and_closes_it_again(cx: &mut TestAppCont
         !pilot_state(&harness, cx).0,
         "pressing it again did not close the fullscreen AI workspace"
     );
+}
+
+#[gpui_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn the_pilot_shortcut_only_says_why_while_pilot_is_turned_off(cx: &mut TestAppContext) {
+    let harness = Harness::boot_with(
+        "pilot_shortcut_off",
+        OpenFile::Main,
+        |config| config.ai_workspace.pilot = false,
+        cx,
+    );
+    cx.simulate_keystrokes(harness.window, "secondary-alt-p");
+    cx.run_until_parked();
+    assert_eq!(pilot_state(&harness, cx), (false, false));
+    let notice = harness.read_workspace(cx, |workspace, _| {
+        workspace.status_notice().map(|notice| notice.0.to_owned())
+    });
+    assert_eq!(notice, Some(String::from(tr!("pilot.project.turned_off"))));
 }
 
 #[gpui_kit::test]

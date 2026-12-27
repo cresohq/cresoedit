@@ -109,6 +109,7 @@ add_at_least_one_provider_in = "在“设置 → Creso Pilot”中至少添加�
 confirm_the_full_auto_warning_once = "在桌面端确认一次全自动模式警告。"
 loading_the_pilot_settings = "正在加载 Pilot 设置…"
 the_github_cli_gh_must_be = "必须安装 GitHub CLI（gh）并登录。"
+turned_off = "Creso Pilot 已关闭。可在“设置 → 智能体”中开启。"
 
 [restore]
 could_not_look_up_pr = "无法查询 PR #{number}：{err}"

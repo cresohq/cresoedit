@@ -24,11 +24,9 @@ back_to_code_editor = "返回代码编辑器（{toggle_agent_fullscreen}）"
 clis_accounts = "CLI 与账号"
 copied_message_to_clipboard = "已将消息复制到剪贴板。"
 files = "文件"
-install_cli = "安装 {provider} CLI"
 new_account_name_e_g_work = "新 {provider} 账号的名称（例如“工作”）…"
 opened_plan_preview = "已打开计划预览“{plan}”"
 start_a_new_agent_from_the = "从上方栏中启动新的智能体。"
-start_new_agent = "启动新的 {provider} 智能体"
 
 [api_key]
 new_chats_on_this_account_use = "此账号的新对话会使用上方存储的 API 密钥。每个对话都可以在其账号菜单中切换。"
@@ -291,8 +289,7 @@ subagents_running = { other = "{count} 个子智能体正在运行" }
 tool_calls = { other = "{count} 次工具调用" }
 
 [fullscreen_rail]
-active = "活动（{count}）"
-archive = "归档（{archived_count}）"
+chats = "对话"
 collapse_chat_sidebar = "折叠对话侧边栏"
 pin_chat_sidebar_hover_the_left = "固定对话侧边栏（悬停在左边缘可临时显示）"
 start_an_agent_above_to_begin = "从上方启动智能体即可开始。"

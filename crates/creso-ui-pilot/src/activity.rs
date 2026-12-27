@@ -58,6 +58,16 @@ pub fn loaded_projects(cx: &App) -> Vec<PathBuf> {
         .collect()
 }
 
+/// How many routines of `project` run right now.
+pub fn running_routines(project: &Path, cx: &App) -> usize {
+    RoutinesHub::get(project, cx).map_or(0, |routines| {
+        routines
+            .read(cx)
+            .loaded_routines()
+            .map_or(0, |list| list.iter().filter(|r| r.is_running()).count())
+    })
+}
+
 /// Whether the routines of `project` are loaded, so they run on time.
 pub fn has_routines(project: &Path, cx: &App) -> bool {
     RoutinesHub::get(project, cx).is_some()

@@ -3,6 +3,7 @@
 mod agent_picker;
 mod agent_setup;
 mod agents;
+mod ai_workspace;
 mod appearance;
 mod application;
 mod chat_tips;

@@ -87,6 +87,17 @@ fn outline_commands_follow_the_outline_setting() {
 }
 
 #[test]
+fn pilot_command_follows_the_pilot_setting() {
+    assert_eq!(matching(">pilot"), Some(vec!["Creso Pilot: Open"]));
+    let mut off = AppConfig::default();
+    off.ai_workspace.pilot = false;
+    assert_eq!(
+        matching_commands(">pilot", &off).map(Iterator::count),
+        Some(0)
+    );
+}
+
+#[test]
 fn routines_command_follows_the_routines_setting() {
     assert_eq!(matching(">routines"), Some(vec!["Routines: Open"]));
     let off = AppConfig {

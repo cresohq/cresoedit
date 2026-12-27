@@ -70,6 +70,23 @@ uses_automatically = "自动使用 {provider}"
 wait_for_a_known_quota_reset = "等待已知的用量重置，然后在同一对话中发送 continue（默认开启）"
 wait_until_a_known_quota_reset = "等到已知的用量重置时间，然后在同一对话中发送 `continue`。"
 
+[ai_workspace]
+actions = "GitHub Actions"
+actions_info = "在全屏 AI 工作区中显示项目的工作流运行（默认开启）"
+chat_tabs = "以标签页显示对话"
+chat_tabs_info = "AI 工作区的对话侧边栏折叠时，在对话上方以标签页显示打开的对话（默认开启）"
+chat_width = "对话宽度"
+chat_width_info = "对话在全屏 AI 工作区中的最大宽度"
+full = "全宽"
+narrow = "窄"
+normal = "标准"
+pilot = "Creso Pilot"
+pilot_info = "自动处理 GitHub Issue（默认开启）。关闭后会停止正在运行的 Pilot。"
+pull_requests = "拉取请求"
+pull_requests_info = "在全屏 AI 工作区中显示项目的 GitHub 拉取请求（默认开启）"
+title = "AI 工作区"
+wide = "宽"
+
 [appearance]
 change = "更改…"
 choose_what_appears_in_the_status = "选择在窗口底部的状态栏中显示哪些内容"

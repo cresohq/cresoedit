@@ -20,13 +20,14 @@ use crate::agent_panel::AgentPanelView;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
     AnyElement, App, Context, Entity, FocusHandle, FollowMode, InteractiveElement, IntoElement,
-    ListAlignment, ListOffset, ListState, ParentElement, Render, StyleRefinement, Styled,
-    WeakEntity, Window, div, list, px,
+    ListAlignment, ListOffset, ListState, ParentElement, Rems, Render, StyleRefinement, Styled,
+    WeakEntity, Window, div, list, prelude::FluentBuilder as _, px,
 };
 
 use self::markdown_rows::{RowMessage, TimelineMarkdown};
 use self::scroll_guard::ScrollGuard;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::chat_column::in_column;
 pub(in crate::agent_panel) use markdown_rows::{HeldStates, MarkdownPart};
 
 /// How many rows above a drawn row get their Markdown prepared, so a long body's background
@@ -81,6 +82,7 @@ impl Render for TimelineView {
                     AgentPanelView::render_session_timeline(
                         session,
                         has_connecting_prompt,
+                        this.chat_column(),
                         self.panel.clone(),
                         cx,
                     )
@@ -147,6 +149,12 @@ impl Timeline {
         });
     }
 
+    /// Measures every row again (after the chat column got another width; the list itself only
+    /// notices a change of its own width).
+    pub(in crate::agent_panel) fn remeasure(&self) {
+        self.0.remeasure();
+    }
+
     #[cfg(all(test, not(target_os = "linux")))]
     pub(in crate::agent_panel) fn is_following_tail(&self) -> bool {
         self.0.is_following_tail()
@@ -161,6 +169,7 @@ impl AgentPanelView {
     fn render_session_timeline(
         session: AgentSessionRef<'_>,
         has_connecting_prompt: bool,
+        column: Option<Rems>,
         panel: WeakEntity<Self>,
         cx: &App,
     ) -> AnyElement {
@@ -182,7 +191,8 @@ impl AgentPanelView {
             // Clipped: when banners below squeeze the slot, the hint must not draw over them.
             return timeline
                 .overflow_hidden()
-                .child(
+                .child(in_column(
+                    column,
                     div()
                         .py_3()
                         .text_xs()
@@ -194,7 +204,7 @@ impl AgentPanelView {
                             shortcut_text =
                                 crate::actions::shortcut_text("{attach_selection_to_agent}")
                         )),
-                )
+                ))
                 .into_any_element();
         }
 
@@ -216,7 +226,8 @@ impl AgentPanelView {
                 .flex_1()
                 .min_h(px(0.0))
                 .py_1()
-                .pr_1(),
+                // A centered column lines up with the header and the composer without it.
+                .when(column.is_none(), Styled::pr_1),
             )
             // After the list, so it sees the list's layout of this frame.
             .child(session.ui.timeline.1.guard.element(list_state))
@@ -273,7 +284,14 @@ impl AgentPanelView {
                 this.render_connecting_prompt(session, prompt, cx),
             )
         };
-        Some(div().id(id).pb_3().child(row).into_any_element())
+        Some(
+            div()
+                .id(id)
+                .w_full()
+                .pb_3()
+                .child(in_column(this.chat_column(), row))
+                .into_any_element(),
+        )
     }
 }
 

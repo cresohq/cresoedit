@@ -40,7 +40,8 @@ pub(super) use timeline::{Timeline, TimelineView};
 
 use self::formatting::chat_profile_chip_label;
 use crate::agent_panel::AgentSessionRef;
-use crate::agent_panel::dock::session_status_color;
+use crate::agent_panel::chat_column::in_column;
+use crate::agent_panel::session_tab::session_status_color;
 use crate::selectable_markdown::selectable_markdown_view;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
@@ -67,6 +68,7 @@ impl AgentPanelView {
         let connecting_prompt_id = session.connecting_prompt().map(|prompt| prompt.id);
         let queued_count =
             session.state.prompt_queue.len() - usize::from(connecting_prompt_id.is_some());
+        let column = self.chat_column();
         let mut root = div()
             .id(("agent-conv-dropzone", session.state.local_id))
             .flex()
@@ -92,48 +94,70 @@ impl AgentPanelView {
                     this.attach_dropped_paths_to_agent(paths.paths().to_vec(), window, cx);
                 },
             ))
-            .child(self.render_session_meta_strip(session, queued_count, cx))
-            .children(session.state.target.as_ref().map(|t|self.target_bar(session.state,t)))
+            .child(in_column(
+                column,
+                self.render_session_meta_strip(session, queued_count, cx),
+            ))
+            .children(
+                session
+                    .state
+                    .target
+                    .as_ref()
+                    .map(|t| in_column(column, self.target_bar(session.state, t))),
+            )
             // The timeline view renders the active chat, which is the one shown here.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()));
 
         if let Some(pending) = &session.state.usage_limit_continue {
-            root = root.child(self.render_usage_limit_continue_banner(session, pending, cx));
+            root = root.child(in_column(
+                column,
+                self.render_usage_limit_continue_banner(session, pending, cx),
+            ));
         } else if let Some(error_msg) = &session.state.last_error {
-            root = root.child(self.render_session_error_banner(session, error_msg, cx));
+            root = root.child(in_column(
+                column,
+                self.render_session_error_banner(session, error_msg, cx),
+            ));
         }
         if let Some(perm) = &session.state.pending_permission {
-            root = root.child(self.render_permission_bar(session.state.local_id, perm, true, cx));
+            root = root.child(in_column(
+                column,
+                self.render_permission_bar(session.state.local_id, perm, true, cx),
+            ));
         }
         if let Some(plan) = &session.state.pending_plan {
-            root = root.child(self.render_pending_plan_bar(session.state.local_id, plan, cx));
+            root = root.child(in_column(
+                column,
+                self.render_pending_plan_bar(session.state.local_id, plan, cx),
+            ));
         }
         if queued_count > 0 {
-            root = root.child(self.render_prompt_queue_strip(
-                session,
-                connecting_prompt_id,
-                queued_count,
-                cx,
+            root = root.child(in_column(
+                column,
+                self.render_prompt_queue_strip(session, connecting_prompt_id, queued_count, cx),
             ));
         }
         if !session.state.scheduled_prompts.is_empty() && self.state.config.planned_messages_enabled
         {
-            root = root.child(self.render_scheduled_prompt_strip(session, cx));
+            root = root.child(in_column(
+                column,
+                self.render_scheduled_prompt_strip(session, cx),
+            ));
         }
         if let Some(subagents) = subagent_strip::render_active_subagents_strip(session, cx) {
-            root = root.child(subagents);
+            root = root.child(in_column(column, subagents));
         }
         if let Some(background) = self.render_background_work_strip(session, cx) {
-            root = root.child(background);
+            root = root.child(in_column(column, background));
         }
         if let Some(changed_files) = self.render_changed_files_strip(session, cx) {
-            root = root.child(changed_files);
+            root = root.child(in_column(column, changed_files));
         }
 
         if let Some(tip) = self.render_chat_tip(session, cx) {
-            root = root.child(tip);
+            root = root.child(in_column(column, tip));
         }
-        root.child(self.render_session_composer(session, cx))
+        root.child(in_column(column, self.render_session_composer(session, cx)))
     }
 
     fn render_session_meta_strip(

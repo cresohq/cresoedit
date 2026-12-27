@@ -17,11 +17,10 @@ use gpui_kit::{
 use super::{
     conversation::{ChatFileStatsCache, Timeline},
     input::QueuedPromptEdit,
-    provider_icon::provider_icon,
     rewind::RewindEdit,
     state::AgentSessionState,
 };
-use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::agent_registry::AgentRegistry;
 use crate::read_aloud::Reading;
 use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
 use crate::window_frame::HeldCorners;
@@ -115,7 +114,7 @@ impl AgentPanelView {
         let theme = cx.theme();
         let fg = theme.foreground;
 
-        let mut left = div()
+        let left = div()
             .flex()
             .flex_row()
             .items_center()
@@ -140,40 +139,8 @@ impl AgentPanelView {
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .child(tr!("agents.agent_panel.ai_workspace")),
-            );
-
-        for provider in self.state.profiles.enabled_providers() {
-            let installed = cx
-                .try_global::<SharedCliState>()
-                .is_some_and(|cli| cli.is_installed(provider));
-            left = left.child(
-                Button::new(("ai-full-spawn", provider as usize))
-                    .small()
-                    .ghost()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .child(provider_icon(provider))
-                            .child(provider.display_name()),
-                    )
-                    .tooltip(if installed {
-                        tr!(
-                            "agents.agent_panel.start_new_agent",
-                            provider = provider.display_name()
-                        )
-                    } else {
-                        tr!(
-                            "agents.agent_panel.install_cli",
-                            provider = provider.display_name()
-                        )
-                    })
-                    .on_click(self.workspace_listener(move |this, _, window, cx| {
-                        this.spawn_agent_session(provider, window, cx);
-                    })),
-            );
-        }
+            )
+            .child(self.render_new_agent_buttons(cx).flex_nowrap());
 
         let right = Button::new("ai-full-settings-btn")
             .xsmall()

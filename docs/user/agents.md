@@ -5,7 +5,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 ## Dock and AI workspace
 
 - **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
-- **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left rail lists your chats and has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**. It can show two chats side by side.
+- **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → AI workspace**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button at the top left: your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
 - **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
 

@@ -107,6 +107,7 @@ pub const SECTIONS: &[SettingsSection] = &[
             "agent_message_times",
             "agent_chat_tips",
             "agent_tooltip_title_chars",
+            "ai_workspace",
             "agent_fullscreen_split",
             "agent_chat_tabs_compact",
             "commit_message_agent",

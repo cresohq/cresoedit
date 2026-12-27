@@ -12,6 +12,7 @@ const SETTINGS_DOC: &str = include_str!("../../../../docs/user/settings.md");
 
 /// Tables whose keys are settings of their own, documented as `table.key`.
 const STRUCT_TABLES: &[&str] = &[
+    "ai_workspace",
     "terminal",
     "status_bar",
     "git",

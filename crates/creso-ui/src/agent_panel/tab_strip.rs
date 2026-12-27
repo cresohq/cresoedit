@@ -1,4 +1,5 @@
-//! The AI Agent Dock's chat tab strip in its own view.
+//! The AI Agent Dock's chat tab strip in its own view. The AI workspace shows the same strip above
+//! the chat while its chat sidebar is collapsed, always as one row.
 //!
 //! **Expanded** wraps the tabs onto as many lines as they need (the original layout).
 //! **Compact** keeps them on one row that scrolls sideways. In Compact view the panel draws this
@@ -209,7 +210,9 @@ impl Render for ChatTabStripView {
         let strip = cx.weak_entity();
         let cx: &App = cx;
         let this = panel.read(cx);
-        let compact = this.state.config.chat_tabs.is_compact();
+        // Above the chat of the AI workspace, the tabs always keep to one row.
+        let fullscreen = this.is_fullscreen();
+        let compact = fullscreen || this.state.config.chat_tabs.is_compact();
         let sessions = this.visible_agent_sessions(cx);
         let active_chat = this.state.active_chat_id.clone();
         let overflows = self.overflows.get();
@@ -239,7 +242,11 @@ impl Render for ChatTabStripView {
             .map(|session| this.render_agent_session_tab(session, false, false, rem, cx));
         let row = self.render_row(compact, tabs);
 
-        let background = cx.theme().sidebar;
+        let background = if fullscreen {
+            cx.theme().background
+        } else {
+            cx.theme().sidebar
+        };
         let tabs_area = div()
             .relative()
             .flex_1()
@@ -281,7 +288,7 @@ impl Render for ChatTabStripView {
                     fades.right,
                 ))
             })
-            .when(overflows, |row| {
+            .when(overflows && !fullscreen, |row| {
                 row.child(render_layout_toggle(this, compact))
             })
             .child(

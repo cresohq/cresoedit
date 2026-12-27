@@ -17,8 +17,8 @@ impl AgentPanelView {
         Button::new((scope, 950_usize))
             .xsmall()
             .ghost()
-            .icon(Icon::new(LucideIcon::Delete).xsmall())
-            .label(tr!("agents.archive_clear.delete_all"))
+            .icon(Icon::new(LucideIcon::Trash).xsmall())
+            .accessibility_label(tr!("agents.archive_clear.delete_all"))
             .tooltip(tr!(
                 "agents.archive_clear.permanently_delete_the_archived_chats"
             ))

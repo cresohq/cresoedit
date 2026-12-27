@@ -43,6 +43,9 @@ pub(crate) struct AgentPanelView {
     layout: Option<AgentPanelLayout>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
+    /// The archive is open in the fullscreen chat sidebar; closed, it is one row that costs
+    /// nothing.
+    pub(super) rail_archive_open: bool,
     /// Scroll state of the fullscreen sidebar's active chat list.
     pub(super) rail_scroll: super::fullscreen_rail::RailScroll,
     /// Mirrored speech status so composer render does not subscribe to level ticks.
@@ -175,6 +178,7 @@ impl AgentPanelView {
             window_frame,
             layout: None,
             rail_peek: false,
+            rail_archive_open: false,
             rail_scroll: super::fullscreen_rail::RailScroll::default(),
             speech_ui,
             dictation_waveform,
@@ -226,6 +230,11 @@ impl AgentPanelView {
 
     pub(crate) const fn is_visible(&self) -> bool {
         self.layout.is_some()
+    }
+
+    /// The panel fills the window (the AI workspace) instead of the dock.
+    pub(super) const fn is_fullscreen(&self) -> bool {
+        matches!(self.layout, Some(AgentPanelLayout::Fullscreen { .. }))
     }
 
     pub(crate) fn is_attached_to(&self, cwd: &std::path::Path) -> bool {
@@ -384,7 +393,16 @@ impl CresoWorkspace {
         self.agent_panel.update(cx, |panel, cx| {
             if panel.state.config != next {
                 let close_menus = !next.file_mentions.opens_menu();
+                let new_width = panel.state.config.areas.chat_width != next.areas.chat_width;
                 panel.state.config = next;
+                panel
+                    .stage_views
+                    .close_areas_turned_off(panel.state.config.areas);
+                if new_width {
+                    for ui in panel.state.ui_by_chat.values() {
+                        ui.timeline.remeasure();
+                    }
+                }
                 if close_menus {
                     panel.close_file_menus(cx);
                 }

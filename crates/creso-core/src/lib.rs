@@ -5,6 +5,7 @@
 
 pub mod agent_delegation;
 pub mod agent_settings;
+pub mod ai_workspace;
 pub mod app_icon;
 pub mod bracket_depth;
 pub mod bug_report;

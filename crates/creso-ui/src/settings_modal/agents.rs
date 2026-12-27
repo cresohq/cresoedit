@@ -1,6 +1,6 @@
 use super::controls::button_group;
 use super::section::SettingsSection;
-use super::{agent_picker, chat_tips, handoff_files, message_times, routines};
+use super::{agent_picker, ai_workspace, chat_tips, handoff_files, message_times};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
@@ -84,20 +84,13 @@ impl CresoWorkspace {
         section.row(handoff_files::LABEL, handoff_files::KEYWORDS, |label| {
             handoff_files::render_handoff_files_setting_row(self, label, cx)
         });
-        section.row(
-            tr_key!("settings.shared.routines"),
-            &[
-                "routines",
-                "schedule",
-                "recurring",
-                "repeat",
-                "cron",
-                "daily",
-            ],
-            |label| routines::render_routines_setting_row(self, label, cx),
-        );
         let automation = section.finish(muted);
-        super::section::settings_page([chat, automation, self.render_model_preferences(query, cx)])
+        super::section::settings_page([
+            chat,
+            ai_workspace::render_section(self, query, cx),
+            automation,
+            self.render_model_preferences(query, cx),
+        ])
     }
 
     fn render_model_preferences(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {

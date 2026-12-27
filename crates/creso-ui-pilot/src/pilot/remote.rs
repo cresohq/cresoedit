@@ -20,13 +20,14 @@ use super::project::{PilotProject, now_secs};
 use crate::automation;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
-/// The Pilot revision and `gh` readiness of a sent overview.
+/// The Pilot revision, `gh` readiness, and Creso Pilot setting of a sent overview.
 ///
 /// Finishing detection of `gh` can change the start blocker without changing the Pilot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PilotSyncKey {
     revision: u64,
     gh_ready: Option<bool>,
+    enabled: bool,
 }
 
 /// `gh` readiness for [`PilotSyncKey`] (read once per sync, no allocation).
@@ -37,6 +38,9 @@ fn gh_ready(cx: &App) -> Option<bool> {
 /// While a Companion client is connected, loads the Pilot of every open project (settings only,
 /// once) so the phone can show and start it after an app restart too.
 pub fn ensure_projects(cx: &mut App) {
+    if !PilotHub::enabled(cx) {
+        return;
+    }
     let mut missing = Vec::new();
     if let Some(host) = automation::host(cx) {
         host.for_each_project(cx, &mut |path| {
@@ -62,6 +66,13 @@ pub fn handle_control(project: &Path, action: PilotControl, cx: &mut App) {
     let Some(pilot) = PilotHub::get(project, cx) else {
         return;
     };
+    let starts_work = matches!(
+        action,
+        PilotControl::Play | PilotControl::Refresh | PilotControl::RefreshIfStale
+    );
+    if starts_work && !PilotHub::enabled(cx) {
+        return;
+    }
     match action {
         PilotControl::Play => pilot.update(cx, |pilot, cx| {
             if let Some(blocker) = pilot.remote_start_blocker(cx) {
@@ -106,11 +117,17 @@ pub fn needs_sync(
     cx: &App,
 ) -> bool {
     let gh_ready = gh_ready(cx);
+    let enabled = PilotHub::enabled(cx);
     cx.try_global::<PilotHub>().is_some_and(|hub| {
         hub.projects.iter().any(|(project, entity)| {
+            // Off: only a project the Companion already shows learns that it cannot start.
+            if !enabled && !sent.contains_key(project) {
+                return false;
+            }
             let key = PilotSyncKey {
                 revision: entity.read(cx).revision,
                 gh_ready,
+                enabled,
             };
             sent.get(project) != Some(&key)
         })
@@ -127,11 +144,16 @@ pub fn sync_pilots(
         return;
     };
     let gh_ready = gh_ready(cx);
+    let enabled = PilotHub::enabled(cx);
     for (project, entity) in &hub.projects {
+        if !enabled && !sent.contains_key(project) {
+            continue;
+        }
         let pilot = entity.read(cx);
         let key = PilotSyncKey {
             revision: pilot.revision,
             gh_ready,
+            enabled,
         };
         // Cheap key check: an unchanged Pilot allocates and sends nothing.
         if sent.get(project) == Some(&key) {

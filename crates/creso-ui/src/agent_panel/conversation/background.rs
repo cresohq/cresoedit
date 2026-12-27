@@ -13,6 +13,7 @@ use gpui_kit::component::{
 use gpui_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
 use jiff::tz::TimeZone;
 
+use crate::agent_panel::session_tab::one_line_capped;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_registry::AgentRegistry;
 use crate::terminal_panel::FollowedTask;
@@ -83,7 +84,7 @@ impl AgentPanelView {
                 }));
             strip = strip.child(background_row(
                 LucideIcon::Clock,
-                wakeup_label(wakeup, &TimeZone::system()),
+                &wakeup_label(wakeup, &TimeZone::system()),
                 Some(cancel),
                 cx,
             ));
@@ -132,17 +133,20 @@ impl AgentPanelView {
         });
         background_row(
             LucideIcon::Terminal,
-            task.label(),
+            &task.label(),
             open.into_iter().chain(stop),
             cx,
         )
     }
 }
 
-/// One icon + label row with optional action buttons.
+/// Longest text of a row in the strips above the composer; the row cuts it at its width.
+pub(super) const MAX_ROW_CHARS: usize = 400;
+
+/// One icon + label row with optional action buttons. The label can be a whole shell script.
 fn background_row(
     icon: LucideIcon,
-    label: String,
+    label: &str,
     actions: impl IntoIterator<Item = Button>,
     cx: &Context<'_, AgentPanelView>,
 ) -> Div {
@@ -160,7 +164,7 @@ fn background_row(
                 .truncate()
                 .text_xs()
                 .text_color(theme.foreground)
-                .child(label),
+                .child(one_line_capped(label, MAX_ROW_CHARS)),
         );
     row.children(actions)
 }

@@ -70,6 +70,23 @@ uses_automatically = "Uses {provider} automatically"
 wait_for_a_known_quota_reset = "Wait for a known quota reset and send continue in the same chat (on by default)"
 wait_until_a_known_quota_reset = "Wait until a known quota reset time and send `continue` in the same chat."
 
+[ai_workspace]
+actions = "GitHub Actions"
+actions_info = "Workflow runs of the project in the fullscreen AI workspace (on by default)"
+chat_tabs = "Chats as tabs"
+chat_tabs_info = "While the chat sidebar of the AI workspace is collapsed, show the open chats as tabs above the chat (on by default)"
+chat_width = "Chat width"
+chat_width_info = "How wide a chat gets in the fullscreen AI workspace"
+full = "Full"
+narrow = "Narrow"
+normal = "Normal"
+pilot = "Creso Pilot"
+pilot_info = "Works through GitHub issues on its own (on by default). Turning it off stops a running Pilot."
+pull_requests = "Pull requests"
+pull_requests_info = "The project's GitHub pull requests in the fullscreen AI workspace (on by default)"
+title = "AI workspace"
+wide = "Wide"
+
 [appearance]
 change = "Change…"
 choose_what_appears_in_the_status = "Choose what appears in the status bar at the bottom of the window"

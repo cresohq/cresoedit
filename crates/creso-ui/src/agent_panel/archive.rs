@@ -2,17 +2,18 @@
 
 use creso_agents::ArchivedChat;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable, tooltip::Tooltip};
 use gpui_kit::{
-    Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder as _, px,
+    Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
 use jiff::ZonedDateTime;
 
+use super::session_tab::one_line_capped;
 use super::{AgentPanelView, provider_icon};
 use crate::agent_registry::archive_restore::RestorePrompt;
 use crate::agent_registry::{AgentRegistry, StoreLoadState};
-use crate::clock_format::day_and_time_label as archived_at_label;
+use crate::clock_format::{day_and_time_label as archived_at_label, time_or_day_label};
 
 impl AgentPanelView {
     /// The dock's archive drawer: the chat search field above the archive, or its results.
@@ -86,13 +87,14 @@ impl AgentPanelView {
             let twelve_hour = self.state.config.twelve_hour_clock;
             for (index, item) in filtered.enumerate() {
                 let restoring = runtime.is_some_and(|rt| rt.restoring_chats.contains(&item.id));
+                let short_time = time_or_day_label(item.updated_at_secs, &now, twelve_hour);
                 let archived_at = archived_at_label(item.updated_at_secs, &now, twelve_hour);
                 list = list.child(self.render_archive_row(
                     scope,
                     index,
                     item,
                     restoring,
-                    archived_at,
+                    (short_time, archived_at),
                     cx,
                 ));
             }
@@ -114,7 +116,7 @@ impl AgentPanelView {
         index: usize,
         item: &ArchivedChat,
         restoring: bool,
-        archived_at: String,
+        (short_time, archived_at): (String, String),
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -127,7 +129,7 @@ impl AgentPanelView {
                 cx.try_global::<AgentRegistry>()
                     .is_some_and(|reg| reg.is_archive_connecting(cwd, &item.id))
             });
-        let subtitle = if restoring {
+        let details = if restoring {
             String::from(tr!("agents.archive.restoring_chat"))
         } else {
             tr!(
@@ -136,17 +138,43 @@ impl AgentPanelView {
                 message_count = item.message_count
             )
         };
+        let title = one_line_capped(&item.title, self.state.config.tooltip_title_chars);
+        let tooltip = format!("{title}\n{details}\n{archived_at}");
+        // The time gives way to the delete button while the pointer is over the row, so the
+        // title keeps its width.
+        let row_group = SharedString::from(format!("{scope}-archive-row-{index}"));
+        let remove = Button::new((scope, 3000_usize + index))
+            .xsmall()
+            .ghost()
+            .disabled(restoring && !stoppable)
+            .label("×")
+            .tooltip(if restoring {
+                tr!("agents.archive.stop_restoring")
+            } else {
+                tr!("agents.archive.delete_permanently")
+            })
+            .on_click(self.workspace_listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                if restoring {
+                    this.cancel_archive_restore(&chat_id_delete, cx);
+                } else {
+                    this.delete_archived_chat(&chat_id_delete, cx);
+                }
+            }));
+        let trailing = if restoring { details } else { short_time };
         div()
             .id((scope, 2000_usize + index))
+            .group(row_group.clone())
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .gap_0p5()
-            .px_2()
-            .py_1p5()
+            .px_1p5()
+            .py_0p5()
             .rounded_sm()
-            .bg(theme.secondary.opacity(0.5))
             .cursor_pointer()
             .hover(move |row| row.bg(hover_bg))
+            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
             .on_click(self.workspace_listener(move |this, _, window, cx| {
                 if !restoring {
                     this.restore_archived_chat(&chat_id_restore, window, cx);
@@ -154,58 +182,41 @@ impl AgentPanelView {
             }))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_row()
                     .items_center()
-                    .justify_between()
-                    .gap_1()
+                    .gap_1p5()
+                    .text_xs()
+                    .child(provider_icon(item.provider))
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .text_color(theme.foreground)
-                            .overflow_hidden()
-                            .whitespace_nowrap()
                             .child(item.title.clone()),
                     )
                     .child(
-                        Button::new((scope, 3000_usize + index))
-                            .xsmall()
-                            .ghost()
-                            .disabled(restoring && !stoppable)
-                            .label("×")
-                            .tooltip(if restoring {
-                                tr!("agents.archive.stop_restoring")
-                            } else {
-                                tr!("agents.archive.delete_permanently")
-                            })
-                            .on_click(self.workspace_listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                if restoring {
-                                    this.cancel_archive_restore(&chat_id_delete, cx);
-                                } else {
-                                    this.delete_archived_chat(&chat_id_delete, cx);
-                                }
-                            })),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(
                         div()
-                            .min_w(px(0.0))
-                            .overflow_hidden()
+                            .flex_shrink_0()
                             .whitespace_nowrap()
-                            .child(subtitle),
+                            .text_color(theme.muted_foreground)
+                            .when(!restoring, |time| {
+                                time.group_hover(row_group.clone(), Styled::invisible)
+                            })
+                            .child(trailing),
                     )
-                    .child(div().flex_shrink_0().whitespace_nowrap().child(archived_at)),
+                    .child(if restoring {
+                        div().flex_shrink_0().child(remove)
+                    } else {
+                        div()
+                            .absolute()
+                            .right_0()
+                            .invisible()
+                            .group_hover(row_group, Styled::visible)
+                            .child(remove)
+                    }),
             )
             .when(restoring, |row| {
                 row.children(self.render_restore_prompt(&item.id, cx))
@@ -266,11 +277,15 @@ impl AgentPanelView {
                 .child(tr!("agents.archive.all")),
         );
 
+        let archived = self.visible_archived_chats(cx);
         for provider in self.state.profiles.enabled_providers() {
             let active = self.state.archive_filter == Some(provider);
+            if !active && !archived.iter().any(|chat| chat.provider == provider) {
+                continue;
+            }
             filter_pills = filter_pills.child(
                 Button::new((scope, 901_usize + provider as usize))
-                    .small()
+                    .xsmall()
                     .ghost()
                     .bg(if active {
                         theme.primary.opacity(0.2)

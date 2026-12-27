@@ -24,11 +24,9 @@ back_to_code_editor = "Back to code editor ({toggle_agent_fullscreen})"
 clis_accounts = "CLIs & Accounts"
 copied_message_to_clipboard = "Copied message to clipboard."
 files = "Files"
-install_cli = "Install {provider} CLI"
 new_account_name_e_g_work = "New {provider} account name (e.g. Work)…"
 opened_plan_preview = "Opened plan preview “{plan}”"
 start_a_new_agent_from_the = "Start a new agent from the bar above."
-start_new_agent = "Start new {provider} agent"
 
 [api_key]
 new_chats_on_this_account_use = "New chats on this account use the API key stored above. A chat can switch in its account menu."
@@ -291,8 +289,7 @@ subagents_running = { one = "Subagent running", other = "{count} subagents runni
 tool_calls = { one = "{count} tool call", other = "{count} tool calls" }
 
 [fullscreen_rail]
-active = "ACTIVE ({count})"
-archive = "ARCHIVE ({archived_count})"
+chats = "CHATS"
 collapse_chat_sidebar = "Collapse chat sidebar"
 pin_chat_sidebar_hover_the_left = "Pin chat sidebar (hover the left edge to peek)"
 start_an_agent_above_to_begin = "Start an agent above to begin."

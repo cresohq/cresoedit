@@ -1,3 +1,4 @@
+use creso_core::ai_workspace::AiWorkspaceSettings;
 use creso_core::{AppConfig, SidebarPosition, prompt_skills::PromptSkills};
 
 /// Preferences used to draw the panel, including the per-window text scale.
@@ -5,6 +6,8 @@ use creso_core::{AppConfig, SidebarPosition, prompt_skills::PromptSkills};
 pub(super) struct AgentPanelConfig {
     pub(super) prompt_skills: PromptSkills,
     pub(super) planned_messages_enabled: bool,
+    /// Areas and chat width of the fullscreen AI workspace.
+    pub(super) areas: AiWorkspaceSettings,
     /// Whether the Routines entry shows in the fullscreen rail.
     pub(super) routines: RoutinesEntry,
     pub(super) file_mentions: FileMentions,
@@ -142,6 +145,7 @@ impl From<&AppConfig> for AgentPanelConfig {
         Self {
             prompt_skills: config.prompt_skills.clone(),
             planned_messages_enabled: config.planned_messages_enabled,
+            areas: config.ai_workspace,
             routines: if config.routines_enabled {
                 RoutinesEntry::Shown
             } else {

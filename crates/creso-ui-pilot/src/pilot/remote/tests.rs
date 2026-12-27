@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use creso_agents::ProviderId;
 use creso_github::GhStatus;
 use creso_pilot::{PilotProvider, PilotSettings};
-use creso_remote::{PilotStatusDto, RemoteBridge, workspace_id_for_path};
+use creso_remote::{PilotControl, PilotStatusDto, RemoteBridge, workspace_id_for_path};
 use gpui_kit::TestAppContext;
 
-use super::{PilotSyncKey, needs_sync, sync_pilots};
+use super::{PilotSyncKey, handle_control, needs_sync, sync_pilots};
 use crate::pilot::PilotHub;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -75,4 +75,36 @@ fn gh_detected_after_the_settings_sends_the_overview_again(cx: &TestAppContext) 
         None
     );
     assert!(after.is_some_and(|dto| dto.can_start));
+}
+
+/// Creso Pilot turned off: a project the Companion shows gets the reason it cannot start, any
+/// other project is not sent at all, and Play does nothing.
+#[gpui_kit::test]
+#[expect(clippy::expect_used, reason = "test setup")]
+fn a_pilot_turned_off_cannot_be_started_from_the_phone(cx: &TestAppContext) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
+    let mut keys: HashMap<PathBuf, PilotSyncKey> = HashMap::new();
+
+    cx.update(|cx| {
+        PilotHub::project(Path::new(PROJECT), cx);
+        sync_pilots(&bridge, &mut keys, cx);
+        PilotHub::apply_setting(false, cx);
+        assert!(needs_sync(&keys, cx));
+        sync_pilots(&bridge, &mut keys, cx);
+        assert!(!needs_sync(&keys, cx));
+
+        PilotHub::project(Path::new("/tmp/creso-pilot-remote-sync-other"), cx);
+        assert!(!needs_sync(&keys, cx), "a hidden Pilot is not sent");
+
+        handle_control(Path::new(PROJECT), PilotControl::Play, cx);
+        assert_eq!(PilotHub::running_issues(Path::new(PROJECT), cx), 0);
+    });
+    let status = sent(&bridge);
+    assert_eq!(
+        status.and_then(|dto| dto.start_blocker),
+        Some(String::from(
+            "Creso Pilot is turned off. Turn it on under Settings → Agents."
+        ))
+    );
 }

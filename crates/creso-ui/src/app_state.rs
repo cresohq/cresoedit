@@ -251,6 +251,8 @@ fn init_app_services(cx: &mut App) {
     crate::remote_bridge::RemoteService::set_planned_messages_enabled(planned_messages, cx);
     let read_aloud = cx.global::<AppState>().config.read_aloud;
     crate::remote_bridge::RemoteService::set_read_aloud_enabled(read_aloud, cx);
+    let pilot = cx.global::<AppState>().config.ai_workspace.pilot;
+    crate::pilot::PilotHub::apply_setting(pilot, cx);
     let routines = cx.global::<AppState>().config.routines_enabled;
     crate::routines::RoutinesHub::apply_setting(routines, cx);
     let groups = crate::creso_mcp::groups_from_config(&cx.global::<AppState>().config);

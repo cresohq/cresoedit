@@ -1,17 +1,20 @@
 //! What the fullscreen AI workspace shows beside the rail: the active chat, the pull request
-//! view, GitHub Actions, Creso Pilot, or Routines (only while that setting is on). The feature
+//! view, GitHub Actions, Creso Pilot, or Routines, each only while it is turned on. The feature
 //! views are their own entities, created on first open.
 
 use std::path::Path;
 
+use creso_core::ai_workspace::AiWorkspaceSettings;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement,
-    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use super::AgentPanelView;
+use super::config::RoutinesEntry;
 use crate::github_actions::ActionsView;
 use crate::pilot::{Follow, PilotHub, PilotView};
 use crate::pull_requests::{PullRequestsView, WorkspaceGitHubHost};
@@ -33,6 +36,57 @@ pub(crate) enum AiStage {
     Routines,
 }
 
+impl AiStage {
+    /// The areas of the chat sidebar, in their order.
+    const AREAS: [Self; 4] = [
+        Self::PullRequests,
+        Self::Actions,
+        Self::Pilot,
+        Self::Routines,
+    ];
+
+    /// Whether the area is turned on; an area that is on is shown, one that is off is not.
+    const fn is_on(self, areas: AiWorkspaceSettings, routines: RoutinesEntry) -> bool {
+        match self {
+            Self::Chat => true,
+            Self::PullRequests => areas.pull_requests,
+            Self::Actions => areas.actions,
+            Self::Pilot => areas.pilot,
+            Self::Routines => routines.is_shown(),
+        }
+    }
+
+    const fn row_id(self) -> &'static str {
+        match self {
+            Self::Chat => "ai-stage-chat",
+            Self::PullRequests => "ai-stage-prs",
+            Self::Actions => "ai-stage-actions",
+            Self::Pilot => "ai-stage-pilot",
+            Self::Routines => "ai-stage-routines",
+        }
+    }
+
+    const fn icon(self) -> LucideIcon {
+        match self {
+            Self::Chat => LucideIcon::Bot,
+            Self::PullRequests => LucideIcon::GitPullRequest,
+            Self::Actions => LucideIcon::Workflow,
+            Self::Pilot => LucideIcon::Play,
+            Self::Routines => LucideIcon::CalendarClock,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Chat => tr!("agents.fullscreen_rail.chats"),
+            Self::PullRequests => tr!("agents.stage.pull_requests"),
+            Self::Actions => tr!("agents.stage.actions"),
+            Self::Pilot => "Creso Pilot",
+            Self::Routines => tr!("agents.stage.routines"),
+        }
+    }
+}
+
 /// Lazily created feature views of the fullscreen stage.
 #[derive(Default)]
 pub(crate) struct StageViews {
@@ -41,6 +95,25 @@ pub(crate) struct StageViews {
     actions: Option<Entity<ActionsView>>,
     pilot: Option<Entity<PilotView>>,
     routines: Option<Entity<RoutinesView>>,
+}
+
+impl StageViews {
+    /// Drops the views of areas that were turned off; when one of them is shown, the chat comes
+    /// back. Routines has its own setting and falls back while rendering.
+    pub(super) fn close_areas_turned_off(&mut self, areas: AiWorkspaceSettings) {
+        if !areas.pull_requests {
+            self.pull_requests = None;
+        }
+        if !areas.actions {
+            self.actions = None;
+        }
+        if !areas.pilot {
+            self.pilot = None;
+        }
+        if !self.stage.is_on(areas, RoutinesEntry::Shown) {
+            self.stage = AiStage::Chat;
+        }
+    }
 }
 
 impl AgentPanelView {
@@ -140,8 +213,11 @@ impl AgentPanelView {
         self.stage_views.stage == AiStage::Pilot
     }
 
-    /// Shows Creso Pilot for the attached project.
+    /// Shows Creso Pilot for the attached project (only while it is turned on).
     pub(crate) fn open_pilot(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.state.config.areas.pilot {
+            return;
+        }
         let Some(project) = self.state.attached_cwd.clone() else {
             return;
         };
@@ -289,94 +365,66 @@ impl AgentPanelView {
         }
     }
 
-    /// Rail entries above the chat list: three tiles side by side; with Routines on, the four
-    /// tiles form two rows so their labels fit the rail's width.
-    pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Div {
-        let stage = self.stage_views.stage;
-        let prs = stage_tile(
-            "ai-stage-prs",
-            LucideIcon::Inbox,
-            tr!("agents.stage.pull_requests"),
-            stage == AiStage::PullRequests,
-            cx,
-        )
-        .on_click(cx.listener(|panel, _, window, cx| {
-            panel.open_pull_requests(window, cx);
-        }));
-        let actions = stage_tile(
-            "ai-stage-actions",
-            LucideIcon::Workflow,
-            tr!("agents.stage.actions"),
-            stage == AiStage::Actions,
-            cx,
-        )
-        .on_click(cx.listener(|panel, _, _, cx| panel.open_actions(cx)));
-        let pilot = stage_tile(
-            "ai-stage-pilot",
-            LucideIcon::Play,
-            "Creso Pilot",
-            stage == AiStage::Pilot,
-            cx,
-        )
-        .on_click(cx.listener(|panel, _, _, cx| panel.open_pilot(cx)));
-        let row = || div().flex().flex_row().gap_1p5();
-        if !self.state.config.routines.is_shown() {
-            return row().pt_1().child(prs).child(actions).child(pilot);
-        }
-        let routines = stage_tile(
-            "ai-stage-routines",
-            LucideIcon::CalendarClock,
-            tr!("agents.stage.routines"),
-            stage == AiStage::Routines,
-            cx,
-        )
-        .on_click(cx.listener(|panel, _, _, cx| panel.open_routines(cx)));
-        div()
-            .flex()
-            .flex_col()
-            .gap_1p5()
-            .pt_1()
-            .child(row().child(prs).child(actions))
-            .child(row().child(pilot).child(routines))
+    /// The areas above the chat list, one row each; `None` when all of them are turned off.
+    pub(super) fn render_stage_switcher(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let shown = AiStage::AREAS
+            .into_iter()
+            .filter(|stage| stage.is_on(self.state.config.areas, self.state.config.routines))
+            .map(|stage| self.render_stage_row(stage, cx))
+            .collect::<Vec<_>>();
+        (!shown.is_empty()).then(|| div().flex().flex_col().gap_0p5().children(shown))
     }
-}
 
-/// A rail tile: icon above its label, highlighted while its view is shown.
-fn stage_tile(
-    id: &'static str,
-    icon: LucideIcon,
-    label: &'static str,
-    active: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let theme = cx.theme();
-    let (bg, border) = if active {
-        (theme.secondary_hover, theme.primary)
-    } else {
-        (theme.secondary, theme.border)
-    };
-    div()
-        .id(id)
-        .flex()
-        .flex_col()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .gap_1p5()
-        .pt_2p5()
-        .pb_2()
-        .rounded_md()
-        .border_1()
-        .border_color(border)
-        .bg(bg)
-        .text_color(theme.foreground)
-        .text_xs()
-        .text_center()
-        .px_1()
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.secondary_hover))
-        .child(Icon::new(icon).small())
-        .child(label)
+    /// An area's row: icon, name, and how many runs work in it right now.
+    fn render_stage_row(&self, stage: AiStage, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let theme = cx.theme();
+        let active = self.stage_views.stage == stage;
+        let hover = theme.secondary_hover;
+        let running = self
+            .state
+            .attached_cwd
+            .as_deref()
+            .map_or(0, |project| match stage {
+                AiStage::Pilot => PilotHub::running_issues(project, cx),
+                AiStage::Routines => creso_ui_pilot::activity::running_routines(project, cx),
+                AiStage::Chat | AiStage::PullRequests | AiStage::Actions => 0,
+            });
+        div()
+            .id(stage.row_id())
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .px_1p5()
+            .py_1()
+            .rounded_sm()
+            .text_xs()
+            .text_color(theme.foreground)
+            .cursor_pointer()
+            .when(active, |row| row.bg(theme.primary.opacity(0.28)))
+            .when(!active, |row| row.hover(move |style| style.bg(hover)))
+            .on_click(cx.listener(move |panel, _, window, cx| match stage {
+                AiStage::Chat => panel.show_chat_stage(cx),
+                AiStage::PullRequests => panel.open_pull_requests(window, cx),
+                AiStage::Actions => panel.open_actions(cx),
+                AiStage::Pilot => panel.open_pilot(cx),
+                AiStage::Routines => panel.open_routines(cx),
+            }))
+            .child(
+                Icon::new(stage.icon())
+                    .xsmall()
+                    .text_color(theme.muted_foreground),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(stage.label()))
+            .when(running > 0, |row| {
+                row.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(theme.success)
+                        .child(running.to_string()),
+                )
+            })
+    }
 }
 
 #[cfg(test)]
@@ -390,5 +438,47 @@ impl AgentPanelView {
             .pilot
             .as_ref()
             .map(|view| view.read(cx).pilot().clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AiStage, AiWorkspaceSettings, RoutinesEntry, StageViews};
+
+    #[test]
+    fn an_area_shows_exactly_while_it_is_on() {
+        let shown = |areas, routines| {
+            AiStage::AREAS
+                .into_iter()
+                .filter(|stage| stage.is_on(areas, routines))
+                .collect::<Vec<_>>()
+        };
+        let mut areas = AiWorkspaceSettings::default();
+        assert_eq!(shown(areas, RoutinesEntry::Shown), AiStage::AREAS);
+        areas.pilot = false;
+        areas.pull_requests = false;
+        assert_eq!(
+            shown(areas, RoutinesEntry::Shown),
+            [AiStage::Actions, AiStage::Routines]
+        );
+        areas.actions = false;
+        assert_eq!(shown(areas, RoutinesEntry::Hidden), []);
+    }
+
+    #[test]
+    fn turning_off_the_shown_area_returns_to_the_chat() {
+        let mut views = StageViews {
+            stage: AiStage::Pilot,
+            ..StageViews::default()
+        };
+        let mut areas = AiWorkspaceSettings {
+            actions: false,
+            ..AiWorkspaceSettings::default()
+        };
+        views.close_areas_turned_off(areas);
+        assert_eq!(views.stage, AiStage::Pilot, "another area was turned off");
+        areas.pilot = false;
+        views.close_areas_turned_off(areas);
+        assert_eq!(views.stage, AiStage::Chat);
     }
 }

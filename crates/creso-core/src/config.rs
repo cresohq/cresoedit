@@ -276,6 +276,8 @@ pub struct AppConfig {
     pub agent_tooltip_title_chars: usize,
     /// 12- or 24-hour clock for times of day, or the OS preference.
     pub clock_format: ClockFormat,
+    /// Areas and chat width of the full-window AI workspace.
+    pub ai_workspace: crate::ai_workspace::AiWorkspaceSettings,
     /// Whether the Fullscreen AI view displays two agent sessions side-by-side.
     pub agent_fullscreen_split: bool,
     /// Whether the Fullscreen AI Workspace collapses its chat sidebar into a hover-to-peek edge.
@@ -469,6 +471,7 @@ impl Default for AppConfig {
             github_post_agent_reviews: true,
             agent_tooltip_title_chars: DEFAULT_AGENT_TOOLTIP_TITLE_CHARS,
             clock_format: ClockFormat::System,
+            ai_workspace: crate::ai_workspace::AiWorkspaceSettings::default(),
             agent_fullscreen_split: false,
             agent_rail_collapsed: false,
             agent_chat_tabs_compact: false,

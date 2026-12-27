@@ -18,6 +18,7 @@ use creso_pilot::{
 };
 use gpui_kit::{Context, EventEmitter, Task};
 
+use super::PilotHub;
 use super::archive::ArchiveState;
 use super::left_behind::LeftBehind;
 use super::manual_test_text::{ManualTestText, manual_test_texts};
@@ -427,6 +428,9 @@ impl PilotProject {
 
     /// Why Play is disabled, if it is.
     pub(crate) fn play_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+        if !PilotHub::enabled(cx) {
+            return Some(tr!("pilot.project.turned_off"));
+        }
         let Some(settings) = self.settings.as_ref() else {
             return Some(tr!("pilot.project.loading_the_pilot_settings"));
         };
@@ -442,6 +446,9 @@ impl PilotProject {
     /// Feeds an event to the coordinator and runs the resulting actions.
     pub(crate) fn dispatch(&mut self, event: FleetEvent, cx: &mut Context<'_, Self>) {
         if event == FleetEvent::Play {
+            if !PilotHub::enabled(cx) {
+                return;
+            }
             self.stop_notice = None;
         }
         // Settings loaded since the last event: the coordinator uses the current limit.

@@ -27,6 +27,7 @@ gpui_kit::assets::icon_assets!(
         FolderOpen,
         Flag,
         FolderPlus,
+        GitPullRequest,
         KeyRound,
         Lightbulb,
         ListClock,

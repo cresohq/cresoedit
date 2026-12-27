@@ -5,7 +5,8 @@ use creso_agents::{
 };
 use jiff::tz::TimeZone;
 
-use super::{background_status_label, wakeup_label};
+use super::{MAX_ROW_CHARS, background_status_label, wakeup_label};
+use crate::agent_panel::session_tab::one_line_capped;
 
 fn task(kind: &str, name: &str) -> BackgroundTask {
     BackgroundTask {
@@ -66,4 +67,13 @@ fn status_replaces_ready_while_work_is_pending() {
         background_status_label(&work, now, &TimeZone::UTC).as_deref(),
         Some("Background · 2 tasks")
     );
+}
+
+#[test]
+fn a_script_as_the_task_name_stays_one_line() {
+    let script = format!("cd repo\n{}", "cargo test\n\n".repeat(200));
+    let label = one_line_capped(&task("shell", &script).label(), MAX_ROW_CHARS);
+    assert!(label.starts_with("Shell · cd repo cargo test"));
+    assert!(!label.contains('\n'));
+    assert!(label.chars().count() <= MAX_ROW_CHARS);
 }

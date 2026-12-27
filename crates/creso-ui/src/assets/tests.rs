@@ -14,6 +14,13 @@ fn sidebar_cursor_icons_are_embedded() -> gpui_kit::Result<()> {
         "icons/list-collapse.svg",
         "icons/regex.svg",
         "icons/whole-word.svg",
+        // The areas and the archive of the AI workspace's chat sidebar.
+        "icons/git-pull-request.svg",
+        "icons/workflow.svg",
+        "icons/play.svg",
+        "icons/calendar-clock.svg",
+        "icons/chevron-right.svg",
+        "icons/chevron-down.svg",
     ] {
         assert!(
             CresoAssets.load(path)?.is_some_and(|data| !data.is_empty()),

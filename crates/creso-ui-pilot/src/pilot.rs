@@ -44,6 +44,7 @@ mod view_sections;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use creso_pilot::FleetEvent;
 use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
 pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice, live_catalog_menu};
@@ -66,7 +67,44 @@ pub struct PilotHub {
 
 impl Global for PilotHub {}
 
+/// Set while the Creso Pilot setting is off. The hub itself stays: Routines read the providers
+/// and the full-auto confirmation from a project's Pilot settings.
+struct PilotOff;
+
+impl Global for PilotOff {}
+
 impl PilotHub {
+    /// `true` while the Creso Pilot setting is on.
+    pub fn enabled(cx: &App) -> bool {
+        !cx.has_global::<PilotOff>()
+    }
+
+    /// Applies the Creso Pilot setting (at startup and whenever it changes). Turning it off
+    /// stops every project's Pilot like its Stop button; nothing starts one until it is on.
+    pub fn apply_setting(enabled: bool, cx: &mut App) {
+        match (enabled, Self::enabled(cx)) {
+            (true, false) => {
+                cx.remove_global::<PilotOff>();
+            }
+            (false, true) => {
+                cx.set_global(PilotOff);
+                for pilot in Self::all(cx) {
+                    pilot.update(cx, |pilot, cx| {
+                        if !pilot.is_idle() {
+                            pilot.dispatch(FleetEvent::Stop, cx);
+                        }
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// How many issues the project's Pilot works on right now.
+    pub fn running_issues(project: &Path, cx: &App) -> usize {
+        Self::get(project, cx).map_or(0, |pilot| pilot.read(cx).fleet.runs().len())
+    }
+
     /// The project's runner, created on first use.
     pub fn project(project: &Path, cx: &mut App) -> Entity<PilotProject> {
         if let Some(existing) = Self::get(project, cx) {

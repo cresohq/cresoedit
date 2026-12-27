@@ -109,6 +109,7 @@ add_at_least_one_provider_in = "Add at least one provider in Settings → Creso 
 confirm_the_full_auto_warning_once = "Confirm the full-auto warning once on the desktop."
 loading_the_pilot_settings = "Loading the Pilot settings…"
 the_github_cli_gh_must_be = "The GitHub CLI (gh) must be installed and signed in."
+turned_off = "Creso Pilot is turned off. Turn it on under Settings → Agents."
 
 [restore]
 could_not_look_up_pr = "Could not look up PR #{number}: {err}"

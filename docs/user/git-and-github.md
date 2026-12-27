@@ -66,7 +66,7 @@ Keep several identities (for example Work and Private) under **Settings → Git 
 
 Needs `gh` installed and signed in (**Settings → Git & GitHub** shows the state; **Install…** and **Sign in…** run the setup in the terminal).
 
-Open the AI workspace (`⌘I`) → **Pull requests**. The list loads when the view opens and on **Refresh**; each row shows title, number, author, branches, and badges for draft, checks, and review state. Open a pull request to:
+Open the AI workspace (`⌘I`) → **Pull requests**. (**Pull requests** and **Actions** can be turned off under **Settings → Agents → AI workspace**.) The list loads when the view opens and on **Refresh**; each row shows title, number, author, branches, and badges for draft, checks, and review state. Open a pull request to:
 
 - read the description, changed files (click one for its diff), checks, reviews, and comments,
 - **Check out** its branch (`gh pr checkout`),

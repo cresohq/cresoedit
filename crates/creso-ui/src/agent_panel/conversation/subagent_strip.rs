@@ -8,9 +8,11 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable};
 use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
 
+use super::background::MAX_ROW_CHARS;
 use super::formatting::{active_subagents_heading, subagent_activity, subagent_heading};
 use super::subagents::{subagent_accent, subagent_status_badge, subagent_status_style};
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::session_tab::one_line_capped;
 
 /// Renders the strip, or `None` when no subagent runs.
 pub(super) fn render_active_subagents_strip(session: AgentSessionRef<'_>, cx: &App) -> Option<Div> {
@@ -92,7 +94,7 @@ fn active_subagent_row(
                 .min_w(px(0.0))
                 .truncate()
                 .text_color(theme.muted_foreground)
-                .child(detail),
+                .child(one_line_capped(&detail, MAX_ROW_CHARS)),
         )
         .child(subagent_status_badge(status, color))
 }

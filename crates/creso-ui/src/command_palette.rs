@@ -190,11 +190,6 @@ const COMMANDS: &[PaletteCommand] = &[
         execute: CresoWorkspace::open_theme_picker,
     },
     PaletteCommand {
-        label: tr_key!("app.command_palette.creso_pilot_open"),
-        keywords: "ai agent queue issues autonomous",
-        execute: crate::workspace::pull_requests::open_pilot_view,
-    },
-    PaletteCommand {
         label: tr_key!("app.command_palette.terminal_toggle"),
         keywords: "shell",
         execute: CresoWorkspace::toggle_terminal,
@@ -306,6 +301,13 @@ const MACOS_COMMANDS: &[PaletteCommand] = &[
     },
 ];
 
+/// Commands of Creso Pilot, only while it is turned on.
+const PILOT_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: tr_key!("app.command_palette.creso_pilot_open"),
+    keywords: "ai agent queue issues autonomous",
+    execute: crate::workspace::pull_requests::open_pilot_view,
+}];
+
 /// The commands of this platform that `config` turns on.
 fn all_commands(config: &AppConfig) -> impl Iterator<Item = &'static PaletteCommand> {
     let outline: &[PaletteCommand] = if config.outline_sidebar {
@@ -323,9 +325,15 @@ fn all_commands(config: &AppConfig) -> impl Iterator<Item = &'static PaletteComm
     } else {
         &[]
     };
+    let pilot: &[PaletteCommand] = if config.ai_workspace.pilot {
+        PILOT_COMMANDS
+    } else {
+        &[]
+    };
     COMMANDS
         .iter()
         .chain(outline)
+        .chain(pilot)
         .chain(routines)
         .chain(platform)
 }
