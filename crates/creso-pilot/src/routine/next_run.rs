@@ -52,6 +52,22 @@ pub fn local_date(at: i64, tz: &TimeZone) -> Option<CivilDate> {
     )
 }
 
+/// IANA name of this computer's time zone (`Europe/Berlin`), when the system tells it.
+pub fn system_zone_name() -> Option<String> {
+    TimeZone::system().iana_name().map(ToOwned::to_owned)
+}
+
+/// Seconds `tz` is ahead of UTC at the instant `at` (Unix seconds).
+pub fn utc_offset_secs(at: i64, tz: &TimeZone) -> i32 {
+    Timestamp::from_second(at).map_or(0, |at| tz.to_offset(at).seconds())
+}
+
+/// Seconds the computer's clock is ahead of UTC now.
+#[must_use]
+pub fn system_utc_offset_secs() -> i32 {
+    utc_offset_secs(Timestamp::now().as_second(), &TimeZone::system())
+}
+
 /// The first run strictly after `after` (Unix seconds), or `None` when the routine has ended.
 /// `runs_done` counts the scheduled runs so far (for "ends after N runs").
 pub fn next_run(schedule: &Schedule, tz: &TimeZone, after: i64, runs_done: u32) -> Option<i64> {

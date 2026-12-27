@@ -19,7 +19,6 @@ import dev.creso.edit.api.PermissionAnswer
 import dev.creso.edit.api.PlanAnswer
 import dev.creso.edit.api.PlanDecision
 import dev.creso.edit.api.QueuedPrompt
-import dev.creso.edit.api.RoutinesResponse
 import dev.creso.edit.api.RunState
 import dev.creso.edit.api.SchedulePromptRequest
 import dev.creso.edit.api.ScheduledPrompt
@@ -49,6 +48,12 @@ import kotlinx.serialization.json.put
  */
 class DemoTransport(private val scope: CoroutineScope, private val times: Times) : Transport {
     private val content = DemoContent(times.nowSecs())
+    private val routines = DemoRoutines(scope, times, content.routines, content.providers) { workspace, list ->
+        live?.emit("routines_updated") {
+            put("workspace_id", workspace)
+            put("routines", json(list))
+        }
+    }
     private val chats = content.chats.associateBy { it.summary.chatId }.toMutableMap()
     private val turns = mutableMapOf<String, Job>()
     private var live: DemoConnection? = null
@@ -84,7 +89,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             "chats" -> path.getOrNull(2)?.let { chatRequest(request, it, path.drop(3)) }
                 ?: if (request.method == "POST") create(workspace, request.read()) else json(lists(workspace))
             "git" -> json(content.git)
-            "routines" -> json(RoutinesResponse(if (workspace == DemoContent.SHOP) content.routines else emptyList()))
+            "routines" -> routines.answer(workspace, request, path.drop(2))
             "providers" -> json(content.models)
             else -> null
         }
@@ -303,6 +308,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             hostName = "Demo Computer",
             hostTheme = DemoContent.THEMES.first(),
             accountUsage = true,
+            manageRoutines = true,
         )
     }
 }

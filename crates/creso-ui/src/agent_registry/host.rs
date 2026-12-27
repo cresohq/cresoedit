@@ -26,6 +26,7 @@ pub(crate) fn install(cx: &mut App) {
             )
         },
         pilot_control: crate::pilot::remote::handle_control,
+        routine_action: creso_ui_pilot::routines::remote_edit::handle,
         sync_remote_workspaces: crate::remote_bridge::sync_all_workspaces_if_needed,
         record_turn_activity: crate::local_history::record_turn_activity,
         chat_file_changes: crate::local_history::chat_file_changes,

@@ -27,4 +27,16 @@ class RoutinesTest {
         val manual = run.copy(label = "Done", provider = "Claude", detail = "", scheduled = false)
         assertEquals("Done · Claude · Today 08:00 · run by hand", lastRunText(manual, times))
     }
+
+    @Test
+    fun aRoutineOffersWhatFitsItsState() {
+        val idle = Routine("r")
+        val running = Routine("r", lastRun = RoutineRun("running"))
+        fun labels(routine: Routine, canStart: Boolean) = routineActions(routine, canStart).map { it.label }
+        assertEquals(listOf("Run Now", "Pause", "Edit", "Delete"), labels(idle, true))
+        assertEquals(listOf("Stop", "Pause", "Edit", "Delete"), labels(running, true))
+        assertEquals(listOf("Run Now", "Resume", "Edit", "Delete"), labels(idle.copy(paused = true), true))
+        assertEquals(listOf("Stop", "Pause", "Delete"), labels(running, false))
+        assertEquals(listOf("Delete"), labels(idle.copy(paused = true), false))
+    }
 }

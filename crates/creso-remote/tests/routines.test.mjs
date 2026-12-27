@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatWhen, lastRunText, nextRunText } from "../web/routines.js";
+import { formatWhen, lastRunText, nextRunText, routineActions } from "../web/routines.js";
 
 const secs = (date) => Math.floor(date.getTime() / 1000);
 const now = new Date(2026, 11, 14, 10, 0);
@@ -43,4 +43,38 @@ test("last run text joins the known parts", () => {
   assert.match(lastRunText(run, now), /^Skipped · Today .* · Every provider hit its usage limit$/);
   const manual = { ...run, label: "Done", provider: "Claude", detail: "", scheduled: false };
   assert.match(lastRunText(manual, now), /^Done · Claude · Today .* · run by hand$/);
+});
+
+test("times are those of the computer when its zone is known", () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const noon = new Date("2026-12-14T12:00:00Z");
+  assert.equal(formatWhen(at("2026-12-14T23:30:00Z"), noon, { timeZone: "Asia/Tokyo" }), "Tomorrow 08:30");
+  assert.equal(formatWhen(at("2026-12-14T23:30:00Z"), noon, { timeZone: "America/New_York" }), "Today 18:30");
+  const unknown = formatWhen(at("2026-12-14T12:30:00Z"), noon, { timeZone: "Not/AZone" });
+  assert.equal(unknown, formatWhen(at("2026-12-14T12:30:00Z"), noon));
+});
+
+test("the computer's offset helps when its zone is missing or unknown", () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const noon = new Date("2026-12-14T12:00:00Z");
+  for (const timeZone of [undefined, "Not/AZone"]) {
+    const computer = { timeZone, offsetSecs: 9 * 3600 };
+    assert.equal(formatWhen(at("2026-12-14T23:30:00Z"), noon, computer), "Tomorrow 08:30");
+    assert.match(formatWhen(at("2026-12-20T23:30:00Z"), noon, computer), /21.* 08:30$/);
+  }
+  assert.equal(formatWhen(at("2026-12-14T02:00:00Z"), noon, { offsetSecs: -3 * 3600 }), "Yesterday 23:00");
+});
+
+test("a routine offers what fits its state", () => {
+  const idle = { paused: false, last_run: { result: "done" } };
+  assert.deepEqual(routineActions(idle, true), ["run", "pause", "edit", "delete"]);
+  const running = { paused: false, last_run: { result: "running" } };
+  assert.deepEqual(routineActions(running, true), ["stop", "pause", "edit", "delete"]);
+  assert.deepEqual(routineActions({ paused: true, last_run: null }, true), ["run", "resume", "edit", "delete"]);
+});
+
+test("without remote approvals only pause, stop, and delete are offered", () => {
+  const running = { paused: false, last_run: { result: "running" } };
+  assert.deepEqual(routineActions(running, false), ["stop", "pause", "delete"]);
+  assert.deepEqual(routineActions({ paused: true, last_run: null }, false), ["delete"]);
 });

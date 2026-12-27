@@ -226,6 +226,7 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
             reply: Some(reply), ..
         } => reply.respond(Ok(())),
         RemoteCommand::ListProviderModels { reply, .. } => reply.respond(desk::models()?),
+        RemoteCommand::Routine { action, reply, .. } => reply.respond(desk::routine_answer(action)),
         RemoteCommand::ReadAccountUsage { reply, .. } => reply.respond(desk::usage()?),
         _ => {}
     }
@@ -240,10 +241,16 @@ fn settle(value: &mut Value) {
     let Some(fields) = value.as_object_mut() else {
         return;
     };
-    for key in ["token", "device_id", "host_name", "live_base"] {
+    for key in ["token", "device_id", "host_name", "live_base", "time_zone"] {
         if let Some(field) = fields.get_mut(key) {
             *field = json!(key);
         }
+    }
+    // Only `/me` has the offset of the machine that runs the test; a form's is set by the test.
+    if fields.contains_key("api_version")
+        && let Some(field) = fields.get_mut("utc_offset_secs")
+    {
+        *field = json!(3600);
     }
 }
 
@@ -259,6 +266,9 @@ fn api_fixtures_of_answers_are_current() -> TestResult {
             &format!("{workspace}/chats"),
             &format!("{workspace}/git"),
             &format!("{workspace}/routines"),
+            &format!("{workspace}/routines/new"),
+            &format!("{workspace}/routines/r-1"),
+            &format!("{workspace}/routines/gone"),
             &format!("{workspace}/providers/claude/models"),
             CHAT,
             &format!("{workspace}/chats/old-1?live=1"),

@@ -301,7 +301,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `remote.bind_mode` | `"lan"` | **Network access**: `"lan"` (all interfaces, for phones on your Wi-Fi) or `"localhost"` (only `127.0.0.1`, behind a reverse proxy). |
 | `remote.port` | `4789` | **Server port** (1024 or higher). |
 | `remote.public_url` | `""` | **Public URL (optional)**: the `http(s)://` address pairing QR codes point to behind a reverse proxy or Tailscale Serve. |
-| `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans. |
+| `remote.allow_approvals` | `true` | **Allow remote approvals**: paired devices may approve or reject tool permissions and plans, and create, edit, resume, and run routines. |
 | `remote.pinned_projects` | `[]` | **Always-Available Projects**: project folders the Companion can reach while CresoEdit runs, even with their window closed. |
 | `remote_helper_declined` | none | SSH hosts where you answered **Not Now** to installing the remote watch helper. |
 

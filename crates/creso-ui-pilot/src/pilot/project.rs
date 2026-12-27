@@ -113,6 +113,8 @@ pub struct PilotProject {
     pub(crate) store: PilotStore,
     /// `None` until loaded from disk.
     pub(crate) settings: Option<PilotSettings>,
+    /// Why `settings.json` could not be read: `settings` are defaults the user did not choose.
+    pub(crate) settings_error: Option<String>,
     /// Edits left unsaved when Settings closed; the next Settings → Creso Pilot continues them.
     pub(super) unsaved_settings: Option<UnsavedSettings>,
     /// Coalesces rapid settings edits so at most one save runs at a time and the newest lands last.
@@ -209,6 +211,7 @@ impl PilotProject {
             project,
             store,
             settings: None,
+            settings_error: None,
             unsaved_settings: None,
             settings_saves: CoalescedSave::new(),
             settings_save: None,
@@ -278,6 +281,7 @@ impl PilotProject {
                     Ok(settings) => pilot.settings = Some(settings),
                     Err(err) => {
                         pilot.settings = Some(PilotSettings::default());
+                        pilot.settings_error = Some(err.to_string());
                         pilot.error = Some(err.to_string());
                     }
                 }
@@ -315,6 +319,7 @@ impl PilotProject {
         }
         let to_save = settings.clone();
         self.settings = Some(settings);
+        self.settings_error = None;
         if let Some(next) = self.settings_saves.enqueue(to_save) {
             self.start_settings_save(next, cx);
         }

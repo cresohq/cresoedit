@@ -431,7 +431,7 @@ a_profile_saves_the_panel_layout = "A profile saves the panel layout, theme, edi
 manage_workspace_profiles = "Manage workspace profiles"
 
 [remote]
-allow_paired_phones_to_approve_or = "Allow paired phones to approve or reject agent tool permissions and plans."
+allow_paired_phones_to_approve_or = "Allow paired phones to approve or reject agent tool permissions and plans, and to create, edit, resume, and run routines."
 allow_remote_approvals = "Allow remote approvals"
 connect_a_mobile_device = "Connect a mobile device"
 enable_remote_companion = "Enable Remote Companion"

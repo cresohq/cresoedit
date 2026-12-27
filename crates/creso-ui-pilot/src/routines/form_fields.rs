@@ -186,6 +186,22 @@ fn parse_time(hour: &str, minute: &str) -> Result<TimeOfDay, String> {
         .ok_or_else(|| String::from(tr!("routines.form_fields.enter_the_time_as_hour_0")))
 }
 
+/// What happened to the edited routine elsewhere while the form was open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Conflict {
+    Changed,
+    Deleted,
+}
+
+/// Compares the version the form was opened with to the `current` one (`None`: deleted).
+pub(super) fn conflict(opened: Option<&str>, current: Option<&str>) -> Option<Conflict> {
+    match current {
+        None => Some(Conflict::Deleted),
+        Some(_) if current != opened => Some(Conflict::Changed),
+        Some(_) => None,
+    }
+}
+
 /// Trimmed name and prompt, or why the routine cannot be saved.
 pub(super) fn validate_text(name: &str, prompt: &str) -> Result<(String, String), String> {
     let name = name.trim();

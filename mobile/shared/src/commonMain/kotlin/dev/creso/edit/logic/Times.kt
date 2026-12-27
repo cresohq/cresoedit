@@ -1,17 +1,20 @@
 package dev.creso.edit.logic
 
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.IllegalTimeZoneException
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.UtcOffset
+import kotlinx.datetime.asTimeZone
 import kotlinx.datetime.offsetIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -26,10 +29,40 @@ class Times(
 
     fun nowSecs(): Long = now().epochSeconds
 
+    fun today(): LocalDate = now().toLocalDateTime(zone()).date
+
+    /** The same in the time zone [name], or [offsetSecs] ahead of UTC when it is not known here. */
+    fun inZone(name: String?, offsetSecs: Int? = null): Times {
+        val other = zoneOf(name) ?: offsetSecs?.let { UtcOffset(seconds = it).asTimeZone() } ?: return this
+        return Times(clock, { other }, hour24)
+    }
+
+    /**
+     * Name of the computer's time zone when its clock shows another time than the phone's, now or
+     * in another season, else `null`. [offsetSecs] is compared when [name] is not known.
+     */
+    fun otherZone(name: String?, offsetSecs: Int? = null): String? {
+        val here = zone()
+        val there = zoneOf(name)
+        if (there == null) {
+            if (name != null) return name
+            if (offsetSecs == null || offsetSecs == now().offsetIn(here).totalSeconds) return null
+            return "UTC${UtcOffset(seconds = offsetSecs).toString().removeSuffix("Z")}"
+        }
+        val differs = (0..3).map { now() + (it * 91).days }.any { it.offsetIn(there) != it.offsetIn(here) }
+        return name.takeIf { differs }
+    }
+
+    private fun zoneOf(name: String?): TimeZone? = try {
+        name?.let(TimeZoneContext.System::get)
+    } catch (_: IllegalTimeZoneException) {
+        null
+    }
+
     /** `21:36`, or `9:36 PM`. */
     fun clock(secs: Long): String = clock(local(secs).time)
 
-    private fun clock(time: LocalTime): String {
+    fun clock(time: LocalTime): String {
         val minute = time.minute.toString().padStart(2, '0')
         if (hour24()) return "${time.hour.toString().padStart(2, '0')}:$minute"
         val hour = (time.hour + 11) % 12 + 1
@@ -72,6 +105,9 @@ class Times(
         return if (minutes < 60) "${minutes}m" else "${minutes / 60}h ${minutes % 60}m"
     }
 
+    /** `Mon, Dec 21`, with the year when it is not this one. */
+    fun date(date: LocalDate): String = "${weekday(date)}, ${monthDay(date)}"
+
     /** Default time to plan a message for: one minute from now. */
     fun defaultPlanTime(): LocalTime {
         val next = (now() + 1.minutes).toLocalDateTime(zone())
@@ -84,15 +120,14 @@ class Times(
      * is the next of the two.
      */
     fun nextOccurrence(time: LocalTime): Long? {
+        val today = today()
+        return (0..7).firstNotNullOfOrNull { futureSecs(today.plus(it, DateTimeUnit.DAY), time) }
+    }
+
+    /** Unix seconds of this date and time when it exists and is still ahead. */
+    internal fun futureSecs(date: LocalDate, time: LocalTime): Long? {
         val now = now()
-        val today = now.toLocalDateTime(zone()).date
-        for (offset in 0..7) {
-            val date = today.plus(offset, DateTimeUnit.DAY)
-            instantsOf(LocalDateTime(date, time)).firstOrNull { it > now }?.let {
-                return it.epochSeconds
-            }
-        }
-        return null
+        return instantsOf(LocalDateTime(date, time)).firstOrNull { it > now }?.epochSeconds
     }
 
     /** Every instant with this local time: none in a gap, two when the hour repeats. */
@@ -109,11 +144,11 @@ class Times(
         Instant.fromEpochSeconds(secs).toLocalDateTime(zone())
 
     private fun daysFromToday(date: LocalDate): Int =
-        (date.toEpochDays() - now().toLocalDateTime(zone()).date.toEpochDays()).toInt()
+        (date.toEpochDays() - today().toEpochDays()).toInt()
 
     private fun monthDay(date: LocalDate): String {
         val month = MONTHS[date.month.ordinal]
-        val year = if (date.year == now().toLocalDateTime(zone()).year) "" else ", ${date.year}"
+        val year = if (date.year == today().year) "" else ", ${date.year}"
         return "$month ${date.day}$year"
     }
 

@@ -34,14 +34,11 @@ import dev.creso.edit.api.PilotResult
 import dev.creso.edit.api.PilotRun
 import dev.creso.edit.api.PilotState
 import dev.creso.edit.api.PilotStatus
-import dev.creso.edit.api.Routine
 import dev.creso.edit.live.ChatRef
-import dev.creso.edit.logic.lastRunText
-import dev.creso.edit.logic.nextRunText
 import dev.creso.edit.session.ComputerSession
 
 @Composable
-private fun TabList(content: LazyListScope.() -> Unit) = LazyColumn(
+internal fun TabList(content: LazyListScope.() -> Unit) = LazyColumn(
     Modifier.fillMaxSize(),
     contentPadding = ListPadding,
     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -262,47 +259,4 @@ private fun TestCard(test: ManualTest) {
         )
         if (open) MarkdownView(test.body)
     }
-}
-
-// Routines
-
-@Composable
-fun RoutinesTab(session: ComputerSession, workspace: String, routines: List<Routine>?) {
-    if (routines == null) return EmptyState("Routines are loading for this project…")
-    TabList {
-        note("hint", "Create and edit routines on the computer.")
-        if (routines.isEmpty()) item("empty") { EmptyState("No routines in this project yet.") }
-        items(routines, key = { it.id }) { RoutineCard(session, workspace, it) }
-    }
-}
-
-@Composable
-private fun RoutineCard(session: ComputerSession, workspace: String, routine: Routine) {
-    val times = LocalApp.current.times
-    val last = routine.lastRun
-    Card {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                routine.name, Modifier.weight(1f),
-                color = if (routine.paused) Creso.colors.muted else Creso.colors.text, fontWeight = FontWeight.SemiBold,
-            )
-            when {
-                routine.paused -> Badge("Paused", Creso.colors.muted)
-                last != null -> Badge(last.label, runColor(last.result))
-            }
-        }
-        Muted(routine.schedule)
-        Muted(nextRunText(routine, times))
-        if (last != null) Muted("Last run: ${lastRunText(last, times)}")
-        val chat = last?.chatId ?: routine.chatIds.firstOrNull()
-        if (chat != null) QuietAction("Open Last Chat", { session.openChat(ChatRef(workspace, chat)) })
-    }
-}
-
-@Composable
-private fun runColor(result: String): Color = when (result) {
-    "running", "done" -> Creso.colors.accent
-    "failed" -> Creso.colors.danger
-    "skipped" -> Creso.colors.warn
-    else -> Creso.colors.muted
 }

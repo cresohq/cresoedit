@@ -7,6 +7,7 @@ import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.api.Transport
 import dev.creso.edit.live.LiveSocket
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 
 /** One end of a live connection whose other end is the test. */
 internal class FakeConnection : LiveConnection {
@@ -55,6 +56,8 @@ internal class FakeComputer(val name: String) {
 
     /** Requests (`METHOD /path`) that arrive although their answer is lost, that many times. */
     val lostAnswers = mutableMapOf<String, Int>()
+    /** How long each answer takes. */
+    var answerMillis = 0L
     var chatText = "Hel"
     var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
     private var pairings = 0
@@ -75,6 +78,7 @@ internal class FakeComputer(val name: String) {
         override suspend fun request(request: ApiRequest): ApiResponse {
             if (!reachable) throw NoAnswerException()
             requests.add(request)
+            if (answerMillis > 0) delay(answerMillis)
             val key = "${request.method} ${request.path}"
             val lost = lostAnswers[key] ?: 0
             if (lost > 0) {

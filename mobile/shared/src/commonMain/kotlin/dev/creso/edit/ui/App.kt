@@ -60,7 +60,8 @@ fun CresoApp(app: AppController) {
         CresoTheme(currentPalette(app)) {
             CompositionLocalProvider(LocalContentColor provides Creso.colors.text) {
                 Box(Modifier.fillMaxSize().background(Creso.colors.background)) {
-                    Screens(app, navigator)
+                    val routineForm = app.session?.routineForm
+                    if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
                     Overlays()
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {
@@ -138,12 +139,16 @@ private fun ToastView(toast: Toast, onDismiss: () -> Unit) {
         ToastKind.Error -> Creso.colors.danger
     }
     val shape = RoundedCornerShape(12.dp)
+    val app = LocalApp.current
+    val navigator = LocalNavigator.current
     Text(
         toast.text,
         Modifier.clip(shape).background(Creso.colors.elevated).border(1.dp, color, shape)
             .clickable {
                 onDismiss()
-                toast.action?.invoke()
+                val action = toast.action ?: return@clickable
+                val form = app.session?.routineForm
+                if (form != null && toast.opensScreen) leaveRoutineForm(form, navigator, action) else action()
             }
             .semantics { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 14.dp, vertical = 10.dp),
         style = MaterialTheme.typography.bodyMedium,

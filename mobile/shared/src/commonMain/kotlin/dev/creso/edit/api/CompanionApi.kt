@@ -11,8 +11,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.serializer
 
-/** A request that failed. [status] is `null` when the computer did not answer at all. */
-class ApiException(message: String, val status: Int?) : Exception(message) {
+/**
+ * A request that failed. [status] is `null` when the computer did not answer at all, and [code]
+ * names the reason where the app reacts to it.
+ */
+class ApiException(message: String, val status: Int?, val code: String? = null) : Exception(message) {
     /**
      * Without a status, or with 503/504, the computer did not answer in time: the request may or
      * may not have arrived.
@@ -47,6 +50,27 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
 
     suspend fun workspaceRoutines(workspace: String): List<Routine> =
         get<RoutinesResponse>("${workspacePath(workspace)}/routines").routines
+
+    /** What the form of a new routine starts with. */
+    suspend fun newRoutine(workspace: String): RoutineDetails = get("${workspacePath(workspace)}/routines/new")
+
+    suspend fun routine(workspace: String, routine: String): RoutineDetails = get(routinePath(workspace, routine))
+
+    /** Repeating it with the same [requestId] creates nothing. */
+    suspend fun createRoutine(workspace: String, requestId: String, confirmFullAuto: Boolean, fields: RoutineFields) =
+        command("POST", "${workspacePath(workspace)}/routines", fields.toCreateRequest(requestId, confirmFullAuto))
+
+    suspend fun editRoutine(workspace: String, routine: String, version: String, fields: RoutineFields) =
+        command("PUT", routinePath(workspace, routine), fields.toEditRequest(version))
+
+    suspend fun runRoutine(workspace: String, routine: String, requestId: String) =
+        command("POST", "${routinePath(workspace, routine)}/run", RunRoutineRequest(requestId))
+
+    /** [action] is `stop`, `pause`, or `resume`. */
+    suspend fun controlRoutine(workspace: String, routine: String, action: String) =
+        command("POST", "${routinePath(workspace, routine)}/$action")
+
+    suspend fun deleteRoutine(workspace: String, routine: String) = command("DELETE", routinePath(workspace, routine))
 
     suspend fun providerModels(workspace: String, provider: String): ProviderModels =
         get("${workspacePath(workspace)}/providers/${escape(provider)}/models")
@@ -160,17 +184,19 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         if (response.status in 300..399 && response.location != null) {
             throw ApiException("This address forwards to ${response.location}. Use that address.", response.status)
         }
-        throw ApiException(errorText(response), response.status)
+        val error = errorBody(response)
+        throw ApiException(
+            error.text("error") ?: "Request failed (${response.status})", response.status, error.text("code"),
+        )
     }
 
-    private fun errorText(response: ApiResponse): String {
-        val message = try {
-            (CresoJson.parseToJsonElement(response.body) as? JsonObject)?.get("error") as? JsonPrimitive
-        } catch (_: SerializationException) {
-            null
-        }
-        return message?.contentOrNull ?: "Request failed (${response.status})"
+    private fun errorBody(response: ApiResponse): JsonObject? = try {
+        CresoJson.parseToJsonElement(response.body) as? JsonObject
+    } catch (_: SerializationException) {
+        null
     }
+
+    private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 
     companion object {
         const val NO_ANSWER = "No answer from CresoEdit."
@@ -179,6 +205,9 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
         private fun workspacePath(workspace: String) = "/api/v1/workspaces/${escape(workspace)}"
 
         private fun chatPath(workspace: String, chat: String) = "${workspacePath(workspace)}/chats/${escape(chat)}"
+
+        private fun routinePath(workspace: String, routine: String) =
+            "${workspacePath(workspace)}/routines/${escape(routine)}"
 
         private val UNRESERVED = ('a'..'z') + ('A'..'Z') + ('0'..'9') + listOf('-', '_', '.', '~')
 

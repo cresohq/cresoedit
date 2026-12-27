@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AccountUsageResponse, ArchivedChatSnapshot, ChatDetailDto, HostThemeDto, ProviderModelsDto,
-    RemoteBridge, WorkspaceSnapshot,
+    RemoteBridge, RoutineAction, RoutineAnswer, RoutineError, WorkspaceSnapshot,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -276,6 +276,38 @@ pub(super) fn routine(id: &str, paused: bool) -> Value {
                      "provider": "Codex", "scheduled": true},
         "chat_ids": ["old-1"]
     })
+}
+
+/// What the desktop answers a phone that manages routines.
+pub(super) fn routine_answer(
+    action: RoutineAction,
+) -> std::result::Result<RoutineAnswer, RoutineError> {
+    let id = match action {
+        RoutineAction::NewForm => None,
+        RoutineAction::EditForm { id } if id == "r-1" => Some(id),
+        RoutineAction::EditForm { .. } => return Err(RoutineError::Gone),
+        RoutineAction::Create(_) => {
+            return Ok(RoutineAnswer::Saved {
+                id: String::from("r-2"),
+            });
+        }
+        RoutineAction::Edit { id, .. } => return Ok(RoutineAnswer::Saved { id }),
+        _ => return Ok(RoutineAnswer::Done),
+    };
+    let form = read(json!({
+        "id": id, "version": id.as_ref().map(|_| "v-1"), "name": "Update dependencies",
+        "prompt": "Update what is safe",
+        "schedule": {
+            "repeat": "custom", "every": 2, "unit": "weeks", "weekdays": ["mon", "thu"],
+            "time": "08:00", "start": "2027-01-04", "ends": {"after_runs": 10}
+        },
+        "provider": "claude", "profile_id": "work", "model": "opus",
+        "thinking": {"option": "effort", "value": "high"}, "folder": "worktree", "catch_up": true,
+        "today": "2027-01-15", "time_zone": "Europe/Berlin", "utc_offset_secs": 3600,
+        "full_auto_confirmed": false
+    }));
+    form.map(|form| RoutineAnswer::Form(Box::new(form)))
+        .map_err(|err| RoutineError::Invalid(err.to_string()))
 }
 
 pub(super) fn theme(id: &str, dark: bool) -> Result<HostThemeDto> {

@@ -431,7 +431,7 @@ a_profile_saves_the_panel_layout = "工作区配置会保存面板布局、主�
 manage_workspace_profiles = "管理工作区配置"
 
 [remote]
-allow_paired_phones_to_approve_or = "允许已配对的手机批准或拒绝智能体的工具权限和计划。"
+allow_paired_phones_to_approve_or = "允许已配对的手机批准或拒绝智能体的工具权限和计划，以及创建、编辑、恢复和运行例行任务。"
 allow_remote_approvals = "允许远程批准"
 connect_a_mobile_device = "连接移动设备"
 enable_remote_companion = "启用 Remote Companion"
