@@ -25,9 +25,16 @@ async function requestJson(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data?.error || `Request failed (${res.status})`);
     err.status = res.status;
+    err.code = data?.code;
     throw err;
   }
   return data;
+}
+
+function routinesPath(workspaceId, ...rest) {
+  return ["/api/v1/workspaces", workspaceId, "routines", ...rest]
+    .map((part, index) => (index === 0 ? part : encodeURIComponent(part)))
+    .join("/");
 }
 
 export const api = {
@@ -207,7 +214,33 @@ export const api = {
     return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/git`);
   },
   workspaceRoutines(workspaceId) {
-    return requestJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/routines`);
+    return requestJson(routinesPath(workspaceId));
+  },
+  /** What the form of a new routine starts with. */
+  newRoutineForm(workspaceId) {
+    return requestJson(routinesPath(workspaceId, "new"));
+  },
+  routineForm(workspaceId, routineId) {
+    return requestJson(routinesPath(workspaceId, routineId));
+  },
+  /** The `request_id` in `body` makes a repeat of the same request harmless. */
+  createRoutine(workspaceId, body) {
+    return requestJson(routinesPath(workspaceId), { method: "POST", body });
+  },
+  editRoutine(workspaceId, routineId, body) {
+    return requestJson(routinesPath(workspaceId, routineId), { method: "PUT", body });
+  },
+  deleteRoutine(workspaceId, routineId) {
+    return requestJson(routinesPath(workspaceId, routineId), { method: "DELETE" });
+  },
+  /** `requestId` makes a repeat of the same press a no-op on the server. */
+  runRoutine(workspaceId, routineId, requestId) {
+    const body = { request_id: requestId };
+    return requestJson(routinesPath(workspaceId, routineId, "run"), { method: "POST", body });
+  },
+  /** `action` is `stop`, `pause`, or `resume`. */
+  controlRoutine(workspaceId, routineId, action) {
+    return requestJson(routinesPath(workspaceId, routineId, action), { method: "POST" });
   },
 };
 

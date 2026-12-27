@@ -29,8 +29,9 @@ import dev.creso.edit.api.PlanTodo
 import dev.creso.edit.api.ProfileOption
 import dev.creso.edit.api.ProviderModels
 import dev.creso.edit.api.ProviderOption
-import dev.creso.edit.api.Routine
+import dev.creso.edit.api.RoutineFields
 import dev.creso.edit.api.RoutineRun
+import dev.creso.edit.api.RoutineSchedule
 import dev.creso.edit.api.RunState
 import dev.creso.edit.api.Subagent
 import dev.creso.edit.api.ThinkingLevel
@@ -86,11 +87,24 @@ internal class DemoContent(private val now: Long) {
     )
 
     val routines = listOf(
-        Routine(
-            "deps", "Update dependencies", "Every Monday at 08:00", nextRunAt = now + 2 * DAY,
+        DemoRoutine(
+            "deps",
+            RoutineFields(
+                "Update dependencies", "Update the dependencies that have a new minor version and run the tests.",
+                RoutineSchedule("weekly", 1, "weeks", listOf("mon"), time = "08:00", start = "2026-01-05"),
+                "codex", folder = "worktree", catchUp = true,
+            ),
             lastRun = RoutineRun("done", "Done", now - 5 * DAY, provider = "Codex"),
         ),
-        Routine("links", "Check broken links", "Every day at 07:30", paused = true),
+        DemoRoutine(
+            "links",
+            RoutineFields(
+                "Check broken links", "Open every link of the shop and list the ones that no longer work.",
+                RoutineSchedule("daily", time = "07:30", start = "2026-01-05"),
+                "claude", folder = "project", catchUp = false,
+            ),
+            paused = true,
+        ),
     )
 
     val usage = listOf(

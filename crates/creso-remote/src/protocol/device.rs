@@ -6,6 +6,10 @@ use super::HostThemeDto;
 
 /// Response returned by `GET /api/v1/me`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the public API, one JSON field each"
+)]
 pub struct MeResponse {
     /// Protocol version (`1`).
     pub api_version: u32,
@@ -25,6 +29,16 @@ pub struct MeResponse {
     /// Whether the host serves `/api/v1/usage` (absent on older hosts).
     #[serde(default)]
     pub account_usage: bool,
+    /// Whether routines can be created, edited, and run remotely (absent on older hosts).
+    #[serde(default)]
+    pub manage_routines: bool,
+    /// IANA name of the host's time zone, which routines run in (absent on older hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_zone: Option<String>,
+    /// Seconds the host's clock is ahead of UTC now, for when `time_zone` is absent or unknown to
+    /// the client (absent on older hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub utc_offset_secs: Option<i32>,
 }
 
 /// Request payload for `POST /api/v1/pair`.

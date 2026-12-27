@@ -19,7 +19,11 @@ The header uses the desktop app icon, including when it follows the desktop them
 - Send safely on a weak connection: when the phone gets no answer, it retries the message, and CresoEdit takes it only once. If it still gets no answer, the message goes back into the field with a note to check the chat first. Sending almost the same message to a chat again within two minutes (for example when dictation wrote it back into the field) asks **Send again?** first.
 - See the Git branch, ahead/behind counts, and uncommitted files of each project.
 - Start, pause, and stop Creso Pilot in its **Pilot** tab, and see the queue, results, and manual tests.
-- See each project's **Routines** with their next run and last result.
+- Manage each project's **Routines** in its **Routines** tab: see the next run and last result, create routines with **New routine**, and use **Run now**, **Pause**, **Resume**, **Edit**, **Delete**, and **Stop** on each of them. The form has the same choices as on the desktop (see the `routines-and-tasks` topic). Changes show on the phone and the desktop at once.
+  - Times and dates are those of the computer. When your phone is in another time zone, the tab and the form name the computer's.
+  - Routines run agents without asking. The first routine of a project therefore needs **I understand**, unless you already confirmed it there on the desktop or for Creso Pilot.
+  - With **Allow remote approvals** off, you can only pause, stop, and delete routines from the phone.
+  - If the routine was changed or deleted elsewhere while you edit it, the phone tells you and keeps what you typed. You then choose whether to replace the newer version or to save yours as a new routine.
 
 On a phone the app has a bottom navigation; in a desktop browser it shows the chat list and the chat side by side.
 
@@ -58,7 +62,7 @@ Behind an HTTPS reverse proxy, the app accepts the certificates the phone's brow
 | **Network access** | `remote.bind_mode` | Local Network (LAN) | **Local Network (LAN)** listens on all interfaces for devices on your network; **Localhost Only (Reverse Proxy)** listens only on `127.0.0.1`, for use behind a reverse proxy or tunnel. |
 | **Server port** | `remote.port` | 4789 | TCP port of the web app. |
 | **Public URL (optional)** | `remote.public_url` | empty | The `https://` address the QR code points to behind a reverse proxy, for example `https://creso.example.com`. |
-| **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests. |
+| **Allow remote approvals** | `remote.allow_approvals` | on | Paired devices may answer permission and plan requests, and create, edit, resume, and run routines. |
 
 **Always-Available Projects** (`remote.pinned_projects`): **Add Folder…** or **Add Saved Project** pins a project so paired devices reach it while CresoEdit runs, even with its window closed. Projects with an open window are always reachable. A project with planned messages or running agent work also stays reachable until that work is done.
 

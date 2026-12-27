@@ -5,6 +5,7 @@ use creso_pilot::PilotProvider;
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, WeekdaySet};
 use creso_pilot::routine::schedule::{QuickRepeat, RepeatUnit, Schedule};
 use creso_pilot::routine::{Routine, RoutineFolder};
+use creso_remote::routine_version;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::{App, AppContext as _, Entity, Window};
@@ -15,6 +16,8 @@ use super::form_fields::{CustomValues, EndsChoice, FormFields, build_schedule, v
 pub(super) struct RoutineForm {
     /// Id of the routine being edited (`None` = a new routine).
     pub(super) editing: Option<String>,
+    /// [`routine_version`] of the edited routine as the user last knew it.
+    pub(super) version: Option<String>,
     pub(super) name: Entity<InputState>,
     pub(super) prompt: Entity<TextareaState>,
     pub(super) hour: Entity<InputState>,
@@ -89,6 +92,7 @@ impl RoutineForm {
         }
         Self {
             editing: existing.map(|routine| routine.id.clone()),
+            version: existing.map(routine_version),
             name: input(
                 existing.map_or_else(String::new, |r| r.name.clone()),
                 tr!("routines.form.name_e_g_triage_new_issues"),

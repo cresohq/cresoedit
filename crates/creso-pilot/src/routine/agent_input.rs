@@ -1,5 +1,7 @@
-//! A routine schedule as an agent writes it through CresoEdit's MCP server: a quick choice or a
-//! custom repeat rule in plain words, never the stored bit fields.
+//! A routine schedule in plain words, never as the stored bit fields.
+//!
+//! Agents write it through CresoEdit's MCP server, and the form of the Remote Companion reads and
+//! sends it: a quick choice or a custom repeat rule.
 //!
 //! ```json
 //! { "repeat": "weekdays", "time": "08:00" }
@@ -7,7 +9,7 @@
 //!   "time": "09:30", "start": "2027-01-04", "ends": { "after_runs": 10 } }
 //! ```
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::calendar::{CivilDate, TimeOfDay, Weekday, WeekdaySet};
 use super::schedule::{Ends, QuickRepeat, RepeatUnit, Schedule};
@@ -65,6 +67,7 @@ pub fn parse_schedule(value: &Value, today: CivilDate) -> Result<Schedule, Strin
         schedule.month_day = day
             .as_u64()
             .and_then(|day| u8::try_from(day).ok())
+            .filter(|day| (1..=31).contains(day))
             .ok_or("`schedule.month_day` must be a day from 1 to 31.")?;
     }
     if let Some(ends) = value.get("ends") {
@@ -73,6 +76,44 @@ pub fn parse_schedule(value: &Value, today: CivilDate) -> Result<Schedule, Strin
     schedule.problem().map_or(Ok(schedule), |problem| {
         Err(format!("Invalid schedule: {problem}"))
     })
+}
+
+/// The schedule in the form [`parse_schedule`] reads, with every value that applies written out.
+pub fn schedule_value(schedule: &Schedule) -> Value {
+    let repeat = match schedule.quick_kind() {
+        QuickRepeat::Daily => "daily",
+        QuickRepeat::Weekdays => "weekdays",
+        QuickRepeat::Weekly => "weekly",
+        QuickRepeat::Monthly => "monthly",
+        QuickRepeat::Custom => "custom",
+    };
+    let ends = match schedule.ends {
+        Ends::Never => json!("never"),
+        Ends::OnDate(date) => json!({ "on": date.to_string() }),
+        Ends::AfterRuns(runs) => json!({ "after_runs": runs }),
+    };
+    let mut value = json!({
+        "repeat": repeat,
+        "every": schedule.every(),
+        "unit": schedule.unit.label(),
+        "time": schedule.time.label(false),
+        "start": schedule.start.to_string(),
+        "ends": ends,
+    });
+    if let Some(fields) = value.as_object_mut() {
+        if schedule.unit == RepeatUnit::Weeks {
+            let days: Vec<String> = schedule
+                .weekdays()
+                .days()
+                .map(|day| day.short().to_ascii_lowercase())
+                .collect();
+            fields.insert(String::from("weekdays"), json!(days));
+        }
+        if schedule.unit == RepeatUnit::Months {
+            fields.insert(String::from("month_day"), json!(schedule.month_day()));
+        }
+    }
+    value
 }
 
 fn parse_time(text: &str) -> Result<TimeOfDay, String> {
@@ -142,56 +183,4 @@ fn parse_ends(value: &Value) -> Result<Ends, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::parse_schedule;
-    use crate::routine::calendar::{CivilDate, Weekday, WeekdaySet};
-    use crate::routine::schedule::{Ends, RepeatUnit};
-
-    fn today() -> Result<CivilDate, String> {
-        CivilDate::new(2026, 12, 21).ok_or_else(|| String::from("date"))
-    }
-
-    #[test]
-    fn quick_choices_and_custom_rules_parse() -> Result<(), String> {
-        let weekdays = parse_schedule(&json!({"repeat": "weekdays", "time": "08:00"}), today()?)?;
-        assert_eq!(weekdays.describe(false), "Every weekday at 08:00");
-
-        let custom = parse_schedule(
-            &json!({
-                "repeat": "custom", "every": 2, "unit": "weeks",
-                "weekdays": ["mon", "thursday"], "time": "9:30",
-                "start": "2027-01-04", "ends": {"after_runs": 10}
-            }),
-            today()?,
-        )?;
-        assert_eq!(custom.every, 2);
-        assert_eq!(custom.unit, RepeatUnit::Weeks);
-        assert_eq!(
-            custom.weekdays,
-            WeekdaySet::single(Weekday::Monday).toggled(Weekday::Thursday)
-        );
-        assert_eq!(custom.ends, Ends::AfterRuns(10));
-        assert_eq!(custom.start, CivilDate::new(2027, 1, 4).ok_or("date")?);
-        Ok(())
-    }
-
-    #[test]
-    fn malformed_schedules_are_refused() -> Result<(), String> {
-        for bad in [
-            json!("daily"),
-            json!({"repeat": "daily"}),
-            json!({"repeat": "hourly", "time": "08:00"}),
-            json!({"time": "25:00"}),
-            json!({"time": "08:00", "start": "2027-02-30"}),
-            json!({"repeat": "custom", "every": 0, "time": "08:00"}),
-            json!({"time": "08:00", "weekdays": ["funday"]}),
-            json!({"time": "08:00", "ends": {"after_runs": 0}}),
-            json!({"time": "08:00", "ends": {"on": "2020-01-01"}}),
-        ] {
-            assert!(parse_schedule(&bad, today()?).is_err(), "{bad}");
-        }
-        Ok(())
-    }
-}
+mod tests;

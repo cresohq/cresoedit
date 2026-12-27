@@ -5,10 +5,12 @@ import dev.creso.edit.live.applyPatch
 import dev.creso.edit.live.decodeChat
 import dev.creso.edit.logic.Appearance
 import dev.creso.edit.logic.GroupedCalls
+import dev.creso.edit.logic.RoutineDraft
 import dev.creso.edit.logic.isShowable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -37,7 +39,8 @@ class ApiFixtureTest {
     fun theComputerAndItsThemes() = runTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
-        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage)
+        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines)
+        assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
         assertEquals("dark-one", theme.id)
         assertEquals(0xFF3080F0, assertNotNull(Appearance.paletteOf(theme)).accent)
@@ -130,6 +133,23 @@ class ApiFixtureTest {
             api.workspaceGit("ws-1"),
         )
         assertEquals(listOf(routine(paused = false)), api.workspaceRoutines("ws-1"))
+    }
+
+    @Test
+    fun theFormOfARoutine() = runTest {
+        val ends = JsonObject(mapOf("after_runs" to JsonPrimitive(10)))
+        val shown = RoutineDetails(
+            id = "r-1", version = "v-1", name = "Update dependencies", prompt = "Update what is safe",
+            schedule = RoutineSchedule("custom", 2, "weeks", listOf("mon", "thu"), time = "08:00", start = "2027-01-04", ends = ends),
+            provider = "claude", profileId = "work", model = "opus", thinking = Thinking("effort", "high"),
+            folder = "worktree", catchUp = true, today = "2027-01-15", timeZone = "time_zone", utcOffsetSecs = 3600,
+        )
+        assertEquals(shown, api.routine("ws-1", "r-1"))
+        assertEquals(shown.copy(id = null, version = null), api.newRoutine("ws-1"))
+        assertEquals(shown.schedule, RoutineDraft.of(shown).fields().schedule)
+        val gone = assertFailsWith<ApiException> { api.routine("ws-1", "gone") }
+        assertEquals(404 to "gone", gone.status to gone.code)
+        assertEquals("This routine was deleted.", gone.message)
     }
 
     private fun routine(paused: Boolean) = Routine(
@@ -317,12 +337,28 @@ class ApiFixtureTest {
         api.setMarked(home, chat, true)
         api.archive(home, chat)
         api.restore(home, "old-1")
+        manageRoutines(home)
         api.logout()
 
         val accepted = ApiFixtures.read("requests.json").field("http").jsonArray.map {
             ApiRequest(it.field("method").jsonPrimitive.content, it.field("path").jsonPrimitive.content, it.jsonObject["body"])
         }
         assertEquals(accepted, transport.requests.toList())
+    }
+
+    private suspend fun manageRoutines(home: String) {
+        val ends = JsonObject(mapOf("on" to JsonPrimitive("2027-06-30")))
+        val custom = RoutineSchedule("custom", 2, "weeks", listOf("mon", "thu"), time = "08:30", start = "2027-01-04", ends = ends)
+        val monthly = RoutineSchedule("monthly", 1, "months", monthDay = 31, time = "08:30", start = "2027-01-04")
+        val fields = RoutineFields(
+            "Triage", "Triage new issues", custom, "claude", "work", "opus", Thinking("effort", "high"), "worktree", false,
+        )
+        api.createRoutine(home, "create-1", true, fields)
+        val plain = RoutineFields("Triage", "Triage new issues", monthly, "claude", folder = "project", catchUp = true)
+        api.editRoutine(home, "r-1", "v-1", plain)
+        api.runRoutine(home, "r-1", "run-1")
+        for (action in listOf("stop", "pause", "resume")) api.controlRoutine(home, "r-1", action)
+        api.deleteRoutine(home, "r-1")
     }
 
     private fun imageOfPrompt(): String = ApiFixtures.read("requests.json").field("http").jsonArray

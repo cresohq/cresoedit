@@ -80,4 +80,28 @@ class TimesTest {
         val times = timesAt(before)
         assertEquals(before.epochSeconds + 60, times.nextOccurrence(times.defaultPlanTime()))
     }
+
+    @Test
+    fun timesInTheZoneOfTheComputer() {
+        val times = timesAt("2026-12-14T10:00")
+        assertEquals("Today 17:00", times.inZone("Asia/Tokyo").day(secs("2026-12-14T09:00")))
+        assertEquals("Today 09:00", times.inZone("Not/AZone").day(secs("2026-12-14T09:00")))
+        assertEquals("Today 09:00", times.inZone(null).day(secs("2026-12-14T09:00")))
+        assertEquals("Today 17:00", times.inZone(null, 9 * 3600).day(secs("2026-12-14T09:00")))
+        assertEquals("Today 17:00", times.inZone("Not/AZone", 9 * 3600).day(secs("2026-12-14T09:00")))
+    }
+
+    @Test
+    fun aZoneIsNamedOnlyWhenItsClockDiffers() {
+        val times = timesAt("2026-12-14T10:00")
+        assertEquals(null, times.otherZone("Europe/Berlin"))
+        assertEquals(null, times.otherZone("Europe/Paris"), "the same clock")
+        assertEquals("Africa/Algiers", times.otherZone("Africa/Algiers"), "another summer")
+        assertEquals("Asia/Tokyo", times.otherZone("Asia/Tokyo"))
+        assertEquals("Not/AZone", times.otherZone("Not/AZone"))
+        assertEquals(null, times.otherZone(null, 3600))
+        assertEquals("UTC-03:30", times.otherZone(null, -12600))
+        assertEquals("UTC", times.otherZone(null, 0))
+        assertEquals(null, times.otherZone(null))
+    }
 }

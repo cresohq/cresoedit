@@ -7,11 +7,12 @@ use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
 
-use super::AppRouterState;
+use super::{AppRouterState, unauthorized_response};
 use crate::auth::{AuthenticatedDevice, PairFailure};
-use crate::protocol::{PairRequest, PairResponse};
+use crate::protocol::{API_VERSION, MeResponse, PairRequest, PairResponse};
 use crate::state::RemoteBridge;
 
 /// Cookie name used to store the paired device token in browser/PWA clients.
@@ -19,6 +20,30 @@ const SESSION_COOKIE_NAME: &str = "creso_remote_token";
 
 /// One year in seconds for persistent paired-device cookies.
 const COOKIE_MAX_AGE_SECS: u64 = 31_536_000;
+
+/// Who is asking, and what this computer supports.
+pub(super) async fn handle_me(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(device) = authenticate(&state.bridge, &headers) else {
+        return unauthorized_response();
+    };
+    Json(MeResponse {
+        api_version: API_VERSION,
+        device_id: device.id,
+        device_label: device.label,
+        allow_approvals: state.bridge.allow_approvals(),
+        planned_messages: state.bridge.planned_messages_enabled(),
+        host_name: state.bridge.host_name().to_owned(),
+        host_theme: state.bridge.host_theme(),
+        account_usage: true,
+        manage_routines: true,
+        time_zone: system_zone_name(),
+        utc_offset_secs: Some(system_utc_offset_secs()),
+    })
+    .into_response()
+}
 
 /// Returns the paired device a request's bearer token or session cookie belongs to.
 pub(super) fn authenticate(

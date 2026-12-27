@@ -2024,7 +2024,32 @@ button {
 .pilot-actions { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .pilot-link { color: var(--accent); text-decoration: none; font-size: 13px; white-space: nowrap; }
 .routine-card { cursor: default; margin: 8px; width: auto; }
-.routine-card.is-muted { opacity: 0.7; }
+.routine-card.is-muted .chat-card-title,
+.routine-card.is-muted .chat-card-meta { opacity: 0.7; }
+.git-header-card .btn { flex-shrink: 0; white-space: nowrap; }
+.routine-actions { flex-wrap: wrap; }
+.routine-actions .btn { min-height: 40px; }
+.routine-note,
+.routine-warning { background: var(--warn-soft); border-radius: 8px; font-size: 13px; padding: 10px 12px; }
+.routine-note { margin: 12px 0 0; }
+.routine-problem { color: var(--danger); background: var(--danger-soft); border-radius: 8px; font-size: 13px; padding: 10px 12px; overflow-wrap: anywhere; }
+.routine-sheet { height: auto; max-height: 92dvh; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.routine-sheet > *,
+.routine-fields > * { flex-shrink: 0; }
+.routine-fields { display: contents; }
+.routine-fields:disabled > * { opacity: 0.6; }
+/* iOS zooms into fields with smaller text. */
+.routine-sheet .text-input,
+.routine-sheet .select-input,
+.routine-sheet .textarea-input { font-size: 16px; min-height: 44px; }
+.routine-sheet .sheet-header { position: sticky; top: -18px; margin: -18px -16px 0; padding: 10px 16px; background: var(--surface); z-index: 1; }
+.field-row { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { min-height: 42px; min-width: 44px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-elevated); color: var(--text); font-size: 14px; }
+.choice.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.check-row { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 14px; }
+.check-row input { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--accent); }
+.check-text { display: flex; flex-direction: column; gap: 4px; }
 .pilot-state-running { background: var(--ok-soft); color: var(--ok); }
 .pilot-state-waiting { background: var(--warn-soft); color: var(--warn); }
 .pilot-state-paused, .pilot-state-idle { background: var(--surface-hover); color: var(--text-muted); }

@@ -24,7 +24,10 @@
         "text_muted": "#A0A1A2",
         "warn": "#F0A020"
       },
-      "planned_messages": true
+      "manage_routines": true,
+      "planned_messages": true,
+      "time_zone": "time_zone",
+      "utc_offset_secs": 3600
     },
     "status": 200
   },
@@ -739,6 +742,85 @@
           "schedule": "Every Monday at 08:00"
         }
       ]
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/routines/gone": {
+    "body": {
+      "code": "gone",
+      "error": "This routine was deleted."
+    },
+    "status": 404
+  },
+  "GET /api/v1/workspaces/ws-1/routines/new": {
+    "body": {
+      "catch_up": true,
+      "folder": "worktree",
+      "full_auto_confirmed": false,
+      "id": null,
+      "model": "opus",
+      "name": "Update dependencies",
+      "profile_id": "work",
+      "prompt": "Update what is safe",
+      "provider": "claude",
+      "schedule": {
+        "ends": {
+          "after_runs": 10
+        },
+        "every": 2,
+        "repeat": "custom",
+        "start": "2027-01-04",
+        "time": "08:00",
+        "unit": "weeks",
+        "weekdays": [
+          "mon",
+          "thu"
+        ]
+      },
+      "thinking": {
+        "option": "effort",
+        "value": "high"
+      },
+      "time_zone": "time_zone",
+      "today": "2027-01-15",
+      "utc_offset_secs": 3600,
+      "version": null
+    },
+    "status": 200
+  },
+  "GET /api/v1/workspaces/ws-1/routines/r-1": {
+    "body": {
+      "catch_up": true,
+      "folder": "worktree",
+      "full_auto_confirmed": false,
+      "id": "r-1",
+      "model": "opus",
+      "name": "Update dependencies",
+      "profile_id": "work",
+      "prompt": "Update what is safe",
+      "provider": "claude",
+      "schedule": {
+        "ends": {
+          "after_runs": 10
+        },
+        "every": 2,
+        "repeat": "custom",
+        "start": "2027-01-04",
+        "time": "08:00",
+        "unit": "weeks",
+        "weekdays": [
+          "mon",
+          "thu"
+        ]
+      },
+      "thinking": {
+        "option": "effort",
+        "value": "high"
+      },
+      "time_zone": "time_zone",
+      "today": "2027-01-15",
+      "utc_offset_secs": 3600,
+      "version": "v-1"
     },
     "status": 200
   },

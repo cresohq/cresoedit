@@ -10,6 +10,7 @@ mod host_theme;
 mod new_chat;
 mod prompt;
 mod queue;
+mod respond;
 mod schedule;
 mod summary;
 
@@ -23,6 +24,7 @@ use creso_agents::{
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
+use crate::routines::{RoutineAction, RoutineReply};
 use crate::usage::{AccountUsageReply, UsageLimitDto};
 
 pub use archive::{ArchiveRestoreReply, ArchivedChatSnapshot};
@@ -45,6 +47,7 @@ pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
     ScheduledPromptDto,
 };
+pub use respond::{RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest};
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
 pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
 
@@ -260,35 +263,6 @@ pub struct WorkspaceChatsResponse {
     /// Creso Pilot overview, when the Pilot was used in this workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pilot: Option<crate::pilot::PilotStatusDto>,
-}
-
-/// Request payload for changing a model or config option.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SetConfigOptionRequest {
-    /// Config option identifier (e.g. `"model"`, `"reasoning_effort"`, `"mode"`).
-    pub option_id: String,
-    /// Selected option value.
-    pub value: String,
-}
-
-/// Request payload for answering a permission request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RespondPermissionRequest {
-    /// Correlation request ID.
-    pub request_id: String,
-    /// Chosen option ID (empty string denies/cancels).
-    pub option_id: String,
-}
-
-/// Request payload for answering a plan approval request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RespondPlanRequest {
-    /// Correlation request ID.
-    pub request_id: String,
-    /// Whether the plan was accepted.
-    pub accepted: bool,
-    /// Optional rejection reason.
-    pub reason: Option<String>,
 }
 
 /// Events pushed from the server to connected WebSocket clients.
@@ -680,6 +654,15 @@ pub enum RemoteCommand {
         workspace_id: String,
         /// What to do.
         action: crate::pilot::PilotControl,
+    },
+    /// Read, change, or run a routine of the target workspace.
+    Routine {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// What to do.
+        action: RoutineAction,
+        /// Pending HTTP response.
+        reply: RoutineReply,
     },
     /// Report the usage limits of every agent account and read stale ones (not tied to a
     /// workspace).

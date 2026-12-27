@@ -38,7 +38,7 @@ use tracing::{info, warn};
 use crate::RemoteError;
 use crate::assets::serve_asset;
 use crate::protocol::{
-    API_VERSION, ChatDetailDto, MeResponse, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
+    API_VERSION, ChatDetailDto, PROMPT_BODY_LIMIT, RemoteCommand, RemoteServerStatus,
     RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest,
 };
 use crate::qr::{detect_lan_ipv4, resolve_access_url};
@@ -54,7 +54,7 @@ use queue::{
     handle_send_queued_prompt_now, handle_send_scheduled_prompt_now, handle_steer_queued_prompt,
 };
 use schedule::handle_schedule_prompt;
-use session::{authenticate, handle_logout, handle_pair};
+use session::{authenticate, handle_logout, handle_me, handle_pair};
 use usage_limit::handle_cancel_usage_limit_continue;
 
 /// Maximum time `axum::serve` waits for in-flight HTTP connections to drain after shutdown is
@@ -401,11 +401,8 @@ fn build_router(state: AppRouterState) -> Router {
             "/api/v1/workspaces/{workspace_id}/git",
             get(handle_workspace_git),
         )
-        .route(
-            "/api/v1/workspaces/{workspace_id}/routines",
-            get(routines::handle_routines),
-        )
         .merge(chat_switch::routes().merge(usage::routes()))
+        .merge(routines::routes())
         .route("/api/v1/ws", get(handle_ws))
         .fallback(handle_static)
         .layer(axum::middleware::from_fn_with_state(
@@ -418,23 +415,6 @@ fn build_router(state: AppRouterState) -> Router {
 
 async fn handle_health() -> impl IntoResponse {
     Json(json!({ "ok": true, "api_version": API_VERSION }))
-}
-
-async fn handle_me(State(state): State<Arc<AppRouterState>>, headers: HeaderMap) -> Response {
-    let Some(device) = authenticate(&state.bridge, &headers) else {
-        return unauthorized_response();
-    };
-    Json(MeResponse {
-        api_version: API_VERSION,
-        device_id: device.id,
-        device_label: device.label,
-        allow_approvals: state.bridge.allow_approvals(),
-        planned_messages: state.bridge.planned_messages_enabled(),
-        host_name: state.bridge.host_name().to_owned(),
-        host_theme: state.bridge.host_theme(),
-        account_usage: true,
-    })
-    .into_response()
 }
 
 async fn handle_workspaces(

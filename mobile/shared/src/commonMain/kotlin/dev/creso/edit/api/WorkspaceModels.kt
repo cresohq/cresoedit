@@ -226,6 +226,12 @@ data class Me(
     val hostName: String = "",
     val hostTheme: HostTheme? = null,
     val accountUsage: Boolean = false,
+    /** Whether routines can be created, changed, and run from here; older computers only list them. */
+    val manageRoutines: Boolean = false,
+    /** Name of the computer's time zone, for example `Europe/Berlin`. */
+    val timeZone: String? = null,
+    /** How far its clock is ahead of UTC now, for when [timeZone] is missing or unknown here. */
+    val utcOffsetSecs: Int? = null,
 )
 
 @Serializable

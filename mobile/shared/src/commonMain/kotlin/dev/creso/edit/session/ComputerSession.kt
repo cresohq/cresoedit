@@ -92,6 +92,10 @@ class ComputerSession(
     var openChat by mutableStateOf<OpenChat?>(null)
         private set
 
+    /** The routine being created or changed; it covers the other screens. */
+    var routineForm by mutableStateOf<RoutineForm?>(null)
+        internal set
+
     private val composers = mutableMapOf<ChatRef, Composer>()
     private val live = LiveChat { sendLive(it) }
     private val socket = LiveSocket(
@@ -145,6 +149,7 @@ class ComputerSession(
         if (revoked) return
         revoked = true
         openChat = null
+        routineForm = null
         env.onRevoked()
     }
 
@@ -187,6 +192,11 @@ class ComputerSession(
     }
 
     internal fun reload(workspace: String): Job = env.scope.launch { loadWorkspace(workspace) }
+
+    /** Without a live connection, changes made here do not show up on their own. */
+    internal fun reloadUnlessLive(workspace: String) {
+        if (link != LinkStatus.Connected) reload(workspace)
+    }
 
     private suspend fun loadWorkspace(id: String) = coroutineScope {
         val gitLoad = async { orNull { api.workspaceGit(id) } }
@@ -492,7 +502,7 @@ class ComputerSession(
         val action = {
             if (hint.kind.startsWith("pilot")) openPilot(hint.ref.workspaceId) else openChat(hint.ref)
         }
-        env.toasts.show(hint.text, kind, action.takeUnless { isOpen })
+        env.toasts.show(hint.text, kind, opensScreen = true, action.takeUnless { isOpen })
     }
 
     private companion object {

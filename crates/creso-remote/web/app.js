@@ -31,6 +31,7 @@ import {
   subagentStatus,
 } from "/subagents.js";
 import { renderPilotTab } from "/pilot.js";
+import { openRoutineSheet, routineProblem } from "/routine_sheet.js";
 import { renderRoutinesTab } from "/routines.js";
 import { runRestore } from "/restore.js";
 import { buildThemePicker } from "/theme_picker.js";
@@ -385,6 +386,8 @@ function handleServerEvent(ev) {
         state.me.allow_approvals = Boolean(ev.allow_approvals);
         state.me.planned_messages = Boolean(ev.planned_messages);
         if (composerPlan?.sync) composerPlan.sync();
+        // Which buttons a routine has follows Allow remote approvals.
+        if (state.activeTab === "routines") renderHomePreservingScroll();
         if (state.openChat) {
           renderChatTimelineOnly();
         }
@@ -1211,7 +1214,81 @@ function setRoutines(workspaceId, routines) {
 function renderRoutinesInto(container, workspaceId) {
   renderRoutinesTab(container, state.routinesByWs.get(workspaceId), {
     openChat: (chatId) => openChatView(workspaceId, chatId),
+    create: () => editRoutine(workspaceId, null),
+    act: (action, routine) => runRoutineAction(workspaceId, action, routine),
+    canStart: state.me?.allow_approvals !== false,
+    computer: { timeZone: state.me?.time_zone, offsetSecs: state.me?.utc_offset_secs },
   });
+}
+
+/** Opens the form for a routine, or for a new one (`null`). */
+function editRoutine(workspaceId, routineId) {
+  openRoutineSheet({
+    api,
+    workspaceId,
+    routineId,
+    providers: state.chatsByWs.get(workspaceId)?.providers || [],
+    show: (sheet) => showSheet(sheet, { closeOnBackdrop: false }),
+    close: closeSheet,
+    saved: () => {
+      showToast("Routine saved", "turn_completed");
+      refreshRoutines(workspaceId);
+    },
+  });
+}
+
+/**
+ * Button presses on their way (`<id> <action>`), so a double tap does not count twice. Another
+ * action of the same routine still goes out: Stop must work while Pause waits for its answer.
+ */
+const busyRoutines = new Set();
+
+function runRoutineAction(workspaceId, action, routine) {
+  if (action === "edit") {
+    editRoutine(workspaceId, routine.id);
+    return;
+  }
+  if (action !== "delete") {
+    sendRoutineAction(workspaceId, action, routine);
+    return;
+  }
+  const stops = routine.last_run?.result === "running" ? " The run in progress is stopped." : "";
+  openConfirmSheet({
+    title: "Delete this routine?",
+    message: `“${routine.name}” is deleted. Its chats stay.${stops}`,
+    confirmLabel: "Delete",
+    confirmClass: "btn-danger",
+    onConfirm: () => sendRoutineAction(workspaceId, action, routine),
+  });
+}
+
+async function sendRoutineAction(workspaceId, action, { id }) {
+  const press = `${id} ${action}`;
+  if (busyRoutines.has(press)) return;
+  busyRoutines.add(press);
+  const requestId = newRequestId();
+  const send = {
+    run: () => api.runRoutine(workspaceId, id, requestId),
+    delete: () => api.deleteRoutine(workspaceId, id),
+  }[action];
+  try {
+    await sendWithRetry(send || (() => api.controlRoutine(workspaceId, id, action)));
+  } catch (err) {
+    // Deleted already, here or elsewhere: that is what was asked for.
+    if (action !== "delete" || err.code !== "gone") showToast(routineProblem(err), "error");
+  } finally {
+    busyRoutines.delete(press);
+  }
+  refreshRoutines(workspaceId);
+}
+
+/** Without a live connection no `routines_updated` arrives: load the list. */
+async function refreshRoutines(workspaceId) {
+  if (state.connStatus === "online") return;
+  const loaded = await api.workspaceRoutines(workspaceId).catch(() => null);
+  if (!loaded) return;
+  setRoutines(workspaceId, loaded.routines);
+  renderHomePreservingScroll();
 }
 
 /** Untested manual tests, shown as the Pilot tab badge. */
@@ -2938,11 +3015,12 @@ function selectField(text, sel) {
   return label;
 }
 
-function showSheet(sheetEl) {
+/** Shows a sheet; one with typed text keeps it when the page behind is tapped. */
+function showSheet(sheetEl, { closeOnBackdrop = true } = {}) {
   sheetRoot.replaceChildren();
   const backdrop = el("div", "sheet-backdrop");
   backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) closeSheet();
+    if (closeOnBackdrop && e.target === backdrop) closeSheet();
   });
   backdrop.append(sheetEl);
   sheetRoot.append(backdrop);

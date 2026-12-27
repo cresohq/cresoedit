@@ -1,7 +1,10 @@
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, Weekday, WeekdaySet};
 use creso_pilot::routine::schedule::{Ends, QuickRepeat, RepeatUnit, Schedule};
 
-use super::{CustomValues, EndsChoice, FormFields, build_schedule, quick_label, validate_text};
+use super::{
+    Conflict, CustomValues, EndsChoice, FormFields, build_schedule, conflict, quick_label,
+    validate_text,
+};
 
 fn today() -> Result<CivilDate, String> {
     // A Sunday.
@@ -130,4 +133,11 @@ fn custom_values_come_from_the_schedule() -> Result<(), String> {
     assert_eq!(values.ends, EndsChoice::AfterRuns);
     assert_eq!(values.end_runs, "3");
     Ok(())
+}
+
+#[test]
+fn an_edit_notices_what_happened_elsewhere() {
+    assert_eq!(conflict(Some("a"), Some("a")), None);
+    assert_eq!(conflict(Some("a"), Some("b")), Some(Conflict::Changed));
+    assert_eq!(conflict(Some("a"), None), Some(Conflict::Deleted));
 }

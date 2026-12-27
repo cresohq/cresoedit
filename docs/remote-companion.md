@@ -20,7 +20,7 @@ The Remote Companion is **disabled by default** — when off, CresoEdit opens no
 - **New chats & archive:** Start new agent chats (choosing provider, profile, and model), inspect archived chats, and restore them to active sessions.
 - **Usage limits:** A line above an open chat shows its account's limits and reset times; **Usage** lists every agent account that reports limits. Accounts are read only while that view is open.
 - **Lightweight Git overview:** View current branch, ahead/behind counts, and uncommitted files (conflicted, staged, unstaged, untracked) per project.
-- **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. Routines are created, edited, and run on the desktop.
+- **Routines:** While **Routines** is on (Settings → Agents), a **Routines** tab lists each routine of the project with its schedule, next run, paused state, and last result, and opens the chat of its last run. **New routine**, **Edit**, **Run now**, **Pause**, **Resume**, **Stop**, and **Delete** do the same as on the desktop, in the time zone of the computer. Routines run agents without asking, so creating, editing, resuming, and running them needs **Allow remote approvals**.
 
 ![CresoEdit Remote Companion desktop two-pane view.](media/remote-desktop.webp)
 
@@ -126,7 +126,7 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 The web app talks to CresoEdit over two channels under `/api/v1`. Each command exists on exactly one of them.
 
-- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and the routines list (`GET /api/v1/workspaces/{workspace_id}/routines`, read-only; `404` while Routines are off). Approvals are checked here, against **Allow approvals from remote devices**.
+- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**.
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
@@ -135,6 +135,22 @@ The web app talks to CresoEdit over two channels under `/api/v1`. Each command e
   - `watch_chat`, `confirm_chat`, and `unwatch_chat`, to follow the open chat (see below).
 
   Any other command is answered with a `command_error` event; the connection stays open.
+
+### Routines
+
+`/me` reports `manage_routines: true` when these endpoints exist (older versions only have the list), and `time_zone`, the name of the computer's time zone if it is known, with `utc_offset_secs`, how far its clock is ahead of UTC now. All paths start with `/api/v1/workspaces/{workspace_id}`:
+
+| Request | What it does |
+| --- | --- |
+| `GET /routines` | The list; `404` while Routines are off. |
+| `GET /routines/new`, `GET /routines/{id}` | What the form shows: the fields with the full prompt, a `version`, `today` and the time zone of the computer, and whether Full Auto was confirmed in this project. |
+| `POST /routines` | Creates a routine. `request_id` makes a repeat harmless; `confirm_full_auto` is needed once per project, and only sent after the user agreed. |
+| `PUT /routines/{id}` | Changes a routine. `version` names what was loaded; when the routine changed since, nothing is saved. |
+| `POST /routines/{id}/run` | Runs it now. `request_id` makes a repeat harmless. |
+| `POST /routines/{id}/stop`, `/pause`, `/resume` | Like the buttons on the desktop. |
+| `DELETE /routines/{id}` | Stops a running run and deletes the routine; its chats stay. |
+
+A refused request answers with `error` (a text for the user) and `code`: `invalid` (`400`), `gone` (`404`), or `409` with `off`, `loading`, `unreadable`, `changed`, `confirm_full_auto`, or `running`. `not_saved` (`500`) means the change was made but could not be written to disk; the same request again retries that. While remote approvals are off, creating, editing, resuming, and running answer with `403`.
 
 ### Live updates of the open chat
 

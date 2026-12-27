@@ -57,7 +57,11 @@ pub use protocol::{
     WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
-pub use routines::{RoutineDto, RoutineRunDto, RoutinesResponse, routine_dto};
+pub use routines::{
+    CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineDto,
+    RoutineError, RoutineFields, RoutineFormDto, RoutineReply, RoutineRunDto, RoutinesResponse,
+    RunRoutineRequest, routine_dto, routine_id_for_request, routine_version,
+};
 pub use server::{RemoteServerConfig, RemoteServerHandle};
 pub use state::RemoteBridge;
 pub use usage::{
