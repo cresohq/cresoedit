@@ -1,0 +1,139 @@
+//! Cuts silence out of generated speech, and notices when the model no longer says anything.
+//!
+//! The model often starts with up to a second of silence, which would eat the whole gain of
+//! streaming, and sometimes does not stop after a short sentence.
+
+/// Bytes of 10 ms at 24 kHz, 16 bit, mono.
+const FRAME: usize = 480;
+/// Loudest sample of a frame that still counts as silence.
+const QUIET: u16 = 400;
+/// Silence kept before the first word and inside a sentence, in frames.
+const LEAD_FRAMES: usize = 4;
+const LONGEST_PAUSE: usize = 45;
+/// Silence after which the sentence counts as finished, in frames.
+const END_FRAMES: usize = 130;
+
+/// What to do with the speech so far.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Next {
+    /// Keep generating; these bytes can be played.
+    Play(Vec<u8>),
+    /// The sentence is over.
+    Stop,
+}
+
+/// Works on 16-bit little-endian mono PCM in chunks of any size.
+#[derive(Debug, Default)]
+pub(super) struct Pauses {
+    /// Bytes of an incomplete frame.
+    rest: Vec<u8>,
+    /// Silent frames not handed out yet.
+    held: Vec<u8>,
+    started: bool,
+    quiet_frames: usize,
+}
+
+impl Pauses {
+    pub(super) fn push(&mut self, bytes: &[u8]) -> Next {
+        self.rest.extend_from_slice(bytes);
+        let whole = self.rest.len() - self.rest.len() % FRAME;
+        let tail = self.rest.split_off(whole);
+        let frames = std::mem::replace(&mut self.rest, tail);
+        let mut out = Vec::with_capacity(frames.len());
+        for frame in frames.as_chunks::<FRAME>().0 {
+            if is_quiet(frame) {
+                self.quiet_frames += 1;
+                if self.started && self.quiet_frames >= END_FRAMES {
+                    return Next::Stop;
+                }
+                self.held.extend_from_slice(frame);
+                let keep = if self.started {
+                    LONGEST_PAUSE
+                } else {
+                    LEAD_FRAMES
+                } * FRAME;
+                if self.held.len() > keep {
+                    self.held.drain(..self.held.len() - keep);
+                }
+            } else {
+                out.append(&mut self.held);
+                out.extend_from_slice(frame);
+                self.started = true;
+                self.quiet_frames = 0;
+            }
+        }
+        Next::Play(out)
+    }
+}
+
+fn is_quiet(frame: &[u8]) -> bool {
+    let samples = frame.as_chunks::<2>().0;
+    samples
+        .iter()
+        .all(|sample| i16::from_le_bytes(*sample).unsigned_abs() < QUIET)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{END_FRAMES, FRAME, LEAD_FRAMES, LONGEST_PAUSE, Next, Pauses};
+
+    fn frames(count: usize, sample: i16) -> Vec<u8> {
+        sample.to_le_bytes().repeat(FRAME / 2 * count)
+    }
+
+    fn played(pauses: &mut Pauses, bytes: &[u8]) -> Option<usize> {
+        match pauses.push(bytes) {
+            Next::Play(bytes) => Some(bytes.len() / FRAME),
+            Next::Stop => None,
+        }
+    }
+
+    #[test]
+    fn silence_before_the_first_word_is_cut() {
+        let mut pauses = Pauses::default();
+        assert_eq!(played(&mut pauses, &frames(90, 10)), Some(0));
+        assert_eq!(played(&mut pauses, &frames(5, 4000)), Some(LEAD_FRAMES + 5));
+    }
+
+    #[test]
+    fn long_pauses_are_shortened_and_short_ones_kept() {
+        let mut pauses = Pauses::default();
+        assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(1));
+        assert_eq!(played(&mut pauses, &frames(20, 0)), Some(0));
+        assert_eq!(played(&mut pauses, &frames(1, -4000)), Some(21));
+        assert_eq!(played(&mut pauses, &frames(END_FRAMES - 1, 0)), Some(0));
+        assert_eq!(
+            played(&mut pauses, &frames(1, 4000)),
+            Some(LONGEST_PAUSE + 1)
+        );
+    }
+
+    #[test]
+    fn a_model_that_went_quiet_is_stopped() {
+        let mut pauses = Pauses::default();
+        assert_eq!(
+            played(&mut pauses, &frames(END_FRAMES * 2, 0)),
+            Some(0),
+            "not started"
+        );
+        assert_eq!(played(&mut pauses, &frames(1, 4000)), Some(LEAD_FRAMES + 1));
+        assert_eq!(played(&mut pauses, &frames(END_FRAMES, 0)), None);
+    }
+
+    #[test]
+    fn chunks_of_any_size_give_the_same_sound() {
+        let mut speech = frames(30, 0);
+        speech.extend(frames(3, 5000));
+        speech.extend(frames(10, 100));
+        speech.extend(frames(2, 5000));
+        let whole = Pauses::default().push(&speech);
+        let mut pauses = Pauses::default();
+        let mut joined = Vec::new();
+        for chunk in speech.chunks(333) {
+            if let Next::Play(bytes) = pauses.push(chunk) {
+                joined.extend(bytes);
+            }
+        }
+        assert_eq!(whole, Next::Play(joined));
+    }
+}

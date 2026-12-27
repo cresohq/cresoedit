@@ -378,6 +378,7 @@ impl RemoteService {
                 )
             });
         KeepAwake::set_companion_serving(false, cx);
+        crate::live_call::stop(cx);
         drop(retry_task);
         drop(sync_task);
         drop(command_task);
@@ -647,5 +648,14 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
 }
 
 fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
-    AgentRegistry::handle_remote_command(cmd, cx);
+    match cmd {
+        RemoteCommand::OpenLiveCall(caller) => {
+            let bridge = cx.global::<RemoteService>().bridge.clone();
+            crate::live_call::open(caller, bridge, cx);
+        }
+        RemoteCommand::LiveProject { change, reply } => {
+            crate::live_call::change_project(change, reply, cx);
+        }
+        cmd => AgentRegistry::handle_remote_command(cmd, cx),
+    }
 }

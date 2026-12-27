@@ -129,6 +129,7 @@ pub(crate) fn groups_from_config(config: &creso_core::AppConfig) -> ToolAccess {
         delegate: config.agent_delegation.is_active(),
         propose: config.agent_setup_changes,
         propose_mcp: config.agent_setup_mcp_servers,
+        live: false,
     }
 }
 
@@ -141,6 +142,7 @@ const fn effective_groups(requested: ToolAccess) -> ToolAccess {
         delegate: requested.delegate,
         propose,
         propose_mcp: propose && requested.propose_mcp,
+        live: false,
     }
 }
 
@@ -316,6 +318,7 @@ pub(crate) fn attach_builtin(
             ),
         propose,
         propose_mcp: propose && svc.groups.propose_mcp,
+        live: false,
     };
     if access.is_empty() {
         return access;

@@ -1,0 +1,292 @@
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use async_channel::{Receiver, Sender as PhoneSender, bounded, unbounded};
+use creso_remote::{
+    LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveServerMessage, LiveSpeaker,
+    LiveStart, LiveState,
+};
+use serde_json::json;
+
+use super::agent::Agent;
+use super::{AgentInput, Input, LiveCalls, Parts, Speak};
+use crate::test_desk::{Desk, Failure, PROJECT, asks, chat};
+use crate::tools::Tools;
+use crate::voice::VoiceEvent;
+
+const WAIT: Duration = Duration::from_secs(10);
+
+/// An agent that does what the prompt says, as `tool {arguments}`, and repeats everything else.
+struct FakeAgent {
+    tools: Arc<Tools>,
+    inputs: Sender<Input>,
+}
+
+impl Agent for FakeAgent {
+    fn prompt(&self, prompt: String) {
+        let send = |input| {
+            let _ = self.inputs.send(Input::Agent(input));
+        };
+        if prompt == "die" {
+            return send(AgentInput::Gone(String::from("crashed")));
+        }
+        let said = match prompt.split_once(' ') {
+            Some((tool, arguments)) if tool.starts_with("live_") => {
+                send(AgentInput::Tool);
+                let arguments = serde_json::from_str(arguments).unwrap_or_default();
+                self.tools.call(tool, &arguments).text().to_owned()
+            }
+            _ => format!("You said {prompt}."),
+        };
+        send(AgentInput::Text(said));
+        send(AgentInput::Done);
+    }
+
+    fn cancel(&self) {
+        let _ = self.inputs.send(Input::Agent(AgentInput::Done));
+    }
+}
+
+/// A voice that needs no time.
+struct FakeVoice(Mutex<Sender<Input>>);
+
+impl Speak for FakeVoice {
+    fn say(&self, turn: u32, _: String) {
+        let inputs = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for event in [
+            VoiceEvent::Sound {
+                turn,
+                pcm: vec![0; 480],
+            },
+            VoiceEvent::Spoken { turn },
+        ] {
+            let _ = inputs.send(Input::Voice(event));
+        }
+    }
+
+    fn begin(&self, _: u32) {}
+}
+
+struct Phone {
+    say: PhoneSender<LiveClientMessage>,
+    heard: Receiver<LiveFrame>,
+}
+
+impl Phone {
+    /// A phone and the request it makes, for the call `call_id` or a new one.
+    fn new(device: &str, call_id: Option<String>) -> (Self, LiveCaller) {
+        let (say, incoming) = bounded(16);
+        let (outgoing, heard) = unbounded();
+        let caller = LiveCaller {
+            device_id: device.to_owned(),
+            start: LiveStart {
+                call_id,
+                ..LiveStart::default()
+            },
+            incoming,
+            outgoing,
+        };
+        (Self { say, heard }, caller)
+    }
+
+    fn says(&self, text: &str) -> Result<(), Failure> {
+        let text = text.to_owned();
+        Ok(self.say.try_send(LiveClientMessage::Say { text })?)
+    }
+
+    /// Waits for a message `wanted` finds something in.
+    fn wait<T>(
+        &self,
+        mut wanted: impl FnMut(&LiveServerMessage) -> Option<T>,
+    ) -> Result<T, Failure> {
+        let started = Instant::now();
+        let mut last = None;
+        while started.elapsed() < WAIT {
+            match self.heard.try_recv() {
+                Ok(LiveFrame::Message(message)) => {
+                    if let Some(found) = wanted(&message) {
+                        return Ok(found);
+                    }
+                    last = Some(message);
+                }
+                Ok(LiveFrame::Sound { .. }) => {}
+                Err(async_channel::TryRecvError::Empty) => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(async_channel::TryRecvError::Closed) => return Err("the call ended".into()),
+            }
+        }
+        Err(format!("nothing came after {last:?}").into())
+    }
+
+    fn wait_for_line(&self, from: LiveSpeaker, part: &str) -> Result<String, Failure> {
+        self.wait(|message| match message {
+            LiveServerMessage::Line { who, text, .. } if *who == from && text.contains(part) => {
+                Some(text.clone())
+            }
+            _ => None,
+        })
+    }
+
+    fn wait_until_listening(&self) -> Result<(), Failure> {
+        self.wait(|message| match message {
+            LiveServerMessage::State { state, .. } => {
+                (*state == LiveState::Listening).then_some(())
+            }
+            _ => None,
+        })
+    }
+
+    fn call_id(&self) -> Result<String, Failure> {
+        self.wait(|message| match message {
+            LiveServerMessage::Started { call_id, .. } => Some(call_id.clone()),
+            _ => None,
+        })
+    }
+
+    /// Waits until the call has closed the connection.
+    fn wait_for_end(&self) -> Result<(), Failure> {
+        self.wait(|message| (*message == LiveServerMessage::Ended).then_some(()))
+    }
+}
+
+fn call(calls: &LiveCalls, desk: &Desk, caller: LiveCaller) {
+    let agent = String::from("Fake");
+    calls.start_with(caller, desk.bridge.clone(), agent, |inputs, bridge| {
+        let watch = Arc::default();
+        let asks = inputs.clone();
+        let tools = Arc::new(Tools::new(
+            bridge.clone(),
+            Arc::clone(&watch),
+            Vec::new,
+            Box::new(move |request| {
+                let _ = asks.send(Input::Ask(Box::new(request)));
+            }),
+        ));
+        for ready in [
+            Input::Agent(AgentInput::Ready),
+            Input::Voice(VoiceEvent::Ready),
+        ] {
+            let _ = inputs.send(ready);
+        }
+        Ok(Parts {
+            agent: Box::new(FakeAgent {
+                tools,
+                inputs: inputs.clone(),
+            }),
+            speaker: Box::new(FakeVoice(Mutex::new(inputs.clone()))),
+            watch,
+            released: None,
+        })
+    });
+}
+
+#[test]
+fn a_call_goes_on_after_a_lost_connection() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    assert!(calls.resume(caller.clone()).is_some());
+    call(&calls, &desk, caller);
+    let id = phone.call_id()?;
+    phone.wait_until_listening()?;
+    phone.says("hello")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "You said hello.")?;
+    drop(phone);
+
+    let (other, caller) = Phone::new("tablet", Some(id.clone()));
+    assert!(
+        calls.resume(caller).is_some(),
+        "it is not the tablet's call"
+    );
+    assert!(calls.is_busy());
+    drop(other);
+
+    let (phone, caller) = Phone::new("phone", Some(id.clone()));
+    assert!(calls.resume(caller).is_none());
+    assert_eq!(phone.call_id()?, id);
+    phone.wait_for_line(LiveSpeaker::You, "hello")?;
+    phone.says("again")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "again")?;
+    phone.say.try_send(LiveClientMessage::HangUp)?;
+    phone.wait_for_end()?;
+    while calls.is_busy() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_call_of_the_same_phone_replaces_the_old_one() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (old, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    old.wait_until_listening()?;
+    let (new, caller) = Phone::new("phone", None);
+    let caller = calls.resume(caller).ok_or("it wants a new call")?;
+    assert!(!calls.is_busy());
+    call(&calls, &desk, caller);
+    old.wait_for_end()?;
+    new.wait_until_listening()?;
+    assert!(calls.is_busy(), "the end of the old call left the new one");
+    calls.stop();
+    new.wait_for_end()
+}
+
+#[test]
+fn the_agent_hands_out_work_and_the_user_answers_by_voice() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    // New chats use the agent of the newest one.
+    desk.set_chats(vec![chat("old", "idle", &[])?])?;
+    let (phone, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    phone.wait_until_listening()?;
+    let start = json!({ "project_id": PROJECT, "message": "Fix it" });
+    phone.says(&format!("live_start_chat {start}"))?;
+    phone.wait_for_line(LiveSpeaker::Agent, "new-1")?;
+
+    let running = chat("new-1", "waiting_for_approval", &[("User", "Fix it")])?;
+    desk.set_chats(vec![asks(running, "cargo test")?])?;
+    phone.wait_for_line(LiveSpeaker::Host, "cargo test")?;
+    phone.wait_until_listening()?;
+    phone.says("Yes, please")?;
+    phone.wait_for_line(LiveSpeaker::Host, "allowed")?;
+    let messages = [("User", "Fix it"), ("Assistant", "All fixed")];
+    desk.set_chats(vec![chat("new-1", "idle", &messages)?])?;
+    phone.wait_for_line(LiveSpeaker::Agent, "All fixed")?;
+    assert_eq!(
+        desk.commands(),
+        ["create Codex: Fix it", "respond new-1: yes"]
+    );
+    calls.stop();
+    Ok(())
+}
+
+#[test]
+fn a_refused_project_change_does_not_end_the_call() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    phone.wait_until_listening()?;
+    phone.says(r#"live_create_project {"name":"weather"}"#)?;
+    phone.wait_for_line(LiveSpeaker::Agent, "Not allowed.")?;
+    phone.says("hello")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "hello")?;
+    calls.stop();
+    Ok(())
+}
+
+#[test]
+fn an_agent_that_dies_ends_the_call_with_a_reason() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    phone.wait_until_listening()?;
+    phone.says("die")?;
+    let problem = phone.wait(|message| match message {
+        LiveServerMessage::Failed { problem, .. } => Some(*problem),
+        _ => None,
+    })?;
+    assert_eq!(problem, LiveProblem::Agent);
+    phone.wait_for_end()
+}

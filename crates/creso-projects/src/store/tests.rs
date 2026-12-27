@@ -166,6 +166,21 @@ fn removing_active_project_clears_active_pointer() -> Result<(), Box<dyn Error>>
 }
 
 #[test]
+fn adding_a_project_saves_it_without_opening_it() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let proj = temp.path().join("demo");
+    fs::create_dir_all(&proj)?;
+    let mut store = ProjectStore::load(temp.path().join("projects.toml"))?;
+
+    assert_eq!(store.add(&proj)?.name, "demo");
+    store.add(&proj)?;
+    assert_eq!(store.sorted_projects().len(), 1);
+    assert!(store.active_project_path().is_none());
+    assert!(store.add(&temp.path().join("missing")).is_err());
+    Ok(())
+}
+
+#[test]
 fn update_session_reports_false_when_nothing_changed() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let proj = temp.path().join("demo");

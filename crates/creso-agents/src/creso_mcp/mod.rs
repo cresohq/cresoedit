@@ -10,6 +10,7 @@
 
 pub mod delegation;
 pub mod docs;
+pub mod live;
 pub mod model;
 pub mod protocol;
 pub mod setup;
@@ -82,8 +83,8 @@ pub const MAX_DIAGNOSTICS: usize = 100;
 /// Maximum edited file paths returned per agent in `list_active_agents`.
 pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 
-/// Tool groups one session may use: the read-only inspection tools, the delegation tools, and
-/// proposing setup changes.
+/// Tool groups one session may use: the read-only inspection tools, the delegation tools,
+/// proposing setup changes, and the tools of a Live call.
 ///
 /// Carried by the session's token, which decides what a call may do; the bridge's environment
 /// copy only decides what `tools/list` shows.
@@ -102,6 +103,8 @@ pub struct ToolAccess {
     pub propose: bool,
     /// `propose_changes` may also add new MCP servers (only together with `propose`).
     pub propose_mcp: bool,
+    /// Tools of the agent in a Live call.
+    pub live: bool,
 }
 
 impl ToolAccess {
@@ -111,12 +114,22 @@ impl ToolAccess {
         delegate: false,
         propose: false,
         propose_mcp: false,
+        live: false,
+    };
+
+    /// Only the tools of a Live call.
+    pub const LIVE: Self = Self {
+        inspect: false,
+        delegate: false,
+        propose: false,
+        propose_mcp: false,
+        live: true,
     };
 
     /// Whether no group is allowed.
     #[must_use]
     pub const fn is_empty(self) -> bool {
-        !self.inspect && !self.delegate && !self.propose
+        !self.inspect && !self.delegate && !self.propose && !self.live
     }
 
     /// Whether `tool` belongs to an allowed group.
@@ -125,10 +138,11 @@ impl ToolAccess {
         (self.inspect && ALL_BUILTIN_TOOLS.contains(&tool))
             || (self.delegate && delegation::DELEGATION_TOOLS.contains(&tool))
             || (self.propose && tool == setup::TOOL_PROPOSE_CHANGES)
+            || (self.live && live::LIVE_TOOLS.contains(&tool))
     }
 
     /// Value of [`MCP_TOOLS_ENV`]: the allowed groups (`inspect`, `delegate`, `propose`,
-    /// `propose_mcp`) separated by commas.
+    /// `propose_mcp`, `live`) separated by commas.
     #[must_use]
     pub fn to_env(self) -> String {
         let mut groups = Vec::new();
@@ -143,6 +157,9 @@ impl ToolAccess {
         }
         if self.propose && self.propose_mcp {
             groups.push("propose_mcp");
+        }
+        if self.live {
+            groups.push("live");
         }
         groups.join(",")
     }
@@ -160,6 +177,7 @@ impl ToolAccess {
                 "delegate" => access.delegate = true,
                 "propose" => access.propose = true,
                 "propose_mcp" => access.propose_mcp = true,
+                "live" => access.live = true,
                 _ => {}
             }
         }
@@ -172,7 +190,9 @@ impl ToolAccess {
 /// MCP server. `propose_changes` is not: it goes through the normal permission flow.
 #[must_use]
 pub fn is_builtin_tool(name: &str) -> bool {
-    ALL_BUILTIN_TOOLS.contains(&name) || delegation::DELEGATION_TOOLS.contains(&name)
+    ALL_BUILTIN_TOOLS.contains(&name)
+        || delegation::DELEGATION_TOOLS.contains(&name)
+        || live::LIVE_TOOLS.contains(&name)
 }
 
 /// Returns `true` when `raw_name` names `propose_changes` of the built-in server, bare or in a
@@ -234,7 +254,8 @@ pub fn build_launch_server(
         .then(|| delegate_timeout_secs.saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS));
     // The user may take a while to decide on a proposal.
     let propose_wait = access.propose.then_some(PROPOSAL_WAIT_SECS);
-    let tool_timeout_secs = delegate_wait.max(propose_wait);
+    let live_wait = access.live.then_some(live::LIVE_WAIT_SECS);
+    let tool_timeout_secs = delegate_wait.max(propose_wait).max(live_wait);
     McpServer {
         key: String::from(CRESOEDIT_MCP_SERVER_KEY),
         command: executable.to_string_lossy().into_owned(),

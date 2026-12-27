@@ -13,6 +13,7 @@ mod git_dto;
 mod handover;
 mod host_name;
 mod live;
+mod live_call;
 mod pilot;
 mod protocol;
 mod qr;
@@ -35,6 +36,10 @@ pub use handover::{
     Claim, FOREIGN_PORT_RETRY_DELAY, HandoverPaths, MAX_QUICK_BIND_RETRIES, MAX_UNWATCHED_RETRIES,
     QUICK_BIND_RETRY_DELAY, ServerLease, Standby, UNWATCHED_RETRY_DELAY, Waiter, bind_retry_delay,
     claim, standby_retry_delay,
+};
+pub use live_call::{
+    LiveAnswer, LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveProjectChange,
+    LiveProjectReply, LiveRequest, LiveServerMessage, LiveSpeaker, LiveStart, LiveState,
 };
 pub use pilot::{
     HINT_ISSUE_DONE, HINT_NO_PROVIDER, ManualTestDto, PilotControl, PilotCurrentDto,

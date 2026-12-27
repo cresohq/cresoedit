@@ -1,0 +1,28 @@
+//! Live: a spoken conversation between the phone app and an agent that knows every project.
+//!
+//! The phone recognizes speech and plays audio. Everything in between happens here: the agent
+//! session with its tools, the split of its reply into spoken sentences, the voice, and the
+//! questions whether another agent may do something.
+
+mod answer;
+mod brief;
+mod call;
+mod phrases;
+mod projects;
+mod risk;
+mod session;
+mod speakable;
+#[cfg(test)]
+mod test_desk;
+mod tools;
+mod voice;
+mod watch;
+
+pub use answer::{Answer, parse_answer};
+pub use projects::{ProjectPolicy, ProjectProblem, create_project, project_to_add};
+pub use risk::{AnswerBy, answer_by, option_of};
+pub use session::{CallSetup, LiveCalls, refuse};
+pub use speakable::{Piece, Speakable};
+pub use voice::{
+    VOICE_CLI_ARG, VoiceEngine, VoiceError, run_voice_guard_if_requested, voice_program,
+};

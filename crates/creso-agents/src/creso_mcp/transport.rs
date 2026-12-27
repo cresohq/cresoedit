@@ -29,6 +29,7 @@ pub use unix_socket::{McpSocketServer, call_socket, call_socket_waiting, private
 
 use super::delegation::DELEGATION_TOOLS;
 use super::docs;
+use super::live::{LIVE_TOOLS, LIVE_WAIT_SECS};
 use super::model::CallerIdentity;
 use super::protocol::{ToolCallOutcome, handle_jsonrpc_line_for};
 use super::setup::TOOL_PROPOSE_CHANGES;
@@ -337,6 +338,7 @@ impl BridgeConfig {
             let wait = match tool {
                 name if DELEGATION_TOOLS.contains(&name) => self.delegate_wait,
                 TOOL_PROPOSE_CHANGES => Duration::from_secs(PROPOSAL_WAIT_SECS),
+                name if LIVE_TOOLS.contains(&name) => Duration::from_secs(LIVE_WAIT_SECS),
                 _ => SOCKET_IO_TIMEOUT,
             };
             call_configured_socket(

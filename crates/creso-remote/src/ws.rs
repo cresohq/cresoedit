@@ -20,10 +20,10 @@ const WS_PING_INTERVAL: Duration = Duration::from_secs(25);
 pub(crate) const CLOSE_CODE_REVOKED: u16 = 4401;
 
 /// Counts the session in [`RemoteBridge::connected_clients`] for as long as it lives.
-struct ClientGuard<'a>(&'a RemoteBridge);
+pub(crate) struct ClientGuard<'a>(&'a RemoteBridge);
 
 impl<'a> ClientGuard<'a> {
-    fn new(bridge: &'a RemoteBridge) -> Self {
+    pub(crate) fn new(bridge: &'a RemoteBridge) -> Self {
         bridge.increment_clients();
         Self(bridge)
     }
@@ -47,7 +47,7 @@ const CLOSE_HANDSHAKE_WAIT: Duration = Duration::from_millis(500);
 
 /// Sends the revoke close frame and reads until the client answers it. Dropping a socket with
 /// unread client data makes Windows reset the connection, and the client loses the close code.
-async fn close_revoked<T, R>(ws_tx: &mut T, ws_rx: &mut R)
+pub(crate) async fn close_revoked<T, R>(ws_tx: &mut T, ws_rx: &mut R)
 where
     T: SinkExt<Message> + Unpin,
     R: StreamExt<Item = Result<Message, axum::Error>> + Unpin,

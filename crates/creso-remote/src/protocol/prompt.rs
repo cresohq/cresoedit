@@ -126,7 +126,9 @@ impl SendPromptError {
 pub struct SendPromptReply(async_channel::Sender<Result<(), SendPromptError>>);
 
 impl SendPromptReply {
-    pub(crate) fn new() -> (Self, async_channel::Receiver<Result<(), SendPromptError>>) {
+    /// A reply and the receiver of the result.
+    #[must_use]
+    pub fn new() -> (Self, async_channel::Receiver<Result<(), SendPromptError>>) {
         let (sender, receiver) = async_channel::bounded(1);
         (Self(sender), receiver)
     }

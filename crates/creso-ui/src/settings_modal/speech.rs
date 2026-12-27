@@ -1,3 +1,7 @@
+//! Settings → Speech: dictation, its models, and the voice of Live.
+
+mod live_voice;
+
 use super::controls::{setting_field, setting_row_layout};
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
@@ -67,12 +71,14 @@ impl CresoWorkspace {
             }
             SpeechModelState::Checking
             | SpeechModelState::Installing
-            | SpeechModelState::Removing => div()
+            | SpeechModelState::Removing
+            | SpeechModelState::Unsupported => div()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
                 .child(match status {
                     SpeechModelState::Checking => tr!("settings.shared.checking"),
                     SpeechModelState::Installing => tr!("settings.speech.downloading"),
+                    SpeechModelState::Unsupported => tr!("settings.speech.not_available"),
                     _ => tr!("settings.speech.removing"),
                 })
                 .into_any_element(),
@@ -177,7 +183,10 @@ impl CresoWorkspace {
             dictation.child(models);
         }
 
-        settings_page([dictation.finish(muted)])
+        settings_page([
+            dictation.finish(muted),
+            self.render_live_voice_section(query, cx),
+        ])
     }
 
     /// One downloadable model with its state and action; also used by the setup wizard.

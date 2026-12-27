@@ -57,6 +57,7 @@ mod keep_awake;
 mod language_addons;
 mod language_tools;
 mod launch;
+mod live_call;
 mod local_history;
 mod menu;
 mod minimap;

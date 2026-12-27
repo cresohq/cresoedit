@@ -419,40 +419,49 @@ impl ProjectStore {
     ///
     /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
     pub fn add_or_open(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
+        let entry = self.saved_entry(dir)?;
+        entry.last_opened_unix = current_unix_seconds();
+        let entry = entry.clone();
+        self.active_project = Some(canonicalize_or_owned(dir));
+        Ok(entry)
+    }
+
+    /// Registers a directory as a saved project without opening it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
+    pub fn add(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
+        self.saved_entry(dir).cloned()
+    }
+
+    /// The entry of the project at `dir`, added when it is not saved yet.
+    fn saved_entry(&mut self, dir: &Path) -> Result<&mut ProjectEntry, ProjectError> {
         if !creso_ssh::is_remote(dir) && !dir.is_dir() {
             return Err(ProjectError::InvalidDirectory(dir.to_path_buf()));
         }
-
         let canonical = canonicalize_or_owned(dir);
-        let now = current_unix_seconds();
-
-        if let Some(existing) = self
+        let known = self
             .projects
-            .iter_mut()
-            .find(|entry| canonicalize_or_owned(&entry.root_path) == canonical)
-        {
-            existing.last_opened_unix = now;
-            let cloned = existing.clone();
-            self.active_project = Some(canonical);
-            return Ok(cloned);
+            .iter()
+            .position(|entry| canonicalize_or_owned(&entry.root_path) == canonical);
+        let index = known.unwrap_or(self.projects.len());
+        if known.is_none() {
+            self.projects.push(ProjectEntry {
+                name: default_project_name(&canonical),
+                root_path: canonical,
+                pinned: false,
+                tags: Vec::new(),
+                last_opened_unix: current_unix_seconds(),
+                open_files: Vec::new(),
+                expanded_dirs: Vec::new(),
+                search: ProjectSearchSession::default(),
+                editor: EditorSession::default(),
+            });
         }
-
-        let default_name = default_project_name(&canonical);
-
-        let entry = ProjectEntry {
-            name: default_name,
-            root_path: canonical.clone(),
-            pinned: false,
-            tags: Vec::new(),
-            last_opened_unix: now,
-            open_files: Vec::new(),
-            expanded_dirs: Vec::new(),
-            search: ProjectSearchSession::default(),
-            editor: EditorSession::default(),
-        };
-        self.projects.push(entry.clone());
-        self.active_project = Some(canonical);
-        Ok(entry)
+        self.projects
+            .get_mut(index)
+            .ok_or_else(|| ProjectError::InvalidDirectory(dir.to_path_buf()))
     }
 
     /// Toggles the pinned/favorite status of the project at `root_path`.
