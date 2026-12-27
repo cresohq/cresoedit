@@ -26,6 +26,7 @@ struct Language {
     name: String,
     plural: String,
     component_locale: String,
+    system_locales: Vec<String>,
     texts: BTreeMap<String, Text>,
 }
 
@@ -61,6 +62,7 @@ fn main() -> Result<()> {
         name: "Pseudo (untranslated texts stand out)".into(),
         plural: english.plural.clone(),
         component_locale: english.component_locale.clone(),
+        system_locales: Vec::new(),
         texts: english
             .texts
             .iter()
@@ -99,11 +101,20 @@ fn read_language(code: &str) -> Result<Language> {
             .ok_or_else(|| format!("locales/{code}/language.toml needs `{name}`"))?
             .to_owned())
     };
+    let system_locales = meta
+        .get("system_locales")
+        .and_then(toml::Value::as_array)
+        .and_then(|locales| {
+            let names = locales.iter().map(|name| name.as_str().map(str::to_owned));
+            names.collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| format!("locales/{code}/language.toml needs a list `system_locales`"))?;
     Ok(Language {
         code: code.to_owned(),
         name: field("name")?,
         plural: field("plural")?,
         component_locale: field("component_locale")?,
+        system_locales,
         texts,
     })
 }
@@ -202,8 +213,12 @@ fn write_language(
 ) -> Result<()> {
     writeln!(
         out,
-        "{cfg}LanguageData {{ code: {:?}, name: {:?}, plural: PluralRule::named({:?}), component_locale: {:?}, texts: &[",
-        language.code, language.name, language.plural, language.component_locale
+        "{cfg}LanguageData {{ code: {:?}, name: {:?}, plural: PluralRule::named({:?}), component_locale: {:?}, system_locales: &{:?}, texts: &[",
+        language.code,
+        language.name,
+        language.plural,
+        language.component_locale,
+        language.system_locales
     )?;
     for (key, original) in &english.texts {
         match language.texts.get(key).unwrap_or(original) {

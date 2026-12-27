@@ -119,7 +119,7 @@ pub enum UiError {
 /// # Errors
 ///
 /// Returns [`UiError`] if the application fails during initial setup.
-pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
+pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
     let metadata = AppMetadata::current();
     info!(
         app = metadata.name(),
@@ -145,6 +145,8 @@ pub fn run(config: creso_core::LoadedConfig) -> Result<(), UiError> {
     app.run(move |cx| {
         gpui_kit::init(cx);
         ui_scale::init(cx);
+        config.config.language =
+            interface_language::at_launch(config.config.language, config.first_start);
         interface_language::activate(&config.config.language);
         let ready = app_state::bootstrap(metadata, config, launch.has_paths(), cx);
         #[cfg(unix)]

@@ -5,6 +5,7 @@ use creso_pilot::PilotProvider;
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, WeekdaySet};
 use creso_pilot::routine::schedule::{QuickRepeat, RepeatUnit, Schedule};
 use creso_pilot::routine::{Routine, RoutineFolder};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::{App, AppContext as _, Entity, Window};
 
@@ -76,7 +77,11 @@ impl RoutineForm {
         let prompt = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(4, 14)
-                .placeholder(tr!("routines.form.what_the_agent_does_on_every"))
+                .localized_placeholder(
+                    || tr!("routines.form.what_the_agent_does_on_every"),
+                    window,
+                    cx,
+                )
         });
         if let Some(routine) = existing {
             let text = routine.prompt.clone();

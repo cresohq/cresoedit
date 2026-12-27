@@ -10,6 +10,7 @@ use creso_pilot::{
     AppliedTemplate, EnvTemplate, EnvVar, PilotSettings, TemplateOp, UserTemplates, apply_template,
     builtin_templates, find_template, is_modified, template_label,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
@@ -389,7 +390,11 @@ impl PilotSettingsEditor {
                 .map_or_else(String::new, |t| t.name),
         };
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("pilot.settings_templates.template_name"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("pilot.settings_templates.template_name"),
+                window,
+                cx,
+            )
         });
         input.update(cx, |input, cx| {
             input.set_value(initial, window, cx);

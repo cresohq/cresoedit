@@ -4,6 +4,7 @@ use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
 use creso_speech::SPEECH_MODELS;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::Button,
@@ -24,7 +25,11 @@ impl CresoWorkspace {
         let initial = self.config.format_speech_vocabulary();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("settings.speech.tauri_hyprland_pull_request"))
+                .localized_placeholder(
+                    || tr!("settings.speech.tauri_hyprland_pull_request"),
+                    window,
+                    cx,
+                )
                 .default_value(initial)
         });
         let subscription = cx.subscribe_in(

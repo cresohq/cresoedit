@@ -2,3 +2,4 @@
 name = "简体中文 (Beta)"
 plural = "other"
 component_locale = "zh-CN"
+system_locales = ["zh-Hans", "zh-CN", "zh-SG", "zh-MY"]

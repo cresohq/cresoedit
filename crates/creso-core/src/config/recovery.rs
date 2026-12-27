@@ -20,6 +20,8 @@ pub struct LoadedConfig {
     pub config: AppConfig,
     /// Set when part or all of the file was ignored.
     pub notice: Option<ConfigNotice>,
+    /// There is no settings file yet: the first start for this user.
+    pub first_start: bool,
 }
 
 /// What CresoEdit tells the user about a `config.toml` it could not use in full.

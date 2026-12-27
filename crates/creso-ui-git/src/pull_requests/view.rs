@@ -3,6 +3,7 @@
 //! Every `gh` call runs on the background executor and only while the view is open or the user
 //! acts. Nothing polls: the list refreshes when the view opens and on the Refresh button.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -65,7 +66,11 @@ impl PullRequestsView {
         let message = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(2, 8)
-                .placeholder(tr!("git.pull_requests.comment_or_review_message_markdown"))
+                .localized_placeholder(
+                    || tr!("git.pull_requests.comment_or_review_message_markdown"),
+                    window,
+                    cx,
+                )
         });
         let message_subscription = cx.subscribe(&message, |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {

@@ -2,6 +2,7 @@ use super::{
     CresoWorkspace, ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState,
     SearchWorkspaceState, StatusNotice, TabBarUiState,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{explorer, extensions, search};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
@@ -31,7 +32,11 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> (Entity<InputState>, Subscription) {
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("workspace.bootstrap.filter_projects"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("workspace.bootstrap.filter_projects"),
+                window,
+                cx,
+            )
         });
         let sub = cx.subscribe_in(
             &input,

@@ -1,5 +1,6 @@
 //! The Rename Project dialog.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
 use creso_projects::ProjectEntry;
@@ -51,8 +52,13 @@ pub(crate) fn open_rename_project(
         .root_path
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
-    let input = cx
-        .new(|cx| InputState::new(window, cx).placeholder(tr!("app.project_rename.project_name")));
+    let input = cx.new(|cx| {
+        InputState::new(window, cx).localized_placeholder(
+            || tr!("app.project_rename.project_name"),
+            window,
+            cx,
+        )
+    });
     input.update(cx, |state, cx| {
         state.set_value(folder.as_str(), window, cx);
         state.set_selected_range(0..folder.len(), cx);

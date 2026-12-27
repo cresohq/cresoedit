@@ -2,6 +2,7 @@
 mod history;
 mod options;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::borrow::Cow;
 
 pub(crate) use creso_ui_shared::file_find::{FindRow, PatternToggles, render_find_row};
@@ -48,9 +49,20 @@ pub(crate) struct FileFind {
 
 impl FileFind {
     fn new(doc_id: DocumentId, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(tr!("app.file_find.find")));
-        let replacement =
-            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("app.file_find.replace")));
+        let query = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.file_find.find"),
+                window,
+                cx,
+            )
+        });
+        let replacement = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.file_find.replace"),
+                window,
+                cx,
+            )
+        });
         let query_events = cx.subscribe_in(
             &query,
             window,

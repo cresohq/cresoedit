@@ -12,7 +12,7 @@ announcement start with these bullets.
 
 - **Phone app for Android:** a native app that does what the Remote Companion web app does and pairs with several computers, so you can switch between them at the top. Pair it with the same QR code, or try it without a computer in its demo. It is not in a store yet; [build it from source](mobile/README.md#building).
 - **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
-- **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. English stays the default. Corrections from native speakers are welcome (#676).
+- **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. On a new installation, the setup opens in the language of your system if CresoEdit has it, otherwise in English, and its first page lets you choose another one. Corrections from native speakers are welcome (#676).
 
 ### Fixes
 

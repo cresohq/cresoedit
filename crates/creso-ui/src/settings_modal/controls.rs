@@ -150,6 +150,7 @@ impl CresoWorkspace {
 
         div()
             .id(id)
+            .debug_selector(|| format!("pill-{id}"))
             .px_2p5()
             .py_1()
             .rounded_sm()

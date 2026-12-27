@@ -4,6 +4,7 @@ mod replace_all;
 mod replace_report;
 mod stream;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -78,13 +79,25 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) -> ProjectSearchInputs {
         let [query, include, exclude] = [
-            tr!("workspace.search.find_in_project"),
-            tr!("workspace.search.include_example"),
-            tr!("workspace.search.exclude_example"),
+            tr_key!("workspace.search.find_in_project"),
+            tr_key!("workspace.search.include_example"),
+            tr_key!("workspace.search.exclude_example"),
         ]
-        .map(|placeholder| cx.new(|cx| InputState::new(window, cx).placeholder(placeholder)));
+        .map(|placeholder| {
+            cx.new(|cx| {
+                InputState::new(window, cx).localized_placeholder(
+                    move || placeholder.text(),
+                    window,
+                    cx,
+                )
+            })
+        });
         let replacement = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("workspace.search.replace_in_project"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("workspace.search.replace_in_project"),
+                window,
+                cx,
+            )
         });
         let subscriptions = [
             (&query, SearchHistoryField::Query),

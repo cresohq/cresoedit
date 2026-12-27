@@ -8,6 +8,7 @@ use crate::workspace::CresoWorkspace;
 use creso_core::agent_delegation::{
     AgentDelegationSettings, BUILTIN_ROLES, DelegationRole, DelegationTarget, MAX_ROLES,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Sizable,
     button::{Button, ButtonVariants},
@@ -163,7 +164,11 @@ fn open(
     });
     let description = cx.new(|cx| {
         InputState::new(window, cx)
-            .placeholder(tr!("settings.roles.check_changes_against_the_project"))
+            .localized_placeholder(
+                || tr!("settings.roles.check_changes_against_the_project"),
+                window,
+                cx,
+            )
             .default_value(role.map_or_default(|role| role.description.clone()))
     });
     name.update(cx, |input, cx| input.focus(window, cx));

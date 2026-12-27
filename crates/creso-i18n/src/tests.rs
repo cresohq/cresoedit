@@ -34,6 +34,36 @@ fn english_is_the_default_and_codes_round_trip() {
 }
 
 #[test]
+fn a_system_locale_finds_its_language() {
+    let code = |locale| Language::for_system_locale(locale).map(Language::code);
+    for simplified in [
+        "zh-Hans-CN",
+        "zh-Hans-DE",
+        "zh-CN",
+        "zh_CN.UTF-8",
+        "zh_SG",
+        "ZH-hans",
+    ] {
+        assert_eq!(code(simplified), Some("zh-CN"), "{simplified}");
+    }
+    for english in ["en", "en-US", "en_GB.UTF-8", "en_US@euro"] {
+        assert_eq!(code(english), Some("en"), "{english}");
+    }
+    // Traditional Chinese is a language of its own, and CresoEdit has no German.
+    for missing in [
+        "zh-Hant-TW",
+        "zh-TW",
+        "zh_HK.UTF-8",
+        "de-DE",
+        "eng",
+        "C",
+        "",
+    ] {
+        assert_eq!(code(missing), None, "{missing}");
+    }
+}
+
+#[test]
 fn pseudo_language_marks_texts_and_keeps_placeholders() {
     let Some(pseudo) = Language::from_code("en-XA") else {
         return;

@@ -5,6 +5,7 @@
 //! The live refresh loop runs only while the view is on screen and ends at its first tick
 //! after the view was hidden. Logs load only when the user opens a job.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -343,7 +344,11 @@ impl ActionsView {
             .map_or_else(String::new, |run| run.branch.clone());
         self.ref_field = Some(cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("git.github_actions.branch_or_tag_e_g_main"))
+                .localized_placeholder(
+                    || tr!("git.github_actions.branch_or_tag_e_g_main"),
+                    window,
+                    cx,
+                )
                 .default_value(default_ref)
         }));
         self.input_fields.clear();

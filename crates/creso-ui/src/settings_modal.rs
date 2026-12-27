@@ -47,14 +47,15 @@ mod speech;
 mod tasks;
 mod updates;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
 };
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, div, prelude::FluentBuilder as _, px,
-    relative, rems,
+    AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, StatefulInteractiveElement, Styled, Subscription, div,
+    prelude::FluentBuilder as _, px, relative, rems,
 };
 pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
@@ -174,14 +175,20 @@ pub(crate) fn page_opened(
     }
 }
 
-/// Prepares the sections a settings search shows (lazy reads, the API key form).
-pub(crate) fn search_subscription(
-    search_input: &Entity<InputState>,
-    window: &gpui_kit::Window,
+/// The search field, which prepares the sections a search shows (lazy reads, the API key form).
+pub(crate) fn search_input(
+    window: &mut gpui_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
-) -> Subscription {
-    cx.subscribe_in(
-        search_input,
+) -> (Entity<InputState>, Subscription) {
+    let search_input = cx.new(|cx| {
+        InputState::new(window, cx).localized_placeholder(
+            || tr!("workspace.preferences.search_settings"),
+            window,
+            cx,
+        )
+    });
+    let subscription = cx.subscribe_in(
+        &search_input,
         window,
         |ws, input, event: &InputEvent, window, cx| {
             if !matches!(event, InputEvent::Change) {
@@ -197,7 +204,8 @@ pub(crate) fn search_subscription(
             prepare_search(ws, input, window, cx);
             cx.notify();
         },
-    )
+    );
+    (search_input, subscription)
 }
 
 fn prepare_search(

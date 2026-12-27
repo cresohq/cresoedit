@@ -1,5 +1,6 @@
 //! Quick-open, project manager, git panel, modal selection, dialogs, and external drop.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -28,9 +29,11 @@ impl CresoWorkspace {
     ) {
         let prefix = initial_prefix.to_owned();
         let input = cx.new(|cx| {
-            let state = InputState::new(window, cx).placeholder(tr!(
-                "workspace.modals.files_line_symbol_project_symbol_todo"
-            ));
+            let state = InputState::new(window, cx).localized_placeholder(
+                || tr!("workspace.modals.files_line_symbol_project_symbol_todo"),
+                window,
+                cx,
+            );
             if prefix.is_empty() {
                 state
             } else {

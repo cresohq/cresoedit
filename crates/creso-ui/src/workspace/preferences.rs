@@ -1,4 +1,5 @@
 use super::CresoWorkspace;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use crate::actions::{
     ImageToolbarBottom, ImageToolbarTop, ShowLocalHistory, TogglePreviewTabs, ToggleTabCloseButton,
@@ -171,14 +172,16 @@ impl CresoWorkspace {
         let initial_color_exts = self.config.format_color_picker_extensions();
         let color_picker_extensions_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("workspace.preferences.all_files_e_g_json_css"))
+                .localized_placeholder(
+                    || tr!("workspace.preferences.all_files_e_g_json_css"),
+                    window,
+                    cx,
+                )
                 .default_value(initial_color_exts)
         });
         let (remote_port_input, remote_public_url_input, mut subs) =
             self.build_remote_settings_inputs(window, cx);
-        let search_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("workspace.preferences.search_settings"))
-        });
+        let (search_input, search_sub) = crate::settings_modal::search_input(window, cx);
         let (todo_markers_input, todo_sub) =
             crate::todo_explorer::settings::markers_input(self, window, cx);
         let (speech_vocabulary_input, vocabulary_sub) = self.speech_vocabulary_input(window, cx);
@@ -212,7 +215,6 @@ impl CresoWorkspace {
                 }
             },
         );
-        let search_sub = crate::settings_modal::search_subscription(&search_input, window, cx);
         let shortcut_search_sub = Self::intercept_settings_search(cx);
         subs.extend([
             wrap_sub,

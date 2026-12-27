@@ -273,3 +273,15 @@ fn messages_name_the_ignored_keys() {
         "config.toml was not used because it could not be read (denied). CresoEdit started with default settings."
     );
 }
+
+#[test]
+fn only_a_missing_file_is_a_first_start() -> Result<(), Box<dyn Error>> {
+    let dir = tempdir()?;
+    let missing = AppConfig::load_or_default(&dir.path().join("config.toml"));
+    assert!(missing.first_start);
+    let path = write_config(dir.path(), "sidebar_position = \"middle\"\n")?;
+    assert!(!AppConfig::load_or_default(&path).first_start);
+    std::fs::write(&path, "not toml [")?;
+    assert!(!AppConfig::load_or_default(&path).first_start);
+    Ok(())
+}

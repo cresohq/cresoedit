@@ -30,6 +30,8 @@ struct LanguageData {
     name: &'static str,
     plural: PluralRule,
     component_locale: &'static str,
+    /// The system languages this one is the first choice for.
+    system_locales: &'static [&'static str],
     /// One text per entry of [`KEYS`], in the same order.
     texts: &'static [Text],
 }
@@ -57,6 +59,19 @@ impl Language {
         LANGUAGES
             .iter()
             .position(|language| language.code.eq_ignore_ascii_case(code))
+            .map(Self)
+    }
+
+    /// The language for a system set to `locale`, such as `zh-Hans-DE` or `zh_CN.UTF-8`.
+    #[must_use]
+    pub fn for_system_locale(locale: &str) -> Option<Self> {
+        let tag = locale.split(['.', '@']).next()?.replace('_', "-");
+        LANGUAGES
+            .iter()
+            .position(|language| {
+                let mut known = language.system_locales.iter();
+                known.any(|known| starts_with_subtags(&tag, known))
+            })
             .map(Self)
     }
 
@@ -104,6 +119,16 @@ impl Language {
             None => "",
         }
     }
+}
+
+/// Whether the language tag starts with every subtag of `prefix`: `en-US` with `en`, `eng` not.
+fn starts_with_subtags(tag: &str, prefix: &str) -> bool {
+    let mut subtags = tag.split('-');
+    prefix.split('-').all(|wanted| {
+        subtags
+            .next()
+            .is_some_and(|subtag| subtag.eq_ignore_ascii_case(wanted))
+    })
 }
 
 /// A text of the interface, independent of the language. Written as [`tr_key!`].

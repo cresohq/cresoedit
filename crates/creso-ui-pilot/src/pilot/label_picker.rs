@@ -9,6 +9,7 @@
 use creso_github::RepoLabel;
 use creso_pilot::PilotSettings;
 use creso_pilot::settings::DEFAULT_PICKUP_LABEL;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -98,8 +99,11 @@ impl EventEmitter<LabelPicked> for LabelPicker {}
 impl LabelPicker {
     fn new(list: Entity<LabelList>, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(tr!("pilot.label_picker.filter_or_type_a_label"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("pilot.label_picker.filter_or_type_a_label"),
+                window,
+                cx,
+            )
         });
         let typed = cx.subscribe_in(
             &input,

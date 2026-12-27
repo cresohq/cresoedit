@@ -48,6 +48,7 @@ mod targets;
 mod text_handoff;
 mod view;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -137,7 +138,11 @@ impl AgentPanelState {
             TextareaState::new(window, cx)
                 .auto_grow(1, 6)
                 .submit_on_enter(true)
-                .placeholder(tr!("agents.agent_panel.ask_the_agent_type_for_commands"))
+                .localized_placeholder(
+                    || tr!("agents.agent_panel.ask_the_agent_type_for_commands"),
+                    window,
+                    cx,
+                )
         });
 
         let speech_locale = speech::persisted_speech_locale(config.speech_locale.as_deref());
@@ -148,11 +153,15 @@ impl AgentPanelState {
         let mut new_profile_inputs = BTreeMap::new();
         for provider in ALL_PROVIDERS {
             if provider.supports_isolated_profiles() {
-                let placeholder = tr!(
-                    "agents.agent_panel.new_account_name_e_g_work",
-                    provider = provider.display_name()
-                );
-                let entity = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
+                let placeholder = move || {
+                    tr!(
+                        "agents.agent_panel.new_account_name_e_g_work",
+                        provider = provider.display_name()
+                    )
+                };
+                let entity = cx.new(|cx| {
+                    InputState::new(window, cx).localized_placeholder(placeholder, window, cx)
+                });
                 new_profile_inputs.insert(provider, entity);
             }
         }

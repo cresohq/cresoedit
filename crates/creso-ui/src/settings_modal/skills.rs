@@ -1,4 +1,5 @@
 use creso_core::prompt_skills::PromptSkillError;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
@@ -66,7 +67,11 @@ impl CresoWorkspace {
         let text_input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(3, 7)
-                .placeholder(tr!("settings.skills.enter_the_text_to_insert_into"))
+                .localized_placeholder(
+                    || tr!("settings.skills.enter_the_text_to_insert_into"),
+                    window,
+                    cx,
+                )
                 .default_value(text.to_owned())
         });
         if name.is_empty() {

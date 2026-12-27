@@ -1,5 +1,6 @@
 //! Branch selection and branch creation from an explicit starting point.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
 use creso_git::BranchInfo;
@@ -262,8 +263,13 @@ impl CresoWorkspace {
             return;
         }
         self.git.worktree.error = None;
-        let input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(tr!("dialogs.branches.branch_name")));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("dialogs.branches.branch_name"),
+                window,
+                cx,
+            )
+        });
         let subscription = cx.subscribe_in(
             &input,
             window,

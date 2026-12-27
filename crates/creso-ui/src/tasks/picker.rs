@@ -2,6 +2,7 @@
 
 use creso_projects::TaskDraft;
 use creso_projects::tasks::{remove_task, upsert_task};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
@@ -58,8 +59,13 @@ impl TaskPicker {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let filter =
-            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("tasks.picker.run_a_task")));
+        let filter = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("tasks.picker.run_a_task"),
+                window,
+                cx,
+            )
+        });
         let filter_sub = cx.subscribe_in(
             &filter,
             window,

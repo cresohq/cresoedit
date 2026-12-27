@@ -7,6 +7,7 @@ pub(super) mod dialogs;
 pub(super) use broadcast::watch_inventory;
 mod request;
 mod saved_documents;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use request::ExtensionRequest;
 #[cfg(all(test, unix))]
 pub(crate) use saved_documents::hooks as saved_document_hooks;
@@ -115,7 +116,11 @@ impl ExtensionSidebar {
         });
         let secret = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("extensions.extensions.authorization_token"))
+                .localized_placeholder(
+                    || tr!("extensions.extensions.authorization_token"),
+                    window,
+                    cx,
+                )
                 .masked(true)
         });
         let sessions = Arc::new(creso_extensions::session::SessionRegistry::default());

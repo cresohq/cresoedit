@@ -16,6 +16,7 @@ mod update_all;
 pub(in crate::workspace) mod update_ui;
 mod updates;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -93,7 +94,11 @@ impl Addons {
 
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let search = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("extensions.extensions.search_extensions"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("extensions.extensions.search_extensions"),
+                window,
+                cx,
+            )
         });
         let search_sub = cx.subscribe(&search, |_, _, event, cx| {
             if matches!(event, InputEvent::Change) {

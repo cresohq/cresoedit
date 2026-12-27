@@ -1,6 +1,7 @@
 //! The Rename Symbol overlays: the name input, and the preview of the files and changed lines
 //! with Apply and Cancel.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::HashSet;
 
 use gpui_kit::component::ActiveTheme;
@@ -37,7 +38,11 @@ impl EventEmitter<RenameInputEvent> for RenameInput {}
 impl RenameInput {
     pub(super) fn new(name: &str, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("language_tools.rename_view.new_name"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("language_tools.rename_view.new_name"),
+                window,
+                cx,
+            )
         });
         input.update(cx, |state, cx| {
             state.set_value(name, window, cx);

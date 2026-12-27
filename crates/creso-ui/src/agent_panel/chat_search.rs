@@ -11,6 +11,7 @@ mod hits;
 mod perf_support;
 mod readiness;
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -131,7 +132,7 @@ impl ChatSearchView {
     ) -> Self {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("agents.chat_search.search_chats"))
+                .localized_placeholder(|| tr!("agents.chat_search.search_chats"), window, cx)
                 .clean_on_escape()
         });
         let input_events = cx.subscribe(&input, |this, input, event: &InputEvent, cx| {

@@ -5,6 +5,7 @@
 //! Prompts of `ssh` (password, passphrase, unknown host key) arrive over a channel and wait for
 //! the answer typed here; answers are passed straight to `ssh` and never stored.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -108,12 +109,20 @@ impl SshConnectDialog {
         let (host, folder) = fields.unwrap_or_default();
         let host_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("remote.dialog.host_from_ssh_config_or_user"))
+                .localized_placeholder(
+                    || tr!("remote.dialog.host_from_ssh_config_or_user"),
+                    window,
+                    cx,
+                )
                 .default_value(host)
         });
         let folder_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder(tr!("remote.dialog.folder_on_the_host_default_home"))
+                .localized_placeholder(
+                    || tr!("remote.dialog.folder_on_the_host_default_home"),
+                    window,
+                    cx,
+                )
                 .default_value(folder)
         });
         let secret_input = cx.new(|cx| InputState::new(window, cx).masked(true));

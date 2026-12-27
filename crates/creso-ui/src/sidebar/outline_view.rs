@@ -4,6 +4,7 @@
 //! [`OutlineSource`] only while the tab is shown; the view then observes the active editor so the
 //! highlighted row follows the cursor. Closing the tab drops the observation and the data.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
@@ -196,7 +197,11 @@ impl OutlineView {
             return input.clone();
         }
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("explorer.outline_view.filter_symbols"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("explorer.outline_view.filter_symbols"),
+                window,
+                cx,
+            )
         });
         self.filter_subscription = Some(cx.subscribe_in(
             &input,

@@ -1,5 +1,6 @@
 //! Preview colors without modifying any persisted preference until confirmation.
 use crate::{app_state, modals::ActiveModal, theme::Scheme, workspace::CresoWorkspace};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
@@ -16,7 +17,11 @@ impl CresoWorkspace {
             return;
         }
         let input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!("app.theme_picker.find_a_color_theme"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.theme_picker.find_a_color_theme"),
+                window,
+                cx,
+            )
         });
         let subscription = cx.subscribe_in(
             &input,

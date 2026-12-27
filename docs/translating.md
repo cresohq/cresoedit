@@ -20,11 +20,12 @@ checked every text yet. Its terms and style are in
    | `name` | The language's name in the language itself, as Settings shows it. |
    | `plural` | The plural rule: `other` (one form, such as Chinese and Japanese), `one_other` (English, German), `zero_one_other` (French), `east_slavic` (Russian, Ukrainian), or `polish`. A language that needs another rule adds it in `src/plural.rs`. |
    | `component_locale` | The locale of the UI component library for its own texts, such as `zh-CN`. |
+   | `system_locales` | The system languages this one is chosen for on the first start, as the start of a language tag: `["de"]` covers `de-DE` and `de-AT`. |
 
 3. Translate the values. Leave out what you do not translate: it stays English.
 4. Run `cargo test -p creso-i18n`. The build names every key or placeholder that English does not have.
 
-No other code changes: the language appears under **Settings → Application → Language**. The choice
+No other code changes: the language appears under **Settings → Application → Language** and on the first page of the setup. The choice
 is saved as `language` in `config.toml`.
 
 ## Rules for translators
@@ -49,6 +50,7 @@ Never write a text the user reads as a literal. Add it to `locales/en/<area>.tom
 | Plural | `tr_n!("search.results.matches", count)` | `String`, fills in `{count}` |
 | Constant or table | `tr_key!("git.commit.title")`, shown with `.text()` | `Key` |
 | Text with shortcuts | `shortcut_text(tr_template!("settings.files.delete"))` | `String` |
+| Placeholder of an input | `.localized_placeholder(\|\| tr!("git.commit.message"), window, cx)` | follows a change of the language |
 | Label from a crate without UI | `creso_i18n::library_text(mode.label())` | `&str` |
 
 An unknown key or a wrong placeholder does not compile. Name keys `<area>.<section>.<text>`; a text
@@ -78,8 +80,7 @@ text comes from somewhere else.
 
 - Error details and messages the crates without UI, the agents, Git, or the operating system produce
   stay English inside a translated sentence.
-- Texts already written, such as notices in a chat or a placeholder in an open field, keep the
-  language they were created in until they are created again.
+- Texts already written, such as notices in a chat, keep the language they were created in.
 - Extensions bring their own texts.
 - The Remote Companion page is English.
 - On macOS, the list of open windows that the system adds to the menu **Window** is missing in a

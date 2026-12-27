@@ -2,3 +2,4 @@
 name = "English"
 plural = "one_other"
 component_locale = "en"
+system_locales = ["en"]

@@ -72,25 +72,29 @@ impl CresoWorkspace {
             tr_key!("settings.shared.interface_language"),
             &["language", "locale", "translation", "english"],
             |label| {
-                let active = Language::active();
-                let choices = Language::all().fold(button_group().flex_wrap(), |row, language| {
-                    row.child(Self::render_pill_choice(
-                        language.code(),
-                        language.name(),
-                        active == language,
-                        cx,
-                        move |this, _, cx| this.set_interface_language(language, cx),
-                    ))
-                });
                 self.render_setting_row(
                     label,
                     tr!("settings.application.the_language_of_menus_buttons_and"),
-                    choices,
+                    Self::render_language_choices(cx),
                     cx,
                 )
             },
         );
         section.finish(cx.theme().muted_foreground)
+    }
+
+    /// One button per interface language, for Settings and the setup wizard.
+    pub(crate) fn render_language_choices(cx: &Context<'_, Self>) -> Div {
+        let active = Language::active();
+        Language::all().fold(button_group().flex_wrap(), |row, language| {
+            row.child(Self::render_pill_choice(
+                language.code(),
+                language.name(),
+                active == language,
+                cx,
+                move |this, _, cx| this.set_interface_language(language, cx),
+            ))
+        })
     }
 
     pub(crate) fn set_interface_language(

@@ -502,6 +502,7 @@ impl CresoWorkspace {
                     .text_center()
                     .child(WELCOME_TAGLINE.text()),
             )
+            .child(Self::render_language_choices(cx).justify_center().pt_2())
     }
 
     fn render_onboarding_theme(&self, scroll: &ScrollHandle, cx: &Context<'_, Self>) -> Div {

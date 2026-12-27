@@ -1,5 +1,6 @@
 //! Git identity profiles and AI commit-message generation.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
 use creso_core::GitProfile;
@@ -248,8 +249,11 @@ impl CresoWorkspace {
         let (initial_name, initial_email) =
             initial_git_profile_inputs(self.git.identity.as_ref(), &self.config.git_profiles);
         let label = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder(tr!("git.git_profiles.profile_label_e_g_work_optional"))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("git.git_profiles.profile_label_e_g_work_optional"),
+                window,
+                cx,
+            )
         });
         let name = cx.new(|cx| {
             InputState::new(window, cx)

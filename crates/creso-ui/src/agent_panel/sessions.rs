@@ -3,6 +3,7 @@
 //! All underlying session state, `AgentHub` processes, and chat persistence live in
 //! [`crate::agent_registry::AgentRegistry`].
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, ProviderId, clamp_chat_title};
@@ -293,8 +294,13 @@ impl CresoWorkspace {
             return;
         };
 
-        let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("agents.sessions.chat_name")));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("agents.sessions.chat_name"),
+                window,
+                cx,
+            )
+        });
         input.update(cx, |state, cx| {
             state.set_value(title.as_str(), window, cx);
             let len = state.value().len();

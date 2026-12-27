@@ -3,6 +3,7 @@
 //! the page is closed. It reads no workspace while drawing: the window's project and id are
 //! captured when the page opens.
 
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
 use creso_core::workspace_profiles::WorkspaceProfile;
@@ -41,8 +42,13 @@ impl ProfileEditor {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let new_name =
-            cx.new(|cx| InputState::new(window, cx).placeholder(tr!("app.editor.profile_name")));
+        let new_name = cx.new(|cx| {
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("app.editor.profile_name"),
+                window,
+                cx,
+            )
+        });
         let subscription = cx.subscribe_in(
             &new_name,
             window,
@@ -140,7 +146,11 @@ impl ProfileEditor {
         self.error = None;
         let name = profile.name.clone();
         let input = cx.new(|cx| {
-            let mut state = InputState::new(window, cx).placeholder(tr!("app.editor.profile_name"));
+            let mut state = InputState::new(window, cx).localized_placeholder(
+                || tr!("app.editor.profile_name"),
+                window,
+                cx,
+            );
             state.set_value(name, window, cx);
             state
         });

@@ -4,6 +4,7 @@
 
 use creso_core::GitProfile;
 use creso_git::{GitIdentity, GitRepo};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
@@ -51,9 +52,11 @@ pub(crate) struct GitIdentityStepState {
 impl GitIdentityStepState {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let label_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(tr!(
-                "onboarding.git_identity.profile_label_e_g_work_optional"
-            ))
+            InputState::new(window, cx).localized_placeholder(
+                || tr!("onboarding.git_identity.profile_label_e_g_work_optional"),
+                window,
+                cx,
+            )
         });
         let name_input = cx.new(|cx| InputState::new(window, cx).placeholder("user.name"));
         let email_input = cx.new(|cx| InputState::new(window, cx).placeholder("user.email"));
