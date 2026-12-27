@@ -118,6 +118,7 @@ internal class FakeCallConnection : CallConnection {
         if (isClosed) return false
         sent.add(command)
         if (command == CallCommand.Ping && answersPings) emit(CallEvent.Pong)
+        if (command == CallCommand.HangUp) drop()
         return true
     }
 

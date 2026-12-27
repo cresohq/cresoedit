@@ -76,7 +76,9 @@ pub struct ProviderModelsDto {
 pub struct ProviderModelsReply(async_channel::Sender<ProviderModelsDto>);
 
 impl ProviderModelsReply {
-    pub(crate) fn new() -> (Self, async_channel::Receiver<ProviderModelsDto>) {
+    /// A reply and the receiver of the lists.
+    #[must_use]
+    pub fn new() -> (Self, async_channel::Receiver<ProviderModelsDto>) {
         let (sender, receiver) = async_channel::bounded(1);
         (Self(sender), receiver)
     }

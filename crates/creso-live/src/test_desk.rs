@@ -69,6 +69,7 @@ fn run(command: RemoteCommand, bridge: &RemoteBridge, chats: &Mutex<Vec<ChatDeta
         RemoteCommand::CreateChat {
             provider,
             initial_prompt,
+            model_id,
             ..
         } => {
             let text = initial_prompt.unwrap_or_default();
@@ -78,7 +79,24 @@ fn run(command: RemoteCommand, bridge: &RemoteBridge, chats: &Mutex<Vec<ChatDeta
                 chats.push(chat);
             }
             let _ = sync(bridge, &chats);
-            format!("create {provider:?}: {text}")
+            let model = model_id.map_or_else(String::new, |model| format!(" with {model}"));
+            format!("create {provider:?}{model}: {text}")
+        }
+        RemoteCommand::ListProviderModels {
+            provider, reply, ..
+        } => {
+            let models = json!({
+                "provider": provider, "default_thinking": [], "preferred_model": "gpt-5.6",
+                "preferred_thinking": null,
+                "models": [
+                    {"id": "gpt-5.6", "label": "GPT-5.6", "thinking": []},
+                    {"id": "gpt-5.6-mini", "label": "GPT-5.6 Mini", "thinking": []}
+                ]
+            });
+            if let Ok(models) = serde_json::from_value(models) {
+                reply.respond(models);
+            }
+            format!("models {provider:?}")
         }
         RemoteCommand::SendPrompt {
             chat_id,

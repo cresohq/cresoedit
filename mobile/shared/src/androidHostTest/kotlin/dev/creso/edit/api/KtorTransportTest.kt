@@ -1,5 +1,6 @@
 package dev.creso.edit.api
 
+import dev.creso.edit.call.CallLink
 import dev.creso.edit.live.LiveSocket
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -19,7 +20,12 @@ import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.net.InetAddress
@@ -38,6 +44,8 @@ import kotlin.test.assertTrue
 
 /** The real HTTP client against a small server on this machine. */
 class KtorTransportTest {
+    /** What the phone said in every call that is over. */
+    private val calls = Channel<List<String>>(Channel.UNLIMITED)
     private val server = embeddedServer(CIO, port = 0, host = "127.0.0.1") {
         install(WebSockets)
         routing {
@@ -47,6 +55,18 @@ class KtorTransportTest {
             }
             get("/api/v1/error") { call.respondText("{}", ContentType.Application.Json, HttpStatusCode.NotFound) }
             get("/api/v1/moved") { call.respondRedirect("https://elsewhere.example/") }
+            webSocket("/api/v1/live") {
+                val said = mutableListOf<String>()
+                try {
+                    for (frame in incoming) {
+                        val text = (frame as? Frame.Text)?.readText() ?: continue
+                        said += text
+                        if ("hang_up" in text) break
+                    }
+                } finally {
+                    calls.trySend(said)
+                }
+            }
             webSocket("/api/v1/ws") {
                 send(Frame.Text("${call.request.headers[HttpHeaders.Authorization]} ${call.request.queryParameters["chat_deltas"]}"))
                 send(Frame.Text((incoming.receive() as Frame.Text).readText()))
@@ -85,6 +105,20 @@ class KtorTransportTest {
         assertNull(live.receive())
         assertNull(live.closeCode())
         assertNull(openToVanishingComputer { it.openCall() }.receive())
+    }
+
+    @Test
+    fun hangingUpReachesTheComputerBeforeTheConnectionCloses() = runBlocking {
+        repeat(20) {
+            val link = CallLink(transport::openCall, emptyFlow())
+            val isConnected = CompletableDeferred<Unit>()
+            val call = launch { link.run({ CallCommand.Start(language = "de-DE") }, {}, { if (it) isConnected.complete(Unit) }) }
+            isConnected.await()
+            call.cancel()
+            link.hangUp()
+            val said = withTimeout(5_000) { calls.receive() }
+            assertTrue("hang_up" in said.lastOrNull().orEmpty(), "the computer only heard $said")
+        }
     }
 
     @AfterTest

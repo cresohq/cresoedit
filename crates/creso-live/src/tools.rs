@@ -1,6 +1,7 @@
 //! What the agent of a call can do, by its `live_*` tools. They run on the threads of the MCP
 //! server and work on the same data and commands as the phone app itself.
 
+mod models;
 #[cfg(test)]
 mod tests;
 
@@ -10,8 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use creso_agents::creso_mcp::live::{
-    LIVE_WAIT_SECS, TOOL_ASK_REQUEST, TOOL_CREATE_PROJECT, TOOL_LIST_CHATS, TOOL_LIST_PROJECTS,
-    TOOL_MAKE_AVAILABLE, TOOL_READ_CHAT, TOOL_SEND_MESSAGE, TOOL_START_CHAT,
+    LIVE_WAIT_SECS, TOOL_ASK_REQUEST, TOOL_CREATE_PROJECT, TOOL_LIST_CHATS, TOOL_LIST_MODELS,
+    TOOL_LIST_PROJECTS, TOOL_MAKE_AVAILABLE, TOOL_READ_CHAT, TOOL_SEND_MESSAGE, TOOL_START_CHAT,
 };
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::{ChatMessageRole, ProviderId};
@@ -92,12 +93,18 @@ impl Tools {
                 Ok(text.to_owned())
             }
         };
-        let agent = || arguments.get("agent").and_then(Value::as_str);
+        let named = |name: &str| arguments.get(name).and_then(Value::as_str);
         let run = || match tool {
             TOOL_LIST_PROJECTS => Ok(self.list_projects()),
             TOOL_LIST_CHATS => self.list_chats(&text("project_id")?),
             TOOL_READ_CHAT => self.read_chat(&text("project_id")?, &text("chat_id")?),
-            TOOL_START_CHAT => self.start_chat(&text("project_id")?, &text("message")?, agent()),
+            TOOL_LIST_MODELS => self.list_models(&text("project_id")?, &text("agent")?),
+            TOOL_START_CHAT => self.start_chat(
+                &text("project_id")?,
+                &text("message")?,
+                named("agent"),
+                named("model"),
+            ),
             TOOL_SEND_MESSAGE => {
                 self.send_message(&text("project_id")?, &text("chat_id")?, &text("message")?)
             }
@@ -201,14 +208,26 @@ impl Tools {
         }))
     }
 
-    fn start_chat(&self, project_id: &str, message: &str, agent: Option<&str>) -> Outcome {
+    fn start_chat(
+        &self,
+        project_id: &str,
+        message: &str,
+        agent: Option<&str>,
+        model: Option<&str>,
+    ) -> Outcome {
+        let started = Instant::now();
         let project = self.project(project_id)?;
         let provider = choose_agent(&project, agent)?;
+        let model = model
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(|model| self.choose_model(project_id, provider, model))
+            .transpose()?;
         self.send(RemoteCommand::CreateChat {
             workspace_id: project_id.to_owned(),
             provider,
             profile_id: None,
-            model_id: None,
+            model_id: model.as_ref().map(|model| model.id.clone()),
             initial_prompt: Some(message.to_owned()),
             thinking: None,
         })?;
@@ -225,7 +244,8 @@ impl Tools {
                     sent.chain(queued).any(|text| text.trim() == message)
                 })
         };
-        let chat = wait_for(|| {
+        // The models may have taken a part of the time.
+        let chat = wait_at_most(DESKTOP_WAIT.saturating_sub(started.elapsed()), || {
             let chats = self.bridge.workspace_chats(project_id)?.active;
             chats
                 .into_iter()
@@ -237,6 +257,7 @@ impl Tools {
             "started": true,
             "chat_id": chat.chat_id,
             "agent": chat.provider_label,
+            "model": model.map(|model| model.label),
             "note": "CresoEdit tells you when it is done.",
         }))
     }
@@ -310,11 +331,16 @@ impl Tools {
 }
 
 /// Waits until `ready` has a result, but not longer than [`DESKTOP_WAIT`].
-fn wait_for<T>(mut ready: impl FnMut() -> Option<T>) -> Option<T> {
+fn wait_for<T>(ready: impl FnMut() -> Option<T>) -> Option<T> {
+    wait_at_most(DESKTOP_WAIT, ready)
+}
+
+/// Waits until `ready` has a result, but not longer than `limit`.
+fn wait_at_most<T>(limit: Duration, mut ready: impl FnMut() -> Option<T>) -> Option<T> {
     let started = Instant::now();
     loop {
         let result = ready();
-        if result.is_some() || started.elapsed() > DESKTOP_WAIT {
+        if result.is_some() || started.elapsed() > limit {
             return result;
         }
         thread::sleep(POLL);
@@ -369,6 +395,7 @@ fn summary(chat: &ChatSummaryDto) -> Value {
         "chat_id": chat.chat_id,
         "title": chat.title,
         "agent": chat.provider_label,
+        "model": chat.selected_model,
         "state": chat.run_state,
         "waits_for_user": waits_for,
         "error": chat.last_error,

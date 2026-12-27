@@ -98,6 +98,38 @@ fn work_is_handed_to_new_and_existing_chats() -> Result<(), Failure> {
 }
 
 #[test]
+fn a_new_chat_uses_the_model_the_user_names() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let (tools, _) = tools(&desk);
+    let agent = json!({ "project_id": PROJECT, "agent": "Codex" });
+    let models = ok(&tools.call("live_list_models", &agent))?;
+    assert_eq!(at(&models, "/models/1/name"), "GPT-5.6 Mini");
+    assert_eq!(at(&models, "/used_without_a_choice"), "gpt-5.6");
+
+    let start = |model: &str| {
+        let start = json!({
+            "project_id": PROJECT, "message": "Fix it", "agent": "codex", "model": model
+        });
+        tools.call("live_start_chat", &start)
+    };
+    let refused = start("Opus");
+    assert!(refused.is_error() && refused.text().contains("GPT-5.6 Mini"));
+    let started = ok(&start("mini"))?;
+    assert_eq!(at(&started, "/model"), "GPT-5.6 Mini");
+    // An unknown model starts nothing.
+    assert_eq!(
+        desk.commands(),
+        [
+            "models Codex",
+            "models Codex",
+            "models Codex",
+            "create Codex with gpt-5.6-mini: Fix it"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn the_agent_can_only_have_the_user_asked() -> Result<(), Failure> {
     let desk = Desk::new()?;
     let (tools, asked) = tools(&desk);

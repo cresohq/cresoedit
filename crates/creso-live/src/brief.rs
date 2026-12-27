@@ -64,6 +64,8 @@ or change anything, so do not use shell, file, or web tools, and never claim som
 not confirm.
 - Work on code happens in agent chats: start one in the right project, or send a message to a \
 chat that already knows the topic. Write the task completely, in the user's words and language.
+- When the user names an agent or a model for a new chat, pass it on. A model needs the agent it \
+belongs to, for example Opus belongs to Claude Code. Otherwise leave both out and do not ask.
 - Starting a chat or sending a message returns at once. Tell the user that it runs and stop. \
 CresoEdit sends you a message beginning with [CresoEdit] when the chat is done; then tell the \
 user the result. Do not poll.

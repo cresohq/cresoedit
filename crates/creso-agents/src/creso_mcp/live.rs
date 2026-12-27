@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 pub const TOOL_LIST_PROJECTS: &str = "live_list_projects";
 /// Lists the chats of one project.
 pub const TOOL_LIST_CHATS: &str = "live_list_chats";
+/// Lists the models of one agent.
+pub const TOOL_LIST_MODELS: &str = "live_list_models";
 /// Reads the end of one chat.
 pub const TOOL_READ_CHAT: &str = "live_read_chat";
 /// Starts a chat with its first message.
@@ -23,6 +25,7 @@ pub const TOOL_CREATE_PROJECT: &str = "live_create_project";
 pub const LIVE_TOOLS: &[&str] = &[
     TOOL_LIST_PROJECTS,
     TOOL_LIST_CHATS,
+    TOOL_LIST_MODELS,
     TOOL_READ_CHAT,
     TOOL_START_CHAT,
     TOOL_SEND_MESSAGE,
@@ -49,9 +52,19 @@ pub(super) fn tool_definitions() -> Vec<Value> {
         ),
         tool(
             TOOL_LIST_CHATS,
-            "List the chats of a project with their agent, state, and title, and the agents a new chat can use.",
+            "List the chats of a project with their agent, model, state, and title, and the agents a new chat can use.",
             &json!({ "project_id": project }),
             &["project_id"],
+            true,
+        ),
+        tool(
+            TOOL_LIST_MODELS,
+            "List the models a new chat can use with an agent, and the one it uses when the user names none.",
+            &json!({
+                "project_id": project,
+                "agent": text("Agent from live_list_chats, for example `claude` or `codex`."),
+            }),
+            &["project_id", "agent"],
             true,
         ),
         tool(
@@ -67,7 +80,8 @@ pub(super) fn tool_definitions() -> Vec<Value> {
             &json!({
                 "project_id": project,
                 "message": text("The task, complete and in the user's language. The new agent knows nothing of this conversation."),
-                "agent": text("Optional agent from live_list_chats. Only when the user named one."),
+                "agent": text("Optional agent from live_list_chats. Only when the user named one, or a model that belongs to it."),
+                "model": text("Optional model, by its name or `model` from live_list_models. Only when the user named one."),
             }),
             &["project_id", "message"],
             false,

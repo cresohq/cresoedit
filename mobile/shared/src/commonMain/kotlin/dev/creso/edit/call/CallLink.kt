@@ -36,7 +36,11 @@ internal class CallLink(private val open: suspend () -> CallConnection, private 
     suspend fun hangUp() {
         val last = connection ?: return
         connection = null
-        withTimeoutOrNull(HANG_UP_TIMEOUT) { last.send(CallCommand.HangUp) }
+        withTimeoutOrNull(HANG_UP_TIMEOUT) {
+            // Closing drops what is not on its way yet. The computer closes the connection once it knows.
+            var isOpen = last.send(CallCommand.HangUp)
+            while (isOpen) isOpen = last.receive() != null
+        }
         last.close()
     }
 
