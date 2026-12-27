@@ -27,11 +27,11 @@ Every [CresoEdit release](https://github.com/cresohq/cresoedit/releases/latest) 
 | macOS (Apple Silicon) | `creso-cli-X.Y.Z-macos-arm64.tar.gz` |
 
 1. Download the file for your system and its `.sha256` file into the same folder.
-2. Check the download in that folder:
+2. Check the download in that folder (use the name of your file here and in step 3):
 
    ```bash
-   sha256sum --check creso-cli-*.tar.gz.sha256        # Linux
-   shasum -a 256 --check creso-cli-*.tar.gz.sha256    # macOS
+   sha256sum --check creso-cli-X.Y.Z-linux-x86_64.tar.gz.sha256       # Linux
+   shasum -a 256 --check creso-cli-X.Y.Z-macos-arm64.tar.gz.sha256    # macOS
    ```
 
    With the GitHub CLI, `gh attestation verify <file> --repo cresohq/cresoedit` also proves that the file comes from CresoEdit's release workflow.
@@ -39,7 +39,7 @@ Every [CresoEdit release](https://github.com/cresohq/cresoedit/releases/latest) 
 
    ```bash
    mkdir -p ~/.local/bin
-   tar -xzf creso-cli-*.tar.gz -C ~/.local/bin --strip-components=1 creso/creso
+   tar -xzf creso-cli-X.Y.Z-linux-x86_64.tar.gz -C ~/.local/bin --strip-components=1 creso/creso
    creso --version
    ```
 
