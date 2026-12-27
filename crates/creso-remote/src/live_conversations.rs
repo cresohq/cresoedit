@@ -36,6 +36,12 @@ pub struct LiveWatchedChat {
     /// Its newest message when the call sent it one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<u64>,
+    /// The error it showed then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_error: Option<String>,
+    /// Whether it was seen working since.
+    #[serde(default)]
+    pub started: bool,
 }
 
 /// A conversation as it is saved.
@@ -43,6 +49,9 @@ pub struct LiveWatchedChat {
 pub struct LiveConversation {
     /// Names it in [`crate::LiveStart::conversation_id`].
     pub id: String,
+    /// The first thing the user said; set when it is saved.
+    #[serde(default)]
+    pub title: String,
     /// Name of the agent of the last call.
     #[serde(default)]
     pub agent: String,
@@ -70,8 +79,8 @@ impl LiveConversation {
         }
     }
 
-    /// The first thing the user said, which names the conversation.
-    fn title(&self) -> Option<String> {
+    /// The first thing the user said.
+    fn first_words(&self) -> Option<String> {
         let first = self
             .lines
             .iter()
@@ -130,14 +139,15 @@ impl LiveConversations {
     /// All conversations, the newest first.
     #[must_use]
     pub fn list(&self) -> LiveConversationsResponse {
-        let conversations = self.all().into_iter().filter_map(|conversation| {
-            Some(LiveConversationDto {
-                title: conversation.title()?,
+        let conversations = self
+            .all()
+            .into_iter()
+            .map(|conversation| LiveConversationDto {
                 id: conversation.id,
+                title: conversation.title,
                 agent: conversation.agent,
                 updated_at_secs: conversation.updated_at_secs,
-            })
-        });
+            });
         LiveConversationsResponse {
             conversations: conversations.collect(),
         }
@@ -195,11 +205,16 @@ impl LiveConversations {
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH);
         conversation.updated_at_secs = now.map_or(0, |time| time.as_secs());
+        if conversation.title.is_empty() {
+            conversation.title = conversation.first_words().unwrap_or_default();
+        }
         let is_new = !path.exists();
         fs::create_dir_all(&self.dir)?;
+        restrict_to_user(&self.dir, 0o700)?;
         let text = serde_json::to_vec(conversation)?;
         creso_core::document::atomic_write(&path, &text)
             .map_err(|err| io::Error::other(err.to_string()))?;
+        restrict_to_user(&path, 0o600)?;
         if is_new {
             for old in self.all().into_iter().skip(MOST_CONVERSATIONS) {
                 self.delete(&old.id)?;
@@ -223,6 +238,20 @@ impl LiveConversations {
     }
 }
 
+/// Other users of the computer have no business in here.
+#[cfg(unix)]
+fn restrict_to_user(path: &Path, mode: u32) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}
+
+/// On Windows the folder has the permissions of the user's profile.
+#[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "can fail on Unix")]
+fn restrict_to_user(_: &Path, _: u32) -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{LiveConversation, LiveConversations, LiveLine, MOST_CONVERSATIONS};
@@ -242,6 +271,29 @@ mod tests {
         }
     }
 
+    /// Its first line is gone, but it keeps its name.
+    fn saved_again(store: &LiveConversations, id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let mut later = store.load(id).ok_or("gone")?;
+        later.lines = conversation(id, "Yes").lines;
+        Ok(store.save(&mut later)?)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn other_users_cannot_read_them() -> Result<(), Box<dyn std::error::Error>> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir()?;
+        let store = LiveConversations::next_to(&dir.path().join("devices.json"));
+        store.save(&mut conversation("a1", "Hi"))?;
+        for (path, mode) in [
+            (store.dir.clone(), 0o700),
+            (store.dir.join("a1.json"), 0o600),
+        ] {
+            assert_eq!(std::fs::metadata(path)?.permissions().mode() & 0o777, mode);
+        }
+        Ok(())
+    }
+
     #[test]
     fn conversations_are_saved_listed_and_deleted() -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
@@ -255,6 +307,15 @@ mod tests {
         let list = store.list().conversations;
         let titles: Vec<&str> = list.iter().map(|one| one.title.as_str()).collect();
         assert_eq!(titles, [format!("{}…", "x".repeat(80))]);
+        saved_again(&store, "a1")?;
+        assert_eq!(
+            store
+                .list()
+                .conversations
+                .first()
+                .map(|one| one.title.len()),
+            Some(83)
+        );
         store.delete("a1")?;
         store.delete("a1")?;
         assert!(!store.contains("a1"));
@@ -284,6 +345,7 @@ mod tests {
         std::fs::create_dir_all(&store.dir)?;
         for number in 0..MOST_CONVERSATIONS {
             let mut old = conversation(&format!("old{number}"), "Hi");
+            old.title = String::from("Hi");
             old.updated_at_secs = u64::try_from(number)?;
             let text = serde_json::to_vec(&old)?;
             std::fs::write(store.dir.join(format!("old{number}.json")), text)?;

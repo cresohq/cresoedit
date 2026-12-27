@@ -96,6 +96,12 @@ impl Speakable {
         pieces
     }
 
+    /// Whether what comes next is normal text, not part of code or a table.
+    pub(crate) fn is_in_text(&self) -> bool {
+        let quotes = self.pending.bytes().filter(|byte| *byte == b'`').count();
+        self.fence.is_none() && !self.in_table && quotes % 2 == 0
+    }
+
     fn take(&mut self, finished: bool) -> Vec<Piece> {
         let mut pieces = Vec::new();
         while !self.pending.is_empty() {

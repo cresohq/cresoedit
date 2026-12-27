@@ -47,6 +47,8 @@ pub(crate) struct Turn {
     /// Error of the turn before, which the chat shows until the new one starts.
     old_error: Option<String>,
     started: bool,
+    /// It was sent in an earlier call, so its project may not be open now.
+    is_earlier: bool,
 }
 
 /// What is known about the chats.
@@ -76,6 +78,7 @@ impl Watch {
                 after: chat.and_then(newest_message),
                 old_error: chat.and_then(error_of),
                 started: false,
+                is_earlier: false,
             },
         )
     }
@@ -99,6 +102,8 @@ impl Watch {
                 workspace_id: workspace_id.clone(),
                 chat_id: chat_id.clone(),
                 after: turn.after,
+                old_error: turn.old_error.clone(),
+                started: turn.started,
             })
             .collect()
     }
@@ -109,8 +114,9 @@ impl Watch {
             let turn = Turn {
                 since: Instant::now(),
                 after: chat.after,
-                old_error: None,
-                started: false,
+                old_error: chat.old_error,
+                started: chat.started,
+                is_earlier: true,
             };
             self.turns.insert((chat.workspace_id, chat.chat_id), turn);
         }
@@ -175,6 +181,9 @@ impl Watch {
     fn poll_turns(&mut self, bridge: &RemoteBridge, notices: &mut Vec<Notice>) {
         self.turns.retain(|(workspace_id, chat_id), turn| {
             let Some(chat) = bridge.active_chat_detail(workspace_id, chat_id) else {
+                if turn.is_earlier && overview(bridge, workspace_id).is_none() {
+                    return true;
+                }
                 // A chat that was just started shows up a moment later.
                 return !turn.started && turn.since.elapsed() < START_LIMIT;
             };

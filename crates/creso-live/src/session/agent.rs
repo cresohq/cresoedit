@@ -1,5 +1,6 @@
 //! The agent of a call: a normal agent session whose only tools are the `live_*` ones.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -11,7 +12,7 @@ use creso_agents::creso_mcp::transport::{McpSocketServer, TokenStore};
 use creso_agents::creso_mcp::{CRESOEDIT_MCP_SERVER_KEY, ToolAccess, build_launch_server};
 use creso_agents::{
     AgentEvent, AgentHub, LocalSessionId, PermissionOptionKind, PermissionRequest, ProviderId,
-    SessionLaunchSpec, ToolCallStatus, oneshot_model_choice, trust_workspace,
+    SessionLaunchSpec, oneshot_model_choice, trust_workspace,
 };
 use tracing::{debug, warn};
 
@@ -71,12 +72,13 @@ impl HubAgent {
         let events = hub.event_receiver();
         let session = hub.spawn_session(spec).map_err(|err| err.to_string())?;
         let hub = Arc::new(std::sync::Mutex::new(hub));
-        let reader = Reader {
+        let mut reader = Reader {
             hub: Arc::downgrade(&hub),
             session,
             provider,
             model,
             inputs: inputs.clone(),
+            tools: HashSet::new(),
         };
         thread::Builder::new()
             .name(String::from("creso-live-agent"))
@@ -139,11 +141,13 @@ struct Reader {
     /// The model the user chose for Live.
     model: Option<String>,
     inputs: Sender<Input>,
+    /// The tool calls of the turn. Updates of one can arrive after the agent went on talking.
+    tools: HashSet<String>,
 }
 
 impl Reader {
     /// Passes on `event`. Returns `false` when nobody listens any more.
-    fn take(&self, event: AgentEvent) -> bool {
+    fn take(&mut self, event: AgentEvent) -> bool {
         let input = match event {
             AgentEvent::Connected {
                 models,
@@ -165,12 +169,12 @@ impl Reader {
             }
             AgentEvent::TextDelta { delta, .. } => AgentInput::Text(delta),
             AgentEvent::ToolCallUpdated { tool_call, .. }
-                if matches!(
-                    tool_call.status,
-                    ToolCallStatus::Pending | ToolCallStatus::Running
-                ) =>
+                if self.tools.insert(tool_call.call_id.clone()) =>
             {
                 AgentInput::Tool
+            }
+            AgentEvent::ToolCallUpdated { .. } | AgentEvent::ThinkingDelta { .. } => {
+                AgentInput::Alive
             }
             AgentEvent::PermissionRequested { request, .. } => {
                 let answer = answer_own_request(self.provider, &request);
@@ -185,7 +189,10 @@ impl Reader {
                 self.with_hub(|hub| hub.respond_plan(self.session, plan.request_id, false, reason));
                 return true;
             }
-            AgentEvent::TurnCompleted { .. } => AgentInput::Done,
+            AgentEvent::TurnCompleted { .. } => {
+                self.tools.clear();
+                AgentInput::Done
+            }
             AgentEvent::Error { message, .. } => AgentInput::Failed(message),
             AgentEvent::Exited { .. } => AgentInput::Gone(String::from("The agent stopped.")),
             _ => return true,

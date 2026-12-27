@@ -62,7 +62,10 @@ pub(crate) enum Input {
 pub(crate) enum AgentInput {
     Ready,
     Text(String),
+    /// It uses another tool.
     Tool,
+    /// It works on.
+    Alive,
     Done,
     /// The running turn failed.
     Failed(String),
@@ -518,6 +521,7 @@ impl Session {
             Input::Agent(AgentInput::Ready) => self.call.agent_ready(now),
             Input::Agent(AgentInput::Text(delta)) => self.call.agent_text(&delta),
             Input::Agent(AgentInput::Tool) => self.call.agent_uses_tool(),
+            Input::Agent(AgentInput::Alive) => self.call.agent_is_alive(),
             Input::Agent(AgentInput::Done) => self.call.agent_done(now),
             Input::Agent(AgentInput::Failed(message)) => {
                 if self.call.is_waiting_for_agent() {

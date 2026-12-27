@@ -1,6 +1,6 @@
 use creso_remote::LiveAnswer;
 
-use super::{Notice, Watch, answer};
+use super::{Notice, START_LIMIT, Watch, answer};
 use crate::test_desk::{Desk, Failure, PROJECT, asks, chat};
 
 #[test]
@@ -161,5 +161,34 @@ fn a_later_call_hears_what_ended_meanwhile() -> Result<(), Failure> {
         matches!(later.poll(&desk.bridge).as_slice(), [Notice::Ended { last, .. }] if last == "Fixed")
     );
     assert!(later.followed().is_empty());
+    Ok(())
+}
+
+#[test]
+fn work_of_an_earlier_call_waits_for_its_project() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let mut watch = Watch::default();
+    let failed = |messages: &[(&str, &str)]| -> Result<_, Failure> {
+        let mut chat = chat("a", "error", messages)?;
+        chat.summary.last_error = Some(String::from("quota"));
+        Ok(chat)
+    };
+    let before = failed(&[("User", "Hi")])?;
+    watch.expect(PROJECT, "a", Some(&before));
+    watch.expect("closed", "b", None);
+    let mut later = Watch::default();
+    later.follow(watch.followed());
+    for turn in later.turns.values_mut() {
+        turn.since -= START_LIMIT * 2;
+    }
+    desk.set_chats(vec![before])?;
+    // The error is the one from before, and the other project is not open.
+    assert_eq!(later.poll(&desk.bridge).len(), 1, "the retry never started");
+    assert_eq!(later.followed().len(), 1);
+
+    let mut soon = Watch::default();
+    soon.follow(watch.followed());
+    assert_eq!(soon.poll(&desk.bridge), []);
+    assert_eq!(soon.followed().len(), 2);
     Ok(())
 }

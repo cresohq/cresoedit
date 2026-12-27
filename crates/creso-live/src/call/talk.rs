@@ -15,9 +15,29 @@ const LOOKING_FILLER: Duration = Duration::from_secs(7);
 const NEXT_FILLER: Duration = Duration::from_secs(20);
 /// A longer reply says more than that the agent is going to look.
 const LONGEST_ANNOUNCEMENT: usize = 60;
-/// Parts of words that announce a look, in German and English.
+/// How somebody begins who is going to look, in German and English.
 const ANNOUNCING: &[&str] = &[
-    "schau", "sehe", "guck", "prüf", "moment", "sekunde", "let me", "look", "check", "second",
+    "ich schaue",
+    "ich schau",
+    "ich sehe nach",
+    "ich sehe mal",
+    "ich gucke",
+    "ich prüfe",
+    "ich checke",
+    "lass mich",
+    "moment",
+    "einen moment",
+    "sekunde",
+    "eine sekunde",
+    "let me",
+    "one moment",
+    "one second",
+    "i'll look",
+    "i'll check",
+    "i will look",
+    "i will check",
+    "i'm looking",
+    "i'm checking",
 ];
 /// Bytes of one second of sound: 24 kHz, 16 bit, mono.
 const BYTES_PER_SEC: u64 = 48_000;
@@ -31,6 +51,9 @@ pub(super) struct Talk {
     text: String,
     /// Where the text after the last tool starts.
     after_tool: usize,
+    used_tool: bool,
+    /// The agent was told to end its turn without an answer.
+    needs_no_answer: bool,
     /// The agent did something since the last look at the clock.
     sign: bool,
     last_sign: Instant,
@@ -54,6 +77,8 @@ impl Talk {
             line: None,
             text: String::new(),
             after_tool: 0,
+            used_tool: false,
+            needs_no_answer: false,
             sign: false,
             last_sign: now,
             told_code: false,
@@ -72,6 +97,8 @@ impl Talk {
         self.line = None;
         self.text.clear();
         self.after_tool = 0;
+        self.used_tool = false;
+        self.needs_no_answer = false;
         self.last_sign = now;
         self.told_code = false;
         self.told_table = false;
@@ -87,7 +114,16 @@ impl Talk {
     /// going to look.
     pub(super) fn has_answer(&self) -> bool {
         let said = self.text.get(self.after_tool..).unwrap_or_default().trim();
-        !said.is_empty() && !is_announcement(said)
+        self.needs_no_answer || (!said.is_empty() && (self.used_tool || !is_announcement(said)))
+    }
+
+    /// `CresoEdit` itself says what the user wants to hear right after this turn.
+    pub(super) const fn expect_no_answer(&mut self) {
+        self.needs_no_answer = true;
+    }
+
+    pub(super) const fn has_text(&self) -> bool {
+        !self.text.is_empty()
     }
 
     /// Whether the agent did nothing for `limit`.
@@ -114,11 +150,18 @@ fn starts_new_message(text: &str, delta: &str) -> bool {
     word.count() >= 4 && delta.starts_with(char::is_uppercase)
 }
 
+/// Whether the agent only said that it is going to look: "Okay, ich schaue nach."
 fn is_announcement(said: &str) -> bool {
-    let said = said.to_lowercase();
+    let said = said.to_lowercase().replace('’', "'");
+    let begins = |part: &str| {
+        ANNOUNCING.iter().any(|start| {
+            let rest = part.trim_start().strip_prefix(start);
+            rest.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+        })
+    };
     said.chars().count() <= LONGEST_ANNOUNCEMENT
-        && !said.contains(|ch: char| ch == '?' || ch.is_ascii_digit())
-        && ANNOUNCING.iter().any(|part| said.contains(part))
+        && !said.contains('?')
+        && said.split(['.', ',', '!', ':', ';']).any(begins)
 }
 
 impl Call {
@@ -134,7 +177,7 @@ impl Call {
             delta
         };
         let mut pieces = Vec::new();
-        if starts_new_message(&self.talk.text, delta) {
+        if self.talk.splitter.is_in_text() && starts_new_message(&self.talk.text, delta) {
             self.talk.text.push_str("\n\n");
             pieces = self.talk.splitter.finish();
         }
@@ -151,8 +194,14 @@ impl Call {
                 self.talk.text.push_str("\n\n");
             }
             self.talk.sign = true;
+            self.talk.used_tool = true;
             self.talk.after_tool = self.talk.text.len();
         }
+    }
+
+    /// The agent works, but there is nothing to say about it.
+    pub(crate) const fn agent_is_alive(&mut self) {
+        self.talk.sign = true;
     }
 
     /// Says and shows what is left of the reply so far.

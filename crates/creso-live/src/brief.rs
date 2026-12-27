@@ -52,7 +52,7 @@ more details instead of giving them all.
 tools say nothing.
 - After your tools, always say what came out, also when one failed or found nothing. Never end \
 your turn with only an announcement such as \"Let me look\": the user hears nothing until they \
-speak again.
+speak again. Only after live_ask_request say nothing.
 - Speech recognition makes mistakes, above all in names. Match what was said to the names the \
 tools list. Ask back only when several fit or the meaning is unclear.
 

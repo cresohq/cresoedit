@@ -30,8 +30,8 @@ const HEARING_LIMIT: Duration = Duration::from_secs(20);
 const PAUSE_BEFORE_NEWS: Duration = Duration::from_millis(1500);
 /// Quiet after an interruption before CresoEdit talks again by itself.
 const PAUSE_LIMIT: Duration = Duration::from_secs(10);
-/// Lines kept for a phone that reconnects.
-const LONGEST_TRANSCRIPT: usize = 400;
+/// Lines kept for a phone that reconnects and for later calls.
+const LONGEST_TRANSCRIPT: usize = 2000;
 
 /// Something to do for the call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +104,10 @@ pub(crate) struct Call {
     on_hold: bool,
     /// What the agent should tell the user, one at a time and only when it is quiet.
     news: VecDeque<String>,
+    /// The news the agent is telling.
+    telling: Option<String>,
+    /// News the agent failed to tell. A later call tries again.
+    untold: Vec<String>,
     /// Since when the user speaks.
     hearing: Option<Instant>,
     talk: Talk,
@@ -141,6 +145,8 @@ impl Call {
             paused: None,
             on_hold: false,
             news: VecDeque::new(),
+            telling: None,
+            untold: Vec::new(),
             hearing: None,
             talk: Talk::new(now),
             requests: Requests::default(),
@@ -261,6 +267,11 @@ impl Call {
 
     /// Stops everything that is being said or worked on.
     fn take_turn(&mut self, now: Instant) {
+        if let Some(news) = self.telling.take()
+            && !self.talk.has_text()
+        {
+            self.news.push_front(news);
+        }
         self.turn = self.turn.wrapping_add(1);
         self.actions.push(Action::BeginTurn(self.turn));
         self.talk = Talk::new(now);
@@ -320,12 +331,19 @@ impl Call {
     fn expect_answer(&mut self) {
         if self.talk.has_answer() {
             self.reminded = false;
+            self.telling = None;
         } else if std::mem::replace(&mut self.reminded, true) {
-            self.reminded = false;
+            self.give_up_answer();
             self.host_says(&[self.language.no_answer()]);
         } else {
             self.prompts.insert(0, NO_ANSWER.to_owned());
         }
+    }
+
+    /// No answer comes any more.
+    fn give_up_answer(&mut self) {
+        self.reminded = false;
+        self.untold.extend(self.telling.take());
     }
 
     /// The turn of the agent failed.
@@ -334,6 +352,7 @@ impl Call {
             return;
         }
         self.finish_reply();
+        self.give_up_answer();
         self.add_line(LiveSpeaker::Host, message.trim().to_owned());
         self.say(self.language.agent_failed());
         self.agent = AgentState::Stopping {
@@ -366,7 +385,10 @@ impl Call {
 
     /// The news the agent has not told yet.
     pub(crate) fn untold_news(&self) -> Vec<String> {
-        self.news.iter().cloned().collect()
+        // Once the agent talks about it, the transcript has it.
+        let telling = self.telling.iter().filter(|_| !self.talk.has_text());
+        let untold = self.untold.iter().chain(telling).chain(&self.news);
+        untold.cloned().collect()
     }
 
     pub(crate) fn agent_name(&self) -> &str {
@@ -409,6 +431,7 @@ impl Call {
         if self.agent == AgentState::Working {
             if self.talk.has_no_sign_for(ANSWER_LIMIT, now) {
                 self.finish_reply();
+                self.give_up_answer();
                 self.host_says(&[self.language.no_answer()]);
                 self.stop_agent(now);
             } else if self.hearing.is_none() && self.online {
@@ -420,6 +443,7 @@ impl Call {
             && !self.requests.is_asking()
             && let Some(news) = self.news.pop_front()
         {
+            self.telling = Some(news.clone());
             self.prompts.push(news);
             self.send_prompts(now);
         }

@@ -601,3 +601,107 @@ fn a_saved_conversation_goes_on_below_its_lines() {
         .collect();
     assert_eq!(texts, [earlier.text.as_str(), "Und jetzt?"]);
 }
+
+#[test]
+fn a_short_answer_is_an_answer() {
+    let mut scene = Scene::started();
+    for answer in [
+        "Im Moment läuft kein Chat.",
+        "All checks passed.",
+        "Ich sehe zwei Chats.",
+    ] {
+        scene.says("Was ist los?");
+        scene.done();
+        scene.call.agent_text(answer);
+        scene.call.agent_done(scene.now);
+        assert_eq!(scene.done(), [format!("say {answer}")]);
+    }
+    // After a tool nothing is only an announcement.
+    scene.says("Was ist los?");
+    scene.done();
+    scene.call.agent_uses_tool();
+    scene.call.agent_text("Ich prüfe morgen weiter.");
+    scene.call.agent_done(scene.now);
+    assert_eq!(scene.done(), ["say Ich prüfe morgen weiter."]);
+}
+
+#[test]
+fn an_agent_that_has_a_question_asked_needs_no_answer() {
+    let mut scene = Scene::started();
+    scene.says("Frag mich nach der Freigabe");
+    scene.done();
+    scene.call.agent_uses_tool();
+    scene.call.ask_about(request("r1", true));
+    scene.call.agent_done(scene.now);
+    assert_eq!(scene.done(), [""; 0]);
+    scene.wait(3);
+    assert_eq!(scene.asked(), ["r1"]);
+}
+
+#[test]
+fn code_stays_unspoken_when_it_looks_like_a_new_message() {
+    let mut scene = Scene::started();
+    scene.says("Zeig es mir");
+    scene.done();
+    for delta in [
+        "So geht es:\n```java\nimport java.util.",
+        "List;\n```\n",
+        "Das war es schon.",
+    ] {
+        scene.call.agent_text(delta);
+    }
+    scene.call.agent_done(scene.now);
+    assert_eq!(
+        scene.done(),
+        [
+            "say So geht es:",
+            "say Den Code siehst du im Text.",
+            "say Das war es schon."
+        ]
+    );
+}
+
+#[test]
+fn news_counts_as_told_only_when_the_agent_talked_about_it() {
+    let mut scene = Scene::started();
+    scene.call.add_news(String::from("done"));
+    scene.wait(2);
+    assert_eq!(scene.done(), ["prompt done"]);
+    assert_eq!(
+        scene.call.untold_news(),
+        ["done"],
+        "the user may hang up now"
+    );
+    // The user is faster than the agent.
+    scene.says("Warte");
+    scene.call.agent_done(scene.now);
+    scene.call.agent_text("Okay, ich warte so lange.");
+    scene.call.agent_done(scene.now);
+    scene.done();
+    scene.wait(4);
+    assert_eq!(scene.done(), ["prompt done"]);
+    scene.call.agent_failed("quota exceeded", scene.now);
+    scene.wait(5);
+    assert_eq!(
+        scene.call.untold_news(),
+        ["done"],
+        "a later call tries again"
+    );
+    assert!(!scene.done().contains(&String::from("prompt done")));
+
+    scene.call.add_news(String::from("more"));
+    scene.wait(2);
+    scene.call.agent_text("Der Chat ist fertig.");
+    assert_eq!(scene.call.untold_news(), ["done"]);
+}
+
+#[test]
+fn an_agent_that_thinks_for_long_is_not_given_up() {
+    let mut scene = Scene::started();
+    scene.says("Was ist los?");
+    for _ in 0..4 {
+        scene.wait(60);
+        scene.call.agent_is_alive();
+    }
+    assert!(!scene.done().contains(&String::from("cancel")));
+}
