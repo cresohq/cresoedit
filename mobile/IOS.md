@@ -19,7 +19,8 @@ each one.
 
 1. Register the bundle ID `dev.creso.edit` and create the app in App Store Connect.
 2. Create the API key and store it with `./scripts/ios-release.sh setup`.
-3. Release the phone app, then `validate` and `upload` the signed build.
+3. Release a new version of the phone app (`mobile-v1.0.0` is older than the parts Apple asks for), then `validate` and
+   `upload` the signed build.
 4. Go through the list for a real iPhone with the build from TestFlight.
 
 External testers and the App Store also need a privacy policy that covers the app. The one on the website does not yet
