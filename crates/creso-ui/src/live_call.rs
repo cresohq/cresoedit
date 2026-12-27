@@ -47,20 +47,24 @@ pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
     };
     let phone = caller.outgoing.clone();
     if calls.is_busy() {
-        return refuse(&phone, LiveProblem::Busy, "Another device is in a call.");
+        return refuse(
+            &phone,
+            LiveProblem::Busy,
+            tr!("remote.live_call.another_device_is_in_a_call"),
+        );
     }
     let Some((agent_name, agent)) = agent_for(&caller.start, cx) else {
-        let message = "This agent is not installed or turned off in Settings → Providers.";
+        let message = tr!("remote.live_call.this_agent_is_not_installed_or");
         return refuse(&phone, LiveProblem::Agent, message);
     };
     cx.background_executor()
         .spawn(async move {
             let Some(voice_program) = creso_live::voice_program() else {
-                let message = "This version of CresoEdit has no voice for this computer.";
+                let message = tr!("remote.live_call.this_version_has_no_voice_for");
                 return refuse(&phone, LiveProblem::NoVoice, message);
             };
             let Some(voice_files) = creso_speech::installed_voice_model() else {
-                let message = "Download the voice in Settings → Speech on the computer.";
+                let message = tr!("remote.live_call.download_the_voice_in_settings");
                 return refuse(&phone, LiveProblem::NoVoiceModel, message);
             };
             calls.start(

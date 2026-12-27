@@ -133,7 +133,8 @@ impl Call {
                 |request| {
                     format!(
                         "{text}\n\n[CresoEdit] The user has not heard the whole question about \
-                         the chat \"{}\" yet, so this does not answer it. CresoEdit asks again.",
+                         the chat \"{}\" yet, so nothing was allowed or rejected, and you cannot do \
+                         it for them. CresoEdit asks again right after your reply.",
                         request.chat
                     )
                 },

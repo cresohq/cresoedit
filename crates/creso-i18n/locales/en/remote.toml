@@ -7,6 +7,12 @@ folder_on_the_host_default_home = "Folder on the host (default: home folder)"
 host_from_ssh_config_or_user = "Host from ~/.ssh/config, or user@host"
 the_login_shell_is_not_supported = "The login shell {shell} is not supported. Use sh, bash, zsh, or fish on the host."
 
+[live_call]
+another_device_is_in_a_call = "Another device is in a call."
+download_the_voice_in_settings = "Download the voice in Settings → Speech on the computer."
+this_agent_is_not_installed_or = "This agent is not installed or turned off in Settings → Providers."
+this_version_has_no_voice_for = "This version of CresoEdit has no voice for this computer."
+
 [remote_bridge]
 enable_remote_companion_before_pairing = "Enable Remote Companion before pairing"
 remote_service_unavailable = "Remote service unavailable"
