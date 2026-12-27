@@ -4,6 +4,7 @@ import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.session.FakeConnection
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -20,16 +21,18 @@ class LiveSocketTest {
     private val events = mutableListOf<String>()
     private val connections = mutableListOf<FakeConnection>()
     private var reachable = true
+    private var silent = false
     private var paired: Boolean? = null
     private var attempts = 0
 
     private val socket = LiveSocket(
         open = {
             attempts += 1
+            if (silent) awaitCancellation()
             if (!reachable) throw NoAnswerException()
             FakeConnection().also(connections::add)
         },
-        isPaired = { paired },
+        isPaired = { if (silent) awaitCancellation() else paired },
         onEvent = events::add,
         onStatus = statuses::add,
     )
@@ -83,6 +86,49 @@ class LiveSocketTest {
     }
 
     @Test
+    fun retryGivesUpAnAttemptWithoutAnswer() = runTest {
+        silent = true
+        val job = launch { socket.run() }
+        advanceTimeBy(2_000)
+        assertEquals(1, attempts)
+        silent = false
+        socket.retry()
+        runCurrent()
+        assertEquals(2, attempts)
+        assertEquals(LinkStatus.Connected, statuses.last())
+        assertFalse(connections.single().isClosed)
+        job.cancel()
+    }
+
+    @Test
+    fun silenceIsReportedInTime() = runTest {
+        silent = true
+        val job = launch { socket.run() }
+        advanceTimeBy(14_001)
+        assertEquals(LinkStatus.NotReachable, statuses.last())
+        job.cancel()
+    }
+
+    @Test
+    fun retryChecksAnOpenConnection() = runTest {
+        val job = launch { socket.run() }
+        runCurrent()
+        socket.retry()
+        runCurrent()
+        assertEquals(PING, connections.single().sent.single())
+        connections.single().emit("pong")
+        advanceTimeBy(LiveSocket.PROBE_TIMEOUT.inWholeMilliseconds + 1)
+        assertFalse(connections.single().isClosed, "an answer keeps the connection")
+
+        socket.retry()
+        advanceTimeBy(LiveSocket.PROBE_TIMEOUT.inWholeMilliseconds + 1_002)
+        assertTrue(connections.first().isClosed)
+        assertEquals(2, connections.size)
+        assertEquals(LinkStatus.Connected, statuses.last())
+        job.cancel()
+    }
+
+    @Test
     fun aRevokedDeviceStopsTrying() = runTest {
         val closed = async { socket.run() }
         runCurrent()
@@ -100,7 +146,7 @@ class LiveSocketTest {
         val job = launch { socket.run() }
         runCurrent()
         advanceTimeBy(LiveSocket.QUIET_TIME.inWholeMilliseconds + 1)
-        assertEquals("""{"type":"ping"}""", connections[0].sent.single())
+        assertEquals(PING, connections[0].sent.single())
         connections[0].emit("""{"type":"pong"}""")
         advanceTimeBy(LiveSocket.QUIET_TIME.inWholeMilliseconds + 1)
         assertFalse(connections[0].isClosed, "an answered ping keeps the connection")
@@ -119,5 +165,9 @@ class LiveSocketTest {
         assertTrue(connections.single().isClosed)
         assertEquals(emptyList(), connections.single().sent)
         assertFalse(socket.send("x"))
+    }
+
+    private companion object {
+        const val PING = """{"type":"ping"}"""
     }
 }

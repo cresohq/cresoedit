@@ -18,8 +18,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -61,6 +63,7 @@ class AppController(
         private set
     private val sessions = mutableMapOf<String, ComputerSession>()
     private var opening: Job? = null
+    private var watchingNetwork: Job? = null
     private var askedForLocalNetwork = false
 
     /** The phone could not decrypt the token of the selected computer; trying again may help. */
@@ -84,7 +87,10 @@ class AppController(
     /** The app came to the screen or left it. Nothing runs while it is away. */
     fun visibilityChanged(visible: Boolean) {
         isForeground = visible
+        watchingNetwork?.cancel()
         if (visible) {
+            // An attempt from before the change may hang until it times out.
+            watchingNetwork = scope.launch { platform.networkChanges.collect { session?.retry() } }
             if (session == null && opening?.isActive != true) showSelected() else connect()
         } else {
             session?.disconnect()
@@ -133,16 +139,21 @@ class AppController(
         }
     }
 
-    /** Asks every computer that is not shown once whether it answers. */
-    suspend fun checkOthers() = coroutineScope {
-        for (computer in computers) {
-            if (computer.id == selectedId || computer.revoked) continue
-            launch { check(computer) }
+    /** Asks every computer that is not shown whether it answers, again and again until cancelled. */
+    suspend fun watchOthers() = coroutineScope {
+        for (id in computers.map { it.id }) launch {
+            while (true) {
+                val computer = computers.find { it.id == id }
+                if (computer == null || computer.id == selectedId || computer.revoked) break
+                check(computer)
+                delay(CHECK_AGAIN)
+            }
         }
     }
 
     private suspend fun check(computer: Computer) {
-        otherStatuses[computer.id] = ComputerStatus.Connecting
+        // Later checks keep the last answer on screen until they know better.
+        if (computer.id !in otherStatuses) otherStatuses[computer.id] = ComputerStatus.Connecting
         val token = if (computer.isDemo) null else withContext(work) { store.token(computer.id) }
         if (token is Secret.Unreadable) {
             otherStatuses[computer.id] = ComputerStatus.NotReachable
@@ -342,6 +353,8 @@ class AppController(
     private fun api(address: String, token: String?) = CompanionApi(transport(address, token), work)
 
     companion object {
+        internal val CHECK_AGAIN = 5.seconds
+
         const val LOCAL_NETWORK_NEEDED =
             "The system blocks access to your local network. Allow it for CresoEdit to reach your computer."
 

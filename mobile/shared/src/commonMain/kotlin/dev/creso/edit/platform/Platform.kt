@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.creso.edit.logic.AttachedImage
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Everything the shared code needs from the phone. Android implements it in `androidApp`, iOS
@@ -15,6 +16,11 @@ class Platform(
     val settings: KeyValueStore,
     val secrets: SecretStore,
     val localNetwork: LocalNetworkAccess,
+    /**
+     * Emits when the phone got onto a network or changed to another one, not for the network it
+     * already has. The system is only asked while someone collects it.
+     */
+    val networkChanges: Flow<Unit>,
     val images: Images,
     val scanner: QrScanner,
     val clipboard: Clipboard,

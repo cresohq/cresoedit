@@ -17,6 +17,7 @@ import dev.creso.edit.platform.QrScanner
 import dev.creso.edit.platform.Secret
 import dev.creso.edit.platform.SecretStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -75,6 +76,7 @@ internal class TestApp(private val test: TestScope, private val allowsHttpEveryw
     val settings = MemoryStore()
     val secrets = MemorySecrets()
     val network = TestNetworkAccess()
+    val networkChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val clock = TestClock(Instant.parse("2026-12-20T12:00:00Z"))
     val computers = mutableMapOf<String, FakeComputer>()
     private val times = Times(clock, { BERLIN })
@@ -86,7 +88,7 @@ internal class TestApp(private val test: TestScope, private val allowsHttpEveryw
 
     private fun start(): AppController {
         val platform = Platform(
-            "Test Phone", settings, secrets, network, NoImages, NoScanner,
+            "Test Phone", settings, secrets, network, networkChanges, NoImages, NoScanner,
             object : Clipboard {
                 override fun copy(text: String) = Unit
             },

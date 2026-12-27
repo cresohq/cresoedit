@@ -6,6 +6,7 @@ import dev.creso.edit.api.LiveConnection
 import dev.creso.edit.api.NoAnswerException
 import dev.creso.edit.api.Transport
 import dev.creso.edit.live.LiveSocket
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 
@@ -46,6 +47,9 @@ internal class FakeConnection : LiveConnection {
 /** A CresoEdit with one project and one chat, as far as the tests need it. */
 internal class FakeComputer(val name: String) {
     var reachable = true
+
+    /** Whether nothing says that it is not reachable, like while the phone has no Wi-Fi yet. */
+    var silent = false
     val tokens = mutableSetOf<String>()
     var code = "ABCD-EFGH-JKLM"
     val requests = mutableListOf<ApiRequest>()
@@ -76,6 +80,7 @@ internal class FakeComputer(val name: String) {
 
     fun transport(token: String?): Transport = object : Transport {
         override suspend fun request(request: ApiRequest): ApiResponse {
+            if (silent) awaitCancellation()
             if (!reachable) throw NoAnswerException()
             requests.add(request)
             if (answerMillis > 0) delay(answerMillis)
@@ -93,6 +98,7 @@ internal class FakeComputer(val name: String) {
         }
 
         override suspend fun openLive(): LiveConnection {
+            if (silent) awaitCancellation()
             if (!reachable || token !in tokens) throw NoAnswerException()
             val connection = FakeConnection()
             connections.add(connection)

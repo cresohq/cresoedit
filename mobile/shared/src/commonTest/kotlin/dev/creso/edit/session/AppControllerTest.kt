@@ -3,6 +3,7 @@ package dev.creso.edit.session
 import dev.creso.edit.api.ApiResponse
 import dev.creso.edit.live.ChatRef
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -128,7 +129,9 @@ class AppControllerTest {
         phone.paired("laptop")
         val (first, second) = phone.app.computers
         desk.reachable = false
-        phone.app.checkOthers()
+        val watching = launch { phone.app.watchOthers() }
+        runCurrent()
+        watching.cancel()
         assertEquals(ComputerStatus.NotReachable, phone.app.status(first))
         assertEquals(ComputerStatus.Connected, phone.app.status(second))
         phone.app.select(first.id)
@@ -138,6 +141,45 @@ class AppControllerTest {
         phone.app.retry()
         runCurrent()
         assertEquals(ComputerStatus.Connected, phone.app.status(first))
+    }
+
+    @Test
+    fun theListNoticesAComputerThatComesBack() = test { phone ->
+        val desk = phone.paired("desk")
+        phone.paired("laptop")
+        val first = phone.app.computers.first()
+        desk.reachable = false
+        val watching = launch { phone.app.watchOthers() }
+        runCurrent()
+        assertEquals(ComputerStatus.NotReachable, phone.app.status(first))
+        desk.reachable = true
+        advanceTimeBy(AppController.CHECK_AGAIN.inWholeMilliseconds + 1)
+        assertEquals(ComputerStatus.Connected, phone.app.status(first))
+        watching.cancel()
+        val requests = desk.requests.size
+        advanceTimeBy(60_000)
+        assertEquals(requests, desk.requests.size, "a closed list asks nobody")
+    }
+
+    @Test
+    fun aNewNetworkConnectsAtOnce() = test { phone ->
+        val desk = phone.paired("desk")
+        val status = { phone.app.status(phone.app.computers.single()) }
+        phone.app.visibilityChanged(false)
+        desk.silent = true
+        phone.show()
+        assertEquals(ComputerStatus.Connecting, status())
+        desk.silent = false
+        phone.networkChanges.tryEmit(Unit)
+        runCurrent()
+        assertEquals(ComputerStatus.Connected, status())
+
+        phone.app.visibilityChanged(false)
+        runCurrent()
+        val connections = desk.connections.size
+        phone.networkChanges.tryEmit(Unit)
+        runCurrent()
+        assertEquals(connections, desk.connections.size, "nothing happens while the app is away")
     }
 
     @Test
@@ -161,7 +203,9 @@ class AppControllerTest {
         val desk = phone.paired("desk")
         phone.paired("laptop")
         desk.revokeAll()
-        phone.app.checkOthers()
+        val watching = launch { phone.app.watchOthers() }
+        runCurrent()
+        watching.cancel()
         assertEquals(ComputerStatus.Revoked, phone.app.status(phone.app.computers.first()))
         assertEquals(ComputerStatus.Connected, phone.app.status(phone.app.computers.last()))
     }
