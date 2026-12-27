@@ -43,10 +43,16 @@ class LiveCall(
     private val open: suspend () -> CallConnection,
     private val networkChanges: Flow<Unit>,
     private val choice: CallChoice,
+    /** The saved conversation it goes on with. */
+    conversation: String? = null,
     private val clock: TimeSource = TimeSource.Monotonic,
     private val onStarted: (CallEvent.Started) -> Unit = {},
 ) {
     var status by mutableStateOf(CallStatus.Connecting)
+        private set
+
+    /** Names the conversation, also for another call later. */
+    var conversation: String? = conversation
         private set
 
     /** Name of the agent, known once the computer took the call. */
@@ -205,13 +211,14 @@ class LiveCall(
 
     private fun greet(): CallCommand {
         isCatchingUp = true
-        return choice.start(callId, audio.language)
+        return choice.start(callId, audio.language, conversation)
     }
 
     private fun receive(event: CallEvent) {
         when (event) {
             is CallEvent.Started -> {
                 callId = event.callId
+                conversation = event.conversationId
                 agent = event.agent
                 // Everything so far follows.
                 lines.clear()

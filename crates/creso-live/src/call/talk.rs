@@ -198,6 +198,7 @@ impl Call {
         if let Some(line) = shown.filter(|line| line.text != text) {
             line.text = text;
             let line = line.clone();
+            self.is_unsaved = true;
             self.send_line(&line);
         }
     }

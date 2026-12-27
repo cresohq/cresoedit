@@ -21,12 +21,17 @@ class Calls(private val platform: Platform, private val scope: CoroutineScope) {
 
     val isRunning: Boolean get() = current?.let { it.status != CallStatus.Ended } == true
 
-    /** Shows the running call, or starts one with [computer]. */
-    fun open(computer: Computer, session: ComputerSession) {
-        if (!isRunning) {
+    /**
+     * Calls [computer] to go on with the saved [conversation], or to begin a new one. There is one call at a time:
+     * another one that runs ends, and its conversation stays saved.
+     */
+    fun open(computer: Computer, session: ComputerSession, conversation: String? = null) {
+        val isInIt = isRunning && conversation != null && current?.conversation == conversation
+        if (!isInIt) {
+            current?.hangUp()
             this.computer = computer.id
             val call = LiveCall(
-                scope, platform.callAudio, session.openCall, platform.networkChanges, choice(computer.id),
+                scope, platform.callAudio, session.openCall, platform.networkChanges, choice(computer.id), conversation,
                 onStarted = { started -> choose(computer.id) { it.copy(voices = started.voices) } },
             )
             current = call

@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use creso_agents::{ChatMessageRole, PermissionOptionKind};
 use creso_remote::{
-    ChatDetailDto, LiveAnswer, LiveRequest, RemoteBridge, RemoteCommand, RemoteRunState,
-    WorkspaceOverviewDto,
+    ChatDetailDto, LiveAnswer, LiveRequest, LiveWatchedChat, RemoteBridge, RemoteCommand,
+    RemoteRunState, WorkspaceOverviewDto,
 };
 
 use crate::risk::{AnswerBy, answer_by, option_of};
@@ -87,6 +87,32 @@ impl Watch {
             self.turns.insert(key, earlier);
         } else {
             self.turns.remove(&key);
+        }
+    }
+
+    /// The chats whose end the user has not heard about, for going on with [`Self::follow`] in a
+    /// later call.
+    pub(crate) fn followed(&self) -> Vec<LiveWatchedChat> {
+        self.turns
+            .iter()
+            .map(|((workspace_id, chat_id), turn)| LiveWatchedChat {
+                workspace_id: workspace_id.clone(),
+                chat_id: chat_id.clone(),
+                after: turn.after,
+            })
+            .collect()
+    }
+
+    /// Goes on with chats of an earlier call. What ended meanwhile is told at once.
+    pub(crate) fn follow(&mut self, chats: Vec<LiveWatchedChat>) {
+        for chat in chats {
+            let turn = Turn {
+                since: Instant::now(),
+                after: chat.after,
+                old_error: None,
+                started: false,
+            };
+            self.turns.insert((chat.workspace_id, chat.chat_id), turn);
         }
     }
 

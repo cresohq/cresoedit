@@ -137,3 +137,29 @@ fn a_command_that_is_not_shown_in_full_cannot_be_allowed() -> Result<(), Failure
     assert!(request.is_some_and(|request| request.answer == LiveAnswer::Computer));
     Ok(())
 }
+
+#[test]
+fn a_later_call_hears_what_ended_meanwhile() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let mut watch = Watch::default();
+    let before = chat("a", "idle", &[("User", "Hi"), ("Assistant", "Old answer")])?;
+    desk.set_chats(vec![before.clone()])?;
+    watch.expect(PROJECT, "a", Some(&before));
+    let followed = watch.followed();
+    assert_eq!(followed.len(), 1);
+
+    let messages = [
+        ("User", "Hi"),
+        ("Assistant", "Old answer"),
+        ("User", "Fix"),
+        ("Assistant", "Fixed"),
+    ];
+    desk.set_chats(vec![chat("a", "idle", &messages)?])?;
+    let mut later = Watch::default();
+    later.follow(followed);
+    assert!(
+        matches!(later.poll(&desk.bridge).as_slice(), [Notice::Ended { last, .. }] if last == "Fixed")
+    );
+    assert!(later.followed().is_empty());
+    Ok(())
+}

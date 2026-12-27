@@ -24,6 +24,9 @@ pub(super) fn seed(bridge: &RemoteBridge) -> Result<()> {
     bridge.sync_workspaces(workspaces(chat(waiting())?, "main")?);
     bridge.sync_pilot("ws-1", "shop", read(pilot("running"))?);
     bridge.sync_routines("ws-1", Some(read(json!([routine("r-1", false)]))?));
+    let line = json!({"who": "you", "text": "How is the cart?"});
+    let conversation = json!({"id": "talk1", "agent": "Codex", "lines": [line]});
+    bridge.live_conversations().save(&mut read(conversation)?)?;
     bridge.set_planned_messages_enabled(true);
     bridge.set_host_theme(theme("dark-one", true)?);
     bridge.set_themes(vec![theme("dark-one", true)?, theme("light-one", false)?]);

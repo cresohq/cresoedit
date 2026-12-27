@@ -103,8 +103,8 @@ internal class FakeCallConnection : CallConnection {
 
     fun state(turn: Long, state: CallState) = emit(CallEvent.State(turn, state))
 
-    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1") {
-        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan")))
+    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1", conversation: String = "talk-1") {
+        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan"), conversation))
         state(turn, state)
     }
 

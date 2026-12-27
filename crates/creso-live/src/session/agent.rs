@@ -16,8 +16,6 @@ use creso_agents::{
 use tracing::{debug, warn};
 
 use super::{AgentInput, Input};
-use crate::brief::brief;
-use crate::phrases::Language;
 use crate::risk::option_of;
 use crate::tools::Tools;
 
@@ -38,7 +36,7 @@ impl HubAgent {
     /// Starts the agent, which reports to `inputs`.
     pub(super) fn start(
         mut spec: SessionLaunchSpec,
-        language: Language,
+        brief: String,
         tools: Tools,
         inputs: &Sender<Input>,
     ) -> Result<Self, String> {
@@ -67,7 +65,7 @@ impl HubAgent {
             ToolAccess::LIVE,
             0,
         )];
-        spec.system_instructions = Some(brief(language));
+        spec.system_instructions = Some(brief);
         let (provider, model) = (spec.provider, spec.initial_model.clone());
         let mut hub = AgentHub::new();
         let events = hub.event_receiver();

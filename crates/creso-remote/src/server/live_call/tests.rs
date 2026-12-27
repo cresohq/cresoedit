@@ -6,9 +6,12 @@ use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::RemoteBridge;
-use crate::live_call::{LiveCaller, LiveClientMessage, LiveFrame, LiveServerMessage, LiveState};
+use crate::live_call::{
+    LiveCaller, LiveClientMessage, LiveFrame, LiveServerMessage, LiveSpeaker, LiveState,
+};
+use crate::live_conversations::{LiveConversation, LiveLine};
 use crate::protocol::RemoteCommand;
-use crate::server::tests::pair_device;
+use crate::server::tests::{http_request, pair_device};
 use crate::server::ws_tests::{Socket, TestResult, WAIT, close_code, connect_to, with_server};
 use crate::ws::CLOSE_CODE_REVOKED;
 
@@ -109,6 +112,36 @@ fn a_call_needs_a_paired_device_and_ends_with_its_pairing() -> TestResult {
         assert_eq!(close_code(&mut socket).await?, CLOSE_CODE_REVOKED);
         let gone = tokio::time::timeout(Duration::from_secs(5), caller.incoming.recv()).await?;
         assert!(gone.is_err());
+        Ok(())
+    })
+}
+
+#[test]
+fn saved_conversations_are_listed_and_deleted_by_paired_devices_only() -> TestResult {
+    with_server(None, |addr, bridge| async move {
+        let (_, token) = pair_device(addr, &bridge, "").await?;
+        let store = bridge.live_conversations();
+        let mut saved = LiveConversation::new(String::from("talk1"));
+        saved.lines.push(LiveLine {
+            who: LiveSpeaker::You,
+            text: String::from("How is the cart?"),
+        });
+        store.save(&mut saved)?;
+        let request = |method: &str, path: &str, token: &str| {
+            format!(
+                "{method} /api/v1/live/conversations{path} HTTP/1.1\r\nHost: {addr}\r\n\
+                 Authorization: Bearer {token}\r\nConnection: close\r\n\r\n"
+            )
+        };
+        for (method, path) in [("GET", ""), ("DELETE", "/talk1")] {
+            let refused = http_request(addr, &request(method, path, "wrong")).await?;
+            assert!(refused.starts_with("HTTP/1.1 401"), "{refused}");
+        }
+        let list = http_request(addr, &request("GET", "", &token)).await?;
+        assert!(list.contains(r#""title":"How is the cart?""#), "{list}");
+        let deleted = http_request(addr, &request("DELETE", "/talk1", &token)).await?;
+        assert!(deleted.starts_with("HTTP/1.1 200"), "{deleted}");
+        assert!(!store.contains("talk1"));
         Ok(())
     })
 }

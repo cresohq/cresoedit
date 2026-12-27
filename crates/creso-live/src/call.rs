@@ -11,7 +11,7 @@ mod tests;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use creso_remote::{LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
+use creso_remote::{LiveLine, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
 
 use crate::brief::NO_ANSWER;
 use crate::phrases::Language;
@@ -71,6 +71,7 @@ enum AgentState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CallInfo {
     pub(crate) call_id: String,
+    pub(crate) conversation_id: String,
     pub(crate) agent: String,
     pub(crate) voice: String,
     pub(crate) voices: Vec<String>,
@@ -109,12 +110,25 @@ pub(crate) struct Call {
     requests: Requests,
     transcript: VecDeque<Line>,
     next_line: u32,
+    /// The transcript changed since it was saved.
+    is_unsaved: bool,
     shown: LiveState,
     actions: Vec<Action>,
 }
 
 impl Call {
-    pub(crate) fn new(info: CallInfo, language: Language, now: Instant) -> Self {
+    /// A call that goes on after `earlier`, the lines of the calls before.
+    pub(crate) fn new(
+        info: CallInfo,
+        language: Language,
+        earlier: Vec<LiveLine>,
+        now: Instant,
+    ) -> Self {
+        let transcript: VecDeque<Line> = (0..)
+            .zip(earlier)
+            .map(|(id, LiveLine { who, text })| Line { id, who, text })
+            .collect();
+        let next_line = transcript.back().map_or(0, |line| line.id + 1);
         let mut call = Self {
             info,
             language,
@@ -130,8 +144,9 @@ impl Call {
             hearing: None,
             talk: Talk::new(now),
             requests: Requests::default(),
-            transcript: VecDeque::new(),
-            next_line: 0,
+            transcript,
+            next_line,
+            is_unsaved: false,
             shown: LiveState::Connecting,
             actions: Vec::new(),
         };
@@ -167,12 +182,14 @@ impl Call {
     fn show_everything(&mut self) {
         let CallInfo {
             call_id,
+            conversation_id,
             agent,
             voice,
             voices,
         } = self.info.clone();
         self.send(LiveServerMessage::Started {
             call_id,
+            conversation_id,
             agent,
             voice,
             voices,
@@ -334,13 +351,40 @@ impl Call {
 
     fn greet(&mut self) {
         if self.voice_ready && self.agent == AgentState::Idle {
-            self.host_says(&[self.language.greeting()]);
+            if self.transcript.is_empty() {
+                self.host_says(&[self.language.greeting()]);
+            } else {
+                self.say(self.language.greeting());
+            }
         }
     }
 
     /// Adds something the agent should tell the user when it is quiet.
     pub(crate) fn add_news(&mut self, prompt: String) {
         self.news.push_back(prompt);
+    }
+
+    /// The news the agent has not told yet.
+    pub(crate) fn untold_news(&self) -> Vec<String> {
+        self.news.iter().cloned().collect()
+    }
+
+    pub(crate) fn agent_name(&self) -> &str {
+        &self.info.agent
+    }
+
+    /// The whole transcript.
+    pub(crate) fn lines(&self) -> Vec<LiveLine> {
+        let line = |line: &Line| LiveLine {
+            who: line.who,
+            text: line.text.clone(),
+        };
+        self.transcript.iter().map(line).collect()
+    }
+
+    /// Whether the transcript changed since the last time.
+    pub(crate) const fn take_unsaved(&mut self) -> bool {
+        std::mem::replace(&mut self.is_unsaved, false)
     }
 
     /// Time went by. Call it several times per second.
@@ -433,6 +477,7 @@ impl Call {
         let id = self.next_line;
         self.next_line = self.next_line.wrapping_add(1);
         let line = Line { id, who, text };
+        self.is_unsaved = true;
         self.send_line(&line);
         if self.transcript.len() >= LONGEST_TRANSCRIPT {
             self.transcript.pop_front();

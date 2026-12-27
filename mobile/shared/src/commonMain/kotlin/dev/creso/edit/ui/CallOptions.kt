@@ -26,7 +26,7 @@ fun CallOptionsSheet(session: ComputerSession, onClose: () -> Unit) {
         // Every project offers the same agents.
         val providers = session.chats.values.firstOrNull { it.providers.isNotEmpty() }?.providers.orEmpty().filter { it.installed }
         Select(
-            "Agent", listOf(Choice<String?>(null, "First installed")) + providers.map { Choice(it.provider, it.displayName) },
+            "Agent", listOf(Choice<String?>(null, "Automatic")) + providers.map { Choice(it.provider, it.displayName) },
             choice.provider, { change(choice.withProvider(it)) },
         )
         providers.find { it.provider == choice.provider }?.let { AgentOptions(session, it, choice, ::change) }

@@ -75,21 +75,22 @@ For now the computer has to be a **Mac**; Live was built for and measured on App
 
 **Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
 
-**Call:** tap the Live button (the sound wave at the top of the app) and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
+**Call:** tap the Live button (the sound wave at the top of the app), then **New Conversation**, and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
 
 - **Ask and hand out work:** "What's going on?", "Tell the login chat to add a test", "Start a new chat in the shop project: fix the search". The work happens in normal chats, which you also see on the computer. When a chat you started or wrote to in the call is done, Live tells you the result.
 - **Interrupt** silences the computer, so you can speak. The phone does not listen while the computer works or speaks, so it never hears itself.
 - **Mute** stops listening. **Hang Up** ends the call.
+- **Several conversations:** each one is saved on the computer when you hang up. The Live button lists them, the newest first; tap one to go on with it, also with another agent. During a call, the speech bubble at the top opens the same list. One conversation talks at a time: choosing another one ends the running call. If a chat finished its work meanwhile, you hear the result in the next call of the conversation that started it. The trash icon deletes a conversation; the 100 newest are kept.
 - **Go on with something else:** the arrow at the top shows your chats while the call continues; tap the strip at the top to come back. The call also goes on in other apps and with the screen locked. On Android a notification shows it, with **Hang Up**. During a phone call Live pauses; if it does not go on afterwards, tap **Resume**.
 - After a short loss of the connection the call goes on where it was. The computer waits 30 seconds for the phone.
 
 **Permissions:** when a chat needs one, Live reads the question out and shows it. A clear spoken "yes" or "no" is enough for harmless requests, such as reading files, editing a file of the project, or running tests. Plans can be accepted that way too, once Live has read out what the plan is about. Everything else needs a tap: deleting or moving files, pushing, publishing, commands that are long or name a folder or a web address, and whatever CresoEdit cannot judge. An answer only counts after you heard the whole question; if you interrupt it, Live asks again later. Commands that are too long to be shown on the phone are answered on the computer. With **Allow remote approvals** off, Live only reports that a chat waits.
 
-**Options** (the button at the top right of the call) apply from the next call on: the agent, its account and model, the language, and the voice.
+**Options** (the button at the top right of the call and of the list) apply from the next call on: the agent, its account and model, the language, and the voice. Without a choice you talk to Claude Code, Cursor, or Codex, whichever is installed first in this order, or else to another installed agent.
 
 **Projects by voice** are off by default. Turn on **Let paired devices add projects** in **Settings → Remote → Live** to say "Open my notes project" for a project you have saved, or "Create a new project called …". New ones are created in the **Folder for new projects** you choose there, never elsewhere. Live does this only when you ask for it, and the computer does not ask again.
 
-**What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text only. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat; it is not saved as a chat.
+**What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text only. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat. Its text is saved on your computer until you delete it, and every paired device can go on with it; the sound is not saved.
 
 When no call has been made for a few minutes, the voice is removed from memory. While you never use Live, it costs nothing.
 

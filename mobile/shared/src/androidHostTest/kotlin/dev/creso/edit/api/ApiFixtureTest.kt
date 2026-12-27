@@ -294,6 +294,11 @@ class ApiFixtureTest {
         assertEquals(emptyList(), decoded.detail.head.queueItems)
     }
 
+    @Test
+    fun savedConversationsOfLive() = runTest {
+        assertEquals(listOf(CallConversation("talk1", "How is the cart?", "Codex", 1_800_000_000)), api.callConversations())
+    }
+
     // Requests
 
     @Test
@@ -309,6 +314,8 @@ class ApiFixtureTest {
         transport.instead = "GET /api/v1/usage"
         api.refreshAccountUsage()
         transport.instead = null
+        api.callConversations()
+        api.deleteCallConversation("talk1")
         api.workspaceChats(home)
         api.workspaceGit(home)
         api.workspaceRoutines(home)

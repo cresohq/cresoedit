@@ -5,15 +5,15 @@ mod agent;
 mod tests;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use async_channel::Sender as PhoneSender;
 use creso_agents::SessionLaunchSpec;
 use creso_remote::{
-    LiveCaller, LiveClientMessage, LiveFrame, LiveProblem, LiveRequest, LiveServerMessage,
-    RemoteBridge,
+    LiveCaller, LiveClientMessage, LiveConversation, LiveFrame, LiveProblem, LiveRequest,
+    LiveServerMessage, LiveSpeaker, RemoteBridge,
 };
 use creso_speech::{VOICES, VoiceModelFiles};
 use tracing::{info, warn};
@@ -30,6 +30,12 @@ use agent::{Agent, HubAgent};
 const TICK: Duration = Duration::from_millis(250);
 /// Time between two looks at the chats.
 const WATCH_INTERVAL: Duration = Duration::from_secs(1);
+/// Time between two saves of the conversation while it goes on.
+const SAVE_INTERVAL: Duration = Duration::from_secs(5);
+/// How long a new call waits until the one it replaces has saved its conversation.
+const REPLACE_LIMIT: Duration = Duration::from_secs(5);
+/// Letters of the name of a new conversation.
+const ID_LETTERS: usize = 32;
 /// How long a call goes on without its phone.
 const OFFLINE_LIMIT: Duration = Duration::from_secs(30);
 /// How long an agent may take to start; its first start on a computer can be slow.
@@ -90,6 +96,8 @@ struct Current {
 pub struct LiveCalls {
     engine: Arc<VoiceEngine>,
     current: Arc<Mutex<Option<Current>>>,
+    /// Held by a call until its conversation is saved.
+    saving: Arc<Mutex<()>>,
 }
 
 impl std::fmt::Debug for LiveCalls {
@@ -149,7 +157,7 @@ impl LiveCalls {
             caller,
             setup.bridge,
             setup.agent_name,
-            move |inputs, bridge| {
+            move |inputs, bridge, conversation| {
                 let watch: Arc<Mutex<Watch>> = Arc::default();
                 let asks = inputs.clone();
                 let tools = Tools::new(
@@ -160,7 +168,12 @@ impl LiveCalls {
                         let _ = asks.send(Input::Ask(Box::new(request)));
                     }),
                 );
-                let agent = HubAgent::start(setup.agent, language, tools, inputs)?;
+                let agent = HubAgent::start(
+                    setup.agent,
+                    brief::brief(language, &conversation.lines),
+                    tools,
+                    inputs,
+                )?;
                 let voices = inputs.clone();
                 let used = Arc::clone(&engine);
                 let speaker = Speaker::new(
@@ -188,12 +201,17 @@ impl LiveCalls {
         caller: LiveCaller,
         bridge: RemoteBridge,
         agent_name: String,
-        parts: impl FnOnce(&Sender<Input>, &RemoteBridge) -> Result<Parts, String> + Send + 'static,
+        parts: impl FnOnce(&Sender<Input>, &RemoteBridge, &LiveConversation) -> Result<Parts, String>
+        + Send
+        + 'static,
     ) {
         let phone = caller.outgoing.clone();
-        let call_id = match creso_agents::creso_mcp::transport::generate_token() {
-            Ok(id) => id,
-            Err(err) => return refuse(&phone, LiveProblem::Agent, &err.to_string()),
+        let new_id = creso_agents::creso_mcp::transport::generate_token;
+        let (call_id, new_conversation) = match (new_id(), new_id()) {
+            (Ok(call), Ok(conversation)) => (call, conversation),
+            (Err(err), _) | (_, Err(err)) => {
+                return refuse(&phone, LiveProblem::Agent, &err.to_string());
+            }
         };
         let (inputs, received) = channel();
         {
@@ -210,19 +228,35 @@ impl LiveCalls {
             });
         }
         let current = Arc::clone(&self.current);
+        let saving = Arc::clone(&self.saving);
         let started = thread::Builder::new()
             .name(String::from("creso-live"))
             .spawn(move || {
+                let is_mine = wait_for(&saving);
+                let saved = caller.start.conversation_id.as_deref();
+                let conversation = saved
+                    .and_then(|id| bridge.live_conversations().load(id))
+                    .unwrap_or_else(|| {
+                        let id = new_conversation.chars().take(ID_LETTERS).collect();
+                        LiveConversation::new(id)
+                    });
                 let info = CallInfo {
                     call_id: call_id.clone(),
+                    conversation_id: conversation.id.clone(),
                     agent: agent_name,
                     voice: chosen_voice(caller.start.voice.as_deref()),
                     voices: VOICES.iter().map(|voice| (*voice).to_owned()).collect(),
                 };
                 info!(agent = %info.agent, "Live call started");
-                let mut session = Session::new(info, caller, bridge, inputs);
-                match parts(&session.inputs, &session.bridge) {
-                    Ok(parts) => session.run(&received, &parts),
+                let mut session = Session::new(info, caller, bridge, inputs, conversation);
+                match parts(&session.inputs, &session.bridge, &session.conversation) {
+                    Ok(parts) => {
+                        session.go_on(&parts);
+                        session.run(&received, &parts);
+                        session.save(&parts);
+                        // Ending the agent takes a while.
+                        drop(is_mine);
+                    }
                     Err(message) => session.fail(LiveProblem::Agent, message),
                 }
                 session.end();
@@ -245,6 +279,22 @@ impl LiveCalls {
             let _ = call.inputs.send(Input::End);
         }
         self.engine.stop();
+    }
+}
+
+/// Waits for `lock`, but not forever: a call that hangs must not keep the next one from starting.
+fn wait_for(lock: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
+    let started = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(TryLockError::WouldBlock) if started.elapsed() > REPLACE_LIMIT => {
+                warn!("The last Live call has not ended yet");
+                return None;
+            }
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(20)),
+        }
     }
 }
 
@@ -301,6 +351,10 @@ impl Drop for Parts {
     }
 }
 
+fn lock(watch: &Mutex<Watch>) -> std::sync::MutexGuard<'_, Watch> {
+    watch.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 struct Session {
     call: Call,
     bridge: RemoteBridge,
@@ -312,6 +366,10 @@ struct Session {
     offline_since: Option<Instant>,
     /// What the agent reported before it was ready.
     start_error: Option<String>,
+    conversation: LiveConversation,
+    /// Whether the conversation has a file, which the user may delete meanwhile.
+    is_saved: bool,
+    saved_at: Instant,
 }
 
 impl Session {
@@ -320,16 +378,21 @@ impl Session {
         caller: LiveCaller,
         bridge: RemoteBridge,
         inputs: Sender<Input>,
+        conversation: LiveConversation,
     ) -> Self {
+        let now = Instant::now();
         let language = Language::from_tag(&caller.start.language);
         let mut session = Self {
-            call: Call::new(info, language, Instant::now()),
+            call: Call::new(info, language, conversation.lines.clone(), now),
             bridge,
             inputs,
             phone: None,
             connection: 0,
             offline_since: None,
             start_error: None,
+            is_saved: !conversation.lines.is_empty(),
+            conversation,
+            saved_at: now,
         };
         session.connect(caller);
         session
@@ -392,6 +455,37 @@ impl Session {
             }
             self.call.tick(now);
             self.act(parts);
+            if now.duration_since(self.saved_at) >= SAVE_INTERVAL && self.call.take_unsaved() {
+                self.saved_at = now;
+                self.save(parts);
+            }
+        }
+    }
+
+    /// Takes over what the last call of the conversation left open.
+    fn go_on(&mut self, parts: &Parts) {
+        let watched = std::mem::take(&mut self.conversation.watched);
+        lock(&parts.watch).follow(watched);
+        for news in std::mem::take(&mut self.conversation.news) {
+            self.call.add_news(news);
+        }
+    }
+
+    /// Saves the conversation once the user said something, unless they deleted it meanwhile.
+    fn save(&mut self, parts: &Parts) {
+        let store = self.bridge.live_conversations();
+        let lines = self.call.lines();
+        let is_empty = !lines.iter().any(|line| line.who == LiveSpeaker::You);
+        if is_empty || (self.is_saved && !store.contains(&self.conversation.id)) {
+            return;
+        }
+        self.conversation.lines = lines;
+        self.conversation.watched = lock(&parts.watch).followed();
+        self.conversation.news = self.call.untold_news();
+        self.conversation.agent = self.call.agent_name().to_owned();
+        match store.save(&mut self.conversation) {
+            Ok(()) => self.is_saved = true,
+            Err(err) => warn!(%err, "Could not save a Live conversation"),
         }
     }
 
@@ -453,11 +547,7 @@ impl Session {
     }
 
     fn poll_chats(&mut self, parts: &Parts) {
-        let notices = parts
-            .watch
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .poll(&self.bridge);
+        let notices = lock(&parts.watch).poll(&self.bridge);
         for notice in notices {
             match notice {
                 Notice::Request(request) => self.call.add_request(request),

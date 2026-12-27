@@ -1,5 +1,6 @@
 //! `GET /api/v1/live`: the WebSocket of a Live call. The desktop runs the call; this only moves
-//! frames between it and the phone, and ends with the device's pairing.
+//! frames between it and the phone, and ends with the device's pairing. Next to it the list of
+//! saved conversations.
 
 #[cfg(test)]
 mod tests;
@@ -8,14 +9,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
-use axum::Router;
-use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::HeaderMap;
-use axum::response::Response;
-use axum::routing::get;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get};
+use axum::{Json, Router};
 use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
 use tokio::time::Instant;
 use tracing::{debug, warn};
 
@@ -40,7 +42,44 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
 pub(super) fn routes() -> Router<Arc<AppRouterState>> {
-    Router::new().route("/api/v1/live", get(handle_live))
+    Router::new()
+        .route("/api/v1/live", get(handle_live))
+        .route("/api/v1/live/conversations", get(handle_conversations))
+        .route(
+            "/api/v1/live/conversations/{conversation_id}",
+            delete(handle_delete_conversation),
+        )
+}
+
+async fn handle_conversations(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let store = state.bridge.live_conversations().clone();
+    let list = tokio::task::spawn_blocking(move || store.list()).await;
+    Json(list.unwrap_or_default()).into_response()
+}
+
+async fn handle_delete_conversation(
+    State(state): State<Arc<AppRouterState>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if authenticate(&state.bridge, &headers).is_none() {
+        return unauthorized_response();
+    }
+    let store = state.bridge.live_conversations().clone();
+    match tokio::task::spawn_blocking(move || store.delete(&id)).await {
+        Ok(Ok(())) => Json(json!({ "status": "deleted" })).into_response(),
+        failed => {
+            warn!(?failed, "Could not delete a Live conversation");
+            let error = json!({ "error": "The conversation could not be deleted." });
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
+        }
+    }
 }
 
 async fn handle_live(

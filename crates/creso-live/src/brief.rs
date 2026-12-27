@@ -1,14 +1,41 @@
 //! What the agent of a call is told about its job.
 
+use creso_remote::{LiveLine, LiveSpeaker};
+
 use crate::phrases::Language;
+use crate::watch::shorten;
+
+/// Longest part of an earlier call the agent gets, in characters.
+const LONGEST_EARLIER: usize = 12_000;
 
 /// System instructions of the agent in a call with a user who speaks `language`, a tag such as
-/// `de-DE`.
-pub(crate) fn brief(language: Language) -> String {
+/// `de-DE`. `earlier` is what was said in this conversation before the user hung up.
+pub(crate) fn brief(language: Language, earlier: &[LiveLine]) -> String {
     let language = language.name();
+    let earlier = earlier_calls(earlier);
     format!(
         "{BRIEF}\n\nThe user speaks {language} in this call. Say everything in {language}, also when \
-         the tools answer in another language."
+         the tools answer in another language.{earlier}"
+    )
+}
+
+/// What the agent, which may be another one now, has to know about the calls before.
+fn earlier_calls(lines: &[LiveLine]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = lines
+        .iter()
+        .map(|LiveLine { who, text }| match who {
+            LiveSpeaker::You => format!("User: {text}"),
+            LiveSpeaker::Agent => format!("You: {text}"),
+            LiveSpeaker::Host => format!("CresoEdit: {text}"),
+        })
+        .collect();
+    format!(
+        "\n\nThis call goes on with an earlier conversation. Things may have changed since, so look \
+         with the tools before you say how something is now. What was said before:\n{}",
+        shorten(&lines.join("\n"), LONGEST_EARLIER)
     )
 }
 
@@ -61,4 +88,28 @@ pub(crate) fn chat_ended(project: &str, chat: &str, error: Option<&str>, last: &
         "[CresoEdit] The chat \"{chat}\" in the project \"{project}\" {state}.\n\nIts last \
          message:\n{last}\n\nTell the user the result briefly."
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_remote::{LiveLine, LiveSpeaker};
+
+    use super::{LONGEST_EARLIER, brief};
+    use crate::phrases::Language;
+
+    #[test]
+    fn a_later_call_knows_the_end_of_the_earlier_one() {
+        assert!(!brief(Language::German, &[]).contains("earlier conversation"));
+        let line = |who, text: String| LiveLine { who, text };
+        let lines = [
+            line(
+                LiveSpeaker::You,
+                format!("oldest-words {}", "x".repeat(LONGEST_EARLIER)),
+            ),
+            line(LiveSpeaker::Agent, String::from("The cart is fixed.")),
+        ];
+        let brief = brief(Language::German, &lines);
+        assert!(brief.ends_with("You: The cart is fixed."));
+        assert!(!brief.contains("oldest-words"));
+    }
 }

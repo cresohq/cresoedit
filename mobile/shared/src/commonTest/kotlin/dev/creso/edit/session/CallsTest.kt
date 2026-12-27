@@ -21,8 +21,8 @@ class CallsTest {
         block(phone)
     }
 
-    private fun TestScope.open(phone: TestApp) {
-        phone.app.calls.open(assertNotNull(phone.app.selected), phone.session)
+    private fun TestScope.open(phone: TestApp, conversation: String? = null) {
+        phone.app.calls.open(assertNotNull(phone.app.selected), phone.session, conversation)
         runCurrent()
     }
 
@@ -39,11 +39,31 @@ class CallsTest {
         val call = assertNotNull(phone.app.calls.current)
         assertEquals(CallStatus.Listening, call.status)
         assertFalse(phone.app.calls.isShown)
-        open(phone)
+        phone.app.calls.show()
+        assertTrue(phone.app.calls.isShown)
+        open(phone, "talk-1")
         assertEquals(1, desk.calls.size, "the running call is shown again")
         call.hangUp()
         phone.app.calls.hide()
         assertNull(phone.app.calls.current)
+    }
+
+    @Test
+    fun anotherConversationTakesThePlaceOfTheRunningOne() = test { phone ->
+        val desk = phone.paired("desk")
+        open(phone)
+        desk.calls.single().start(conversation = "shop")
+        runCurrent()
+        open(phone, "blog")
+        assertEquals(2, desk.calls.size)
+        assertTrue(desk.calls.first().isClosed)
+        assertEquals<CallCommand>(CallCommand.Start(language = "de-DE", conversationId = "blog"), desk.calls.last().said.first())
+        // The computer no longer has it and begins a new one.
+        desk.calls.last().start(conversation = "new")
+        runCurrent()
+        assertEquals("new", phone.app.calls.current?.conversation)
+        open(phone)
+        assertEquals<CallCommand>(CallCommand.Start(language = "de-DE"), desk.calls.last().said.first())
     }
 
     @Test

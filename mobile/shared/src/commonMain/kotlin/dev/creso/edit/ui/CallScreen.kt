@@ -106,6 +106,7 @@ private fun CallScreen(app: AppController, call: LiveCall) {
                 val computer = app.selected?.name.orEmpty()
                 Muted(if (call.agent.isEmpty()) computer else "${call.agent} · $computer", maxLines = 1)
             }
+            IconAction(Icons.Chat, "Conversations", { navigator.open(Overlay.Calls) })
             IconAction(Icons.Sliders, "Live options", { navigator.open(Overlay.CallOptions) })
         }
         Transcript(call, Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth())
@@ -256,10 +257,10 @@ private fun CallButtons(app: AppController, call: LiveCall) {
     if (call.status == CallStatus.Ended) {
         Row(row, Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
             QuietAction("Close", app.calls::hide)
-            FilledAction("Call Again", {
+            FilledAction("Continue", {
                 val computer = app.selected
                 val session = app.session
-                if (computer != null && session != null) app.calls.open(computer, session)
+                if (computer != null && session != null) app.calls.open(computer, session, call.conversation)
             })
         }
         return

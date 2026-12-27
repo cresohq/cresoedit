@@ -28,6 +28,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/live/conversations"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/live/conversations/talk1"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/workspaces/ws-1/chats"
     },
     {

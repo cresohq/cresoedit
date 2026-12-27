@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use creso_remote::{LiveAnswer, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
+use creso_remote::{LiveAnswer, LiveLine, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
 
 use super::{Action, Call, CallInfo};
 use crate::phrases::Language;
@@ -19,15 +19,21 @@ struct Scene {
 
 impl Scene {
     fn new() -> Self {
+        Self::after(Vec::new())
+    }
+
+    /// A call that goes on with a saved conversation.
+    fn after(earlier: Vec<LiveLine>) -> Self {
         let now = Instant::now();
         let info = CallInfo {
             call_id: String::from("c1"),
+            conversation_id: String::from("t1"),
             agent: String::from("Codex"),
             voice: String::from("serena"),
             voices: Vec::new(),
         };
         let mut scene = Self {
-            call: Call::new(info, Language::German, now),
+            call: Call::new(info, Language::German, earlier, now),
             now,
             done: Vec::new(),
             messages: Vec::new(),
@@ -561,4 +567,37 @@ fn a_title_cannot_hide_what_is_asked() {
         "{done:?}"
     );
     assert_eq!(done.last().map(String::as_str), Some("say Ist das okay?"));
+}
+
+#[test]
+fn a_saved_conversation_goes_on_below_its_lines() {
+    let earlier = LiveLine {
+        who: LiveSpeaker::You,
+        text: String::from("Was ist los?"),
+    };
+    let mut scene = Scene::after(vec![earlier.clone()]);
+    assert!(matches!(
+        scene.messages.as_slice(),
+        [
+            LiveServerMessage::Started { .. },
+            LiveServerMessage::Line { id: 0, .. },
+            LiveServerMessage::State { .. }
+        ]
+    ));
+    scene.call.voice(VoiceEvent::Ready, scene.now);
+    scene.call.agent_ready(scene.now);
+    assert_eq!(scene.done(), ["say Hallo, ich höre."]);
+    assert!(
+        !scene.call.take_unsaved(),
+        "the greeting is not repeated in it"
+    );
+    scene.says("Und jetzt?");
+    assert!(scene.call.take_unsaved());
+    let texts: Vec<String> = scene
+        .call
+        .lines()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(texts, [earlier.text.as_str(), "Und jetzt?"]);
 }
