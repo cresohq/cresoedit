@@ -123,6 +123,8 @@ On Windows, CresoEdit installs Claude Code, Codex, Antigravity, and Grok Build f
 
 **Private by design.** The Companion is off by default and opens no port until you enable it. Pairing codes expire after two minutes and work once, each device gets its own token (CresoEdit stores only its hash), and you can revoke devices at any time. Use it on your Wi-Fi, or behind an HTTPS reverse proxy (`nginx`, `tailscale serve`) as an installable web app. See the [Remote Companion guide](docs/remote-companion.md).
 
+**Also as a native app.** There is a [phone app for Android and iPhone](docs/user/remote-companion.md#phone-app-for-android-and-iphone). Want to help bring it to Google Play? [Join the Android testers](https://groups.google.com/g/cresoedit-android-testers/about).
+
 ## Editor
 
 - **Quick Open does more than files.** Press `⌘T` (`Ctrl+T` on Linux and Windows) and type `:42` to jump to a line, `@name` for a symbol in the current file, `#name` for a symbol anywhere in the project, `!` for the project's `TODO`, `FIXME`, and `HACK` markers, or `>` for commands.
