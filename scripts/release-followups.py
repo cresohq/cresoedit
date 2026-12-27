@@ -3,10 +3,12 @@
 
   readme VERSION [README]           Point the README download links at VERSION.
   cask VERSION SHA256 CASK          Set version and sha256 in the Homebrew cask.
+  formula VERSION SUMS FORMULA      Write the Homebrew formula of `creso` from its template, with
+                                    the checksums from the release's .sha256 files in SUMS.
   announcement VERSION NOTES        Print the Discussions announcement for VERSION.
 
-`readme` and `cask` never move a file back to an older version: they leave it unchanged and say
-so. They exit with 1 when the file does not look as expected, so a workflow notices instead of
+`readme`, `cask`, and `formula` never move a file back to an older version: they leave it unchanged
+and say so. They exit with 1 when the file does not look as expected, so a workflow notices instead of
 committing a broken file.
 """
 
@@ -101,6 +103,59 @@ def update_cask(text, version, sha256):
     return text, current
 
 
+FORMULA_TEMPLATE = Path(__file__).resolve().parent.parent / "packaging" / "homebrew" / "creso.rb"
+# The packages of the `creso` command (scripts/package-cli.sh), by placeholder in the template.
+FORMULA_PACKAGES = {
+    "@SHA256_MACOS_ARM64@": "creso-cli-{v}-macos-arm64.tar.gz",
+    "@SHA256_LINUX_X86_64@": "creso-cli-{v}-linux-x86_64.tar.gz",
+    "@SHA256_LINUX_AARCH64@": "creso-cli-{v}-linux-aarch64.tar.gz",
+}
+
+
+def read_checksum(folder, name):
+    """The checksum in the release file NAME.sha256."""
+    line = (Path(folder) / f"{name}.sha256").read_text(encoding="utf-8")
+    match = re.fullmatch(r"([0-9a-f]{64})  (\S+)\n?", line)
+    if not match or match.group(2) != name:
+        raise FollowupError(f"{name}.sha256 is not a checksum of {name}.")
+    return match.group(1)
+
+
+def fill_formula(template, version, checksums):
+    """Returns the formula for `version`; `checksums` maps package names to their SHA-256."""
+    parse_version(version)
+    text = template.replace("@VERSION@", version)
+    for placeholder, package in FORMULA_PACKAGES.items():
+        package = package.format(v=version)
+        if text.count(placeholder) != 1 or text.count(f"/v{version}/{package}\"") != 1:
+            raise FollowupError(f"Expected {package} and {placeholder} once in the formula template.")
+        text = text.replace(placeholder, checksums[package])
+    leftover = re.search(r"@[A-Z0-9_]+@", text)
+    if leftover:
+        raise FollowupError(f"Unknown placeholder {leftover.group(0)} in the formula template.")
+    return text
+
+
+def write_formula(version, folder, path):
+    """Writes the formula (creating it for the first release) unless it is on `version` or newer."""
+    file = Path(path)
+    current = "none"
+    if file.exists():
+        versions = CASK_VERSION.findall(file.read_text(encoding="utf-8"))
+        if len(versions) != 1:
+            raise FollowupError("Expected one version line in the formula.")
+        current = versions[0][1]
+        if parse_version(current) >= parse_version(version):
+            print(f"{path} already names {current}; left unchanged.")
+            return
+    names = [package.format(v=version) for package in FORMULA_PACKAGES.values()]
+    checksums = {name: read_checksum(folder, name) for name in names}
+    text = fill_formula(FORMULA_TEMPLATE.read_text(encoding="utf-8"), version, checksums)
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8")
+    print(f"{path}: {current} -> {version}")
+
+
 def highlights(notes):
     """The bullets under `### Highlights` in the release notes."""
     bullets = []
@@ -157,6 +212,8 @@ def main(argv):
             rewrite(path, update_readme, version)
         case ["cask", version, sha256, path]:
             rewrite(path, update_cask, version, sha256)
+        case ["formula", version, sums, path]:
+            write_formula(version, sums, path)
         case ["announcement", version, notes]:
             sys.stdout.write(announcement(version, Path(notes).read_text(encoding="utf-8")))
         case _:

@@ -1,6 +1,6 @@
 # Releasing CresoEdit
 
-Maintainer notes for local app bundles, signed releases, Sparkle updates, and the Linux packages.
+Maintainer notes for local app bundles, signed releases, Sparkle updates, the Linux packages, and the `creso` packages.
 End users only need the [install steps in the README](../README.md#install).
 
 ## Local app bundle
@@ -131,10 +131,11 @@ The tag push starts the **App Release** workflow (`.github/workflows/app-release
 2. The **Linux Packages** workflow builds the eight Linux packages on GitHub; the workflow checks them against their `.sha256` files and uploads both.
 3. The **Windows Packages** workflow builds the portable ZIP and the setup program on GitHub and installs, upgrades, and uninstalls the setup program once. The `creso-mac` runner checks them against their `.sha256` files, signs the setup program for in-app updates (see [Signed Windows updates](#signed-windows-updates)), and uploads them.
 4. At the same time the `creso-mac` runner builds, signs, notarizes, and staples the app with `./scripts/build-macos-release.sh` and uploads `CresoEdit-vX.Y.Z-macOS-arm64.zip` and the signed `appcast.xml`.
+5. The **CLI Packages** workflow builds and checks the three packages of the `creso` command (see [creso packages](#creso-packages)); the workflow checks them against their `.sha256` files and uploads both.
 
 GitHub attests every package and the ZIP (`gh attestation verify <file> --repo cresohq/cresoedit`), and the files are uploaded by GitHub Actions, not by a person. If a job fails, fix the cause and start the workflow again for the same tag: **Actions → App Release → Run workflow** with `release_tag`, or `gh workflow run app-release.yml --ref main -f release_tag=v1.2.0`. It reuses the draft and replaces its files. A rerun takes the workflow files from `main` but builds the tag's code and scripts, so a fix in the app or its build scripts needs a new patch version and tag.
 
-Once the run is green, open the draft, check that it lists 25 files (the macOS ZIP, `appcast.xml`, eight Linux packages with their `.sha256` files, the two AppImage `.zsync` files, the Windows ZIP and setup program with their `.sha256` files, and the setup program's `.minisig`), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
+Once the run is green, open the draft, check that it lists 31 files (the macOS ZIP, `appcast.xml`, eight Linux packages with their `.sha256` files, the two AppImage `.zsync` files, the Windows ZIP and setup program with their `.sha256` files, the setup program's `.minisig`, and the three `creso` packages with their `.sha256` files), and click **Publish release**. GitHub then runs **Published Release**, which does the rest (see [After publishing](#after-publishing)).
 
 To test a signed macOS build on your Mac without a draft, run `./scripts/build-macos-release.sh` (`--unsigned` for an ad-hoc build, `--out <dir>` for the output folder; by default a new folder under `dist/release/`).
 
@@ -227,6 +228,32 @@ In-app updates on Windows download the setup program of the latest release, chec
   - `CRESO_DEBUG_SETUP_SANDBOX=<absolute dir>`: the folder of a `setup install --sandbox <dir>` install. The app started from that install's `LocalAppData\Programs\CresoEdit` counts as a setup install, and the setup program it hands over to gets `--sandbox`, so it writes `registry.json` there and never touches the user's registry.
   - Release builds compile none of this (`crates/creso-update/src/rehearsal.rs`).
 
+## creso packages
+
+The `creso` command ([agent chat in the terminal](user/cli.md), `crates/creso-cli`) ships with every app release, under the same version, tag, and changelog. Call it **Beta** in release notes until chats are saved and the agent can be switched within a chat (#406). `scripts/package-cli.sh` builds the package for the machine it runs on, with a `.sha256` file:
+
+| Package | Built on |
+| --- | --- |
+| `creso-cli-X.Y.Z-linux-x86_64.tar.gz` | `ubuntu-24.04`, static musl build |
+| `creso-cli-X.Y.Z-linux-aarch64.tar.gz` | `ubuntu-24.04-arm`, static musl build |
+| `creso-cli-X.Y.Z-macos-arm64.tar.gz` | `creso-mac`, signed and notarized |
+
+Each holds one folder `creso/` with the program, `LICENSE.txt`, and `Third-Party-Notices/` (only the dependencies of `creso`, and on Linux the license of musl). The names must not start with `cresoedit` or `CresoEdit`: the in-app updater, the cask, and the README links look for those.
+
+- **Linux.** The program is linked statically, so it runs whatever glibc the system has, and without graphics libraries. The script fails when the program needs any library.
+- **macOS.** The program gets the same Developer ID signature and hardened runtime as the app (see [macOS signing](macos-signing.md)). Apple cannot staple a notarization ticket to a plain program, so macOS looks it up online at the first start. The script does the same lookup (`codesign --check-notarization`) and fails when macOS does not find the ticket.
+- **Check.** `scripts/check-cli-package.sh <archive>` checks the checksum and the files, and starts the packaged program with `--version` (it must match the release tag) and `--list-providers` (no agent may be installed). The workflow runs it for Linux in clean Ubuntu 22.04 and Debian 12 containers without a network. On the Mac, a sandbox hides the folders in which agents are installed.
+
+The **CLI Packages** workflow (`.github/workflows/cli-packages.yml`) builds all three and publishes nothing itself; the **App Release** workflow calls it for a release tag. To test a build by hand, run it from `main` and download the workflow artifacts. `macos` can be `signed` (default), `unsigned`, or `skip`:
+
+```bash
+gh workflow run cli-packages.yml --ref main -f macos=signed
+```
+
+Locally, `./scripts/package-cli.sh` writes to `target/cli-packages/` (`--out <dir>` for another folder). It needs `cargo-about` (see above); on Linux also `musl-gcc` (`musl-tools` on Ubuntu, `musl` on Arch) and `rustup target add <arch>-unknown-linux-musl`; on macOS `--unsigned` when you have no certificate.
+
+**First signed build.** Before the first release with `creso`, run the workflow with `macos=signed`, download the macOS archive from the run **with a browser**, unpack it, and start `creso --version` in Terminal on a Mac: it must print the version without a Gatekeeper message.
+
 ## After publishing
 
 Publishing a stable release starts the **Published Release** workflow (`.github/workflows/release.yml`). Once the extension check passes, its jobs run on their own, and each skips what is already done, so a rerun is safe:
@@ -237,6 +264,7 @@ Publishing a stable release starts the **Published Release** workflow (`.github/
 | `rebuild-website` | Starts the website build (see [Update the website](#update-the-website)). |
 | `readme-links` | Points the README download links at the new version and commits to `main` ([Update the README download links](#update-the-readme-download-links)). |
 | `homebrew-cask` | Sets `version` and `sha256` of the [CresoEdit cask](https://github.com/cresohq/homebrew-tap/blob/main/Casks/cresoedit.rb) and pushes to the tap ([Update the Homebrew cask](#update-the-homebrew-cask)). |
+| `homebrew-formula` | Writes the `creso` formula for the new version and pushes to the tap ([Update the Homebrew formula](#update-the-homebrew-formula)). |
 | `sdk-version`, `publish-sdk` | Publishes the extension SDK on crates.io when its version is new, after your approval ([Publish the extension SDK](#publish-the-extension-sdk)). |
 | `announce` | Posts `CresoEdit vX.Y.Z` in [Announcements](https://github.com/cresohq/cresoedit/discussions/categories/announcements) ([Announce the release](#announce-the-release)). |
 
@@ -258,6 +286,19 @@ rm /tmp/tap-key /tmp/tap-key.pub
 ```
 
 By hand: compute the checksum with `shasum -a 256`, run `python3 -I scripts/release-followups.py cask X.Y.Z <sha256> <tap>/Casks/cresoedit.rb`, and push. To check the result, refresh the tap with `brew update` and run `brew audit --cask --strict cresohq/tap/cresoedit`.
+
+## Update the Homebrew formula
+
+The `homebrew-formula` job downloads the published `creso` packages, checks them against their `.sha256` files, fills the template [`packaging/homebrew/creso.rb`](../packaging/homebrew/creso.rb) with the version and the checksums, and pushes it as `Formula/creso.rb` to `cresohq/homebrew-tap`, with the same deploy key as the cask and after the cask job. It never goes back to an older version. The first release with `creso` packages creates the file; add `brew install cresohq/tap/creso` to the tap's README then. Change the formula in the template, never only in the tap: the next release overwrites it.
+
+By hand, with a clone of the tap in `<tap>`:
+
+```bash
+gh release download vX.Y.Z --repo cresohq/cresoedit --pattern 'creso-cli-*.sha256' --dir target/creso-sums
+python3 -I scripts/release-followups.py formula X.Y.Z target/creso-sums <tap>/Formula/creso.rb
+```
+
+Then commit and push in the tap. To check the result, run `brew update`, `brew audit --strict --formula cresohq/tap/creso`, `brew install cresohq/tap/creso`, and `brew test cresohq/tap/creso`.
 
 ## Update the AUR package
 
