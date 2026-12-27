@@ -9,6 +9,7 @@ WHAT YOU CAN DO
 • Attach photos and screenshots
 • See the Git status of a project, Creso Pilot, and your routines
 • Pair several computers and switch between them
+• Call your Mac with Live and talk to your agents, in German or English
 
 PAIRING
 In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.
@@ -17,7 +18,8 @@ PRIVATE BY DESIGN
 • The app connects only to the computers you pair. There is no account and no server of ours in between.
 • No ads, no tracking, no analytics
 • Access tokens stay in the Keychain of your iPhone and are not part of backups
-• The app is connected only while it is open. It does nothing in the background and sends no notifications.
+• The app is connected only while it is open. Only a Live call that you started goes on in the background until you hang up.
+• The microphone is on only during a Live call. The speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. The app stores no recordings.
 
 The agents run on your computer with the programs and accounts you set up there. They are not part of this app.
 
