@@ -51,7 +51,7 @@ fn editing(cx: &mut TestAppContext) -> (Entity<RoutinesView>, &mut VisualTestCon
     let host = WindowActions::new(|_, _, _| {});
     let (view, cx) = cx.add_window_view(|_, cx| RoutinesView::new(project, host, cx));
     view.update_in(cx, |view, window, cx| {
-        view.open_form(Some("r1"), window, cx)
+        view.open_form(Some("r1"), window, cx);
     });
     (view, cx, dir)
 }
