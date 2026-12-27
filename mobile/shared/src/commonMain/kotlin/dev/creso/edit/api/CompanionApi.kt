@@ -44,6 +44,11 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     suspend fun refreshAccountUsage(): List<AccountUsage> =
         call(serializer<AccountUsageResponse>(), "POST", "/api/v1/usage/refresh").accounts
 
+    /** The saved conversations of Live, the newest first. */
+    suspend fun callConversations(): List<CallConversation> = get<CallConversations>(CONVERSATIONS).conversations
+
+    suspend fun deleteCallConversation(id: String) = command("DELETE", "$CONVERSATIONS/${escape(id)}")
+
     suspend fun workspaceChats(workspace: String): WorkspaceChats = get("${workspacePath(workspace)}/chats")
 
     suspend fun workspaceGit(workspace: String): GitOverview = get("${workspacePath(workspace)}/git")
@@ -201,6 +206,8 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     companion object {
         const val NO_ANSWER = "No answer from CresoEdit."
         const val NOT_CRESOEDIT = "The answer from this address is not from CresoEdit."
+
+        private const val CONVERSATIONS = "/api/v1/live/conversations"
 
         private fun workspacePath(workspace: String) = "/api/v1/workspaces/${escape(workspace)}"
 

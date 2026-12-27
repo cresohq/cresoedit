@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use creso_agents::{ChatMessageRole, PermissionOptionKind};
 use creso_remote::{
-    ChatDetailDto, LiveAnswer, LiveRequest, RemoteBridge, RemoteCommand, RemoteRunState,
-    WorkspaceOverviewDto,
+    ChatDetailDto, LiveAnswer, LiveRequest, LiveWatchedChat, RemoteBridge, RemoteCommand,
+    RemoteRunState, WorkspaceOverviewDto,
 };
 
 use crate::risk::{AnswerBy, answer_by, option_of};
@@ -47,6 +47,8 @@ pub(crate) struct Turn {
     /// Error of the turn before, which the chat shows until the new one starts.
     old_error: Option<String>,
     started: bool,
+    /// It was sent in an earlier call, so its project may not be open now.
+    is_earlier: bool,
 }
 
 /// What is known about the chats.
@@ -76,6 +78,7 @@ impl Watch {
                 after: chat.and_then(newest_message),
                 old_error: chat.and_then(error_of),
                 started: false,
+                is_earlier: false,
             },
         )
     }
@@ -87,6 +90,35 @@ impl Watch {
             self.turns.insert(key, earlier);
         } else {
             self.turns.remove(&key);
+        }
+    }
+
+    /// The chats whose end the user has not heard about, for going on with [`Self::follow`] in a
+    /// later call.
+    pub(crate) fn followed(&self) -> Vec<LiveWatchedChat> {
+        self.turns
+            .iter()
+            .map(|((workspace_id, chat_id), turn)| LiveWatchedChat {
+                workspace_id: workspace_id.clone(),
+                chat_id: chat_id.clone(),
+                after: turn.after,
+                old_error: turn.old_error.clone(),
+                started: turn.started,
+            })
+            .collect()
+    }
+
+    /// Goes on with chats of an earlier call. What ended meanwhile is told at once.
+    pub(crate) fn follow(&mut self, chats: Vec<LiveWatchedChat>) {
+        for chat in chats {
+            let turn = Turn {
+                since: Instant::now(),
+                after: chat.after,
+                old_error: chat.old_error,
+                started: chat.started,
+                is_earlier: true,
+            };
+            self.turns.insert((chat.workspace_id, chat.chat_id), turn);
         }
     }
 
@@ -149,6 +181,9 @@ impl Watch {
     fn poll_turns(&mut self, bridge: &RemoteBridge, notices: &mut Vec<Notice>) {
         self.turns.retain(|(workspace_id, chat_id), turn| {
             let Some(chat) = bridge.active_chat_detail(workspace_id, chat_id) else {
+                if turn.is_earlier && overview(bridge, workspace_id).is_none() {
+                    return true;
+                }
                 // A chat that was just started shows up a moment later.
                 return !turn.started && turn.since.elapsed() < START_LIMIT;
             };

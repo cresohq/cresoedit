@@ -12,6 +12,9 @@ use clean::clean;
 /// A sentence without an end is cut here at the latest, in characters.
 const LONGEST_SENTENCE: usize = 240;
 
+/// A shorter sentence is spoken together with the next one: by itself the voice often garbles it.
+const SHORTEST_SENTENCE: usize = 16;
+
 /// Words whose final period does not end a sentence (lowercase, without that period).
 const ABBREVIATIONS: &[&str] = &[
     "z.b", "d.h", "u.a", "o.ä", "bzw", "ca", "usw", "ggf", "vgl", "nr", "dr", "evtl", "inkl",
@@ -62,6 +65,8 @@ pub struct Speakable {
     /// Fence characters of the open code block.
     fence: Option<&'static str>,
     in_table: bool,
+    /// A short sentence that waits for the next one.
+    short: Option<String>,
 }
 
 impl Default for Speakable {
@@ -71,6 +76,7 @@ impl Default for Speakable {
             line_start: true,
             fence: None,
             in_table: false,
+            short: None,
         }
     }
 }
@@ -84,9 +90,16 @@ impl Speakable {
 
     /// Returns the rest, because the agent stopped writing or does something else first.
     pub fn finish(&mut self) -> Vec<Piece> {
-        let pieces = self.take(true);
+        let mut pieces = self.take(true);
+        pieces.extend(self.short.take().map(Piece::Say));
         *self = Self::default();
         pieces
+    }
+
+    /// Whether what comes next is normal text, not part of code or a table.
+    pub(crate) fn is_in_text(&self) -> bool {
+        let quotes = self.pending.bytes().filter(|byte| *byte == b'`').count();
+        self.fence.is_none() && !self.in_table && quotes % 2 == 0
     }
 
     fn take(&mut self, finished: bool) -> Vec<Piece> {
@@ -96,7 +109,10 @@ impl Speakable {
                 match self.block_line(finished) {
                     BlockLine::Unknown => break,
                     BlockLine::Taken(piece) => {
-                        pieces.extend(piece);
+                        if let Some(piece) = piece {
+                            pieces.extend(self.short.take().map(Piece::Say));
+                            pieces.push(piece);
+                        }
                         continue;
                     }
                     BlockLine::Text => self.line_start = false,
@@ -107,9 +123,24 @@ impl Speakable {
             };
             let sentence: String = self.pending.drain(..end).collect();
             self.line_start = line_ended;
-            pieces.extend(clean(&sentence).map(Piece::Say));
+            if let Some(sentence) = clean(&sentence) {
+                pieces.extend(self.join_short(sentence).map(Piece::Say));
+            }
         }
         pieces
+    }
+
+    /// Puts a short sentence in front of the next one. Returns what can be spoken now.
+    fn join_short(&mut self, sentence: String) -> Option<String> {
+        let sentence = match self.short.take() {
+            Some(short) => format!("{short} {sentence}"),
+            None => sentence,
+        };
+        if sentence.chars().count() < SHORTEST_SENTENCE {
+            self.short = Some(sentence);
+            return None;
+        }
+        Some(sentence)
     }
 
     /// Takes a line that belongs to a code block or table.

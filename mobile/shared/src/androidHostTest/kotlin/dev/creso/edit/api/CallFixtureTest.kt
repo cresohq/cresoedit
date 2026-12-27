@@ -18,7 +18,7 @@ class CallFixtureTest {
     fun theComputerReadsEveryCommandOfThisApp() {
         val commands = listOf(
             CallCommand.Start(language = "de-DE"),
-            CallCommand.Start("call-1", "codex", "work", "fast", "ryan", "en-US"),
+            CallCommand.Start("call-1", "codex", "work", "fast", "ryan", "en-US", "talk1"),
             CallCommand.Say("What is going on?"),
             CallCommand.Say("Yes", "ws-1/chat-1/1"),
             CallCommand.Hearing(true),
@@ -36,7 +36,7 @@ class CallFixtureTest {
     fun thisAppReadsEveryMessageOfTheComputer() {
         for ((text, event) in events) assertNotNull(event, text)
         val read = events.map { it.second }
-        assertEquals(CallEvent.Started("call-1", "Codex", "serena", listOf("serena", "ryan")), read.first())
+        assertEquals(CallEvent.Started("call-1", "Codex", "serena", listOf("serena", "ryan"), "talk1"), read.first())
         assertEquals(CallState.entries, read.filterIsInstance<CallEvent.State>().map { it.state })
         assertEquals(CallSpeaker.entries, read.filterIsInstance<CallEvent.Line>().map { it.who })
         val requests = read.filterIsInstance<CallEvent.Request>().map { it.request }

@@ -96,7 +96,9 @@ private fun TopBar(computer: Computer, status: ComputerStatus, session: Computer
             )
             Icon(Icons.Down, null, Modifier.size(18.dp), Creso.colors.muted)
         }
-        if (session?.me?.live == true) IconAction(Icons.Live, "Live", { calls.open(computer, session) })
+        if (session?.me?.live == true) {
+            IconAction(Icons.Live, "Live", { if (calls.isRunning) calls.show() else navigator.open(Overlay.Calls) })
+        }
         if (session?.me?.accountUsage == true) IconAction(Icons.Usage, "Usage limits", { navigator.open(Overlay.Usage) })
         IconAction(Icons.Settings, "Settings", { navigator.open(Overlay.Settings) })
     }

@@ -1,4 +1,17 @@
 {
+  "GET /api/v1/live/conversations": {
+    "body": {
+      "conversations": [
+        {
+          "agent": "Codex",
+          "id": "talk1",
+          "title": "How is the cart?",
+          "updated_at_secs": 1800000000
+        }
+      ]
+    },
+    "status": 200
+  },
   "GET /api/v1/me": {
     "body": {
       "account_usage": true,

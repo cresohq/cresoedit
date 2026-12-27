@@ -47,7 +47,7 @@ object Icons {
         "M2 2l20 20", "M9 9v3a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.7",
         "M17 16.9A7 7 0 0 1 5 12v-2M19 10v2a7 7 0 0 1-.1 1.2", "M12 19v3",
     )
-    val HangUp = icon("M3 15.5c5-5 13-5 18 0l-2 2.5l-3.5-1.5V14c-2.2-.8-4.8-.8-7 0v2.5L5 18z", filled = true)
+    val HangUp = icon("M3 12.6c5-5 13-5 18 0l-2 2.5l-3.5-1.5V11.1c-2.2-.8-4.8-.8-7 0v2.5L5 15.1z", filled = true)
     val Send = icon("M12 19V5", "M5 12l7-7 7 7")
     val Stop = icon("M7 7h10v10H7z", filled = true)
     val Camera = icon(

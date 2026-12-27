@@ -3,6 +3,7 @@
     {
       "agent": "Codex",
       "call_id": "call-1",
+      "conversation_id": "talk1",
       "type": "started",
       "voice": "serena",
       "voices": [
@@ -141,16 +142,17 @@
   ],
   "sent": [
     {
-      "message": "Start(LiveStart { call_id: None, provider: None, profile_id: None, model: None, voice: None, language: \"de-DE\" })",
+      "message": "Start(LiveStart { call_id: None, conversation_id: None, provider: None, profile_id: None, model: None, voice: None, language: \"de-DE\" })",
       "send": {
         "language": "de-DE",
         "type": "start"
       }
     },
     {
-      "message": "Start(LiveStart { call_id: Some(\"call-1\"), provider: Some(Codex), profile_id: Some(\"work\"), model: Some(\"fast\"), voice: Some(\"ryan\"), language: \"en-US\" })",
+      "message": "Start(LiveStart { call_id: Some(\"call-1\"), conversation_id: Some(\"talk1\"), provider: Some(Codex), profile_id: Some(\"work\"), model: Some(\"fast\"), voice: Some(\"ryan\"), language: \"en-US\" })",
       "send": {
         "call_id": "call-1",
+        "conversation_id": "talk1",
         "language": "en-US",
         "model": "fast",
         "profile_id": "work",

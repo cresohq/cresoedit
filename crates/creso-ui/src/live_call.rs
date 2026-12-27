@@ -81,6 +81,10 @@ pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
         .detach();
 }
 
+/// Asked first when the phone chose no agent: they answered fastest in measured calls.
+const QUICK_PROVIDERS: [ProviderId; 3] =
+    [ProviderId::Claude, ProviderId::Cursor, ProviderId::Codex];
+
 /// The agent the phone chose, or else the first one that is installed, with its display name.
 fn agent_for(start: &LiveStart, cx: &App) -> Option<(String, SessionLaunchSpec)> {
     let profiles = &cx.try_global::<SharedAgentProfiles>()?.config;
@@ -92,8 +96,9 @@ fn agent_for(start: &LiveStart, cx: &App) -> Option<(String, SessionLaunchSpec)>
     };
     let (provider, binary) = match start.provider {
         Some(provider) => (provider, binary_of(provider)?),
-        None => ALL_PROVIDERS
+        None => QUICK_PROVIDERS
             .into_iter()
+            .chain(ALL_PROVIDERS)
             .find_map(|provider| Some((provider, binary_of(provider)?)))?,
     };
     let profile = start

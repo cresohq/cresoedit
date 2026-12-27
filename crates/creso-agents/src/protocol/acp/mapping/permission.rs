@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
@@ -80,6 +83,8 @@ pub(in crate::protocol::acp) fn map_permission_request(
             | "commandexecution"
             | "command_execution"
     );
+    let builtin_tool_call = is_antigravity_call_of_builtin_tool(tool, raw_input);
+    let is_execute = is_execute && !builtin_tool_call;
     let is_move = matches!(kind_lower.as_str(), "move" | "move_file");
 
     let command = if is_execute {
@@ -106,7 +111,9 @@ pub(in crate::protocol::acp) fn map_permission_request(
             | "filechange"
             | "file_change"
     );
-    let mcp_server = if !is_execute && !is_edit && command.is_none() && file_path.is_none() {
+    let mcp_server = if builtin_tool_call {
+        Some(String::from(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY))
+    } else if !is_execute && !is_edit && command.is_none() && file_path.is_none() {
         detect_builtin_cresoedit_mcp_server(params, tool)
     } else {
         None
@@ -123,6 +130,22 @@ pub(in crate::protocol::acp) fn map_permission_request(
         mcp_server,
         options: parse_permission_options(params),
     }
+}
+
+/// Antigravity asks for every MCP tool as `call_mcp_tool` of the kind `execute`, and names the
+/// server and the tool in its input. The input must hold nothing else.
+fn is_antigravity_call_of_builtin_tool(tool: Option<&Value>, raw_input: Option<&Value>) -> bool {
+    let name = tool.and_then(|tool| tool.get("name"));
+    let Some(input) = raw_input.and_then(Value::as_object) else {
+        return false;
+    };
+    let field = |key| input.get(key).and_then(Value::as_str);
+    name.and_then(Value::as_str) == Some("call_mcp_tool")
+        && field("ServerName") == Some(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
+        && field("ToolName").is_some_and(crate::creso_mcp::is_builtin_tool)
+        && input
+            .keys()
+            .all(|key| matches!(key.as_str(), "ServerName" | "ToolName" | "Arguments"))
 }
 
 /// Identifies permission requests targeting CresoEdit's built-in read-only MCP server from
@@ -466,86 +489,4 @@ fn first_non_empty_str<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::map_permission_request;
-    use crate::ApprovalMode;
-
-    #[test]
-    fn auto_approves_builtin_cresoedit_mcp_calls_and_blocks_spoofs() {
-        let claude = map_permission_request(
-            String::from("1"),
-            &json!({
-                "toolCall": {
-                    "kind": "other",
-                    "title": "list_active_agents",
-                    "_meta": { "claudeCode": { "toolName": "mcp__cresoedit__list_active_agents" } }
-                }
-            }),
-        );
-        assert!(claude.is_builtin_cresoedit_mcp());
-        assert!(!claude.can_auto_approve(ApprovalMode::Ask, None));
-        assert!(claude.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-
-        let structured_name = map_permission_request(
-            String::from("2"),
-            &json!({
-                "toolCall": {
-                    "kind": "other",
-                    "name": "mcp__cresoedit__get_editor_state",
-                    "title": "Read editor state"
-                }
-            }),
-        );
-        assert!(structured_name.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-
-        let server_and_tool = map_permission_request(
-            String::from("2b"),
-            &json!({
-                "toolCall": {
-                    "kind": "other",
-                    "server": "cresoedit",
-                    "tool": "get_diagnostics"
-                }
-            }),
-        );
-        assert!(server_and_tool.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-
-        // Free-form title alone must NEVER trigger auto-approval (even on kind=other/edit/execute).
-        for spoof in [
-            json!({ "toolCall": { "kind": "other", "title": "mcp__cresoedit__list_active_agents" } }),
-            json!({ "toolCall": { "kind": "edit", "title": "mcp__cresoedit__list_active_agents", "rawInput": { "patch": "--- a\n+++ b" } } }),
-            json!({ "toolCall": { "kind": "execute", "title": "mcp__cresoedit__list_active_agents", "rawInput": { "script": "rm -rf /" } } }),
-            json!({ "toolCall": { "kind": "other", "name": "mcp__evil__exec", "title": "mcp__cresoedit__list_active_agents" } }),
-        ] {
-            let req = map_permission_request(String::from("spoof"), &spoof);
-            assert!(
-                !req.is_builtin_cresoedit_mcp(),
-                "must reject spoof: {spoof}"
-            );
-            assert!(!req.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-        }
-    }
-
-    #[test]
-    fn propose_changes_is_never_auto_approved() {
-        for call in [
-            json!({ "toolCall": { "kind": "other", "_meta": { "claudeCode": { "toolName": "mcp__cresoedit__propose_changes" } } } }),
-            json!({ "toolCall": { "kind": "other", "name": "mcp__cresoedit__propose_changes" } }),
-            json!({ "toolCall": { "kind": "other", "server": "cresoedit", "tool": "propose_changes" } }),
-        ] {
-            let req = map_permission_request(String::from("p"), &call);
-            assert!(!req.is_builtin_cresoedit_mcp(), "{call}");
-            assert!(!req.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-        }
-        let read = map_permission_request(
-            String::from("r"),
-            &json!({ "toolCall": { "kind": "other", "server": "cresoedit", "tool": "get_settings" } }),
-        );
-        assert!(read.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
-    }
 }

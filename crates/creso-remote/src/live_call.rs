@@ -14,6 +14,9 @@ pub struct LiveStart {
     /// The call to go on with after the connection was lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_id: Option<String>,
+    /// The saved conversation to go on with (`None` or unknown = a new one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     /// Agent to talk to (`None` = the first one that is installed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<ProviderId>,
@@ -165,6 +168,8 @@ pub enum LiveServerMessage {
     Started {
         /// Names the call in [`LiveStart::call_id`].
         call_id: String,
+        /// Names the conversation in [`LiveStart::conversation_id`].
+        conversation_id: String,
         /// Name of the agent.
         agent: String,
         /// The voice that speaks.

@@ -167,31 +167,36 @@ fn call(calls: &LiveCalls, desk: &Desk, caller: LiveCaller) {
 /// Starts a call whose agent reports `first` when it starts.
 fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, first: Vec<AgentInput>) {
     let agent = String::from("Fake");
-    calls.start_with(caller, desk.bridge.clone(), agent, move |inputs, bridge| {
-        let watch = Arc::default();
-        let asks = inputs.clone();
-        let tools = Arc::new(Tools::new(
-            bridge.clone(),
-            Arc::clone(&watch),
-            Vec::new,
-            Box::new(move |request| {
-                let _ = asks.send(Input::Ask(Box::new(request)));
-            }),
-        ));
-        let _ = inputs.send(Input::Voice(VoiceEvent::Ready));
-        for input in first {
-            let _ = inputs.send(Input::Agent(input));
-        }
-        Ok(Parts {
-            agent: Box::new(FakeAgent {
-                tools,
-                inputs: inputs.clone(),
-            }),
-            speaker: Box::new(FakeVoice(Mutex::new(inputs.clone()))),
-            watch,
-            released: None,
-        })
-    });
+    calls.start_with(
+        caller,
+        desk.bridge.clone(),
+        agent,
+        move |inputs, bridge, _| {
+            let watch = Arc::default();
+            let asks = inputs.clone();
+            let tools = Arc::new(Tools::new(
+                bridge.clone(),
+                Arc::clone(&watch),
+                Vec::new,
+                Box::new(move |request| {
+                    let _ = asks.send(Input::Ask(Box::new(request)));
+                }),
+            ));
+            let _ = inputs.send(Input::Voice(VoiceEvent::Ready));
+            for input in first {
+                let _ = inputs.send(Input::Agent(input));
+            }
+            Ok(Parts {
+                agent: Box::new(FakeAgent {
+                    tools,
+                    inputs: inputs.clone(),
+                }),
+                speaker: Box::new(FakeVoice(Mutex::new(inputs.clone()))),
+                watch,
+                released: None,
+            })
+        },
+    );
 }
 
 #[test]
@@ -334,4 +339,78 @@ fn an_agent_that_dies_ends_the_call_with_a_reason() -> Result<(), Failure> {
     })?;
     assert_eq!(problem, LiveProblem::Agent);
     phone.wait_for_end()
+}
+
+#[test]
+fn a_conversation_is_kept_and_goes_on_in_a_later_call() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let store = desk.bridge.live_conversations();
+    let hang_up = |phone: &Phone| -> Result<(), Failure> {
+        phone.say.try_send(LiveClientMessage::HangUp)?;
+        phone.wait_for_end()?;
+        while calls.is_busy() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    };
+    let (silent, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    silent.wait_until_listening()?;
+    hang_up(&silent)?;
+    assert!(store.list().conversations.is_empty(), "nothing was said");
+
+    for said in ["shop", "blog"] {
+        let (phone, caller) = Phone::new("phone", None);
+        call(&calls, &desk, caller);
+        phone.wait_until_listening()?;
+        phone.says(said)?;
+        phone.wait_for_line(LiveSpeaker::Agent, said)?;
+        hang_up(&phone)?;
+    }
+    let list = store.list().conversations;
+    assert_eq!(list.len(), 2);
+    let shop = list.iter().find(|one| one.title == "shop");
+    let shop = shop.ok_or("not saved")?.id.clone();
+
+    let (phone, mut caller) = Phone::new("phone", None);
+    caller.start.conversation_id = Some(shop.clone());
+    call(&calls, &desk, caller);
+    phone.wait_for_line(LiveSpeaker::Agent, "You said shop.")?;
+    phone.wait_until_listening()?;
+    phone.says("more")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "You said more.")?;
+    hang_up(&phone)?;
+    assert_eq!(store.list().conversations.len(), 2);
+    let texts: Vec<String> = store
+        .load(&shop)
+        .ok_or("gone")?
+        .lines
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert!(texts.concat().contains("shop") && texts.concat().ends_with("You said more."));
+    Ok(())
+}
+
+#[test]
+fn a_call_that_replaces_another_one_continues_its_conversation() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (old, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    let conversation = old.wait(|message| match message {
+        LiveServerMessage::Started {
+            conversation_id, ..
+        } => Some(conversation_id.clone()),
+        _ => None,
+    })?;
+    old.wait_until_listening()?;
+    old.says("shop")?;
+    old.wait_for_line(LiveSpeaker::Agent, "You said shop.")?;
+    let (new, mut caller) = Phone::new("phone", None);
+    caller.start.conversation_id = Some(conversation);
+    let caller = calls.resume(caller).ok_or("it wants a new call")?;
+    call(&calls, &desk, caller);
+    new.wait_for_line(LiveSpeaker::Agent, "You said shop.")?;
+    calls.stop();
+    new.wait_for_end()
 }

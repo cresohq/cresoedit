@@ -158,7 +158,7 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 
 | The phone sends | Meaning |
 | --- | --- |
-| `start` | First message. `language` is a tag such as `de-DE`; `provider`, `profile_id`, `model`, and `voice` are optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on. |
+| `start` | First message. `language` is a tag such as `de-DE`; `provider`, `profile_id`, `model`, and `voice` are optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on; otherwise a new call starts, which continues the saved conversation `conversation_id` if it still exists. |
 | `say` | A finished sentence of the user. It also interrupts what the computer is doing. `answers` is the `id` of the request whose question was played to its end right before; without it, a "yes" allows nothing. |
 | `hearing` | Whether the user is speaking (`active`), so the computer does not start with news. Repeated every few seconds while the user goes on. |
 | `hold` | The phone can neither listen nor play (`active`), for example during a phone call. |
@@ -166,13 +166,15 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 
 | CresoEdit sends | Meaning |
 | --- | --- |
-| `started` | `call_id`, the agent, the voice in use, and all `voices`. |
+| `started` | `call_id`, `conversation_id`, the agent, the voice in use, and all `voices`. |
 | `state` | `connecting`, `listening`, `working`, or `speaking`, with the current `turn`. |
 | `line` | A line of the transcript. The same `id` replaces the earlier text. |
 | `request`, `request_done` | A permission or plan the user is asked about. `answer` is `voice` (a spoken yes or no is enough), `tap`, or `computer`. Buttons use the normal REST endpoints. |
 | `asking` | The voice asks about the request `id` now. The phone shows that one. |
 | `failed`, `ended` | Why the call cannot go on (`problem`), and its end. |
 | Binary message | Sound: 4 bytes with the turn (unsigned, little endian), then 16-bit mono PCM at 24 kHz. Sound of an earlier turn is dropped. |
+
+`GET /api/v1/live/conversations` lists the saved conversations (`id`, `title`, `agent`, `updated_at_secs`), the newest first, and `DELETE /api/v1/live/conversations/{id}` deletes one. They are files in the `live-conversations` folder next to `remote-devices.json`. The agent of a later call gets the end of the transcript as text, so it can be another agent than before.
 
 The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere.
 

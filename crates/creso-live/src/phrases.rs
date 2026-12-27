@@ -61,7 +61,7 @@ impl Language {
         )
     }
 
-    /// Its name for the agent.
+    /// Its name for the agent and the voice.
     pub(crate) const fn name(self) -> &'static str {
         self.pick("German", "English")
     }
@@ -82,7 +82,15 @@ impl Language {
     }
 
     pub(crate) const fn yes_or_no(self) -> &'static str {
-        self.pick("Ja oder nein?", "Yes or no?")
+        self.pick("Sag bitte ja oder nein.", "Please say yes or no.")
+    }
+
+    /// Said when the agent ended its turn without an answer.
+    pub(crate) const fn no_answer(self) -> &'static str {
+        self.pick(
+            "Darauf habe ich keine Antwort bekommen. Frag mich bitte noch einmal.",
+            "I did not get an answer to that. Please ask me again.",
+        )
     }
 
     /// The question about a waiting request, or why it cannot be answered by voice, in parts

@@ -6,6 +6,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use super::{VoiceClient, VoiceError};
+use crate::phrases::Language;
 
 /// Slower than this, the voice stutters.
 const SLOWEST_SPEED: f64 = 1.05;
@@ -44,6 +45,7 @@ impl Speaker {
     /// Starts the voice with `start` on a new thread and reports to `events`.
     pub(crate) fn new(
         voice: String,
+        language: Language,
         start: impl FnOnce() -> Result<VoiceClient, VoiceError> + Send + 'static,
         events: impl Fn(VoiceEvent) + Send + 'static,
     ) -> std::io::Result<Self> {
@@ -58,7 +60,7 @@ impl Speaker {
                     Err(err) => return events(VoiceEvent::Failed(err.to_string())),
                 };
                 events(VoiceEvent::Ready);
-                speak_all(&client, &voice, &queue, &current, &events);
+                speak_all(&client, (&voice, language), &queue, &current, &events);
             })?;
         Ok(Self { sentences, turn })
     }
@@ -76,7 +78,7 @@ impl Speaker {
 
 fn speak_all(
     client: &VoiceClient,
-    voice: &str,
+    (voice, language): (&str, Language),
     queue: &mpsc::Receiver<Sentence>,
     current: &AtomicU32,
     events: &impl Fn(VoiceEvent),
@@ -86,7 +88,7 @@ fn speak_all(
     for Sentence { turn, text } in queue {
         let wanted = || current.load(Ordering::Acquire) == turn;
         if wanted() {
-            let made = client.speak(&text, voice, |pcm| {
+            let made = client.speak(&text, voice, language, |pcm| {
                 if wanted() {
                     events(VoiceEvent::Sound { turn, pcm });
                 }
@@ -119,6 +121,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{Speaker, VoiceEvent};
+    use crate::phrases::Language;
     use crate::voice::test_server::VoiceServer;
     use crate::voice::{VoiceClient, VoiceError};
 
@@ -132,6 +135,7 @@ mod tests {
         let (events, seen) = mpsc::channel();
         let speaker = Speaker::new(
             String::from("serena"),
+            Language::German,
             move || Ok(client),
             move |event| {
                 let _ = events.send(event);
@@ -156,6 +160,7 @@ mod tests {
         let (events, seen) = mpsc::channel();
         let _speaker = Speaker::new(
             String::from("serena"),
+            Language::German,
             || Err(VoiceError::NotReady),
             move |event| {
                 let _ = events.send(event);

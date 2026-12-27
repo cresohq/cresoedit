@@ -21,8 +21,8 @@ data class CallChoice(
     /** Another agent has other accounts and models. */
     fun withProvider(next: String?): CallChoice = copy(provider = next, profileId = null, model = null)
 
-    fun start(callId: String?, phoneLanguage: String) =
-        CallCommand.Start(callId, provider, profileId, model, voice, language ?: phoneLanguage)
+    fun start(callId: String?, phoneLanguage: String, conversationId: String? = null) =
+        CallCommand.Start(callId, provider, profileId, model, voice, language ?: phoneLanguage, conversationId)
 
     companion object {
         /** The languages the voice speaks. */

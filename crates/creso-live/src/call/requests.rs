@@ -76,6 +76,7 @@ impl Call {
         let id = request.id.clone();
         self.add_request(request);
         self.requests.ask_again(&id);
+        self.talk.expect_no_answer();
     }
 
     /// Forgets that a question was asked whose answer is not there yet.

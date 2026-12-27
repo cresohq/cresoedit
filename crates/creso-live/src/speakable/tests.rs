@@ -54,6 +54,17 @@ fn code_and_tables_are_announced_once_and_left_out() {
 }
 
 #[test]
+fn a_tiny_sentence_is_spoken_with_the_next_one() {
+    let mut speakable = Speakable::default();
+    assert_eq!(speakable.push("Gerne. Ich"), []);
+    assert_eq!(
+        speakable.push(" starte einen Chat. Okay. "),
+        [say("Gerne. Ich starte einen Chat.")]
+    );
+    assert_eq!(speakable.finish(), [say("Okay.")]);
+}
+
+#[test]
 fn an_unfinished_code_block_is_never_spoken() {
     let mut speakable = Speakable::default();
     assert_eq!(speakable.push("``"), []);
@@ -68,7 +79,7 @@ fn markdown_links_paths_and_hashes_are_shortened() {
         all(
             "- **Fertig:** siehe [PR 12](https://example.com/12) und `crates/creso-live/src/lib.rs`."
         ),
-        [say("Fertig:"), say("siehe PR 12 und lib.rs.")]
+        [say("Fertig: siehe PR 12 und lib.rs.")]
     );
     assert_eq!(
         all("Commit 0d3f2ba2ab12cd34 liegt auf https://example.com/a.b. Tests und/oder Doku ✅"),
@@ -76,7 +87,7 @@ fn markdown_links_paths_and_hashes_are_shortened() {
     );
     assert_eq!(
         all("## Stand\n1. Erstens\n2. Zweitens"),
-        [say("Stand"), say("Erstens"), say("Zweitens")]
+        [say("Stand Erstens Zweitens")]
     );
     assert_eq!(all("---\n✅\n"), []);
 }

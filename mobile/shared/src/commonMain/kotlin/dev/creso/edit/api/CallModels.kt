@@ -12,7 +12,10 @@ import kotlinx.serialization.json.jsonObject
 /** What the app sends in a call, over `/api/v1/live`. */
 @Serializable
 sealed interface CallCommand {
-    /** Starts a call, or goes on with [callId] after the connection was lost. */
+    /**
+     * Starts a call, or goes on with [callId] after the connection was lost. A new call continues the saved
+     * [conversationId], if there is one.
+     */
     @Serializable
     @SerialName("start")
     data class Start(
@@ -22,6 +25,7 @@ sealed interface CallCommand {
         val model: String? = null,
         val voice: String? = null,
         val language: String,
+        val conversationId: String? = null,
     ) : CallCommand
 
     /** [answers] names the request whose question the user heard to its end right before. */
@@ -99,7 +103,13 @@ data class CallRequest(
 /** What the computer sends in a call. */
 sealed interface CallEvent {
     @Serializable
-    data class Started(val callId: String, val agent: String = "", val voice: String = "", val voices: List<String> = emptyList()) : CallEvent
+    data class Started(
+        val callId: String,
+        val agent: String = "",
+        val voice: String = "",
+        val voices: List<String> = emptyList(),
+        val conversationId: String? = null,
+    ) : CallEvent
 
     /** [turn] grows whenever the user takes the turn; sound of an earlier one is out of date. */
     @Serializable
@@ -159,3 +169,10 @@ sealed interface CallEvent {
         }
     }
 }
+
+/** A saved conversation. [title] is the first thing the user said in it. */
+@Serializable
+data class CallConversation(val id: String, val title: String = "", val agent: String = "", val updatedAtSecs: Long = 0)
+
+@Serializable
+data class CallConversations(val conversations: List<CallConversation> = emptyList())

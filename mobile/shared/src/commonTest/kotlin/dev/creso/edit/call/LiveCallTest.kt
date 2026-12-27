@@ -34,7 +34,7 @@ class LiveCallTest {
             if (!reachable) throw NoAnswerException()
             FakeCallConnection().also(connections::add)
         }
-        return LiveCall(backgroundScope, audio, open, networkChanges, choice, testScheduler.timeSource).also {
+        return LiveCall(backgroundScope, audio, open, networkChanges, choice, clock = testScheduler.timeSource).also {
             it.start()
             runCurrent()
         }
@@ -155,7 +155,7 @@ class LiveCallTest {
         reachable = true
         advanceTimeBy(1_100)
         assertEquals(2, connections.size)
-        assertEquals(CallCommand.Start("call-1", language = "de-DE"), computer.said.single())
+        assertEquals(CallCommand.Start("call-1", language = "de-DE", conversationId = "talk-1"), computer.said.single())
         computer.emit(CallEvent.Started("call-1", "Codex"))
         computer.emit(CallEvent.Line(0, CallSpeaker.Host, "Hello"))
         computer.state(0, CallState.Listening)

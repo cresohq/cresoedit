@@ -11,7 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - **Phone app for Android and iPhone:** a native app that does what the Remote Companion web app does and pairs with several computers, so you can switch between them at the top. Pair it with the same QR code, or try it without a computer in its demo. On Android, [sign up as a tester](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#get-the-android-app-as-a-tester) to get it from Google Play once the test starts. For the iPhone, build it [from source](https://github.com/cresohq/cresoedit/blob/main/mobile/README.md#building-for-the-iphone).
-- **Talk to your agents (Live):** call your Mac from the phone app and speak with it, in German or English. Ask what your agents are doing, start chats, send them messages, and hear the results, with any of your agents. Harmless permissions can be answered with a spoken yes; deleting, pushing, and the like need a tap. Download the voice under **Settings → Speech** first. Projects can be added by voice once you allow it under **Settings → Remote**. Linux and Windows computers cannot speak yet.
+- **Talk to your agents (Live):** call your Mac from the phone app and speak with it, in German or English. Ask what your agents are doing, start chats, send them messages, and hear the results, with any of your agents. Harmless permissions can be answered with a spoken yes; deleting, pushing, and the like need a tap. You can have several conversations and go on with each of them later. Download the voice under **Settings → Speech** first. Projects can be added by voice once you allow it under **Settings → Remote**. Linux and Windows computers cannot speak yet.
 - **Manage routines from your phone:** create, edit, run, pause, stop, and delete routines in the **Routines** tab of the Remote Companion and the phone app, with the same choices as on the desktop. Times are those of your computer. While **Allow remote approvals** is off, you can only pause, stop, and delete them from the phone.
 - **Phone app license:** the phone app stays free software under the GPL, now with an exception that allows it in app stores. **Settings → Licenses** in the app shows its license and those of the libraries it contains.
 - **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
@@ -21,6 +21,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Antigravity and CresoEdit's own tools:** an Antigravity chat no longer asks for permission to read from CresoEdit, for example its documentation or the open file. Other agents already did not.
 - **Codex reconnecting:** a Codex chat no longer shows as failed when Codex loses its connection for a moment and continues by itself.
 - **Bold links in chats:** a web address in bold or italics no longer shows stray `**` around it, and clicking it opens the right address. This also applies to links in the editor and the terminal.
 - **Remote Companion in a wide window:** the counts next to **Chats**, **Archive**, and the other sections no longer overlap their names. The sections now show an icon with the count above the name, as on the phone, and the selected one follows your theme's colors.
