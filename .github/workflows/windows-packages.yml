@@ -73,6 +73,9 @@ jobs:
         with:
           cache-targets: true
           cache-all-crates: true
+      # The C++ library of Visual Studio on the runner refuses the older Clang next to it.
+      - name: Install LLVM
+        run: choco upgrade llvm --version=22.1.8 --yes --no-progress
       - name: Install cargo-about
         run: cargo install --locked --features cli cargo-about --version 0.9.3
       - name: Build the packages
