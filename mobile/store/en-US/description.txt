@@ -1,0 +1,25 @@
+CresoEdit is a free, open-source code editor for your computer in which coding agents work on your projects. This app is its companion: it shows the agent chats of your computer on your iPhone and lets you answer them.
+
+You need CresoEdit on a Mac, Linux, or Windows computer. To look around first, tap "Try the Demo": it shows the app with sample chats, without a computer.
+
+WHAT YOU CAN DO
+• Read your agent chats while the agent works, and write the next message
+• Start new chats in your projects
+• Approve or reject what an agent asks for: commands, file changes, and plans
+• Attach photos and screenshots
+• See the Git status of a project, Creso Pilot, and your routines
+• Pair several computers and switch between them
+
+PAIRING
+In CresoEdit on your computer, open Settings → Remote, turn on Remote Companion, and scan the QR code with the app. In your own network this works right away. From elsewhere, use an https:// address of your own.
+
+PRIVATE BY DESIGN
+• The app connects only to the computers you pair. There is no account and no server of ours in between.
+• No ads, no tracking, no analytics
+• Access tokens stay in the Keychain of your iPhone and are not part of backups
+• The app is connected only while it is open. It does nothing in the background and sends no notifications.
+
+The agents run on your computer with the programs and accounts you set up there. They are not part of this app.
+
+OPEN SOURCE
+CresoEdit is free software under the GPL-3.0-or-later, with an additional permission for app stores. The source code of every version is available at https://github.com/cresohq/cresoedit

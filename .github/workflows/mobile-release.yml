@@ -4,7 +4,9 @@ run-name: Phone App Release ${{ inputs.release_tag || github.event.release.tag_n
 # Releases of the phone app (mobile/), which has its own version and tags (`mobile-v1.2.3`). GitHub
 # builds the APK and the bundle for Google Play without a key; the creso-mac runner signs them with
 # the release key, which never leaves that Mac, and adds them to a draft. Only maintainers see a
-# draft: it stays one while the app is for testers on Google Play. A phone release must never become the "latest" release: the Linux updater and the website read that one.
+# draft: it stays one while the app is for testers on Google Play. Afterwards the same Mac builds and
+# signs the iPhone app; sending it to Apple is a separate step. A phone release must never become the
+# "latest" release: the Linux updater and the website read that one.
 # See "Phone app releases" in docs/releasing.md.
 on:
   push:
@@ -139,6 +141,43 @@ jobs:
       - name: Remove the packages
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/android-release"
+
+  # The Apple credentials stay on the maintainer's Mac, too (scripts/ios-release.sh), and so does the
+  # signed app: it names the owner of the Apple account. Nothing waits for this job, and it starts
+  # after the Android app is signed, because both use the same runner. It never uploads to Apple.
+  iphone:
+    needs: [build, sign]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: [self-hosted, macOS, ARM64, creso-mac]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Look for the Apple credentials
+        id: apple
+        run: |
+          if [ ! -x scripts/ios-release.sh ]; then
+            echo "::warning::The iPhone app was not built: $RELEASE_TAG is older than its release script."
+            exit 0
+          fi
+          status=0
+          ./scripts/ios-release.sh credentials || status=$?
+          case "$status" in
+            0) echo "complete=true" >> "$GITHUB_OUTPUT" ;;
+            3) echo "::warning::The iPhone app was not built: the Apple credentials are missing on this Mac (docs/releasing.md)." ;;
+            *) exit "$status" ;;
+          esac
+      - name: Build and sign the iPhone app
+        if: steps.apple.outputs.complete == 'true'
+        run: |
+          export CRESO_IOS_OUT="$HOME/Library/Application Support/cresoedit-release/iphone"
+          ./scripts/ios-release.sh build
+      - name: Remove the build
+        if: always()
+        # The logs stay on the Mac until the next run.
+        run: rm -rf -- target/ios-release/build target/ios-release/CresoEdit.xcarchive target/ios-release/export
 
   # Installed copies on Linux would find no update while a phone release is the latest one.
   keep-latest:

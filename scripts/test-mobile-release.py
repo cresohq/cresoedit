@@ -64,10 +64,25 @@ class VersionTests(unittest.TestCase):
         other = [
             "mobile/README.md", "mobile/CHANGELOG.md", "mobile/release-certificate.sha256",
             "mobile/shared/src/commonTest/kotlin/ATest.kt", "mobile/shared/src/androidHostTest/kotlin/B.kt",
-            "mobile/shared/src/iosMain/kotlin/C.kt", "mobile/iosApp/Config.xcconfig", "crates/creso-remote/src/lib.rs",
+            "mobile/shared/src/iosTest/kotlin/C.kt", "mobile/store/en-US/description.txt", "mobile/iosApp/releases.txt",
+            "crates/creso-remote/src/lib.rs",
         ]
-        self.assertEqual(mobile.app_files(app + other), app)
-        self.assertEqual(mobile.app_files(["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]), ["LICENSE", "licenses/Lucide.txt"])
+        iphone = ["mobile/shared/src/iosMain/kotlin/D.kt", "mobile/iosApp/Info.plist"]
+        # Nobody has the iPhone app before its first release.
+        self.assertEqual(mobile.app_files(app + other + iphone, iphone=False), app)
+        self.assertEqual(mobile.app_files(app + other + iphone, iphone=True), app + iphone)
+        licenses = ["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]
+        self.assertEqual(mobile.app_files(licenses, iphone=False), licenses[:2])
+
+    def test_the_iphone_app_counts_from_its_first_release(self):
+        self.assertEqual(mobile.iphone_releases("# none yet\n\n"), [])
+        releases = mobile.iphone_releases("# sent\n1.10.0\n1.9.0\n")
+        self.assertEqual(releases, ["1.9.0", "1.10.0"])
+        self.assertTrue(mobile.iphone_is_behind(releases, "mobile-v1.11.0"))
+        self.assertFalse(mobile.iphone_is_behind(releases, "mobile-v1.10.0"))
+        self.assertFalse(mobile.iphone_is_behind([], "mobile-v1.10.0"))
+        with self.assertRaisesRegex(mobile.Problem, "no version: soon"):
+            mobile.iphone_releases("soon")
 
     def test_a_tag_alone_is_no_release(self):
         tag = "mobile-v1.2.0"
@@ -92,6 +107,7 @@ class VersionTests(unittest.TestCase):
         name, code = mobile.current_version()
         self.assertRegex(name, r"^\d+\.\d+\.\d+$")
         self.assertGreaterEqual(code, 1)
+        mobile.iphone_releases((mobile.ROOT / mobile.IPHONE_RELEASES).read_text(encoding="utf-8"))
 
 
 class LatestTests(unittest.TestCase):

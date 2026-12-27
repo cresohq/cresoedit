@@ -28,10 +28,13 @@ GRADLE = "mobile/androidApp/build.gradle.kts"
 XCCONFIG = "mobile/iosApp/Config.xcconfig"
 TAG = re.compile(r"mobile-v(\d+)\.(\d+)\.(\d+)")
 DESKTOP_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
-# Files that change nothing in the installed Android app. The iPhone app has no releases yet.
+# The versions that were sent to Apple. Until the first one, nobody has the iPhone app.
+IPHONE_RELEASES = "mobile/iosApp/releases.txt"
 # Texts from outside mobile/ that the app shows (mobile/shared/build.gradle.kts).
 SHOWN_IN_THE_APP = ("LICENSE", "licenses/Lucide.txt")
-NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|shared/src/([a-zA-Z]*Test|iosMain)/.*|iosApp/.*)")
+# Files that change nothing in an installed app.
+NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|store/.*|iosApp/releases\.txt|shared/src/[a-zA-Z]*Test/.*)")
+ONLY_THE_IPHONE_APP = re.compile(r"mobile/(shared/src/iosMain|iosApp)/.*")
 
 
 class Problem(Exception):
@@ -85,12 +88,27 @@ def check_release(tag, version, earlier):
             raise Problem(f"{other} already has versionCode {other_code}: raise it above that, or Android refuses the update")
 
 
-def app_files(paths):
-    """The changed files that make a new release of the app necessary."""
+def iphone_releases(text):
+    """The versions in `IPHONE_RELEASES`, the newest last."""
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+    for line in lines:
+        if version_of(f"mobile-v{line}") is None:
+            raise Problem(f"{IPHONE_RELEASES} has a line that is no version: {line}")
+    return sorted(lines, key=lambda line: version_of(f"mobile-v{line}"))
+
+
+def app_files(paths, iphone):
+    """The changed files that make a new release necessary; those of the iPhone app when it has releases."""
     return [
         path for path in paths
-        if path in SHOWN_IN_THE_APP or (path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path))
+        if path in SHOWN_IN_THE_APP
+        or (path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path) and (iphone or not ONLY_THE_IPHONE_APP.fullmatch(path)))
     ]
+
+
+def iphone_is_behind(releases, last_tag):
+    """Whether Apple never got the version of the last tag, although it has an older one."""
+    return bool(releases) and version_of(f"mobile-v{releases[-1]}") < version_of(last_tag)
 
 
 def release_state(tag, status, output, error):
@@ -152,7 +170,10 @@ def state():
             print(f"The draft of {last} lacks signed files: run the Phone App Release workflow for it again.")
         case "missing":
             print(f"{last} is tagged but has no release: run the Phone App Release workflow for it again, or release a newer version.")
-    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines())
+    releases = iphone_releases((ROOT / IPHONE_RELEASES).read_text(encoding="utf-8"))
+    if iphone_is_behind(releases, last):
+        print(f"The iPhone app is still at {releases[-1]}: Apple never got {last}.")
+    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines(), iphone=bool(releases))
     if not changed:
         print(f"The phone app did not change since {last}: no new version needed.")
         return

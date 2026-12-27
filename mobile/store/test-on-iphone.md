@@ -1,0 +1,63 @@
+# Test the app on a real iPhone
+
+For someone who has never seen the app. It takes about 20 minutes. Do it with the build from TestFlight before
+the first version goes to the App Store, and again after changes to the camera, the connection, or the texts for
+screen readers. A simulator has no camera and never asks for the local network, so nobody could try these steps
+before.
+
+**You need** an iPhone with iOS 16 or newer, a computer with CresoEdit, and both in the same Wi-Fi. On the computer,
+open a project in CresoEdit and start any agent chat in it.
+
+Write down the iPhone model, the iOS version, and for each step whether it worked. When something is different
+from what is written here, take a screenshot.
+
+## 1. The demo
+
+1. Install the app from TestFlight and open it. You see **Pair a computer**.
+2. Scroll down and tap **Try the Demo**. You see **Demo Computer** at the top and a list of chats. The iPhone asks
+   for nothing.
+3. Open **Fix the flaky upload test** and tap **Allow**. After a moment an answer appears word by word.
+4. Turn the phone sideways and back. Nothing is cut off, also not at the notch.
+
+## 2. Pair with the camera
+
+1. On the computer, open **Settings → Remote** in CresoEdit, turn on **Remote Companion**, and click **Pair Device**. A
+   QR code appears. It is valid for two minutes; click again for a new one.
+2. On the iPhone, tap **Demo Computer** at the top and then **Pair Another Computer**.
+3. Tap **Scan QR Code**. The iPhone asks for the camera, and the text says that it is for the pairing code and photos.
+   Allow it.
+4. Hold the phone **sideways** and point it at the code. The picture is upright and the code is recognized.
+5. The iPhone asks whether CresoEdit may find devices in the local network. Tap **Don't Allow** this time.
+6. The app says that it got no answer and that the local network may be blocked. It has a button to the settings.
+7. Tap that button, turn on **Local Network** for CresoEdit, and go back to the app.
+8. Make a new code on the computer and scan it again, now with the phone upright. The app shows the name of your
+   computer and your chats.
+
+## 3. Use a chat
+
+1. Open the chat of your project and send: `Count slowly from 1 to 40, one number per line.`
+2. While the answer grows, lock the phone. Wait one minute and unlock it. The app catches up by itself, and no number
+   is missing or there twice.
+3. Send it again. This time, switch to another app for a minute and come back. The result is the same.
+4. Tap the plus next to the message field and choose **Camera**. Take a photo with the phone held sideways and send it.
+   It appears upright, also on the computer.
+5. Tap the plus again, choose **Photo Library**, and pick two pictures. The iPhone does not ask for access to all your photos.
+6. Turn off Wi-Fi on the iPhone for a few seconds. The app says that the computer is not reachable. Turn Wi-Fi on
+   again: it connects by itself.
+
+## 4. Listen to it
+
+1. Turn on **VoiceOver** (Settings → Accessibility → VoiceOver). Tapping now reads aloud, and a double tap activates.
+2. Swipe right through the list of chats. Each chat is read with its title and state, and each tab at the bottom with
+   its name.
+3. Open a chat and swipe through it: messages, the message field, and the send button are read in a sensible order.
+   No button is read only as "button".
+4. Turn VoiceOver off again.
+
+## 5. Clean up
+
+1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
+   **Pair a computer**.
+2. On the computer, look at **Settings → Remote → Paired devices**. The iPhone is gone. If it is still there, revoke it.
+3. Turn off **Remote Companion** if you do not use it otherwise.
+4. Delete the app from the iPhone.

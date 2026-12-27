@@ -5,7 +5,7 @@ Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and does what i
 
 This folder is a Gradle project of its own (Kotlin, Compose Multiplatform). The Cargo workspace and
 `scripts/check.sh` neither need nor build it. It runs on Android and on the iPhone; what is missing for
-the App Store is in [IOS.md](IOS.md).
+the App Store is in [IOS.md](IOS.md), and the texts for it in [store/](store/README.md).
 
 ## Layout
 
@@ -21,7 +21,8 @@ the App Store is in [IOS.md](IOS.md).
 | `… /platform` | The interfaces a system has to implement |
 | `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
 | `androidApp` | Entry point and the Android implementations of `platform` |
-| `iosApp` | Xcode project: the window, `Info.plist`, and the icon. Everything else is shared code |
+| `iosApp` | Xcode project: the window, `Info.plist`, the privacy manifest, and the icon. Everything else is shared code |
+| `store` | Texts, review notes, and the test list for the App Store |
 
 Rules:
 
@@ -86,6 +87,11 @@ runs on iOS 16 and newer.
   `CRESO_BUNDLE_ID = <an ID of your own>` there as well. Then choose the phone in Xcode and press Run.
 
 The debug app has its own ID (`dev.creso.edit.debug`) and installs next to a release app.
+
+**For App Store Connect**, `./scripts/ios-release.sh build` archives and signs the app with the maintainer's
+credentials; see "The iPhone app" in [docs/releasing.md](../docs/releasing.md#the-iphone-app). With `--unsigned` it
+needs none and only checks the app. The check compares `PrivacyInfo.xcprivacy` with the APIs in the built app: when an
+update of a library adds one that needs a reason, the build fails and names it.
 
 **Plain HTTP** works in the local network only: private IP addresses, `.local`, names without a dot, and the
 names under `NSExceptionDomains` in `Info.plist`. iOS refuses everything else, also the addresses of a VPN

@@ -1,31 +1,37 @@
 # What is left for iOS
 
 The app runs on the iPhone with the functions of the Android app; [README.md](README.md) explains how to build
-it. This is what is still missing.
+it, and [docs/releasing.md](../docs/releasing.md#the-iphone-app) how it is signed and sent to Apple. This is what is
+still missing.
 
-## Check on a real iPhone
+## Not checked yet
 
-A simulator has no camera and never asks for the local network.
+- **On a real iPhone:** a simulator has no camera and never asks for the local network.
+  [store/test-on-iphone.md](store/test-on-iphone.md) is the list.
+- **Signing and uploading:** `scripts/ios-release.sh` was written without an Apple distribution certificate. Up to
+  the signature everything was tried; the signature, `validate`, and `upload` run for the first time with the
+  credentials of the maintainer.
 
-- Scanning the pairing code, also with the phone held sideways, and taking a photo.
-- The question about the local network at the first connection, and what the app says after **Don't Allow**.
-- A chat that runs while the phone is locked: it catches up after unlocking.
-- VoiceOver, by listening. The labels come from the same semantics as TalkBack.
+## Before the first TestFlight build
+
+These steps need the owner of the Apple account; [docs/releasing.md](../docs/releasing.md#the-apple-account) explains
+each one.
+
+1. Register the bundle ID `dev.creso.edit` and create the app in App Store Connect.
+2. Create the API key and store it with `./scripts/ios-release.sh setup`.
+3. Release the phone app, then `validate` and `upload` the signed build.
+4. Go through the list for a real iPhone with the build from TestFlight.
+
+External testers and the App Store also need a privacy policy that covers the app. The one on the website does not yet
+([cresohq/website#14](https://github.com/cresohq/website/issues/14)).
+
+The texts, the answers to Apple's questions, and the script for the screenshots are in [store/](store/README.md).
+**License:** [LICENSE](LICENSE) allows the App Store and TestFlight as long as the source code of the published
+version is available to everyone and the app or its store listing says where. Both do, and `upload` refuses a build
+without its public tag. See [README.md](README.md#license) for what every published version needs.
 
 ## Not there yet
 
 - **iPad:** the app runs in the iPhone's size. The shared screens already have a layout with two panes.
 - **Icon variants:** iOS 18 and newer tint the one icon by themselves for dark and tinted Home Screens.
-
-## Signing and store
-
-- Apple Developer Program membership, bundle ID `dev.creso.edit`, and a distribution certificate, all kept outside
-  the repository.
-- App Review needs a way in without a computer: point it to **Try the Demo** on the pairing screen.
-- Review may ask about the entries in `NSAppTransportSecurity`: they only allow plain HTTP to a computer in the
-  user's own network.
-- Privacy details: the app sends data only to the computers the user pairs, and nothing to us. The store also
-  asks for a privacy manifest (`PrivacyInfo.xcprivacy`).
-- **License:** [LICENSE](LICENSE) allows the App Store and TestFlight as long as the source code of the published
-  version is available to everyone and the app or its store listing says where. The app does under
-  **Settings → Licenses**. See [README.md](README.md#license) for what every published version needs.
+- **iPhone Duo:** from April 2027 the App Store requires screenshots of it, see [store/README.md](store/README.md#screenshots).
