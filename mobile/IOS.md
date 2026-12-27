@@ -6,8 +6,9 @@ still missing.
 
 ## Not checked yet
 
-- **On a real iPhone:** a simulator has no camera and never asks for the local network.
-  [store/test-on-iphone.md](store/test-on-iphone.md) is the list.
+- **The rest of the list for a real iPhone:** with 1.0.1 from TestFlight, pairing with the QR code and working in a chat
+  were tried and work (2026-12-27). The other steps of [store/test-on-iphone.md](store/test-on-iphone.md) are open,
+  above all locking the phone during an answer, photos from the camera, VoiceOver, and Live, which is newer than 1.0.1.
 
 ## TestFlight and the App Store
 
