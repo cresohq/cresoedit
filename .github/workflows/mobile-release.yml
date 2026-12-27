@@ -2,9 +2,9 @@ name: Phone App Release
 run-name: Phone App Release ${{ inputs.release_tag || github.event.release.tag_name || github.ref_name }}
 
 # Releases of the phone app (mobile/), which has its own version and tags (`mobile-v1.2.3`). GitHub
-# builds the APK without a key; the creso-mac runner signs it with the release key, which never
-# leaves that Mac, and adds it to a draft. Publishing the draft stays a separate step. A phone
-# release must never become the "latest" release: the Linux updater and the website read that one.
+# builds the APK and the bundle for Google Play without a key; the creso-mac runner signs them with
+# the release key, which never leaves that Mac, and adds them to a draft. Only maintainers see a
+# draft: it stays one while the app is for testers on Google Play. A phone release must never become the "latest" release: the Linux updater and the website read that one.
 # See "Phone app releases" in docs/releasing.md.
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
           java-version: '21'
       - name: Run the tests and lint
         run: ./mobile/gradlew --project-dir mobile :shared:testAndroidHostTest :androidApp:lintRelease
-      - name: Build the unsigned APK
+      - name: Build the unsigned APK and bundle
         run: ./scripts/build-android.sh unsigned --out "$RUNNER_TEMP/android"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -112,26 +112,30 @@ jobs:
           name: cresoedit-android-unsigned
           path: ${{ runner.temp }}/android-release
       # Refuses to sign without the key or with another one than the pinned one.
-      - name: Sign the APK
+      - name: Sign the APK and the bundle
         run: |
           name="CresoEdit-${RELEASE_TAG#mobile-v}-android"
-          (cd "$RUNNER_TEMP/android-release" && shasum -a 256 --check "$name-unsigned.apk.sha256")
-          ./scripts/android-release-key.sh sign "$RUNNER_TEMP/android-release/$name-unsigned.apk" \
-            "$RUNNER_TEMP/android-release/$name.apk"
+          for kind in apk aab; do
+            (cd "$RUNNER_TEMP/android-release" && shasum -a 256 --check "$name-unsigned.$kind.sha256")
+            ./scripts/android-release-key.sh sign "$RUNNER_TEMP/android-release/$name-unsigned.$kind" \
+              "$RUNNER_TEMP/android-release/$name.$kind"
+          done
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: ${{ runner.temp }}/android-release/CresoEdit-*-android.apk
+          subject-path: |
+            ${{ runner.temp }}/android-release/CresoEdit-*-android.apk
+            ${{ runner.temp }}/android-release/CresoEdit-*-android.aab
       - name: Upload to the draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="$RUNNER_TEMP/android-release/CresoEdit-${RELEASE_TAG#mobile-v}-android.apk"
+          files="$RUNNER_TEMP/android-release/CresoEdit-${RELEASE_TAG#mobile-v}-android"
           # Files of a published release never change.
           if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
             echo "::error::Release $RELEASE_TAG is no longer a draft."
             exit 1
           fi
-          gh release upload "$RELEASE_TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$RELEASE_TAG" "$files".{apk,aab}{,.sha256} --repo "$GITHUB_REPOSITORY" --clobber
       - name: Remove the packages
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/android-release"

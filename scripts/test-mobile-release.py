@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the releases of the phone app: version checks and the signing key. Run with python3 -I.
 
-Java, keytool, and apksigner are stand-ins, so no key is made and nothing is signed for real.
+Java, keytool, jarsigner, and apksigner are stand-ins, so no key is made and nothing is signed for real.
 """
 
 import hashlib
@@ -69,18 +69,11 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(mobile.app_files(["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]), ["LICENSE", "licenses/Lucide.txt"])
 
     def test_a_tag_alone_is_no_release(self):
-        self.assertTrue(mobile.is_published(0, '{"isDraft":false}', ""))
-        self.assertFalse(mobile.is_published(0, '{"isDraft":true}', ""))
-        self.assertFalse(mobile.is_published(1, "", "release not found\n"))
+        self.assertEqual(mobile.release_state(0, '{"isDraft":false}', ""), "published")
+        self.assertEqual(mobile.release_state(0, '{"isDraft":true}', ""), "draft")
+        self.assertEqual(mobile.release_state(1, "", "release not found\n"), "missing")
         with self.assertRaisesRegex(mobile.Problem, "could not ask GitHub"):
-            mobile.is_published(4, "", "To get started with GitHub CLI, please run: gh auth login")
-
-    def test_the_docs_link_to_the_releases_of_the_major_version(self):
-        docs = "[here](https://github.com/cresohq/cresoedit/releases?q=mobile-v1)"
-        mobile.check_download_link(docs, "1.4.0")
-        for name in ("2.0.0", "10.0.0"):
-            with self.assertRaisesRegex(mobile.Problem, "has to link"):
-                mobile.check_download_link(docs, name)
+            mobile.release_state(4, "", "To get started with GitHub CLI, please run: gh auth login")
 
     def test_the_repository_is_consistent(self):
         name, code = mobile.current_version()
@@ -121,10 +114,27 @@ cp "$3" "$2"
 """
 
 
+# Signs and verifies bundles. `jarsigner -verify` succeeds for an unsigned file, too: only its text tells.
+FAKE_JARSIGNER = """#!/usr/bin/env bash
+if [ "$2" = -verify ]; then
+    if [ -n "$FAKE_CERTIFICATE" ]; then echo "jar verified."; else echo "jar is unsigned."; fi
+    exit 0
+fi
+[ "$CRESO_ANDROID_SIGNING_PASSWORD" = "right password" ] || exit 1
+echo "$@" >"$FAKE_ARGUMENTS"
+while [ "$1" != -signedjar ]; do shift; done
+cp "$3" "$2"
+"""
+
+
 # The key file holds its password. Without the right one, keytool lists nothing.
 FAKE_KEYTOOL = """#!/usr/bin/env bash
 echo "$@" >>"$FAKE_ARGUMENTS"
 command="$1"
+if [ "$2" = -printcert ]; then
+    echo "	 SHA256: $(printf '%s' "$FAKE_CERTIFICATE" | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//')"
+    exit 0
+fi
 while [ "$1" != -keystore ]; do shift; done
 if [ "$command" = -genkeypair ]; then
     printf '%s' "$CRESO_ANDROID_NEW_PASSWORD" >"$2"
@@ -227,13 +237,15 @@ class SigningTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        for path in ("jdk/bin/java", "jdk/bin/keytool"):
-            self.write(path, FAKE_JAVA).chmod(0o755)
+        for name, text in {"java": FAKE_JAVA, "keytool": FAKE_KEYTOOL, "jarsigner": FAKE_JARSIGNER}.items():
+            self.write(f"jdk/bin/{name}", text).chmod(0o755)
         self.write("sdk/build-tools/36.0.0/lib/apksigner.jar", "")
         self.write("key.jks", "key")
         self.write("pin", f"# comment\n{PINNED}\n")
         self.apk = self.write("app-unsigned.apk", "app")
         self.signed = self.folder / "app.apk"
+        self.bundle = self.write("app-unsigned.aab", "bundle")
+        self.signed_bundle = self.folder / "app.aab"
 
     def write(self, path, text):
         file = self.folder / path
@@ -241,7 +253,10 @@ class SigningTests(unittest.TestCase):
         file.write_text(text)
         return file
 
-    def sign(self, **changes):
+    def sign_bundle(self, **changes):
+        return self.sign(self.bundle, self.signed_bundle, **changes)
+
+    def sign(self, source=None, target=None, **changes):
         env = {
             **os.environ,
             "JAVA_HOME": str(self.folder / "jdk"),
@@ -253,13 +268,13 @@ class SigningTests(unittest.TestCase):
             "FAKE_ARGUMENTS": str(self.folder / "arguments"),
             **changes,
         }
-        command = [SCRIPTS / "android-release-key.sh", "sign", self.apk, self.signed]
+        command = [SCRIPTS / "android-release-key.sh", "sign", source or self.apk, target or self.signed]
         return subprocess.run(command, env=env, capture_output=True, text=True)
 
     def assert_refused(self, result, message):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(message, result.stderr)
-        self.assertEqual([path.name for path in self.folder.glob("app.apk*")], [])
+        self.assertEqual([path.name for path in self.folder.glob("app.a*")], [])
 
     def test_signs_and_writes_the_checksum(self):
         result = self.sign()
@@ -275,6 +290,22 @@ class SigningTests(unittest.TestCase):
 
     def test_refuses_an_apk_that_does_not_verify(self):
         self.assert_refused(self.sign(FAKE_CERTIFICATE=""), "but with: none")
+
+    def test_signs_the_bundle_for_google_play(self):
+        result = self.sign_bundle()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        digest = hashlib.sha256(b"bundle").hexdigest()
+        self.assertEqual((self.folder / "app.aab.sha256").read_text().split(), [digest, "app.aab"])
+        self.assertNotIn("right password", (self.folder / "arguments").read_text() + result.stdout + result.stderr)
+
+    def test_a_bundle_needs_the_pinned_key_as_well(self):
+        self.assert_refused(self.sign_bundle(FAKE_CERTIFICATE=OTHER), "not signed with the pinned certificate")
+        self.assert_refused(self.sign_bundle(FAKE_CERTIFICATE=""), "but with: none")
+        self.assert_refused(self.sign_bundle(CRESO_ANDROID_KEYSTORE_PASSWORD="wrong"), "could not sign")
+
+    def test_an_apk_does_not_become_a_bundle(self):
+        self.assert_refused(self.sign(self.apk, self.signed_bundle), "different kinds of files")
+        self.assert_refused(self.sign(self.write("app.zip", "zip"), self.folder / "app.apk"), "expected an .apk or .aab")
 
     def test_refuses_to_sign_while_no_certificate_is_pinned(self):
         self.write("pin", "# nothing yet\n")

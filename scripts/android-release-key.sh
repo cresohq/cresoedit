@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# The key that signs every release of the Android app, on GitHub and later on Google Play. It lives
+# The key that signs every release of the Android app, on Google Play and on GitHub. It lives
 # on the maintainer's Mac: the keystore in a folder of the user, its password in the login Keychain.
 #
 #   scripts/android-release-key.sh create                   Make the key once and pin its certificate
 #   scripts/android-release-key.sh pin                      Write the fingerprint of the existing key again
-#   scripts/android-release-key.sh sign <in.apk> <out.apk>  Sign an APK, check it, and write its .sha256
+#   scripts/android-release-key.sh sign <in> <out>          Sign an APK or a bundle for Google Play (.aab),
+#                                                           check it, and write its .sha256
 #
 # Needs a JDK (17 or newer) and the Android build tools. For a key without the Keychain, set
 # CRESO_ANDROID_KEYSTORE and CRESO_ANDROID_KEYSTORE_PASSWORD (and CRESO_ANDROID_KEY_ALIAS).
@@ -24,7 +25,7 @@ KEYCHAIN=()
 if [ -n "${CRESO_ANDROID_KEYCHAIN:-}" ]; then KEYCHAIN=("$CRESO_ANDROID_KEYCHAIN"); fi
 
 usage() {
-    echo "usage: $0 create | pin | sign <in.apk> <out.apk>" >&2
+    echo "usage: $0 create | pin | sign <in.apk|in.aab> <out>" >&2
     exit 2
 }
 
@@ -40,12 +41,14 @@ find_java() {
         if [ -n "$candidate" ] && [ -x "$candidate/bin/keytool" ] && [ -x "$candidate/bin/java" ]; then
             JAVA="$candidate/bin/java"
             KEYTOOL="$candidate/bin/keytool"
+            JARSIGNER="$candidate/bin/jarsigner"
             return
         fi
     done
     if java -version >/dev/null 2>&1 && command -v keytool >/dev/null; then
         JAVA=java
         KEYTOOL=keytool
+        JARSIGNER=jarsigner
         return
     fi
     fail "no Java found. Install a JDK (on the Mac: brew install openjdk@21) or set JAVA_HOME."
@@ -184,29 +187,53 @@ certificate_fingerprint() {
         -storepass:env CRESO_ANDROID_READ_PASSWORD 2>/dev/null | sed -n 's/^.*SHA256: *//p' | head -1 | plain_fingerprint
 }
 
+# An APK carries the signature Android checks. A bundle is signed like a Java archive, which tells
+# Google Play who uploaded it; `apksigner` cannot verify one. English, because the answer is read.
+sign_file() {
+    case "$1" in
+        *.aab) "$JARSIGNER" -J-Duser.language=en -keystore "$KEYSTORE" -storepass:env CRESO_ANDROID_SIGNING_PASSWORD \
+            -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$2" "$1" "$ALIAS" >/dev/null ;;
+        *) "$JAVA" -jar "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
+            --ks-pass env:CRESO_ANDROID_SIGNING_PASSWORD --key-pass env:CRESO_ANDROID_SIGNING_PASSWORD \
+            --v4-signing-enabled false --out "$2" "$1" ;;
+    esac
+}
+
+# The certificates that signed the file `$2`, which has the kind of `$1`. Nothing when it does not verify.
+signers_of() {
+    case "$1" in
+        *.aab)
+            "$JARSIGNER" -J-Duser.language=en -verify "$2" | grep -q '^jar verified' || return 0
+            "$KEYTOOL" -J-Duser.language=en -printcert -jarfile "$2" | sed -n 's/^.*SHA256: *//p' | tr -d ':' ;;
+        *) "$JAVA" -jar "$APKSIGNER" verify --print-certs "$2" | sed -n 's/^.*certificate SHA-256 digest: *//p' ;;
+    esac | tr '[:upper:]' '[:lower:]' | sort -u
+}
+
 sign() {
     local input="$1" output="$2" pinned password signers partial
+    case "$input" in
+        *.apk | *.aab) [ "${input##*.}" = "${output##*.}" ] || fail "$input and $output are different kinds of files." ;;
+        *) fail "expected an .apk or .aab file: $input" ;;
+    esac
     [ -f "$input" ] || fail "no such file: $input"
     pinned="$(pinned_fingerprint)"
     [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] ||
         fail "$PIN_FILE names no certificate yet. Make the key on the maintainer's Mac ($0 create) and commit that file."
     [ -f "$KEYSTORE" ] || fail "no Android release key in $KEYSTORE. Restore it from its backup (docs/releasing.md)."
     find_java
-    find_apksigner
+    case "$input" in *.apk) find_apksigner ;; esac
     password="$(key_password)"
     # Nothing appears under the final name before it is checked.
     partial="$output.partial"
     rm -f -- "$output" "$output.sha256" "$partial"
-    if ! CRESO_ANDROID_SIGNING_PASSWORD="$password" "$JAVA" -jar "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
-        --ks-pass env:CRESO_ANDROID_SIGNING_PASSWORD --key-pass env:CRESO_ANDROID_SIGNING_PASSWORD \
-        --v4-signing-enabled false --out "$partial" "$input"; then
+    if ! (export CRESO_ANDROID_SIGNING_PASSWORD="$password" && sign_file "$input" "$partial"); then
         rm -f -- "$partial"
         fail "could not sign $input."
     fi
-    signers="$("$JAVA" -jar "$APKSIGNER" verify --print-certs "$partial" | sed -n 's/^.*certificate SHA-256 digest: *//p' | sort -u)" || true
+    signers="$(signers_of "$input" "$partial")" || true
     if [ "$signers" != "$pinned" ]; then
         rm -f -- "$partial"
-        fail "the APK is not signed with the pinned certificate ($PIN_FILE), but with: ${signers:-none}"
+        fail "$(basename "$output") is not signed with the pinned certificate ($PIN_FILE), but with: ${signers:-none}"
     fi
     mv -- "$partial" "$output"
     (cd "$(dirname "$output")" && name="$(basename "$output")" &&

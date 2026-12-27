@@ -405,6 +405,7 @@ class MobileReleaseTests(unittest.TestCase):
         sign = job_block(text, "sign")
         self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", sign)
         self.assertIn("./scripts/android-release-key.sh sign", sign)
+        self.assertIn("for kind in apk aab", sign)
         self.assertIn("attest-build-provenance", sign)
         self.assertNotIn("secrets.", text)
         self.assertNotIn("KEYSTORE", text)

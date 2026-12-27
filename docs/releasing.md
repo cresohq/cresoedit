@@ -258,15 +258,19 @@ Before each release, run the workflow on `main` with `macos=signed` (the command
 
 ## Phone app releases
 
-The phone app (`mobile/`) has its own version, changelog ([`mobile/CHANGELOG.md`](../mobile/CHANGELOG.md)), and GitHub releases with the tag `mobile-vX.Y.Z`, so nobody installs a new APK because only the desktop app changed. As part of every desktop release, run
+The phone app (`mobile/`) has its own version, changelog ([`mobile/CHANGELOG.md`](../mobile/CHANGELOG.md)), and releases with the tag `mobile-vX.Y.Z`, so nobody gets an update because only the desktop app changed.
+
+**For now, the Android app is only for testers on Google Play** (decided 2026-12-27). Google requires 12 testers who stay for 14 days in a row before the app may go public, and a free download would leave them no reason to sign up. So the GitHub release of a phone version stays a **draft**, which only maintainers see, and its bundle goes into the closed test. Offering the APK on GitHub can follow once the app is public on Google Play.
+
+As part of every desktop release, run
 
 ```bash
 python3 -I scripts/mobile-release.py state
 ```
 
-and release the phone app too when it says that the app changed. When it says that the last tag was never published, finish that release or replace it with a newer version. Do it before you publish the desktop release, whose notes may mention the app. Without the [signing key](#the-android-signing-key), skip it and tell the maintainer that the key is missing; the desktop release does not depend on it.
+and release the phone app too when it says that the app changed. When it says that the last tag has no release, run the workflow for it again or release a newer version. Do it before you publish the desktop release, whose notes may mention the app. Without the [signing key](#the-android-signing-key), skip it and tell the maintainer that the key is missing; the desktop release does not depend on it.
 
-1. Raise `versionName` and `versionCode` (by one) in `mobile/androidApp/build.gradle.kts`, and `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `mobile/iosApp/Config.xcconfig` to the same values. The first release is 1.0.0 with code 1, as they are now. A new major version also needs the download link in `docs/user/remote-companion.md` (`?q=mobile-v2`).
+1. Raise `versionName` and `versionCode` (by one) in `mobile/androidApp/build.gradle.kts`, and `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `mobile/iosApp/Config.xcconfig` to the same values. The first release is 1.0.0 with code 1, as they are now.
 2. Rename **Unreleased** in `mobile/CHANGELOG.md` to the version, open it with `### Highlights` like in the desktop changelog, and commit both to `main`.
 3. Tag and push:
 
@@ -277,16 +281,18 @@ and release the phone app too when it says that the app changed. When it says th
    git push --atomic origin main "refs/tags/$tag"
    ```
 
-4. The **Phone App Release** workflow (`.github/workflows/mobile-release.yml`) checks the version, runs the app's tests, and builds the APK on GitHub without a key. The `creso-mac` runner signs it, GitHub attests it, and a draft gets two files: `CresoEdit-X.Y.Z-android.apk` and its `.sha256`. After a failed run, start it again with `gh workflow run mobile-release.yml --ref main -f release_tag=mobile-v1.1.0`.
-5. Publish the draft with exactly this command. In the browser, **Set as the latest release** would have to be off:
+4. The **Phone App Release** workflow (`.github/workflows/mobile-release.yml`) checks the version, runs the app's tests, and builds the APK and the bundle for Google Play on GitHub without a key. The `creso-mac` runner signs both, GitHub attests them, and a draft gets `CresoEdit-X.Y.Z-android.apk` and `CresoEdit-X.Y.Z-android.aab`, each with its `.sha256`. After a failed run, start it again with `gh workflow run mobile-release.yml --ref main -f release_tag=mobile-v1.1.0`.
+5. Upload the `.aab` in the Play Console under **Test and release → Testing → Closed testing**, with the highlights as release notes. The tester list is the Google Group `cresoedit-android-testers@googlegroups.com`. Do not publish the draft.
 
-   ```bash
-   gh release edit "$tag" --draft=false --latest=false
-   ```
+Once the app is public and the APK is offered on GitHub as well, publish the draft with exactly this command (in the browser, **Set as the latest release** would have to be off), and add the download to `docs/user/remote-companion.md`:
+
+```bash
+gh release edit "$tag" --draft=false --latest=false
+```
 
 A phone release must never be the repository's *latest* release: installed Linux copies look there for updates, and the website for its downloads. After publishing, the job `keep-latest` checks that and makes the newest desktop release the latest again if necessary. Wait until it is green.
 
-The app looks for a new `mobile-v` tag with a published release at most once a day (`AppUpdates` in `mobile/shared`) and links to the release page.
+A copy from GitHub looks for a new `mobile-v` tag with a published release at most once a day (`AppUpdates` in `mobile/shared`) and links to the release page. Copies from Google Play never do.
 
 ### The Android signing key
 
@@ -294,9 +300,9 @@ One key signs every build of the app, wherever people get it. Android installs a
 
 - **Create it once**, in a terminal on the Mac of the `creso-mac` runner, in a checkout of this repository: `./scripts/android-release-key.sh create`. It asks for a password, writes `~/Library/Application Support/cresoedit-release/android-release.jks`, stores the password in the login Keychain (`cresoedit-android-release-key`), and writes the fingerprint of the certificate to `mobile/release-certificate.sha256`. Commit that file; until then, no release can be signed.
 - **Back up** the `.jks` file and its password, for example in a password manager. Neither goes into this repository, a GitHub secret, or a chat. `./scripts/android-release-key.sh pin` writes the fingerprint again when only that file is missing. To restore the key, put the file back and add the password with `security add-generic-password -a cresoedit -s cresoedit-android-release-key -w` (it asks for it).
-- **Signing.** `./scripts/android-release-key.sh sign <in.apk> <out.apk>` refuses an APK whose certificate is not the pinned one. It needs a JDK (`brew install openjdk@21`) and the Android build tools (`~/Library/Android/sdk`).
-- **Registration.** Google requires developers to register the application ID and the key for apps outside Google Play, too: since September 30, 2026 in some countries, worldwide from 2027. Register `dev.creso.edit` with the fingerprint in the Play Console (**Android developer verification → Register package name**) before the first public APK. The Play Console may ask for an APK signed with the key as proof.
-- **Google Play, later.** For a new app, Google Play signs with a key of its own by default. Choose **Change key** under **Play app signing** and give it a copy of our key, before the first release in the open testing or production track. Otherwise, copies from GitHub and from Google Play cannot update each other.
+- **Signing.** `./scripts/android-release-key.sh sign <in> <out>` signs an APK or a bundle (`.aab`) and refuses a result whose certificate is not the pinned one. It needs a JDK (`brew install openjdk@21`) and the Android build tools (`~/Library/Android/sdk`).
+- **Registration.** Google requires developers to register the application ID and the key for apps outside Google Play, too: since September 30, 2026 in some countries, worldwide from 2027. `dev.creso.edit` is registered with the fingerprint in the Play Console (**Android developer verification**) since 2026-12-27.
+- **Google Play.** For a new app, Google Play signs with a key of its own by default. Choose **Change key** under **Play app signing** and give it a copy of our key. This is possible only until the first release in the open testing or production track; do it before the first tester installs the app. Otherwise, copies from GitHub and from Google Play cannot update each other.
 
 ## After publishing
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the CresoEdit phone app (mobile/) as an APK. Needs JDK 17 or newer and the Android SDK;
+# Builds the CresoEdit phone app (mobile/) as an APK, and for a release also as the bundle (.aab)
+# that Google Play takes. Needs JDK 17 or newer and the Android SDK;
 # see mobile/README.md. Nothing else in this repository needs them.
 #
 # Releases are built `unsigned` on GitHub and signed on the maintainer's Mac with
@@ -18,9 +19,10 @@ usage() {
 Usage: $0 <debug|unsigned|release> [--out <dir>]
 
   debug          Installs next to the release app (dev.creso.edit.debug).
-  unsigned       Optimized like a release, to be signed later. Cannot be installed.
+  unsigned       Optimized like a release, to be signed later: an APK and a bundle for Google Play.
+                 Cannot be installed.
   release        Optimized and signed with the key from CRESO_ANDROID_KEYSTORE.
-  --out <dir>    Where the APK and its .sha256 file go (default: target/android).
+  --out <dir>    Where the files and their .sha256 files go (default: target/android).
 EOF
 }
 
@@ -69,21 +71,31 @@ elif [ "${VARIANT}" = unsigned ]; then
     unset CRESO_ANDROID_KEYSTORE
 fi
 
+BUNDLE=""
 case "${VARIANT}" in
-    debug) TASK=":androidApp:assembleDebug" APK="debug/androidApp-debug.apk" SUFFIX="-debug" ;;
-    unsigned) TASK=":androidApp:assembleRelease" APK="release/androidApp-release-unsigned.apk" SUFFIX="-unsigned" ;;
-    release) TASK=":androidApp:assembleRelease" APK="release/androidApp-release.apk" SUFFIX="" ;;
+    debug) TASKS=(":androidApp:assembleDebug") APK="debug/androidApp-debug.apk" SUFFIX="-debug" ;;
+    unsigned)
+        TASKS=(":androidApp:assembleRelease" ":androidApp:bundleRelease")
+        APK="release/androidApp-release-unsigned.apk" SUFFIX="-unsigned"
+        BUNDLE="release/androidApp-release.aab"
+        ;;
+    release) TASKS=(":androidApp:assembleRelease") APK="release/androidApp-release.apk" SUFFIX="" ;;
 esac
 
-"${ROOT_DIR}/mobile/gradlew" --project-dir "${ROOT_DIR}/mobile" "${TASK}"
+"${ROOT_DIR}/mobile/gradlew" --project-dir "${ROOT_DIR}/mobile" "${TASKS[@]}"
 
-BUILT="${ROOT_DIR}/mobile/androidApp/build/outputs/apk/${APK}"
-[ -f "${BUILT}" ] || fail "the build made no ${BUILT}"
 VERSION="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' "${ROOT_DIR}/mobile/androidApp/build.gradle.kts")"
 [ -n "${VERSION}" ] || fail "no versionName in mobile/androidApp/build.gradle.kts"
-
-NAME="CresoEdit-${VERSION}-android${SUFFIX}.apk"
 mkdir -p "${OUT_DIR}"
-cp "${BUILT}" "${OUT_DIR}/${NAME}"
-(cd "${OUT_DIR}" && if command -v sha256sum >/dev/null; then sha256sum "${NAME}"; else shasum -a 256 "${NAME}"; fi >"${NAME}.sha256")
-echo "Built ${OUT_DIR}/${NAME}"
+
+# Copies a file of the build to its release name and writes its checksum.
+collect() {
+    local built="${ROOT_DIR}/mobile/androidApp/build/outputs/$1" name="CresoEdit-${VERSION}-android${SUFFIX}.$2"
+    [ -f "${built}" ] || fail "the build made no ${built}"
+    cp "${built}" "${OUT_DIR}/${name}"
+    (cd "${OUT_DIR}" && if command -v sha256sum >/dev/null; then sha256sum "${name}"; else shasum -a 256 "${name}"; fi >"${name}.sha256")
+    echo "Built ${OUT_DIR}/${name}"
+}
+
+collect "apk/${APK}" apk
+[ -z "${BUNDLE}" ] || collect "bundle/${BUNDLE}" aab

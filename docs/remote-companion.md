@@ -2,7 +2,7 @@
 
 Monitor and interact with all active CresoEdit agent chats across every open project window from your phone's browser (or install it as a PWA).
 
-A native app for Android with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md).
+A native app for Android and iPhone with the same features, for one or more computers, is in [`mobile/`](../mobile/README.md).
 
 | Several computers | Chats | Live chat | Plan approval | Light theme |
 | --- | --- | --- | --- | --- |

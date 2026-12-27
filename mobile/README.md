@@ -45,9 +45,9 @@ adb install -r target/android/CresoEdit-*-android-debug.apk
 The debug app has its own ID (`dev.creso.edit.debug`) and installs next to the release app. The
 Android emulator reaches the computer it runs on at `10.0.2.2`, so pair with `10.0.2.2:4789`.
 
-### Release APK
+### Release builds
 
-Releases are built by the **Phone App Release** workflow and signed with a key that exists only on the
+Releases (an APK and the bundle for Google Play) are built by the **Phone App Release** workflow and signed with a key that exists only on the
 maintainer's Mac; see "Phone app releases" in [docs/releasing.md](../docs/releasing.md#phone-app-releases).
 The application ID `dev.creso.edit` and that key are final: Android only updates an app when both stay the
 same.

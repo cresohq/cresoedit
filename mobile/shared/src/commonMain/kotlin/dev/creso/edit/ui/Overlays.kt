@@ -200,7 +200,6 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
         AppearancePicker(session)
         SwitchRow("Message Times", "Shows when each message was written.", app.appearance.messageTimes, app.appearance::showMessageTimes)
         UpdateSettings(app.updates)
-        TesterSignUp(app.updates)
         QuietAction("Licenses", { navigator.open(Overlay.Licenses) }, Modifier.fillMaxWidth())
     }
 }

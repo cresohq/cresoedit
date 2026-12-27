@@ -2,11 +2,10 @@
 """Checks for the releases of the phone app (mobile/), which have their own version and tags.
 
     python3 -I scripts/mobile-release.py state
-        Whether the app changed since its last release, whether that one was published, and what is
+        Whether the app changed since its last release, whether that one was finished, and what is
         missing for a new one. Asks GitHub through `gh`.
     python3 -I scripts/mobile-release.py check
-        Whether Android and iPhone have the same version, and the user docs link to its releases
-        (part of check.sh).
+        Whether Android and iPhone have the same version (part of check.sh).
     python3 -I scripts/mobile-release.py check-release mobile-v1.2.0
         Whether this tag may be released: it matches the app's version, and the version code is
         higher than in every earlier release (Android refuses the update otherwise).
@@ -27,7 +26,6 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = "cresohq/cresoedit"
 GRADLE = "mobile/androidApp/build.gradle.kts"
 XCCONFIG = "mobile/iosApp/Config.xcconfig"
-USER_DOCS = "docs/user/remote-companion.md"
 TAG = re.compile(r"mobile-v(\d+)\.(\d+)\.(\d+)")
 DESKTOP_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 # Files that change nothing in the installed Android app. The iPhone app has no releases yet.
@@ -68,13 +66,6 @@ def app_version(gradle, xcconfig):
     return android
 
 
-def check_download_link(docs, name):
-    """GitHub's release search finds whole words like `v1`, so the link names the major version."""
-    link = f"https://github.com/{REPO}/releases?q=mobile-v{name.split('.')[0]})"
-    if link not in docs:
-        raise Problem(f"{USER_DOCS} has to link to the releases of version {name}: {link[:-1]}")
-
-
 def version_of(tag):
     match = TAG.fullmatch(tag)
     return tuple(map(int, match.groups())) if match else None
@@ -102,12 +93,12 @@ def app_files(paths):
     ]
 
 
-def is_published(status, output, error):
-    """Reads the answer of `gh release view <tag> --json isDraft`."""
+def release_state(status, output, error):
+    """`published`, `draft`, or `missing`, from the answer of `gh release view <tag> --json isDraft`."""
     if status == 0:
-        return not json.loads(output)["isDraft"]
+        return "draft" if json.loads(output)["isDraft"] else "published"
     if "release not found" in error:
-        return False
+        return "missing"
     raise Problem(f"could not ask GitHub for the release: {error.strip()}")
 
 
@@ -146,8 +137,11 @@ def state():
     view = subprocess.run(
         ["gh", "release", "view", last, "--repo", REPO, "--json", "isDraft"], cwd=ROOT, capture_output=True, text=True
     )
-    if not is_published(view.returncode, view.stdout, view.stderr):
-        print(f"{last} is tagged but not published: finish it (publish its draft, or run the workflow again) or release a newer version.")
+    match release_state(view.returncode, view.stdout, view.stderr):
+        case "draft":
+            print(f"{last} is a draft, as it should be while the app is for testers. Check that the Play Console has its bundle.")
+        case "missing":
+            print(f"{last} is tagged but has no release: run the Phone App Release workflow for it again, or release a newer version.")
     changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines())
     if not changed:
         print(f"The phone app did not change since {last}: no new version needed.")
@@ -177,7 +171,6 @@ def main(arguments):
             state()
         case ["check"]:
             name, code = current_version()
-            check_download_link((ROOT / USER_DOCS).read_text(encoding="utf-8"), name)
             print(f"Phone app {name} ({code})")
         case ["check-release", tag]:
             earlier = {other: android_version(run("git", "show", f"{other}:{GRADLE}"))[1] for other in release_tags() if other != tag}
