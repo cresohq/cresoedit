@@ -149,8 +149,8 @@ case "${PLATFORM}" in
             notarize_binary "${PAYLOAD}/creso" "${NOTARY_PROFILE}"
         fi
         echo "==> Packing ${NAME}..."
-        # Without COPYFILE_DISABLE, tar adds a `._` file for every extended attribute.
-        COPYFILE_DISABLE=1 tar -C "${WORK_DIR}" --uid 0 --gid 0 --numeric-owner \
+        # Plain files only: no `._` files and no extended attributes of this Mac.
+        COPYFILE_DISABLE=1 tar -C "${WORK_DIR}" --no-xattrs --uid 0 --gid 0 --numeric-owner \
             -czf "${OUT_DIR}/${NAME}" creso
         (cd "${OUT_DIR}" && shasum -a 256 "${NAME}" >"${NAME}.sha256")
         ;;
