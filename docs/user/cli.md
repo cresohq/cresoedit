@@ -103,4 +103,4 @@ If several requests arrive at once, they wait in line and are asked one after th
 - Chats are not saved: you cannot continue one later, and they do not appear in the app.
 - You cannot switch the agent or account within a chat, and there is no fallback at a usage limit.
 - The [Remote Companion](remote-companion.md) cannot be started from `creso`.
-- There is no `creso` for Windows and no `.deb`, pacman, or AUR package.
+- There is no `creso` for Windows and no `.deb` or pacman package.

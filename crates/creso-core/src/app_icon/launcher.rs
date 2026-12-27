@@ -6,7 +6,7 @@
 //! [`ORIGINAL_ICON_KEY`]. This includes the default icon: `AppImage` integrations extract the
 //! icon once and never refresh it when the `AppImage` is replaced, so an entry in the user's
 //! folder would keep an old icon forever. A desktop entry that only exists system-wide (`.deb`,
-//! AUR) gets a copy in `~/.local/share/applications` marked with [`OVERRIDE_KEY`] for a picked
+//! pacman) gets a copy in `~/.local/share/applications` marked with [`OVERRIDE_KEY`] for a picked
 //! icon; with the default icon that copy is deleted again, since the package keeps its own
 //! icon current.
 

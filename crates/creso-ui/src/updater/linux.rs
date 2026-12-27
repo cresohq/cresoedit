@@ -34,7 +34,7 @@ pub(super) enum Offer {
     Deb,
     /// Download the pacman package and show the command that installs it.
     Pacman,
-    /// A distribution package (AUR): tell the user to update with the package manager.
+    /// A distribution package: tell the user to update with the package manager.
     PackageManager,
     /// Windows: download and verify the signed setup program; it installs on restart.
     Setup,
