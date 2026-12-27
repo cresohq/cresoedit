@@ -22,6 +22,10 @@ const MODEL_FRAMES: usize = 12;
 /// Slow speech in characters per second, to limit how long a sentence may get.
 const SLOW_CHARS: usize = 7;
 const SPARE_SECS: usize = 3;
+/// Every sentence is made on its own. The same start and little chance keep the intonation alike.
+const SEED: u32 = 7;
+/// The model's own default is 0.9.
+const TEMPERATURE: f32 = 0.5;
 
 /// Talks to the voice program on this computer.
 #[derive(Debug, Clone)]
@@ -136,6 +140,9 @@ impl VoiceClient {
             "voice": voice,
             "response_format": "pcm",
             "max_new_tokens": longest,
+            "seed": SEED,
+            "temperature": TEMPERATURE,
+            "subtalker_temperature": TEMPERATURE,
         });
         // Left to guess, the model reads short sentences as any language it knows.
         if let (Some(language), Some(request)) = (language, request.as_object_mut()) {
@@ -233,6 +240,9 @@ mod tests {
         assert_eq!(request.get("voice"), Some(&json!("serena")));
         assert_eq!(request.get("language"), Some(&json!("German")));
         assert_eq!(request.get("max_new_tokens"), Some(&json!(36)));
+        assert_eq!(request.get("seed"), Some(&json!(7)));
+        assert_eq!(request.get("temperature"), Some(&json!(0.5)));
+        assert_eq!(request.get("subtalker_temperature"), Some(&json!(0.5)));
         let request: Value = serde_json::from_str(requests.get(1).ok_or("no request")?)?;
         assert_eq!(request.get("language"), None);
         Ok(())
