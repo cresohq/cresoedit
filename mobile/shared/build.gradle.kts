@@ -12,6 +12,9 @@ plugins {
 val apiFixtures: Directory =
     rootProject.layout.projectDirectory.dir("../crates/creso-remote/tests/api-fixtures")
 
+val repository: Directory = rootProject.layout.projectDirectory.dir("..")
+val licenses = listOf("LICENSE", "mobile/LICENSE", "licenses/Lucide.txt").map(repository::file)
+
 kotlin {
     android {
         namespace = "dev.creso.edit.shared"
@@ -68,4 +71,9 @@ compose.resources {
 tasks.withType<Test>().configureEach {
     inputs.dir(apiFixtures).withPropertyName("apiFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("creso.apiFixtures", apiFixtures.asFile.absolutePath)
+    // The app shows copies of these; a test compares them.
+    inputs.files(licenses).withPropertyName("licenses").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/commonMain/composeResources/files/licenses").withPropertyName("licenseTexts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("creso.repository", repository.asFile.absolutePath)
 }

@@ -103,7 +103,7 @@ cd mobile
 ./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
 ```
 
-CI (`.github/workflows/mobile.yml`) runs them when this folder or `crates/creso-remote` changed.
+CI (`.github/workflows/mobile.yml`) runs them when this folder, `crates/creso-remote`, or a license text that the app shows changed.
 
 ### Recorded API answers
 
@@ -124,3 +124,24 @@ cd mobile && ./gradlew :shared:testAndroidHostTest
 
 An app that is already installed keeps talking to newer versions of CresoEdit. Add fields, but do
 not rename or remove what the app reads.
+
+## License
+
+The app is under GPL-3.0-or-later, like CresoEdit, with additional permissions in [LICENSE](LICENSE): it may be
+distributed through app stores, whose terms the GPL alone does not allow, and it may contain the Adobe DNG SDK,
+which is part of Skia on the iPhone. Contributions to this folder are accepted under the same terms. Do not copy
+outside contributions from other parts of the repository here without their authors' consent: they gave them
+under the GPL without these permissions.
+
+Tag the commit of every version you publish, in any store: the permissions need its source code to be available.
+
+**Settings → Licenses** in the app shows this license and the notices of everything the app contains. When you
+add or update a dependency:
+
+- Its license, and those of the libraries it brings along, must be compatible with the GPL-3.0
+  (`./gradlew :androidApp:dependencies --configuration releaseRuntimeClasspath` lists them for Android,
+  `./gradlew :shared:dependencies --configuration iosArm64CompileKlibraries` for the iPhone).
+- List it in `logic/Licenses.kt`, with its text in `shared/src/commonMain/composeResources/files/licenses/`.
+- An update of Compose Multiplatform can bring a new Skia: compare the texts of Skia and its libraries with the
+  versions in the `DEPS` file of the [JetBrains/skia](https://github.com/JetBrains/skia) tag that Skiko names in
+  `dependencies.skia` (`skiko/gradle.properties`). The texts here are those of `m156-6416302ae5`.

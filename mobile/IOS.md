@@ -26,6 +26,6 @@ A simulator has no camera and never asks for the local network.
   user's own network.
 - Privacy details: the app sends data only to the computers the user pairs, and nothing to us. The store also
   asks for a privacy manifest (`PrivacyInfo.xcprivacy`).
-- **License:** the repository is GPL. The App Store terms add restrictions that the GPL does not allow, so
-  the license of this folder has to be settled before publishing there, and before accepting outside
-  contributions to it.
+- **License:** [LICENSE](LICENSE) allows the App Store and TestFlight as long as the source code of the published
+  version is available to everyone and the app or its store listing says where. The app does under
+  **Settings → Licenses**. See [README.md](README.md#license) for what every published version needs.

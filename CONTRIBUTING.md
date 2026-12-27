@@ -94,3 +94,5 @@ Keep pull requests focused on one change and describe what a user notices.
 ## License
 
 By contributing, you agree that your contributions are licensed under the [GNU General Public License v3.0 or later](LICENSE).
+
+Contributions to the phone app in `mobile/` are licensed under the same license **with the additional permissions in [`mobile/LICENSE`](mobile/LICENSE)**, which allow distributing the app through app stores. Copy code or assets from other parts of the repository or from other projects into `mobile/` only if you wrote them, or if their authors or their license allow these terms.
