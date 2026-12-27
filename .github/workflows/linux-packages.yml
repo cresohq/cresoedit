@@ -69,7 +69,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/linux-build-deps
       - name: Install packaging tools
-        run: sudo apt-get install -y --no-install-recommends imagemagick desktop-file-utils appstream libarchive-tools zstd
+        run: sudo apt-get install -y --no-install-recommends imagemagick desktop-file-utils appstream libarchive-tools zstd glslc libvulkan-dev
       - name: Install Rust tooling
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo build
@@ -102,6 +102,15 @@ jobs:
             if ldd /usr/lib/cresoedit/cresoedit | grep "not found"; then
               echo "The installed binary misses a library." >&2
               exit 1
+            fi
+            # An unknown device makes the voice of Live calls list the ones it found. The
+            # processor is always there, unless a file next to the program is missing. Older tags
+            # have no voice.
+            voice=/usr/lib/cresoedit/cresoedit-voice
+            if [ -e "$voice" ]; then
+              cd /
+              devices="$("$voice" --model - --codec - --device none 2>&1 || true)"
+              grep -q "Available:.* CPU" <<<"$devices" || { echo "$devices" >&2; exit 1; }
             fi
           '
           # The same for the pacman package. Older tags build none.

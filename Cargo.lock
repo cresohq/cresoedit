@@ -2200,6 +2200,7 @@ dependencies = [
  "creso-remote",
  "creso-speech",
  "proptest",
+ "rustix",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

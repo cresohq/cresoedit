@@ -178,7 +178,9 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 
 The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere.
 
-The voice is a program of its own, `cresoedit-voice` next to the CresoEdit program: `tts-server` of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) at a pinned commit, built by `scripts/build-voice.sh` and part of the macOS bundle. A development build has none; set `CRESO_VOICE_PROGRAM` to the path the script prints.
+The voice is a program of its own, `cresoedit-voice` next to the CresoEdit program: `tts-server` of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) at a pinned commit, built by `scripts/build-voice.sh` and part of the macOS bundle and the Linux packages. A development build has none; set `CRESO_VOICE_PROGRAM` to the path the script prints. On Linux the script needs CMake, a C++ compiler, `glslc`, and the Vulkan loader's development files (Ubuntu: `cmake g++ glslc libvulkan-dev`, Arch: `cmake gcc shaderc vulkan-icd-loader`).
+
+On Linux the program has libraries next to it (`libggml*.so`) and loads two of them when it starts: the graphics part, which needs `libvulkan.so.1` and is left out without it, and the best code for the processor. It always runs in its own folder, because it also looks for them in the current one. Before the first call it speaks a few words nobody hears on the graphics card (or integrated graphics, or the processor, whichever it finds first) and moves to the processor when that is not at least 1.5 times as fast as speech (`crates/creso-live/src/voice/device.rs`). When nothing is faster than speech, the call ends with `too_slow` before anything is played. Between 1.05 and 1.5 times, whole sentences are played (`voice/pace.rs`).
 
 ### Live updates of the open chat
 

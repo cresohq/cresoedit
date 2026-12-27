@@ -1,0 +1,134 @@
+//! Keeps speech free of gaps on a computer that makes it only a little faster than it plays.
+//!
+//! The phone plays sound as it arrives. A fast voice is always ahead of it. A slow one would run
+//! dry in the middle of a word, so its sentences are played once they are complete: the user
+//! waits longer before a sentence instead of hearing it in pieces.
+//!
+//! Even a fast voice hands over its sound in pieces of [`PIECE`], so a sentence starts once there
+//! is enough to play until the next one.
+
+use std::time::{Duration, Instant};
+
+use super::client::{sound_bytes, sound_length};
+use super::device::GOOD_SPEED;
+use super::pauses::leading_silence;
+
+/// The longest piece of sound the voice program makes at once is 0.64 seconds; this has some room.
+const PIECE: Duration = Duration::from_millis(800);
+
+/// Silence that belongs to the speech and not to the end of a sound.
+const SHORTEST_PAUSE: Duration = Duration::from_millis(60);
+
+/// What the phone still has to play, over the sentences of one call.
+#[derive(Debug, Default)]
+pub(super) struct Pace {
+    /// When the phone runs out of sound.
+    plays_until: Option<Instant>,
+}
+
+impl Pace {
+    /// Begins a sentence on a voice that lately had this `speed`.
+    pub(super) fn sentence(&mut self, speed: Option<f64>) -> SentencePace<'_> {
+        SentencePace {
+            pace: self,
+            waits_for_end: speed.is_some_and(|speed| speed < GOOD_SPEED),
+            lead: speed.map_or(Duration::ZERO, |speed| PIECE.div_f64(speed.max(GOOD_SPEED))),
+            has_started: false,
+            is_resuming: false,
+            held: Vec::new(),
+        }
+    }
+
+    /// The phone dropped what it had.
+    pub(super) const fn silence(&mut self) {
+        self.plays_until = None;
+    }
+
+    fn play(&mut self, sound: &[u8], now: Instant) {
+        let start = self.plays_until.map_or(now, |until| until.max(now));
+        self.plays_until = Some(start + sound_length(sound.len()));
+    }
+
+    /// How much the phone still has to play.
+    fn remaining(&self, now: Instant) -> Duration {
+        self.plays_until
+            .map_or(Duration::ZERO, |until| until.saturating_duration_since(now))
+    }
+
+    /// For how long the phone has had nothing to play.
+    fn silent_for(&self, now: Instant) -> Duration {
+        self.plays_until
+            .map_or(Duration::ZERO, |until| now.saturating_duration_since(until))
+    }
+}
+
+/// One sentence.
+#[derive(Debug)]
+pub(super) struct SentencePace<'a> {
+    pace: &'a mut Pace,
+    /// The rest is played in one piece.
+    waits_for_end: bool,
+    /// How much sound the phone needs to have when the sentence starts.
+    lead: Duration,
+    has_started: bool,
+    /// Goes on after a pause of the speaker in which the phone ran dry.
+    is_resuming: bool,
+    held: Vec<u8>,
+}
+
+impl SentencePace<'_> {
+    /// Takes new sound and returns what can be played now.
+    pub(super) fn push(&mut self, sound: Vec<u8>, now: Instant) -> Vec<u8> {
+        if sound.is_empty() {
+            // The speaker pauses, and nobody knows yet for how long.
+            return sound;
+        }
+        if self.has_started && self.held.is_empty() && self.pace.silent_for(now) > Duration::ZERO {
+            if sound_length(leading_silence(&sound)) >= SHORTEST_PAUSE {
+                // The phone ran dry while the speaker paused. That is no gap, but the sentence
+                // needs a new start.
+                self.is_resuming = true;
+            } else {
+                // It got slow within the sentence, for example because a build started. One
+                // pause is enough.
+                self.waits_for_end = true;
+            }
+        }
+        self.held.extend(sound);
+        let starts = !self.has_started || self.is_resuming;
+        let heard = self.held.len() - self.heard_silence(now);
+        if self.waits_for_end
+            || starts && self.pace.remaining(now) + sound_length(heard) < self.lead
+        {
+            return Vec::new();
+        }
+        self.has_started = true;
+        self.is_resuming = false;
+        self.release(now)
+    }
+
+    /// Returns the rest once the sentence is complete.
+    pub(super) fn finish(mut self, now: Instant) -> Vec<u8> {
+        self.release(now)
+    }
+
+    /// How many bytes of silence at the front of the held sound the user already heard, because
+    /// the phone had nothing to play.
+    fn heard_silence(&self, now: Instant) -> usize {
+        if !self.has_started {
+            return 0;
+        }
+        sound_bytes(self.pace.silent_for(now)).min(leading_silence(&self.held))
+    }
+
+    fn release(&mut self, now: Instant) -> Vec<u8> {
+        self.held.drain(..self.heard_silence(now));
+        if !self.held.is_empty() {
+            self.pace.play(&self.held, now);
+        }
+        std::mem::take(&mut self.held)
+    }
+}
+
+#[cfg(test)]
+mod tests;

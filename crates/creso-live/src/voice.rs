@@ -5,7 +5,9 @@
 //! this computer only, and ends [`KEEP_LOADED`] after the last call to free its memory.
 
 mod client;
+mod device;
 mod guard;
+mod pace;
 mod pauses;
 mod speaker;
 #[cfg(test)]
@@ -13,10 +15,11 @@ pub(crate) mod test_server;
 
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, absolute};
 use std::process::{Child, Command, Stdio};
+use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -25,6 +28,7 @@ use thiserror::Error;
 use tracing::{debug, info, warn};
 
 pub(crate) use client::VoiceClient;
+use device::{DEVICES, Remembered};
 pub use guard::{VOICE_CLI_ARG, run_voice_guard_if_requested};
 pub(crate) use speaker::{Speaker, VoiceEvent};
 
@@ -53,6 +57,9 @@ pub enum VoiceError {
     /// The program ended or did not get ready.
     #[error("the voice did not get ready")]
     NotReady,
+    /// The computer makes speech more slowly than it plays.
+    #[error("this computer is too slow for the voice")]
+    TooSlow,
     /// The program did not answer a request.
     #[error("the voice stopped working: {0}")]
     Request(#[from] Box<ureq::Error>),
@@ -72,6 +79,7 @@ pub struct VoiceEngine {
     running: Mutex<Option<Arc<RunningVoice>>>,
     /// Grows with every use, so an earlier timer does not stop a voice used again since.
     uses: AtomicU64,
+    device: Mutex<Remembered>,
 }
 
 impl VoiceEngine {
@@ -90,9 +98,36 @@ impl VoiceEngine {
         }
         // Stops one that no longer answers before its replacement loads the model again.
         *running = None;
-        let voice = Arc::new(RunningVoice::start(program, files)?);
+        let mut order = self.remembered().order(Instant::now());
+        let first = order.next();
+        // Asked only when the first device was not good.
+        let others = order.filter(|device| device::worth_trying(*device, || device_list(program)));
+        let order = first.into_iter().chain(others);
+        let (device, voice) =
+            device::choose(order, |device| measured_voice(program, files, device))?;
+        self.remembered().set(device, Instant::now());
+        let voice = Arc::new(voice);
         *running = Some(Arc::clone(&voice));
         Ok(voice)
+    }
+
+    fn remembered(&self) -> MutexGuard<'_, Remembered> {
+        self.device.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ends `slow`, which got too slow. The next call measures again and may take another device.
+    ///
+    /// Leaves another voice alone: a newer call may have started one meanwhile.
+    pub(crate) fn give_up(&self, slow: &Weak<RunningVoice>) {
+        let voice = self
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take_if(|voice| ptr::eq(Arc::as_ptr(voice), slow.as_ptr()));
+        if voice.is_some() {
+            self.remembered().forget();
+        }
+        drop(voice);
     }
 
     /// Frees the model once nobody used it for [`KEEP_LOADED`].
@@ -125,6 +160,30 @@ impl VoiceEngine {
     }
 }
 
+/// Starts the voice on a device of [`DEVICES`] and says how fast it is.
+fn measured_voice(
+    program: &Path,
+    files: &VoiceModelFiles,
+    device: usize,
+) -> Result<(RunningVoice, f64), VoiceError> {
+    let name = DEVICES.get(device).copied().flatten();
+    let mut voice = RunningVoice::start(program, files, name)?;
+    // Without a choice there is nothing to compare.
+    let speed = if DEVICES.len() > 1 {
+        *voice.client.speed.insert(device::measure(&voice.client)?)
+    } else {
+        f64::INFINITY
+    };
+    Ok((voice, speed))
+}
+
+/// What the program says about its devices, unless it hangs.
+fn device_list(program: &Path) -> Option<String> {
+    guard::device_list(program)
+        .inspect_err(|err| warn!(%err, "The voice could not list its devices"))
+        .ok()
+}
+
 /// The program and the way to talk to it. Dropping it ends the program.
 #[derive(Debug)]
 pub(crate) struct RunningVoice {
@@ -133,7 +192,11 @@ pub(crate) struct RunningVoice {
 }
 
 impl RunningVoice {
-    fn start(program: &Path, files: &VoiceModelFiles) -> Result<Self, VoiceError> {
+    fn start(
+        program: &Path,
+        files: &VoiceModelFiles,
+        device: Option<&str>,
+    ) -> Result<Self, VoiceError> {
         let started = Instant::now();
         let port = free_port()?;
         // Proves later that the program answering on the port is this one.
@@ -141,15 +204,16 @@ impl RunningVoice {
         let mut command = Command::new(std::env::current_exe()?);
         command
             .arg(VOICE_CLI_ARG)
-            .arg(program)
+            // The voice runs in its own folder.
+            .arg(absolute(program)?)
             .arg("--model")
-            .arg(&files.talker)
+            .arg(absolute(&files.talker)?)
             .arg("--codec")
-            .arg(&files.codec)
+            .arg(absolute(&files.codec)?)
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
             .args(["--alias", &name]);
-        if cfg!(target_os = "macos") {
-            command.args(["--device", "MTL0"]);
+        if let Some(device) = device {
+            command.args(["--device", device]);
         }
         command
             .stdin(Stdio::piped())
@@ -193,4 +257,40 @@ fn free_port() -> io::Result<u16> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
         .local_addr()?
         .port())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::io;
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, PoisonError};
+
+    use super::{RunningVoice, VoiceClient, VoiceEngine};
+
+    /// A voice that ends when its input closes.
+    fn voice() -> io::Result<Arc<RunningVoice>> {
+        Ok(Arc::new(RunningVoice {
+            child: Command::new("cat").stdin(Stdio::piped()).spawn()?,
+            client: VoiceClient::new(1, String::new()),
+        }))
+    }
+
+    #[test]
+    fn a_slow_voice_does_not_take_a_newer_one_with_it() -> io::Result<()> {
+        let engine = VoiceEngine::default();
+        let (old, new) = (voice()?, voice()?);
+        let running = || {
+            let running = engine.running.lock();
+            running.unwrap_or_else(PoisonError::into_inner).is_some()
+        };
+        *engine
+            .running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&new));
+        engine.give_up(&Arc::downgrade(&old));
+        assert!(running());
+        engine.give_up(&Arc::downgrade(&new));
+        assert!(!running());
+        Ok(())
+    }
 }

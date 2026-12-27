@@ -8,9 +8,11 @@ updating the corresponding dependencies.
   0.12.0 crate. It covers the bundled Lucide and Feather icons.
 - `whisper.cpp.txt` comes from `whisper.cpp/LICENSE` in the published
   `whisper-rs-sys` 0.15.0 crate. It covers the vendored native implementation.
-- `qwentts.cpp.txt` covers the voice of Live calls (`cresoedit-voice`, macOS only): qwentts.cpp with
+- `qwentts.cpp.txt` covers the voice of Live calls (`cresoedit-voice`, macOS and Linux): qwentts.cpp with
   the ggml, cpp-httplib, and yyjson sources it contains, at the commits pinned in
   `scripts/build-voice.sh`.
+- `vulkan-headers.txt` covers the Khronos headers compiled into the Linux build of that program
+  (Vulkan-Headers and SPIRV-Headers), at the commits pinned in the same script.
 
 The bundle script also copies the notices shipped with the VS Code icon pack
 and the Codicons. The Sparkle build supplies its license from the pinned

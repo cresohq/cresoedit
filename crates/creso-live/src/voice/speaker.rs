@@ -4,12 +4,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
+use std::time::Instant;
 
+use super::device::SLOWEST_SPEED;
+use super::pace::Pace;
 use super::{VoiceClient, VoiceError};
 use crate::phrases::Language;
 
-/// Slower than this, the voice stutters.
-const SLOWEST_SPEED: f64 = 1.05;
 /// Slow sentences in a row that end the call. A single one can come from a build that just runs.
 const MOST_SLOW: u8 = 3;
 
@@ -57,6 +58,7 @@ impl Speaker {
             .spawn(move || {
                 let client = match start() {
                     Ok(client) => client,
+                    Err(VoiceError::TooSlow) => return events(VoiceEvent::TooSlow),
                     Err(err) => return events(VoiceEvent::Failed(err.to_string())),
                 };
                 events(VoiceEvent::Ready);
@@ -85,19 +87,31 @@ fn speak_all(
 ) {
     let mut first = true;
     let mut slow = 0;
+    let mut speed = client.speed;
+    let mut pace = Pace::default();
+    let mut last_turn = None;
     for Sentence { turn, text } in queue {
         let wanted = || current.load(Ordering::Acquire) == turn;
         if wanted() {
-            let made = client.speak(&text, voice, language, |pcm| {
-                if wanted() {
+            if last_turn.replace(turn) != Some(turn) {
+                pace.silence();
+            }
+            let play = |pcm: Vec<u8>| {
+                if !pcm.is_empty() && wanted() {
                     events(VoiceEvent::Sound { turn, pcm });
                 }
+            };
+            let mut sentence = pace.sentence(speed);
+            let made = client.speak(&text, voice, language, |pcm| {
+                play(sentence.push(pcm, Instant::now()));
                 wanted()
             });
+            play(sentence.finish(Instant::now()));
             match made {
                 // The first sentence also loads the rest of the model, and one that was stopped
                 // early says little.
                 Ok(made) if !std::mem::take(&mut first) && wanted() => {
+                    speed = Some(made.speed());
                     slow = if made.speed() < SLOWEST_SPEED {
                         slow + 1
                     } else {
@@ -108,6 +122,7 @@ fn speak_all(
                     }
                 }
                 Ok(_) => {}
+                Err(VoiceError::TooSlow) => return events(VoiceEvent::TooSlow),
                 Err(err) => return events(VoiceEvent::Failed(err.to_string())),
             }
         }
@@ -116,57 +131,4 @@ fn speak_all(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    use super::{Speaker, VoiceEvent};
-    use crate::phrases::Language;
-    use crate::voice::test_server::VoiceServer;
-    use crate::voice::{VoiceClient, VoiceError};
-
-    type Failure = Box<dyn std::error::Error>;
-    const WAIT: Duration = Duration::from_secs(10);
-
-    #[test]
-    fn sentences_are_spoken_in_order_and_old_ones_skipped() -> Result<(), Failure> {
-        let server = VoiceServer::start("me", 960)?;
-        let client = VoiceClient::new(server.port, String::from("me"));
-        let (events, seen) = mpsc::channel();
-        let speaker = Speaker::new(
-            String::from("serena"),
-            Language::German,
-            move || Ok(client),
-            move |event| {
-                let _ = events.send(event);
-            },
-        )?;
-        assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Ready);
-        speaker.begin(2);
-        speaker.say(1, String::from("Old"));
-        speaker.say(2, String::from("New"));
-        assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Spoken { turn: 1 });
-        assert!(matches!(
-            seen.recv_timeout(WAIT)?,
-            VoiceEvent::Sound { turn: 2, .. }
-        ));
-        assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Spoken { turn: 2 });
-        assert_eq!(server.requests().len(), 1);
-        Ok(())
-    }
-
-    #[test]
-    fn a_voice_that_does_not_start_is_reported() -> Result<(), Failure> {
-        let (events, seen) = mpsc::channel();
-        let _speaker = Speaker::new(
-            String::from("serena"),
-            Language::German,
-            || Err(VoiceError::NotReady),
-            move |event| {
-                let _ = events.send(event);
-            },
-        )?;
-        assert!(matches!(seen.recv_timeout(WAIT)?, VoiceEvent::Failed(_)));
-        Ok(())
-    }
-}
+mod tests;
