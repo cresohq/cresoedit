@@ -1,7 +1,6 @@
 # Template for the AUR package `cresoedit-bin`, not published to the AUR yet. It repackages the
 # release `.tar.gz`. The @…@ placeholders stand in for a release on purpose (building the
-# template as it is fails at the download): fill them with `scripts/aur-pkgbuild.py`
-# (see docs/releasing.md, "Update the AUR package").
+# template as it is fails at the download): fill them with `scripts/aur-pkgbuild.py`.
 # The marker `package-kind` says `system`: CresoEdit then tells about updates and leaves
 # installing them to pacman instead of replacing files under /opt itself.
 

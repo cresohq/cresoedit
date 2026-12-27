@@ -1,6 +1,6 @@
 ---
 name: Agent task
-about: A feature or fix that an agent can implement on its own (see AGENTS.md §7)
+about: A feature or fix that an agent can implement on its own (see docs/issue-work.md)
 title: ''
 labels: ''
 assignees: ''

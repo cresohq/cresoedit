@@ -36,7 +36,7 @@ With the macOS shortcut style, Super stands for Cmd. Two things get in the way o
 
 - **Native extensions** (Color Picker, Image Editor, PDF Viewer, Joplin) ship packages for `linux-x86_64` and `linux-aarch64` next to the macOS one in the same catalog version (see [extensions/README.md](../extensions/README.md#platform-packages)). A version published before its Linux packages shows "Not available on this platform." in the Extensions view instead of an Install button. The Color Picker is not bundled with the Linux packages; install it from the store.
 - **Dictation** uses a local Whisper model, as on every platform. Whisper runs on the CPU; GPU backends are not enabled.
-- **Packages** exist as AppImage, `.deb`, pacman package, and `.tar.gz`. There is no Flatpak, Snap, rpm, APT repository, or pacman repository, and the packages are not signed. The AUR package `cresoedit-bin` is not published yet: its template `packaging/aur/PKGBUILD` is unpublished and holds placeholders that `scripts/aur-pkgbuild.py` fills for a release (see [releasing.md](releasing.md#update-the-aur-package)).
+- **Packages** exist as AppImage, `.deb`, pacman package, and `.tar.gz`. There is no Flatpak, Snap, rpm, APT repository, or pacman repository, and the packages are not signed. The AUR package `cresoedit-bin` is not published yet: its template `packaging/aur/PKGBUILD` is unpublished and holds placeholders that `scripts/aur-pkgbuild.py` fills for a release.
 - The packages are built on Ubuntu 24.04 and need glibc 2.39. The Linux packages of native extensions are built on Ubuntu 24.04 too (`.github/workflows/extension-release.yml`), so they never need a newer glibc than the app; `scripts/test-workflows.py` keeps both runner lists in step.
 
 ## Verification
