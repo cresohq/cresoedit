@@ -313,7 +313,7 @@ pub(crate) fn stale(a11y: &A11y) -> bool {
 /// indices point into, and the bounds and debug information of its nodes.
 struct Source<'a> {
     ops: &'a [Op],
-    nodes: &'a [(NodeId, accesskit::Node)],
+    nodes: &'a [(NodeId, Rc<accesskit::Node>)],
     bounds: &'a FxHashMap<NodeId, Bounds<Pixels>>,
     #[cfg(debug_assertions)]
     info: &'a FxHashMap<NodeId, crate::window::a11y::debug::NodeDebugInfo>,
@@ -375,12 +375,12 @@ fn replay(window: &mut Window, source: &Source, delta: Point<Pixels>) {
     let scale = window.scale_factor();
     let shift = (delta != Point::default())
         .then(|| ((delta.x.0 * scale) as f64, (delta.y.0 * scale) as f64));
-    let moved = |node: &accesskit::Node| {
+    let moved = |node: &Rc<accesskit::Node>| {
         let mut node = node.clone();
         if let Some((dx, dy)) = shift
             && let Some(rect) = node.bounds()
         {
-            node.set_bounds(accesskit::Rect {
+            Rc::make_mut(&mut node).set_bounds(accesskit::Rect {
                 x0: rect.x0 + dx,
                 y0: rect.y0 + dy,
                 x1: rect.x1 + dx,
@@ -425,24 +425,23 @@ fn replay(window: &mut Window, source: &Source, delta: Point<Pixels>) {
                     Some((_, node)) => moved(node),
                     None => {
                         debug_assert!(false, "a node missing from last frame's tree");
-                        accesskit::Node::default()
+                        Rc::default()
                     }
                 };
-                if let Some(open) = window.a11y.nodes.nodes_stack.last_mut() {
+                if let Some(open) = window.a11y.nodes.nodes_stack.last() {
                     // Ordinary children follow this frame's splices. A synthetic
                     // hierarchy instead comes from the finished node: replaying
                     // its leaves alone flattens them under this parent.
                     if !preserve_children && open.children() != node.children() {
                         if open.children().is_empty() {
-                            node.clear_children();
+                            Rc::make_mut(&mut node).clear_children();
                         } else {
-                            node.set_children(open.children().to_vec());
+                            Rc::make_mut(&mut node).set_children(open.children().to_vec());
                         }
                     }
-                    *open = node;
                 }
                 window.a11y.nodes.fast.preserve_next_pop = preserve_children;
-                window.a11y.nodes.pop();
+                window.a11y.nodes.pop_as(node);
             }
             Op::Focusable(node, focus) => {
                 window.a11y.set_focusable(node, focus);
@@ -500,7 +499,7 @@ fn reuse_actions(window: &mut Window, range: Range<usize>) {
 /// be done again wherever the layer is composited.
 pub(crate) struct A11yStretch {
     ops: Vec<Op>,
-    nodes: Vec<(NodeId, accesskit::Node)>,
+    nodes: Vec<(NodeId, Rc<accesskit::Node>)>,
     bounds: FxHashMap<NodeId, Bounds<Pixels>>,
     #[cfg(debug_assertions)]
     info: FxHashMap<NodeId, crate::window::a11y::debug::NodeDebugInfo>,
@@ -633,7 +632,7 @@ pub(crate) fn set_active_flag(a11y: &A11y, active: bool) {
 
 /// The accessibility tree last sent to the platform, for tests to compare.
 #[cfg(test)]
-pub(crate) fn last_tree(window: &Window) -> Option<&accesskit::TreeUpdate> {
+pub(crate) fn last_tree(window: &Window) -> Option<&crate::window::a11y::delta::SharedTree> {
     window.a11y.debug.last_tree_update.as_ref()
 }
 

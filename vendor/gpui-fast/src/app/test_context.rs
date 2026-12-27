@@ -1045,6 +1045,12 @@ impl VisualTestContext {
         self.background_executor.run_until_parked();
     }
 
+    /// CresoEdit patch: the accessibility tree updates sent to the platform since the
+    /// last call, in order.
+    pub fn take_accessibility_updates(&mut self) -> Vec<accesskit::TreeUpdate> {
+        self.test_window(self.window).take_accessibility_updates()
+    }
+
     /// Draw an element to the window. Useful for simulating events or actions
     pub fn draw<E>(
         &mut self,

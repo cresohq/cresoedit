@@ -66,6 +66,8 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSAp
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSDateFormatter", "NSGeometry", "NSLocale", "NSString", "NSURL"] }
 
 [dev-dependencies]
+# The version accesskit_unix, _macos and _windows of gpui-fast use.
+accesskit_consumer = "0.39.3"
 creso-ui-extensions = { workspace = true, features = ["test-support"] }
 creso-ui-terminal = { workspace = true, features = ["test-support"] }
 creso-extensions = { workspace = true, features = ["test-support"] }

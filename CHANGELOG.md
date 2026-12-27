@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Performance
+
+- **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
+
 ## 4.6.0
 
 ### Highlights

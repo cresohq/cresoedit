@@ -21,6 +21,7 @@ use std::{
 
 pub(crate) struct TestWindowState {
     a11y_callbacks: Option<crate::A11yCallbacks>,
+    a11y_updates: Vec<accesskit::TreeUpdate>,
     pub(crate) bounds: Bounds<Pixels>,
     pub(crate) handle: AnyWindowHandle,
     display: Rc<dyn PlatformDisplay>,
@@ -110,6 +111,11 @@ impl TestWindow {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn take_accessibility_updates(&self) -> Vec<accesskit::TreeUpdate> {
+        std::mem::take(&mut self.0.lock().a11y_updates)
+    }
+
     pub(crate) fn new(
         handle: AnyWindowHandle,
         params: WindowParams,
@@ -123,6 +129,7 @@ impl TestWindow {
         };
         Self(Rc::new(Mutex::new(TestWindowState {
             a11y_callbacks: None,
+            a11y_updates: Vec::new(),
             bounds: params.window_bounds.get_bounds(),
             display,
             platform,
@@ -405,6 +412,10 @@ impl TestWindow {
 impl PlatformWindow for TestWindow {
     fn a11y_init(&self, callbacks: crate::A11yCallbacks) {
         self.0.lock().a11y_callbacks = Some(callbacks);
+    }
+
+    fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {
+        self.0.lock().a11y_updates.push(tree_update);
     }
 
     fn visual_viewport_bounds(&self) -> Bounds<Pixels> {

@@ -2388,10 +2388,12 @@ impl PlatformWindow for WaylandWindow {
         self.borrow_mut().accesskit_adapter = Some(adapter);
     }
 
-    fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {
+    // CresoEdit patch: the adapter is activated on its own thread, which waits while
+    // `update` is called.
+    fn a11y_tree_update_with(&self, update: &mut dyn FnMut() -> accesskit::TreeUpdate) {
         let mut state = self.borrow_mut();
         if let Some(adapter) = state.accesskit_adapter.as_mut() {
-            adapter.update_if_active(|| tree_update);
+            adapter.update_if_active(update);
         }
     }
 

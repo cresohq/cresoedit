@@ -13,12 +13,14 @@
 //! or loud microphone, and `speech_tail` the moment a dictation keeps recording after it is
 //! stopped. `overdue_tasks` covers tasks that a busy macOS run loop leaves waiting while a window
 //! animates. `offscreen_blocks` covers the long chat answers
-//! of which only the blocks in view are laid out.
+//! of which only the blocks in view are laid out, and `a11y_updates` the accessibility tree
+//! updates that hold only what changed.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
 )]
 
+mod a11y_updates;
 mod editor_upgrade;
 mod focus_retained;
 mod gutter_menu;

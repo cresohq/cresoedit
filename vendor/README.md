@@ -40,6 +40,7 @@ Files that differ from the published crate:
 | `src/text/node.rs` (`code_block_top_padding`), `src/text/node/code_block_actions_tests.rs` (new) | A code block with custom `code_block_actions` reserves `2rem` of top padding (the actions' `top_2` offset, one `xsmall` control row, and a small gap) instead of the plain `14px`, so the actions in the top-right corner never cover the first code line, at every `rem_size` and also in `Overflow::Scroll` blocks (#504). Test: `the_first_code_line_starts_below_the_actions`. *Not proposed upstream.* |
 | `src/text/state.rs` | Makes `MAX_SYNC_FULL_REPLACE_BYTES` `pub` so the agent chat timeline uses the same synchronous parse threshold as `TextViewState::is_parsing` (which is upstream in 1.0.0). *Local only.* |
 | `src/scroll_bounce.rs` (`Physics::pull`, `Physics::travel_for`, `Physics::saturated_travel`, `SATURATED_STRETCH`) | A drag past an edge keeps its finger travel only up to the point where the stretch is within 0.5 px of its limit. A trackpad reports accelerated travel without bound, so one long gesture pushing past the end of a bouncing list (the Git diff preview) stored tens of thousands of pixels; the list stood still at its end and the same gesture had to travel all of it back before the list scrolled again. The visible stretch is unchanged. Tests: `travel_past_a_full_stretch_is_not_kept`, `vendor_patch_tests::overscroll_return`. *Not proposed upstream.* |
+| `src/input/base/a11y_text.rs` | A multi-line editor's accessibility text keeps a number and a built node per line. An edit builds only the nodes of the lines it touched, and lines below an inserted or removed line keep their ids, so the update sent to the platform (`window/a11y/delta.rs` in `vendor/gpui-fast`) holds a few lines instead of the whole file. The old and new text are compared in blocks. Tests: the file's own, `vendor_patch_tests::a11y_updates`. *Not proposed upstream.* |
 | `src/text/offscreen_blocks.rs` (new), `src/text/state.rs` (`prepare_block_heights`, `commit_parsed_update`), `src/text/text_view.rs` (`TextView::skip_offscreen_blocks`), `src/text/selection_adapter.rs` (`has_selected_range`), `src/text/mod.rs` | Opt-in (default off): a `TextView` that fits its content in a `list` row lays out and paints only the blocks in view. Each block's height is remembered after its first layout, until its text, the row width, the text style, or the theme's fonts change. All blocks are drawn while text is selected or revealed, while a control in a block has the focus, and with `max_lines`, hit testing, or scrollable code and tables. Without it, each piece of a streamed answer laid out the whole answer again. Needs the `gpui-fast` patch in `src/fast/layout_key.rs`. Tests: `vendor_patch_tests::offscreen_blocks`. *Not proposed upstream.* |
 
 **Dropped in 1.0.0 (now upstream):** long-line windowing (#4348: `cell_index.rs`, `long_lines.rs`,
@@ -48,12 +49,21 @@ Files that differ from the published crate:
 `Cargo.toml` `NSEvent` feature (#4489), `is_fast_char` symbols (#4573), and base `same_width`
 tolerance (#4572).
 
-**Testing:** run the crate's own suite against the shared target directory (remove the generated
-`vendor/gpui-base/Cargo.lock` afterwards):
+**Testing:** run the crate's own suite against the shared target directory, with the renderer the
+app uses and our patches of it (remove the generated `vendor/gpui-base/Cargo.lock` afterwards):
 
 ```bash
-CARGO_TARGET_DIR="$PWD/target" cargo test --manifest-path vendor/gpui-base/Cargo.toml --features test-support --lib
+CARGO_TARGET_DIR="$PWD/target" cargo \
+  --config "patch.crates-io.gpui-fast.path='$PWD/vendor/gpui-fast'" \
+  --config "patch.crates-io.gpui-fast-linux.path='$PWD/vendor/gpui-fast-linux'" \
+  --config "patch.crates-io.gpui-fast-wgpu.path='$PWD/vendor/gpui-fast-wgpu'" \
+  --config "patch.crates-io.gpui-fast-windows.path='$PWD/vendor/gpui-fast-windows'" \
+  test --manifest-path vendor/gpui-base/Cargo.toml --no-default-features \
+  --features gpui-fast,test-support --lib
 ```
+
+On Linux 40 of these tests fail also without our accessibility patches (at 455292f3), so compare
+the failures with those of the unchanged branch.
 
 ## `gpui-fast` 0.1.24 (`longbridge/gpui-fast`, Apache-2.0)
 
@@ -67,6 +77,8 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | `src/window.rs`, `src/fast/dependencies.rs`, `src/fast/retained.rs` (`focus`, `blur`, `is_focused`, `contains_focused`, `focused`, `set_focus_handle`) | Moving or clearing focus no longer calls `window.refresh()`. Instead `is_focused` and `contains_focused` record a per-`FocusId` `StateVersion` (and `Window::focused` records `ambient::Focus`), and `Window::focus`/`Window::blur` bump only the old/new focus IDs and the focus-path difference, scheduling a normal retained redraw so unrelated cached views stay reused (#454). The focus reads go into the state read log as `StateRead`s (`AmbientReads::note_state`). *Not proposed upstream.* |
 | `src/fast/misc/idle_frame_power.rs` (`count_query`) | `std::cell::Cell` is named at its only use, which is behind `test-support`; upstream 0.1.24 imported it at the top, so every build without that feature (release builds) warned about an unused import. *Not proposed upstream.* |
 | `src/fast/misc/overdue_tasks.rs` (new), `src/fast/misc/mod.rs`, `src/platform_scheduler.rs` (`schedule_local`), `src/executor.rs` (`ForegroundExecutor::run_overdue_tasks`), `src/window.rs` (`on_request_frame`) | macOS only: main-thread tasks that waited for GCD's main queue for longer than a whole frame run before the next frame, for at most 4 ms. While a window animated at a high refresh rate, the run loop served only the display link for up to 3.8 s, so microphone audio (the dictation bars froze and jumped), agent output, and every other result from a background thread arrived late. Tasks run as before while the main queue is served in time; each wake-up costs one small allocation more. Tests: `vendor_patch_tests::overdue_tasks`. *Not proposed upstream.* |
+| `src/window/a11y/delta.rs` (new), `src/window/a11y.rs`, `src/window/a11y/debug.rs`, `src/fast/a11y.rs`, `src/window.rs` (`draw_roots`, adapter activation), `src/platform.rs` (`PlatformWindow::a11y_tree_update_with`), `src/platform/test/window.rs`, `src/app/test_context.rs` (`take_accessibility_updates`), `src/fast/tests/a11y.rs` | With a screen reader (or any other AT-SPI, UIA or AX client) attached, every frame copied the whole accessibility tree, with one node per line of the open file, and sent all of it to the platform. Nodes are now shared between frames (`Rc`), and only new and changed nodes are sent. An adapter that was activated again gets a whole tree: `Activations` counts activations, and the count is read while the adapter is locked, because on Linux it is activated on another thread. `A11ySubtreeBuilder::push_shared_child` and `parent_id` let an element keep its nodes. Tests: `vendor_patch_tests::a11y_updates` replays the updates in AccessKit's own tree. *Not proposed upstream.* |
+| `src/window.rs` (`set_dirty` callers) | Two callers pass the time the `profiler` feature asks for, so the crate builds with that feature, which `gpui-base`'s own tests turn on. |
 | `src/window.rs` (`Window::sync_mouse_position`) | Public method that re-reads the pointer position from the platform window. The macOS native menu (`vendor/gpui-component`) calls it when its AppKit tracking loop returns, because that loop takes the mouse moves and the window kept hit testing at the right-click position. Test: `vendor_patch_tests::native_menu_pointer`. *Not proposed upstream.* |
 | `src/fast/layout_key.rs` (`Window::list_row_width`, `Window::request_unretained_layout`, `Window::layout_as_keyed_root`) | What `TextView::skip_offscreen_blocks` (patch in `vendor/gpui-base`) needs: the width of the `list` row being laid out, a layout node that keeps the view around it from being laid out again from its last frame's nodes, and layout keys for elements laid out during prepaint. Tests: `vendor_patch_tests::offscreen_blocks`. *Not proposed upstream.* |
 
@@ -150,6 +162,7 @@ The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_plat
 | `src/linux/x11/window.rs` (`activate`) | `_NET_ACTIVE_WINDOW` carries the time from a pending startup id instead of `CurrentTime`. |
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_platform_linux.rs` | Module registration and the `external_activation` / `keyboard_shortcuts_inhibit` exports. |
 | `src/linux/wayland/early_modifiers.rs` (new), `src/linux/wayland/client.rs` (`wl_keyboard` `Keymap`, `Modifiers`, `Key`; `apply_modifier_mask`), `src/linux/wayland.rs` | Keyboard events before the first keymap no longer unwrap the missing `keymap_state` and crash. A `Modifiers` event keeps its mask (`EarlyModifiers`) and the `Keymap` event applies it, so modifiers and Caps Lock are right at once and the focused window gets a `ModifiersChanged`; a `Key` event is dropped. Seen on headless sway after `wtype` created virtual keyboards (#610). Tests: `early_modifiers.rs`, `client::tests::early_modifiers_apply_to_the_keymap_that_arrives` (real xkb state). *Not proposed upstream.* |
+| `src/linux/wayland/window.rs`, `src/linux/x11/window.rs` (`a11y_tree_update_with`) | The accessibility update is made inside `update_if_active`, while the adapter cannot be activated by its own thread; see `window/a11y/delta.rs` in `vendor/gpui-fast`. *Not proposed upstream.* |
 | `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 and 0.1.24 were published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers

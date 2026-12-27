@@ -2104,6 +2104,7 @@ impl Window {
         let accessibility_force_disabled = cx.accessibility_force_disabled;
         let can_use_subpixel_rendering = can_use_subpixel_rendering(platform_window.as_ref());
         let a11y_active_flag = Arc::new(AtomicBool::new(false));
+        let a11y_activations = crate::window::a11y::delta::Activations::default();
 
         #[cfg(not(target_family = "wasm"))]
         if !accessibility_force_disabled {
@@ -2125,8 +2126,11 @@ impl Window {
             platform_window.a11y_init(crate::A11yCallbacks {
                 activation: {
                     let active_flag = a11y_active_flag.clone();
+                    let activations = a11y_activations.clone();
                     Box::new(move || {
                         log::info!("Accessibility activated");
+                        // CresoEdit patch: the adapter starts over with the initial tree.
+                        activations.count();
                         active_flag.store(true, SeqCst);
                         activation_sender
                             .send_blocking(())
@@ -2884,11 +2888,15 @@ impl Window {
             inspector: None,
             #[cfg(feature = "profiler")]
             debug_frame_overlay: crate::debug_overlay::DebugFrameOverlay::new(),
-            a11y: A11y::new(
-                a11y_active_flag,
-                accessibility_force_disabled,
-                initial_window_title,
-            ),
+            a11y: {
+                let mut a11y = A11y::new(
+                    a11y_active_flag,
+                    accessibility_force_disabled,
+                    initial_window_title,
+                );
+                a11y.sent.activations = a11y_activations;
+                a11y
+            },
         })
     }
 
@@ -3201,7 +3209,11 @@ impl Window {
         self.retained_state
             .note_focus_changed(old_focus, new_focus, old_path, new_path);
         if self.invalidator.not_drawing() {
-            self.invalidator.set_dirty(true);
+            self.invalidator.set_dirty(
+                true,
+                #[cfg(feature = "profiler")]
+                || self.window_profiler.now(),
+            );
         }
     }
 
@@ -4520,7 +4532,11 @@ impl Window {
         if self.focus != focus_before_listeners {
             // CresoEdit patch: focus dependencies were already stamped by `Window::focus`;
             // schedule a retained frame instead of bypassing every cached view.
-            self.invalidator.set_dirty(true);
+            self.invalidator.set_dirty(
+                true,
+                #[cfg(feature = "profiler")]
+                || self.window_profiler.now(),
+            );
         }
         self.needs_present.set(true);
 
@@ -4755,14 +4771,12 @@ impl Window {
                 scale_factor: self.scale_factor,
             };
             // clear the builder state regardless
-            let tree_update = self.a11y.end_frame(frame_info);
+            let previous = self.a11y.end_frame(frame_info);
 
             if should_send_a11y_update {
-                log::debug!(
-                    "Sending a11y tree update: {} nodes",
-                    tree_update.nodes.len()
-                );
-                self.platform_window.a11y_tree_update(tree_update);
+                self.a11y.send(previous, self.platform_window.as_ref());
+            } else {
+                self.a11y.sent.forget();
             }
         }
     }

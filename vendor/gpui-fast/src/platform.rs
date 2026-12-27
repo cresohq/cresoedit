@@ -1475,6 +1475,14 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Provide a TreeUpdate to the accessibility adapter.
     fn a11y_tree_update(&self, _tree_update: accesskit::TreeUpdate) {}
 
+    /// CresoEdit patch: like [`Self::a11y_tree_update`], with an update made only
+    /// once the adapter takes it. An adapter that is activated on another thread
+    /// must call `update` while it cannot be activated: an update holds only what
+    /// changed, which an adapter activated after it was made would not know.
+    fn a11y_tree_update_with(&self, update: &mut dyn FnMut() -> accesskit::TreeUpdate) {
+        self.a11y_tree_update(update());
+    }
+
     /// Inform the adapter of updated window bounds.
     fn a11y_update_window_bounds(&self) {}
 

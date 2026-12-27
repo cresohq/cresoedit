@@ -45,8 +45,9 @@
 //!
 //! ### Reporting UI changes
 //!
-//! Every frame, we build a [`TreeUpdate`] and send it to the platform-specific
-//! adapter. A [`TreeUpdate`] is a representation of a subset of the UI tree.
+//! Every frame, we build the whole tree and send the nodes that changed since the
+//! last one as a [`TreeUpdate`] to the platform-specific adapter (CresoEdit
+//! patch, see [`delta`]). A [`TreeUpdate`] is a representation of a subset of the UI tree.
 //! When the adapter receives the update, it diffs it against the previous
 //! update, and calls platform-specific APIs to inform screen readers about the
 //! changes. Nodes may have been created, destroyed, or updated.
@@ -100,16 +101,20 @@
 //! These are cleared at the start of a frame, and re-populated during painting.
 //!
 //! [`NodeId`]: accesskit::NodeId
+//! [`TreeUpdate`]: accesskit::TreeUpdate
 
 use crate::*;
 
 pub(crate) mod debug;
+// CresoEdit patch: only what changed goes to the platform.
+pub(crate) mod delta;
 
 use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
-use accesskit::{Action, NodeId, TreeUpdate};
+use accesskit::{Action, NodeId};
 use gpui_util::collections::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -140,13 +145,13 @@ pub(crate) struct A11y {
     ///
     /// At the start of each frame, we load [`Self::active_flag`] (using
     /// [`Self::sync_active_flag`]) and use this to determine whether we
-    /// should construct a [`TreeUpdate`] for this frame. It's important that
+    /// should construct a [`TreeUpdate`](accesskit::TreeUpdate) for this frame. It's important that
     /// this value is stable within a frame, because the builder API exposed by
     /// this type maintains a stack of nodes and each must be pushed and popped
     /// exactly once.
     ///
     /// At the end of the frame, we re-call [`Self::sync_active_flag`] to
-    /// determine whether we should actually send the finished [`TreeUpdate`].
+    /// determine whether we should actually send the finished [`TreeUpdate`](accesskit::TreeUpdate).
     active_this_frame: bool,
     pub(crate) nodes: A11yNodeBuilder,
     pub(crate) focus_ids: FxHashMap<NodeId, FocusId>,
@@ -161,6 +166,8 @@ pub(crate) struct A11y {
     /// Retains the last tree update (and, in debug builds, per-node provenance)
     /// so it can be dumped via [`crate::Window::debug_a11y_tree_json`].
     pub(crate) debug: debug::A11yDebug,
+    /// CresoEdit patch: what the platform adapter holds.
+    pub(crate) sent: delta::SentTree,
     /// Maps a view's [`EntityId`] to its `Render` type name
     #[cfg(debug_assertions)]
     pub(crate) view_type_names: FxHashMap<EntityId, &'static str>,
@@ -183,6 +190,7 @@ impl A11y {
             window_title,
             last_focus_without_node: None,
             debug: debug::A11yDebug::default(),
+            sent: delta::SentTree::default(),
             #[cfg(debug_assertions)]
             view_type_names: FxHashMap::default(),
         }
@@ -285,12 +293,13 @@ impl A11y {
         self.nodes.begin_frame(self.window_title.as_ref());
     }
 
-    /// Finalize the tree and produce a [`TreeUpdate`] for the platform adapter.
-    pub(crate) fn end_frame(&mut self, frame: debug::FrameDebugInfo) -> TreeUpdate {
+    /// Finalize the tree, which becomes [`debug::A11yDebug::last_tree_update`], and
+    /// return the one it replaces.
+    pub(crate) fn end_frame(&mut self, frame: debug::FrameDebugInfo) -> Option<delta::SharedTree> {
         crate::fast::a11y::A11yLog::end_frame(&mut self.nodes.fast);
         let update = self.nodes.finalize();
-        self.debug.capture(
-            &update,
+        let previous = self.debug.capture(
+            update,
             self.nodes.focus,
             self.nodes.active_descendant,
             self.window_title.as_ref(),
@@ -298,7 +307,7 @@ impl A11y {
         );
         #[cfg(debug_assertions)]
         self.debug.capture_node_info(&self.nodes.node_info);
-        update
+        previous
     }
 }
 
@@ -344,11 +353,23 @@ impl<'a> A11ySubtreeBuilder<'a> {
         NodeId(hasher.finish())
     }
 
+    /// The [`NodeId`] of this element's node, which [`Self::synthetic_node_id`]
+    /// derives its ids from.
+    pub fn parent_id(&self) -> NodeId {
+        self.parent_id
+    }
+
     /// Append a synthetic leaf node as a child of this element's node.
     ///
     /// Returns `false` if a node with this id is already present in the tree,
     /// in which case the node is discarded.
     pub fn push_child(&mut self, id: NodeId, node: accesskit::Node) -> bool {
+        self.push_shared_child(id, Rc::new(node))
+    }
+
+    /// Like [`Self::push_child`], for a node the caller keeps between frames. A
+    /// node pushed again unchanged is neither copied nor compared.
+    pub fn push_shared_child(&mut self, id: NodeId, node: Rc<accesskit::Node>) -> bool {
         let pushed = self.nodes.push_leaf(id, node);
         crate::fast::a11y::SyntheticParent::leaf(&mut self.fast, id, pushed);
         #[cfg(debug_assertions)]
@@ -380,7 +401,9 @@ pub(crate) struct A11yNodeBuilder {
     pub(crate) nodes_stack: SmallVec<[accesskit::Node; 16]>,
     /// This is the exact type required by accesskit, so we can't just make it a
     /// `FxHashMap<NodeId, Node>` to remove the need for `seen_ids`
-    pub(crate) all_nodes: Vec<(NodeId, accesskit::Node)>,
+    ///
+    /// CresoEdit patch: shared with the last frame's tree and with what replays it.
+    pub(crate) all_nodes: Vec<(NodeId, Rc<accesskit::Node>)>,
     pub(crate) seen_ids: FxHashSet<NodeId>,
     /// The node that GPUI considers focused. Note that this may be different to
     /// what is reported to accesskit - see [`Self::active_descendant`]
@@ -454,7 +477,7 @@ impl A11yNodeBuilder {
     /// followed by a [`Self::pop`].
     ///
     /// Returns `true` if the node was successfully pushed.
-    pub(crate) fn push_leaf(&mut self, id: NodeId, node: accesskit::Node) -> bool {
+    pub(crate) fn push_leaf(&mut self, id: NodeId, node: Rc<accesskit::Node>) -> bool {
         if !self.can_push(id) {
             return false;
         }
@@ -477,6 +500,16 @@ impl A11yNodeBuilder {
         debug_assert!(self.ids_stack.len() > 1, "pop would remove the root node");
 
         if let (Some(id), Some(node)) = (self.ids_stack.pop(), self.nodes_stack.pop()) {
+            crate::fast::a11y::A11yLog::pop(&mut self.fast, self.all_nodes.len());
+            self.all_nodes.push((id, Rc::new(node)));
+        }
+    }
+
+    /// Like [`Self::pop`], with `node` instead of the one that was open.
+    pub(crate) fn pop_as(&mut self, node: Rc<accesskit::Node>) {
+        debug_assert!(self.ids_stack.len() > 1, "pop would remove the root node");
+
+        if let (Some(id), Some(_)) = (self.ids_stack.pop(), self.nodes_stack.pop()) {
             crate::fast::a11y::A11yLog::pop(&mut self.fast, self.all_nodes.len());
             self.all_nodes.push((id, node));
         }
@@ -553,7 +586,7 @@ impl A11yNodeBuilder {
         self.focus = Some(id);
     }
 
-    fn finalize(&mut self) -> TreeUpdate {
+    fn finalize(&mut self) -> delta::SharedTree {
         // Stack should contain only the root node
         debug_assert_eq!(self.ids_stack.len(), 1);
         debug_assert_eq!(self.ids_stack[0], ROOT_NODE_ID);
@@ -569,7 +602,7 @@ impl A11yNodeBuilder {
         // Pop remaining nodes (should just be the root).
         while !self.ids_stack.is_empty() {
             if let (Some(id), Some(node)) = (self.ids_stack.pop(), self.nodes_stack.pop()) {
-                self.all_nodes.push((id, node));
+                self.all_nodes.push((id, Rc::new(node)));
             }
         }
 
@@ -588,23 +621,21 @@ impl A11yNodeBuilder {
         };
 
         let nodes = std::mem::take(&mut self.all_nodes);
-        let update = TreeUpdate {
-            nodes,
-            tree: Some(accesskit::TreeInfo::new(ROOT_NODE_ID)),
-            tree_id: accesskit::TreeId::ROOT,
-            focus,
-        };
-
-        Self::repair_tree_update(update)
+        Self::repair_tree_update(delta::SharedTree { nodes, focus }, &self.seen_ids)
     }
 
-    /// Accesskit panics on invalid [`TreeUpdate`]s. This function defensively
+    /// Accesskit panics on invalid [`TreeUpdate`](accesskit::TreeUpdate)s. This function defensively
     /// checks invariants that accesskit panics on, and tries to fix them.
-    fn repair_tree_update(mut update: TreeUpdate) -> TreeUpdate {
-        let node_ids: FxHashSet<NodeId> = update.nodes.iter().map(|(id, _)| *id).collect();
+    ///
+    /// `seen_ids` holds every node of the update but the root.
+    fn repair_tree_update(
+        mut update: delta::SharedTree,
+        seen_ids: &FxHashSet<NodeId>,
+    ) -> delta::SharedTree {
+        let in_tree = |id: &NodeId| *id == ROOT_NODE_ID || seen_ids.contains(id);
 
         // Focus must point to a node in the tree.
-        if !node_ids.contains(&update.focus) {
+        if !in_tree(&update.focus) {
             log::error!(
                 "a11y: Focused node {:?} is not in the tree ({} nodes). \
                  Falling back to root. This is a bug in the a11y tree builder.",
@@ -619,12 +650,12 @@ impl A11yNodeBuilder {
             let has_invalid_child = node
                 .children()
                 .iter()
-                .any(|child_id| !node_ids.contains(child_id));
+                .any(|child_id| !in_tree(child_id));
             if has_invalid_child {
                 let children = node.children();
                 let invalid_count = children
                     .iter()
-                    .filter(|child_id| !node_ids.contains(child_id))
+                    .filter(|child_id| !in_tree(child_id))
                     .count();
                 log::error!(
                     "a11y: Node {:?} references {} children not present in the tree. \
@@ -635,9 +666,9 @@ impl A11yNodeBuilder {
                 let valid: Vec<NodeId> = children
                     .iter()
                     .copied()
-                    .filter(|child_id| node_ids.contains(child_id))
+                    .filter(|child_id| in_tree(child_id))
                     .collect();
-                node.set_children(valid);
+                Rc::make_mut(node).set_children(valid);
             }
         }
 
@@ -911,7 +942,8 @@ mod tests {
         a11y.nodes.pop(); // c
         a11y.nodes.pop(); // b
 
-        let update = a11y.end_frame(Default::default());
-        assert_eq!(update.focus, a);
+        a11y.end_frame(Default::default());
+        let tree = a11y.debug.last_tree_update.as_ref().expect("a tree");
+        assert_eq!(tree.focus, a);
     }
 }

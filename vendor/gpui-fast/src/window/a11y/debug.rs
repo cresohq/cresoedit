@@ -1,12 +1,13 @@
 // Modified by Longbridge for gpui-fast.
 //! Developer tooling for inspecting the accessibility tree.
 //!
-//! [`A11yDebug`] retains the last [`TreeUpdate`] sent to the platform adapter so
+//! [`A11yDebug`] retains the last tree sent to the platform adapter so
 //! it can be serialized on demand (see
 //! [`crate::Window::debug_a11y_tree_json`]). In `cfg(debug_assertions)` builds,
 //! we capture extra info.
 
-use accesskit::{Action, NodeId, TreeUpdate};
+use super::{ROOT_NODE_ID, delta::SharedTree};
+use accesskit::{Action, NodeId};
 use gpui_util::collections::FxHashMap;
 
 use crate::{Pixels, SharedString, Size};
@@ -55,7 +56,7 @@ pub(crate) struct NodeCreator {
 
 #[derive(Default)]
 pub(crate) struct A11yDebug {
-    pub(crate) last_tree_update: Option<TreeUpdate>,
+    pub(crate) last_tree_update: Option<SharedTree>,
     last_gpui_focus: Option<NodeId>,
     last_active_descendant: Option<NodeId>,
     /// Monotonic counter incremented on each captured frame, so a re-dump makes
@@ -70,13 +71,14 @@ pub(crate) struct A11yDebug {
 impl A11yDebug {
     pub(super) fn capture(
         &mut self,
-        update: &TreeUpdate,
+        update: SharedTree,
         gpui_focus: Option<NodeId>,
         active_descendant: Option<NodeId>,
         window_title: Option<&SharedString>,
         frame: FrameDebugInfo,
-    ) {
-        self.last_tree_update = Some(update.clone());
+    ) -> Option<SharedTree> {
+        let node_count = update.nodes.len();
+        let previous = self.last_tree_update.replace(update);
         self.last_gpui_focus = gpui_focus;
         self.last_active_descendant = active_descendant;
         self.frame_number += 1;
@@ -84,10 +86,11 @@ impl A11yDebug {
             rendered_at: crate::fast::a11y::CapturedAt::now(),
             frame_number: self.frame_number,
             window_title: window_title.cloned(),
-            node_count: update.nodes.len(),
+            node_count,
             viewport_size: frame.viewport_size,
             scale_factor: frame.scale_factor,
         });
+        previous
     }
 
     #[cfg(debug_assertions)]
@@ -145,11 +148,7 @@ impl A11yDebug {
             })
         });
 
-        let root = update
-            .tree
-            .as_ref()
-            .map(|tree| tree.root)
-            .and_then(|id| ephemeral.get(&id).cloned());
+        let root = ephemeral.get(&ROOT_NODE_ID).cloned();
 
         let value = serde_json::json!({
             "root": root,
