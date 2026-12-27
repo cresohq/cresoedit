@@ -14,6 +14,7 @@ announcement start with these bullets.
 - **Manage routines from your phone:** create, edit, run, pause, stop, and delete routines in the **Routines** tab of the Remote Companion and the phone app, with the same choices as on the desktop. Times are those of your computer. While **Allow remote approvals** is off, you can only pause, stop, and delete them from the phone.
 - **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
 - **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. On a new installation, the setup opens in the language of your system if CresoEdit has it, otherwise in English, and its first page lets you choose another one. Corrections from native speakers are welcome (#676).
+- **Agent chat in the terminal:** the new `creso` command starts a chat with your installed agents in the current folder, without the app or a display. It uses your existing accounts, asks before an agent runs something, and stops an answer with `/cancel`. Install it with `cargo install` for now (see the `cli` page of the user documentation); chats are not saved yet. Thanks @triadwoozie for the contribution (#669).
 - **Windows is no longer a preview:** CresoEdit for Windows x64 is now a regular release alongside macOS and Linux.
 
 ### Fixes

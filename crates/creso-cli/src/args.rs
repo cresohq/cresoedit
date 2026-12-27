@@ -1,0 +1,159 @@
+//! Minimal, zero-dependency CLI argument parser for `creso`.
+
+use std::ffi::OsString;
+use std::fmt;
+
+use creso_agents::ProviderId;
+
+/// Parsed CLI command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CliAction {
+    /// Print help text and exit immediately.
+    Help,
+    /// Print version text and exit immediately.
+    Version,
+    /// List installed providers and read-only profile metadata.
+    ListProviders,
+    /// Start an interactive chat session in the current directory.
+    Chat(ChatOptions),
+}
+
+/// Options for starting an interactive chat session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ChatOptions {
+    /// Requested provider ID (`--provider <id>`).
+    pub(crate) provider: Option<ProviderId>,
+    /// Requested profile ID or label (`--profile <name>`).
+    pub(crate) profile: Option<String>,
+    /// Requested model ID (`--model <id>`).
+    pub(crate) model: Option<String>,
+}
+
+/// Error returned when CLI arguments are invalid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ArgError {
+    /// Argument contained invalid UTF-8.
+    InvalidUtf8,
+    /// Unrecognized flag.
+    UnknownFlag(String),
+    /// Flag requires a value that was not supplied.
+    MissingValue(&'static str),
+    /// `--provider` value did not match a known provider.
+    UnknownProvider(String),
+    /// Unexpected positional argument.
+    UnexpectedArgument(String),
+}
+
+impl fmt::Display for ArgError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidUtf8 => f.write_str("arguments must be valid UTF-8"),
+            Self::UnknownFlag(flag) => write!(f, "unknown flag: {flag}"),
+            Self::MissingValue(flag) => write!(f, "missing value for {flag}"),
+            Self::UnknownProvider(value) => write!(
+                f,
+                "unknown provider '{value}' (run `creso --list-providers` to see available providers)"
+            ),
+            Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
+        }
+    }
+}
+
+impl std::error::Error for ArgError {}
+
+/// Parses CLI arguments (excluding `argv[0]`).
+///
+/// `--help`/`-h` and `--version`/`-V` short-circuit immediately without validating other flags
+/// or touching the filesystem, network, or provider CLIs.
+pub(crate) fn parse_args<I, S>(args: I) -> Result<CliAction, ArgError>
+where
+    I: IntoIterator<Item = S>,
+    S: Into<OsString>,
+{
+    let mut iter = args.into_iter();
+    let mut list_providers = false;
+    let mut opts = ChatOptions::default();
+
+    while let Some(raw) = iter.next() {
+        let arg = raw
+            .into()
+            .into_string()
+            .map_err(|_| ArgError::InvalidUtf8)?;
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(CliAction::Help),
+            "-V" | "--version" => return Ok(CliAction::Version),
+            "--list-providers" => list_providers = true,
+            "--provider" => {
+                let value = next_value(&mut iter, "--provider")?;
+                opts.provider = Some(parse_provider(&value)?);
+            }
+            "--profile" => {
+                let value = next_value(&mut iter, "--profile")?;
+                opts.profile = Some(value);
+            }
+            "--model" => {
+                let value = next_value(&mut iter, "--model")?;
+                opts.model = Some(value);
+            }
+            other => {
+                if let Some(value) = other.strip_prefix("--provider=") {
+                    opts.provider = Some(parse_provider(value)?);
+                } else if let Some(value) = other.strip_prefix("--profile=") {
+                    opts.profile = Some(value.to_owned());
+                } else if let Some(value) = other.strip_prefix("--model=") {
+                    opts.model = Some(value.to_owned());
+                } else if other.starts_with('-') {
+                    return Err(ArgError::UnknownFlag(other.to_owned()));
+                } else {
+                    return Err(ArgError::UnexpectedArgument(other.to_owned()));
+                }
+            }
+        }
+    }
+
+    if list_providers {
+        Ok(CliAction::ListProviders)
+    } else {
+        Ok(CliAction::Chat(opts))
+    }
+}
+
+fn next_value<I, S>(iter: &mut I, flag: &'static str) -> Result<String, ArgError>
+where
+    I: Iterator<Item = S>,
+    S: Into<OsString>,
+{
+    let raw = iter.next().ok_or(ArgError::MissingValue(flag))?;
+    raw.into().into_string().map_err(|_| ArgError::InvalidUtf8)
+}
+
+fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
+    ProviderId::parse(raw).ok_or_else(|| ArgError::UnknownProvider(raw.to_owned()))
+}
+
+/// Static help text for `creso --help`.
+pub(crate) const fn help_text() -> &'static str {
+    "Usage: creso [OPTIONS]
+
+Start a headless CresoEdit agent chat in the current directory.
+
+Options:
+  -h, --help             Print this help message and exit
+  -V, --version          Print version information and exit
+      --list-providers   List installed providers and configured profiles (read-only)
+      --provider <id>    Provider ID to start (e.g. codex, claude, cursor, antigravity)
+      --profile <name>   Account profile ID or label (read-only lookup)
+      --model <id>       Model ID override for the session
+
+Interactive commands:
+  /cancel                Cancel the active turn (and deny any pending prompt)
+  /quit, /exit           Exit cleanly"
+}
+
+/// Static version text for `creso --version` (zero I/O or agent discovery).
+pub(crate) fn version_text() -> String {
+    format!("creso {}", creso_core::APP_VERSION)
+}
+
+#[cfg(test)]
+mod tests;

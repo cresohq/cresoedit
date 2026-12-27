@@ -70,6 +70,32 @@ pub(super) fn read(path: &Path) -> Option<String> {
     }
 }
 
+/// Reads the config text at `path` without writing, backing up, or moving files.
+pub(super) fn read_only(path: &Path) -> Option<String> {
+    match retry_transient(|| fs::read(path)) {
+        Ok(bytes) => match String::from_utf8(bytes) {
+            Ok(raw) => Some(raw),
+            Err(err) => {
+                warn!(
+                    path = %path.display(),
+                    error = %err,
+                    "agents.json is not valid UTF-8; using defaults"
+                );
+                None
+            }
+        },
+        Err(err) if err.kind() == ErrorKind::NotFound => None,
+        Err(err) => {
+            warn!(
+                path = %path.display(),
+                error = %err,
+                "Failed to read agents.json; using defaults"
+            );
+            None
+        }
+    }
+}
+
 /// Writes `raw` to a new `agents-recovery*.json` file next to `path`.
 ///
 /// # Errors

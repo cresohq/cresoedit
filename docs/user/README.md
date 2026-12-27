@@ -9,6 +9,7 @@ How to use CresoEdit, written for users. Agents in CresoEdit chats read these fi
 | [themes](themes.md) | Creating your own color theme: the theme JSON format, editor and syntax colors, defaults |
 | [keyboard-shortcuts](keyboard-shortcuts.md) | Changing shortcuts, shortcut styles, keymap presets, every default key |
 | [agents](agents.md) | Agent dock and AI workspace, providers and accounts, approvals, changed files, delegation, MCP servers |
+| [cli](cli.md) | Agent chat in the terminal with `creso`, without the app |
 | [creso-pilot](creso-pilot.md) | Turning `agent:ready` issues into pull requests |
 | [routines-and-tasks](routines-and-tasks.md) | Scheduled agent prompts, saved tasks, environments, the terminal |
 | [extensions](extensions.md) | Installing extensions, language packs, extension settings and MCP servers |
