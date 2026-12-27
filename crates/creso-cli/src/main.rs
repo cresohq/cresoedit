@@ -3,6 +3,7 @@
 mod args;
 mod events;
 mod permissions;
+mod prompts;
 mod providers;
 mod sanitize;
 mod session;

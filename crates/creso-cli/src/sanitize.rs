@@ -1,47 +1,72 @@
 //! Terminal-safe sanitization for untrusted agent text.
 //!
-//! Strips ANSI escape sequences and escapes control/bidirectional formatting characters so agent
-//! output cannot hide or spoof commands inside permission prompts or plan reviews.
+//! Text the user decides on (titles, commands, permission details, plans) keeps every character and
+//! shows control characters escaped, so nothing can be hidden. Streamed prose drops ANSI escape
+//! sequences instead, because they are only formatting there.
 
 use std::fmt::Write as _;
 
-/// Sanitizes multi-line text (assistant prose, thinking, plan bodies, permission details).
+/// Sanitizes streamed multi-line text (assistant prose, thinking, errors).
 ///
 /// ANSI escape sequences and carriage returns are stripped, `\n` and `\t` are preserved, and
 /// other control or bidirectional override characters are rendered as `\xNN` / `\u{XXXX}`.
-pub(crate) fn sanitize_multiline(input: &str) -> String {
-    sanitize(input, false)
-}
-
-/// Sanitizes single-line fields (titles, commands, file paths, tool names, option labels).
 ///
-/// Same as [`sanitize_multiline`], except `\n`, `\r`, and `\t` are also escaped so a field can
-/// never inject fake lines or mimic CLI prompts.
-pub(crate) fn sanitize_line(input: &str) -> String {
-    sanitize(input, true)
-}
-
-fn sanitize(input: &str, single_line: bool) -> String {
+/// Never use it for text the user approves: see [`escape_multiline`].
+pub(crate) fn sanitize_multiline(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
-
     while let Some(ch) = chars.next() {
-        if ch == '\x1b' {
-            skip_escape_sequence(&mut chars);
-            continue;
-        }
         match ch {
-            '\n' if single_line => out.push_str("\\n"),
-            '\r' if single_line => out.push_str("\\r"),
-            '\t' if single_line => out.push_str("\\t"),
-            '\n' | '\t' => out.push(ch),
+            '\x1b' => skip_escape_sequence(&mut chars),
             '\r' => {}
-            c if is_unsafe_char(c) => write_escaped_char(c, &mut out),
-            c => out.push(c),
+            '\n' | '\t' => out.push(ch),
+            _ => push_visible(ch, &mut out),
         }
     }
-
     out
+}
+
+/// Escapes multi-line text the user decides on (permission details, plan bodies).
+///
+/// Nothing is removed: `ESC` becomes `\x1b` and the text after it stays. `\n` and `\t` are
+/// preserved, and `\r\n` counts as a normal line break.
+pub(crate) fn escape_multiline(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\r' if chars.peek() == Some(&'\n') => {}
+            '\r' => out.push_str("\\r"),
+            '\n' | '\t' => out.push(ch),
+            _ => push_visible(ch, &mut out),
+        }
+    }
+    out
+}
+
+/// Escapes single-line fields (titles, commands, file paths, tool names, option labels).
+///
+/// Nothing is removed, and `\n`, `\r`, and `\t` are escaped too, so a field can never inject
+/// fake lines or mimic CLI prompts.
+pub(crate) fn sanitize_line(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => push_visible(ch, &mut out),
+        }
+    }
+    out
+}
+
+fn push_visible(ch: char, out: &mut String) {
+    if is_unsafe_char(ch) {
+        write_escaped_char(ch, out);
+    } else {
+        out.push(ch);
+    }
 }
 
 /// Skips an ANSI/VT escape sequence after the leading `ESC` (`\x1b`) has been consumed.

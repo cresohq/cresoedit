@@ -56,6 +56,7 @@ pub const SOURCES: &[DocSource] = &[
     user_topic!("themes"),
     user_topic!("keyboard-shortcuts"),
     user_topic!("agents"),
+    user_topic!("cli"),
     user_topic!("creso-pilot"),
     user_topic!("routines-and-tasks"),
     user_topic!("extensions"),

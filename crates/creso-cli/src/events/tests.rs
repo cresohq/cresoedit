@@ -4,6 +4,7 @@ use creso_agents::{
 };
 
 use super::{CliSessionState, handle_event};
+use crate::prompts::PendingPrompt;
 
 fn perm(id: &str, title: &str) -> PermissionRequest {
     PermissionRequest {
@@ -61,63 +62,17 @@ fn streams_text_and_finishes_on_turn_completed() -> std::io::Result<()> {
 }
 
 #[test]
-fn queues_parallel_permissions_in_fifo_order() -> std::io::Result<()> {
-    let mut state = CliSessionState::default();
-    let mut out = Vec::new();
-    handle_event(
-        &mut state,
-        &AgentEvent::PermissionRequested {
-            local_id: 1,
-            request: perm("p1", "First command"),
-        },
-        &mut out,
-    )?;
-    handle_event(
-        &mut state,
-        &AgentEvent::PermissionRequested {
-            local_id: 1,
-            request: perm("p2", "Second command"),
-        },
-        &mut out,
-    )?;
-    handle_event(
-        &mut state,
-        &AgentEvent::PermissionRequested {
-            local_id: 1,
-            request: perm("p2", "Second updated"),
-        },
-        &mut out,
-    )?;
-    assert_eq!(
-        state
-            .pending_permission
-            .as_ref()
-            .map(|r| r.request_id.as_str()),
-        Some("p1")
-    );
-    assert_eq!(state.queued_permission_count(), 1);
-    let rendered = String::from_utf8_lossy(&out);
-    assert!(rendered.contains("First command"));
-    assert!(rendered.contains("[permission queued]"));
-
-    let first = state.pop_permission();
-    assert_eq!(first.as_ref().map(|r| r.request_id.as_str()), Some("p1"));
-    assert_eq!(
-        state.pending_permission.as_ref().map(|r| r.title.as_str()),
-        Some("Second updated")
-    );
-    Ok(())
-}
-
-#[test]
 fn turn_completed_clears_stale_pending_prompts() -> std::io::Result<()> {
     let mut state = CliSessionState {
         turn_active: true,
-        pending_plan_id: Some(String::from("plan-9")),
         ..CliSessionState::default()
     };
-    state.enqueue_permission(perm("p1", "First"));
-    state.enqueue_permission(perm("p2", "Second"));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(perm("p1", "First")));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(perm("p2", "Second")));
     let mut out = Vec::new();
 
     handle_event(
@@ -128,9 +83,7 @@ fn turn_completed_clears_stale_pending_prompts() -> std::io::Result<()> {
         },
         &mut out,
     )?;
-    assert!(state.pending_permission.is_none());
-    assert_eq!(state.queued_permission_count(), 0);
-    assert!(state.pending_plan_id.is_none());
+    assert!(state.prompts.front().is_none());
     assert!(String::from_utf8_lossy(&out).contains("pending prompt closed"));
     Ok(())
 }
@@ -223,5 +176,38 @@ fn tracks_failure_on_start_error_and_nonzero_exit() -> std::io::Result<()> {
         &mut out,
     )?;
     assert!(clean_exit.failure.is_none());
+    Ok(())
+}
+
+#[test]
+fn tool_updates_without_a_label_reuse_the_remembered_one() -> std::io::Result<()> {
+    let mut state = CliSessionState::default();
+    let mut out = Vec::new();
+    for (call_id, summary, status) in [
+        ("t1", "Run tests", ToolCallStatus::Running),
+        ("t2", "Read file", ToolCallStatus::Running),
+        ("t1", "", ToolCallStatus::Running),
+        ("t1", "", ToolCallStatus::Failed),
+        ("t2", "", ToolCallStatus::Completed),
+    ] {
+        handle_event(
+            &mut state,
+            &AgentEvent::ToolCallUpdated {
+                local_id: 1,
+                tool_call: ToolCallInfo {
+                    call_id: String::from(call_id),
+                    summary: String::from(summary),
+                    status,
+                    ..ToolCallInfo::default()
+                },
+            },
+            &mut out,
+        )?;
+    }
+    assert_eq!(
+        String::from_utf8_lossy(&out),
+        "[tool:running] Run tests\n[tool:running] Read file\n[tool:failed] Run tests\n[tool:done] Read file\n"
+    );
+    assert!(state.tools.is_empty());
     Ok(())
 }

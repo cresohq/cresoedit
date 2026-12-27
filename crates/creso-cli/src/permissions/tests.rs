@@ -97,7 +97,7 @@ fn formatter_includes_context_queued_count_and_sanitizes_escapes() {
         options: sample_options(),
     };
     let rendered = format_permission_prompt(&req, 2);
-    assert!(rendered.contains("Run shell command (2 more queued)"));
+    assert!(rendered.contains(r"Run \x1b[31mshell\x1b[0m command (2 more queued)"));
     assert!(!rendered.contains('\x1b'));
     assert!(rendered.contains("rm -rf tmp\\necho safe"));
     assert!(rendered.contains("Deletes temp output"));
@@ -125,10 +125,10 @@ fn plan_formatter_includes_overview_markdown_and_phases() {
         }],
         decision: PlanDecision::Pending,
     };
-    let rendered = format_plan_prompt(&plan);
+    let rendered = format_plan_prompt(&plan, 0);
     assert!(rendered.contains("[plan approval required] Refactor CLI"));
     assert!(rendered.contains("overview: Split permissions and events"));
-    assert!(rendered.contains("## Steps\n1. Queue prompts\n2. Sanitize"));
+    assert!(rendered.contains("## Steps\n1. Queue prompts\\x1b[31m\n2. Sanitize"));
     assert!(rendered.contains("Phase: Phase 1"));
     assert!(rendered.contains("- [Pending] Add queue tests"));
     assert!(rendered.contains("Accept plan? [y/N]: "));

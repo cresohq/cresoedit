@@ -14,6 +14,7 @@ announcement start with these bullets.
 - **Manage routines from your phone:** create, edit, run, pause, stop, and delete routines in the **Routines** tab of the Remote Companion and the phone app, with the same choices as on the desktop. Times are those of your computer. While **Allow remote approvals** is off, you can only pause, stop, and delete them from the phone.
 - **Rename projects:** click the pencil next to a project in the **Projects** sidebar to rename it together with its folder. Open tabs, chats, Local History, Creso Pilot data, and project settings move along.
 - **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language** to see menus, settings, and messages in Chinese. On a new installation, the setup opens in the language of your system if CresoEdit has it, otherwise in English, and its first page lets you choose another one. Corrections from native speakers are welcome (#676).
+- **Agent chat in the terminal:** the new `creso` command starts a chat with your installed agents in the current folder, without the app or a display. It uses your existing accounts, asks before an agent runs something, and stops an answer with `/cancel`. Install it with `cargo install` for now (see the `cli` page of the user documentation); chats are not saved yet. Thanks @triadwoozie for the contribution (#669).
 
 ### Fixes
 
@@ -141,7 +142,6 @@ Merry Christmas! Thank you to everyone who used CresoEdit, reported bugs, sent i
 - Resolve merge conflicts in the editor: every conflict of a conflicted file has **Accept Current**, **Accept Incoming**, **Accept Both**, and **Resolve with Agent** above it, and its sides are tinted. The agent proposes a resolution for one conflict that you accept or reject; **Resolve All Conflicts with Agent** asks for all of them. Saving after the last one stages the file. Clicking a conflicted file in the Git panel now opens the editor instead of the read-only conflict view.
 - Global agent instructions: one `AGENTS.md` that every new agent chat gets, in all projects and with every provider, also in Creso Pilot, routines, and subagents. Open it with **Settings → Agents → Open AGENTS.md** or `>Global Instructions` in Quick Open.
 - Run chats on your own OpenAI-compatible server, such as LM Studio, llama.cpp, Unsloth, or vLLM: **Settings → Providers → Custom servers** adds servers with an address and an optional API key and shows whether they answer and which models they offer. Codex, OpenCode, GitHub Copilot, and Qwen Code then list the server as an account and its models in the model picker. Codex needs a server with the Responses API (`/v1/responses`).
-- Standalone headless `creso` CLI (`crates/creso-cli`): list installed providers (`--list-providers`), read profiles without writing settings, and run plain-text agent chats in the current directory with explicit permission prompts, `/cancel`, and `/quit`.
 
 ### Changes
 

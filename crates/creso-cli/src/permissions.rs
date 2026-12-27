@@ -6,7 +6,13 @@ use std::fmt::Write as _;
 
 use creso_agents::{AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest};
 
-use crate::sanitize::{sanitize_line, sanitize_multiline};
+use crate::sanitize::{escape_multiline, sanitize_line};
+
+/// Last line of a permission prompt.
+pub(crate) const PERMISSION_QUESTION: &str =
+    "Choose option number or 'n' to deny (default: deny): ";
+/// Last line of a plan prompt.
+pub(crate) const PLAN_QUESTION: &str = "Accept plan? [y/N]: ";
 
 /// Parsed user response to a [`PermissionRequest`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,11 +59,7 @@ pub(crate) fn format_permission_prompt(request: &PermissionRequest, queued: usiz
         );
     }
     if !request.detail.trim().is_empty() {
-        let _ = writeln!(
-            out,
-            "  detail: {}",
-            sanitize_multiline(request.detail.trim())
-        );
+        let _ = writeln!(out, "  detail: {}", escape_multiline(request.detail.trim()));
     }
     for (idx, option) in request.options.iter().enumerate() {
         let kind = option_kind_label(option.kind);
@@ -68,13 +70,13 @@ pub(crate) fn format_permission_prompt(request: &PermissionRequest, queued: usiz
             sanitize_line(&option.label)
         );
     }
-    let _ = write!(out, "Choose option number or 'n' to deny (default: deny): ");
+    out.push_str(PERMISSION_QUESTION);
     out
 }
 
 /// Formats an [`AgentPlan`] including its overview, markdown body, and checklist for plain-text
 /// approval review.
-pub(crate) fn format_plan_prompt(plan: &AgentPlan) -> String {
+pub(crate) fn format_plan_prompt(plan: &AgentPlan, queued: usize) -> String {
     let mut out = String::new();
     let title = plan
         .name
@@ -82,18 +84,25 @@ pub(crate) fn format_plan_prompt(plan: &AgentPlan) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map_or_else(|| String::from("Plan"), sanitize_line);
-    let _ = writeln!(out, "\n[plan approval required] {title}");
+    if queued > 0 {
+        let _ = writeln!(
+            out,
+            "\n[plan approval required] {title} ({queued} more queued)"
+        );
+    } else {
+        let _ = writeln!(out, "\n[plan approval required] {title}");
+    }
     if let Some(overview) = plan
         .overview
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let _ = writeln!(out, "  overview: {}", sanitize_multiline(overview));
+        let _ = writeln!(out, "  overview: {}", escape_multiline(overview));
     }
     let body = plan.plan_markdown.trim();
     if !body.is_empty() {
-        let _ = writeln!(out, "\n{}", sanitize_multiline(body));
+        let _ = writeln!(out, "\n{}", escape_multiline(body));
     }
     if !plan.phases.is_empty() {
         let _ = writeln!(out);
@@ -119,7 +128,8 @@ pub(crate) fn format_plan_prompt(plan: &AgentPlan) -> String {
             );
         }
     }
-    let _ = write!(out, "\nAccept plan? [y/N]: ");
+    out.push('\n');
+    out.push_str(PLAN_QUESTION);
     out
 }
 

@@ -10,9 +10,8 @@ use creso_agents::{AgentEvent, AgentHub, LocalSessionId, SessionLaunchSpec};
 use futures_util::StreamExt as _;
 
 use crate::events::{CliSessionState, handle_event};
-use crate::permissions::{
-    deny_option_id, format_permission_prompt, parse_permission_choice, reply_option_id,
-};
+use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::prompts::PendingPrompt;
 
 enum LoopMessage {
     Agent(Box<AgentEvent>),
@@ -239,12 +238,14 @@ fn handle_input_line(
     }
 
     if trimmed == "/cancel" {
-        while let Some(request) = state.pop_permission() {
-            let deny_id = deny_option_id(&request.options);
-            let _ = control.respond_permission(request.request_id, deny_id);
-        }
-        if let Some(request_id) = state.pending_plan_id.take() {
-            let _ = control.respond_plan(request_id, false);
+        while let Some(prompt) = state.prompts.pop() {
+            let _ = match prompt {
+                PendingPrompt::Permission(request) => {
+                    let deny_id = deny_option_id(&request.options);
+                    control.respond_permission(request.request_id, deny_id)
+                }
+                PendingPrompt::Plan(plan) => control.respond_plan(plan.request_id, false),
+            };
         }
         if let Err(msg) = control.cancel_turn() {
             let _ = writeln!(err, "error: failed to cancel turn: {msg}");
@@ -256,41 +257,22 @@ fn handle_input_line(
         return InputOutcome::Continue;
     }
 
-    if let Some(request) = state.pending_permission.clone() {
-        let Some(reply) = parse_permission_choice(line, &request.options) else {
-            let _ = write!(out, "Unrecognized choice. Enter an option number or 'n': ");
-            let _ = out.flush();
-            return InputOutcome::Continue;
-        };
-        let option_id = reply_option_id(reply, &request.options);
-        state.pop_permission();
-        if let Err(msg) = control.respond_permission(request.request_id, option_id) {
-            let _ = writeln!(err, "error: failed to send permission reply: {msg}");
-        }
-        if let Some(next) = &state.pending_permission {
-            let _ = write!(
-                out,
-                "{}",
-                format_permission_prompt(next, state.queued_permission_count())
-            );
-            let _ = out.flush();
-        }
-        return InputOutcome::Continue;
-    }
-
-    if let Some(request_id) = state.pending_plan_id.clone() {
-        let accepted = match trimmed.to_ascii_lowercase().as_str() {
-            "y" | "yes" | "accept" => true,
-            "" | "n" | "no" | "reject" => false,
-            _ => {
-                let _ = write!(out, "Please answer 'y' or 'n' [y/N]: ");
+    if let Some(prompt) = state.prompts.front() {
+        let sent = match answer_prompt(prompt, trimmed, control) {
+            Ok(sent) => sent,
+            Err(hint) => {
+                let _ = write!(out, "{hint}");
                 let _ = out.flush();
                 return InputOutcome::Continue;
             }
         };
-        state.pending_plan_id = None;
-        if let Err(msg) = control.respond_plan(request_id, accepted) {
-            let _ = writeln!(err, "error: failed to send plan reply: {msg}");
+        state.prompts.pop();
+        if let Err(msg) = sent {
+            let _ = writeln!(err, "error: failed to send reply: {msg}");
+        }
+        if let Some(next) = state.prompts.render_front() {
+            let _ = write!(out, "{next}");
+            let _ = out.flush();
         }
         return InputOutcome::Continue;
     }
@@ -305,6 +287,32 @@ fn handle_input_line(
         state.turn_active = true;
     }
     InputOutcome::Continue
+}
+
+/// Sends the user's answer to `prompt` and returns the send result.
+///
+/// Returns a hint as `Err` when the input is no valid answer, so the prompt stays open.
+fn answer_prompt(
+    prompt: &PendingPrompt,
+    input: &str,
+    control: &dyn SessionControl,
+) -> Result<Result<(), String>, &'static str> {
+    match prompt {
+        PendingPrompt::Permission(request) => {
+            let reply = parse_permission_choice(input, &request.options)
+                .ok_or("Unrecognized choice. Enter an option number or 'n': ")?;
+            let option_id = reply_option_id(reply, &request.options);
+            Ok(control.respond_permission(request.request_id.clone(), option_id))
+        }
+        PendingPrompt::Plan(plan) => {
+            let accepted = match input.to_ascii_lowercase().as_str() {
+                "y" | "yes" | "accept" => true,
+                "" | "n" | "no" | "reject" => false,
+                _ => return Err("Please answer 'y' or 'n' [y/N]: "),
+            };
+            Ok(control.respond_plan(plan.request_id.clone(), accepted))
+        }
+    }
 }
 
 #[cfg(test)]

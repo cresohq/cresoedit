@@ -1,9 +1,12 @@
 use std::cell::RefCell;
 
-use creso_agents::{PermissionOption, PermissionOptionKind, PermissionRequest};
+use creso_agents::{
+    AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
+};
 
 use super::{InputOutcome, SessionControl, handle_input_line};
 use crate::events::CliSessionState;
+use crate::prompts::PendingPrompt;
 
 #[derive(Default)]
 struct RecordingControl {
@@ -60,11 +63,68 @@ fn sample_request(id: &str, title: &str) -> PermissionRequest {
     }
 }
 
+fn sample_plan(id: &str) -> PendingPrompt {
+    PendingPrompt::Plan(AgentPlan {
+        request_id: String::from(id),
+        tool_call_id: String::new(),
+        name: Some(String::from(id)),
+        overview: None,
+        plan_markdown: String::new(),
+        todos: Vec::new(),
+        phases: Vec::new(),
+        decision: PlanDecision::Pending,
+    })
+}
+
+#[test]
+fn answers_go_to_the_prompt_on_screen_when_plans_and_permissions_mix() {
+    let mut state = CliSessionState::default();
+    state.prompts.enqueue(sample_plan("plan-1"));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request("req-1", "Delete")));
+    state.prompts.enqueue(sample_plan("plan-2"));
+    let control = RecordingControl::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    handle_input_line(&mut state, "y", &control, &mut out, &mut err);
+    assert!(control.permissions.borrow().is_empty());
+    assert!(String::from_utf8_lossy(&out).ends_with("(default: deny): "));
+
+    handle_input_line(&mut state, "n", &control, &mut out, &mut err);
+    assert!(String::from_utf8_lossy(&out).ends_with("Accept plan? [y/N]: "));
+
+    handle_input_line(&mut state, "", &control, &mut out, &mut err);
+    assert_eq!(
+        *control.permissions.borrow(),
+        vec![(String::from("req-1"), String::from("reject_once"))]
+    );
+    assert_eq!(
+        *control.plans.borrow(),
+        vec![
+            (String::from("plan-1"), true),
+            (String::from("plan-2"), false)
+        ]
+    );
+    assert!(state.prompts.front().is_none());
+}
+
 #[test]
 fn answering_front_permission_promotes_next_queued_prompt() {
     let mut state = CliSessionState::default();
-    state.enqueue_permission(sample_request("req-1", "First command"));
-    state.enqueue_permission(sample_request("req-2", "Second command"));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request(
+            "req-1",
+            "First command",
+        )));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request(
+            "req-2",
+            "Second command",
+        )));
     let control = RecordingControl::default();
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -75,13 +135,10 @@ fn answering_front_permission_promotes_next_queued_prompt() {
         *control.permissions.borrow(),
         vec![(String::from("req-1"), String::from("allow_once"))]
     );
-    assert_eq!(
-        state
-            .pending_permission
-            .as_ref()
-            .map(|r| r.request_id.as_str()),
-        Some("req-2")
-    );
+    assert!(matches!(
+        state.prompts.front(),
+        Some(PendingPrompt::Permission(request)) if request.request_id == "req-2"
+    ));
     assert!(String::from_utf8_lossy(&out).contains("Second command"));
     assert_eq!(err, [] as [u8; 0]);
 }
@@ -90,9 +147,13 @@ fn answering_front_permission_promotes_next_queued_prompt() {
 fn cancel_denies_all_queued_permissions_and_cancels_turn() {
     let mut state = CliSessionState::default();
     state.turn_active = true;
-    state.pending_plan_id = Some(String::from("plan-1"));
-    state.enqueue_permission(sample_request("req-7", "First"));
-    state.enqueue_permission(sample_request("req-8", "Second"));
+    state.prompts.enqueue(sample_plan("plan-1"));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request("req-7", "First")));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request("req-8", "Second")));
     let control = RecordingControl::default();
     let mut out = Vec::new();
     let mut err = Vec::new();
@@ -100,9 +161,7 @@ fn cancel_denies_all_queued_permissions_and_cancels_turn() {
     let outcome = handle_input_line(&mut state, "/cancel", &control, &mut out, &mut err);
     assert_eq!(outcome, InputOutcome::Continue);
     assert!(!state.turn_active);
-    assert!(state.pending_permission.is_none());
-    assert_eq!(state.queued_permission_count(), 0);
-    assert!(state.pending_plan_id.is_none());
+    assert!(state.prompts.front().is_none());
     assert_eq!(*control.cancels.borrow(), 1);
     assert_eq!(
         *control.permissions.borrow(),
@@ -122,14 +181,19 @@ fn cancel_denies_all_queued_permissions_and_cancels_turn() {
 #[test]
 fn unrecognized_permission_input_reprompts_without_approving() {
     let mut state = CliSessionState::default();
-    state.enqueue_permission(sample_request("req-7", "Run tests"));
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request(
+            "req-7",
+            "Run tests",
+        )));
     let control = RecordingControl::default();
     let mut out = Vec::new();
     let mut err = Vec::new();
 
     let outcome = handle_input_line(&mut state, "huh?", &control, &mut out, &mut err);
     assert_eq!(outcome, InputOutcome::Continue);
-    assert!(state.pending_permission.is_some());
+    assert!(state.prompts.front().is_some());
     assert!(control.permissions.borrow().is_empty());
     assert!(String::from_utf8_lossy(&out).contains("Unrecognized choice"));
 }
