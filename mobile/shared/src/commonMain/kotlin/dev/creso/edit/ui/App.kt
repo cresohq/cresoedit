@@ -64,6 +64,7 @@ fun CresoApp(app: AppController) {
                         val routineForm = app.session?.routineForm
                         if (routineForm == null) Screens(app, navigator) else RoutineFormScreen(routineForm)
                     }
+                    if (app.calls.isRunning) app.platform.display.StayOn()
                     Overlays()
                     navigator.gallery?.let { GalleryView(it) { navigator.gallery = null } }
                     if (navigator.sheets == 0) {

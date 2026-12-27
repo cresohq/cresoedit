@@ -1,6 +1,9 @@
 package dev.creso.edit.ios
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import dev.creso.edit.platform.Clipboard
+import dev.creso.edit.platform.Display
 import dev.creso.edit.platform.LocalNetworkAccess
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSLocale
@@ -27,6 +30,16 @@ class IosLocalNetwork : LocalNetworkAccess {
 class IosClipboard : Clipboard {
     override fun copy(text: String) {
         UIPasteboard.generalPasteboard.string = text
+    }
+}
+
+object IosDisplay : Display {
+    @Composable
+    override fun StayOn() {
+        DisposableEffect(Unit) {
+            UIApplication.sharedApplication.idleTimerDisabled = true
+            onDispose { UIApplication.sharedApplication.idleTimerDisabled = false }
+        }
     }
 }
 

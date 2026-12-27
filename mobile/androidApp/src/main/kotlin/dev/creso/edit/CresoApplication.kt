@@ -26,6 +26,7 @@ class CresoApplication : Application() {
         clipboard = AndroidClipboard(this),
         callAudio = AndroidCallAudio(this, requests),
         replyAudio = AndroidReplyAudio(this),
+        display = AndroidDisplay,
         uses24HourClock = { DateFormat.is24HourFormat(this) },
     )
 

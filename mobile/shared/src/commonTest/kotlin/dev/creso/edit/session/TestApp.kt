@@ -9,6 +9,7 @@ import dev.creso.edit.logic.BERLIN
 import dev.creso.edit.logic.TestClock
 import dev.creso.edit.logic.Times
 import dev.creso.edit.platform.Clipboard
+import dev.creso.edit.platform.Display
 import dev.creso.edit.platform.Images
 import dev.creso.edit.platform.KeyValueStore
 import dev.creso.edit.platform.LocalNetworkAccess
@@ -71,6 +72,11 @@ private object NoScanner : QrScanner {
     override fun View(modifier: Modifier, onCode: (String) -> Unit, onUnavailable: (String) -> Unit) = Unit
 }
 
+private object NoDisplay : Display {
+    @Composable
+    override fun StayOn() = Unit
+}
+
 /** The app on a phone that is made up, next to computers that are made up. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class TestApp(
@@ -102,6 +108,7 @@ internal class TestApp(
             },
             callAudio,
             replyAudio,
+            NoDisplay,
             { true },
             allowsHttpEverywhere,
         )

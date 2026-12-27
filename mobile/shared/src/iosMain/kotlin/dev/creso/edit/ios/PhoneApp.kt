@@ -34,6 +34,7 @@ class PhoneApp {
             clipboard = IosClipboard(),
             callAudio = IosCallAudio(),
             replyAudio = IosReplyAudio(),
+            display = IosDisplay,
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,
             canCloseKeyboard = false,

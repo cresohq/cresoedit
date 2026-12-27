@@ -9,8 +9,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.keepScreenOn
 import androidx.core.content.ContextCompat
 import dev.creso.edit.platform.Clipboard
+import dev.creso.edit.platform.Display
 import dev.creso.edit.platform.LocalNetworkAccess
 
 /** Android 17 asks before an app may reach devices in the local network. */
@@ -35,4 +40,9 @@ class AndroidClipboard(private val context: Context) : Clipboard {
     override fun copy(text: String) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("CresoEdit", text))
     }
+}
+
+object AndroidDisplay : Display {
+    @Composable
+    override fun StayOn() = Spacer(Modifier.keepScreenOn())
 }
