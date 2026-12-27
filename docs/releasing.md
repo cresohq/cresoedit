@@ -268,7 +268,7 @@ As part of every desktop release, run
 python3 -I scripts/mobile-release.py state
 ```
 
-and release the phone app too when it says that the app changed. When it says that the last tag has no release, run the workflow for it again or release a newer version. Do it before you publish the desktop release, whose notes may mention the app. Without the [signing key](#the-android-signing-key), skip it and tell the maintainer that the key is missing; the desktop release does not depend on it.
+and release the phone app too when it says that the app changed. When it says that the last tag has no release or that its draft lacks files, run the workflow for it again or release a newer version. Do it before you publish the desktop release, whose notes may mention the app. Without the [signing key](#the-android-signing-key), skip it and tell the maintainer that the key is missing; the desktop release does not depend on it.
 
 1. Raise `versionName` and `versionCode` (by one) in `mobile/androidApp/build.gradle.kts`, and `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `mobile/iosApp/Config.xcconfig` to the same values. The first release is 1.0.0 with code 1, as they are now.
 2. Rename **Unreleased** in `mobile/CHANGELOG.md` to the version, open it with `### Highlights` like in the desktop changelog, and commit both to `main`.

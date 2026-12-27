@@ -93,10 +93,18 @@ def app_files(paths):
     ]
 
 
-def release_state(status, output, error):
-    """`published`, `draft`, or `missing`, from the answer of `gh release view <tag> --json isDraft`."""
+def release_state(tag, status, output, error):
+    """`published`, `draft`, `incomplete`, or `missing`, from `gh release view <tag> --json isDraft,assets`.
+
+    The draft exists before the Mac signs, so without its files that step failed or is not done yet.
+    """
     if status == 0:
-        return "draft" if json.loads(output)["isDraft"] else "published"
+        release = json.loads(output)
+        name = f"CresoEdit-{tag.removeprefix('mobile-v')}-android"
+        files = {f"{name}.{kind}{suffix}" for kind in ("apk", "aab") for suffix in ("", ".sha256")}
+        if not release["isDraft"]:
+            return "published"
+        return "draft" if files <= {asset["name"] for asset in release["assets"]} else "incomplete"
     if "release not found" in error:
         return "missing"
     raise Problem(f"could not ask GitHub for the release: {error.strip()}")
@@ -135,11 +143,13 @@ def state():
         return
     last = tags[-1]
     view = subprocess.run(
-        ["gh", "release", "view", last, "--repo", REPO, "--json", "isDraft"], cwd=ROOT, capture_output=True, text=True
+        ["gh", "release", "view", last, "--repo", REPO, "--json", "isDraft,assets"], cwd=ROOT, capture_output=True, text=True
     )
-    match release_state(view.returncode, view.stdout, view.stderr):
+    match release_state(last, view.returncode, view.stdout, view.stderr):
         case "draft":
             print(f"{last} is a draft, as it should be while the app is for testers. Check that the Play Console has its bundle.")
+        case "incomplete":
+            print(f"The draft of {last} lacks signed files: run the Phone App Release workflow for it again.")
         case "missing":
             print(f"{last} is tagged but has no release: run the Phone App Release workflow for it again, or release a newer version.")
     changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines())

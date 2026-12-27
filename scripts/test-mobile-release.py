@@ -6,6 +6,7 @@ Java, keytool, jarsigner, and apksigner are stand-ins, so no key is made and not
 
 import hashlib
 import importlib.util
+import json
 import os
 import subprocess
 import tempfile
@@ -69,11 +70,23 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(mobile.app_files(["LICENSE", "licenses/Lucide.txt", "licenses/Other.txt"]), ["LICENSE", "licenses/Lucide.txt"])
 
     def test_a_tag_alone_is_no_release(self):
-        self.assertEqual(mobile.release_state(0, '{"isDraft":false}', ""), "published")
-        self.assertEqual(mobile.release_state(0, '{"isDraft":true}', ""), "draft")
-        self.assertEqual(mobile.release_state(1, "", "release not found\n"), "missing")
+        tag = "mobile-v1.2.0"
+        self.assertEqual(mobile.release_state(tag, 0, '{"isDraft":false,"assets":[]}', ""), "published")
+        self.assertEqual(mobile.release_state(tag, 1, "", "release not found\n"), "missing")
         with self.assertRaisesRegex(mobile.Problem, "could not ask GitHub"):
-            mobile.release_state(4, "", "To get started with GitHub CLI, please run: gh auth login")
+            mobile.release_state(tag, 4, "", "To get started with GitHub CLI, please run: gh auth login")
+
+    def test_a_draft_is_only_done_with_all_signed_files(self):
+        names = [f"CresoEdit-1.2.0-android.{end}" for end in ("apk", "apk.sha256", "aab", "aab.sha256")]
+
+        def state(files):
+            answer = json.dumps({"isDraft": True, "assets": [{"name": name} for name in files]})
+            return mobile.release_state("mobile-v1.2.0", 0, answer, "")
+
+        self.assertEqual(state(names), "draft")
+        for missing in names:
+            self.assertEqual(state([name for name in names if name != missing]), "incomplete")
+        self.assertEqual(state([]), "incomplete")
 
     def test_the_repository_is_consistent(self):
         name, code = mobile.current_version()
