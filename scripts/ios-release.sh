@@ -10,14 +10,18 @@
 #   scripts/ios-release.sh upload <app.ipa>       Send it to App Store Connect, for TestFlight
 #
 # Only `validate` and `upload` send the app to Apple. `build` asks Apple for a certificate and a
-# profile, after the app is built: no build script ever runs with the credentials. Its results go to
-# target/ios, or to the folder in CRESO_IOS_OUT.
+# profile, after the app is built: Gradle and Xcode's build get no credentials passed. They do run as
+# the user who owns the files, though, so check new Gradle plugins and libraries before a release.
+# The results go to target/ios, or to the folder in CRESO_IOS_OUT.
 #
-# The log of a release is public, so the IDs and the name of the account never appear in the output.
+# The log of a workflow is public, and Xcode's messages can name the owner of the Apple account and
+# the IDs. Therefore a workflow only says where the messages are.
 # See docs/releasing.md, "The iPhone app".
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/modern-python.sh
+. "$ROOT_DIR/scripts/modern-python.sh"
 APPLE_DIR="${CRESO_APPLE_DIR:-$HOME/Library/Application Support/cresoedit-release/apple}"
 OUT_DIR="${CRESO_IOS_OUT:-$ROOT_DIR/target/ios}"
 BUILD_DIR="$ROOT_DIR/target/ios-release"
@@ -95,13 +99,8 @@ setup() {
     echo "Apple offers it for download only once."
 }
 
-redact() {
-    sed -E -e "s/$KEY_ID/<key>/g" -e "s/$ISSUER_ID/<issuer>/g" -e "s/$TEAM_ID/<team>/g" \
-        -e 's/((Apple|iPhone|iOS) (Distribution|Development|Developer)): [^"(]*/\1: <name> /g'
-}
-
-# Runs a command that has the credentials. What it prints stays in a file on this Mac; only its
-# errors are shown, without the IDs.
+# Runs a command that has the credentials. What it prints stays in a file on this Mac; its errors are
+# shown to the maintainer, but never in the public log of a workflow.
 run_private() {
     local log="$BUILD_DIR/$1.log" status=0
     shift
@@ -110,7 +109,7 @@ run_private() {
     # altool reported errors with a successful exit in the past.
     if [ "$status" -eq 0 ] && grep -qE '(^|[^[:alpha:]])ERROR( ITMS|:)' "$log"; then status=1; fi
     if [ "$status" -ne 0 ]; then
-        grep -iE 'error|failed|ITMS-' "$log" | redact | head -40 >&2 || true
+        if [ -z "${GITHUB_ACTIONS:-}" ]; then grep -iE 'error|failed|ITMS-' "$log" | head -40 >&2 || true; fi
         echo "Everything it printed is in $log" >&2
     fi
     return "$status"

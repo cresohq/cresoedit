@@ -157,7 +157,7 @@ elif name == "xcodebuild" and arguments[0] == "archive":
 elif name == "xcodebuild" and arguments[0] == "-exportArchive":
     print("Signing with Apple Distribution: {OWNER} ({TEAM}), key", after("-authenticationKeyID"))
     if fails == "export":
-        sys.exit("error: No profiles for team {TEAM} with key {KEY_ID} of {ISSUER}, Apple Distribution: {OWNER} ({TEAM})")
+        sys.exit('error: exportArchive Team "{OWNER}" ({TEAM}) does not have permission, key {KEY_ID} of {ISSUER}')
     options = plistlib.loads(Path(after("-exportOptionsPlist")).read_bytes())
     assert options["teamID"] == "{TEAM}" and options["destination"] == "export", options
     folder = Path(after("-exportPath"))
@@ -168,7 +168,7 @@ elif name == "xcodebuild" and arguments[0] == "-exportArchive":
 elif name == "xcrun":
     print("Uploading for {OWNER}")
     if fails == "altool":
-        print("ERROR ITMS-90000: refused for {TEAM}")
+        print("ERROR ITMS-90000: refused for {OWNER} ({TEAM})")
 elif name == "plutil":
     print(plistlib.loads(Path(arguments[-1]).read_bytes())[after("-extract")])
 elif name == "ditto":
@@ -206,7 +206,7 @@ class ReleaseScriptTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.repo = self.folder / "repo"
-        for file in ("scripts/ios-release.sh", "scripts/check-ios-app.py", "scripts/mobile-release.py",
+        for file in ("scripts/ios-release.sh", "scripts/check-ios-app.py", "scripts/mobile-release.py", "scripts/modern-python.sh",
                      "mobile/androidApp/build.gradle.kts", "mobile/iosApp/Config.xcconfig"):
             (self.repo / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / file, self.repo / file)
@@ -240,13 +240,15 @@ class ReleaseScriptTests(unittest.TestCase):
             "CRESO_IOS_OUT": str(self.ipa.parent),
             "FAKE_CALLS": str(self.calls),
             "FAKE_APP": str(self.folder / "app"),
+            "GITHUB_ACTIONS": "true",
             **changes,
         }
         command = [self.repo / "scripts/ios-release.sh", *arguments]
         result = subprocess.run(command, input=answers, env=env, capture_output=True, text=True)
-        # The log of a release is public.
-        for private in (KEY_ID, ISSUER, TEAM, OWNER):
-            self.assertNotIn(private, result.stdout + result.stderr)
+        if env["GITHUB_ACTIONS"]:
+            # The log of a workflow is public.
+            for private in (KEY_ID, ISSUER, TEAM, OWNER):
+                self.assertNotIn(private, result.stdout + result.stderr)
         return result
 
     def store_credentials(self):
@@ -303,7 +305,8 @@ class ReleaseScriptTests(unittest.TestCase):
             result = self.run_script("build", FAKE_FAILURE=step)
             self.assertEqual(result.returncode, 1)
             self.assertIn(message, result.stderr)
-        self.assertIn("No profiles for team <team> with key <key>", result.stderr)
+        self.assertIn("export.log", result.stderr)
+        self.assertIn("does not have permission", self.run_script("build", FAKE_FAILURE="export", GITHUB_ACTIONS="").stderr)
         self.assertFalse(self.ipa.exists())
 
     def test_uploads_only_what_was_built_from_the_pushed_tag(self):

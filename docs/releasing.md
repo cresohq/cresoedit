@@ -341,7 +341,9 @@ Once, by the owner of the account in the Apple Developer Program:
 
 There is no distribution certificate to back up: Xcode signs with one that Apple keeps in the cloud. If that is refused, create an **Apple Distribution** certificate in Xcode (**Settings → Accounts → Manage Certificates**) on that Mac; Xcode then finds it in the Keychain. The Developer ID certificate of the Mac app cannot sign an iPhone app.
 
-`./scripts/ios-release.sh credentials` says what is missing. The log of a release is public, so the script removes the IDs and the owner's name from its output; Xcode's full output stays on the Mac.
+`./scripts/ios-release.sh credentials` says what is missing. The log of a workflow is public, and Xcode's messages can name the account's owner. So when signing fails there, the log only names the file on the Mac with the messages, `target/ios-release/export.log` in the runner's checkout. It is there until the next run.
+
+The Android app is built on GitHub, but the iPhone app on the Mac that has the keys. Gradle and Xcode get no credentials passed, but they run as the user who owns the files: look at new Gradle plugins and libraries before you tag a release.
 
 ## After publishing
 
