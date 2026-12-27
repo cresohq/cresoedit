@@ -9,6 +9,7 @@
 #   CresoEdit/cresoedit.exe          the app (Windows subsystem: no console window)
 #   CresoEdit/bin/cresoedit.exe      the same program for terminals and the Creso Pilot checks gate
 #   CresoEdit/cresoedit-voice.exe    the voice of Live calls, and its ggml*.dll
+#   CresoEdit/cresoedit-whisper.exe  Whisper for graphics cards, with whisper.dll and the same ggml*.dll
 #   CresoEdit/addons/                add-ons that ship with the app (Color Picker)
 #   CresoEdit/LICENSE.txt, Third-Party-Notices/
 #

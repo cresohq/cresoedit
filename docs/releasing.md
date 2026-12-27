@@ -192,6 +192,7 @@ The ZIP holds one `CresoEdit/` folder:
 | --- | --- |
 | `cresoedit.exe` | The app for the Windows subsystem, so the Explorer and the Start menu open no console window. It is the console program with only the subsystem field of its header changed (like `editbin /SUBSYSTEM:WINDOWS`), so both are built once. |
 | `bin/cresoedit.exe` | The same program as a console program, for terminals (`--help`, `--version`) and the Creso Pilot checks gate, which uses it when it is there. |
+| `cresoedit-whisper.exe`, `whisper.dll` | Whisper for graphics cards (see [Remote Companion](remote-companion.md)); uses the `ggml*.dll` of the voice. |
 | `cresoedit-voice.exe`, `ggml*.dll` | The voice of Live calls (see [Remote Companion](remote-companion.md)) with its graphics part and the code for different processors, about 57 MB (18 MB in the ZIP). |
 | `addons/creso.color-picker.zip` | The bundled Color Picker, found next to `cresoedit.exe`. |
 | `LICENSE.txt`, `Third-Party-Notices/` | The GPL text, the `cargo about` notices for `x86_64-pc-windows-msvc`, and the notices in `licenses/`, Codicons, and VS Code Icons. |

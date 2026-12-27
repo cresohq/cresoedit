@@ -23,7 +23,7 @@ Each model row has **Download** and **Remove**; the active one is marked **Activ
 
 The model loads while you speak your first dictation and stays in memory between dictations, so later ones transcribe sooner. It is freed again after five minutes without dictation or a Live call.
 
-Whisper runs on the GPU of a Mac and, on Linux, on a graphics card with Vulkan. There is nothing to set up. The very first time on a graphics card takes a few seconds longer. Integrated graphics are not used, because they are no faster than the processor. The processor also takes over without a graphics card, when the card does not have enough free memory (Large Turbo needs about 1 GB), and on Windows.
+Whisper runs on the GPU of a Mac and, on Linux and Windows, on a graphics card with Vulkan. There is nothing to set up. The very first time on a graphics card takes a few seconds longer. Integrated graphics are not used, because they are no faster than the processor. The processor also takes over without a graphics card, or when the card does not have enough free memory (Large Turbo needs about 1 GB).
 
 ## Vocabulary
 

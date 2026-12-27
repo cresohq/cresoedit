@@ -1,8 +1,9 @@
 use std::io;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use super::{Answer, Detected, GpuWhisper, read_answer};
+use super::{Answer, Detected, GpuWhisper, PROGRAM_NAME, programs_of, read_answer};
 use crate::segments::Segment;
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -87,4 +88,10 @@ fn answers_that_make_no_sense_are_errors() {
     ] {
         assert!(read(text).is_err(), "{text}");
     }
+}
+
+#[test]
+fn the_program_is_next_to_the_app() {
+    let found: Vec<PathBuf> = programs_of(Path::new("/opt/bin/cresoedit")).collect();
+    assert_eq!(found, [Path::new("/opt/bin").join(PROGRAM_NAME)]);
 }

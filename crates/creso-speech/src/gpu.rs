@@ -3,7 +3,7 @@
 //! It is a program of its own so that it shares the `ggml` libraries of the voice of Live, and so
 //! that a crash of a graphics driver does not take the editor down. `scripts/whisper/main.cpp`
 //! describes what is said over its input and output. It ends when its input closes, so also with
-//! the editor. Only the Linux packages have it.
+//! the editor. Only the Linux and Windows packages have it.
 
 #[cfg(all(test, unix))]
 mod tests;
@@ -21,7 +21,11 @@ use crate::segments::Segment;
 
 /// Names another program to use, for development builds.
 const PROGRAM_ENV: &str = "CRESO_WHISPER_PROGRAM";
-const PROGRAM_NAME: &str = "cresoedit-whisper";
+const PROGRAM_NAME: &str = if cfg!(windows) {
+    "cresoedit-whisper.exe"
+} else {
+    "cresoedit-whisper"
+};
 
 /// Longest wait for the model and for a graphics card that is used for the first time.
 const START_LIMIT: Duration = Duration::from_secs(60);
@@ -35,11 +39,24 @@ const MOST_TEXT: usize = 1024 * 1024;
 
 /// The program of this installation, if it has one.
 pub(crate) fn program() -> Option<PathBuf> {
-    let program = match std::env::var_os(PROGRAM_ENV) {
-        Some(named) => PathBuf::from(named),
-        None => std::env::current_exe().ok()?.with_file_name(PROGRAM_NAME),
-    };
-    program.is_file().then_some(program)
+    if let Some(named) = std::env::var_os(PROGRAM_ENV) {
+        return Some(PathBuf::from(named)).filter(|path| path.is_file());
+    }
+    programs_of(&std::env::current_exe().ok()?).find(|path| path.is_file())
+}
+
+/// Where the program of the app at `executable` can be: next to it, and for the console copy
+/// `bin\cresoedit.exe` of the Windows package in the folder above.
+fn programs_of(executable: &Path) -> impl Iterator<Item = PathBuf> {
+    let in_bin = executable
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name.eq_ignore_ascii_case("bin"));
+    executable
+        .ancestors()
+        .skip(1)
+        .take(if cfg!(windows) && in_bin { 2 } else { 1 })
+        .map(|folder| folder.join(PROGRAM_NAME))
 }
 
 /// What the program says when it starts.
@@ -86,6 +103,7 @@ impl GpuWhisper {
             // somebody else wrote.
             .current_dir(folder)
             .env_remove("GGML_BACKEND_PATH");
+        creso_core::child_env::hide_console(&mut command);
         Self::run(command, START_LIMIT)
     }
 

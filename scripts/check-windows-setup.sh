@@ -39,7 +39,8 @@ user_path() { powershell.exe -NoProfile -Command '[Environment]::GetEnvironmentV
 
 echo "==> Installing"
 "$setup" install --quiet --explorer --path
-for file in cresoedit.exe bin/cresoedit.exe uninstall.exe install.json addons/creso.color-picker.zip cresoedit-voice.exe; do
+for file in cresoedit.exe bin/cresoedit.exe uninstall.exe install.json addons/creso.color-picker.zip cresoedit-voice.exe \
+    cresoedit-whisper.exe; do
     [ -f "$install_dir/$file" ] || fail "missing $file after the install"
 done
 shown="$("$install_dir/bin/cresoedit.exe" --version | tr -d '\r')"

@@ -4,8 +4,8 @@ set -euo pipefail
 if [[ "${1:-}" == "--help" ]]; then
     echo "Usage: $0"
     echo "Builds the voice program of Live calls (tts-server of qwentts.cpp) for this computer at the"
-    echo "pinned commits and prints its path. Every file next to it belongs to it. On Linux that includes"
-    echo "cresoedit-whisper, which writes down speech on a graphics card. A finished build is reused until"
+    echo "pinned commits and prints its path. Every file next to it belongs to it. Except on macOS, that"
+    echo "includes cresoedit-whisper, which writes down speech on a graphics card. A finished build is reused until"
     echo "this script or a file it uses changes. CRESO_VOICE_JOBS limits the parallel compiler processes."
     exit 0
 fi
@@ -135,13 +135,14 @@ platform_options() {
     cmake_options+=(-DBUILD_SHARED_LIBS=ON -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON
         -DGGML_BLAS=OFF -DGGML_VULKAN=ON
         -DVulkan_INCLUDE_DIR="${work_dir}/vulkan-headers/include"
-        -DCMAKE_PREFIX_PATH="${work_dir}/spirv")
+        -DCMAKE_PREFIX_PATH="${work_dir}/spirv" -DWHISPER_SOURCE_DIR="${work_dir}/whisper")
+    # In the same build as the voice, because both use the same ggml libraries.
+    fetch_commit "${WHISPER_REPOSITORY}" "${WHISPER_COMMIT}" "${work_dir}/whisper"
+    cp -R "${WHISPER_DIR}" "${work_dir}/whisper-program"
+    printf 'add_subdirectory("%s" whisper)\n' "${work_dir}/whisper-program" >>"${source_dir}/CMakeLists.txt"
+    targets+=(cresoedit-whisper)
     if [[ "${platform}" == linux ]]; then
-        fetch_commit "${WHISPER_REPOSITORY}" "${WHISPER_COMMIT}" "${work_dir}/whisper"
-        cmake_options+=(-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "-DCMAKE_INSTALL_RPATH=\$ORIGIN"
-            -DWHISPER_SOURCE_DIR="${work_dir}/whisper")
-        printf 'add_subdirectory("%s" whisper)\n' "${WHISPER_DIR}" >>"${source_dir}/CMakeLists.txt"
-        targets+=(cresoedit-whisper)
+        cmake_options+=(-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "-DCMAKE_INSTALL_RPATH=\$ORIGIN")
         return
     fi
     fetch_vulkan_sdk "${work_dir}/vulkan-sdk"
@@ -215,12 +216,14 @@ collect_linux() {
 collect_windows() {
     local variant
     cp "${build_dir}/tts-server.exe" "${stage_dir}/cresoedit-voice.exe"
+    cp "${build_dir}/cresoedit-whisper.exe" "${build_dir}/bin/whisper.dll" "${stage_dir}/"
     cp "${build_dir}"/ggml.dll "${build_dir}"/ggml-base.dll "${build_dir}"/ggml-vulkan.dll "${stage_dir}/"
     for variant in "${X86_VARIANTS[@]}"; do
         cp "${build_dir}/ggml-cpu-${variant}.dll" "${stage_dir}/"
     done
-    # The voice also runs when ggml-vulkan.dll cannot be loaded because there is no Vulkan.
+    # Both programs also run when ggml-vulkan.dll cannot be loaded because there is no Vulkan.
     python3 -I "${ROOT_DIR}/scripts/check-windows-binary.py" "${stage_dir}"/cresoedit-voice.exe \
+        "${stage_dir}"/cresoedit-whisper.exe "${stage_dir}"/whisper.dll \
         "${stage_dir}"/ggml.dll "${stage_dir}"/ggml-base.dll "${stage_dir}"/ggml-cpu-*.dll \
         --optional vulkan-1.dll "${stage_dir}"/ggml-vulkan.dll
     if grep -rlF -- "$(cygpath -w "${work_dir}")" "${stage_dir}" || grep -rlaiE '[.]pdb' "${stage_dir}"; then

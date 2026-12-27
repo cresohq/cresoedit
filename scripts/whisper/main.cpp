@@ -21,6 +21,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "ggml-backend.h"
 #include "whisper.h"
 
@@ -158,6 +163,11 @@ int main(int argc, char ** argv) {
         fputs("usage: cresoedit-whisper <model>\n", stderr);
         return 2;
     }
+#ifdef _WIN32
+    // Samples are bytes: without it, Windows changes line ends and stops at a Ctrl+Z among them.
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     whisper_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
     ggml_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
     ggml_backend_load_all();
