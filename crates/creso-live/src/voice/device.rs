@@ -95,11 +95,13 @@ pub(super) fn measure(client: &VoiceClient) -> Result<f64, VoiceError> {
 
 /// Takes the first of `devices` with a good speed, else the fastest that does not stutter.
 ///
-/// `start` starts the voice on a device and measures it. Returns the place of the device in
-/// `devices`, too.
+/// `start` starts the voice on a device and measures it. `again` measures the fastest once more
+/// before giving up, because the computer may only have been busy for a moment. Returns the place
+/// of the device in `devices`, too.
 pub(super) fn choose<Voice>(
     devices: impl Iterator<Item = usize>,
     mut start: impl FnMut(usize) -> Result<(Voice, f64), VoiceError>,
+    again: impl FnOnce(&mut Voice) -> Result<f64, VoiceError>,
 ) -> Result<(usize, Voice), VoiceError> {
     let mut best: Option<(usize, Voice, f64)> = None;
     let mut failed = None;
@@ -124,7 +126,14 @@ pub(super) fn choose<Voice>(
     }
     match best {
         Some((device, voice, speed)) if speed >= SLOWEST_SPEED => Ok((device, voice)),
-        Some(_) => Err(VoiceError::TooSlow),
+        Some((device, mut voice, _)) => {
+            let speed = again(&mut voice)?;
+            info!(device, speed, "Measured the voice again");
+            if speed < SLOWEST_SPEED {
+                return Err(VoiceError::TooSlow);
+            }
+            Ok((device, voice))
+        }
         None => Err(failed.unwrap_or(VoiceError::NotReady)),
     }
 }
@@ -139,12 +148,18 @@ mod tests {
     /// What is chosen between devices of these speeds (`None` does not start), and how many
     /// were started.
     fn chosen(speeds: &[Option<f64>]) -> (Result<usize, VoiceError>, usize) {
+        chosen_with(speeds, 0.5)
+    }
+
+    /// The same, when the fastest device has the speed `again` the second time.
+    fn chosen_with(speeds: &[Option<f64>], again: f64) -> (Result<usize, VoiceError>, usize) {
         let mut started = 0;
-        let choice = choose(0..speeds.len(), |device| {
+        let start = |device| {
             started += 1;
             let speed = speeds.get(device).copied().flatten();
             Ok(((), speed.ok_or(VoiceError::NotReady)?))
-        });
+        };
+        let choice = choose(0..speeds.len(), start, |()| Ok(again));
         (choice.map(|(device, ())| device), started)
     }
 
@@ -197,6 +212,14 @@ mod tests {
         assert!(matches!(chosen(&[None, Some(2.7)]), (Ok(1), 2)));
         assert!(matches!(chosen(&[Some(1.3), Some(1.1)]), (Ok(0), 2)));
         assert!(matches!(chosen(&[Some(1.3), None]), (Ok(0), 2)));
+    }
+
+    #[test]
+    fn the_fastest_device_gets_a_second_chance() {
+        let busy = [Some(0.4), Some(0.7)];
+        assert!(matches!(chosen_with(&busy, 1.8), (Ok(1), 2)));
+        let slow = chosen_with(&busy, 0.7).0;
+        assert!(matches!(slow, Err(VoiceError::TooSlow)));
     }
 
     #[test]

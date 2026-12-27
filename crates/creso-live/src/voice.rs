@@ -103,8 +103,11 @@ impl VoiceEngine {
         // Asked only when the first device was not good.
         let others = order.filter(|device| device::worth_trying(*device, || device_list(program)));
         let order = first.into_iter().chain(others);
-        let (device, voice) =
-            device::choose(order, |device| measured_voice(program, files, device))?;
+        let (device, voice) = device::choose(
+            order,
+            |device| measured_voice(program, files, device),
+            |voice| Ok(*voice.client.speed.insert(device::measure(&voice.client)?)),
+        )?;
         self.remembered().set(device, Instant::now());
         let voice = Arc::new(voice);
         *running = Some(Arc::clone(&voice));

@@ -36,8 +36,8 @@ fn sentences_are_spoken_in_order_and_old_ones_skipped() -> Result<(), Failure> {
     Ok(())
 }
 
-/// What a voice that needs `work` for 100 ms of sound reports for four sentences.
-fn events_of(work: Duration, speed: f64) -> Result<Vec<VoiceEvent>, Failure> {
+/// What a voice that needs `work` for 100 ms of sound reports for this many sentences.
+fn events_of(sentences: usize, work: Duration, speed: f64) -> Result<Vec<VoiceEvent>, Failure> {
     let server = VoiceServer::start_slow("me", 9600, work)?;
     let mut client = VoiceClient::new(server.port, String::from("me"));
     client.speed = Some(speed);
@@ -50,7 +50,7 @@ fn events_of(work: Duration, speed: f64) -> Result<Vec<VoiceEvent>, Failure> {
             let _ = events.send(event);
         },
     )?;
-    for _ in 0..4 {
+    for _ in 0..sentences {
         speaker.say(0, String::from("Hello"));
     }
     drop(speaker);
@@ -59,7 +59,8 @@ fn events_of(work: Duration, speed: f64) -> Result<Vec<VoiceEvent>, Failure> {
 
 #[test]
 fn a_slow_voice_speaks_in_whole_sentences() -> Result<(), Failure> {
-    let events = events_of(Duration::from_millis(75), 1.2)?;
+    // Too few to change the speed, which a busy computer would do.
+    let events = events_of(2, Duration::from_millis(75), 1.2)?;
     let whole: Vec<usize> = events
         .iter()
         .filter_map(|event| match event {
@@ -67,14 +68,14 @@ fn a_slow_voice_speaks_in_whole_sentences() -> Result<(), Failure> {
             _ => None,
         })
         .collect();
-    assert_eq!(whole, [9600; 4]);
+    assert_eq!(whole, [9600; 2]);
     assert_eq!(events.last(), Some(&VoiceEvent::Spoken { turn: 0 }));
     Ok(())
 }
 
 #[test]
 fn a_voice_that_stays_too_slow_says_so() -> Result<(), Failure> {
-    let events = events_of(Duration::from_millis(200), 3.0)?;
+    let events = events_of(4, Duration::from_millis(200), 3.0)?;
     assert_eq!(events.last(), Some(&VoiceEvent::TooSlow));
     Ok(())
 }

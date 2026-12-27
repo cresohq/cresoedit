@@ -178,7 +178,8 @@ impl VoiceClient {
 /// A voice that lets a request wait until the time is over is alive, but too slow.
 fn slow_or_broken(err: ureq::Error) -> VoiceError {
     match err {
-        ureq::Error::Timeout(_) => VoiceError::TooSlow,
+        // One that cannot even be reached is gone. Windows takes a while to say so.
+        ureq::Error::Timeout(limit) if limit != ureq::Timeout::Connect => VoiceError::TooSlow,
         err => VoiceError::Request(Box::new(err)),
     }
 }
