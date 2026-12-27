@@ -19,7 +19,9 @@ use gpui_kit::component::{
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{AppContext, Context, Div, Entity, IntoElement, Subscription, Window};
+use gpui_kit::{
+    AppContext, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription, Window, div,
+};
 
 use self::devices::render_remote_devices_card;
 use self::firewall::{REMOTE_SERVER_KEYWORDS, render_remote_firewall_banner};
@@ -34,6 +36,11 @@ use crate::workspace::CresoWorkspace;
 /// GitHub setup guide for Remote Companion (LAN, nginx HTTPS PWA install, Tailscale Serve).
 const REMOTE_GUIDE_URL: &str =
     "https://github.com/cresohq/cresoedit/blob/main/docs/remote-companion.md";
+
+/// How to get the phone app. The guide follows the state of the app stores, so an installed
+/// `CresoEdit` never shows an outdated way.
+const ANDROID_APP_URL: &str = "https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#get-the-android-app-as-a-tester";
+const IPHONE_APP_URL: &str = "https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#phone-app-for-android-and-iphone";
 
 impl CresoWorkspace {
     pub(crate) fn build_remote_settings_inputs(
@@ -118,6 +125,18 @@ impl CresoWorkspace {
             &["qr", "pair", "code", "phone", "connect", "setup", "guide"],
         );
         pairing.row(
+            tr_key!("settings.remote.phone_app"),
+            &[
+                "android",
+                "iphone",
+                "ios",
+                "mobile",
+                "google play",
+                "native",
+            ],
+            |label| self.render_phone_app_row(label, cx),
+        );
+        pairing.row(
             tr_key!("settings.remote.connect_a_mobile_device"),
             &["qr code", "pair", "phone"],
             |_| render_remote_pairing_card(&status, cx),
@@ -149,6 +168,29 @@ impl CresoWorkspace {
             live::render_section(self, query, cx),
             self.render_remote_network_section(settings, query, cx),
         ])
+    }
+
+    fn render_phone_app_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
+        self.render_setting_row(
+            label,
+            tr!("settings.remote.the_native_app_has_everything_the"),
+            div()
+                .flex()
+                .gap_1p5()
+                .child(
+                    Button::new("settings-remote-android-app")
+                        .small()
+                        .label(tr!("settings.remote.android"))
+                        .on_click(|_, _, cx| cx.open_url(ANDROID_APP_URL)),
+                )
+                .child(
+                    Button::new("settings-remote-iphone-app")
+                        .small()
+                        .label(tr!("settings.remote.iphone"))
+                        .on_click(|_, _, cx| cx.open_url(IPHONE_APP_URL)),
+                ),
+            cx,
+        )
     }
 
     fn render_remote_network_section(

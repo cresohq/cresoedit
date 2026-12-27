@@ -419,7 +419,7 @@ one_time_code_expires_in_s = "一次性配对码：{pairing}（{remaining} 秒�
 pair_a_phone_or_mobile_browser = "配对手机或移动浏览器"
 pair_device = "配对设备"
 pair_new_devices_in_the_cresoedit = "请在提供 Remote Companion 服务的 CresoEdit 窗口中配对新设备。"
-scan_with_your_phone_camera = "使用手机相机扫描"
+scan_with_your_phone_camera = "使用手机相机或 CresoEdit 手机应用扫描"
 
 [pilot]
 open = "打开…"
@@ -433,11 +433,13 @@ manage_workspace_profiles = "管理工作区配置"
 [remote]
 allow_paired_phones_to_approve_or = "允许已配对的手机批准或拒绝智能体的工具权限和计划，以及创建、编辑、恢复和运行例行任务。"
 allow_remote_approvals = "允许远程批准"
+android = "Android ↗"
 choose_folder = "选择文件夹…"
 connect_a_mobile_device = "连接移动设备"
 enable_remote_companion = "启用 Remote Companion"
 folder_for_new_projects = "新项目的文件夹"
 in_a_live_conversation_make_saved = "在 Live 对话中，已配对的设备可以让已保存的项目可用，也可以创建新项目，无需在这台计算机上再次确认。"
+iphone = "iPhone ↗"
 lan_lets_phones_on_your_wi = "“局域网”允许同一 Wi-Fi 中的手机直接连接。“仅限本机”只监听 127.0.0.1，适用于 nginx 或 Tailscale Serve。"
 let_paired_devices_add_projects = "允许已配对的设备添加项目"
 live = "Live"
@@ -451,6 +453,7 @@ optional_override_for_qr_codes_when = "通过 nginx HTTPS 或 Tailscale 对外�
 pair_a_phone_or_browser = "配对手机或浏览器"
 paired_devices = "已配对的设备"
 paired_devices_2 = "已配对的设备"
+phone_app = "Android 和 iPhone 手机应用"
 port_must_be_a_number_between = "端口必须是 {min_remote_port} 到 65535 之间的数字。"
 port_must_be_at_least_non = "端口不得小于 {min_remote_port}（非特权端口）。"
 public_url_must_start_with_http = "公开 URL 必须以 http:// 或 https:// 开头（或留空）。"
@@ -461,6 +464,7 @@ server_port = "服务器端口"
 setup_guide = "设置指南"
 step_by_step_instructions_for_home = "家庭 Wi-Fi、nginx HTTPS（全屏 PWA 安装）和 Tailscale 的分步说明。"
 tcp_port_for_the_companion_http = "Remote Companion 的 HTTP 和 WebSocket 服务器所用的 TCP 端口（默认为 4789）。"
+the_native_app_has_everything_the = "原生应用具备网页端的全部功能，还能连接多台计算机，并可与智能体语音对话（Live）。获取方式请查看对应手机的指南。"
 
 [remote_projects]
 add_folder = "添加文件夹…"

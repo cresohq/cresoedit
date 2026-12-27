@@ -5,8 +5,8 @@ use crate::workspace::CresoWorkspace;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable as _};
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, prelude::FluentBuilder as _, px, relative, rems,
+    Context, InteractiveElement, IntoElement, ParentElement, Rems, StatefulInteractiveElement,
+    Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
 
 pub(super) const SETTINGS_CATEGORIES: &[(SettingsCategory, creso_i18n::Key, &str)] = &[
@@ -136,6 +136,9 @@ impl SettingsCategory {
     }
 }
 
+/// Width of the sidebar and of the title above it, so the search field lines up with the settings.
+pub(super) const NAV_WIDTH: Rems = rems(11.75);
+
 pub(super) fn render_settings_category_nav(
     settings: &SettingsModalState,
     searching: bool,
@@ -147,7 +150,7 @@ pub(super) fn render_settings_category_nav(
         .id("settings-category-nav")
         .flex()
         .flex_col()
-        .w(rems(11.75))
+        .w(NAV_WIDTH)
         // Leaves the page most of a small window at a large interface scale.
         .max_w(relative(0.4))
         .flex_shrink_0()

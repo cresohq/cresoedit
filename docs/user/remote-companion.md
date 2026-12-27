@@ -44,6 +44,8 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and two more: it pairs with several computers, and you can [talk to your agents](#talk-to-your-agents-live). It is not open to everyone in an app store yet. On Android, you get it as a [tester on Google Play](#get-the-android-app-as-a-tester); for the iPhone, [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode).
 
+**Settings → Remote** links to both under **Pair a Phone or Browser**.
+
 ### Get the Android app as a tester
 
 Google asks new developers to have at least 12 people test an app for 14 days in a row before everyone may get it on Google Play. Until then, the app is for testers, and anyone can become one:

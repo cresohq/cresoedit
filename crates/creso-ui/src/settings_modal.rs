@@ -359,6 +359,8 @@ impl CresoWorkspace {
             .child(
                 div()
                     .flex_shrink_0()
+                    .w(navigation::NAV_WIDTH)
+                    .max_w(relative(0.4))
                     .text_sm()
                     .text_color(body_text)
                     .child(tr!("settings.settings_modal.settings")),
@@ -368,7 +370,6 @@ impl CresoWorkspace {
                     div()
                         .flex_1()
                         .min_w(px(0.0))
-                        .max_w(rems(26.0))
                         .child(Input::new(&settings.search_input)),
                 )
             })

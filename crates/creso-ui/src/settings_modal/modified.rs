@@ -16,7 +16,6 @@ pub(super) fn filter_button(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Button {
     Button::new("settings-modified")
-        .small()
         .label(tr!("settings.modified.modified"))
         .when(settings.show_modified, ButtonVariants::primary)
         .on_click(cx.listener(|ws, _, window, cx| {

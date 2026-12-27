@@ -419,7 +419,7 @@ one_time_code_expires_in_s = "One-time code: {pairing}  (expires in {remaining}s
 pair_a_phone_or_mobile_browser = "Pair a Phone or Mobile Browser"
 pair_device = "Pair Device"
 pair_new_devices_in_the_cresoedit = "Pair new devices in the CresoEdit window that serves the Remote Companion."
-scan_with_your_phone_camera = "Scan with your phone camera"
+scan_with_your_phone_camera = "Scan with your phone camera or in the CresoEdit app"
 
 [pilot]
 open = "Open…"
@@ -433,11 +433,13 @@ manage_workspace_profiles = "Manage workspace profiles"
 [remote]
 allow_paired_phones_to_approve_or = "Allow paired phones to approve or reject agent tool permissions and plans, and to create, edit, resume, and run routines."
 allow_remote_approvals = "Allow remote approvals"
+android = "Android ↗"
 choose_folder = "Choose Folder…"
 connect_a_mobile_device = "Connect a mobile device"
 enable_remote_companion = "Enable Remote Companion"
 folder_for_new_projects = "Folder for new projects"
 in_a_live_conversation_make_saved = "In a Live conversation, paired devices can make saved projects available and create new ones, without a further question on this computer."
+iphone = "iPhone ↗"
 lan_lets_phones_on_your_wi = "LAN lets phones on your Wi-Fi connect directly. Localhost Only restricts listening to 127.0.0.1 for nginx or Tailscale Serve."
 let_paired_devices_add_projects = "Let paired devices add projects"
 live = "Live"
@@ -451,6 +453,7 @@ optional_override_for_qr_codes_when = "Optional override for QR codes when expos
 pair_a_phone_or_browser = "Pair a Phone or Browser"
 paired_devices = "Paired devices"
 paired_devices_2 = "Paired Devices"
+phone_app = "Phone app for Android and iPhone"
 port_must_be_a_number_between = "Port must be a number between {min_remote_port} and 65535."
 port_must_be_at_least_non = "Port must be at least {min_remote_port} (non-privileged)."
 public_url_must_start_with_http = "Public URL must start with http:// or https:// (or be empty)."
@@ -461,6 +464,7 @@ server_port = "Server port"
 setup_guide = "Setup guide"
 step_by_step_instructions_for_home = "Step-by-step instructions for home Wi-Fi, nginx HTTPS (full-screen PWA install), and Tailscale."
 tcp_port_for_the_companion_http = "TCP port for the companion HTTP & WebSocket server (default 4789)."
+the_native_app_has_everything_the = "The native app does everything the web app does, connects to several computers, and lets you talk to your agents (Live). The guide for your phone shows how to get it."
 
 [remote_projects]
 add_folder = "Add Folder…"
