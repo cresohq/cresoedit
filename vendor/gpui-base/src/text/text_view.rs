@@ -2,10 +2,11 @@ use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Element, ElementId, Entity, Global,
-    GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div, point, px,
+    AnyElement, AnyView, App, Bounds, ClickEvent, ContentMask, Element, ElementId, Entity,
+    EntityId, Global, GlobalElementId, Hitbox, HitboxBehavior, Img, InspectorElementId,
+    InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement, Pixels, Refineable as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled, View,
+    ViewElement, Window, div, point, px,
 };
 
 use crate::StyledExt;
@@ -898,6 +899,33 @@ fn line_safe_clip_bottom(
     (clip < box_bottom - CLIP_EPSILON).then_some(clip)
 }
 
+/// CresoEdit patch: the document inside a [`TextView`], as a view that is only built together
+/// with the `TextView` around it.
+///
+/// The document's text finds its view through the state stack `TextView` pushes, and reports what
+/// it painted to the frame `TextView` begins and registers. An `Entity` placed directly may be
+/// built again by the retained renderer inside a `TextView` drawn from the last frame, and then
+/// has neither: its selection, link focus and link previews were gone until the next full redraw.
+struct DocumentView(Entity<TextViewState>);
+
+impl View for DocumentView {
+    fn entity_id(&self) -> Option<EntityId> {
+        Some(self.0.entity_id())
+    }
+
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        View::render(self.0, window, cx)
+    }
+}
+
+impl IntoElement for DocumentView {
+    type Element = ViewElement<Self>;
+
+    fn into_element(self) -> Self::Element {
+        ViewElement::new(self)
+    }
+}
+
 impl Element for TextView {
     type RequestLayoutState = TextViewLayoutState;
     type PrepaintState = TextViewPrepaintState;
@@ -1098,10 +1126,10 @@ impl Element for TextView {
                     this.child(crate::ScrollBounce::new(
                         ("text-view-bounce", state.entity_id()),
                         &list_state,
-                        state.clone(),
+                        DocumentView(state.clone()),
                     ))
                 } else {
-                    this.child(state.clone())
+                    this.child(DocumentView(state.clone()))
                 }
             })
             // Overlay controls must paint after the document, otherwise rich
@@ -4067,7 +4095,9 @@ mod tests {
 
             let mut markers = shaped_lines
                 .into_iter()
-                .filter(|line| line.len() <= 3 && line.ends_with('.'))
+                // GPUI Fast also shapes the characters of a number one by one,
+                // so a dot without its number is not a marker.
+                .filter(|line| (2..=3).contains(&line.len()) && line.ends_with('.'))
                 .collect::<Vec<_>>();
             markers.dedup();
             markers
@@ -4405,6 +4435,60 @@ mod tests {
         }
     }
 
+    /// CresoEdit patch: a changed document is built with the view its
+    /// `TextView` is in (see `DocumentView`), and with nothing further out.
+    #[gpui::test]
+    fn a_changed_document_builds_only_the_view_around_it(cx: &mut TestAppContext) {
+        struct Around {
+            text_view: Entity<TextViewState>,
+            builds: Arc<AtomicUsize>,
+        }
+        impl Render for Around {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                self.builds.fetch_add(1, Ordering::Relaxed);
+                div().child(TextView::new(&self.text_view))
+            }
+        }
+        struct Outer {
+            around: Entity<Around>,
+            builds: Arc<AtomicUsize>,
+        }
+        impl Render for Outer {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                self.builds.fetch_add(1, Ordering::Relaxed);
+                div().size_full().child(self.around.clone())
+            }
+        }
+
+        cx.update(crate::init);
+        let (around, outer) = (Arc::default(), Arc::default());
+        let counts = |around: &Arc<AtomicUsize>, outer: &Arc<AtomicUsize>| {
+            (
+                around.load(Ordering::Relaxed),
+                outer.load(Ordering::Relaxed),
+            )
+        };
+        let (root, cx) = cx.add_window_view(|_, cx| {
+            let text_view = cx.new(|cx| TextViewState::markdown("hello **you**", cx));
+            Outer {
+                around: cx.new(|_| Around {
+                    text_view,
+                    builds: Arc::clone(&around),
+                }),
+                builds: Arc::clone(&outer),
+            }
+        });
+        cx.run_until_parked();
+        let before = counts(&around, &outer);
+
+        let text_view = root.read_with(cx, |root, cx| root.around.read(cx).text_view.clone());
+        for _ in 0..5 {
+            text_view.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        assert_eq!(counts(&around, &outer), (before.0 + 5, before.1));
+    }
+
     #[test]
     fn table_row_backgrounds_follow_the_frame_corner_radius() {
         use gpui::TestApp;
@@ -4453,8 +4537,7 @@ mod tests {
                 let head: gpui::Background = gpui::rgb(HEAD_BACKGROUND).into();
                 // GPUI paints a rounded quad as a square interior plus edge
                 // strips; only the strips carry the corner radii.
-                let quad = window
-                    .painted_quads()
+                let quad = crate::test_frame::painted_quads(window)
                     .into_iter()
                     .find(|quad| quad.background == head && quad.corner_radii != Default::default())
                     .unwrap_or_else(|| panic!("{mode}: the header background quad is painted"));

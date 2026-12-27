@@ -389,6 +389,11 @@ impl<R: EditorLineNumberRenderer> View for Editor<R> {
         Some(self.state.entity_id())
     }
 
+    // CresoEdit patch: a line number renderer comes from the parent.
+    fn has_props(&self) -> bool {
+        std::any::TypeId::of::<R>() != std::any::TypeId::of::<()>()
+    }
+
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         // Preserve the entity's identity for invalidation and element-state scoping.
         self.state.update(cx, |state, cx| {

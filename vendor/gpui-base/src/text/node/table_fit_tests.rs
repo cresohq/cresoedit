@@ -93,7 +93,11 @@ fn narrow_columns_render_their_cells_on_one_line() {
                 rem_size: px(rem_size),
             });
             window.simulate_scale_factor_change(scale_factor);
-            let lines = record_painted_lines(|| window.draw());
+            let lines = record_painted_lines(|| {
+                // The scale change drew the window; draw it from scratch.
+                window.update(|_, window, _| window.refresh());
+                window.draw();
+            });
             for cell in ["#157", "#293", "#311", "#", "n", "7", "12", "311"] {
                 assert!(
                     lines.iter().any(|(text, _)| text == cell),

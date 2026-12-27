@@ -475,6 +475,7 @@ impl RenderOnce for Popover {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_frame::draw_next_frame;
     use gpui::{AppContext as _, Context, Render, point, px};
     use std::{cell::RefCell, rc::Rc};
 
@@ -667,8 +668,8 @@ mod tests {
             changes: Rc::new(RefCell::new(Vec::new())),
             default_open: true,
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
+        draw_next_frame(cx);
         assert!(cx.debug_bounds("base-popover-content").is_some());
     }
 

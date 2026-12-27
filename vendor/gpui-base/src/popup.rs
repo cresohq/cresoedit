@@ -347,6 +347,7 @@ impl RenderOnce for Popup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_frame::draw_next_frame;
     use gpui::{Context, Render, px};
 
     #[test]
@@ -441,8 +442,8 @@ mod tests {
                 content_hovered,
             }
         });
-        window.update(|window, cx| window.draw(cx).clear(cx));
-        window.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(window);
+        draw_next_frame(window);
 
         window.simulate_mouse_move(
             gpui::point(px(20.), px(110.)),
@@ -617,8 +618,8 @@ mod tests {
     #[gpui::test]
     fn trigger_capture_enables_deferred_content_on_the_next_frame(cx: &mut gpui::TestAppContext) {
         let (_, window) = cx.add_window_view(|_, _| Harness);
-        window.update(|window, cx| window.draw(cx).clear(cx));
-        window.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(window);
+        draw_next_frame(window);
 
         assert_eq!(
             window.debug_bounds("popup-trigger").unwrap().size,

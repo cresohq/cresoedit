@@ -662,6 +662,7 @@ impl RenderOnce for Toast {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_frame::draw_next_frame;
     use gpui::{Element as _, accesskit, point};
 
     #[test]
@@ -905,10 +906,8 @@ mod tests {
             state: ToastStackState::default(),
             show_second: false,
         });
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            window.draw(cx).clear(cx);
-        });
+        draw_next_frame(cx);
+        draw_next_frame(cx);
         let initial_y = cx.debug_bounds("first-toast").unwrap().origin.y;
 
         view.update(cx, |view, cx| {
@@ -920,13 +919,13 @@ mod tests {
         assert_eq!(first_reflow_y, initial_y);
 
         cx.executor().advance_clock(Duration::from_millis(200));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         let middle_y = cx.debug_bounds("first-toast").unwrap().origin.y;
         assert!(middle_y > initial_y);
         assert!(middle_y < initial_y + px(14.));
 
         cx.executor().advance_clock(Duration::from_millis(200));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert_eq!(
             cx.debug_bounds("first-toast").unwrap().origin.y,
             initial_y + px(14.)
@@ -970,17 +969,15 @@ mod tests {
             state: ToastStackState::default(),
             show_second: false,
         });
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-            window.draw(cx).clear(cx);
-        });
+        draw_next_frame(cx);
+        draw_next_frame(cx);
         // A bottom-anchored item's position is composed from two springs — the
         // stack height and the item's own offset — and the stack height only
         // acquires its real target once the toast has been measured in prepaint.
         // Both the baseline and the final reading are taken settled, so neither
         // carries the fraction of a pixel that separates them mid-flight.
         cx.executor().advance_clock(Duration::from_secs(1));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         let initial_y = cx.debug_bounds("bottom-first-toast").unwrap().origin.y;
 
         view.update(cx, |view, cx| {
@@ -994,7 +991,7 @@ mod tests {
         );
 
         cx.executor().advance_clock(Duration::from_millis(200));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         let middle_y = cx.debug_bounds("bottom-first-toast").unwrap().origin.y;
         assert!(middle_y < initial_y);
         assert!(
@@ -1003,7 +1000,7 @@ mod tests {
         );
 
         cx.executor().advance_clock(Duration::from_secs(1));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert_eq!(
             cx.debug_bounds("bottom-first-toast").unwrap().origin.y,
             initial_y - px(14.)

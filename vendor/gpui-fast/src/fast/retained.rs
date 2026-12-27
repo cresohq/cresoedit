@@ -310,6 +310,10 @@ pub(crate) struct RetainedState {
     /// CresoEdit patch: per-focus-id version counters so moving focus only
     /// rebuilds retained subtrees whose own focus state changed.
     focus_versions: RefCell<FxHashMap<crate::FocusId, crate::fast::dependencies::StateVersion>>,
+    /// CresoEdit patch: the same for `contains_focused` alone, whose answer
+    /// also changes when an unmoved focus gets other handles around it.
+    focus_path_versions:
+        RefCell<FxHashMap<crate::FocusId, crate::fast::dependencies::StateVersion>>,
 }
 
 impl RetainedState {
@@ -333,6 +337,7 @@ impl RetainedState {
             installed_input_focus: None,
             font_generation: None,
             focus_versions: RefCell::new(FxHashMap::default()),
+            focus_path_versions: RefCell::new(FxHashMap::default()),
         }
     }
 
@@ -342,6 +347,19 @@ impl RetainedState {
         id: crate::FocusId,
     ) -> crate::fast::dependencies::StateVersion {
         self.focus_versions
+            .borrow_mut()
+            .entry(id)
+            .or_default()
+            .clone()
+    }
+
+    /// CresoEdit patch: returns the version counter for whether `id` contains
+    /// a focus that has not moved.
+    pub(crate) fn focus_path_version(
+        &self,
+        id: crate::FocusId,
+    ) -> crate::fast::dependencies::StateVersion {
+        self.focus_path_versions
             .borrow_mut()
             .entry(id)
             .or_default()
@@ -390,6 +408,32 @@ impl RetainedState {
         }
         if versions.len() > 256 {
             versions.retain(|_, version| !version.is_unshared());
+        }
+    }
+
+    /// CresoEdit patch: bumps the version of every focus id that contains
+    /// `focus` in only one of the dispatch trees of the last frame (`drawn`)
+    /// and of the frame just drawn (`path`). `contains_focused` was answered
+    /// from the last frame's tree while this one was built.
+    pub(crate) fn note_focus_path_changed(
+        &self,
+        focus: crate::FocusId,
+        drawn: &[crate::FocusId],
+        path: &[crate::FocusId],
+    ) {
+        let mut versions = self.focus_path_versions.borrow_mut();
+        if versions.len() > 256 {
+            versions.retain(|_, version| !version.is_unshared());
+        }
+        if drawn == path {
+            return;
+        }
+        let lost = drawn.iter().filter(|id| !path.contains(id));
+        let gained = path.iter().filter(|id| !drawn.contains(id));
+        for id in lost.chain(gained).filter(|id| **id != focus) {
+            if let Some(version) = versions.get(id) {
+                version.bump();
+            }
         }
     }
 
@@ -1822,6 +1866,8 @@ impl<V: View> ViewElement<V> {
         cx: &mut App,
     ) -> (LayoutId, ViewLayout) {
         if let Some(entity_id) = self.entity_id {
+            // CresoEdit patch: what a parent handed the view may have changed.
+            let has_props = self.view.as_ref().is_some_and(View::has_props);
             // Stateful path: create a reactive boundary.
             window.with_rendered_view(entity_id, |window| {
                 let caching_disabled = window.is_inspector_picking(cx);
@@ -1839,14 +1885,16 @@ impl<V: View> ViewElement<V> {
                         if let Some((prebuilt, layout_id)) = window.take_prebuilt(global_id, cx) {
                             return (layout_id, ViewLayout::Prebuilt(Box::new(prebuilt)));
                         }
-                        if !window.dirty_views.contains(&entity_id)
+                        if !has_props
+                            && !window.dirty_views.contains(&entity_id)
                             && let Some(previous) = window.reusable_retained(global_id, cx)
                             && let Some((layout_id, reads)) =
                                 window.reuse_retained_layout(previous, cx)
                         {
                             return (layout_id, ViewLayout::Retained { previous, reads });
                         }
-                        if !window.dirty_views.contains(&entity_id)
+                        if !has_props
+                            && !window.dirty_views.contains(&entity_id)
                             && let Some((layout_id, kept)) =
                                 crate::fast::layers::reuse::reuse_kept_layout(
                                     window, global_id, entity_id, cx,
@@ -1854,7 +1902,8 @@ impl<V: View> ViewElement<V> {
                         {
                             return (layout_id, ViewLayout::Kept(kept));
                         }
-                        if window.dirty_views.contains(&entity_id)
+                        if !has_props
+                            && window.dirty_views.contains(&entity_id)
                             && let Some(splice) = window.splice_layout(global_id, cx)
                             && let Some(root) = window.retained_layout_root(splice.previous())
                         {

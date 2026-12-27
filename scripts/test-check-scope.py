@@ -95,6 +95,12 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(self.scope("crates/creso-remote/assets/app.js")["JS"], "1")
         self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["JS"], "0")
 
+    def test_vendored_test_suite_runs_only_for_vendor_changes(self):
+        self.assertEqual(self.scope("vendor/gpui-fast/src/a.rs")["VENDOR"], "1")
+        self.assertEqual(self.scope("scripts/check-vendor-tests.sh")["VENDOR"], "1")
+        for name in ("Cargo.lock", "scripts/check.sh", "crates/creso-ui/src/lib.rs"):
+            self.assertEqual(self.scope(name)["VENDOR"], "0", name)
+
     def test_sdk_packaging_runs_only_when_affected(self):
         self.assertEqual(self.scope("crates/creso-extension-api/README.md")["SDK"], "1")
         self.assertEqual(self.scope("Cargo.lock")["SDK"], "1")

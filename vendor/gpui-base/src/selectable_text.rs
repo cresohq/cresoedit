@@ -786,7 +786,14 @@ mod tests {
             select_line(cx);
             // drawn again: a cached control is replayed, not drawn
             let drawn = renders.get();
-            view.update(cx, |_, cx| cx.notify());
+            view.update(cx, |view, cx| {
+                // The retained renderer replays an unchanged control in any
+                // case, so an uncached one has to change to be drawn.
+                if !cached {
+                    view.control.update(cx, |_, cx| cx.notify());
+                }
+                cx.notify();
+            });
             assert_eq!(selected(cx), "alpha beta");
             assert_eq!(renders.get() == drawn, cached);
 

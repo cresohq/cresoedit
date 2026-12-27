@@ -222,6 +222,18 @@ pub(crate) fn read_focus_id(window: &crate::Window, id: crate::FocusId) {
     }
 }
 
+/// CresoEdit patch: notes that whether `id` contains the focus was read, from
+/// the last frame's dispatch tree.
+#[inline]
+pub(crate) fn read_focus_path(window: &crate::Window, id: crate::FocusId) {
+    read_focus_id(window, id);
+    let ambient = &window.retained_state.ambient_reads;
+    if ambient.is_recording() {
+        let version = window.retained_state.focus_path_version(id);
+        ambient.note_state(&version);
+    }
+}
+
 /// Notes, for any recording that is open, that `window`'s pointer position
 /// was read.
 #[inline(always)]

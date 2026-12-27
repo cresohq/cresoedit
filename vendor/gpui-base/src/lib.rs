@@ -288,5 +288,7 @@ pub fn init(cx: &mut App) {
     root::init(cx);
 }
 
+#[cfg(test)]
+mod test_frame;
 #[cfg(feature = "test-support")]
 pub mod test_support;

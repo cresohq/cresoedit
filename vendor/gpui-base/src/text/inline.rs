@@ -4145,12 +4145,13 @@ pub(crate) mod uniform_list_tests {
         RECORDING.set(true);
 
         for width in [640., 640., 640., 800., 800., 520., 640.] {
+            // The notify draws the window, and the draw below reuses that frame.
+            EARLY_WRAPS.with_borrow_mut(Vec::clear);
+            PAINTED.set(0);
             view.update(cx, |view, cx| {
                 view.width = px(width);
                 cx.notify();
             });
-            EARLY_WRAPS.with_borrow_mut(Vec::clear);
-            PAINTED.set(0);
             cx.update(|window, cx| window.draw(cx).clear(cx));
             assert!(PAINTED.get() >= 2, "width {width}: both values paint");
             let wraps = EARLY_WRAPS.take();
@@ -4249,8 +4250,9 @@ mod text_cursor_tests {
             point(view.right() - px(20.), view.center().y),
         );
         cx.simulate_mouse_down(on_text, MouseButton::Left, Modifiers::default());
-        cx.simulate_mouse_move(past_end, Some(MouseButton::Left), Modifiers::default());
+        // Each event draws the window, and the draw after it reuses that frame.
         ROWS.with_borrow_mut(Vec::clear);
+        cx.simulate_mouse_move(past_end, Some(MouseButton::Left), Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             widest() > view.size.width - px(40.),
@@ -4258,8 +4260,8 @@ mod text_cursor_tests {
             ROWS.with_borrow(Clone::clone)
         );
 
-        cx.simulate_mouse_up(past_end, MouseButton::Left, Modifiers::default());
         ROWS.with_borrow_mut(Vec::clear);
+        cx.simulate_mouse_up(past_end, MouseButton::Left, Modifiers::default());
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(
             widest() < view.size.width - px(200.),

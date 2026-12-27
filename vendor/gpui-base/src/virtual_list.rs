@@ -119,6 +119,7 @@ impl VirtualListScrollHandle {
 
     /// Scroll to the item at the given index, with an additional offset items.
     fn scroll_to_item_with_offset(&self, ix: usize, strategy: ScrollStrategy, offset: usize) {
+        self.base_handle.note_scroll_request();
         let mut state = self.state.borrow_mut();
         state.deferred_scroll_to_bottom = false;
         state.deferred_scroll_to_item = Some(DeferredScrollToItem {
@@ -134,6 +135,7 @@ impl VirtualListScrollHandle {
     /// The last item is resolved when the list is next drawn, so calling this right
     /// after appending items (or before the first frame) lands on the new last item.
     pub fn scroll_to_bottom(&self) {
+        self.base_handle.note_scroll_request();
         let mut state = self.state.borrow_mut();
         state.deferred_scroll_to_item = None;
         state.deferred_scroll_to_bottom = true;

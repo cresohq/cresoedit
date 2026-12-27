@@ -529,7 +529,7 @@ impl FocusId {
     /// element or is itself focused.
     pub fn contains_focused(&self, window: &Window, cx: &App) -> bool {
         // CresoEdit patch: record a per-focus-id read instead of reading global focus.
-        crate::fast::dependencies::read_focus_id(window, *self);
+        crate::fast::dependencies::read_focus_path(window, *self);
         window
             .focus
             .filter(|id| FocusHandle::for_id(*id, &cx.focus_handles).is_some())
@@ -4474,6 +4474,14 @@ impl Window {
         self.invalidator.set_phase(DrawPhase::Focus);
         let previous_focus_path = self.rendered_frame.focus_path();
         let previous_window_active = self.rendered_frame.window_active;
+        // CresoEdit patch: see `RetainedState::note_focus_path_changed`.
+        if let Some(focus) = self.focus {
+            self.retained_state.note_focus_path_changed(
+                focus,
+                &self.rendered_frame.dispatch_tree.focus_path(focus),
+                &self.next_frame.dispatch_tree.focus_path(focus),
+            );
+        }
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
         self.scene_animation_interval
             .set(self.rendered_frame.scene.animation_frame_interval());

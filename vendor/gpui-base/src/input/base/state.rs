@@ -6667,6 +6667,7 @@ impl<M: InputModeKind> InputBaseState<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_frame::draw_next_frame;
 
     #[gpui::test]
     fn test_set_value_waits_for_the_first_layout(cx: &mut TestAppContext) {
@@ -8102,7 +8103,7 @@ mod tests {
             state.scroll_bounce(true).default_value(long_text())
         });
         let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(&mut cx);
         let drawn_at = |cx: &mut VisualTestContext| {
             view.input
                 .read_with(cx, |state, _| state.last_bounds.unwrap().origin.y)
@@ -8115,14 +8116,14 @@ mod tests {
         });
         assert!(end < px(0.), "the text scrolled to its end");
         assert!(stretch < 0., "the rest stretched the edge: {stretch}");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(&mut cx);
         let stretched_at = drawn_at(&mut cx);
 
         swipe(&view, &mut cx, 0., Ended);
         for _ in 0..120 {
             cx.executor()
                 .advance_clock(std::time::Duration::from_millis(16));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            draw_next_frame(&mut cx);
         }
         view.input.read_with(&cx, |state, _| {
             assert_eq!(state.overscroll.offset(), 0., "the edge sprang back");
@@ -8234,7 +8235,7 @@ mod tests {
         for _ in 0..120 {
             cx.executor()
                 .advance_clock(std::time::Duration::from_millis(16));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            draw_next_frame(&mut cx);
         }
         assert_eq!(
             view.input
@@ -8747,8 +8748,13 @@ mod tests {
             }))
         });
         cx.run_until_parked();
+        // The first paint reports the input's geometry to layout consumers,
+        // which the retained renderer applies with the next frame.
+        let painted = renders.get();
+        assert!(painted > 0);
+        window.update(cx, |_, _, cx| cx.notify()).unwrap();
         let before = renders.get();
-        assert!(before > 0);
+        assert!(before <= painted + 1, "the first paint reports once");
         for _ in 0..60 {
             window.update(cx, |_, _, cx| cx.notify()).unwrap();
         }

@@ -212,6 +212,14 @@ pub trait View: 'static + Sized {
     /// fine — the id is scoped by the parent path.
     fn entity_id(&self) -> Option<EntityId>;
 
+    /// CresoEdit patch: whether this view shows something its parent handed it
+    /// that is not kept in the backing entity. A parent building such a view
+    /// again builds its subtree again too, because nothing else tells that
+    /// what it was handed changed.
+    fn has_props(&self) -> bool {
+        false
+    }
+
     /// Render this view into an element tree, consuming `self`.
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement;
 }

@@ -3255,6 +3255,10 @@ mod tests {
                                 Modifiers::default(),
                             );
                         }
+                        // A drag notifies its view at most once per frame
+                        // interval; the last position comes with the next one.
+                        cx.executor().advance_clock(Duration::from_millis(100));
+                        cx.run_until_parked();
                         cx.update(|window, cx| window.draw(cx).clear(cx));
                         if delta == 0. {
                             reference_offset = axis_value(handle.offset());

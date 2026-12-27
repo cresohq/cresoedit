@@ -4087,7 +4087,7 @@ mod tests {
             reveal(&state, "w3990", cx);
             assert!(is_pending(&state, cx));
             for _ in 0..10 {
-                draw(cx);
+                cx.update(|window, cx| crate::test_frame::next_frame(window, cx));
             }
             assert!(!is_pending(&state, cx));
         }

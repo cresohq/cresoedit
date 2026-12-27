@@ -3001,6 +3001,12 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             .on_hover(move |hovered, window, cx| {
                 // Hover never selects or edits; it only reports presence so the
                 // application can show a tooltip or run custom logic.
+                // CresoEdit patch: a disabled token's element never reported an
+                // entry. Its exit comes after the entry of the enabled element
+                // replacing it and must not end that one's hover.
+                if !hover_enabled {
+                    return;
+                }
                 let hovered = *hovered;
                 let activation = hover_state.update(cx, |state, _| {
                     // Anchor to the real laid-out token rect, not the
@@ -8244,7 +8250,8 @@ mod tests {
                 let menu_focus = cx.focus_handle();
                 let other_focus = cx.focus_handle();
                 let active = |window: &mut Window, cx: &mut App| {
-                    window.draw(cx).clear(cx);
+                    // Records the draw that the change asks for: a second one
+                    // finds nothing changed and draws no rows.
                     numbers.0.borrow_mut().clear();
                     window.draw(cx).clear(cx);
                     numbers.0.borrow().clone()
@@ -10078,7 +10085,10 @@ mod tests {
             window.draw(cx).clear(cx);
             assert!(drawn.borrow().is_empty(), "no placeholder for an open fold");
 
-            editor.update(cx, |state, _| state.display_map.set_folded(0, true));
+            editor.update(cx, |state, cx| {
+                state.display_map.set_folded(0, true);
+                cx.notify();
+            });
             window.draw(cx).clear(cx);
             assert_eq!(*drawn.borrow(), vec![0]);
 
@@ -10424,12 +10434,13 @@ mod tests {
             assert_eq!(marks[0].bounds.left(), snapshot.layout.bounds.left());
             assert_eq!(marks[0].bounds.size.width, Scrollbar::width() / 3.);
 
-            editor.update(cx, |state, _| {
+            editor.update(cx, |state, cx| {
                 let presented = presented.clone();
                 state.set_scrollbar_renderer(Some(Rc::new(move |context, _, _| {
                     presented.set(Some(context.placement()));
                     Scrollbar::vertical(&context).into_any_element()
                 })));
+                cx.notify();
             });
             window.draw(cx).clear(cx);
         });

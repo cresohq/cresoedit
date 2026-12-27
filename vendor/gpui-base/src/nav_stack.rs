@@ -625,6 +625,7 @@ impl RenderOnce for NavPage {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_frame::draw_next_frame;
     use std::{cell::RefCell, time::Duration};
 
     use gpui::{AppContext as _, Render, TestAppContext};
@@ -882,25 +883,25 @@ mod tests {
             move |_, _| Host { stack }
         });
         stack.update(cx, |stack, cx| stack.push(root, NavMotion::Immediate, cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         stack.update(cx, |stack, cx| stack.push(second, NavMotion::Animated, cx));
 
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_some()));
 
         cx.executor().advance_clock(Duration::from_millis(100));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_some()));
 
         cx.executor().advance_clock(Duration::from_millis(150));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_none()));
 
         // An immediate change is gone after the frame that draws it.
         stack.update(cx, |stack, cx| {
             stack.pop(NavMotion::Immediate, cx);
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_none()));
     }
 
@@ -920,18 +921,18 @@ mod tests {
         stack.update(cx, |stack, cx| {
             stack.push(root.clone(), NavMotion::Immediate, cx)
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         stack.update(cx, |stack, cx| stack.push(root, NavMotion::Animated, cx));
 
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_some()));
 
         cx.executor().advance_clock(Duration::from_millis(100));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_some()));
 
         cx.executor().advance_clock(Duration::from_millis(150));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(
             stack.read_with(cx, |stack, _| stack.transit.is_none()),
             "the outgoing page never finished its exit"
@@ -1018,15 +1019,15 @@ mod tests {
             let stack = stack.clone();
             move |_, _| Host { stack }
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
 
         let top = views.last().unwrap().clone();
         stack.update(cx, |stack, cx| stack.push(top, NavMotion::Animated, cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(stack.read_with(cx, |stack, _| stack.transit.is_some()));
 
         cx.executor().advance_clock(Duration::from_millis(250));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        draw_next_frame(cx);
         assert!(
             stack.read_with(cx, |stack, _| stack.transit.is_none()),
             "the change at the cap never finished"
@@ -1062,7 +1063,7 @@ mod tests {
             pages: &Rc<RefCell<Vec<(PresencePhase, f32)>>>,
         ) -> Vec<(PresencePhase, f32)> {
             pages.borrow_mut().clear();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
+            draw_next_frame(cx);
             pages.borrow().clone()
         }
 

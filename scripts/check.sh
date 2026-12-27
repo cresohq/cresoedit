@@ -255,6 +255,7 @@ test_workspace() {
     DOCTEST_ARGS="--workspace" run_rust_tests --workspace
     test_companion_js
     ./scripts/perf-check.sh
+    ./scripts/check-vendor-tests.sh
 }
 
 check_dependencies() {
@@ -308,6 +309,9 @@ quick() {
     fi
     if [ "${PERF}" = "1" ]; then
         ./scripts/perf-check.sh
+    fi
+    if [ "${VENDOR}" = "1" ]; then
+        ./scripts/check-vendor-tests.sh
     fi
     if [ "${JS}" = "1" ]; then
         test_companion_js

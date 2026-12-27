@@ -4734,6 +4734,13 @@ impl ScrollHandle {
         state.scroll_to_bottom = true;
     }
 
+    /// CresoEdit patch: marks the handle changed for a component that keeps a
+    /// scroll request of its own beside it, so what it scrolls is prepainted
+    /// again, as [`Self::scroll_to_item`] does for its own request.
+    pub fn note_scroll_request(&self) {
+        crate::fast::dependencies::scroll_handle_changed(self);
+    }
+
     /// Set the offset explicitly. The offset is the distance from the top left of the
     /// parent container to the top left of the first child.
     /// As you scroll further down the offset becomes more negative.

@@ -1525,6 +1525,17 @@ mod tests {
         assert_eq!(areas.outer.offset().y, px(0.));
     }
 
+    /// Scrolls the list as its scrollbar does, which notifies the view.
+    fn set_list_offset(
+        view: &gpui::Entity<ListTest>,
+        handle: &gpui::ListState,
+        y: f32,
+        cx: &mut VisualTestContext,
+    ) {
+        handle.set_offset(point(px(0.), px(y)));
+        view.update(cx, |_, cx| cx.notify());
+    }
+
     struct ListTest(gpui::ListState);
 
     impl Render for ListTest {
@@ -1562,12 +1573,12 @@ mod tests {
     #[gpui::test]
     fn trackpad_release_between_frames_does_not_bounce_in_the_middle(cx: &mut TestAppContext) {
         let handle = gpui::ListState::new(30, gpui::ListAlignment::Top, px(0.)).measure_all();
-        let (_, cx) = cx.add_window_view({
+        let (view, cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| ListTest(handle)
         });
         draw(cx);
-        handle.set_offset(point(px(0.), px(-400.)));
+        set_list_offset(&view, &handle, -400., cx);
         draw(cx);
         let origin = handle.viewport_bounds().origin.y;
         // Unlike simulate_event (which may draw after each event), dispatch
@@ -1595,12 +1606,12 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let handle = gpui::ListState::new(30, gpui::ListAlignment::Top, px(0.)).measure_all();
-        let (_, cx) = cx.add_window_view({
+        let (view, cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| ListTest(handle)
         });
         draw(cx);
-        handle.set_offset(point(px(0.), px(-400.)));
+        set_list_offset(&view, &handle, -400., cx);
         draw(cx);
         let origin = handle.viewport_bounds().origin.y;
         cx.update(|window, cx| {
@@ -1626,12 +1637,12 @@ mod tests {
         for (start, delta, end) in [(-30., 50., 0.), (-970., -50., -1000.)] {
             let mut app = cx.new_app();
             let handle = gpui::ListState::new(30, gpui::ListAlignment::Top, px(0.)).measure_all();
-            let (_, cx) = app.add_window_view({
+            let (view, cx) = app.add_window_view({
                 let handle = handle.clone();
                 move |_, _| ListTest(handle)
             });
             draw(cx);
-            handle.set_offset(point(px(0.), px(start)));
+            set_list_offset(&view, &handle, start, cx);
             draw(cx);
             let origin = handle.viewport_bounds().origin.y;
             scroll(cx, delta, TouchPhase::Started);
@@ -1704,12 +1715,12 @@ mod tests {
     #[gpui::test]
     fn phaseless_wheel_scrolls_back_right_after_bouncing(cx: &mut TestAppContext) {
         let handle = gpui::ListState::new(30, gpui::ListAlignment::Top, px(0.)).measure_all();
-        let (_, cx) = cx.add_window_view({
+        let (view, cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| ListTest(handle)
         });
         draw(cx);
-        handle.set_offset(point(px(0.), px(-1000.)));
+        set_list_offset(&view, &handle, -1000., cx);
         draw(cx);
         let origin = handle.viewport_bounds().origin.y;
         // Smooth-scrolling mouse drivers on macOS: precise deltas, no phase.
