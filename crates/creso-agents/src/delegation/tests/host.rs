@@ -25,7 +25,6 @@ pub(in crate::delegation) struct FakeSession {
     pub(in crate::delegation) provider: ProviderId,
     pub(in crate::delegation) hidden: bool,
     pub(in crate::delegation) full_auto: bool,
-    pub(in crate::delegation) connected: bool,
     pub(in crate::delegation) turn_running: bool,
     pub(in crate::delegation) run_state: AgentRunState,
     pub(in crate::delegation) last_error: Option<String>,
@@ -47,7 +46,6 @@ impl FakeSession {
             provider,
             hidden: false,
             full_auto: false,
-            connected: true,
             turn_running: true,
             run_state: AgentRunState::Working,
             last_error: None,
@@ -101,7 +99,7 @@ impl DelegationSession for FakeSession {
         false
     }
     fn is_connected(&self) -> bool {
-        self.connected
+        true
     }
     fn has_delegation_tools(&self) -> bool {
         true
