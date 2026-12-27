@@ -165,6 +165,10 @@ lint_sources() {
     echo "==> Testing the release follow-up script"
     python3 -I scripts/test-release-followups.py
 
+    echo "==> Checking the phone app's version and release scripts"
+    python3 -I scripts/test-mobile-release.py
+    python3 -I scripts/mobile-release.py check
+
     echo "==> Testing the creso package scripts"
     python3 -I scripts/test-package-cli.py
 

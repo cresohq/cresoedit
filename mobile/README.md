@@ -47,24 +47,21 @@ Android emulator reaches the computer it runs on at `10.0.2.2`, so pair with `10
 
 ### Release APK
 
-The application ID `dev.creso.edit` and the signing key are final from the first build given to
-anyone: Android only updates an app when both stay the same. A lost key means a new app.
+Releases are built by the **Phone App Release** workflow and signed with a key that exists only on the
+maintainer's Mac; see "Phone app releases" in [docs/releasing.md](../docs/releasing.md#phone-app-releases).
+The application ID `dev.creso.edit` and that key are final: Android only updates an app when both stay the
+same.
 
-The key never goes into the repository. Create it once, outside of it, and back it up:
-
-```bash
-keytool -genkeypair -keystore ~/keys/cresoedit-android.jks -alias cresoedit \
-  -keyalg RSA -keysize 4096 -validity 10000
-```
+To try the optimized build, sign it with a key of your own, kept outside of the repository:
 
 ```bash
-export CRESO_ANDROID_KEYSTORE=~/keys/cresoedit-android.jks
-export CRESO_ANDROID_KEYSTORE_PASSWORD=… CRESO_ANDROID_KEY_ALIAS=cresoedit CRESO_ANDROID_KEY_PASSWORD=…
+keytool -genkeypair -keystore ~/keys/test.jks -alias test -keyalg RSA -keysize 4096 -validity 10000
+export CRESO_ANDROID_KEYSTORE=~/keys/test.jks CRESO_ANDROID_KEY_ALIAS=test
+export CRESO_ANDROID_KEYSTORE_PASSWORD=… CRESO_ANDROID_KEY_PASSWORD=…
 ./scripts/build-android.sh release    # target/android/CresoEdit-<version>-android.apk
 ```
 
-Raise `versionCode` (by one) and `versionName` in `androidApp/build.gradle.kts` for every build that is
-handed out. The script never uploads anything.
+It cannot be installed over the released app, and the released app not over it.
 
 ## Building for the iPhone
 

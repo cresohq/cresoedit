@@ -72,7 +72,12 @@ private object NoScanner : QrScanner {
 
 /** The app on a phone that is made up, next to computers that are made up. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class TestApp(private val test: TestScope, private val allowsHttpEverywhere: Boolean = true) {
+internal class TestApp(
+    private val test: TestScope,
+    private val allowsHttpEverywhere: Boolean = true,
+    /** Installing another version is setting this and [restart]. */
+    var updatableVersion: String? = null,
+) {
     val settings = MemoryStore()
     val secrets = MemorySecrets()
     val network = TestNetworkAccess()
@@ -88,7 +93,7 @@ internal class TestApp(private val test: TestScope, private val allowsHttpEveryw
 
     private fun start(): AppController {
         val platform = Platform(
-            "Test Phone", settings, secrets, network, networkChanges, NoImages, NoScanner,
+            "Test Phone", updatableVersion, settings, secrets, network, networkChanges, NoImages, NoScanner,
             object : Clipboard {
                 override fun copy(text: String) = Unit
             },

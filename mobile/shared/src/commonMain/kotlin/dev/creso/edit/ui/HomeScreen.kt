@@ -62,6 +62,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val status = app.status(computer)
     Column(modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
         TopBar(computer, status, showUsage = session?.me?.accountUsage == true)
+        UpdateBanner(app.updates)
         when {
             status == ComputerStatus.Revoked -> RevokedState(computer, Modifier.weight(1f))
             session == null || !session.isLoaded -> ConnectingState(app, computer, status, Modifier.weight(1f))

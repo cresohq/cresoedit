@@ -44,6 +44,7 @@ class AppController(
     private val store = ComputerStore(platform.settings, platform.secrets)
     val toasts = Toasts()
     val appearance = Appearances(platform.settings)
+    val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
 
     var computers by mutableStateOf(store.load())
         private set
@@ -92,6 +93,7 @@ class AppController(
             // An attempt from before the change may hang until it times out.
             watchingNetwork = scope.launch { platform.networkChanges.collect { session?.retry() } }
             if (session == null && opening?.isActive != true) showSelected() else connect()
+            scope.launch { updates.checkIfDue() }
         } else {
             session?.disconnect()
             savePlace()

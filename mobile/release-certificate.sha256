@@ -1,0 +1,2 @@
+# SHA-256 of the certificate that signs every release of the Android app. Written by
+# scripts/android-release-key.sh create; until then, no release can be signed.

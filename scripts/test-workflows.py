@@ -29,6 +29,7 @@ LINUX_PACKAGES = WORKFLOWS / "linux-packages.yml"
 WINDOWS_PACKAGES = WORKFLOWS / "windows-packages.yml"
 CLI_PACKAGES = WORKFLOWS / "cli-packages.yml"
 APP_RELEASE = WORKFLOWS / "app-release.yml"
+MOBILE_RELEASE = WORKFLOWS / "mobile-release.yml"
 READ_ONLY = {"read", "none"}
 
 
@@ -370,6 +371,55 @@ class SdkReleaseTests(unittest.TestCase):
 
     def test_ci_runs_the_semver_check(self):
         self.assertIn("python3 -I scripts/sdk-release.py semver", job_block(CI.read_text(), "sdk-semver"))
+
+
+class MobileReleaseTests(unittest.TestCase):
+    """The phone app is signed on the maintainer's Mac and never becomes the latest release."""
+
+    def test_only_phone_tags_dispatches_and_published_releases_start_it(self):
+        trigger = MOBILE_RELEASE.read_text().split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertIn("tags: ['mobile-v[0-9]+.[0-9]+.[0-9]+']", trigger)
+        for event in ("pull_request", "branches", "workflow_run", "issue_comment"):
+            self.assertNotIn(event, trigger)
+        # A published release only starts the check of the latest one, never a build.
+        text = MOBILE_RELEASE.read_text()
+        self.assertIn("github.event_name != 'release'", job_block(text, "build"))
+        self.assertIn("needs: build", job_block(text, "draft"))
+        self.assertIn("needs: draft", job_block(text, "sign"))
+        self.assertIn("startsWith(github.event.release.tag_name, 'mobile-v')", job_block(text, "keep-latest"))
+
+    def test_only_the_jobs_that_touch_the_release_can_write(self):
+        top, jobs = permissions(MOBILE_RELEASE.read_text())
+        self.assertEqual(top, {"contents": "read"})
+        self.assertEqual(
+            {job: perms for job, perms in jobs.items() if grants_write(perms)},
+            {
+                "draft": {"contents": "write"},
+                "sign": {"contents": "write", "id-token": "write", "attestations": "write"},
+                "keep-latest": {"contents": "write"},
+            },
+        )
+
+    def test_the_key_stays_on_the_creso_runner(self):
+        text = MOBILE_RELEASE.read_text()
+        sign = job_block(text, "sign")
+        self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", sign)
+        self.assertIn("./scripts/android-release-key.sh sign", sign)
+        self.assertIn("attest-build-provenance", sign)
+        self.assertNotIn("secrets.", text)
+        self.assertNotIn("KEYSTORE", text)
+        self.assertNotIn("PIN_FILE", text)
+
+    def test_no_phone_release_is_the_latest(self):
+        text = MOBILE_RELEASE.read_text()
+        self.assertIn("--draft --latest=false", job_block(text, "draft"))
+        self.assertIn("mobile-release.py keep-latest", job_block(text, "keep-latest"))
+        # The follow-ups of a desktop release only react to its own tags.
+        release = (WORKFLOWS / "release.yml").read_text()
+        for job in re.findall(r"^  ([a-z-]+):$", release.split("\njobs:\n", 1)[1], flags=re.MULTILINE):
+            block = job_block(release, job)
+            with self.subTest(job=job):
+                self.assertTrue("startsWith(github.event.release.tag_name, 'v')" in block or "needs: sdk-version" in block)
 
 
 class AppReleaseTests(unittest.TestCase):

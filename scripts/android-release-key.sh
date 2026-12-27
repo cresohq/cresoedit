@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# The key that signs every release of the Android app, on GitHub and later on Google Play. It lives
+# on the maintainer's Mac: the keystore in a folder of the user, its password in the login Keychain.
+#
+#   scripts/android-release-key.sh create                   Make the key once and pin its certificate
+#   scripts/android-release-key.sh sign <in.apk> <out.apk>  Sign an APK, check it, and write its .sha256
+#
+# Needs a JDK (17 or newer) and the Android build tools. For a key without the Keychain, set
+# CRESO_ANDROID_KEYSTORE and CRESO_ANDROID_KEYSTORE_PASSWORD (and CRESO_ANDROID_KEY_ALIAS).
+# See docs/releasing.md, "Phone app releases".
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+KEY_DIR="${CRESO_ANDROID_KEY_DIR:-$HOME/Library/Application Support/cresoedit-release}"
+KEYSTORE="${CRESO_ANDROID_KEYSTORE:-$KEY_DIR/android-release.jks}"
+ALIAS="${CRESO_ANDROID_KEY_ALIAS:-cresoedit}"
+ACCOUNT="cresoedit"
+SERVICE="cresoedit-android-release-key"
+# SHA-256 of the only certificate a release may be signed with. Not a secret.
+PIN_FILE="${CRESO_ANDROID_PIN_FILE:-$ROOT_DIR/mobile/release-certificate.sha256}"
+# A test names its own Keychain file; otherwise macOS uses the login Keychain.
+KEYCHAIN=()
+if [ -n "${CRESO_ANDROID_KEYCHAIN:-}" ]; then KEYCHAIN=("$CRESO_ANDROID_KEYCHAIN"); fi
+
+usage() {
+    echo "usage: $0 create | sign <in.apk> <out.apk>" >&2
+    exit 2
+}
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+# Homebrew's JDK is not linked into the system, so look for it as well.
+find_java() {
+    local candidate
+    for candidate in "${JAVA_HOME:-}" /opt/homebrew/opt/openjdk@21 /opt/homebrew/opt/openjdk; do
+        if [ -n "$candidate" ] && [ -x "$candidate/bin/keytool" ] && [ -x "$candidate/bin/java" ]; then
+            JAVA="$candidate/bin/java"
+            KEYTOOL="$candidate/bin/keytool"
+            return
+        fi
+    done
+    if java -version >/dev/null 2>&1 && command -v keytool >/dev/null; then
+        JAVA=java
+        KEYTOOL=keytool
+        return
+    fi
+    fail "no Java found. Install a JDK (on the Mac: brew install openjdk@21) or set JAVA_HOME."
+}
+
+# The newest installed one: `sort -V` is missing on older Macs, so compare the numbers.
+find_apksigner() {
+    local sdk jar
+    for sdk in "${ANDROID_HOME:-}" "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+        [ -n "$sdk" ] && [ -d "$sdk/build-tools" ] || continue
+        jar="$(find "$sdk/build-tools" -name apksigner.jar -path '*/lib/*' |
+            awk -F/ '{ split($(NF-2), v, "."); printf "%05d%05d%05d %s\n", v[1], v[2], v[3], $0 }' | sort | tail -1 | cut -d' ' -f2-)"
+        if [ -n "$jar" ]; then
+            APKSIGNER="$jar"
+            return
+        fi
+    done
+    fail "no apksigner found. Install the Android build tools (sdkmanager 'build-tools;36.0.0') or set ANDROID_HOME."
+}
+
+need_keychain() {
+    [ "$(uname -s)" = Darwin ] || fail "the Android release key is kept on the maintainer's Mac."
+}
+
+keychain_password() {
+    security find-generic-password -a "$ACCOUNT" -s "$SERVICE" -w ${KEYCHAIN[@]+"${KEYCHAIN[@]}"}
+}
+
+# `AB:CD:…` as keytool prints it and `abcd…` as apksigner does, both as the latter.
+plain_fingerprint() {
+    tr -d ': \n' | tr '[:upper:]' '[:lower:]'
+}
+
+pinned_fingerprint() {
+    [ -f "$PIN_FILE" ] || return 0
+    sed -e 's/#.*//' "$PIN_FILE" | plain_fingerprint
+}
+
+create() {
+    need_keychain
+    [ -z "${CRESO_ANDROID_KEYSTORE:-}" ] || fail "unset CRESO_ANDROID_KEYSTORE: the key is made in $KEY_DIR."
+    if [ -e "$KEYSTORE" ] || keychain_password >/dev/null 2>&1; then
+        echo "An Android release key already exists ($KEYSTORE or the Keychain entry $SERVICE)." >&2
+        echo "Installed apps only update to one signed with that key: replacing it cuts them off." >&2
+        exit 1
+    fi
+    [ -z "$(pinned_fingerprint)" ] || fail "$PIN_FILE already names a certificate. Restore that key from its backup instead of making a new one."
+    find_java
+    local password again hex fingerprint
+    echo "Choose a password for the key and save it in your password manager first."
+    read -rsp "Password (at least 12 characters): " password; echo
+    read -rsp "Again: " again; echo
+    [ "$password" = "$again" ] || fail "the passwords differ."
+    [ "${#password}" -ge 12 ] || fail "the password is too short."
+    # `security -w` prints anything but ASCII as hex, which would not open the key again.
+    if LC_ALL=C grep -q '[^ -~]' <<<"$password"; then
+        fail "use only plain ASCII characters (no umlauts)."
+    fi
+    (umask 077 && mkdir -p "$KEY_DIR")
+    # From the environment, so the password never shows up in the process list.
+    (umask 077 && CRESO_ANDROID_NEW_PASSWORD="$password" "$KEYTOOL" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 \
+        -alias "$ALIAS" -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=CresoEdit, O=CresoHQ" \
+        -storepass:env CRESO_ANDROID_NEW_PASSWORD) || { rm -f -- "$KEYSTORE"; fail "could not make the key."; }
+    hex="$(printf '%s' "$password" | xxd -p | tr -d '\n')"
+    printf 'add-generic-password -a %s -s %s -X %s "%s"\n' "$ACCOUNT" "$SERVICE" "$hex" \
+        "${CRESO_ANDROID_KEYCHAIN:-$(security default-keychain | sed 's/^ *"//; s/"$//')}" | security -i || true
+    # Opens the key with the password read back from the Keychain, whatever `security` reported.
+    fingerprint="$(certificate_fingerprint "$(keychain_password 2>/dev/null || true)" || true)"
+    if [ -z "$fingerprint" ]; then
+        # Nobody has seen this key yet, so starting over is safe.
+        rm -f -- "$KEYSTORE"
+        security delete-generic-password -a "$ACCOUNT" -s "$SERVICE" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"} >/dev/null 2>&1 || true
+        fail "could not store the password in the Keychain. Nothing was kept; try again."
+    fi
+    printf '%s\n%s\n' \
+        "# SHA-256 of the certificate that signs every release of the Android app (scripts/android-release-key.sh)." \
+        "$fingerprint" >"$PIN_FILE"
+    cat <<MESSAGE
+
+Done. The key works.
+
+1. Back up this file (for example as an attachment in your password manager):
+   $KEYSTORE
+   Without it and its password, nobody can ever update the installed app again.
+2. Commit $PIN_FILE. It is not a secret:
+
+$fingerprint
+
+MESSAGE
+}
+
+certificate_fingerprint() {
+    CRESO_ANDROID_READ_PASSWORD="$1" "$KEYTOOL" -list -v -keystore "$KEYSTORE" -alias "$ALIAS" \
+        -storepass:env CRESO_ANDROID_READ_PASSWORD 2>/dev/null | sed -n 's/^.*SHA256: *//p' | head -1 | plain_fingerprint
+}
+
+sign() {
+    local input="$1" output="$2" pinned password signers partial
+    [ -f "$input" ] || fail "no such file: $input"
+    pinned="$(pinned_fingerprint)"
+    [[ "$pinned" =~ ^[0-9a-f]{64}$ ]] ||
+        fail "$PIN_FILE names no certificate yet. Make the key on the maintainer's Mac ($0 create) and commit that file."
+    [ -f "$KEYSTORE" ] || fail "no Android release key in $KEYSTORE. Restore it from its backup (docs/releasing.md)."
+    find_java
+    find_apksigner
+    if [ -n "${CRESO_ANDROID_KEYSTORE:-}" ]; then
+        password="${CRESO_ANDROID_KEYSTORE_PASSWORD:-}"
+        [ -n "$password" ] || fail "CRESO_ANDROID_KEYSTORE_PASSWORD is not set."
+    else
+        need_keychain
+        password="$(keychain_password)" || fail "the Keychain has no password for the key ($SERVICE)."
+    fi
+    # Nothing appears under the final name before it is checked.
+    partial="$output.partial"
+    rm -f -- "$output" "$output.sha256" "$partial"
+    if ! CRESO_ANDROID_SIGNING_PASSWORD="$password" "$JAVA" -jar "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
+        --ks-pass env:CRESO_ANDROID_SIGNING_PASSWORD --key-pass env:CRESO_ANDROID_SIGNING_PASSWORD \
+        --v4-signing-enabled false --out "$partial" "$input"; then
+        rm -f -- "$partial"
+        fail "could not sign $input."
+    fi
+    signers="$("$JAVA" -jar "$APKSIGNER" verify --print-certs "$partial" | sed -n 's/^.*certificate SHA-256 digest: *//p' | sort -u)" || true
+    if [ "$signers" != "$pinned" ]; then
+        rm -f -- "$partial"
+        fail "the APK is not signed with the pinned certificate ($PIN_FILE), but with: ${signers:-none}"
+    fi
+    mv -- "$partial" "$output"
+    (cd "$(dirname "$output")" && name="$(basename "$output")" &&
+        if command -v sha256sum >/dev/null; then sha256sum "$name"; else shasum -a 256 "$name"; fi >"$name.sha256")
+    echo "Signed $output"
+}
+
+case "${1:-}" in
+    create) [ "$#" -eq 1 ] || usage; create ;;
+    sign) [ "$#" -eq 3 ] || usage; sign "$2" "$3" ;;
+    *) usage ;;
+esac

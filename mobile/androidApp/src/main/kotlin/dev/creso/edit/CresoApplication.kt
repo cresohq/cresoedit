@@ -16,6 +16,7 @@ class CresoApplication : Application() {
 
     private fun platform() = Platform(
         deviceName = deviceName(),
+        updatableVersion = updatableVersion(this),
         settings = PreferencesStore(this),
         secrets = KeystoreSecretStore(this),
         localNetwork = AndroidLocalNetwork(this, requests),
