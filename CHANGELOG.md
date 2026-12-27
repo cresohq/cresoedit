@@ -8,6 +8,17 @@ announcement start with these bullets.
 
 ## Unreleased
 
+## 4.6.0
+
+### Highlights
+
+- **Agent chat in the terminal (Beta):** the new `creso` command chats with your installed agents in any folder, without the app or a display. Install it on macOS or Linux with `brew install cresohq/tap/creso`.
+- **Calmer AI workspace:** chats keep a readable width, open chats can show as tabs, and pull requests, Actions, Creso Pilot, and Routines are slim rows you can turn off.
+- **Talk and listen to your agents:** call your computer from the phone app (Live), let a click read replies aloud, and dictate faster on Linux and Windows with your graphics card.
+- **Simplified Chinese interface (Beta):** choose **简体中文 (Beta)** under **Settings → Application → Language**.
+- **Windows is no longer a preview:** CresoEdit for Windows x64 is now a regular release alongside macOS and Linux.
+- Thanks to @triadwoozie for the contribution!
+
 ### Features
 
 - **Phone app for Android and iPhone:** a native app that does what the Remote Companion web app does and pairs with several computers, so you can switch between them at the top. Pair it with the same QR code, or try it without a computer in its demo. **Settings → Remote** shows how to get it. On Android, [sign up as a tester](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#get-the-android-app-as-a-tester) to get it from Google Play once the test starts. For the iPhone, build it [from source](https://github.com/cresohq/cresoedit/blob/main/mobile/README.md#building-for-the-iphone).
