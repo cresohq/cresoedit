@@ -308,7 +308,7 @@ One key signs every build of the app, wherever people get it. Android installs a
 
 The iPhone app has the version and the tag of the Android app. It is never on GitHub: people get it from TestFlight and the App Store. The job `iphone` of the **Phone App Release** workflow builds and signs it on `creso-mac` after the Android app and leaves `CresoEdit-X.Y.Z-ios.ipa` in `~/Library/Application Support/cresoedit-release/iphone/` on that Mac. It sends nothing to Apple. Without the [credentials](#the-apple-account) it ends with a warning.
 
-`mobile-v1.0.0` has no iPhone app: it was tagged before the app had what Apple asks for. The first one needs a newer version, for Android and iPhone alike. `mobile-release.py state` does not ask for it, because it leaves out the iPhone app until its first upload.
+Version 1.0.1 was the first one sent to Apple; `mobile-v1.0.0` has no iPhone app.
 
 Sending a build to Apple, submitting it for review, and releasing it each need the maintainer's explicit permission. In a checkout of this repository on that Mac:
 
@@ -318,7 +318,7 @@ ipa="$HOME/Library/Application Support/cresoedit-release/iphone/CresoEdit-1.1.0-
 ./scripts/ios-release.sh upload "$ipa"     # App Store Connect, for TestFlight
 ```
 
-1. `upload` accepts only an app that was built from its pushed tag, because [the license](../mobile/LICENSE) requires public source code for every version in a store. It adds the version to `mobile/iosApp/releases.txt`: commit that to `main`. From the first one on, `mobile-release.py state` also counts changes to the iPhone app, and it says when Apple never got the version of the last tag.
+1. `upload` accepts only an app that was built from its pushed tag, because [the license](../mobile/LICENSE) requires public source code for every version in a store. It adds the version to `mobile/iosApp/releases.txt`: commit that to `main`. `mobile-release.py state` reads that file: it says when Apple never got the version of the last tag.
 2. After some minutes the build is under **TestFlight** in App Store Connect. Internal testers (up to 100 people of the team) get it at once. For other testers, fill in **Test Information** and submit it to the beta review.
 3. Go through [the test list](../mobile/store/test-on-iphone.md) on a real iPhone.
 4. For the App Store, create the version, paste the texts from [`mobile/store/`](../mobile/store/README.md), add the screenshots (`./scripts/ios-screenshots.sh`), choose the build, and submit it for review.

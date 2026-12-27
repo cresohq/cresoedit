@@ -8,22 +8,14 @@ still missing.
 
 - **On a real iPhone:** a simulator has no camera and never asks for the local network.
   [store/test-on-iphone.md](store/test-on-iphone.md) is the list.
-- **Signing and uploading:** `scripts/ios-release.sh` was written without an Apple distribution certificate. Up to
-  the signature everything was tried; the signature, `validate`, and `upload` run for the first time with the
-  credentials of the maintainer.
 
-## Before the first TestFlight build
+## TestFlight and the App Store
 
-These steps need the owner of the Apple account; [docs/releasing.md](../docs/releasing.md#the-apple-account) explains
-each one.
+Version 1.0.1 was the first build sent to App Store Connect (2026-12-27);
+[docs/releasing.md](../docs/releasing.md#the-iphone-app) has the steps for the next ones. The list for a real iPhone
+above comes before external testers and the App Store.
 
-1. Register the bundle ID `dev.creso.edit` and create the app in App Store Connect.
-2. Create the API key and store it with `./scripts/ios-release.sh setup`.
-3. Release a new version of the phone app (`mobile-v1.0.0` is older than the parts Apple asks for), then `validate` and
-   `upload` the signed build.
-4. Go through the list for a real iPhone with the build from TestFlight.
-
-External testers and the App Store also need a privacy policy that covers the app. The one on the website does not yet
+Both also need a privacy policy that covers the app. The one on the website does not yet
 ([cresohq/website#14](https://github.com/cresohq/website/issues/14)).
 
 The texts, the answers to Apple's questions, and the script for the screenshots are in [store/](store/README.md).

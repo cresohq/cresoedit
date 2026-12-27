@@ -169,6 +169,11 @@ elif name == "xcrun":
     print("Uploading for {OWNER}")
     if fails == "altool":
         print("ERROR ITMS-90000: refused for {OWNER} ({TEAM})")
+    elif "--upload-app" in arguments:
+        print("ERROR: [ContentDelivery.Uploader] Failed to create URL for 'CDUploaderStateInfoResumeFilePath'.")
+        print("UPLOAD SUCCEEDED with no errors")
+    elif "--validate-app" in arguments:
+        print("VERIFY SUCCEEDED with no errors")
 elif name == "plutil":
     print(plistlib.loads(Path(arguments[-1]).read_bytes())[after("-extract")])
 elif name == "ditto":
@@ -341,6 +346,7 @@ class ReleaseScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--validate-app", self.calls.read_text())
         self.assertNotIn("--upload-app", self.calls.read_text())
+        self.assertIn("Apple found problems", self.run_script("validate", str(self.ipa), FAKE_FAILURE="altool").stderr)
 
 
 if __name__ == "__main__":

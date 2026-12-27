@@ -100,14 +100,14 @@ setup() {
 }
 
 # Runs a command that has the credentials. What it prints stays in a file on this Mac; its errors are
-# shown to the maintainer, but never in the public log of a workflow.
+# shown to the maintainer, but never in the public log of a workflow. The second argument is what the
+# command prints when it succeeded; empty when its exit code is enough.
 run_private() {
-    local log="$BUILD_DIR/$1.log" status=0
-    shift
+    local log="$BUILD_DIR/$1.log" success="$2" status=0
+    shift 2
     (umask 077 && mkdir -p "$BUILD_DIR" && : >"$log")
     "$@" >"$log" 2>&1 || status=$?
-    # altool reported errors with a successful exit in the past.
-    if [ "$status" -eq 0 ] && grep -qE '(^|[^[:alpha:]])ERROR( ITMS|:)' "$log"; then status=1; fi
+    if [ "$status" -eq 0 ] && [ -n "$success" ] && ! grep -qF "$success" "$log"; then status=1; fi
     if [ "$status" -ne 0 ]; then
         if [ -z "${GITHUB_ACTIONS:-}" ]; then grep -iE 'error|failed|ITMS-' "$log" | head -40 >&2 || true; fi
         echo "Everything it printed is in $log" >&2
@@ -175,7 +175,7 @@ export_signed() {
 PLIST
     )
     echo "Signing the app for App Store Connect."
-    run_private export xcodebuild -exportArchive -archivePath "$1" -exportPath "$BUILD_DIR/export" \
+    run_private export "" xcodebuild -exportArchive -archivePath "$1" -exportPath "$BUILD_DIR/export" \
         -exportOptionsPlist "$options" -allowProvisioningUpdates -authenticationKeyPath "$KEY" \
         -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" || {
         rm -f -- "$options"
@@ -193,9 +193,12 @@ unpack() {
     [ -f "$UNPACKED/Payload/CresoEdit.app/Info.plist" ] || fail "$1 is not the iPhone app."
 }
 
+# altool reported errors with a successful exit in the past, and a successful upload prints an ERROR line
+# about a missing resume file. Only its own verdict counts.
 altool() {
-    local action="$1" ipa="$2"
-    run_private "$action" xcrun altool "--$action-app" -f "$ipa" -t ios \
+    local action="$1" ipa="$2" verdict="UPLOAD SUCCEEDED with"
+    if [ "$action" = validate ]; then verdict="VERIFY SUCCEEDED with"; fi
+    run_private "$action" "$verdict" xcrun altool "--$action-app" -f "$ipa" -t ios \
         --api-key "$KEY_ID" --api-issuer "$ISSUER_ID" --p8-file-path "$KEY"
 }
 
