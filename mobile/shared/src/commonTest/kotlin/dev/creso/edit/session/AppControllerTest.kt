@@ -77,6 +77,25 @@ class AppControllerTest {
     }
 
     @Test
+    fun aSystemThatDoesNotTellGetsAHintInstead() = test { phone ->
+        phone.network.isCertain = false
+        val local = assertNotNull(phone.app.pair("192.168.1.99", "CODE", ""))
+        assertTrue(local.needsLocalNetwork)
+        assertTrue(AppController.MAY_BE_BLOCKED in local.text, local.text)
+        val remote = assertNotNull(phone.app.pair("creso.example.com", "CODE", ""))
+        assertFalse(remote.needsLocalNetwork)
+        assertFalse(AppController.MAY_BE_BLOCKED in remote.text, remote.text)
+    }
+
+    @Test
+    fun theIPhoneIsToldWhenItNeedsHttps() = runTest {
+        val phone = TestApp(this, allowsHttpEverywhere = false)
+        phone.computer("100.101.102.103")
+        assertEquals(AppController.HTTPS_NEEDED, phone.app.pair("100.101.102.103", "CODE", "")?.text)
+        phone.paired("192.168.1.20")
+    }
+
+    @Test
     fun theDemoNeedsNoPermission() = test { phone ->
         phone.network.isGranted = false
         phone.app.openDemo()

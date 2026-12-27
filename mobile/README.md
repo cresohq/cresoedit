@@ -4,8 +4,8 @@ Follows and answers agent chats from a phone, paired with one or more computers.
 Remote Companion of CresoEdit (`crates/creso-remote`, `/api/v1`) and does what its web app does.
 
 This folder is a Gradle project of its own (Kotlin, Compose Multiplatform). The Cargo workspace and
-`scripts/check.sh` neither need nor build it. The Android app exists; an iOS app does not yet, but the
-shared code already compiles for it ([IOS.md](IOS.md)).
+`scripts/check.sh` neither need nor build it. It runs on Android and on the iPhone; what is missing for
+the App Store is in [IOS.md](IOS.md).
 
 ## Layout
 
@@ -19,7 +19,9 @@ shared code already compiles for it ([IOS.md](IOS.md)).
 | `… /demo` | The demo computer with sample chats |
 | `… /ui` | Screens and navigation |
 | `… /platform` | The interfaces a system has to implement |
+| `shared/src/iosMain` | The iOS implementations of `platform`, in Kotlin: Swift cannot implement their suspending and composable functions |
 | `androidApp` | Entry point and the Android implementations of `platform` |
+| `iosApp` | Xcode project: the window, `Info.plist`, and the icon. Everything else is shared code |
 
 Rules:
 
@@ -30,7 +32,7 @@ Rules:
 - Ignore fields and events the app does not know, and hide what an older CresoEdit does not offer.
 - Tokens go into `SecretStore` only: never into settings, logs, or backups.
 
-## Building
+## Building for Android
 
 Needs JDK 17 or newer (CI uses 21) and the Android SDK, with `ANDROID_HOME` set. Gradle downloads
 missing SDK packages once their licenses are accepted (`sdkmanager --licenses`).
@@ -64,11 +66,40 @@ export CRESO_ANDROID_KEYSTORE_PASSWORD=… CRESO_ANDROID_KEY_ALIAS=cresoedit CRE
 Raise `versionCode` (by one) and `versionName` in `androidApp/build.gradle.kts` for every build that is
 handed out. The script never uploads anything.
 
+## Building for the iPhone
+
+Needs a Mac with Xcode 16 or newer, an iOS simulator, and JDK 17 or newer (`brew install openjdk@21`). The app
+runs on iOS 16 and newer.
+
+- **In Xcode:** open `mobile/iosApp/CresoEdit.xcodeproj`, choose a simulator, and press Run. Xcode builds the
+  shared code through `build-shared.sh`, which looks for the JDK itself when `JAVA_HOME` is not set.
+- **In the terminal:**
+
+  ```bash
+  xcodebuild -project mobile/iosApp/CresoEdit.xcodeproj -scheme CresoEdit \
+    -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath target/ios build
+  xcrun simctl boot 'iPhone 17 Pro'
+  xcrun simctl install booted target/ios/Build/Products/Debug-iphonesimulator/CresoEdit.app
+  xcrun simctl launch booted dev.creso.edit.debug
+  ```
+
+  Open the Simulator app to see it. The simulator reaches the Mac it runs on at `127.0.0.1:4789`.
+- **On a real iPhone:** put `DEVELOPMENT_TEAM = <your team ID>` into `mobile/iosApp/Local.xcconfig`, which Git
+  ignores. A free Apple account is enough for your own phone. Its team cannot use `dev.creso.edit`: add
+  `CRESO_BUNDLE_ID = <an ID of your own>` there as well. Then choose the phone in Xcode and press Run.
+
+The debug app has its own ID (`dev.creso.edit.debug`) and installs next to a release app.
+
+**Plain HTTP** works in the local network only: private IP addresses, `.local`, names without a dot, and the
+names under `NSExceptionDomains` in `Info.plist`. iOS refuses everything else, also the addresses of a VPN
+such as Tailscale (`100.64.0.0/10`), so the app asks for an `https://` address there.
+
 ## Tests
 
 ```bash
 cd mobile
 ./gradlew :shared:testAndroidHostTest :androidApp:lintDebug   # runs on the computer, no emulator
+./gradlew :shared:iosSimulatorArm64Test                       # needs a Mac with an iOS simulator
 ./gradlew :shared:compileTestKotlinIosArm64                   # also works on Linux
 ```
 

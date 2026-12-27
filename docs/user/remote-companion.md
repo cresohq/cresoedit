@@ -1,6 +1,6 @@
 # Remote Companion
 
-The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android](#phone-app-for-android).
+The Remote Companion lets you follow and answer your agent chats from your phone or another browser. CresoEdit serves a small web app from your own computer; it is off by default and opens no port until you turn it on. There is also a [native app for Android and iPhone](#phone-app-for-android-and-iphone).
 
 The header uses the desktop app icon, including when it follows the desktop theme. Reload the Companion after changing the icon.
 
@@ -36,11 +36,12 @@ On a phone the app has a bottom navigation; in a desktop browser it shows the ch
 
 Pairing codes expire after two minutes and work once. Each device gets its own token; CresoEdit stores only its hash. **Paired devices** lists the devices: revoke one or all at any time, and a revoked device is disconnected at once. **Disconnect This Device** on the phone does the same.
 
-## Phone app for Android
+## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer, with the same features and one more: it pairs with several computers. It is not in an app store yet and there is no download; [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building) to try it.
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and one more: it pairs with several computers. It is not in an app store yet and there is no download; build it from the source code for [Android](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-android) or the [iPhone](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode) to try it.
 
-- **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi.
+- **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
+- **Addresses on the iPhone:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
 - **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
 - **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
 - **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times.

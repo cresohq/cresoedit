@@ -223,7 +223,7 @@ fun Sheet(
             navigator.sheets += 1
             onDispose { navigator.sheets -= 1 }
         }
-        Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp)) {
+        Column(Modifier.closesKeyboard().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

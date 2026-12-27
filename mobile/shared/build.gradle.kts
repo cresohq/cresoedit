@@ -22,7 +22,7 @@ kotlin {
         withHostTest {}
     }
 
-    // The iOS app does not exist yet. The targets keep the shared code ready for it.
+    // `iosApp` links this framework; Xcode builds it through `iosApp/build-shared.sh`.
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
             baseName = "Shared"
@@ -46,7 +46,7 @@ kotlin {
             implementation(libs.navigationevent.compose)
             implementation(libs.serialization.json)
         }
-        // Only the HTTP engine differs by system; there is no platform code in this module.
+        // The Android implementations of `platform` are in `androidApp`, the ones for iOS in `iosMain`.
         androidMain.dependencies { implementation(libs.ktor.client.okhttp) }
         iosMain.dependencies { implementation(libs.ktor.client.darwin) }
         commonTest.dependencies {

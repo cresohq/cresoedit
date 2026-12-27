@@ -46,6 +46,7 @@ internal class MemorySecrets : SecretStore {
 }
 
 internal class TestNetworkAccess(override var isGranted: Boolean = true) : LocalNetworkAccess {
+    override var isCertain = true
     var userAllows = true
     var asked = 0
     override suspend fun request(): Boolean {
@@ -70,7 +71,7 @@ private object NoScanner : QrScanner {
 
 /** The app on a phone that is made up, next to computers that are made up. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class TestApp(private val test: TestScope) {
+internal class TestApp(private val test: TestScope, private val allowsHttpEverywhere: Boolean = true) {
     val settings = MemoryStore()
     val secrets = MemorySecrets()
     val network = TestNetworkAccess()
@@ -90,6 +91,7 @@ internal class TestApp(private val test: TestScope) {
                 override fun copy(text: String) = Unit
             },
             { true },
+            allowsHttpEverywhere,
         )
         val controller = AppController(platform, test.backgroundScope, dispatcher, times) { address, token ->
             if (address == Computer.DEMO_ADDRESS) {

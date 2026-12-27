@@ -62,9 +62,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalTime
 
-/** The message field with photos, "Plan for later", Stop, and Send. */
+/** The message field with photos, "Plan for later", Stop, and Send. [tight] leaves out what can wait. */
 @Composable
-fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actions: ChatActions, follow: FollowState) {
+fun MessageField(
+    session: ComputerSession,
+    chat: OpenChat,
+    head: ChatHead,
+    actions: ChatActions,
+    follow: FollowState,
+    tight: Boolean,
+) {
     val app = LocalApp.current
     val navigator = LocalNavigator.current
     val composer = chat.composer
@@ -88,7 +95,7 @@ fun MessageField(session: ComputerSession, chat: OpenChat, head: ChatHead, actio
         PendingImages(composer)
         if (planTime != null) {
             PlanRow(composer, planTime)
-        } else if (canPlan && (focused || !composer.isEmpty)) {
+        } else if (canPlan && !tight && (focused || !composer.isEmpty)) {
             // Above the field and only while writing, so that the field keeps its width.
             PlanButton(composer)
         }
