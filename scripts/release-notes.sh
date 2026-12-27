@@ -20,17 +20,17 @@ notes="$(awk -v version="$version" '
     found && /^## / { exit }
     found { if (NF) has_notes = 1; print }
     END { if (!has_notes) exit 1 }
-' "$changelog")" || fail "Add release notes under ## $version in CHANGELOG.md."
+' "$changelog")" || fail "Add release notes under ## $version in $changelog."
 
 awk '
     /^### / && $0 != "### Note from the maintainer" { first = $0; exit }
     END { exit first != "### Highlights" }
-' <<< "$notes" || fail "Open ## $version in CHANGELOG.md with a ### Highlights section (3-5 bullets) above the detailed entries."
+' <<< "$notes" || fail "Open ## $version in $changelog with a ### Highlights section (3-5 bullets) above the detailed entries."
 awk '
     $0 == "### Highlights" { inside = 1; next }
     inside && /^### / { exit }
     inside && /^- / { bullets++ }
     END { exit bullets == 0 }
-' <<< "$notes" || fail "Add 3-5 bullets under ### Highlights in ## $version of CHANGELOG.md."
+' <<< "$notes" || fail "Add 3-5 bullets under ### Highlights in ## $version of $changelog."
 
 printf '%s\n' "$notes"

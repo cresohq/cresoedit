@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Checks for the releases of the phone app (mobile/), which have their own version and tags.
+
+    python3 -I scripts/mobile-release.py state
+        Whether the app changed since its last release, whether that one was published, and what is
+        missing for a new one. Asks GitHub through `gh`.
+    python3 -I scripts/mobile-release.py check
+        Whether Android and iPhone have the same version, and the user docs link to its releases
+        (part of check.sh).
+    python3 -I scripts/mobile-release.py check-release mobile-v1.2.0
+        Whether this tag may be released: it matches the app's version, and the version code is
+        higher than in every earlier release (Android refuses the update otherwise).
+    python3 -I scripts/mobile-release.py keep-latest
+        Makes sure that GitHub's "latest" release is one of the desktop app. The Linux updater and
+        the website read it. Needs GH_TOKEN; run by the Phone App Release workflow.
+
+See "Phone app releases" in docs/releasing.md.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO = "cresohq/cresoedit"
+GRADLE = "mobile/androidApp/build.gradle.kts"
+XCCONFIG = "mobile/iosApp/Config.xcconfig"
+USER_DOCS = "docs/user/remote-companion.md"
+TAG = re.compile(r"mobile-v(\d+)\.(\d+)\.(\d+)")
+DESKTOP_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+# Files that change nothing in the installed Android app. The iPhone app has no releases yet.
+# Texts from outside mobile/ that the app shows (mobile/shared/build.gradle.kts).
+SHOWN_IN_THE_APP = ("LICENSE", "licenses/Lucide.txt")
+NOT_THE_APP = re.compile(r"mobile/(.*\.md|release-certificate\.sha256|shared/src/([a-zA-Z]*Test|iosMain)/.*|iosApp/.*)")
+
+
+class Problem(Exception):
+    """Something that stops the release, in words for the person who runs it."""
+
+
+def only_match(pattern, text, what):
+    found = re.findall(pattern, text, flags=re.MULTILINE)
+    if len(found) != 1:
+        raise Problem(f"expected one {what}, found {len(found)}")
+    return found[0]
+
+
+def android_version(gradle):
+    """(version name, version code) of the Android app."""
+    name = only_match(r'^\s*versionName = "(\d+\.\d+\.\d+)"$', gradle, f"versionName like 1.2.3 in {GRADLE}")
+    code = only_match(r"^\s*versionCode = (\d+)$", gradle, f"versionCode in {GRADLE}")
+    return name, int(code)
+
+
+def iphone_version(xcconfig):
+    name = only_match(r"^MARKETING_VERSION = (\S+)$", xcconfig, f"MARKETING_VERSION in {XCCONFIG}")
+    code = only_match(r"^CURRENT_PROJECT_VERSION = (\d+)$", xcconfig, f"CURRENT_PROJECT_VERSION in {XCCONFIG}")
+    return name, int(code)
+
+
+def app_version(gradle, xcconfig):
+    """The version both apps have."""
+    android, iphone = android_version(gradle), iphone_version(xcconfig)
+    if android != iphone:
+        raise Problem(f"Android has version {android[0]} ({android[1]}), the iPhone {iphone[0]} ({iphone[1]}): keep them the same")
+    return android
+
+
+def check_download_link(docs, name):
+    """GitHub's release search finds whole words like `v1`, so the link names the major version."""
+    link = f"https://github.com/{REPO}/releases?q=mobile-v{name.split('.')[0]})"
+    if link not in docs:
+        raise Problem(f"{USER_DOCS} has to link to the releases of version {name}: {link[:-1]}")
+
+
+def version_of(tag):
+    match = TAG.fullmatch(tag)
+    return tuple(map(int, match.groups())) if match else None
+
+
+def check_release(tag, version, earlier):
+    """`earlier` maps the tags of earlier releases to their version codes."""
+    if version_of(tag) is None:
+        raise Problem(f"expected a tag like mobile-v1.2.3, got {tag}")
+    name, code = version
+    if tag != f"mobile-v{name}":
+        raise Problem(f"the app has version {name}, the tag is {tag}")
+    for other, other_code in earlier.items():
+        if version_of(other) >= version_of(tag):
+            raise Problem(f"{other} is already released: raise versionName above it")
+        if other_code >= code:
+            raise Problem(f"{other} already has versionCode {other_code}: raise it above that, or Android refuses the update")
+
+
+def app_files(paths):
+    """The changed files that make a new release of the app necessary."""
+    return [
+        path for path in paths
+        if path in SHOWN_IN_THE_APP or (path.startswith("mobile/") and not NOT_THE_APP.fullmatch(path))
+    ]
+
+
+def is_published(status, output, error):
+    """Reads the answer of `gh release view <tag> --json isDraft`."""
+    if status == 0:
+        return not json.loads(output)["isDraft"]
+    if "release not found" in error:
+        return False
+    raise Problem(f"could not ask GitHub for the release: {error.strip()}")
+
+
+def newest_desktop(releases):
+    """The newest published desktop release, or `None`."""
+    desktop = [
+        release for release in releases
+        if DESKTOP_TAG.fullmatch(release["tag_name"]) and not release["draft"] and not release["prerelease"]
+    ]
+    return max(desktop, key=lambda r: tuple(map(int, DESKTOP_TAG.fullmatch(r["tag_name"]).groups())), default=None)
+
+
+def run(*command):
+    result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise Problem(f"{' '.join(command[:3])} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def current_version():
+    return app_version((ROOT / GRADLE).read_text(encoding="utf-8"), (ROOT / XCCONFIG).read_text(encoding="utf-8"))
+
+
+def release_tags():
+    tags = [tag for tag in run("git", "tag", "--list", "mobile-v*").split() if version_of(tag)]
+    return sorted(tags, key=version_of)
+
+
+def state():
+    name, code = current_version()
+    tags = release_tags()
+    if not tags:
+        print(f"The phone app has no release yet. Its version is {name} ({code}).")
+        return
+    last = tags[-1]
+    view = subprocess.run(
+        ["gh", "release", "view", last, "--repo", REPO, "--json", "isDraft"], cwd=ROOT, capture_output=True, text=True
+    )
+    if not is_published(view.returncode, view.stdout, view.stderr):
+        print(f"{last} is tagged but not published: finish it (publish its draft, or run the workflow again) or release a newer version.")
+    changed = app_files(run("git", "diff", "--name-only", last, "--", "mobile", *SHOWN_IN_THE_APP).splitlines())
+    if not changed:
+        print(f"The phone app did not change since {last}: no new version needed.")
+        return
+    print(f"The phone app changed since {last} ({len(changed)} files): release it.")
+    old_name, old_code = android_version(run("git", "show", f"{last}:{GRADLE}"))
+    if version_of(f"mobile-v{name}") <= version_of(last) or code <= old_code:
+        print(f"Raise its version first: {name} ({code}) is not above {old_name} ({old_code}).")
+
+
+def keep_latest():
+    latest = json.loads(run("gh", "api", f"repos/{REPO}/releases/latest"))["tag_name"]
+    if DESKTOP_TAG.fullmatch(latest):
+        print(f"The latest release is {latest}.")
+        return
+    releases = json.loads(run("gh", "api", f"repos/{REPO}/releases?per_page=100"))
+    desktop = newest_desktop(releases)
+    if desktop is None:
+        raise Problem(f"the latest release is {latest}, and there is no desktop release to put in its place")
+    run("gh", "api", "-X", "PATCH", f"repos/{REPO}/releases/{desktop['id']}", "-f", "make_latest=true")
+    print(f"::warning::{latest} was marked as the latest release; {desktop['tag_name']} is again.")
+
+
+def main(arguments):
+    match arguments:
+        case ["state"]:
+            state()
+        case ["check"]:
+            name, code = current_version()
+            check_download_link((ROOT / USER_DOCS).read_text(encoding="utf-8"), name)
+            print(f"Phone app {name} ({code})")
+        case ["check-release", tag]:
+            earlier = {other: android_version(run("git", "show", f"{other}:{GRADLE}"))[1] for other in release_tags() if other != tag}
+            check_release(tag, current_version(), earlier)
+            print(f"{tag} can be released.")
+        case ["keep-latest"]:
+            keep_latest()
+        case _:
+            print(__doc__, file=sys.stderr)
+            return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Problem as problem:
+        print(f"ERROR: {problem}", file=sys.stderr)
+        sys.exit(1)

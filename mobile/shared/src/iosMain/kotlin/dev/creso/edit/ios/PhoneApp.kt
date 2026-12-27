@@ -24,6 +24,7 @@ class PhoneApp {
         if (settings.isNew && secrets.clear()) settings.write()
         return Platform(
             deviceName = UIDevice.currentDevice.name,
+            updatableVersion = null,
             settings = settings,
             secrets = secrets,
             localNetwork = IosLocalNetwork(),

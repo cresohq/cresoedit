@@ -1,6 +1,6 @@
 // Settings of the iPhone app. MARKETING_VERSION and CURRENT_PROJECT_VERSION match versionName and
 // versionCode of the Android app.
-MARKETING_VERSION = 0.1.0
+MARKETING_VERSION = 1.0.0
 CURRENT_PROJECT_VERSION = 1
 
 // The debug app installs next to the release app, so testing never touches its data.

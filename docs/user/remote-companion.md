@@ -42,13 +42,25 @@ Pairing codes expire after two minutes and work once. Each device gets its own t
 
 ## Phone app for Android and iPhone
 
-Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and one more: it pairs with several computers. It is not in an app store yet and there is no download; build it from the source code for [Android](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-android) or the [iPhone](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode) to try it.
+Besides the web app there is a native app for Android 8 and newer and for iPhones with iOS 16 and newer, with the same features and one more: it pairs with several computers. It is not in an app store yet. For Android, download it from GitHub; for the iPhone, [build it from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-the-iphone) (needs a Mac with Xcode).
+
+### Install and update the Android app
+
+1. On the phone, open the [phone app releases](https://github.com/cresohq/cresoedit/releases?q=mobile-v1) and download `CresoEdit-<version>-android.apk` from the newest one. The phone app has its own version number, independent of CresoEdit on the computer.
+2. Open the downloaded file. The first time, Android asks whether your browser may install apps: allow it and go back.
+3. Tap **Install**.
+
+To update, download the newer file and open it the same way. It installs over the old version, and your paired computers stay. If Android says that the app conflicts with an existing one, the installed copy was built by someone else, for example by you from the source code: remove it first, then pair your computers again.
+
+The app tells you about a newer version at the top of the start screen. **Download** opens its page on GitHub, and **Later** hides the hint until the next version. For this, it asks GitHub at most once a day, when you open it; no information about you or your computers is sent. Turn it off with **Check for Updates** in the app's settings. Each file has a `.sha256` file next to it, and `gh attestation verify <file> --repo cresohq/cresoedit` shows that GitHub built it from this repository.
+
+### Use the phone app
 
 - **Pair:** tap **Scan QR Code** and point the camera at the code from **Pair Device**, or type the address and the one-time code. On Android 17 and newer the app asks for access to devices in the local network; without it, it cannot reach a computer on your Wi-Fi. The iPhone asks the same at the first connection: allow it and connect again if the first attempt failed. You can change it later in the iPhone's settings under **Apps → CresoEdit**.
 - **Addresses on the iPhone:** `http://` works in your local network only. For Tailscale, another VPN, or the internet, iOS needs an `https://` address, see [Using it away from home](#using-it-away-from-home).
 - **Several computers:** tap the computer's name at the top to switch, rename, remove, or pair another one. Each computer has its own access and its own status: connected, connecting, not reachable, or removed. When one is asleep or off, the app says so and offers **Retry**; the others stay usable.
 - **Remove a computer:** the phone forgets it, and the computer drops the phone from **Paired devices** if it is reachable. Otherwise revoke the phone there yourself.
-- **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times. **Licenses** shows the license of the app, where its source code is, and the notices of the libraries it contains.
+- **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times. **Check for Updates** (Android) turns the search for a newer version of the app on or off. **Licenses** shows the license of the app, where its source code is, and the notices of the libraries it contains.
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
 
 The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Access tokens are encrypted on the phone and are not part of backups.

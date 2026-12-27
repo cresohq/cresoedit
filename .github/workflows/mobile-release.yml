@@ -1,0 +1,153 @@
+name: Phone App Release
+run-name: Phone App Release ${{ inputs.release_tag || github.event.release.tag_name || github.ref_name }}
+
+# Releases of the phone app (mobile/), which has its own version and tags (`mobile-v1.2.3`). GitHub
+# builds the APK without a key; the creso-mac runner signs it with the release key, which never
+# leaves that Mac, and adds it to a draft. Publishing the draft stays a separate step. A phone
+# release must never become the "latest" release: the Linux updater and the website read that one.
+# See "Phone app releases" in docs/releasing.md.
+on:
+  push:
+    tags: ['mobile-v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to build again (for example mobile-v1.2.0), for example after a failed run.
+        required: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One build per tag at a time, whether pushed or started by hand.
+  group: mobile-release-${{ github.event_name == 'release' && 'published' || 'build' }}-${{ inputs.release_tag || github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+
+jobs:
+  build:
+    if: ${{ github.repository == 'cresohq/cresoedit' && github.event_name != 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      # With all tags: the version code has to be higher than in every earlier release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version and the release notes
+        run: |
+          python3 -I scripts/mobile-release.py check-release "$RELEASE_TAG"
+          ./scripts/release-notes.sh "${RELEASE_TAG#mobile-v}" mobile/CHANGELOG.md > /dev/null
+      - name: Install Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run the tests and lint
+        run: ./mobile/gradlew --project-dir mobile :shared:testAndroidHostTest :androidApp:lintRelease
+      - name: Build the unsigned APK
+        run: ./scripts/build-android.sh unsigned --out "$RUNNER_TEMP/android"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cresoedit-android-unsigned
+          path: ${{ runner.temp }}/android/
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Create or update the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${RELEASE_TAG#mobile-v}"
+          ./scripts/release-notes.sh "$version" mobile/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          state="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          case "$state" in
+            true)
+              gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+              ;;
+            false)
+              echo "::error::Release $RELEASE_TAG is already published."
+              exit 1
+              ;;
+            *)
+              gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false \
+                --title "CresoEdit phone app $version" --notes-file "$RUNNER_TEMP/notes.md"
+              ;;
+          esac
+
+  # The keystore and its password stay on the maintainer's Mac (scripts/android-release-key.sh).
+  # Runs only for a pushed tag or a maintainer's dispatch, never for pull requests.
+  sign:
+    needs: draft
+    runs-on: [self-hosted, macOS, ARM64, creso-mac]
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Remove packages of an earlier run
+        run: rm -rf -- "$RUNNER_TEMP/android-release"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cresoedit-android-unsigned
+          path: ${{ runner.temp }}/android-release
+      # Refuses to sign without the key or with another one than the pinned one.
+      - name: Sign the APK
+        run: |
+          name="CresoEdit-${RELEASE_TAG#mobile-v}-android"
+          (cd "$RUNNER_TEMP/android-release" && shasum -a 256 --check "$name-unsigned.apk.sha256")
+          ./scripts/android-release-key.sh sign "$RUNNER_TEMP/android-release/$name-unsigned.apk" \
+            "$RUNNER_TEMP/android-release/$name.apk"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/android-release/CresoEdit-*-android.apk
+      - name: Upload to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="$RUNNER_TEMP/android-release/CresoEdit-${RELEASE_TAG#mobile-v}-android.apk"
+          # Files of a published release never change.
+          if [ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::Release $RELEASE_TAG is no longer a draft."
+            exit 1
+          fi
+          gh release upload "$RELEASE_TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Remove the packages
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/android-release"
+
+  # Installed copies on Linux would find no update while a phone release is the latest one.
+  keep-latest:
+    if: ${{ github.event_name == 'release' && startsWith(github.event.release.tag_name, 'mobile-v') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Keep the desktop app as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/mobile-release.py keep-latest

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -197,19 +198,24 @@ private fun SettingsSheet(session: ComputerSession?, onClose: () -> Unit) {
             }
         }
         AppearancePicker(session)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Switch) {
-                app.appearance.showMessageTimes(!app.appearance.messageTimes)
-            },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Message Times")
-                Muted("Shows when each message was written.")
-            }
-            Switch(app.appearance.messageTimes, onCheckedChange = null)
-        }
+        SwitchRow("Message Times", "Shows when each message was written.", app.appearance.messageTimes, app.appearance::showMessageTimes)
+        UpdateSettings(app.updates)
         QuietAction("Licenses", { navigator.open(Overlay.Licenses) }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Muted(text)
+        }
+        Switch(checked, onCheckedChange = null)
     }
 }
 

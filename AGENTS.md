@@ -117,6 +117,8 @@ A task is complete only when:
    agent-only docs unless they affect users. Match the existing tone (what the
    user notices, not implementation detail). Do not invent a version heading —
    release notes move out of `Unreleased` when a version is cut.
+   Changes to the phone app go into [mobile/CHANGELOG.md](mobile/CHANGELOG.md)
+   instead: it has its own releases (`docs/releasing.md`, "Phone app releases").
    **Credit outside reporters:** when the change comes from an issue or PR
    opened by someone other than the maintainer (`bwfront`) or a bot, end the
    bullet with `Thanks @<login> for reporting (#<issue>).` (for a PR:
@@ -184,11 +186,12 @@ A stable app release follows [docs/releasing.md](docs/releasing.md) in this orde
 3. [User docs](docs/releasing.md#check-the-user-documentation): every **Unreleased** changelog entry is reflected in `docs/user/`.
 4. [Signing rehearsal](docs/releasing.md#rehearse-the-signed-creso-build): run **CLI Packages** with `macos=signed` on `main` and wait until it is green, before anything is tagged.
 5. [Changelog](docs/releasing.md#release): move **Unreleased** under the new version and open it with `### Highlights` (3–5 bullets, plus a closing bullet thanking every `@login` credited in the release's entries).
-6. Tag and push the release commit.
-7. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `creso` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
-8. Check that the draft has every file, then publish it.
-9. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `creso` formula, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
-10. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
+6. [Phone app](docs/releasing.md#phone-app-releases): when `python3 -I scripts/mobile-release.py state` says that it changed, release it under its own version before publishing the desktop draft. Never mark it as the latest release.
+7. Tag and push the release commit.
+8. The tag push starts the **App Release** workflow: it creates the draft and attaches the attested Linux, Windows, and `creso` packages and the signed macOS ZIP (built on `creso-mac`, which also signs the Windows setup program). Wait until it is green.
+9. Check that the draft has every file, then publish it.
+10. [After publishing](docs/releasing.md#after-publishing): the **Published Release** workflow publishes the Sparkle feed, rebuilds the website, updates the README download links, the Homebrew cask, and the `creso` formula, and posts the announcement. Check that it is green; do failed steps by hand. Update the [AUR package](docs/releasing.md#update-the-aur-package) by hand.
+11. [Website](docs/releasing.md#update-the-website): end the report with the blog post and copy recommendation.
 
 ## 7. Autonomous issue work
 These rules apply whenever an agent implements a GitHub issue: unattended (for example a Creso Pilot run) or because the user asked in a chat ("work on #12", `/work-issue 12`). In a chat, ask product questions directly instead of labeling the issue `agent:blocked`, and follow the user when they ask for something different (for example committing straight to `main`). Interactive work that is not tied to an issue keeps the Git rules below.

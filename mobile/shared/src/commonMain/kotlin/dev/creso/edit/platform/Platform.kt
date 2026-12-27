@@ -13,6 +13,11 @@ import kotlinx.coroutines.flow.Flow
 class Platform(
     /** Suggested name of this device in the computer's list, for example `Pixel 9`. */
     val deviceName: String,
+    /**
+     * Version of this app, for example `1.2.0`, when it was downloaded from GitHub and nobody else
+     * updates it. `null` for an app from a store and for debug builds: they never look for updates.
+     */
+    val updatableVersion: String?,
     val settings: KeyValueStore,
     val secrets: SecretStore,
     val localNetwork: LocalNetworkAccess,
