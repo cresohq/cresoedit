@@ -20,7 +20,7 @@ NSAllowsArbitraryLoads is not set. Every other address needs HTTPS with a valid 
 PERMISSIONS
 - Local network: asked at the first connection to a paired computer, never in the demo.
 - Camera: to scan the pairing code and to take a photo for a message.
-- Microphone and speech recognition: asked when the user starts a Live call, a spoken conversation with an agent on a paired computer. The app turns speech into text with the Speech framework, sends the text to that computer, and plays the voice it sends back. It stores no audio.
+- Microphone and speech recognition: asked when the user starts a Live call, a spoken conversation with an agent on a paired computer. The app turns speech into text with the Speech framework, sends the text to that computer, and plays the voice it sends back. If the user set up a speech model on that computer, the app also sends it the sound of the sentences, and the computer writes them down more accurately. Neither stores the audio.
 - Background audio: only while a Live call runs, so that the conversation goes on with the screen locked. It ends when the user hangs up. Live needs a paired computer with the voice downloaded, so the demo does not have it.
 - Photos: the app uses the system's photo picker and gets only the pictures the user chooses.
 

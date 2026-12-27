@@ -19,7 +19,7 @@ PRIVATE BY DESIGN
 • No ads, no tracking, no analytics
 • Access tokens stay in the Keychain of your iPhone and are not part of backups
 • The app is connected only while it is open. Only a Live call that you started goes on in the background until you hang up.
-• The microphone is on only during a Live call. The speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. The app stores no recordings.
+• The microphone is on only during a Live call. The speech recognition of iOS turns your words into text; depending on the language, Apple does that on its servers. With a speech model on your computer, the app also sends your computer the sound, which it turns into text itself. No recordings are stored.
 
 The agents run on your computer with the programs and accounts you set up there. They are not part of this app.
 
