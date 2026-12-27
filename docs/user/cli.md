@@ -26,13 +26,13 @@ creso --provider claude     # start a chat
 | `--model <id>` | Model for this chat |
 | `--help`, `--version` | Show the help or the version |
 
-Type a message and press Enter to send it. `/cancel` stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
+Type a message and press Enter to send it. Every line is its own message, so do not paste text with several lines. `/cancel` stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
 
 ## Permissions and plans
 
-`creso` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. Plans are shown in full and accepted with `y`.
+`creso` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
 
-If several requests arrive at once, they wait in line and are asked one after the other. Commands are shown complete: control characters appear as text such as `\x1b`, so nothing in a command stays hidden.
+If several requests arrive at once, they wait in line and are asked one after the other. Commands are shown complete: control and invisible characters appear as text such as `\x1b`, so nothing in a command stays hidden.
 
 ## Settings and limits
 

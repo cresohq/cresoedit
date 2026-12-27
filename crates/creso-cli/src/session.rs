@@ -6,10 +6,10 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
 
 use async_signal::{Signal, Signals};
-use creso_agents::{AgentEvent, AgentHub, LocalSessionId, SessionLaunchSpec};
+use creso_agents::{AgentEvent, AgentHub, LocalSessionId, PLAN_CONTINUE_PROMPT, SessionLaunchSpec};
 use futures_util::StreamExt as _;
 
-use crate::events::{CliSessionState, handle_event};
+use crate::events::{CliSessionState, handle_event, show_front};
 use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
 use crate::prompts::PendingPrompt;
 
@@ -111,7 +111,7 @@ where
         match msg {
             LoopMessage::Agent(event) => {
                 if let Err(io_err) = handle_event(&mut state, &event, out) {
-                    let _ = writeln!(err, "error: failed to write output: {io_err}");
+                    state.failure = Some(format!("failed to write output: {io_err}"));
                     break;
                 }
                 if state.exited {
@@ -138,6 +138,7 @@ where
                 break;
             }
         }
+        continue_accepted_plan(&mut state, &control, err);
     }
 
     hub.shutdown_all();
@@ -185,7 +186,7 @@ fn spawn_stdin_reader<R: BufRead + Send + 'static>(mut stdin: R, tx: mpsc::Sende
 
 fn spawn_signal_listener(tx: mpsc::Sender<LoopMessage>) {
     #[cfg(unix)]
-    let watched = [Signal::Term, Signal::Int];
+    let watched = [Signal::Term, Signal::Int, Signal::Hup];
     #[cfg(not(unix))]
     let watched = [Signal::Int];
 
@@ -247,6 +248,8 @@ fn handle_input_line(
                 PendingPrompt::Plan(plan) => control.respond_plan(plan.request_id, false),
             };
         }
+        state.plan_accepted = false;
+        let _ = show_front(state, out);
         if let Err(msg) = control.cancel_turn() {
             let _ = writeln!(err, "error: failed to cancel turn: {msg}");
         } else {
@@ -258,8 +261,8 @@ fn handle_input_line(
     }
 
     if let Some(prompt) = state.prompts.front() {
-        let sent = match answer_prompt(prompt, trimmed, control) {
-            Ok(sent) => sent,
+        let (sent, plan_accepted) = match answer_prompt(prompt, trimmed, control) {
+            Ok(answer) => answer,
             Err(hint) => {
                 let _ = write!(out, "{hint}");
                 let _ = out.flush();
@@ -270,10 +273,8 @@ fn handle_input_line(
         if let Err(msg) = sent {
             let _ = writeln!(err, "error: failed to send reply: {msg}");
         }
-        if let Some(next) = state.prompts.render_front() {
-            let _ = write!(out, "{next}");
-            let _ = out.flush();
-        }
+        state.plan_accepted |= plan_accepted;
+        let _ = show_front(state, out);
         return InputOutcome::Continue;
     }
 
@@ -289,20 +290,39 @@ fn handle_input_line(
     InputOutcome::Continue
 }
 
-/// Sends the user's answer to `prompt` and returns the send result.
+/// Starts the work on an accepted plan as soon as the planning turn has ended, like the app does.
+fn continue_accepted_plan(
+    state: &mut CliSessionState,
+    control: &dyn SessionControl,
+    err: &mut dyn Write,
+) {
+    if !state.plan_accepted || state.turn_active || state.prompts.front().is_some() {
+        return;
+    }
+    state.plan_accepted = false;
+    match control.send_prompt(PLAN_CONTINUE_PROMPT.to_owned()) {
+        Ok(()) => state.turn_active = true,
+        Err(msg) => {
+            let _ = writeln!(err, "error: failed to start the plan: {msg}");
+        }
+    }
+}
+
+/// Sends the user's answer to `prompt` and returns the send result and whether it accepted a plan.
 ///
 /// Returns a hint as `Err` when the input is no valid answer, so the prompt stays open.
 fn answer_prompt(
     prompt: &PendingPrompt,
     input: &str,
     control: &dyn SessionControl,
-) -> Result<Result<(), String>, &'static str> {
+) -> Result<(Result<(), String>, bool), &'static str> {
     match prompt {
         PendingPrompt::Permission(request) => {
             let reply = parse_permission_choice(input, &request.options)
                 .ok_or("Unrecognized choice. Enter an option number or 'n': ")?;
             let option_id = reply_option_id(reply, &request.options);
-            Ok(control.respond_permission(request.request_id.clone(), option_id))
+            let sent = control.respond_permission(request.request_id.clone(), option_id);
+            Ok((sent, false))
         }
         PendingPrompt::Plan(plan) => {
             let accepted = match input.to_ascii_lowercase().as_str() {
@@ -310,7 +330,8 @@ fn answer_prompt(
                 "" | "n" | "no" | "reject" => false,
                 _ => return Err("Please answer 'y' or 'n' [y/N]: "),
             };
-            Ok(control.respond_plan(plan.request_id.clone(), accepted))
+            let sent = control.respond_plan(plan.request_id.clone(), accepted);
+            Ok((sent, accepted))
         }
     }
 }

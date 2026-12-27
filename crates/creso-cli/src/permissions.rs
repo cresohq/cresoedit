@@ -59,7 +59,11 @@ pub(crate) fn format_permission_prompt(request: &PermissionRequest, queued: usiz
         );
     }
     if !request.detail.trim().is_empty() {
-        let _ = writeln!(out, "  detail: {}", escape_multiline(request.detail.trim()));
+        out.push_str(
+            "  detail:
+",
+        );
+        push_quoted(request.detail.trim(), &mut out);
     }
     for (idx, option) in request.options.iter().enumerate() {
         let kind = option_kind_label(option.kind);
@@ -72,6 +76,13 @@ pub(crate) fn format_permission_prompt(request: &PermissionRequest, queued: usiz
     }
     out.push_str(PERMISSION_QUESTION);
     out
+}
+
+/// Appends agent text with a bar before every line, so it cannot imitate a prompt of its own.
+fn push_quoted(text: &str, out: &mut String) {
+    for line in escape_multiline(text).lines() {
+        let _ = writeln!(out, "  | {line}");
+    }
 }
 
 /// Formats an [`AgentPlan`] including its overview, markdown body, and checklist for plain-text
@@ -98,11 +109,13 @@ pub(crate) fn format_plan_prompt(plan: &AgentPlan, queued: usize) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let _ = writeln!(out, "  overview: {}", escape_multiline(overview));
+        out.push_str("  overview:\n");
+        push_quoted(overview, &mut out);
     }
     let body = plan.plan_markdown.trim();
     if !body.is_empty() {
-        let _ = writeln!(out, "\n{}", escape_multiline(body));
+        out.push_str("  plan:\n");
+        push_quoted(body, &mut out);
     }
     if !plan.phases.is_empty() {
         let _ = writeln!(out);

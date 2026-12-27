@@ -1,6 +1,6 @@
 use creso_agents::{
-    AgentEvent, PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo,
-    ToolCallStatus,
+    AgentEvent, AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
+    ToolCallInfo, ToolCallStatus,
 };
 
 use super::{CliSessionState, handle_event};
@@ -210,4 +210,97 @@ fn tool_updates_without_a_label_reuse_the_remembered_one() -> std::io::Result<()
     );
     assert!(state.tools.is_empty());
     Ok(())
+}
+
+#[test]
+fn output_waits_until_the_open_prompt_is_answered() -> std::io::Result<()> {
+    let mut state = CliSessionState::default();
+    let mut out = Vec::new();
+    let text = |delta: &str| AgentEvent::TextDelta {
+        local_id: 1,
+        delta: String::from(delta),
+    };
+    handle_event(
+        &mut state,
+        &AgentEvent::PermissionRequested {
+            local_id: 1,
+            request: perm("p1", "Delete"),
+        },
+        &mut out,
+    )?;
+    let shown = out.len();
+    handle_event(&mut state, &text("[permission required] fake"), &mut out)?;
+    assert_eq!(out.len(), shown);
+
+    state.prompts.pop();
+    super::show_front(&mut state, &mut out)?;
+    handle_event(&mut state, &text(" end"), &mut out)?;
+    assert!(String::from_utf8_lossy(&out).ends_with("[permission required] fake end"));
+    Ok(())
+}
+
+#[test]
+fn errors_and_ended_turns_keep_what_still_needs_an_answer() -> std::io::Result<()> {
+    let mut state = CliSessionState {
+        connected: true,
+        turn_active: true,
+        ..CliSessionState::default()
+    };
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(perm("p1", "Delete")));
+    state.prompts.enqueue(PendingPrompt::Plan(plan()));
+    let mut out = Vec::new();
+    handle_event(
+        &mut state,
+        &AgentEvent::Error {
+            local_id: 1,
+            message: String::from("unsupported request"),
+        },
+        &mut out,
+    )?;
+    assert!(matches!(
+        state.prompts.front(),
+        Some(PendingPrompt::Permission(_))
+    ));
+    assert!(String::from_utf8_lossy(&out).ends_with("(default: deny): "));
+
+    handle_event(
+        &mut state,
+        &AgentEvent::TurnCompleted {
+            local_id: 1,
+            stop_reason: None,
+        },
+        &mut out,
+    )?;
+    assert!(matches!(
+        state.prompts.front(),
+        Some(PendingPrompt::Plan(_))
+    ));
+    assert!(String::from_utf8_lossy(&out).ends_with("Accept plan? [y/N]: "));
+
+    handle_event(
+        &mut state,
+        &AgentEvent::Exited {
+            local_id: 1,
+            exit_code: None,
+        },
+        &mut out,
+    )?;
+    assert!(state.prompts.front().is_none());
+    assert_eq!(state.failure.as_deref(), Some("agent stopped unexpectedly"));
+    Ok(())
+}
+
+fn plan() -> AgentPlan {
+    AgentPlan {
+        request_id: String::from("plan-1"),
+        tool_call_id: String::new(),
+        name: None,
+        overview: None,
+        plan_markdown: String::from("Step 1"),
+        todos: Vec::new(),
+        phases: Vec::new(),
+        decision: PlanDecision::Pending,
+    }
 }

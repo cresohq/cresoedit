@@ -29,8 +29,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 mod handoff_files;
 mod turn_control;
 
-/// Synthetic follow-up after the user accepts a Cursor plan.
-pub(super) const PLAN_CONTINUE_PROMPT: &str = "The plan was approved. Continue executing it now toward completing the user's original request.";
+pub(super) use creso_agents::PLAN_CONTINUE_PROMPT;
 
 /// Outcome returned when spawning a new chat session.
 #[derive(Debug)]

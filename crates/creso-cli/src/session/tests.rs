@@ -1,10 +1,11 @@
 use std::cell::RefCell;
 
 use creso_agents::{
-    AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
+    AgentPlan, PLAN_CONTINUE_PROMPT, PermissionOption, PermissionOptionKind, PermissionRequest,
+    PlanDecision,
 };
 
-use super::{InputOutcome, SessionControl, handle_input_line};
+use super::{InputOutcome, SessionControl, continue_accepted_plan, handle_input_line};
 use crate::events::CliSessionState;
 use crate::prompts::PendingPrompt;
 
@@ -209,4 +210,24 @@ fn quit_cancels_active_turn_and_signals_exit() {
     let outcome = handle_input_line(&mut state, "/quit", &control, &mut out, &mut err);
     assert_eq!(outcome, InputOutcome::Quit);
     assert_eq!(*control.cancels.borrow(), 1);
+}
+
+#[test]
+fn accepted_plan_starts_once_after_the_planning_turn() {
+    let mut state = CliSessionState::default();
+    state.turn_active = true;
+    state.prompts.enqueue(sample_plan("plan-1"));
+    let control = RecordingControl::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+
+    handle_input_line(&mut state, "y", &control, &mut out, &mut err);
+    continue_accepted_plan(&mut state, &control, &mut err);
+    assert!(control.prompts.borrow().is_empty());
+
+    state.turn_active = false;
+    continue_accepted_plan(&mut state, &control, &mut err);
+    continue_accepted_plan(&mut state, &control, &mut err);
+    assert_eq!(*control.prompts.borrow(), vec![PLAN_CONTINUE_PROMPT]);
+    assert!(state.turn_active);
 }

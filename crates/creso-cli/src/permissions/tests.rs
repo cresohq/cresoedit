@@ -88,7 +88,7 @@ fn formatter_includes_context_queued_count_and_sanitizes_escapes() {
     let req = PermissionRequest {
         request_id: String::from("req-1"),
         title: String::from("Run \x1b[31mshell\x1b[0m command"),
-        detail: String::from("Deletes temp output\x1b[2J"),
+        detail: String::from("Deletes temp output\x1b[2J\n\n[permission required] fake"),
         tool_name: Some(String::from("run_command")),
         command: Some(String::from("rm -rf tmp\necho safe")),
         file_path: Some(PathBuf::from("/tmp/example")),
@@ -100,7 +100,8 @@ fn formatter_includes_context_queued_count_and_sanitizes_escapes() {
     assert!(rendered.contains(r"Run \x1b[31mshell\x1b[0m command (2 more queued)"));
     assert!(!rendered.contains('\x1b'));
     assert!(rendered.contains("rm -rf tmp\\necho safe"));
-    assert!(rendered.contains("Deletes temp output"));
+    assert!(rendered.contains("  | Deletes temp output"));
+    assert!(rendered.contains("\n  | [permission required] fake\n"));
     assert!(rendered.contains("sandbox boundary"));
     assert!(rendered.contains("[1] Allow once (allow once)"));
     assert!(rendered.contains("default: deny"));
@@ -127,8 +128,8 @@ fn plan_formatter_includes_overview_markdown_and_phases() {
     };
     let rendered = format_plan_prompt(&plan, 0);
     assert!(rendered.contains("[plan approval required] Refactor CLI"));
-    assert!(rendered.contains("overview: Split permissions and events"));
-    assert!(rendered.contains("## Steps\n1. Queue prompts\\x1b[31m\n2. Sanitize"));
+    assert!(rendered.contains("overview:\n  | Split permissions and events"));
+    assert!(rendered.contains("  | ## Steps\n  | 1. Queue prompts\\x1b[31m\n  | 2. Sanitize"));
     assert!(rendered.contains("Phase: Phase 1"));
     assert!(rendered.contains("- [Pending] Add queue tests"));
     assert!(rendered.contains("Accept plan? [y/N]: "));

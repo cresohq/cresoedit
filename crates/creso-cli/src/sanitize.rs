@@ -38,6 +38,7 @@ pub(crate) fn escape_multiline(input: &str) -> String {
             '\r' if chars.peek() == Some(&'\n') => {}
             '\r' => out.push_str("\\r"),
             '\n' | '\t' => out.push(ch),
+            c if is_invisible_char(c) => write_escaped_char(c, &mut out),
             _ => push_visible(ch, &mut out),
         }
     }
@@ -55,6 +56,7 @@ pub(crate) fn sanitize_line(input: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            c if is_invisible_char(c) => write_escaped_char(c, &mut out),
             _ => push_visible(ch, &mut out),
         }
     }
@@ -106,6 +108,30 @@ const fn is_unsafe_char(ch: char) -> bool {
             ch,
             '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200e}' | '\u{200f}'
         )
+}
+
+/// Characters without a visible shape. Prose keeps them because emoji and some scripts need them.
+const fn is_invisible_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{17b4}'
+            | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
 }
 
 fn write_escaped_char(ch: char, out: &mut String) {

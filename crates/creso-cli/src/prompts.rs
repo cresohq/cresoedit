@@ -93,6 +93,16 @@ impl PromptQueue {
         had_prompts
     }
 
+    /// Drops the permissions, which end with their turn, and returns whether there were any.
+    ///
+    /// Plans stay: Cursor ends its turn while a plan still waits for approval.
+    pub(crate) fn clear_permissions(&mut self) -> bool {
+        let before = self.prompts.len();
+        self.prompts
+            .retain(|prompt| matches!(prompt, PendingPrompt::Plan(_)));
+        self.prompts.len() != before
+    }
+
     /// Number of prompts behind the front one.
     fn waiting(&self) -> usize {
         self.prompts.len().saturating_sub(1)

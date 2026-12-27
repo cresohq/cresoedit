@@ -8,6 +8,8 @@ use creso_agents::{AgentEvent, ToolCallInfo, ToolCallStatus};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
 
+const PROMPT_CLOSED: &str = "[pending prompt closed — turn ended]";
+
 /// Which delta stream is currently mid-line on stdout.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StreamKind {
@@ -22,6 +24,10 @@ pub(crate) enum StreamKind {
 
 /// Minimal session state tracked while streaming agent events to plain text.
 #[derive(Debug, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "session flags are independent lifecycle bits, not a packed mode enum"
+)]
 pub(crate) struct CliSessionState {
     /// Whether the provider finished its initial handshake.
     pub(crate) connected: bool,
@@ -31,6 +37,10 @@ pub(crate) struct CliSessionState {
     pub(crate) stream: StreamKind,
     /// Permissions and plans awaiting an explicit user decision.
     pub(crate) prompts: PromptQueue,
+    /// Agent output that arrived while a prompt was open, printed after the answer.
+    held: Vec<u8>,
+    /// An accepted plan still has to be started once no turn is running.
+    pub(crate) plan_accepted: bool,
     /// Label and last printed status of each unfinished tool call, by call ID.
     tools: HashMap<String, (String, ToolCallStatus)>,
     /// Whether the underlying agent subprocess exited.
@@ -45,6 +55,20 @@ pub(crate) fn handle_event(
     event: &AgentEvent,
     out: &mut dyn Write,
 ) -> io::Result<()> {
+    if state.prompts.front().is_some()
+        && matches!(
+            event,
+            AgentEvent::TextDelta { .. }
+                | AgentEvent::ThinkingDelta { .. }
+                | AgentEvent::ToolCallUpdated { .. }
+        )
+    {
+        // Nothing may scroll the open question away or imitate another one below it.
+        let mut held = std::mem::take(&mut state.held);
+        let result = print_output(state, event, &mut held);
+        state.held = held;
+        return result;
+    }
     match event {
         AgentEvent::Connected {
             remote_session_id,
@@ -54,11 +78,9 @@ pub(crate) fn handle_event(
             state.connected = true;
             print_connected(remote_session_id, account_label.as_deref(), out)?;
         }
-        AgentEvent::TextDelta { delta, .. } => print_text_delta(state, delta, out)?,
-        AgentEvent::ThinkingDelta { delta, .. } => print_thinking_delta(state, delta, out)?,
-        AgentEvent::ToolCallUpdated { tool_call, .. } => {
-            print_tool_update(state, tool_call, out)?;
-        }
+        AgentEvent::TextDelta { .. }
+        | AgentEvent::ThinkingDelta { .. }
+        | AgentEvent::ToolCallUpdated { .. } => print_output(state, event, out)?,
         AgentEvent::PermissionRequested { request, .. } => {
             show_prompt(state, PendingPrompt::Permission(request.clone()), out)?;
         }
@@ -66,28 +88,32 @@ pub(crate) fn handle_event(
             show_prompt(state, PendingPrompt::Plan(plan.clone()), out)?;
         }
         AgentEvent::TurnCompleted { stop_reason, .. } => {
+            release_held(state, out)?;
             finish_stream(state, out)?;
             state.turn_active = false;
-            report_cleared_prompts(state, out)?;
+            if state.prompts.clear_permissions() {
+                writeln!(out, "{PROMPT_CLOSED}")?;
+            }
             if let Some(reason) = stop_reason.as_deref()
                 && reason != "end_turn"
             {
                 writeln!(out, "[turn ended: {}]", sanitize_line(reason))?;
             }
-            out.flush()?;
+            show_front(state, out)?;
         }
         AgentEvent::Error { message, .. } => {
+            release_held(state, out)?;
             finish_stream(state, out)?;
-            state.turn_active = false;
             let clean = sanitize_multiline(message);
             if !state.connected && state.failure.is_none() {
                 state.failure = Some(sanitize_line(message));
             }
-            report_cleared_prompts(state, out)?;
             writeln!(out, "[error] {clean}")?;
-            out.flush()?;
+            // The error may be recoverable, so open prompts still wait for their answer.
+            show_front(state, out)?;
         }
         AgentEvent::Exited { exit_code, .. } => {
+            release_held(state, out)?;
             finish_stream(state, out)?;
             state.turn_active = false;
             state.exited = true;
@@ -95,12 +121,18 @@ pub(crate) fn handle_event(
                 Some(code) if *code != 0 && state.failure.is_none() => {
                     state.failure = Some(format!("agent exited with code {code}"));
                 }
-                None if !state.connected && state.failure.is_none() => {
-                    state.failure = Some(String::from("agent failed to start"));
+                None if state.failure.is_none() => {
+                    state.failure = Some(String::from(if state.connected {
+                        "agent stopped unexpectedly"
+                    } else {
+                        "agent failed to start"
+                    }));
                 }
                 _ => {}
             }
-            report_cleared_prompts(state, out)?;
+            if state.prompts.clear() {
+                writeln!(out, "{PROMPT_CLOSED}")?;
+            }
             match exit_code {
                 Some(code) => writeln!(out, "[exited] code={code}")?,
                 None => writeln!(out, "[exited]")?,
@@ -119,6 +151,22 @@ pub(crate) fn handle_event(
         | AgentEvent::AutonomousTurnStarted { .. }
         | AgentEvent::BackgroundTaskUpdated { .. }
         | AgentEvent::WakeupChanged { .. } => {}
+    }
+    Ok(())
+}
+
+fn print_output(
+    state: &mut CliSessionState,
+    event: &AgentEvent,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    match event {
+        AgentEvent::TextDelta { delta, .. } => print_text_delta(state, delta, out)?,
+        AgentEvent::ThinkingDelta { delta, .. } => print_thinking_delta(state, delta, out)?,
+        AgentEvent::ToolCallUpdated { tool_call, .. } => {
+            print_tool_update(state, tool_call, out)?;
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -182,7 +230,9 @@ fn show_prompt(
     prompt: PendingPrompt,
     out: &mut dyn Write,
 ) -> io::Result<()> {
-    finish_stream(state, out)?;
+    if state.prompts.front().is_none() {
+        finish_stream(state, out)?;
+    }
     write!(out, "{}", state.prompts.enqueue(prompt))?;
     out.flush()
 }
@@ -221,11 +271,19 @@ fn print_tool_update(
     out.flush()
 }
 
-fn report_cleared_prompts(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {
-    if state.prompts.clear() {
-        writeln!(out, "[pending prompt closed — turn ended]")?;
+/// Prints the output held back while a prompt was open.
+fn release_held(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {
+    out.write_all(&std::mem::take(&mut state.held))
+}
+
+/// Prints the held output and then the next open prompt, if there is one.
+pub(crate) fn show_front(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {
+    release_held(state, out)?;
+    if let Some(prompt) = state.prompts.render_front() {
+        finish_stream(state, out)?;
+        write!(out, "{prompt}")?;
     }
-    Ok(())
+    out.flush()
 }
 
 fn finish_stream(state: &mut CliSessionState, out: &mut dyn Write) -> io::Result<()> {

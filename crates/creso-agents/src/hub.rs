@@ -156,6 +156,9 @@ pub struct SessionLaunchSpec {
     pub system_instructions: Option<String>,
 }
 
+/// Prompt that starts the work on an approved plan once the planning turn has ended.
+pub const PLAN_CONTINUE_PROMPT: &str = "The plan was approved. Continue executing it now toward completing the user's original request.";
+
 impl SessionLaunchSpec {
     /// Builds a launch spec for a new interactive session using workspace/profile defaults.
     pub fn interactive(

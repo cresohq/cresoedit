@@ -28,6 +28,10 @@ fn approval_text_never_hides_what_follows_an_escape() {
         ("ls \x1b[ && rm -rf x", r"ls \x1b[ && rm -rf x"),
         ("ls \x1bP; rm -rf x\x07", r"ls \x1bP; rm -rf x\x07"),
         ("ls \u{9b}2K; rm", r"ls \x9b2K; rm"),
+        (
+            "r\u{200b}m \u{e0041}\u{feff}",
+            r"r\u{200b}m \u{e0041}\u{feff}",
+        ),
     ] {
         assert_eq!(sanitize_line(raw), visible);
         assert_eq!(escape_multiline(raw), visible);

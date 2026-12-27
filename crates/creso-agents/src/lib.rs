@@ -54,8 +54,9 @@ pub use custom_server::{
 pub use error::AgentError;
 pub use events::{AgentEvent, CliTaskEvent, LocalSessionId, SteerOutcome};
 pub use hub::{
-    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, SessionAccess, SessionCommand,
-    SessionLaunchSpec, format_account_switch_handoff, format_prompt_with_attachments,
+    ACCOUNT_SWITCH_HANDOFF_BUDGET, AgentHub, CwdRestore, PLAN_CONTINUE_PROMPT, SessionAccess,
+    SessionCommand, SessionLaunchSpec, format_account_switch_handoff,
+    format_prompt_with_attachments,
 };
 pub use image_attachment::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 pub use mcp::McpServer;
