@@ -20,9 +20,12 @@ class CallFixtureTest {
             CallCommand.Start(language = "de-DE"),
             CallCommand.Start("call-1", "codex", "work", "fast", "ryan", "en-US"),
             CallCommand.Say("What is going on?"),
+            CallCommand.Say("Yes", "ws-1/chat-1/1"),
             CallCommand.Hearing(true),
             CallCommand.Hearing(false),
             CallCommand.Interrupt,
+            CallCommand.Hold(true),
+            CallCommand.Hold(false),
             CallCommand.HangUp,
             CallCommand.Ping,
         )
@@ -44,6 +47,7 @@ class CallFixtureTest {
         )
         assertEquals(command, requests.first())
         assertEquals(true to null, requests[1].plan to requests[1].allowOption)
+        assertEquals(CallEvent.Asking(command.id), read.single { it is CallEvent.Asking })
         assertEquals(CallEvent.RequestDone(command.id), read.single { it is CallEvent.RequestDone })
         val problems = read.filterIsInstance<CallEvent.Failed>().map { it.problem }
         assertEquals(listOf("no_voice_model", "no_voice", "too_slow", "busy", "agent", "voice"), problems)

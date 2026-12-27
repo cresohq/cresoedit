@@ -32,6 +32,7 @@ import platform.Foundation.NSOperationQueue
 import platform.Foundation.preferredLanguages
 import platform.Speech.SFSpeechRecognizer
 import platform.Speech.SFSpeechRecognizerAuthorizationStatus
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.darwin.NSObjectProtocol
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
@@ -75,6 +76,7 @@ private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : Call
 
     /** Grows when the player starts over; what an earlier round reports is out of date. */
     private var round = 0
+    private var isInterrupted = false
     private val observers: List<NSObjectProtocol>
 
     init {
@@ -86,26 +88,37 @@ private class IosCallSound(private val onEvent: (CallAudioEvent) -> Unit) : Call
             // A headset came or went: the engine stops and has to start with the new one.
             observe(AVAudioEngineConfigurationChangeNotification, engine) { startOver() },
             observe(AVAudioSessionInterruptionNotification, session, ::interrupted),
+            // iOS does not report the end of every interruption.
+            observe(UIApplicationDidBecomeActiveNotification, null) { resume() },
         )
         startOver()
     }
 
-    private fun observe(name: String?, sender: Any, action: (NSNotification?) -> Unit): NSObjectProtocol =
+    private fun observe(name: String?, sender: Any?, action: (NSNotification?) -> Unit): NSObjectProtocol =
         NSNotificationCenter.defaultCenter.addObserverForName(name, sender, NSOperationQueue.mainQueue, action)
 
     private fun interrupted(notification: NSNotification?) {
         val type = notification?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? NSNumber
         if (type?.unsignedLongValue == AVAudioSessionInterruptionTypeBegan) {
             ear.close()
+            isInterrupted = true
             onEvent(CallAudioEvent.Paused)
         } else {
-            startOver()
-            onEvent(CallAudioEvent.Resumed)
+            resume()
         }
+    }
+
+    /** Stays on hold when something else, such as a phone call, still has the sound. */
+    override fun resume() {
+        if (!isInterrupted || !session.setActive(true, null)) return
+        isInterrupted = false
+        startOver()
+        onEvent(CallAudioEvent.Resumed)
     }
 
     private fun startOver() {
         ear.close()
+        if (isInterrupted) return
         session.setActive(true, null)
         // Asking for the input makes it part of the engine, so it does not stop again for it later.
         engine.inputNode

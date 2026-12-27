@@ -11,6 +11,7 @@ import platform.AVFAudio.AVAudioFormat
 import platform.AVFAudio.AVAudioPCMBuffer
 import platform.Foundation.NSError
 import platform.Foundation.NSLocale
+import platform.Foundation.localeIdentifier
 import platform.Speech.SFSpeechAudioBufferRecognitionRequest
 import platform.Speech.SFSpeechRecognizer
 import kotlin.time.Duration
@@ -39,7 +40,9 @@ internal class Ear(private val engine: AVAudioEngine) {
     }
 
     suspend fun listen(language: String, onText: (String) -> Unit): Heard {
-        val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = language))
+        val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
+        val locale = recognizerLocale(language, supported) ?: return Heard.Failed(NOT_AVAILABLE)
+        val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = locale))
         if (!recognizer.isAvailable()) return Heard.Failed(NOT_AVAILABLE)
         val input = engine.inputNode
         val format = input.outputFormatForBus(0u)
@@ -72,6 +75,19 @@ internal class Ear(private val engine: AVAudioEngine) {
         const val NOT_AVAILABLE = "The iPhone's speech recognition is not available for this language now. " +
             "Check the internet, or choose another language in the Live options."
     }
+}
+
+/**
+ * The one of the [supported] locales that fits [language] best, or `null`. The language of a phone often
+ * has a region nobody made a recognition for, such as English in Germany (`en-DE`).
+ */
+internal fun recognizerLocale(language: String, supported: List<String>): String? {
+    fun tag(locale: String) = locale.replace('_', '-').lowercase()
+    val wanted = tag(language)
+    val name = wanted.substringBefore('-')
+    val same = supported.filter { tag(it).substringBefore('-') == name }.sorted()
+    val usual = listOf("$name-$name", "en-us", "zh-cn", "pt-br")
+    return same.firstOrNull { tag(it) == wanted } ?: same.firstOrNull { tag(it) in usual } ?: same.firstOrNull()
 }
 
 /** How long the user may pause within a sentence. iOS leaves that to the app. */

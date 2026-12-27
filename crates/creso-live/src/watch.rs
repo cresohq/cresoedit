@@ -40,10 +40,12 @@ pub(crate) enum Notice {
 
 /// A chat that got a message from the call.
 #[derive(Debug)]
-struct Turn {
+pub(crate) struct Turn {
     since: Instant,
     /// Newest message when the message was sent.
     after: Option<u64>,
+    /// Error of the turn before, which the chat shows until the new one starts.
+    old_error: Option<String>,
     started: bool,
 }
 
@@ -60,21 +62,32 @@ pub(crate) struct Watch {
 
 impl Watch {
     /// A message is about to be sent to a chat, whose end of turn the user should hear about.
-    pub(crate) fn expect(&mut self, workspace_id: &str, chat_id: &str, after: Option<u64>) {
+    /// `chat` is its state so far, if it is not new. Returns the turn followed until now.
+    pub(crate) fn expect(
+        &mut self,
+        workspace_id: &str,
+        chat_id: &str,
+        chat: Option<&ChatDetailDto>,
+    ) -> Option<Turn> {
         self.turns.insert(
             (workspace_id.to_owned(), chat_id.to_owned()),
             Turn {
                 since: Instant::now(),
-                after,
+                after: chat.and_then(newest_message),
+                old_error: chat.and_then(error_of),
                 started: false,
             },
-        );
+        )
     }
 
-    /// The message did not reach the chat.
-    pub(crate) fn forget(&mut self, workspace_id: &str, chat_id: &str) {
-        self.turns
-            .remove(&(workspace_id.to_owned(), chat_id.to_owned()));
+    /// The message did not reach the chat: goes on with the `earlier` turn, if there was one.
+    pub(crate) fn take_back(&mut self, workspace_id: &str, chat_id: &str, earlier: Option<Turn>) {
+        let key = (workspace_id.to_owned(), chat_id.to_owned());
+        if let Some(earlier) = earlier {
+            self.turns.insert(key, earlier);
+        } else {
+            self.turns.remove(&key);
+        }
     }
 
     /// The request a chat waits with, for asking about it now.
@@ -147,17 +160,20 @@ impl Watch {
                 turn.started = true;
                 return true;
             }
-            let failed = state == RemoteRunState::Error;
-            if !turn.started && last.is_none() && !failed {
-                return turn.since.elapsed() < START_LIMIT;
+            let error = error_of(&chat);
+            let nothing_new = last.is_none() && (error.is_none() || error == turn.old_error);
+            if !turn.started && nothing_new {
+                if turn.since.elapsed() < START_LIMIT {
+                    return true;
+                }
+                if error.is_none() {
+                    return false;
+                }
             }
             notices.push(Notice::Ended {
                 project: project_name(bridge, workspace_id),
-                chat: chat.summary.title.clone(),
-                error: failed.then(|| {
-                    let error = chat.summary.last_error.clone();
-                    error.unwrap_or_else(|| String::from("unknown error"))
-                }),
+                chat: chat.summary.title,
+                error,
                 last: shorten(&last.unwrap_or_default(), LONGEST_RESULT),
             });
             false
@@ -165,8 +181,16 @@ impl Watch {
     }
 }
 
+/// Why the last turn of a chat failed, if it did.
+fn error_of(chat: &ChatDetailDto) -> Option<String> {
+    (chat.summary.run_state == RemoteRunState::Error).then(|| {
+        let error = chat.summary.last_error.clone();
+        error.unwrap_or_else(|| String::from("unknown error"))
+    })
+}
+
 /// ID of the newest message of a chat.
-pub(crate) fn newest_message(chat: &ChatDetailDto) -> Option<u64> {
+fn newest_message(chat: &ChatDetailDto) -> Option<u64> {
     chat.messages.iter().map(|message| message.id).max()
 }
 
@@ -260,8 +284,11 @@ pub(crate) fn waiting_request(
     if request.detail.chars().count() > LONGEST_DETAIL {
         request.detail = request.detail.chars().take(LONGEST_DETAIL).collect();
         request.detail.push('…');
-        // A yes must not allow what was not read out.
-        by_voice &= request.plan;
+        // Nobody can allow what is not shown in full. The plan can be opened on the phone.
+        if !request.plan {
+            by_voice = false;
+            request.answer = LiveAnswer::Computer;
+        }
     }
     if allowed && by_voice {
         request.answer = LiveAnswer::Voice;

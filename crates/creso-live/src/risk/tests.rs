@@ -110,3 +110,28 @@ fn what_cannot_be_classified_needs_a_tap() {
         assert_eq!(decide(&request), AnswerBy::Tap, "{request:?}");
     }
 }
+
+#[test]
+fn what_is_not_heard_in_full_needs_a_tap() {
+    for command in [
+        "cat ~/.aws/credentials",
+        "cat /home/dev/.ssh/id_rsa",
+        "ls src/generated/models.rs",
+        "git show 3f2a9c1b7d4e5f60",
+        "- cargo test",
+    ] {
+        let request = request("execute", Some(command), None);
+        assert_eq!(decide(&request), AnswerBy::Tap, "{command}");
+    }
+    let test = request("execute", Some("cargo test my_test"), None);
+    assert_eq!(decide(&test), AnswerBy::Voice);
+
+    let read = |file| decide(&request("read", None, Some(file)));
+    assert_eq!(read("/work/app/src/main.rs"), AnswerBy::Voice);
+    assert_eq!(read("/home/dev/.ssh/id_rsa"), AnswerBy::Tap);
+    let mut fetch = request("fetch", None, None);
+    fetch.title = String::from("Open a page");
+    assert_eq!(decide(&fetch), AnswerBy::Voice);
+    fetch.detail = String::from("https://example.com/?key=1");
+    assert_eq!(decide(&fetch), AnswerBy::Tap);
+}

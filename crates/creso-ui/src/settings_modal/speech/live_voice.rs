@@ -8,43 +8,41 @@ use crate::settings_modal::section::SettingsSection;
 use crate::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 
-impl CresoWorkspace {
-    pub(super) fn render_live_voice_section(
-        &self,
-        query: &str,
-        cx: &Context<'_, Self>,
-    ) -> Option<Div> {
-        let mut section = SettingsSection::new(
-            tr_key!("settings.speech.live_voice"),
-            query,
-            &["phone app", "conversation", "talk", "text to speech", "tts"],
-        );
-        section.row(
-            tr_key!("settings.speech.voice_for_live"),
-            &["download model", "speak", "remove"],
-            |label| {
-                let status = cx.global::<SpeechModels>().status(LIVE_VOICE);
-                let about = if matches!(status, SpeechModelState::Unsupported) {
-                    String::from(tr!("settings.speech.live_is_not_available_here"))
-                } else {
-                    let size = VOICE_MODEL_BYTES / 1_000_000;
-                    tr!("settings.speech.speaks_answers_in_live", size = size)
-                };
-                let row = self.render_setting_row(label, about, live_voice_action(status, cx), cx);
-                let (SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message)) =
-                    status
-                else {
-                    return row;
-                };
-                let error = div()
-                    .text_xs()
-                    .text_color(cx.theme().danger)
-                    .child(message.clone());
-                div().flex().flex_col().gap_2().child(row).child(error)
-            },
-        );
-        section.finish(cx.theme().muted_foreground)
-    }
+pub(super) fn render_section(
+    ws: &CresoWorkspace,
+    query: &str,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Option<Div> {
+    let mut section = SettingsSection::new(
+        tr_key!("settings.speech.live_voice"),
+        query,
+        &["phone app", "conversation", "talk", "text to speech", "tts"],
+    );
+    section.row(
+        tr_key!("settings.speech.voice_for_live"),
+        &["download model", "speak", "remove"],
+        |label| {
+            let status = cx.global::<SpeechModels>().status(LIVE_VOICE);
+            let about = if matches!(status, SpeechModelState::Unsupported) {
+                String::from(tr!("settings.speech.live_is_not_available_here"))
+            } else {
+                let size = VOICE_MODEL_BYTES / 1_000_000;
+                tr!("settings.speech.speaks_answers_in_live", size = size)
+            };
+            let row = ws.render_setting_row(label, about, live_voice_action(status, cx), cx);
+            let (SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message)) =
+                status
+            else {
+                return row;
+            };
+            let error = div()
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(message.clone());
+            div().flex().flex_col().gap_2().child(row).child(error)
+        },
+    );
+    section.finish(cx.theme().muted_foreground)
 }
 
 fn live_voice_action(

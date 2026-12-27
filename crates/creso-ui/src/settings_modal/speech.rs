@@ -185,7 +185,7 @@ impl CresoWorkspace {
 
         settings_page([
             dictation.finish(muted),
-            self.render_live_voice_section(query, cx),
+            live_voice::render_section(self, query, cx),
         ])
     }
 

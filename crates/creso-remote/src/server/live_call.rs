@@ -14,6 +14,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
+use futures_util::stream::SplitSink;
 use futures_util::{SinkExt, StreamExt};
 use tokio::time::Instant;
 use tracing::{debug, warn};
@@ -33,6 +34,8 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 const PING_INTERVAL: Duration = Duration::from_secs(10);
 /// A phone that answers no ping for this long is gone, even if the connection looks open.
 const SILENCE_LIMIT: Duration = Duration::from_secs(35);
+/// How long sending one message may take. A dead connection otherwise blocks for minutes.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 /// Largest message taken from the phone; spoken sentences are far shorter.
 const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
@@ -140,7 +143,7 @@ async fn serve(
             }
             _ = ping.tick() => {
                 if heard.elapsed() > SILENCE_LIMIT
-                    || tx.send(Message::Ping(Vec::new().into())).await.is_err()
+                    || !send(&mut tx, Message::Ping(Vec::new().into())).await
                 {
                     return;
                 }
@@ -156,11 +159,19 @@ async fn serve(
                     }
                     Err(_) => break,
                 };
-                if tx.send(message).await.is_err() {
+                if !send(&mut tx, message).await {
                     return;
                 }
             }
         }
     }
     let _ = tokio::time::timeout(Duration::from_millis(500), tx.close()).await;
+}
+
+/// Sends one message. Returns `false` when the phone is gone.
+async fn send(tx: &mut SplitSink<WebSocket, Message>, message: Message) -> bool {
+    matches!(
+        tokio::time::timeout(SEND_TIMEOUT, tx.send(message)).await,
+        Ok(Ok(()))
+    )
 }

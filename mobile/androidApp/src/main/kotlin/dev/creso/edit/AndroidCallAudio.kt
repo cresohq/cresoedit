@@ -83,6 +83,9 @@ private class AndroidCallSound(private val context: Context, private val onEvent
 
     override suspend fun awaitSilence() = player.awaitSilence()
 
+    /** The end of a phone call is always noticed. */
+    override fun resume() = Unit
+
     override fun stopPlaying() = player.stop()
 
     override fun close() {

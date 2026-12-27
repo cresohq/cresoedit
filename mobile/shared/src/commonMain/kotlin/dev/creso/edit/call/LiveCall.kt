@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** What a call shows as its state. */
 enum class CallStatus { Connecting, Reconnecting, Listening, Muted, OnHold, Working, Speaking, Ended }
@@ -41,6 +43,7 @@ class LiveCall(
     private val open: suspend () -> CallConnection,
     private val networkChanges: Flow<Unit>,
     private val choice: CallChoice,
+    private val clock: TimeSource = TimeSource.Monotonic,
     private val onStarted: (CallEvent.Started) -> Unit = {},
 ) {
     var status by mutableStateOf(CallStatus.Connecting)
@@ -54,6 +57,9 @@ class LiveCall(
     /** Agents that wait for the user. */
     val requests = mutableStateListOf<CallRequest>()
 
+    /** The one of [requests] the voice asked about last, or else the one it asks about next. */
+    val request: CallRequest? get() = requests.firstOrNull { it.id == question?.id } ?: requests.firstOrNull()
+
     /** What the user is saying right now. */
     var hearing by mutableStateOf("")
         private set
@@ -64,6 +70,7 @@ class LiveCall(
     var problem by mutableStateOf<String?>(null)
         private set
 
+    private var question by mutableStateOf<Question?>(null)
     private var running: Job? = null
     private var sound: CallSound? = null
     private val link = CallLink(open, networkChanges)
@@ -78,6 +85,9 @@ class LiveCall(
     /** A sentence the computer has not confirmed yet, and the turn it started. */
     private var unconfirmed: CallCommand.Say? = null
     private var unconfirmedTurn = 0L
+
+    /** When the computer last heard that the user is speaking. */
+    private var toldHearing: TimeMark = clock.markNow()
 
     /** Whether the state of a new connection has not arrived yet. */
     private var isCatchingUp = false
@@ -135,6 +145,11 @@ class LiveCall(
         link.send(CallCommand.Interrupt)
     }
 
+    /** Tries to go on after something else used the sound of the phone. */
+    fun resume() {
+        if (onHold) sound?.resume()
+    }
+
     private fun end(reason: String?) {
         problem = reason ?: problem
         status = CallStatus.Ended
@@ -151,14 +166,23 @@ class LiveCall(
 
     private fun soundChanged(event: CallAudioEvent) {
         when (event) {
-            CallAudioEvent.Paused -> {
-                interrupt()
+            CallAudioEvent.Paused -> if (!onHold) {
                 onHold = true
+                tellHold()
             }
-            CallAudioEvent.Resumed -> onHold = false
+            CallAudioEvent.Resumed -> if (onHold) {
+                onHold = false
+                link.send(CallCommand.Hold(false))
+            }
             CallAudioEvent.HangUp -> hangUp()
         }
         update()
+    }
+
+    private fun tellHold() {
+        if (!isConnected || isCatchingUp || status == CallStatus.Ended) return
+        takeTurn(CallState.Listening)
+        link.send(CallCommand.Hold(true))
     }
 
     private fun update() {
@@ -192,15 +216,17 @@ class LiveCall(
                 // Everything so far follows.
                 lines.clear()
                 requests.clear()
+                question = null
                 turn = 0
                 onStarted(event)
             }
             is CallEvent.State -> showState(event)
             is CallEvent.Line -> showLine(CallLine(event.id, event.who, event.text))
             is CallEvent.Request -> {
-                requests.removeAll { it.id == event.request.id }
-                requests.add(event.request)
+                val at = requests.indexOfFirst { it.id == event.request.id }
+                if (at >= 0) requests[at] = event.request else requests.add(event.request)
             }
+            is CallEvent.Asking -> question = Question(event.id)
             is CallEvent.RequestDone -> requests.removeAll { it.id == event.id }
             is CallEvent.Sound -> play(event)
             is CallEvent.Failed -> endedByComputer(problemText(event))
@@ -218,6 +244,7 @@ class LiveCall(
         if (event.turn < turn) return
         turn = event.turn
         hostState = event.state
+        val wasCatchingUp = isCatchingUp
         val say = unconfirmed
         if (say != null && turn >= unconfirmedTurn) {
             unconfirmed = null
@@ -226,6 +253,8 @@ class LiveCall(
             say(say)
         }
         isCatchingUp = false
+        // The computer knows nothing about it after a new connection.
+        if (wasCatchingUp && onHold) tellHold()
         update()
     }
 
@@ -238,8 +267,12 @@ class LiveCall(
 
     private fun play(event: CallEvent.Sound) {
         val output = sound
-        if (event.turn < turn || onHold || output == null) return
+        if (event.turn < turn || onHold || output == null) {
+            question?.isCut = true
+            return
+        }
         output.play(event.pcm)
+        question?.hasSound = true
         soundsPlayed += 1
         isPlaying = true
         update()
@@ -272,7 +305,8 @@ class LiveCall(
             when (heard) {
                 is Heard.Words -> {
                     problem = null
-                    say(CallCommand.Say(heard.text))
+                    // The phone only listens when everything was played.
+                    say(CallCommand.Say(heard.text, question?.takeIf { it.hasSound && !it.isCut }?.id))
                     return
                 }
                 Heard.Nothing -> {
@@ -294,7 +328,10 @@ class LiveCall(
 
     private fun showHearing(text: String) {
         if (text.isBlank()) return
-        if (hearing.isEmpty()) link.send(CallCommand.Hearing(true))
+        if (hearing.isEmpty() || toldHearing.elapsedNow() >= TELL_HEARING) {
+            toldHearing = clock.markNow()
+            link.send(CallCommand.Hearing(true))
+        }
         hearing = text
     }
 
@@ -308,6 +345,7 @@ class LiveCall(
     /** The computer does the same as soon as it hears about it. */
     private fun takeTurn(next: CallState) {
         turn += 1
+        question?.isCut = true
         hostState = next
         waitingForSilence?.cancel()
         isPlaying = false
@@ -315,11 +353,20 @@ class LiveCall(
         update()
     }
 
+    /** A question of the voice. An answer to it only counts when all of it was played. */
+    private class Question(val id: String) {
+        var hasSound = false
+        var isCut = false
+    }
+
     internal companion object {
         /** What the room and a Bluetooth speaker still play after the last sample. */
         val ECHO = 250.milliseconds
         val LISTEN_AGAIN = 300.milliseconds
         val AFTER_FAILURE = 1.seconds
+
+        /** How often the computer hears that the user is still speaking. */
+        val TELL_HEARING = 5.seconds
         const val MAX_FAILURES = 3
 
         fun problemText(failed: CallEvent.Failed): String = when (failed.problem) {

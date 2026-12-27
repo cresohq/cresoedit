@@ -72,6 +72,9 @@ fn messages() -> Vec<LiveServerMessage> {
         "3",
         LiveAnswer::Computer,
     ))));
+    messages.push(LiveServerMessage::Asking {
+        id: String::from("ws-1/chat-1/1"),
+    });
     messages.push(LiveServerMessage::RequestDone {
         id: String::from("ws-1/chat-1/1"),
     });

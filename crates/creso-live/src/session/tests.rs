@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -71,6 +72,8 @@ impl Speak for FakeVoice {
 struct Phone {
     say: PhoneSender<LiveClientMessage>,
     heard: Receiver<LiveFrame>,
+    /// The request the voice asked about last.
+    asked: RefCell<Option<String>>,
 }
 
 impl Phone {
@@ -87,12 +90,15 @@ impl Phone {
             incoming,
             outgoing,
         };
-        (Self { say, heard }, caller)
+        let asked = RefCell::default();
+        (Self { say, heard, asked }, caller)
     }
 
     fn says(&self, text: &str) -> Result<(), Failure> {
-        let text = text.to_owned();
-        Ok(self.say.try_send(LiveClientMessage::Say { text })?)
+        let (text, answers) = (text.to_owned(), self.asked.take());
+        Ok(self
+            .say
+            .try_send(LiveClientMessage::Say { text, answers })?)
     }
 
     /// Waits for a message `wanted` finds something in.
@@ -105,6 +111,9 @@ impl Phone {
         while started.elapsed() < WAIT {
             match self.heard.try_recv() {
                 Ok(LiveFrame::Message(message)) => {
+                    if let LiveServerMessage::Asking { id } = &message {
+                        self.asked.replace(Some(id.clone()));
+                    }
                     if let Some(found) = wanted(&message) {
                         return Ok(found);
                     }
@@ -152,10 +161,11 @@ impl Phone {
 }
 
 fn call(calls: &LiveCalls, desk: &Desk, caller: LiveCaller) {
-    call_with(calls, desk, caller, true);
+    call_with(calls, desk, caller, vec![AgentInput::Ready]);
 }
 
-fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, agent_starts: bool) {
+/// Starts a call whose agent reports `first` when it starts.
+fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, first: Vec<AgentInput>) {
     let agent = String::from("Fake");
     calls.start_with(caller, desk.bridge.clone(), agent, move |inputs, bridge| {
         let watch = Arc::default();
@@ -169,8 +179,8 @@ fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, agent_starts: b
             }),
         ));
         let _ = inputs.send(Input::Voice(VoiceEvent::Ready));
-        if agent_starts {
-            let _ = inputs.send(Input::Agent(AgentInput::Ready));
+        for input in first {
+            let _ = inputs.send(Input::Agent(input));
         }
         Ok(Parts {
             agent: Box::new(FakeAgent {
@@ -222,12 +232,32 @@ fn a_call_goes_on_after_a_lost_connection() -> Result<(), Failure> {
 fn a_call_ends_when_its_agent_never_starts() -> Result<(), Failure> {
     let (desk, calls) = (Desk::new()?, LiveCalls::default());
     let (phone, caller) = Phone::new("phone", None);
-    call_with(&calls, &desk, caller, false);
+    call_with(&calls, &desk, caller, Vec::new());
     let problem = phone.wait(|message| match message {
         LiveServerMessage::Failed { problem, .. } => Some(*problem),
         _ => None,
     })?;
     assert_eq!(problem, LiveProblem::Agent);
+    phone.wait_for_end()
+}
+
+#[test]
+fn an_agent_that_cannot_start_says_why() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    let first = ["Sign in first.", "The agent stopped."].map(String::from);
+    let [reason, end] = first;
+    call_with(
+        &calls,
+        &desk,
+        caller,
+        vec![AgentInput::Failed(reason), AgentInput::Gone(end)],
+    );
+    let message = phone.wait(|message| match message {
+        LiveServerMessage::Failed { message, .. } => Some(message.clone()),
+        _ => None,
+    })?;
+    assert_eq!(message, "Sign in first.");
     phone.wait_for_end()
 }
 

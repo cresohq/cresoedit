@@ -39,6 +39,9 @@ interface CallSound {
     /** Waits until nothing is left to play. */
     suspend fun awaitSilence()
 
+    /** The user wants to go on after [CallAudioEvent.Paused], in case the system does not report its end. */
+    fun resume()
+
     /** Forgets what was not played yet. */
     fun stopPlaying()
 

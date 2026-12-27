@@ -309,6 +309,8 @@ struct Session {
     /// Number of the newest connection.
     connection: u32,
     offline_since: Option<Instant>,
+    /// What the agent reported before it was ready.
+    start_error: Option<String>,
 }
 
 impl Session {
@@ -326,6 +328,7 @@ impl Session {
             phone: None,
             connection: 0,
             offline_since: None,
+            start_error: None,
         };
         session.connect(caller);
         session
@@ -377,8 +380,10 @@ impl Session {
                 return;
             }
             if self.call.is_waiting_for_agent() && now.duration_since(started) > START_LIMIT {
-                let message = "The agent did not start. Check it in a chat on the computer.";
-                return self.fail(LiveProblem::Agent, message.to_owned());
+                let message = self.start_error.take().unwrap_or_else(|| {
+                    String::from("The agent did not start. Check it in a chat on the computer.")
+                });
+                return self.fail(LiveProblem::Agent, message);
             }
             if now.duration_since(watched) >= WATCH_INTERVAL {
                 watched = now;
@@ -398,9 +403,12 @@ impl Session {
                 self.call.reconnected();
             }
             Input::Message(connection, message) if connection == self.connection => match message {
-                LiveClientMessage::Say { text } => self.call.user_said(&text, now),
+                LiveClientMessage::Say { text, answers } => {
+                    self.call.user_said(&text, answers.as_deref(), now);
+                }
                 LiveClientMessage::Hearing { active } => self.call.hearing(active, now),
                 LiveClientMessage::Interrupt => self.call.interrupt(now),
+                LiveClientMessage::Hold { active } => self.call.hold(active, now),
                 LiveClientMessage::HangUp => return false,
                 LiveClientMessage::Ping => self.send(LiveServerMessage::Pong),
                 LiveClientMessage::Start(_) | LiveClientMessage::Unknown => {}
@@ -416,8 +424,15 @@ impl Session {
             Input::Agent(AgentInput::Text(delta)) => self.call.agent_text(&delta),
             Input::Agent(AgentInput::Tool) => self.call.agent_uses_tool(),
             Input::Agent(AgentInput::Done) => self.call.agent_done(now),
-            Input::Agent(AgentInput::Failed(message)) => self.call.agent_failed(&message, now),
+            Input::Agent(AgentInput::Failed(message)) => {
+                if self.call.is_waiting_for_agent() {
+                    self.start_error = Some(message);
+                } else {
+                    self.call.agent_failed(&message, now);
+                }
+            }
             Input::Agent(AgentInput::Gone(message)) => {
+                let message = self.start_error.take().unwrap_or(message);
                 self.fail(LiveProblem::Agent, message);
                 return false;
             }

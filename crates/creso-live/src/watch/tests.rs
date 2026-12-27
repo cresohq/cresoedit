@@ -32,8 +32,9 @@ fn the_end_of_a_turn_is_told_once_with_its_result() -> Result<(), Failure> {
     let desk = Desk::new()?;
     let mut watch = Watch::default();
     let before = [("User", "Hi"), ("Assistant", "Old answer")];
-    desk.set_chats(vec![chat("a", "idle", &before)?])?;
-    watch.expect(PROJECT, "a", Some(2));
+    let idle = chat("a", "idle", &before)?;
+    desk.set_chats(vec![idle.clone()])?;
+    watch.expect(PROJECT, "a", Some(&idle));
     assert_eq!(watch.poll(&desk.bridge), [], "it has not started yet");
     desk.set_chats(vec![chat("a", "working", &before)?])?;
     assert_eq!(watch.poll(&desk.bridge), []);
@@ -79,5 +80,60 @@ fn an_answer_reaches_only_the_request_the_user_heard() -> Result<(), Failure> {
     let risky = watch.request(&desk.bridge, PROJECT, "a").ok_or("none")?;
     assert_eq!(risky.answer, LiveAnswer::Tap);
     assert!(!answer(&desk.bridge, &risky, true));
+    Ok(())
+}
+
+#[test]
+fn an_old_error_is_not_the_result_of_a_new_message() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let mut watch = Watch::default();
+    let failed = |messages: &[(&str, &str)]| -> Result<_, Failure> {
+        let mut chat = chat("a", "error", messages)?;
+        chat.summary.last_error = Some(String::from("quota exceeded"));
+        Ok(chat)
+    };
+    let before = [("User", "Hi")];
+    let old = failed(&before)?;
+    desk.set_chats(vec![old.clone()])?;
+    watch.expect(PROJECT, "a", Some(&old));
+    assert_eq!(watch.poll(&desk.bridge), [], "that was the turn before");
+    desk.set_chats(vec![chat("a", "working", &before)?])?;
+    assert_eq!(watch.poll(&desk.bridge), []);
+    desk.set_chats(vec![failed(&before)?])?;
+    let told = watch.poll(&desk.bridge);
+    assert!(
+        matches!(told.as_slice(), [Notice::Ended { error: Some(error), .. }] if error == "quota exceeded")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_message_that_was_not_sent_leaves_the_turn_before() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let mut watch = Watch::default();
+    watch.expect(PROJECT, "a", None);
+    let working = chat("a", "working", &[("User", "Fix")])?;
+    desk.set_chats(vec![working.clone()])?;
+    assert_eq!(watch.poll(&desk.bridge), []);
+    let earlier = watch.expect(PROJECT, "a", Some(&working));
+    watch.take_back(PROJECT, "a", earlier);
+    let done = [("User", "Fix"), ("Assistant", "Fixed")];
+    desk.set_chats(vec![chat("a", "idle", &done)?])?;
+    let told = watch.poll(&desk.bridge);
+    assert!(matches!(told.as_slice(), [Notice::Ended { last, .. }] if last == "Fixed"));
+
+    let nothing = watch.expect(PROJECT, "a", None);
+    watch.take_back(PROJECT, "a", nothing);
+    assert_eq!(watch.poll(&desk.bridge), []);
+    Ok(())
+}
+
+#[test]
+fn a_command_that_is_not_shown_in_full_cannot_be_allowed() -> Result<(), Failure> {
+    let desk = Desk::new()?;
+    let long = format!("echo {}", "a".repeat(3000));
+    desk.set_chats(vec![asks(chat("a", "waiting_for_approval", &[])?, &long)?])?;
+    let request = Watch::default().request(&desk.bridge, PROJECT, "a");
+    assert!(request.is_some_and(|request| request.answer == LiveAnswer::Computer));
     Ok(())
 }

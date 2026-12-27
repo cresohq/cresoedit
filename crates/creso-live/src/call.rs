@@ -21,10 +21,12 @@ use talk::Talk;
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 /// How long the end of a failed turn may take to arrive after its error.
 const ERROR_LIMIT: Duration = Duration::from_secs(2);
-/// Longest time one utterance keeps CresoEdit from talking.
+/// How long the phone's last sign of speech keeps CresoEdit from talking.
 const HEARING_LIMIT: Duration = Duration::from_secs(20);
 /// Quiet before CresoEdit starts to talk about something new.
 const PAUSE_BEFORE_NEWS: Duration = Duration::from_millis(1500);
+/// Quiet after an interruption before CresoEdit talks again by itself.
+const PAUSE_LIMIT: Duration = Duration::from_secs(10);
 /// Lines kept for a phone that reconnects.
 const LONGEST_TRANSCRIPT: usize = 400;
 
@@ -90,8 +92,10 @@ pub(crate) struct Call {
     voice_ready: bool,
     /// Prompts for the agent, sent as soon as it is free.
     prompts: Vec<String>,
-    /// The user asked for quiet, so the prompts wait for what they say next.
-    paused: bool,
+    /// The user asked for quiet: prompts wait for what they say next, at most until then.
+    paused: Option<Instant>,
+    /// The phone can neither listen nor play.
+    on_hold: bool,
     /// What the agent should tell the user, one at a time and only when it is quiet.
     news: VecDeque<String>,
     /// Since when the user speaks.
@@ -114,7 +118,8 @@ impl Call {
             agent: AgentState::Starting,
             voice_ready: false,
             prompts: Vec::new(),
-            paused: false,
+            paused: None,
+            on_hold: false,
             news: VecDeque::new(),
             hearing: None,
             talk: Talk::new(now),
@@ -133,7 +138,7 @@ impl Call {
         std::mem::take(&mut self.actions)
     }
 
-    pub(crate) fn is_waiting_for_agent(&self) -> bool {
+    pub(crate) const fn is_waiting_for_agent(&self) -> bool {
         matches!(self.agent, AgentState::Starting)
     }
 
@@ -147,6 +152,9 @@ impl Call {
     pub(crate) fn reconnected(&mut self) {
         self.online = true;
         self.hearing = None;
+        self.on_hold = false;
+        // Nobody knows how much of it was heard.
+        self.ask_again_later();
         self.show_everything();
     }
 
@@ -175,8 +183,9 @@ impl Call {
         });
     }
 
-    /// The user said something.
-    pub(crate) fn user_said(&mut self, text: &str, now: Instant) {
+    /// The user said something, right after the whole question about the request `answers` if
+    /// there is one.
+    pub(crate) fn user_said(&mut self, text: &str, answers: Option<&str>, now: Instant) {
         self.hearing = None;
         let text = text.trim();
         if text.is_empty() {
@@ -184,19 +193,19 @@ impl Call {
             return;
         }
         self.take_turn(now);
-        self.paused = false;
+        self.paused = None;
         self.add_line(LiveSpeaker::You, text.to_owned());
-        if let Some(prompt) = self.answer_request(text) {
+        if let Some(prompt) = self.answer_request(text, answers) {
             self.prompts.push(prompt);
             self.send_prompts(now);
         }
         self.show_state(now);
     }
 
-    /// The user started or stopped to speak.
+    /// The user speaks or stopped.
     pub(crate) fn hearing(&mut self, active: bool, now: Instant) {
         if active {
-            self.hearing.get_or_insert(now);
+            self.hearing = Some(now);
         } else {
             self.hearing = None;
             self.release_held();
@@ -206,7 +215,24 @@ impl Call {
     /// The user wants quiet to say something.
     pub(crate) fn interrupt(&mut self, now: Instant) {
         self.take_turn(now);
-        self.paused = true;
+        self.paused = Some(now + PAUSE_LIMIT);
+        self.show_state(now);
+    }
+
+    /// The phone is needed for something else, or free again.
+    pub(crate) fn hold(&mut self, active: bool, now: Instant) {
+        self.on_hold = active;
+        if active {
+            self.interrupt(now);
+        } else {
+            self.end_pause(now);
+        }
+    }
+
+    fn end_pause(&mut self, now: Instant) {
+        self.paused = None;
+        self.ask_again_later();
+        self.send_prompts(now);
         self.show_state(now);
     }
 
@@ -233,7 +259,7 @@ impl Call {
     }
 
     const fn has_prompts(&self) -> bool {
-        !self.paused && !self.prompts.is_empty()
+        self.paused.is_none() && !self.prompts.is_empty()
     }
 
     /// The agent is ready for its first prompt.
@@ -281,7 +307,7 @@ impl Call {
 
     fn greet(&mut self) {
         if self.voice_ready && self.agent == AgentState::Idle {
-            self.host_says(self.language.greeting());
+            self.host_says(&[self.language.greeting()]);
         }
     }
 
@@ -305,6 +331,10 @@ impl Call {
             self.hearing = None;
             self.release_held();
         }
+        if self.paused.is_some_and(|until| now >= until) && self.hearing.is_none() && !self.on_hold
+        {
+            self.end_pause(now);
+        }
         if self.agent == AgentState::Working && self.hearing.is_none() && self.online {
             self.fill_silence(now);
         }
@@ -322,6 +352,8 @@ impl Call {
     /// Whether CresoEdit may start to talk about something new.
     fn is_quiet(&self, now: Instant) -> bool {
         self.online
+            && !self.on_hold
+            && self.paused.is_none()
             && self.voice_ready
             && self.agent == AgentState::Idle
             && self.prompts.is_empty()

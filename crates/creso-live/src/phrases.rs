@@ -85,19 +85,20 @@ impl Language {
         self.pick("Ja oder nein?", "Yes or no?")
     }
 
-    /// The question about a waiting request, or why it cannot be answered by voice.
-    pub(crate) fn request(self, request: &LiveRequest) -> String {
+    /// The question about a waiting request, or why it cannot be answered by voice, in parts
+    /// that are spoken one by one.
+    pub(crate) fn request(self, request: &LiveRequest) -> Vec<String> {
         let LiveRequest { chat, project, .. } = request;
         let title = request.title.trim().trim_end_matches(['.', ':']);
         let detail = request.detail.trim();
         let by_voice = request.answer == LiveAnswer::Voice;
         // Everything a yes would allow is read out. The rest is for reading on the screen.
         let what = if !by_voice || detail.is_empty() || detail == title {
-            title.to_owned()
+            vec![format!("{title}.")]
         } else if request.command {
-            detail.to_owned()
+            vec![format!("{detail}.")]
         } else {
-            format!("{title}: {detail}")
+            vec![format!("{title}:"), format!("{detail}.")]
         };
         let end = match request.answer {
             LiveAnswer::Voice => self.pick("Ist das okay?", "Is that okay?"),
@@ -121,7 +122,10 @@ impl Language {
             self.pick("möchte etwas tun", "wants to do something")
         };
         let the_chat = self.pick("Der Chat", "The chat");
-        format!("{the_chat} {chat} in {project} {wants}: {what}. {end}")
+        let mut parts = vec![format!("{the_chat} {chat} in {project} {wants}:")];
+        parts.extend(what);
+        parts.push(end.to_owned());
+        parts
     }
 }
 

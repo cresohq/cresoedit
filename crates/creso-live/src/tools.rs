@@ -22,7 +22,7 @@ use creso_remote::{
 };
 use serde_json::{Value, json};
 
-use crate::watch::{Watch, newest_message, shorten, waiting_request};
+use crate::watch::{Watch, shorten, waiting_request};
 
 /// Longest wait for the desktop, with room for the answer within the tool's own time limit.
 const DESKTOP_WAIT: Duration = Duration::from_secs(LIVE_WAIT_SECS - 5);
@@ -250,7 +250,7 @@ impl Tools {
             ));
         }
         let (reply, answer) = SendPromptReply::new();
-        self.watch().expect(project, chat_id, newest_message(&chat));
+        let earlier = self.watch().expect(project, chat_id, Some(&chat));
         let sent = self
             .send(RemoteCommand::SendPrompt {
                 workspace_id: project.to_owned(),
@@ -265,7 +265,7 @@ impl Tools {
                 None => Err(String::from("CresoEdit did not answer.")),
             });
         if let Err(reason) = sent {
-            self.watch().forget(project, chat_id);
+            self.watch().take_back(project, chat_id, earlier);
             return Err(reason);
         }
         let queued = matches!(

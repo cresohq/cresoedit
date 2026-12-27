@@ -16,7 +16,7 @@ The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset 
 
 ## Prerequisites for signed releases
 
-The **App Release** workflow builds the macOS release on the `creso-mac` runner: the maintainer's Apple Silicon Mac with Xcode, `cargo-about`, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and the Sparkle key in the Keychain under the `cresohq` account. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the Keychain key.
+The **App Release** workflow builds the macOS release on the `creso-mac` runner: the maintainer's Apple Silicon Mac with Xcode, `cargo-about`, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and the Sparkle key in the Keychain under the `cresohq` account. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle, the bundled Color Picker binary, and the voice of Live calls), and signs the Sparkle appcast with the Keychain key.
 
 See [macOS Developer ID Signing & Notarization](macos-signing.md) for certificate and `notarytool` setup (`./scripts/macos-signing.sh check`). If the Sparkle key is on another Mac, import the original key so installed versions can verify the update.
 

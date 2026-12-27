@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use creso_remote::LiveSpeaker;
 
 use super::{Action, Call};
-use crate::speakable::{Piece, Speakable};
+use crate::speakable::{Piece, Speakable, pieces_of};
 use crate::voice::VoiceEvent;
 
 /// Silence after which CresoEdit says that the agent is still working, the first time and later.
@@ -139,13 +139,12 @@ impl Call {
         }
     }
 
-    /// Something CresoEdit says that belongs into the transcript.
-    pub(super) fn host_says(&mut self, text: &str) {
-        self.add_line(LiveSpeaker::Host, text.to_owned());
-        let mut splitter = Speakable::default();
-        let mut pieces = splitter.push(text);
-        pieces.extend(splitter.finish());
-        for piece in pieces {
+    /// Something CresoEdit says that belongs into the transcript as one line. Each part is
+    /// spoken by itself, so nothing in one of them changes how another one is read.
+    pub(super) fn host_says<T: AsRef<str>>(&mut self, parts: &[T]) {
+        let parts: Vec<&str> = parts.iter().map(AsRef::as_ref).collect();
+        self.add_line(LiveSpeaker::Host, parts.join(" "));
+        for piece in parts.into_iter().flat_map(pieces_of) {
             if let Piece::Say(text) = piece {
                 self.say(&text);
             }

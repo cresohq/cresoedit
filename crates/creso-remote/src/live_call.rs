@@ -41,14 +41,24 @@ pub enum LiveClientMessage {
     Say {
         /// The recognized text.
         text: String,
+        /// [`LiveRequest::id`] of the question the user heard to its end right before. Without
+        /// it, the text answers no request.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answers: Option<String>,
     },
-    /// The user started or stopped to speak, so CresoEdit does not start to talk meanwhile.
+    /// The user speaks or stopped, so CresoEdit does not start to talk meanwhile. Repeated
+    /// every few seconds while the user goes on.
     Hearing {
         /// Whether speech is being recognized.
         active: bool,
     },
     /// The user wants to say something: stop talking and working.
     Interrupt,
+    /// The phone can neither listen nor play for now, for example during a phone call.
+    Hold {
+        /// Whether it starts or is over.
+        active: bool,
+    },
     /// Ends the call.
     HangUp,
     /// Liveness probe, answered with [`LiveServerMessage::Pong`].
@@ -180,6 +190,11 @@ pub enum LiveServerMessage {
     },
     /// An agent waits for the user.
     Request(Box<LiveRequest>),
+    /// The voice asks about this request now; the sound of the question follows.
+    Asking {
+        /// Its [`LiveRequest::id`].
+        id: String,
+    },
     /// A request was answered or is gone.
     RequestDone {
         /// Its [`LiveRequest::id`].

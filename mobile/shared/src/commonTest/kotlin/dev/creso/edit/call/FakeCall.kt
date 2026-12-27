@@ -33,6 +33,7 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
     var languages = mutableListOf<String>()
     var played = 0
     var isClosed = false
+    var resumed = 0
 
     val isListening: Boolean get() = ear != null
 
@@ -70,6 +71,10 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
             delay(1)
             left -= 1
         }
+    }
+
+    override fun resume() {
+        resumed += 1
     }
 
     override fun stopPlaying() {

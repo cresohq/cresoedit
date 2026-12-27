@@ -159,8 +159,9 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 | The phone sends | Meaning |
 | --- | --- |
 | `start` | First message. `language` is a tag such as `de-DE`; `provider`, `profile_id`, `model`, and `voice` are optional. With the `call_id` of a call that lost its connection less than 30 seconds ago, that call goes on. |
-| `say` | A finished sentence of the user. It also interrupts what the computer is doing. |
-| `hearing` | Whether the user is speaking (`active`), so the computer does not start with news. |
+| `say` | A finished sentence of the user. It also interrupts what the computer is doing. `answers` is the `id` of the request whose question was played to its end right before; without it, a "yes" allows nothing. |
+| `hearing` | Whether the user is speaking (`active`), so the computer does not start with news. Repeated every few seconds while the user goes on. |
+| `hold` | The phone can neither listen nor play (`active`), for example during a phone call. |
 | `interrupt`, `hang_up`, `ping` | Silence the computer, end the call, check the connection. |
 
 | CresoEdit sends | Meaning |
@@ -169,6 +170,7 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 | `state` | `connecting`, `listening`, `working`, or `speaking`, with the current `turn`. |
 | `line` | A line of the transcript. The same `id` replaces the earlier text. |
 | `request`, `request_done` | A permission or plan the user is asked about. `answer` is `voice` (a spoken yes or no is enough), `tap`, or `computer`. Buttons use the normal REST endpoints. |
+| `asking` | The voice asks about the request `id` now. The phone shows that one. |
 | `failed`, `ended` | Why the call cannot go on (`problem`), and its end. |
 | Binary message | Sound: 4 bytes with the turn (unsigned, little endian), then 16-bit mono PCM at 24 kHz. Sound of an earlier turn is dropped. |
 

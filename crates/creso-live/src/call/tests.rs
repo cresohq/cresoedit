@@ -13,6 +13,8 @@ struct Scene {
     /// Everything but messages and sound, in order.
     done: Vec<String>,
     messages: Vec<LiveServerMessage>,
+    /// The request whose question the user heard last.
+    heard: Option<String>,
 }
 
 impl Scene {
@@ -29,6 +31,7 @@ impl Scene {
             now,
             done: Vec::new(),
             messages: Vec::new(),
+            heard: None,
         };
         scene.run();
         scene
@@ -53,7 +56,12 @@ impl Scene {
             }
             for action in actions {
                 match action {
-                    Action::Send(message) => self.messages.push(message),
+                    Action::Send(message) => {
+                        if let LiveServerMessage::Asking { id } = &message {
+                            self.heard = Some(id.clone());
+                        }
+                        self.messages.push(message);
+                    }
                     Action::Play { .. } => {}
                     Action::BeginTurn(turn) => self.done.push(format!("turn {turn}")),
                     Action::Say { turn, text } => {
@@ -82,8 +90,26 @@ impl Scene {
     }
 
     fn says(&mut self, text: &str) {
-        self.call.user_said(text, self.now);
+        let answers = self.heard.take();
+        self.call.user_said(text, answers.as_deref(), self.now);
         self.run();
+    }
+
+    /// Says something without having heard the last question to its end.
+    fn says_early(&mut self, text: &str) {
+        self.heard = None;
+        self.says(text);
+    }
+
+    /// IDs of the questions asked since the last time.
+    fn asked(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.messages)
+            .into_iter()
+            .filter_map(|message| match message {
+                LiveServerMessage::Asking { id } => Some(id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// What was done since the last time.
@@ -345,4 +371,103 @@ fn a_phone_that_returns_sees_the_whole_call() {
         kinds,
         ["started", "line", "line", "line", "request", "state"]
     );
+}
+
+#[test]
+fn a_question_that_was_not_heard_takes_no_answer() {
+    let mut scene = Scene::started();
+    scene.call.add_request(request("r1", true));
+    scene.wait(3);
+    assert_eq!(scene.asked(), ["r1"]);
+    scene.done();
+    scene.says_early("Ja");
+    let done = scene.done();
+    assert!(!done.iter().any(|step| step.starts_with("answer")));
+    assert!(done.concat().contains("has not heard the whole question"));
+    scene.call.agent_done(scene.now);
+    scene.wait(3);
+    assert_eq!(scene.asked(), ["r1"], "it is asked again");
+    scene.done();
+    scene.says("Ja");
+    assert!(scene.done().contains(&String::from("answer r1 true")));
+}
+
+#[test]
+fn an_answer_belongs_to_the_question_the_user_heard() {
+    let mut scene = Scene::started();
+    scene.call.add_request(request("r1", true));
+    scene.wait(3);
+    // The phone was away: it heard the question about r1, but its answer comes late.
+    scene.call.disconnected();
+    scene.call.reconnected();
+    scene.call.add_request(request("r2", true));
+    scene.wait(6);
+    assert_eq!(scene.asked(), ["r1", "r1"], "the first one is asked again");
+    scene.done();
+    scene.heard = Some(String::from("r2"));
+    scene.says("Ja");
+    assert!(scene.done().contains(&String::from("answer r2 true")));
+    scene.wait(4);
+    assert_eq!(scene.asked(), ["r1"]);
+}
+
+#[test]
+fn nothing_is_said_while_the_phone_is_on_hold() {
+    let mut scene = Scene::started();
+    scene.call.add_request(request("r1", true));
+    scene.wait(2);
+    assert_eq!(scene.asked(), ["r1"]);
+    scene.call.hold(true, scene.now);
+    scene.call.add_news(String::from("done"));
+    scene.done();
+    scene.wait(60);
+    assert_eq!(scene.done(), [""; 0]);
+    scene.call.hold(false, scene.now);
+    scene.wait(3);
+    assert_eq!(scene.asked(), ["r1"]);
+}
+
+#[test]
+fn a_user_who_stays_silent_after_interrupting_still_gets_news() {
+    let mut scene = Scene::started();
+    scene.call.interrupt(scene.now);
+    scene.call.add_news(String::from("done"));
+    scene.done();
+    scene.wait(8);
+    assert_eq!(scene.done(), [""; 0]);
+    scene.wait(3);
+    assert_eq!(scene.done(), ["prompt done"]);
+}
+
+#[test]
+fn a_long_utterance_is_not_cut_off() {
+    let mut scene = Scene::started();
+    scene.call.add_news(String::from("done"));
+    for _ in 0..12 {
+        scene.call.hearing(true, scene.now);
+        scene.wait(5);
+    }
+    assert_eq!(scene.done(), [""; 0]);
+    // A phone that never says that the user stopped does not silence CresoEdit forever.
+    scene.wait(21);
+    assert_eq!(
+        scene.done().first().map(String::as_str),
+        Some("prompt done")
+    );
+}
+
+#[test]
+fn a_title_cannot_hide_what_is_asked() {
+    let mut scene = Scene::started();
+    let mut sly = request("r1", true);
+    sly.chat = String::from("[Tests](x\n```\n");
+    sly.detail = String::from("cargo test (all)");
+    scene.call.add_request(sly);
+    scene.wait(3);
+    let done = scene.done();
+    assert!(
+        done.contains(&String::from("say cargo test (all).")),
+        "{done:?}"
+    );
+    assert_eq!(done.last().map(String::as_str), Some("say Ist das okay?"));
 }

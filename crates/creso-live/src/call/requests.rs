@@ -30,9 +30,20 @@ impl Requests {
         self.waiting.iter().map(|w| w.request.clone()).collect()
     }
 
-    /// Whether the next thing the user says is an answer.
+    /// Whether a question waits for its answer.
     pub(super) const fn is_asking(&self) -> bool {
         self.asking.is_some()
+    }
+
+    fn find(&self, id: &str) -> Option<&LiveRequest> {
+        let mut all = self.waiting.iter().map(|w| &w.request);
+        all.find(|request| request.id == id)
+    }
+
+    fn ask_again(&mut self, id: &str) {
+        for waiting in &mut self.waiting {
+            waiting.told &= waiting.request.id != id;
+        }
     }
 }
 
@@ -64,10 +75,13 @@ impl Call {
     pub(crate) fn ask_about(&mut self, request: LiveRequest) {
         let id = request.id.clone();
         self.add_request(request);
-        for waiting in &mut self.requests.waiting {
-            if waiting.request.id == id {
-                waiting.told = false;
-            }
+        self.requests.ask_again(&id);
+    }
+
+    /// Forgets that a question was asked whose answer is not there yet.
+    pub(super) fn ask_again_later(&mut self) {
+        if let Some(asking) = self.requests.asking.take() {
+            self.requests.ask_again(&asking.id);
         }
     }
 
@@ -88,30 +102,47 @@ impl Call {
                 again: false,
             });
         }
+        self.send(LiveServerMessage::Asking {
+            id: request.id.clone(),
+        });
         self.host_says(&self.language.request(&request));
         true
     }
 
-    /// Takes `text` as the answer to the open question. Returns what the agent should get
-    /// instead when it is none.
-    pub(super) fn answer_request(&mut self, text: &str) -> Option<String> {
-        let Some(asking) = self.requests.asking.take() else {
-            return Some(text.to_owned());
-        };
-        let request = self
-            .requests
-            .waiting
-            .iter()
-            .map(|w| &w.request)
-            .find(|request| request.id == asking.id)
+    /// Takes `text` as the answer to the request `answers`, whose question the user heard to
+    /// its end. Returns what the agent should get instead when it is no answer.
+    pub(super) fn answer_request(&mut self, text: &str, answers: Option<&str>) -> Option<String> {
+        let asked = self.requests.asking.take();
+        let request = answers
+            .and_then(|id| self.requests.find(id))
+            .filter(|request| request.answer == LiveAnswer::Voice)
             .cloned();
+        let was_again = match (&asked, &request) {
+            (Some(asked), Some(request)) if asked.id == request.id => asked.again,
+            (Some(asked), _) => {
+                // The user cannot answer what they did not hear.
+                self.requests.ask_again(&asked.id);
+                false
+            }
+            (None, _) => false,
+        };
         let Some(request) = request else {
-            return Some(text.to_owned());
+            let unheard = asked.and_then(|asked| self.requests.find(&asked.id));
+            return Some(unheard.map_or_else(
+                || text.to_owned(),
+                |request| {
+                    format!(
+                        "{text}\n\n[CresoEdit] The user has not heard the whole question about \
+                         the chat \"{}\" yet, so this does not answer it. CresoEdit asks again.",
+                        request.chat
+                    )
+                },
+            ));
         };
         let accepted = match parse_answer(text) {
             Answer::Yes => true,
             Answer::No => false,
-            Answer::Unclear if asking.again => {
+            Answer::Unclear if was_again => {
                 return Some(format!(
                     "[CresoEdit] The user was asked whether the chat \"{}\" may do this: {}. They \
                      did not answer yes or no, so it still waits. They said:\n{text}",
@@ -120,10 +151,11 @@ impl Call {
             }
             Answer::Unclear => {
                 self.requests.asking = Some(Asking {
+                    id: request.id.clone(),
                     again: true,
-                    ..asking
                 });
-                self.host_says(self.language.yes_or_no());
+                self.send(LiveServerMessage::Asking { id: request.id });
+                self.host_says(&[self.language.yes_or_no()]);
                 return None;
             }
         };
@@ -136,12 +168,12 @@ impl Call {
 
     /// The answer to a request was passed on.
     pub(crate) fn request_answered(&mut self, accepted: bool) {
-        self.host_says(self.language.answered(accepted));
+        self.host_says(&[self.language.answered(accepted)]);
     }
 
     /// The answer could not be passed on, because the request changed or may no longer be
     /// answered from the phone.
     pub(crate) fn request_not_answered(&mut self) {
-        self.host_says(self.language.not_answered());
+        self.host_says(&[self.language.not_answered()]);
     }
 }

@@ -55,6 +55,7 @@ fn messages_and_sound_go_both_ways() -> TestResult {
         }
         assert_eq!(caller.incoming.recv().await?, LiveClientMessage::Unknown);
         let said = LiveClientMessage::Say {
+            answers: None,
             text: String::from("Hallo"),
         };
         assert_eq!(caller.incoming.recv().await?, said);

@@ -7,10 +7,12 @@
 
 use std::path::Path;
 
-use creso_agents::{PermissionOptionKind, PermissionRequest};
+use creso_agents::{PermissionOptionKind, PermissionRequest, is_safe_workspace_path};
 
-/// Longest command that is read out in full. A longer one has to be read on the screen.
-const LONGEST_COMMAND: usize = 100;
+use crate::speakable::is_spoken_in_full;
+
+/// Longest text that is read out in full. A longer one has to be read on the screen.
+const LONGEST_SPOKEN: usize = 100;
 
 /// How a request may be answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,9 +41,6 @@ pub fn answer_by(request: &PermissionRequest, project: &Path) -> AnswerBy {
     };
     let kind = request.tool_name.as_deref().unwrap_or_default();
     let can_allow_once = option_of(request, PermissionOptionKind::AllowOnce).is_some();
-    let short = request.command.as_deref().is_none_or(|command| {
-        command.chars().count() <= LONGEST_COMMAND && !command.contains('\n')
-    });
     let changes_file = request.command.is_none() && request.file_path.is_some();
     let risky = request.crosses_sandbox_boundary
         || request.mcp_server.is_some()
@@ -49,10 +48,23 @@ pub fn answer_by(request: &PermissionRequest, project: &Path) -> AnswerBy {
         || removes(&request.title)
         || (changes_file && deletes_in_patch(&request.detail))
         || !request.is_safe_for_auto(project);
-    if risky || !can_allow_once || !short {
+    if risky || !can_allow_once || !is_heard_in_full(request, project) {
         AnswerBy::Tap
     } else {
         AnswerBy::Voice
+    }
+}
+
+/// Whether the spoken question tells all a yes would allow.
+fn is_heard_in_full(request: &PermissionRequest, project: &Path) -> bool {
+    let is_heard = |text: &str| {
+        text.chars().count() <= LONGEST_SPOKEN && !text.contains('\n') && is_spoken_in_full(text)
+    };
+    match (&request.command, &request.file_path) {
+        (Some(command), _) => is_heard(command),
+        // Only its name is spoken, which is enough within the project.
+        (None, Some(file)) => is_safe_workspace_path(file, project),
+        (None, None) => is_heard(&request.title) && is_heard(&request.detail),
     }
 }
 

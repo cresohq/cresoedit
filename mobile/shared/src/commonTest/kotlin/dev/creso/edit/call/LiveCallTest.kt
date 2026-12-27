@@ -34,7 +34,7 @@ class LiveCallTest {
             if (!reachable) throw NoAnswerException()
             FakeCallConnection().also(connections::add)
         }
-        return LiveCall(backgroundScope, audio, open, networkChanges, choice).also {
+        return LiveCall(backgroundScope, audio, open, networkChanges, choice, testScheduler.timeSource).also {
             it.start()
             runCurrent()
         }
@@ -251,14 +251,88 @@ class LiveCallTest {
         ears.emit(CallAudioEvent.Paused)
         runCurrent()
         assertEquals(CallStatus.OnHold, call.status)
-        assertEquals(CallCommand.Interrupt, computer.said.last())
+        assertEquals(CallCommand.Hold(true), computer.said.last())
         assertFalse(ears.isListening)
+        computer.state(2, CallState.Listening)
+        call.resume()
+        runCurrent()
+        assertEquals(1, ears.resumed)
+
+        // A new connection has to hear about it again.
+        computer.drop()
+        advanceTimeBy(1_100)
+        computer.start(turn = 2)
+        runCurrent()
+        assertEquals(CallCommand.Hold(true), computer.said.last())
+        assertEquals(CallStatus.OnHold, call.status)
+        computer.state(3, CallState.Listening)
         ears.emit(CallAudioEvent.Resumed)
         runCurrent()
+        assertEquals(CallCommand.Hold(false), computer.said.last())
         assertTrue(ears.isListening)
         ears.emit(CallAudioEvent.HangUp)
         runCurrent()
         assertEquals(CallStatus.Ended, call.status)
+    }
+
+    /** The computer asks about [id] with [sound] milliseconds of sound. */
+    private fun FakeCallConnection.ask(id: String, turn: Long, sound: Int) {
+        emit(CallEvent.Asking(id))
+        state(turn, CallState.Speaking)
+        emit(CallEvent.Sound(turn, ByteArray(sound)))
+        state(turn, CallState.Listening)
+    }
+
+    @Test
+    fun anAnswerNamesTheQuestionThatWasHeard() = runTest {
+        val call = listeningCall()
+        for (id in listOf("a", "b")) computer.emit(CallEvent.Request(CallRequest(id, "w", "c", "1")))
+        runCurrent()
+        assertEquals("a", call.request?.id)
+        computer.ask("b", 0, 100)
+        runCurrent()
+        assertEquals("b", call.request?.id, "the card shows what the voice asks about")
+        advanceTimeBy(100 + LiveCall.ECHO.inWholeMilliseconds + 2)
+        ears.says("yes")
+        runCurrent()
+        assertEquals(CallCommand.Say("yes", "b"), computer.said.last())
+        computer.state(1, CallState.Listening)
+        runCurrent()
+        ears.says("and now")
+        runCurrent()
+        assertEquals(CallCommand.Say("and now"), computer.said.last(), "one answer per question")
+    }
+
+    @Test
+    fun aQuestionThatWasCutOffHasNoAnswer() = runTest {
+        val call = listeningCall()
+        computer.ask("a", 0, 5_000)
+        runCurrent()
+        call.interrupt()
+        runCurrent()
+        ears.says("yes")
+        runCurrent()
+        assertEquals(CallCommand.Say("yes"), computer.said.last())
+
+        // Asked while a phone call has the sound.
+        ears.emit(CallAudioEvent.Paused)
+        computer.ask("a", 3, 100)
+        runCurrent()
+        ears.emit(CallAudioEvent.Resumed)
+        runCurrent()
+        ears.says("okay")
+        runCurrent()
+        assertEquals(CallCommand.Say("okay"), computer.said.last())
+    }
+
+    @Test
+    fun theComputerKeepsHearingAboutALongSentence() = runTest {
+        listeningCall()
+        repeat(12) {
+            ears.hears("word ".repeat(it + 1))
+            advanceTimeBy(1_000)
+        }
+        assertEquals(List(3) { CallCommand.Hearing(true) }, computer.said.drop(1))
     }
 
     @Test

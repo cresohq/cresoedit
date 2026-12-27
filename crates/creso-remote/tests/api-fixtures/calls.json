@@ -96,6 +96,10 @@
     },
     {
       "id": "ws-1/chat-1/1",
+      "type": "asking"
+    },
+    {
+      "id": "ws-1/chat-1/1",
       "type": "request_done"
     },
     {
@@ -156,9 +160,17 @@
       }
     },
     {
-      "message": "Say { text: \"What is going on?\" }",
+      "message": "Say { text: \"What is going on?\", answers: None }",
       "send": {
         "text": "What is going on?",
+        "type": "say"
+      }
+    },
+    {
+      "message": "Say { text: \"Yes\", answers: Some(\"ws-1/chat-1/1\") }",
+      "send": {
+        "answers": "ws-1/chat-1/1",
+        "text": "Yes",
         "type": "say"
       }
     },
@@ -180,6 +192,20 @@
       "message": "Interrupt",
       "send": {
         "type": "interrupt"
+      }
+    },
+    {
+      "message": "Hold { active: true }",
+      "send": {
+        "active": true,
+        "type": "hold"
+      }
+    },
+    {
+      "message": "Hold { active: false }",
+      "send": {
+        "active": false,
+        "type": "hold"
       }
     },
     {

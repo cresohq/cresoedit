@@ -66,6 +66,16 @@ class EarTest {
         assertEquals(Heard.Words("go on"), utterance(reports, shown::add, {}, testTimeSource))
     }
 
+    @Test
+    fun aRegionWithoutRecognitionUsesTheUsualOne() {
+        val supported = listOf("en-GB", "de-AT", "de_DE", "en-US", "pt-BR", "fr-CA", "fr-FR", "nb-NO")
+        val expected = mapOf(
+            "de-AT" to "de-AT", "de-DE" to "de_DE", "de" to "de_DE", "de-LU" to "de_DE", "en-DE" to "en-US",
+            "fr-CH" to "fr-FR", "pt-PT" to "pt-BR", "nb" to "nb-NO", "fil-PH" to null,
+        )
+        for ((language, locale) in expected) assertEquals(locale, recognizerLocale(language, supported), language)
+    }
+
     @OptIn(ExperimentalForeignApi::class)
     @Test
     fun soundIsConverted() {

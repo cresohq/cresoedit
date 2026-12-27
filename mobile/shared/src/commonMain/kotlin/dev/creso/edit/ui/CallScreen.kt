@@ -59,6 +59,7 @@ import dev.creso.edit.live.ChatRef
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.ComputerSession
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Shows the Live call instead of [content], or above it a strip that leads back to the call. */
@@ -113,8 +114,7 @@ private fun CallScreen(app: AppController, call: LiveCall) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val session = app.session
-            // The last one is the one the voice asks about.
-            if (session != null) call.requests.lastOrNull()?.let { RequestCard(session, it) }
+            if (session != null) call.request?.let { RequestCard(session, it, call.requests.size - 1) }
             call.problem?.let { Banner(it) }
         }
         CallState(call)
@@ -156,13 +156,22 @@ private fun LineView(line: CallLine) {
 
 // What an agent asks for
 
+/** How long the buttons of a new card do nothing. */
+private const val NEW_CARD_MS = 700L
+
 @Composable
-private fun RequestCard(session: ComputerSession, request: CallRequest) {
+private fun RequestCard(session: ComputerSession, request: CallRequest, others: Int) {
     val scope = rememberCoroutineScope()
     val actions = remember(session) { ChatActions(session) }
     val app = LocalApp.current
     val chat = ChatRef(request.workspaceId, request.chatId)
     var busy by remember(request.id) { mutableStateOf(false) }
+    // A card that takes the place of another one must not get the tap meant for that one.
+    var isNew by remember(request.id) { mutableStateOf(true) }
+    LaunchedEffect(request.id) {
+        delay(NEW_CARD_MS)
+        isNew = false
+    }
     fun answer(accepted: Boolean) {
         val option = if (accepted) request.allowOption else request.rejectOption
         busy = true
@@ -186,14 +195,15 @@ private fun RequestCard(session: ComputerSession, request: CallRequest) {
         Text(request.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, fontWeight = FontWeight.SemiBold)
         RequestDetail(request)
         if (request.answer == CallAnswer.Computer) {
-            Muted(APPROVALS_OFF)
+            Muted("You can only answer this on the computer.")
         } else {
-            Muted(if (request.answer == CallAnswer.Voice) "Say yes or no, or tap." else "This needs a tap.")
+            val hint = if (request.answer == CallAnswer.Voice) "Say yes or no, or tap." else "This needs a tap."
+            Muted(if (others > 0) "$hint $others more waiting." else hint)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 val canAllow = request.plan || request.allowOption != null
                 val canReject = request.plan || request.rejectOption != null
-                FilledAction("Allow", { answer(true) }, Modifier.weight(1f), !busy && canAllow, Creso.colors.ok)
-                FilledAction("Reject", { answer(false) }, Modifier.weight(1f), !busy && canReject, Creso.colors.danger)
+                FilledAction("Allow", { answer(true) }, Modifier.weight(1f), !busy && !isNew && canAllow, Creso.colors.ok)
+                FilledAction("Reject", { answer(false) }, Modifier.weight(1f), !busy && !isNew && canReject, Creso.colors.danger)
             }
         }
     }
@@ -260,8 +270,12 @@ private fun CallButtons(app: AppController, call: LiveCall) {
             if (muted) Icons.MicrophoneOff else Icons.Microphone, if (muted) "Unmute" else "Mute",
             if (muted) Creso.colors.warn else Creso.colors.elevated, onClick = { call.mute(!muted) },
         )
-        val talks = call.status == CallStatus.Speaking || call.status == CallStatus.Working
-        RoundAction(Icons.Stop, "Interrupt", Creso.colors.accent, enabled = talks, onClick = call::interrupt)
+        if (call.status == CallStatus.OnHold) {
+            RoundAction(Icons.Live, "Resume", Creso.colors.accent, onClick = call::resume)
+        } else {
+            val talks = call.status == CallStatus.Speaking || call.status == CallStatus.Working
+            RoundAction(Icons.Stop, "Interrupt", Creso.colors.accent, enabled = talks, onClick = call::interrupt)
+        }
         RoundAction(Icons.HangUp, "Hang Up", Creso.colors.danger, onClick = call::hangUp)
     }
 }

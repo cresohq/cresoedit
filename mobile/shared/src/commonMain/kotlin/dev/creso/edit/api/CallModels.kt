@@ -24,11 +24,12 @@ sealed interface CallCommand {
         val language: String,
     ) : CallCommand
 
+    /** [answers] names the request whose question the user heard to its end right before. */
     @Serializable
     @SerialName("say")
-    data class Say(val text: String) : CallCommand
+    data class Say(val text: String, val answers: String? = null) : CallCommand
 
-    /** Whether the user is speaking, so CresoEdit does not start to talk meanwhile. */
+    /** Whether the user is speaking, so CresoEdit does not start to talk meanwhile. Repeated while it goes on. */
     @Serializable
     @SerialName("hearing")
     data class Hearing(val active: Boolean) : CallCommand
@@ -36,6 +37,11 @@ sealed interface CallCommand {
     @Serializable
     @SerialName("interrupt")
     data object Interrupt : CallCommand
+
+    /** The phone can neither listen nor play for now, for example during a phone call. */
+    @Serializable
+    @SerialName("hold")
+    data class Hold(val active: Boolean) : CallCommand
 
     @Serializable
     @SerialName("hang_up")
@@ -104,6 +110,10 @@ sealed interface CallEvent {
     data class Line(val id: Long, val who: CallSpeaker = CallSpeaker.Host, val text: String = "") : CallEvent
     data class Request(val request: CallRequest) : CallEvent
 
+    /** The voice asks about this request now; the sound of the question follows. */
+    @Serializable
+    data class Asking(val id: String) : CallEvent
+
     @Serializable
     data class RequestDone(val id: String) : CallEvent
 
@@ -126,6 +136,7 @@ sealed interface CallEvent {
                 "state" -> read<State>(event)
                 "line" -> read<Line>(event)
                 "request" -> Request(read<CallRequest>(event))
+                "asking" -> read<Asking>(event)
                 "request_done" -> read<RequestDone>(event)
                 "failed" -> read<Failed>(event)
                 "ended" -> Ended

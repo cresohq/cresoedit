@@ -29,6 +29,31 @@ pub enum Piece {
     Table,
 }
 
+/// The pieces of a whole text.
+pub(crate) fn pieces_of(text: &str) -> Vec<Piece> {
+    let mut splitter = Speakable::default();
+    let mut pieces = splitter.push(text);
+    pieces.extend(splitter.finish());
+    pieces
+}
+
+/// Whether somebody who only hears `text` knows every word of it: nothing is left out or
+/// shortened. An underscore is spoken as a pause.
+pub(crate) fn is_spoken_in_full(text: &str) -> bool {
+    let words = |text: &str| {
+        let words: Vec<String> = text.split_whitespace().map(ToOwned::to_owned).collect();
+        words.join(" ")
+    };
+    let mut spoken = Vec::new();
+    for piece in pieces_of(text) {
+        let Piece::Say(sentence) = piece else {
+            return false;
+        };
+        spoken.push(sentence);
+    }
+    words(&spoken.join(" ")) == words(&text.replace('_', " "))
+}
+
 /// Splits a growing reply into [`Piece`]s.
 #[derive(Debug)]
 pub struct Speakable {
