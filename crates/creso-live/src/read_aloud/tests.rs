@@ -188,11 +188,11 @@ fn a_computer_that_cannot_keep_up_says_so() -> TestResult {
     let server = VoiceServer::start_slow("me", 9600, Duration::from_millis(110))?;
     let reader = Reader::default();
     let (ear, heard, _) = ear();
-    // Two passages. The first one does not count, because it also loads the model.
+    // One passage, which does not count because it also loads the model, and then single sentences.
     let text = &"This is one more sentence. ".repeat(40);
     reader.start(text, voice(&server), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);
-    assert_eq!(server.requests().len(), 2);
+    assert_eq!(server.requests().len(), 4);
     let (ear, heard, _) = self::ear();
     reader.start(text, || Err(VoiceError::TooSlow), ear);
     assert_eq!(end_of(&heard)?, ReadingEnd::TooSlow);

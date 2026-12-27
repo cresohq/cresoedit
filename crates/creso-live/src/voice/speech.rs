@@ -7,8 +7,8 @@ use super::pace::Pace;
 use super::{Passage, VoiceClient, VoiceError};
 use crate::phrases::Language;
 
-/// Slow sentences in a row that end the speech. A single one can come from a build that just runs.
-const MOST_SLOW: usize = 3;
+/// Slow sentences or passages in a row that end the speech. A single one can come from a build that just runs.
+const MOST_SLOW: u8 = 3;
 
 /// Consecutive sentences for one listener.
 #[derive(Debug)]
@@ -18,7 +18,7 @@ pub(crate) struct Speech<'a> {
     /// Of the last sentence, or measured before.
     speed: Option<f64>,
     spoken_before: bool,
-    slow: usize,
+    slow: u8,
     pace: Pace,
 }
 
@@ -75,14 +75,20 @@ impl<'a> Speech<'a> {
             is_wanted = play(sentence.finish(Instant::now()));
         }
         let made = made?;
-        // The first sentence also loads the rest of the model, and one that was stopped early
-        // says little.
-        if !std::mem::replace(&mut self.spoken_before, true) || !is_wanted {
+        // One that was stopped early says little.
+        let is_first = !std::mem::replace(&mut self.spoken_before, true);
+        if !is_wanted {
             return Ok(());
         }
-        self.speed = Some(made.speed());
+        // The first sentence also loads the rest of the model, which matters less in a passage.
+        if !is_first || passage.sentences > 1 {
+            self.speed = Some(made.speed());
+        }
+        if is_first {
+            return Ok(());
+        }
         self.slow = if made.speed() < SLOWEST_SPEED {
-            self.slow + passage.sentences
+            self.slow + 1
         } else {
             0
         };

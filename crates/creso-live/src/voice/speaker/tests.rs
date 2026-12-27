@@ -113,6 +113,34 @@ fn what_waits_is_spoken_in_one_go() -> Result<(), Failure> {
 }
 
 #[test]
+fn a_turn_that_ends_while_sentences_are_collected_is_not_spoken() -> Result<(), Failure> {
+    // Ten seconds of sound, so the next sentences are collected for six.
+    let server = VoiceServer::start("me", 480_000)?;
+    let mut client = VoiceClient::new(server.port, String::from("me"));
+    client.speed = Some(18.0);
+    let (events, seen) = mpsc::channel();
+    let speaker = Speaker::new(
+        String::from("serena"),
+        Language::German,
+        move || Ok(client),
+        move |event| {
+            let _ = events.send(event);
+        },
+    )?;
+    speaker.say(0, String::from("First."), true);
+    while seen.recv_timeout(WAIT)? != (VoiceEvent::Spoken { turn: 0 }) {}
+    speaker.say(0, String::from("Second."), true);
+    speaker.say(0, String::from("Third."), true);
+    std::thread::sleep(Duration::from_millis(200));
+    speaker.begin(1);
+    for _ in 0..2 {
+        assert_eq!(seen.recv_timeout(WAIT)?, VoiceEvent::Spoken { turn: 0 });
+    }
+    assert_eq!(server.requests().len(), 1);
+    Ok(())
+}
+
+#[test]
 fn a_slow_voice_speaks_in_whole_sentences() -> Result<(), Failure> {
     // Too few to change the speed, which a busy computer would do.
     let events = events_of(2, Duration::from_millis(75), 1.2)?;

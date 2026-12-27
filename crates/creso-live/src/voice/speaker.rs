@@ -93,13 +93,18 @@ fn speak_all(
         let turn = sentence.turn;
         let wanted = || current.load(Ordering::Acquire) == turn;
         let mut sentences = 1;
+        let mut passage = None;
         if wanted() {
             if last_turn.replace(turn) != Some(turn) {
                 speech.silence();
             }
-            let passage;
-            (passage, next) = gather(&sentence, &speech, queue, &wanted);
-            sentences = passage.sentences;
+            let (gathered, other) = gather(&sentence, &speech, queue, &wanted);
+            sentences = gathered.sentences;
+            passage = Some(gathered);
+            next = other;
+        }
+        // The turn may have ended while the sentences were collected.
+        if let Some(passage) = passage.filter(|_| wanted()) {
             let said = speech.say(&passage, Some(language), |pcm| {
                 if !pcm.is_empty() && wanted() {
                     events(VoiceEvent::Sound { turn, pcm });

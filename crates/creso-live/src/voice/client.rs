@@ -23,6 +23,7 @@ const BYTES_PER_SEC: u64 = 48_000;
 const MODEL_FRAMES: usize = 12;
 /// Slow speech in characters per second, to limit how long a sentence may get.
 const SLOW_CHARS: usize = 7;
+/// Added for every sentence.
 const SPARE_SECS: usize = 3;
 /// Every passage is made on its own. The same start and little chance keep the intonation alike.
 const SEED: u32 = 7;
@@ -146,7 +147,7 @@ impl VoiceClient {
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let started = Instant::now();
-        let longest = (text.chars().count() / SLOW_CHARS + SPARE_SECS) * MODEL_FRAMES;
+        let longest = (text.chars().count() / SLOW_CHARS + SPARE_SECS * sentences) * MODEL_FRAMES;
         let mut request = json!({
             "input": text,
             "voice": voice,
