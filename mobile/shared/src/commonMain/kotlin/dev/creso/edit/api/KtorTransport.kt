@@ -1,6 +1,8 @@
 package dev.creso.edit.api
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.ClientWebSocketSession
@@ -22,8 +24,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The HTTP client shared by all computers. The engine comes with the platform. */
-fun createHttpClient(): HttpClient = HttpClient {
+/** The HTTP client shared by all computers, with the usual engine of the platform or with [engine]. */
+fun createHttpClient(engine: HttpClientEngine? = null): HttpClient =
+    if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
+
+private fun HttpClientConfig<*>.configure() {
     expectSuccess = false
     // The token must never follow a redirect to another address.
     followRedirects = false

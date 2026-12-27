@@ -204,7 +204,7 @@ class AppController(
             val noAnswer = "No answer from $target. The phone and the computer must be in the same network, " +
                 "and Remote Companion must be turned on."
             // The question of the system may even have interrupted this first attempt.
-            val mayBeBlocked = !platform.localNetwork.isCertain && Address.isLocalAddress(target)
+            val mayBeBlocked = !platform.localNetwork.isCertain
             return PairingProblem(if (mayBeBlocked) "$noAnswer $MAY_BE_BLOCKED" else noAnswer, needsLocalNetwork = mayBeBlocked)
         }
     }

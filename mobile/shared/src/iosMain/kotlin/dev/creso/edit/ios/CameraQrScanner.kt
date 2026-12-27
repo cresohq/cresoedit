@@ -14,7 +14,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
@@ -57,6 +57,8 @@ internal suspend fun requestCamera(): Boolean = when (AVCaptureDevice.authorizat
     else -> false
 }
 
+private const val TURN_CHECK_MS = 300L
+
 /** Reads QR codes on the phone itself; no picture leaves it. */
 class CameraQrScanner : QrScanner {
     @OptIn(ExperimentalForeignApi::class)
@@ -66,6 +68,7 @@ class CameraQrScanner : QrScanner {
         val currentOnUnavailable by rememberUpdatedState(onUnavailable)
         val session = remember { AVCaptureSession() }
         val reader = remember { QrReader { currentOnCode(it) } }
+        val view = remember { CameraView(session) }
         LaunchedEffect(session) {
             if (!requestCamera()) {
                 currentOnUnavailable("Allow the camera for CresoEdit in the system settings, or type the code instead.")
@@ -78,13 +81,17 @@ class CameraQrScanner : QrScanner {
             try {
                 // Starting and stopping block until the camera did it.
                 withContext(Dispatchers.IO) { session.startRunning() }
-                awaitCancellation()
+                // Turning the phone from one side to the other changes no size and causes no layout.
+                while (true) {
+                    view.turnPicture()
+                    delay(TURN_CHECK_MS)
+                }
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) { session.stopRunning() }
             }
         }
         UIKitView(
-            factory = { CameraView(session) },
+            factory = { view },
             modifier = modifier,
             properties = UIKitInteropProperties(interactionMode = null as UIKitInteropInteractionMode?),
         )
@@ -138,13 +145,19 @@ private class CameraView(session: AVCaptureSession) : UIView(CGRectMake(0.0, 0.0
         CATransaction.setDisableActions(true)
         picture.frame = bounds
         CATransaction.commit()
+        turnPicture()
+    }
+
+    /** Does nothing before the session has a camera. */
+    fun turnPicture() {
         val connection = picture.connection ?: return
         if (!connection.supportsVideoOrientation) return
-        connection.videoOrientation = when (window?.windowScene?.interfaceOrientation) {
+        val orientation = when (window?.windowScene?.interfaceOrientation) {
             UIInterfaceOrientationLandscapeLeft -> AVCaptureVideoOrientationLandscapeLeft
             UIInterfaceOrientationLandscapeRight -> AVCaptureVideoOrientationLandscapeRight
             UIInterfaceOrientationPortraitUpsideDown -> AVCaptureVideoOrientationPortraitUpsideDown
             else -> AVCaptureVideoOrientationPortrait
         }
+        if (connection.videoOrientation != orientation) connection.videoOrientation = orientation
     }
 }

@@ -26,6 +26,7 @@ import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerOriginalImage
 import platform.UIKit.UIImagePickerControllerSourceType
+import platform.UIKit.UIModalPresentationFullScreen
 import platform.UIKit.UINavigationControllerDelegateProtocol
 import platform.UIKit.UIPresentationController
 import platform.UIKit.UIViewController
@@ -63,6 +64,7 @@ class IosImages(private val screen: TopScreen) : Images {
         val picker = UIImagePickerController().apply {
             sourceType = camera
             delegate = answer
+            modalPresentationStyle = UIModalPresentationFullScreen
         }
         val photo = show(picker, answer, answer.photo) ?: return PickedImages(emptyList())
         prepare(listOf(withContext(Dispatchers.IO) { UIImageJPEGRepresentation(photo, 1.0) }))
@@ -109,7 +111,8 @@ private class PickerAnswer :
 }
 
 private class CameraAnswer :
-    NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
+    NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol,
+    UIAdaptivePresentationControllerDelegateProtocol {
     val photo = CompletableDeferred<UIImage?>()
 
     override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
@@ -117,6 +120,10 @@ private class CameraAnswer :
     }
 
     override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
+        photo.complete(null)
+    }
+
+    override fun presentationControllerDidDismiss(presentationController: UIPresentationController) {
         photo.complete(null)
     }
 }

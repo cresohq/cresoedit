@@ -2,6 +2,7 @@ package dev.creso.edit.ios
 
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.window.ComposeUIViewController
+import dev.creso.edit.api.createHttpClient
 import dev.creso.edit.platform.Platform
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.createApp
@@ -14,7 +15,7 @@ import platform.UIKit.UIViewController
 class PhoneApp {
     private val screen = TopScreen()
     private val clock = ClockFormat()
-    private val controller: AppController = createApp(platform())
+    private val controller: AppController = createApp(platform(), createHttpClient(privateEngine()))
 
     private fun platform(): Platform {
         val settings = FileStore.open()

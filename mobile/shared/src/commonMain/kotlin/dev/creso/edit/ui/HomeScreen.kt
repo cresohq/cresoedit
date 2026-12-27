@@ -120,7 +120,7 @@ fun statusColor(status: ComputerStatus): Color = when (status) {
 private fun ConnectingState(app: AppController, computer: Computer, status: ComputerStatus, modifier: Modifier) {
     if (status == ComputerStatus.NotReachable) {
         val blocked = isBlocked(app, computer)
-        val mayBeBlocked = !app.platform.localNetwork.isCertain && Address.isLocalAddress(computer.address)
+        val mayBeBlocked = !app.platform.localNetwork.isCertain
         Message(
             "${computer.name} is not reachable",
             when {

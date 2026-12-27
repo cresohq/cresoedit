@@ -79,12 +79,14 @@ class AppControllerTest {
     @Test
     fun aSystemThatDoesNotTellGetsAHintInstead() = test { phone ->
         phone.network.isCertain = false
-        val local = assertNotNull(phone.app.pair("192.168.1.99", "CODE", ""))
-        assertTrue(local.needsLocalNetwork)
-        assertTrue(AppController.MAY_BE_BLOCKED in local.text, local.text)
-        val remote = assertNotNull(phone.app.pair("creso.example.com", "CODE", ""))
-        assertFalse(remote.needsLocalNetwork)
-        assertFalse(AppController.MAY_BE_BLOCKED in remote.text, remote.text)
+        // A domain can lead to a computer at home as well.
+        for (address in listOf("192.168.1.99", "creso.example.com")) {
+            val problem = assertNotNull(phone.app.pair(address, "CODE", ""))
+            assertTrue(problem.needsLocalNetwork)
+            assertContains(problem.text, AppController.MAY_BE_BLOCKED)
+        }
+        phone.network.isCertain = true
+        assertFalse(assertNotNull(phone.app.pair("192.168.1.99", "CODE", "")).needsLocalNetwork)
     }
 
     @Test
