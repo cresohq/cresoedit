@@ -17,9 +17,11 @@ sha2.workspace = true
 sys-locale.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 ureq.workspace = true
 whisper-rs = { version = "0.16", default-features = false }
 
-# Whisper's Metal backend needs Apple frameworks; other platforms use the CPU backend.
+# Whisper's Metal backend needs Apple frameworks; other platforms use the CPU backend here, and a
+# graphics card through a program of its own (`src/gpu.rs`).
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16", default-features = false, features = ["metal"] }

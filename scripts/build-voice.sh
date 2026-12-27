@@ -4,8 +4,9 @@ set -euo pipefail
 if [[ "${1:-}" == "--help" ]]; then
     echo "Usage: $0"
     echo "Builds the voice program of Live calls (tts-server of qwentts.cpp) for this computer at the"
-    echo "pinned commits and prints its path. Every file next to it belongs to it. A finished build is"
-    echo "reused until this script or its patch changes. CRESO_VOICE_JOBS limits the parallel compiler processes."
+    echo "pinned commits and prints its path. Every file next to it belongs to it. On Linux that includes"
+    echo "cresoedit-whisper, which writes down speech on a graphics card. A finished build is reused until"
+    echo "this script or a file it uses changes. CRESO_VOICE_JOBS limits the parallel compiler processes."
     exit 0
 fi
 
@@ -13,6 +14,9 @@ fi
 VOICE_REPOSITORY="https://github.com/ServeurpersoCom/qwentts.cpp.git"
 VOICE_COMMIT="f7e9ad57e01b2fb6a3f55785d683e09a19cc0153"
 GGML_COMMIT="9b044a1dabb929ba14444fab3fdff5ddebe067ee"
+# Built with the ggml above, so check its version in whisper.cpp when updating either.
+WHISPER_REPOSITORY="https://github.com/ggml-org/whisper.cpp.git"
+WHISPER_COMMIT="c331e9ca30b539cb5104150cabd654b6d6cd011c"
 # Headers of the Vulkan SDK 1.4.363, only to build with: distributions ship older ones, or none.
 VULKAN_HEADERS_REPOSITORY="https://github.com/KhronosGroup/Vulkan-Headers.git"
 VULKAN_HEADERS_COMMIT="6802bb4733b63ed5efd3adb308a6c885ef180ea1"
@@ -25,7 +29,8 @@ VULKAN_SDK_SHA256="94a82d378f7a5e3e54c9db7d2fb7016af136e14ac0a18dbf0f2f67a36352d
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUTPUT_DIR="${CARGO_TARGET_DIR:-${ROOT_DIR}/target}/voice"
 WINDOWS_PATCH="${ROOT_DIR}/scripts/cmake/voice-windows-threads.patch"
-script_sum="$(cat "${ROOT_DIR}/scripts/build-voice.sh" "${WINDOWS_PATCH}" | cksum)"
+WHISPER_DIR="${ROOT_DIR}/scripts/whisper"
+script_sum="$(cat "${ROOT_DIR}/scripts/build-voice.sh" "${WINDOWS_PATCH}" "${WHISPER_DIR}"/* | cksum)"
 RESULT_DIR="${OUTPUT_DIR}/${VOICE_COMMIT}-${script_sum%% *}"
 PROGRAM="${RESULT_DIR}/cresoedit-voice"
 if [[ "${OSTYPE}" == msys* || "${OSTYPE}" == cygwin* ]]; then
@@ -132,7 +137,11 @@ platform_options() {
         -DVulkan_INCLUDE_DIR="${work_dir}/vulkan-headers/include"
         -DCMAKE_PREFIX_PATH="${work_dir}/spirv")
     if [[ "${platform}" == linux ]]; then
-        cmake_options+=(-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "-DCMAKE_INSTALL_RPATH=\$ORIGIN")
+        fetch_commit "${WHISPER_REPOSITORY}" "${WHISPER_COMMIT}" "${work_dir}/whisper"
+        cmake_options+=(-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "-DCMAKE_INSTALL_RPATH=\$ORIGIN"
+            -DWHISPER_SOURCE_DIR="${work_dir}/whisper")
+        printf 'add_subdirectory("%s" whisper)\n' "${WHISPER_DIR}" >>"${source_dir}/CMakeLists.txt"
+        targets+=(cresoedit-whisper)
         return
     fi
     fetch_vulkan_sdk "${work_dir}/vulkan-sdk"
@@ -176,6 +185,8 @@ X86_VARIANTS=(x64 haswell alderlake skylakex icelake zen4)
 collect_linux() {
     local file name needed variant
     cp "${build_dir}/tts-server" "${stage_dir}/cresoedit-voice"
+    cp "${build_dir}/cresoedit-whisper" "${stage_dir}/"
+    cp -L "${build_dir}"/bin/libwhisper.so.[0-9] "${stage_dir}/"
     # Libraries are asked for by their versioned name, the parts loaded later by the plain one.
     cp -L "${build_dir}"/libggml.so.[0-9] "${build_dir}"/libggml-base.so.[0-9] \
         "${build_dir}"/libggml-vulkan.so "${stage_dir}/"
@@ -192,6 +203,7 @@ collect_linux() {
         while read -r needed; do
             case "${name}:${needed}" in
                 *:libggml.so.[0-9] | *:libggml-base.so.[0-9]) ;;
+                cresoedit-whisper:libwhisper.so.[0-9]) ;;
                 *:libc.so.6 | *:libm.so.6 | *:libstdc++.so.6 | *:libgcc_s.so.1 | *:ld-linux-*) ;;
                 libggml-vulkan.so:libvulkan.so.1) ;;
                 *) fail "${name} of the voice needs ${needed}, which not every computer has." ;;
@@ -222,10 +234,11 @@ collect_windows() {
     [[ "$(git -C "${source_dir}/ggml" rev-parse HEAD)" == "${GGML_COMMIT}" ]] ||
         fail "Unexpected commit of ggml for the voice of Live calls."
 
+    targets=(tts-server)
     platform_options
     cmake -S "${source_dir}" -B "${build_dir}" -DCMAKE_BUILD_TYPE=Release \
         -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF "${cmake_options[@]}"
-    cmake --build "${build_dir}" --target tts-server --parallel ${CRESO_VOICE_JOBS:+"${CRESO_VOICE_JOBS}"}
+    cmake --build "${build_dir}" --target "${targets[@]}" --parallel ${CRESO_VOICE_JOBS:+"${CRESO_VOICE_JOBS}"}
 
     "collect_${platform}"
     if grep -rlF -- "${work_dir}" "${stage_dir}"; then

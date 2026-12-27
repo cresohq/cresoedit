@@ -7,7 +7,9 @@ updating the corresponding dependencies.
 - `Lucide.txt` comes from `LICENSE-LUCIDE` in the published `gpui-kit-assets`
   0.12.0 crate. It covers the bundled Lucide and Feather icons.
 - `whisper.cpp.txt` comes from `whisper.cpp/LICENSE` in the published
-  `whisper-rs-sys` 0.15.0 crate. It covers the vendored native implementation.
+  `whisper-rs-sys` 0.15.0 crate. It covers the vendored native implementation and
+  `cresoedit-whisper` of the Linux packages, built from the whisper.cpp commit pinned in
+  `scripts/build-voice.sh`.
 - `qwentts.cpp.txt` covers the voice of Live calls (`cresoedit-voice`): qwentts.cpp with
   the ggml, cpp-httplib, and yyjson sources it contains, at the commits pinned in
   `scripts/build-voice.sh`. The Windows build changes ggml with

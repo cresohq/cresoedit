@@ -2,7 +2,9 @@
 
 mod cleanup;
 mod download;
+mod engine;
 mod fetch;
+mod gpu;
 mod language;
 mod models;
 mod prompt;

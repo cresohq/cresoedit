@@ -112,6 +112,11 @@ jobs:
               devices="$("$voice" --model - --codec - --device none 2>&1 || true)"
               grep -q "Available:.* CPU" <<<"$devices" || { echo "$devices" >&2; exit 1; }
             fi
+            # Whisper for graphics cards starts and finds none here.
+            whisper=/usr/lib/cresoedit/cresoedit-whisper
+            if [ -e "$whisper" ]; then
+              test "$("$whisper" - </dev/null)" = none
+            fi
           '
           # The same for the pacman package. Older tags build none.
           if grep -q 'build_pacman' ../../scripts/package-linux.sh; then

@@ -6,24 +6,23 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, Once, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
-use whisper_rs::{
-    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
-};
+use tracing::warn;
 
 use crate::SpeechError;
+use crate::engine::Engine;
+use crate::gpu::{self, GpuWhisper};
 use crate::language::{self, primary_subtag};
 use crate::prompt::initial_prompt;
 use crate::segments::{Segment, speech_text};
 use crate::silence::is_silent;
 
-static WHISPER_LOGS: Once = Once::new();
-
-/// Candidates Whisper keeps per step. Beam search is noticeably more accurate
-/// than greedy decoding, and the decoder is a small part of the work next to
-/// the encoder, which runs on 30 s of audio for every take.
-const BEAM_SIZE: i32 = 5;
+/// How long a graphics card that failed is left alone. It may only have been short of memory.
+const CARD_FAILED_FOR: Duration = Duration::from_mins(10);
+/// How long a computer without a graphics card is not asked for one again.
+const NO_CARD_FOR: Duration = Duration::from_hours(24);
 
 /// Language hint for Whisper (`Auto` = detect it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -70,8 +69,10 @@ pub struct Transcriber {
 
 #[derive(Debug, Default)]
 struct Inner {
-    /// The loaded model's decoding state; it keeps the model alive.
-    state: Option<WhisperState>,
+    /// The loaded model.
+    engine: Option<Engine>,
+    /// Until when the model is loaded without looking for a graphics card.
+    no_card_until: Option<Instant>,
     /// The language of the last clearly detected take.
     recent_language: Option<&'static str>,
 }
@@ -102,7 +103,7 @@ impl Transcriber {
     /// Whether the model is in memory.
     #[must_use]
     pub fn is_loaded(&self) -> bool {
-        self.lock().state.is_some()
+        self.lock().engine.is_some()
     }
 
     /// Loads the model now, so the next [`Self::transcribe`] starts at once.
@@ -112,17 +113,17 @@ impl Transcriber {
     pub fn preload(&self) -> Result<(), SpeechError> {
         self.uses.fetch_add(1, Ordering::AcqRel);
         let mut inner = self.lock();
-        self.loaded_state(&mut inner).map(|_| ())
+        self.loaded_engine(&mut inner).map(|_| ())
     }
 
     /// Frees the model unless it was used after [`Self::uses`] returned
     /// `uses`. Returns whether it was unloaded.
     pub fn unload_if_unused_since(&self, uses: u64) -> bool {
         let mut inner = self.lock();
-        if self.uses() != uses || inner.state.is_none() {
+        if self.uses() != uses || inner.engine.is_none() {
             return false;
         }
-        inner.state = None;
+        inner.engine = None;
         true
     }
 
@@ -145,52 +146,28 @@ impl Transcriber {
         if is_silent(samples) {
             return Ok(String::new());
         }
-        let audio: Vec<f32> = samples
-            .iter()
-            .map(|sample| f32::from(*sample) / 32768.0)
-            .collect();
         let prompt = initial_prompt(vocabulary);
 
         let mut inner = self.lock();
         let recent = inner.recent_language;
-        let state = self.loaded_state(&mut inner)?;
-        let (code, remember) = match language.whisper_code() {
-            Some(code) => (code, false),
-            None => detect_language(state, &audio, recent)?,
+        let take = Take {
+            samples,
+            language,
+            recent,
+            prompt: &prompt,
         };
-
-        let mut params = FullParams::new(SamplingStrategy::BeamSearch {
-            beam_size: BEAM_SIZE,
-            patience: -1.0,
-        });
-        params.set_n_threads(num_threads());
-        params.set_language(Some(code));
-        params.set_print_special(false);
-        params.set_print_progress(false);
-        params.set_print_realtime(false);
-        params.set_print_timestamps(false);
-        params.set_single_segment(false);
-        params.set_no_context(true);
-        params.set_initial_prompt(&prompt);
-        // Suppress the English-biased “thank you” / silence hallucinations on short clips.
-        params.set_suppress_blank(true);
-        params.set_suppress_nst(true);
-
-        state.full(params, &audio).map_err(transcribe_error)?;
-        let segments = state
-            .as_iter()
-            .map(|segment| {
-                Ok(Segment {
-                    text: segment
-                        .to_str_lossy()
-                        .map_err(transcribe_error)?
-                        .into_owned(),
-                    no_speech_prob: segment.no_speech_probability(),
-                })
-            })
-            .collect::<Result<Vec<_>, SpeechError>>()?;
-        if remember {
-            inner.recent_language = Some(code);
+        let engine = self.loaded_engine(&mut inner)?;
+        let (segments, spoken) = match take.write_down(engine) {
+            Err(err) if engine.is_on_graphics_card() => {
+                warn!(%err, "Whisper goes on without the graphics card");
+                inner.engine = None;
+                inner.no_card_until = Some(Instant::now() + CARD_FAILED_FOR);
+                take.write_down(self.loaded_engine(&mut inner)?)?
+            }
+            written => written?,
+        };
+        if spoken.is_some() {
+            inner.recent_language = spoken;
         }
         Ok(speech_text(&segments, &prompt))
     }
@@ -200,22 +177,59 @@ impl Transcriber {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn loaded_state<'a>(&self, inner: &'a mut Inner) -> Result<&'a mut WhisperState, SpeechError> {
-        if let Some(state) = inner.state.take() {
-            return Ok(inner.state.insert(state));
+    /// Loads the model on a graphics card when there is one, else into this process.
+    fn loaded_engine<'a>(&self, inner: &'a mut Inner) -> Result<&'a mut Engine, SpeechError> {
+        if let Some(engine) = inner.engine.take() {
+            return Ok(inner.engine.insert(engine));
         }
-        WHISPER_LOGS.call_once(|| {
-            // Keep whisper.cpp from flooding stderr in the GUI process.
-            whisper_rs::install_logging_hooks();
-        });
-        let path = self
-            .model_path
-            .to_str()
-            .ok_or_else(|| SpeechError::Transcribe("model path is not valid UTF-8".into()))?;
-        let context = WhisperContext::new_with_params(path, WhisperContextParameters::default())
-            .map_err(transcribe_error)?;
-        let state = context.create_state().map_err(transcribe_error)?;
-        Ok(inner.state.insert(state))
+        let engine = match self.graphics_card(inner) {
+            Some(engine) => engine,
+            None => Engine::load(&self.model_path)?,
+        };
+        Ok(inner.engine.insert(engine))
+    }
+
+    fn graphics_card(&self, inner: &mut Inner) -> Option<Engine> {
+        if inner
+            .no_card_until
+            .is_some_and(|until| Instant::now() < until)
+            || !self.model_path.is_file()
+        {
+            return None;
+        }
+        let missing_for = match GpuWhisper::start(&gpu::program()?, &self.model_path) {
+            Ok(Some(whisper)) => return Some(Engine::GraphicsCard(whisper)),
+            Ok(None) => NO_CARD_FOR,
+            Err(err) => {
+                warn!(%err, "Whisper does not run on the graphics card");
+                CARD_FAILED_FOR
+            }
+        };
+        inner.no_card_until = Some(Instant::now() + missing_for);
+        None
+    }
+}
+
+/// One dictation or sentence.
+struct Take<'a> {
+    samples: &'a [i16],
+    language: SpeechLanguage,
+    recent: Option<&'static str>,
+    prompt: &'a str,
+}
+
+impl Take<'_> {
+    /// The segments, and the language if it was detected clearly.
+    fn write_down(
+        &self,
+        engine: &mut Engine,
+    ) -> Result<(Vec<Segment>, Option<&'static str>), SpeechError> {
+        let (code, remember) = match self.language.whisper_code() {
+            Some(code) => (code, false),
+            None => detect_language(engine, self.samples, self.recent)?,
+        };
+        let segments = engine.write_down(self.samples, code, self.prompt)?;
+        Ok((segments, remember.then_some(code)))
     }
 }
 
@@ -223,26 +237,15 @@ impl Transcriber {
 /// language or the system language. Returns the code and whether the
 /// detection was clear enough to remember.
 fn detect_language(
-    state: &mut WhisperState,
-    audio: &[f32],
+    engine: &mut Engine,
+    samples: &[i16],
     recent: Option<&'static str>,
 ) -> Result<(&'static str, bool), SpeechError> {
-    let threads = usize::try_from(num_threads()).unwrap_or(4);
-    state.pcm_to_mel(audio, threads).map_err(transcribe_error)?;
-    let (id, probabilities) = state.lang_detect(0, threads).map_err(transcribe_error)?;
-    let probability = |id: i32| {
-        usize::try_from(id)
-            .ok()
-            .and_then(|index| probabilities.get(index).copied())
-    };
-    let code = whisper_rs::get_lang_str(id)
-        .ok_or_else(|| SpeechError::Transcribe(format!("unknown language id {id}")))?;
-    let detected = (code, probability(id).unwrap_or(0.0));
-    let preferred = recent.or_else(system_language).and_then(|preferred| {
-        let id = whisper_rs::get_lang_id(preferred)?;
-        Some((whisper_rs::get_lang_str(id)?, probability(id)?))
-    });
-    let choice = language::choose(detected, preferred);
+    let preferred = recent
+        .or_else(system_language)
+        .and_then(|code| whisper_rs::get_lang_str(whisper_rs::get_lang_id(code)?));
+    let (detected, probability) = engine.detect(samples, preferred)?;
+    let choice = language::choose(detected, preferred.zip(probability));
     Ok((choice.code, choice.confident))
 }
 
@@ -252,15 +255,6 @@ fn system_language() -> Option<&'static str> {
     SYSTEM
         .get_or_init(|| sys_locale::get_locale().and_then(|locale| primary_subtag(&locale)))
         .as_deref()
-}
-
-fn transcribe_error(err: impl std::fmt::Display) -> SpeechError {
-    SpeechError::Transcribe(err.to_string())
-}
-
-fn num_threads() -> i32 {
-    std::thread::available_parallelism()
-        .map_or(4, |n| i32::try_from(n.get().clamp(2, 8)).unwrap_or(4))
 }
 
 #[cfg(test)]
