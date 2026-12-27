@@ -14,6 +14,8 @@ pub(crate) enum CliAction {
     Version,
     /// List installed providers and read-only profile metadata.
     ListProviders,
+    /// Install the latest release over this program (`creso update`).
+    Update,
     /// Start an interactive chat session in the current directory.
     Chat(ChatOptions),
 }
@@ -73,13 +75,16 @@ where
     let mut iter = args.into_iter();
     let mut list_providers = false;
     let mut opts = ChatOptions::default();
+    let mut first = true;
 
     while let Some(raw) = iter.next() {
         let arg = raw
             .into()
             .into_string()
             .map_err(|_| ArgError::InvalidUtf8)?;
+        let is_first = std::mem::replace(&mut first, false);
         match arg.as_str() {
+            "update" if is_first => return parse_update(iter),
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
             "--list-providers" => list_providers = true,
@@ -118,6 +123,26 @@ where
     }
 }
 
+/// Parses what follows `creso update`: nothing but `--help`.
+fn parse_update<I, S>(mut rest: I) -> Result<CliAction, ArgError>
+where
+    I: Iterator<Item = S>,
+    S: Into<OsString>,
+{
+    let Some(raw) = rest.next() else {
+        return Ok(CliAction::Update);
+    };
+    let arg = raw
+        .into()
+        .into_string()
+        .map_err(|_| ArgError::InvalidUtf8)?;
+    match arg.as_str() {
+        "-h" | "--help" => Ok(CliAction::Help),
+        other if other.starts_with('-') => Err(ArgError::UnknownFlag(arg)),
+        _ => Err(ArgError::UnexpectedArgument(arg)),
+    }
+}
+
 fn next_value<I, S>(iter: &mut I, flag: &'static str) -> Result<String, ArgError>
 where
     I: Iterator<Item = S>,
@@ -134,8 +159,12 @@ fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
 /// Static help text for `creso --help`.
 pub(crate) const fn help_text() -> &'static str {
     "Usage: creso [OPTIONS]
+       creso update
 
 Start a headless CresoEdit agent chat in the current directory.
+
+Commands:
+  update                 Install the latest release of creso
 
 Options:
   -h, --help             Print this help message and exit

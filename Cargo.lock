@@ -1994,6 +1994,7 @@ dependencies = [
  "async-signal",
  "creso-agents",
  "creso-core",
+ "creso-update",
  "futures-util",
  "tempfile",
 ]

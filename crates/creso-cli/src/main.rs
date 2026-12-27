@@ -7,6 +7,7 @@ mod prompts;
 mod providers;
 mod sanitize;
 mod session;
+mod updates;
 
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
@@ -54,6 +55,7 @@ where
                 }
             }
         }
+        CliAction::Update => updates::run_update(out, err),
         CliAction::Chat(opts) => {
             let cwd = match std::env::current_dir() {
                 Ok(dir) => dir,
@@ -73,7 +75,15 @@ where
                     return ExitCode::FAILURE;
                 }
             };
-            match session::run_chat(spec, stdin, out, err) {
+            let updates = updates::UpdateCheck::start();
+            if let Some(notice) = updates.known() {
+                let _ = writeln!(err, "{notice}");
+            }
+            let result = session::run_chat(spec, stdin, out, err);
+            if let Some(notice) = updates.found_meanwhile() {
+                let _ = writeln!(err, "{notice}");
+            }
+            match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(msg) => {
                     let _ = writeln!(err, "error: {msg}");

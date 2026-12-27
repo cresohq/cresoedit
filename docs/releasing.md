@@ -239,7 +239,7 @@ The `creso` command ([agent chat in the terminal](user/cli.md), `crates/creso-cl
 | `creso-cli-X.Y.Z-linux-aarch64.tar.gz` | `ubuntu-24.04-arm`, static musl build |
 | `creso-cli-X.Y.Z-macos-arm64.tar.gz` | `creso-mac`, signed and notarized |
 
-Each holds one folder `creso/` with the program, `LICENSE.txt`, and `Third-Party-Notices/` (only the dependencies of `creso`, and on Linux the license of musl). The names must not start with `cresoedit` or `CresoEdit`: the in-app updater, the cask, and the README links look for those.
+Each holds one folder `creso/` with the program, `LICENSE.txt`, and `Third-Party-Notices/` (only the dependencies of `creso`, and on Linux the license of musl). The names must not start with `cresoedit` or `CresoEdit`: the in-app updater, the cask, and the README links look for those. Do not rename the packages or move the program inside them: every installed `creso update` looks for exactly these names and for `creso/creso`, and starts the new program with `--version` before it replaces the old one (`crates/creso-update/src/cli.rs`).
 
 - **Linux.** The program is linked statically, so it runs whatever glibc the system has, and without graphics libraries. The script fails when the program needs any library.
 - **macOS.** The program gets the same Developer ID signature and hardened runtime as the app (see [macOS signing](macos-signing.md)). Apple cannot staple a notarization ticket to a plain program, so macOS looks it up online at the first start. The script does the same lookup (`codesign --check-notarization`) and fails when macOS does not find the ticket.

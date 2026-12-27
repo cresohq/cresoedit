@@ -150,7 +150,7 @@ pub(crate) fn stage_setup(
 
 /// A hidden path next to `path`: `.NAME<suffix>` in the same folder, so a rename stays on one
 /// file system.
-fn sibling(path: &Path, suffix: &str) -> Result<PathBuf, UpdateError> {
+pub(crate) fn sibling(path: &Path, suffix: &str) -> Result<PathBuf, UpdateError> {
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(UpdateError::NotWritable(path.to_path_buf()));
     };
@@ -161,7 +161,7 @@ fn sibling(path: &Path, suffix: &str) -> Result<PathBuf, UpdateError> {
 }
 
 /// Names the folder in the error when it could not be written.
-fn not_writable(err: UpdateError, dir: Option<&Path>) -> UpdateError {
+pub(crate) fn not_writable(err: UpdateError, dir: Option<&Path>) -> UpdateError {
     match (err, dir) {
         (UpdateError::Io(err), Some(dir)) if err.kind() == io::ErrorKind::PermissionDenied => {
             UpdateError::NotWritable(dir.to_path_buf())
@@ -170,7 +170,7 @@ fn not_writable(err: UpdateError, dir: Option<&Path>) -> UpdateError {
     }
 }
 
-fn reset_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn reset_dir(dir: &Path) -> io::Result<()> {
     match fs::remove_dir_all(dir) {
         Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
         _ => {}

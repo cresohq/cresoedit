@@ -14,7 +14,7 @@
 brew install cresohq/tap/creso
 ```
 
-Update it with `brew upgrade creso` and remove it with `brew uninstall creso`.
+Update it with `brew upgrade creso` (`creso update` only reminds you of that) and remove it with `brew uninstall creso`.
 
 ### Download
 
@@ -47,7 +47,7 @@ Every [CresoEdit release](https://github.com/cresohq/cresoedit/releases/latest) 
 
 The macOS program is signed and notarized by Apple. macOS checks that online when you start it for the first time, so be connected to the internet then.
 
-`creso` does not update itself. To update, repeat these steps with the newer release. To remove it, delete `~/.local/bin/creso`.
+Update it with [`creso update`](#updates). To remove it, delete `~/.local/bin/creso`.
 
 ### From source
 
@@ -59,6 +59,16 @@ cargo install --locked --git https://github.com/cresohq/cresoedit creso-cli
 
 Run the same command again to update, and `cargo uninstall creso-cli` to remove it.
 
+## Updates
+
+```bash
+creso update
+```
+
+This downloads the latest release, checks it against its checksum, and replaces the program you started. If anything fails, the version you have stays. It needs permission to write to the folder of `creso`; in `/usr/local/bin`, for example, run it with `sudo`. If Homebrew, Cargo, or a package manager installed `creso`, it changes nothing and tells you how to update instead.
+
+When you start a chat, `creso` asks GitHub at most once a day whether there is a newer release, without delaying the chat. If there is one, a line starting with `[update]` tells you so, at the start or the end of a chat. To turn this off, turn off **Check for updates automatically** in the CresoEdit app, or set `auto_check_updates = false` in its [`config.toml`](settings.md). `creso update` still works then.
+
 ## Start a chat
 
 ```bash
@@ -67,8 +77,9 @@ creso --list-providers      # installed agents and their accounts
 creso --provider claude     # start a chat
 ```
 
-| Option | Does |
+| Command or option | Does |
 |---|---|
+| `update` | Installs the latest release (see [Updates](#updates)) |
 | `--list-providers` | Lists the agents, whether they are installed, and their accounts |
 | `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
 | `--profile <name>` | Account to use, by its ID or label |

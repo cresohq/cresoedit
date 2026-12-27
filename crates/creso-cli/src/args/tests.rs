@@ -95,3 +95,21 @@ fn no_args_starts_chat_with_defaults() {
         Ok(CliAction::Chat(ChatOptions::default()))
     );
 }
+
+#[test]
+fn update_is_a_command_of_its_own() {
+    assert_eq!(parse_args(["update"]), Ok(CliAction::Update));
+    assert_eq!(parse_args(["update", "--help"]), Ok(CliAction::Help));
+    assert_eq!(
+        parse_args(["update", "now"]),
+        Err(ArgError::UnexpectedArgument(String::from("now")))
+    );
+    assert_eq!(
+        parse_args(["update", "--force"]),
+        Err(ArgError::UnknownFlag(String::from("--force")))
+    );
+    assert_eq!(
+        parse_args(["--provider", "codex", "update"]),
+        Err(ArgError::UnexpectedArgument(String::from("update")))
+    );
+}

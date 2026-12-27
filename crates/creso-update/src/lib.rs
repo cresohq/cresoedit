@@ -4,11 +4,14 @@
 //! every function that touches the network or the disk blocks and belongs on a background
 //! thread.
 //!
-//! macOS updates go through Sparkle and do not use this crate. Windows updates must be
+//! It also updates the `creso` command on Linux and macOS ([`apply_cli_update`]).
+//!
+//! macOS updates of the app go through Sparkle and do not use this crate. Windows updates must be
 //! signed with [`WINDOWS_RELEASE_KEY`].
 
 mod apply;
 mod checksum;
+mod cli;
 mod download;
 mod install;
 mod menu_entry;
@@ -22,6 +25,7 @@ mod verify;
 use std::path::PathBuf;
 
 pub use apply::{Installed, apply_update};
+pub use cli::{CliInstall, apply_cli_update, cli_package};
 pub use install::{Arch, Installation, PackageKind};
 pub use menu_entry::repair_menu_entry;
 pub use release::{
