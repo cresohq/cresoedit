@@ -1,0 +1,26 @@
+HOW TO REVIEW WITHOUT A COMPUTER
+1. Open the app. The first screen is "Pair a computer".
+2. Scroll down and tap "Try the Demo". No account, no computer, and no network connection are needed.
+3. You see a sample computer with two projects. Open "Fix the flaky upload test" and tap "Allow" to approve a command. Open "Coupons in the checkout" to accept a plan. Write a message in any chat: a sample answer appears.
+4. The tabs at the bottom show the archive, Git, Pilot, and routines. The gear opens the settings, with the licenses and the address of the source code.
+
+There is no login, so we give no demo account.
+
+WHAT THE APP IS
+CresoEdit is a free, open-source code editor for macOS, Linux, and Windows (https://github.com/cresohq/cresoedit). Coding agents work in it on the user's own computer. The "Remote Companion" is a part of the editor: when the user turns it on, the editor answers requests in the user's own network. This app is the client for it. It shows the chats of that computer and sends the user's answers. It is paired with a QR code or a one-time code that expires after two minutes.
+
+The app downloads and runs no code. Agents and commands run only on the user's computer. The app sells nothing, has no account, and has no server of ours: it connects only to the computers the user paired.
+
+WHY PLAIN HTTP IS ALLOWED IN THE LOCAL NETWORK (NSAppTransportSecurity)
+The editor runs on a private computer in the user's home or office network. Such a computer has no public name, so it cannot get a certificate that iOS trusts. Therefore the app allows HTTP for local connections only:
+- NSAllowsLocalNetworking: private IP addresses, .local names, and names without a dot.
+- NSExceptionDomains: fritz.box, home, home.arpa, internal, and lan. Home routers give devices in the local network names under these domains. home, home.arpa, internal, and lan do not exist on the public internet; fritz.box belongs to the maker of the FRITZ!Box routers and stands for the user's own router.
+NSAllowsArbitraryLoads is not set. Every other address needs HTTPS with a valid certificate.
+
+PERMISSIONS
+- Local network: asked at the first connection to a paired computer, never in the demo.
+- Camera: to scan the pairing code and to take a photo for a message.
+- Photos: the app uses the system's photo picker and gets only the pictures the user chooses.
+
+ENCRYPTION
+The app uses only the encryption of iOS: HTTPS and the Keychain.

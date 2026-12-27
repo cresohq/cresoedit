@@ -411,6 +411,20 @@ class MobileReleaseTests(unittest.TestCase):
         self.assertNotIn("KEYSTORE", text)
         self.assertNotIn("PIN_FILE", text)
 
+    def test_the_iphone_app_never_holds_up_android_or_reaches_apple(self):
+        text = MOBILE_RELEASE.read_text()
+        iphone = job_block(text, "iphone")
+        self.assertIn("runs-on: [self-hosted, macOS, ARM64, creso-mac]", iphone)
+        self.assertIn("needs: [build, sign]", iphone)
+        # Also after a failed Android signature, but never for a published release.
+        self.assertIn("if: ${{ !cancelled() && needs.build.result == 'success' }}", iphone)
+        self.assertNotRegex(text, r"needs:.*iphone")
+        self.assertIn("./scripts/ios-release.sh credentials", iphone)
+        self.assertIn("./scripts/ios-release.sh build", iphone)
+        # The signed app and the log of Xcode name the owner of the Apple account.
+        for word in ("ios-release.sh upload", "ios-release.sh validate", "altool", "upload-artifact", "gh release", "AuthKey"):
+            self.assertNotIn(word, iphone)
+
     def test_no_phone_release_is_the_latest(self):
         text = MOBILE_RELEASE.read_text()
         self.assertIn("--draft --latest=false", job_block(text, "draft"))

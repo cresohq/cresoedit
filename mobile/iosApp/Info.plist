@@ -23,6 +23,9 @@
 	<!-- Compose needs it to draw with more than 60 frames per second. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<!-- Only the encryption of iOS itself (HTTPS and the Keychain), which needs no export documents. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!--
@@ -77,6 +80,9 @@
 	<string>CresoEdit uses the camera to scan the pairing code and to take photos you attach to a message.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>CresoEdit connects to your computer in the local network to show and answer its agent chats.</string>
+	<!-- The system's picker needs no permission, so iOS never shows this. Apple's upload check may ask for it. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CresoEdit attaches the photos you choose to a message for your agent.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,0 +1,2 @@
+# Versions of the iPhone app that were sent to Apple. scripts/ios-release.sh adds them, and
+# scripts/mobile-release.py reads them.

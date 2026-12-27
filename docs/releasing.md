@@ -281,7 +281,7 @@ and release the phone app too when it says that the app changed. When it says th
    git push --atomic origin main "refs/tags/$tag"
    ```
 
-4. The **Phone App Release** workflow (`.github/workflows/mobile-release.yml`) checks the version, runs the app's tests, and builds the APK and the bundle for Google Play on GitHub without a key. The `creso-mac` runner signs both, GitHub attests them, and a draft gets `CresoEdit-X.Y.Z-android.apk` and `CresoEdit-X.Y.Z-android.aab`, each with its `.sha256`. After a failed run, start it again with `gh workflow run mobile-release.yml --ref main -f release_tag=mobile-v1.1.0`.
+4. The **Phone App Release** workflow (`.github/workflows/mobile-release.yml`) checks the version, runs the app's tests, and builds the APK and the bundle for Google Play on GitHub without a key. The `creso-mac` runner signs both, GitHub attests them, and a draft gets `CresoEdit-X.Y.Z-android.apk` and `CresoEdit-X.Y.Z-android.aab`, each with its `.sha256`. After a failed run, start it again with `gh workflow run mobile-release.yml --ref main -f release_tag=mobile-v1.1.0`. The draft is complete when the job `sign` is green: the job `iphone` after it is for [the iPhone app](#the-iphone-app), and Android never waits for it.
 5. Upload the `.aab` in the Play Console under **Test and release → Testing → Closed testing**, with the highlights as release notes. The tester list is the Google Group `cresoedit-android-testers@googlegroups.com`. Do not publish the draft.
 
 Once the app is public and the APK is offered on GitHub as well, publish the draft with exactly this command (in the browser, **Set as the latest release** would have to be off), and add the download to `docs/user/remote-companion.md`:
@@ -292,7 +292,7 @@ gh release edit "$tag" --draft=false --latest=false
 
 A phone release must never be the repository's *latest* release: installed Linux copies look there for updates, and the website for its downloads. After publishing, the job `keep-latest` checks that and makes the newest desktop release the latest again if necessary. Wait until it is green.
 
-A copy from GitHub looks for a new `mobile-v` tag with a published release at most once a day (`AppUpdates` in `mobile/shared`) and links to the release page. Copies from Google Play never do.
+A copy from GitHub looks for a new `mobile-v` tag with a published release at most once a day (`AppUpdates` in `mobile/shared`) and links to the release page. Copies from Google Play and the iPhone app never do.
 
 ### The Android signing key
 
@@ -303,6 +303,47 @@ One key signs every build of the app, wherever people get it. Android installs a
 - **Signing.** `./scripts/android-release-key.sh sign <in> <out>` signs an APK or a bundle (`.aab`) and refuses a result whose certificate is not the pinned one. It needs a JDK (`brew install openjdk@21`) and the Android build tools (`~/Library/Android/sdk`).
 - **Registration.** Google requires developers to register the application ID and the key for apps outside Google Play, too: since September 30, 2026 in some countries, worldwide from 2027. `dev.creso.edit` is registered with the fingerprint in the Play Console (**Android developer verification**) since 2026-12-27.
 - **Google Play.** For a new app, Google Play signs with a key of its own by default. Choose **Change key** under **Play app signing** and give it a copy of our key. This is possible only until the first release in the open testing or production track; do it before the first tester installs the app. Otherwise, copies from GitHub and from Google Play cannot update each other.
+
+### The iPhone app
+
+The iPhone app has the version and the tag of the Android app. It is never on GitHub: people get it from TestFlight and the App Store. The job `iphone` of the **Phone App Release** workflow builds and signs it on `creso-mac` after the Android app and leaves `CresoEdit-X.Y.Z-ios.ipa` in `~/Library/Application Support/cresoedit-release/iphone/` on that Mac. It sends nothing to Apple. Without the [credentials](#the-apple-account) it ends with a warning.
+
+`mobile-v1.0.0` has no iPhone app: it was tagged before the app had what Apple asks for. The first one needs a newer version, for Android and iPhone alike. `mobile-release.py state` does not ask for it, because it leaves out the iPhone app until its first upload.
+
+Sending a build to Apple, submitting it for review, and releasing it each need the maintainer's explicit permission. In a checkout of this repository on that Mac:
+
+```bash
+ipa="$HOME/Library/Application Support/cresoedit-release/iphone/CresoEdit-1.1.0-ios.ipa"
+./scripts/ios-release.sh validate "$ipa"   # Apple checks it; nothing is published
+./scripts/ios-release.sh upload "$ipa"     # App Store Connect, for TestFlight
+```
+
+1. `upload` accepts only an app that was built from its pushed tag, because [the license](../mobile/LICENSE) requires public source code for every version in a store. It adds the version to `mobile/iosApp/releases.txt`: commit that to `main`. From the first one on, `mobile-release.py state` also counts changes to the iPhone app, and it says when Apple never got the version of the last tag.
+2. After some minutes the build is under **TestFlight** in App Store Connect. Internal testers (up to 100 people of the team) get it at once. For other testers, fill in **Test Information** and submit it to the beta review.
+3. Go through [the test list](../mobile/store/test-on-iphone.md) on a real iPhone.
+4. For the App Store, create the version, paste the texts from [`mobile/store/`](../mobile/store/README.md), add the screenshots (`./scripts/ios-screenshots.sh`), choose the build, and submit it for review.
+5. Only when people can really install it, say so in `docs/user/remote-companion.md`.
+
+Apple accepts each build number once, so a rejected build needs a new version with a new tag. To build by hand, check out the tag and run `./scripts/ios-release.sh build`; the app is then in `target/ios`.
+
+`-exportArchive` could also upload by itself, but there are reports that this fails with an API key. Therefore the script signs first and uploads with `altool`, as [Apple describes](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds). Apple raises the oldest accepted Xcode every spring: `OLDEST_SDK` in `scripts/check-ios-app.py` follows [the requirements](https://developer.apple.com/news/upcoming-requirements/).
+
+### The Apple account
+
+Once, by the owner of the account in the Apple Developer Program:
+
+1. **Agreements:** accept what [App Store Connect](https://appstoreconnect.apple.com) asks for under **Business**. For the EU it also asks whether you are a trader (Digital Services Act); without an answer the app is not offered there. A trader's address, phone number, and email appear in the store.
+2. **Bundle ID:** on [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list), register the App ID `dev.creso.edit` (explicit, no capabilities). It is final.
+3. **App:** in App Store Connect, **Apps → + → New App**: iOS, the name from `mobile/store/en-US/name.txt`, English (U.S.), the bundle ID, and any SKU, for example `cresoedit-ios`. The store shows the name of the account's owner as the provider.
+4. **API key:** **Users and Access → Integrations → App Store Connect API → Team Keys → +**, with the role **Admin**. Smaller roles can upload, but by all reports cannot sign with the certificate that Apple keeps for the team. Apple offers the file `AuthKey_….p8` for download once.
+5. **Store it** in a terminal on the Mac of the `creso-mac` runner: `./scripts/ios-release.sh setup ~/Downloads/AuthKey_….p8`. It asks for the issuer ID (above the list of keys) and the team ID (**Membership details**), and writes all three to `~/Library/Application Support/cresoedit-release/apple/`, readable for this user only.
+6. **Back up** the key in a password manager and delete the download. It never goes into this repository, a GitHub secret, or a chat. If it leaks or gets lost, revoke it in App Store Connect and make a new one: unlike the Android key, nobody has to install the app again.
+
+There is no distribution certificate to back up: Xcode signs with one that Apple keeps in the cloud. If that is refused, create an **Apple Distribution** certificate in Xcode (**Settings → Accounts → Manage Certificates**) on that Mac; Xcode then finds it in the Keychain. The Developer ID certificate of the Mac app cannot sign an iPhone app.
+
+`./scripts/ios-release.sh credentials` says what is missing. The log of a workflow is public, and Xcode's messages can name the account's owner. So when signing fails there, the log only names the file on the Mac with the messages, `target/ios-release/export.log` in the runner's checkout. It is there until the next run.
+
+The Android app is built on GitHub, but the iPhone app on the Mac that has the keys. Gradle and Xcode get no credentials passed, but they run as the user who owns the files: look at new Gradle plugins and libraries before you tag a release.
 
 ## After publishing
 
