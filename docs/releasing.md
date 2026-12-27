@@ -116,7 +116,7 @@ Read every entry under **Unreleased** in the changelog and check that `docs/user
 
 ## Release
 
-Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the CresoEdit tag of the extension template to the new version (`CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. When the extension SDK changed since its last version on crates.io, raise its version as described in [Publish the extension SDK](#publish-the-extension-sdk). Run the checks, then tag and push the release commit:
+Before tagging, do the [signing rehearsal](#rehearse-the-signed-creso-build). Commit the workspace version bump, lockfile, and versioned changelog entry on `main`. Rename **Unreleased** to the version and open it with a `### Highlights` section: 3–5 short bullets on what users will notice most, above the detailed entries (an optional `### Note from the maintainer` may come first). When entries in the release thank outside reporters or contributors (`Thanks @<login> …`), end the Highlights with one more bullet that names them all, for example `- Thanks to @a, @b, and @c for reports and contributions!`; it does not count toward the 3–5 and goes into the release notes and the announcement with the other Highlights. The GitHub release notes are this section, and the release workflow refuses a version without Highlights (`scripts/release-notes.sh`). In the same commit, move the CresoEdit tag of the extension template to the new version (`CRESOEDIT_REF` in its release workflow, and the tag in its README and in `docs/extension-api.md`; `scripts/check-extension-template.py` fails when they differ), and remove the **After vX.Y.Z** marks in `docs/extension-api.md` for features the release contains. When the extension SDK changed since its last version on crates.io, raise its version as described in [Publish the extension SDK](#publish-the-extension-sdk). Run the checks, then tag and push the release commit:
 
 ```bash
 tag=v1.2.0
@@ -252,7 +252,9 @@ gh workflow run cli-packages.yml --ref main -f macos=signed
 
 Locally, `./scripts/package-cli.sh` writes to `target/cli-packages/` (`--out <dir>` for another folder). It needs `cargo-about` (see above); on Linux also `musl-gcc` (`musl-tools` on Ubuntu, `musl` on Arch) and `rustup target add <arch>-unknown-linux-musl`; on macOS `--unsigned` when you have no certificate.
 
-**First signed build.** Before the first release with `creso`, run the workflow with `macos=signed`, download the macOS archive from the run **with a browser**, unpack it, and start `creso --version` in Terminal on a Mac: it must print the version without a Gatekeeper message.
+### Rehearse the signed creso build
+
+Before each release, run the workflow on `main` with `macos=signed` (the command above) and wait until it is green. It publishes nothing, takes about five minutes, and finds an expired certificate, a locked Keychain, or a broken notary profile before a tag exists. The app is signed and notarized with the same certificate and profile. A green `macos-arm64` job means that Apple accepted the program and that macOS finds its ticket, which is what Gatekeeper checks after a browser download.
 
 ## After publishing
 
@@ -289,7 +291,7 @@ By hand: compute the checksum with `shasum -a 256`, run `python3 -I scripts/rele
 
 ## Update the Homebrew formula
 
-The `homebrew-formula` job downloads the published `creso` packages, checks them against their `.sha256` files, fills the template [`packaging/homebrew/creso.rb`](../packaging/homebrew/creso.rb) with the version and the checksums, and pushes it as `Formula/creso.rb` to `cresohq/homebrew-tap`, with the same deploy key as the cask and after the cask job. It never goes back to an older version. The first release with `creso` packages creates the file; add `brew install cresohq/tap/creso` to the tap's README then. Change the formula in the template, never only in the tap: the next release overwrites it.
+The `homebrew-formula` job downloads the published `creso` packages, checks them against their `.sha256` files, fills the template [`packaging/homebrew/creso.rb`](../packaging/homebrew/creso.rb) with the version and the checksums, and pushes it as `Formula/creso.rb` to `cresohq/homebrew-tap`, with the same deploy key as the cask and after the cask job. It never goes back to an older version. The first release with `creso` packages creates the file. Afterwards, check that the tap's README names `brew install cresohq/tap/creso`; if it does not, add it and push. Change the formula in the template, never only in the tap: the next release overwrites it.
 
 By hand, with a clone of the tap in `<tap>`:
 
