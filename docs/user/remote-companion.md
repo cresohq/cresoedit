@@ -71,6 +71,8 @@ Behind an HTTPS reverse proxy, the app accepts the certificates the phone's brow
 
 ## Talk to your agents: Live
 
+The phone app that testers get (version 1.0.1) does not have Live yet; it follows in a later version. Until then, only an app that you [build from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile) has it.
+
 In the phone app you can call your computer and talk to it, for example on a walk: ask what your agents are doing, give them work, and answer their questions. One of your own agents holds the conversation, so any provider works, with your existing account. It costs what a chat with that agent costs.
 
 It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics card with Vulkan answers at once. Without a graphics card, the processor speaks; that takes a fast desktop processor with many cores and about 3.5 GB of memory during the call, so many computers without one are too slow. When the computer cannot speak without gaps, the call ends and says so. That can also happen while it is busy with something else, such as a large build.
@@ -99,6 +101,8 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 When no call has been made for a few minutes, the voice and the Whisper model are removed from memory. While you never use Live, it costs nothing.
 
 ## Read replies aloud on the phone
+
+Like Live, this is not in version 1.0.1 of the phone app yet. On the computer, [reading replies aloud](speech-input.md#read-replies-aloud) already works.
 
 The phone app can read a single reply to you, with the same voice as Live. On the computer, download the voice and turn on **Read replies aloud** under **Settings → Speech → Voice**. Every finished agent reply in the app then has a speaker button next to its name, also in archived chats. Tap it to listen, tap it again to stop. [**Speaking speed**](speech-input.md#voice) on the computer also applies here.
 
