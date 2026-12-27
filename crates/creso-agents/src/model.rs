@@ -21,7 +21,10 @@ pub use background::{
 };
 pub use command::AgentCommand;
 pub use edited_files::collect_chat_edited_files;
-pub use message::{ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt};
+pub use message::{
+    ChatMessage, ChatMessageRole, ContextAttachment, PromptQueue, QueuedPrompt,
+    last_non_empty_assistant_text,
+};
 pub use plan::{AgentPlan, PlanDecision, PlanPhase, PlanTodo, PlanTodoStatus};
 pub use provider::{ALL_PROVIDERS, CliStatus, InstallMethod, ProviderId};
 pub use reset_credits::{ResetCredit, ResetCreditStatus, ResetCredits, ResetOutcome};

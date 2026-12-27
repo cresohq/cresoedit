@@ -19,6 +19,7 @@ use tracing::info;
 use super::AgentRegistry;
 use super::chat_start::{ChatStart, start_config};
 use super::cli_cache::SharedCliState;
+use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
@@ -343,7 +344,7 @@ impl AgentRegistry {
             return false;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let note = Self::delegation_note(&canonical_cwd, local_id, cx);
+        let note = creso_agents::delegation::next_note(&RunHost(cx), &canonical_cwd, local_id);
         let Some((chat_id, cleared_usage_limit)) = cx.update_global::<Self, _>(|reg, cx| {
             let s = reg
                 .workspaces
@@ -375,7 +376,7 @@ impl AgentRegistry {
             };
             let wire_prompt = s.background.prompt_with_cancelled_note(wire_prompt);
             let noted = note.as_ref().and_then(|note| {
-                super::delegation::guidance::wire_with_note(prompt, &wire_prompt, note)
+                creso_agents::delegation::wire_with_note(prompt, &wire_prompt, note)
                     .map(|wire| (wire, matches!(note, DelegationNote::Guidance(_))))
             });
             let (wire_prompt, guidance_sent) = noted.unwrap_or((wire_prompt, false));

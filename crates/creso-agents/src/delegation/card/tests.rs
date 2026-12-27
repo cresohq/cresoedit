@@ -1,50 +1,16 @@
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
-
-use creso_agents::creso_mcp::delegation::{DelegationOutcome, DelegationStatus, ResolvedTarget};
-use creso_agents::{
-    ChatMessage, ChatMessageRole, McpCall, PermissionOption, PermissionOptionKind,
-    PermissionRequest, ProviderId, SubagentState, SubagentStatus, ToolCallEntry, ToolCallInfo,
-    ToolCallStatus, group_tool_calls, place_in_launch_message, subagent_status,
-};
+use std::sync::Arc;
 
 use super::{
-    DelegationBook, LAUNCH_PREFIX, RunEntry, child_result, claim_parent_call,
-    delegation_restart_due, finish_launch, is_routed_from, launch_info, mirror_call, outcome,
-    parse_routed_permission, route_permission, settle_interrupted_runs, synthetic_launch,
+    LAUNCH_PREFIX, claim_parent_call, finish_launch, launch_info, mirror_call,
+    settle_interrupted_runs, synthetic_launch,
 };
-use crate::agent_panel::AgentSessionState;
-
-fn target() -> ResolvedTarget {
-    ResolvedTarget {
-        id: String::from("codex@gpt-5"),
-        provider: ProviderId::Codex,
-        profile: None,
-        model: Some(String::from("gpt-5")),
-        roles: vec![String::from("review")],
-    }
-}
-
-fn message(
-    id: u64,
-    role: ChatMessageRole,
-    text: &str,
-    calls: Vec<ToolCallInfo>,
-) -> Arc<ChatMessage> {
-    Arc::new(ChatMessage {
-        id,
-        role,
-        text: text.to_owned(),
-        thinking: String::new(),
-        tool_calls: calls,
-        context_chips: Vec::new(),
-        checkpoint: None,
-        plan: None,
-        is_streaming: false,
-        created_at_secs: None,
-        provider: None,
-    })
-}
+use crate::creso_mcp::delegation::{DelegationOutcome, DelegationStatus};
+use crate::delegation::book::outcome;
+use crate::delegation::book::tests::{message, target};
+use crate::{
+    ChatMessage, ChatMessageRole, McpCall, SubagentState, SubagentStatus, ToolCallEntry,
+    ToolCallInfo, ToolCallStatus, group_tool_calls, place_in_launch_message, subagent_status,
+};
 
 fn delegate_call(id: &str, arguments: &str, status: ToolCallStatus) -> ToolCallInfo {
     ToolCallInfo {
@@ -59,79 +25,6 @@ fn delegate_call(id: &str, arguments: &str, status: ToolCallStatus) -> ToolCallI
         }),
         ..ToolCallInfo::default()
     }
-}
-
-pub(in crate::agent_registry::delegation) fn entry(
-    run_id: u64,
-    child: u64,
-    chat: &str,
-    launch: &str,
-) -> RunEntry {
-    RunEntry {
-        run_id,
-        child,
-        project: PathBuf::from("/repo"),
-        parent_chat_id: chat.to_owned(),
-        launch_call_id: launch.to_owned(),
-        target: target(),
-        reply: None,
-        started: std::time::Instant::now(),
-        read_only: false,
-        background: true,
-        role: None,
-        first_message: 0,
-        initial_cost: 0.0,
-        initial_tokens: 0,
-        fallback: super::RunFallback::default(),
-    }
-}
-
-#[test]
-fn account_hint_changes_allow_follow_ups_but_account_switches_do_not()
--> Result<(), Box<dyn std::error::Error>> {
-    let mut before = target();
-    before.profile = creso_agents::AgentProfilesConfig::default()
-        .active_profile(ProviderId::Codex)
-        .cloned();
-    let mut after = before.clone();
-    let profile = after.profile.as_mut().ok_or("missing default profile")?;
-    profile.account_hint = Some("refreshed".into());
-    profile.label = "Renamed".into();
-    assert!(super::same_account(&before, &after));
-    after.profile.as_mut().ok_or("missing profile")?.id = "another".into();
-    assert!(!super::same_account(&before, &after));
-    Ok(())
-}
-
-#[test]
-fn book_enforces_parallel_limit_and_finds_runs() {
-    let mut book = DelegationBook::default();
-    assert!(book.can_start(1));
-    let first = book.next_run_id();
-    book.insert(entry(first, 10, "chat-a", "call-1"));
-    assert!(!book.can_start(1));
-    assert!(book.can_start(2));
-    let second = book.next_run_id();
-    assert_ne!(first, second);
-    book.insert(entry(second, 11, "chat-a", "call-2"));
-
-    assert_eq!(book.run_of_child(11).map(|run| run.run_id), Some(second));
-    assert_eq!(
-        book.runs_of_chat(Path::new("/repo"), "chat-a"),
-        vec![first, second]
-    );
-    assert_eq!(
-        book.runs_of_chat(Path::new("/other"), "chat-a"),
-        Vec::<u64>::new()
-    );
-    assert_eq!(
-        book.run_of_launch(Path::new("/repo"), "chat-a", "call-2"),
-        Some(second)
-    );
-    assert!(book.take(first).is_some());
-    // A second end of the same run (timeout after completion) does nothing.
-    assert!(book.take(first).is_none());
-    assert_eq!(book.running(), 1);
 }
 
 #[test]
@@ -235,37 +128,6 @@ fn nested_parent_ids_keep_their_prefix() {
         mirror_call(&inner, "L").parent_call_id.as_deref(),
         Some("L/t1")
     );
-}
-
-#[test]
-fn permissions_are_labeled_and_routed_back() {
-    let request = PermissionRequest {
-        request_id: String::from("req:42"),
-        title: String::from("Run cargo test"),
-        detail: String::new(),
-        tool_name: None,
-        command: Some(String::from("cargo test")),
-        file_path: None,
-        crosses_sandbox_boundary: false,
-        mcp_server: None,
-        options: vec![PermissionOption {
-            option_id: String::from("allow"),
-            label: String::from("Allow"),
-            kind: PermissionOptionKind::AllowOnce,
-        }],
-    };
-    let routed = route_permission(&request, 9, "Cursor · Work");
-    assert_eq!(routed.title, "Subagent Cursor · Work: Run cargo test");
-    assert_eq!(routed.command, request.command);
-    assert_eq!(
-        parse_routed_permission(&routed.request_id),
-        Some((9, "req:42"))
-    );
-    assert!(is_routed_from(&routed, 9));
-    assert!(!is_routed_from(&routed, 8));
-    assert!(!is_routed_from(&request, 9));
-    assert_eq!(parse_routed_permission("req:42"), None);
-    assert_eq!(parse_routed_permission("creso-delegate:x:1"), None);
 }
 
 #[test]
@@ -392,58 +254,6 @@ fn a_claimed_call_keeps_the_agents_own_status() {
 }
 
 #[test]
-fn child_result_reads_answer_and_changed_files() {
-    let edit = ToolCallInfo {
-        call_id: String::from("e"),
-        name: String::from("edit"),
-        status: ToolCallStatus::Completed,
-        touched_files: vec![PathBuf::from("/repo/src/lib.rs")],
-        ..ToolCallInfo::default()
-    };
-    let messages = vec![
-        message(1, ChatMessageRole::User, "task", Vec::new()),
-        message(2, ChatMessageRole::Assistant, "  Fixed it.  ", vec![edit]),
-    ];
-    let (answer, files) = child_result(&messages, Path::new("/repo"));
-    assert_eq!(answer.as_deref(), Some("Fixed it."));
-    assert_eq!(
-        files,
-        vec![format!("src{}lib.rs", std::path::MAIN_SEPARATOR)]
-    );
-    assert_eq!(child_result(&[], Path::new("/repo")), (None, Vec::new()));
-}
-
-#[test]
-fn replies_reach_the_waiting_call() {
-    let (tx, rx) = mpsc::sync_channel(1);
-    let mut run = entry(1, 2, "chat", "call");
-    run.reply = Some(tx);
-    let result = outcome(
-        &target(),
-        DelegationStatus::Completed,
-        (None, Vec::new()),
-        None,
-    );
-    DelegationBook::default().complete(run, result.clone(), true, &|_| Vec::new());
-    assert_eq!(rx.try_recv().ok(), Some(Ok(result.to_json())));
-}
-
-#[test]
-fn runs_without_their_chat_or_subagent_are_orphans() {
-    let mut book = DelegationBook::default();
-    book.insert(entry(1, 10, "chat-a", "call-1"));
-    book.insert(entry(2, 11, "chat-b", "call-2"));
-    book.insert(entry(3, 12, "chat-a", "call-3"));
-    // chat-b was closed; subagent 12 is gone.
-    let live = |chat: &str, child: u64| chat == "chat-a" && child != 12;
-    assert_eq!(book.orphaned_runs(Path::new("/repo"), live), vec![2, 3]);
-    assert_eq!(
-        book.orphaned_runs(Path::new("/other"), |_, _| false),
-        Vec::<u64>::new()
-    );
-}
-
-#[test]
 fn runs_saved_while_going_on_end_as_stopped() {
     let running = synthetic_launch(4, launch_info("Codex", "Review", "Check the diff"));
     let inner = ToolCallInfo {
@@ -453,9 +263,9 @@ fn runs_saved_while_going_on_end_as_stopped() {
     };
     let native = ToolCallInfo {
         call_id: String::from("task-1"),
-        subagent: Some(creso_agents::SubagentInfo {
+        subagent: Some(crate::SubagentInfo {
             state: Some(SubagentState::Running),
-            ..creso_agents::SubagentInfo::default()
+            ..crate::SubagentInfo::default()
         }),
         ..ToolCallInfo::default()
     };
@@ -487,49 +297,4 @@ fn runs_saved_while_going_on_end_as_stopped() {
             (ToolCallStatus::Pending, Some(SubagentState::Running)),
         ]
     );
-}
-
-#[test]
-fn a_changed_delegation_choice_reconnects_only_an_idle_chat() {
-    let mut session = AgentSessionState::new(
-        1,
-        String::from("chat"),
-        PathBuf::from("/repo"),
-        ProviderId::Codex,
-        None,
-        None,
-        String::from("New chat"),
-    );
-    session.hub_connected = true;
-    session.run_state = creso_agents::AgentRunState::Idle;
-    session.remote_session_id = Some(String::from("thread-1"));
-    assert!(!delegation_restart_due(&session, true));
-    session.delegation.enabled = true;
-    assert!(delegation_restart_due(&session, true));
-    // Delegation off in Settings: the chat wants no tools, as it started.
-    assert!(!delegation_restart_due(&session, false));
-    session.run_state = creso_agents::AgentRunState::Working;
-    assert!(!delegation_restart_due(&session, true));
-    session.run_state = creso_agents::AgentRunState::Idle;
-    session.mcp.delegate_wanted = true;
-    assert!(!delegation_restart_due(&session, true));
-}
-
-#[test]
-fn a_moved_custom_server_ends_follow_ups() -> Result<(), Box<dyn std::error::Error>> {
-    let mut profiles = creso_agents::AgentProfilesConfig::default();
-    let id = profiles.save_custom_server(None, "Workstation", "10.0.0.5:8000")?;
-    let on_server = |profiles: &creso_agents::AgentProfilesConfig| {
-        let profile_id = creso_agents::custom_server_profile_id(ProviderId::Codex, &id);
-        let mut target = target();
-        target.profile = profiles.profile_by_id(&profile_id).cloned();
-        target
-    };
-    let before = on_server(&profiles);
-    assert!(before.profile.is_some());
-    profiles.save_custom_server(Some(&id), "Renamed", "10.0.0.5:8000")?;
-    assert!(super::same_account(&before, &on_server(&profiles)));
-    profiles.save_custom_server(Some(&id), "Renamed", "10.0.0.6:8000")?;
-    assert!(!super::same_account(&before, &on_server(&profiles)));
-    Ok(())
 }

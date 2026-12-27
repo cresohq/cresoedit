@@ -3,10 +3,12 @@
 
 use std::path::Path;
 
+use creso_agents::delegation as runs;
 use creso_agents::{AgentRunState, LocalSessionId};
 use gpui_kit::{App, BorrowAppContext};
 
 use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::delegation::RunHost;
 use crate::agent_registry::runtime::normalize_workspace_path;
 
 impl AgentRegistry {
@@ -27,7 +29,7 @@ impl AgentRegistry {
             return Ok(());
         }
         let res = cx.global::<Self>().hub.cancel_turn(local_id);
-        Self::cancel_delegations_of_session(&canonical_cwd, local_id, cx);
+        runs::cancel_runs_of(&mut RunHost(cx), &canonical_cwd, local_id);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }
@@ -47,12 +49,12 @@ impl AgentRegistry {
             return Ok(());
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        if let Some(res) = Self::answer_routed_permission(
+        if let Some(res) = runs::answer_routed_permission(
+            &mut RunHost(cx),
             &canonical_cwd,
             local_id,
             &request_id,
             option_id.clone(),
-            cx,
         ) {
             Self::notify_workspace_windows(&canonical_cwd, cx);
             return res;
@@ -69,7 +71,7 @@ impl AgentRegistry {
             }
             reg.hub.respond_permission(local_id, request_id, option_id)
         });
-        Self::surface_child_permission_of(&canonical_cwd, local_id, cx);
+        runs::surface_prompt_of(&mut RunHost(cx), &canonical_cwd, local_id);
         Self::notify_workspace_windows(&canonical_cwd, cx);
         res
     }

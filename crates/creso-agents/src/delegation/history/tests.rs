@@ -1,4 +1,4 @@
-use super::super::model::{outcome, tests::entry};
+use super::super::book::{outcome, tests::entry};
 use super::*;
 
 fn finish(book: &mut DelegationBook, id: u64, status: DelegationStatus) -> Option<String> {
@@ -11,7 +11,7 @@ fn finish(book: &mut DelegationBook, id: u64, status: DelegationStatus) -> Optio
     );
     result.details.run_id = id;
     book.overlap(&run, &mut result);
-    book.complete(run, result, true, &|_| Vec::new())
+    book.complete(run, result, true, Instant::now(), &|_| Vec::new())
 }
 
 fn parallel() -> DelegationBook {
@@ -26,7 +26,14 @@ fn parallel() -> DelegationBook {
 fn wait_any_then_timeout_does_not_swallow_future_wakes() {
     let mut book = parallel();
     let (tx, rx) = mpsc::sync_channel(1);
-    let wait = book.wait(vec![1, 2], WaitMode::Any, LIFETIME, tx, &|_| Vec::new());
+    let wait = book.wait(
+        vec![1, 2],
+        WaitMode::Any,
+        LIFETIME,
+        tx,
+        Instant::now(),
+        &|_| Vec::new(),
+    );
     assert!(wait.is_some());
     assert!(rx.try_recv().is_err());
     assert!(finish(&mut book, 1, DelegationStatus::Completed).is_none());
@@ -39,8 +46,15 @@ fn wait_any_then_timeout_does_not_swallow_future_wakes() {
         Some("running")
     );
     let (tx, rx) = mpsc::sync_channel(1);
-    if let Some(wait) = book.wait(vec![1, 2], WaitMode::All, LIFETIME, tx, &|_| Vec::new()) {
-        book.answer_wait(wait, &|_| vec![String::from("search")]);
+    if let Some(wait) = book.wait(
+        vec![1, 2],
+        WaitMode::All,
+        LIFETIME,
+        tx,
+        Instant::now(),
+        &|_| Vec::new(),
+    ) {
+        book.answer_wait(wait, Instant::now(), &|_| vec![String::from("search")]);
     }
     assert!(rx.try_recv().is_ok_and(|v| {
         v.is_ok_and(|v| v.pointer("/runs/1/tool_calls/0") == Some(&json!("search")))
@@ -53,7 +67,14 @@ fn wait_any_then_timeout_does_not_swallow_future_wakes() {
 fn all_includes_stopped_results_and_suppresses_wakes() {
     let mut book = parallel();
     let (tx, rx) = mpsc::sync_channel(1);
-    book.wait(vec![1, 2], WaitMode::All, LIFETIME, tx, &|_| Vec::new());
+    book.wait(
+        vec![1, 2],
+        WaitMode::All,
+        LIFETIME,
+        tx,
+        Instant::now(),
+        &|_| Vec::new(),
+    );
     assert!(finish(&mut book, 1, DelegationStatus::Cancelled).is_none());
     assert!(rx.try_recv().is_err());
     assert!(finish(&mut book, 2, DelegationStatus::Failed).is_none());
@@ -91,7 +112,7 @@ fn overlap_and_results_are_scoped_to_concurrent_runs_of_one_chat() {
     book.insert(entry(4, 4, "chat", "call"));
     finish(&mut book, 4, DelegationStatus::Completed);
     for id in 1..=4 {
-        let files = book.status(id, &|_| Vec::new());
+        let files = book.status(id, Instant::now(), &|_| Vec::new());
         assert_eq!(
             files.get("overlap"),
             Some(&if id <= 2 {

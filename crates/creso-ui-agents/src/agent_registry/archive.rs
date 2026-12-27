@@ -13,6 +13,7 @@ use super::archive_restore::{
     CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,
     answer_plan, restore_prompt, step_restore,
 };
+use super::delegation::RunHost;
 use super::reconnect::missing_profile_notice;
 use super::{AgentRegistry, SharedCliState, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;
@@ -103,7 +104,7 @@ impl AgentRegistry {
             titles
         });
         // Subagents of a closed chat have nobody left to answer.
-        Self::cancel_orphaned_delegations(&canonical_cwd, cx);
+        creso_agents::delegation::cancel_orphans(&mut RunHost(cx), &canonical_cwd);
         Self::reschedule_usage_limit_timer(cx);
         Self::evict_if_unused(&canonical_cwd, cx);
         Self::notify_archive_changed(&canonical_cwd, cx);

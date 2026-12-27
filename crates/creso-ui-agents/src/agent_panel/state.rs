@@ -128,7 +128,7 @@ pub struct AgentSessionState {
     /// A picked model the agent only applies fully after a restart.
     pub model_restart: ModelRestart,
     /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
-    pub delegation: crate::agent_registry::delegation::SessionDelegation,
+    pub delegation: creso_agents::delegation::SessionDelegation,
 }
 
 impl std::fmt::Debug for AgentSessionState {
@@ -222,7 +222,7 @@ impl AgentSessionState {
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
             model_restart: ModelRestart::default(),
-            delegation: crate::agent_registry::delegation::SessionDelegation::default(),
+            delegation: creso_agents::delegation::SessionDelegation::default(),
         }
     }
 
@@ -265,9 +265,7 @@ impl AgentSessionState {
             config_options: Vec::new(),
             commands: None,
             usage: stored.usage,
-            messages: crate::agent_registry::delegation::model::settle_interrupted_runs(
-                stored.messages,
-            ),
+            messages: creso_agents::delegation::settle_interrupted_runs(stored.messages),
             next_message_id: next_id,
             pending_permission: None,
             queued_permissions: VecDeque::new(),
@@ -301,7 +299,7 @@ impl AgentSessionState {
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
             model_restart: ModelRestart::default(),
-            delegation: crate::agent_registry::delegation::SessionDelegation::enabled(
+            delegation: creso_agents::delegation::SessionDelegation::enabled(
                 stored.delegation.is_on(),
             ),
         }

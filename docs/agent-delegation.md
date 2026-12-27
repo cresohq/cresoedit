@@ -41,8 +41,13 @@ delegation on. The per-session token decides which tools a call may use; the bri
 
 A target whose provider is turned off or whose account profile was removed is never used, and
 CresoEdit never falls back to another account. The run starts the target's CLI only when the
-call arrives (`crates/creso-ui-agents/src/agent_registry/delegation.rs`). Listing agents also
-probes CLI readiness on demand.
+call arrives. Listing agents also probes CLI readiness on demand.
+
+What happens in a run is decided in `crates/creso-agents/src/delegation.rs`, without any user
+interface: starting, time limits, retries, follow-ups, waits, permission prompts, and results. The
+app implements its `DelegationHost` trait in
+`crates/creso-ui-agents/src/agent_registry/delegation/host.rs`, which gives it the open sessions,
+settings, and timers.
 
 ## Rules for subagents
 

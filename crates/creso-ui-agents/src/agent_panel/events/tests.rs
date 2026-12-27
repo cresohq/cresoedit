@@ -645,7 +645,7 @@ fn delegated_subagents_follow_the_parents_approval_mode() {
     };
     let mut child = session();
     child.ephemeral = true;
-    child.delegation.child = Some(crate::agent_registry::delegation::model::ChildLink {
+    child.delegation.child = Some(creso_agents::delegation::ChildLink {
         read_only: false,
         run_id: 1,
         parent_chat_id: String::from("parent"),

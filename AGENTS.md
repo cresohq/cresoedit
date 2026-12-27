@@ -22,7 +22,7 @@ SDK types are `#[non_exhaustive]`, so the host's matches on them end in `_` arms
 - `creso-history`: Local file history (every version of project files seen on disk, restoring earlier versions, undoing one agent turn's file changes with a three-way merge).
 - `creso-pilot`: Creso Pilot logic without UI (queue, provider fallback, state machine, workflow prompt, per-project storage).
 - `creso-terminal`: PTY session and VT100 emulation.
-- `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager.
+- `creso-agents`: Agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs (a host trait connects them to the app).
 - `creso-i18n`: Every interface text by language (`locales/<language>/<area>.toml`, compiled in), used by the UI crates only.
 - `creso-extensions` / `creso-extension-api`: Native extensions, catalog, color API. `creso-extension-api` is the extension SDK: published on crates.io under its own semver version and `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL); see "Publish the extension SDK" in `docs/releasing.md`.
 - `creso-speech`: Local Whisper models (download/cache) and offline transcription (FFI only here).

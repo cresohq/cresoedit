@@ -19,6 +19,7 @@ use tracing::info;
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;
 use super::commands::CreatedChat;
+use super::delegation::RunHost;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -507,8 +508,8 @@ impl AgentRegistry {
             .map(|session| session.local_id);
         let Some(local_id) = local_id else { return };
         // Its CLI closes: the subagents it waits on would answer nobody.
-        Self::cancel_delegations_of_session(cwd, local_id, cx);
-        Self::release_chat_children(cwd, chat_id, cx);
+        creso_agents::delegation::cancel_runs_of(&mut RunHost(cx), cwd, local_id);
+        creso_agents::delegation::release_chat_children(&mut RunHost(cx), cwd, chat_id);
         cx.update_global::<Self, _>(|reg, cx| {
             let Some(session) = reg
                 .workspaces

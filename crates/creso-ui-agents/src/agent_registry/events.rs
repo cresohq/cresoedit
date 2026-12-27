@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use creso_agents::delegation::{self as runs, DelegationHost as _};
 use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
     SteerOutcome,
@@ -12,6 +13,7 @@ use creso_agents::{
 use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
+use super::delegation::RunHost;
 use super::desktop::DesktopUpdateBatch;
 use super::ephemeral::{EphemeralFailure, EphemeralResult};
 use super::queue_policy::{QueueAction, queue_action};
@@ -66,7 +68,7 @@ impl AgentRegistry {
             else {
                 continue;
             };
-            if Self::close_autonomous_child(&canonical_cwd, local_id, &event, cx) {
+            if runs::close_stray_child(&mut RunHost(cx), &canonical_cwd, local_id, &event) {
                 continue;
             }
             let event = if cx
@@ -89,7 +91,7 @@ impl AgentRegistry {
                 event,
                 AgentEvent::UsageUpdated { .. } | AgentEvent::AccountUpdated { .. }
             );
-            let child_change = super::delegation::child_change(&event, cx);
+            let child_change = runs::child_change(RunHost(cx).book(), &event);
             let (effect, history, synced_cwds) = cx.update_global::<Self, _>(|reg, _| {
                 let mut session = reg
                     .workspaces
@@ -136,7 +138,7 @@ impl AgentRegistry {
             };
             Self::apply_agent_effect(&canonical_cwd, local_id, effect, cx);
             if let Some(change) = child_change {
-                Self::mirror_child_change(&canonical_cwd, local_id, &change, cx);
+                runs::mirror_child_change(&mut RunHost(cx), &canonical_cwd, local_id, &change);
             }
             queue_desktop_update(&mut pending_notifications, canonical_cwd, update);
             for synced_cwd in synced_cwds {
@@ -250,7 +252,7 @@ impl AgentRegistry {
                     false,
                     cx,
                 );
-                Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+                runs::cancel_runs_of(&mut RunHost(cx), canonical_cwd, local_id);
                 Self::deliver_ephemeral_error(
                     canonical_cwd,
                     local_id,
@@ -268,10 +270,10 @@ impl AgentRegistry {
         message: String,
         cx: &mut App,
     ) {
-        Self::note_session_usage_limit(canonical_cwd, local_id, Some(&message), cx);
+        runs::note_usage_limit(&mut RunHost(cx), canonical_cwd, local_id, Some(&message));
         // A failed turn waits on no subagent; a failed subagent ends its run below.
-        if !Self::is_delegated_child(canonical_cwd, local_id, cx) {
-            Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+        if !runs::is_child(&RunHost(cx), canonical_cwd, local_id) {
+            runs::cancel_runs_of(&mut RunHost(cx), canonical_cwd, local_id);
             Self::maybe_arm_usage_limit_continue_on_error(canonical_cwd, local_id, &message, cx);
         }
         Self::fire_turn_watcher(canonical_cwd, local_id, Some(message.clone()), false, cx);
@@ -341,15 +343,15 @@ impl AgentRegistry {
     ) {
         let cancelled = crate::agent_panel::is_cancel_reason(stop_reason);
         if !cancelled {
-            Self::note_session_usage_limit(canonical_cwd, local_id, None, cx);
+            runs::note_usage_limit(&mut RunHost(cx), canonical_cwd, local_id, None);
         }
-        if Self::finish_delegated_turn(canonical_cwd, local_id, cancelled, cx) {
+        if runs::finish_child_turn(&mut RunHost(cx), canonical_cwd, local_id, cancelled) {
             return;
         }
         if cancelled {
-            Self::cancel_delegations_of_session(canonical_cwd, local_id, cx);
+            runs::cancel_runs_of(&mut RunHost(cx), canonical_cwd, local_id);
         } else if outcome != TurnOutcome::WaitingForPlan {
-            Self::end_foreground_runs(canonical_cwd, local_id, cx);
+            runs::end_foreground_runs(&mut RunHost(cx), canonical_cwd, local_id);
         }
         Self::finish_ephemeral_if_needed(canonical_cwd, local_id, outcome, cx);
         cx.update_global::<Self, _>(|reg, cx| {
@@ -439,7 +441,12 @@ impl AgentRegistry {
         failure: EphemeralFailure,
         cx: &mut App,
     ) {
-        if Self::fail_delegated_session(canonical_cwd, local_id, failure.agent_text(), cx) {
+        if runs::fail_child(
+            &mut RunHost(cx),
+            canonical_cwd,
+            local_id,
+            failure.agent_text(),
+        ) {
             return;
         }
         let owner_window_id = cx
@@ -621,7 +628,7 @@ impl AgentRegistry {
         });
 
         let Some((chat_id, item)) = next_item else {
-            Self::dispatch_delegation_wake(canonical_cwd, local_id, cx);
+            runs::dispatch_wake(&mut RunHost(cx), canonical_cwd, local_id);
             return;
         };
 
