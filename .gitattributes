@@ -1,3 +1,8 @@
 # Parallel agent branches each add a bullet under "Unreleased": keep both sides
 # instead of stopping on a merge conflict.
 CHANGELOG.md merge=union
+
+# GitHub's language statistics describe the app: leave out the phone app (its own
+# project) and the build and release scripts.
+mobile/** -linguist-detectable
+scripts/** -linguist-detectable
