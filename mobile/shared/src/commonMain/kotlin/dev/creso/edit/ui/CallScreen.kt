@@ -235,7 +235,9 @@ private fun statusText(status: CallStatus): String = when (status) {
 
 @Composable
 private fun CallState(call: LiveCall) {
-    val color = when (call.status) {
+    // Who speaks before the microphone is open is not heard.
+    val isOpening = call.status == CallStatus.Listening && !call.isMicrophoneOpen
+    val color = if (isOpening) Creso.colors.muted else when (call.status) {
         CallStatus.Listening -> Creso.colors.ok
         CallStatus.Working, CallStatus.Speaking -> Creso.colors.accent
         CallStatus.Reconnecting, CallStatus.OnHold -> Creso.colors.warn
@@ -247,7 +249,7 @@ private fun CallState(call: LiveCall) {
         Alignment.CenterVertically,
     ) {
         Dot(color, size = 12)
-        Text(statusText(call.status), style = MaterialTheme.typography.titleMedium)
+        Text(if (isOpening) "One moment…" else statusText(call.status), style = MaterialTheme.typography.titleMedium)
     }
 }
 

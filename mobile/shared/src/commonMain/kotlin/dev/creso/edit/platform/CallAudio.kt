@@ -28,10 +28,11 @@ enum class CallAudioEvent {
 /** Ears and voice of one call. Used from the main thread. */
 interface CallSound {
     /**
-     * Listens for one utterance, which ends with a pause. [onText] gets what was understood so far.
+     * Listens for one utterance, which ends with a pause. [onReady] is called once nothing the user says
+     * is lost any more, which can take a moment, and [onText] gets what was understood so far.
      * Cancelling it turns off the microphone.
      */
-    suspend fun listen(language: String, onText: (String) -> Unit): Heard
+    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard
 
     /** Plays [pcm] after what is playing already: 24 kHz mono, 16-bit little-endian. */
     fun play(pcm: ByteArray)

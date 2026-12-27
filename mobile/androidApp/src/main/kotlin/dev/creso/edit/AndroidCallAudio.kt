@@ -51,6 +51,7 @@ private class AndroidCallSound(private val context: Context, private val onEvent
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes).setOnAudioFocusChangeListener {}.build()
     private val player = PcmPlayer(attributes, scope)
+    private val recognition = Recognition(context)
 
     init {
         manager.requestAudioFocus(focus)
@@ -77,7 +78,8 @@ private class AndroidCallSound(private val context: Context, private val onEvent
         }
     }
 
-    override suspend fun listen(language: String, onText: (String) -> Unit): Heard = recognizeSpeech(context, language, onText)
+    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard =
+        recognition.listen(language, onReady, onText)
 
     override fun play(pcm: ByteArray) = player.play(pcm)
 

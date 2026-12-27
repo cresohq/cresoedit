@@ -1,0 +1,100 @@
+package dev.creso.edit
+
+import android.annotation.SuppressLint
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import androidx.annotation.RequiresApi
+import dev.creso.edit.call.SoundBacklog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.thread
+
+/** Records until it is closed, and keeps what the speech recognition did not get yet. */
+internal class Microphone private constructor(private val record: AudioRecord) : AutoCloseable {
+    private val backlog = SoundBacklog(SAMPLE_RATE * FRAME_BYTES)
+
+    @Volatile
+    private var isClosed = false
+
+    init {
+        // Only this thread touches `record` from here on.
+        thread(name = "call-microphone") {
+            while (!isClosed) {
+                val pcm = ByteArray(PIECE_BYTES)
+                val read = record.read(pcm, 0, pcm.size)
+                if (read <= 0) break
+                synchronized(backlog) { backlog.add(if (read == pcm.size) pcm else pcm.copyOf(read)) }
+            }
+            record.release()
+        }
+    }
+
+    /** See [SoundBacklog.rewind]. */
+    fun rewind() = synchronized(backlog) { backlog.rewind() }
+
+    /** Writes everything to [pipe] as it is recorded. Returns when nobody reads it. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    suspend fun feed(pipe: ParcelFileDescriptor) = withContext(Dispatchers.IO) {
+        // A recognition that ignores the pipe would block a normal write forever.
+        Os.fcntlInt(pipe.fileDescriptor, OsConstants.F_SETFL, OsConstants.O_NONBLOCK)
+        while (true) {
+            val pcm = synchronized(backlog) { backlog.next() }
+            if (pcm == null) delay(PIECE_MS) else if (!write(pipe, pcm)) return@withContext
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun write(pipe: ParcelFileDescriptor, pcm: ByteArray): Boolean {
+        var at = 0
+        var waited = 0L
+        while (at < pcm.size) {
+            try {
+                at += Os.write(pipe.fileDescriptor, pcm, at, pcm.size - at)
+                waited = 0
+            } catch (full: ErrnoException) {
+                if (full.errno != OsConstants.EAGAIN || waited >= PATIENCE_MS) return false
+                delay(PIECE_MS)
+                waited += PIECE_MS
+            }
+        }
+        return true
+    }
+
+    override fun close() {
+        isClosed = true
+    }
+
+    companion object {
+        const val SAMPLE_RATE = 16_000
+        private const val FRAME_BYTES = 2
+        private const val PIECE_MS = 20L
+        private const val PIECE_BYTES = SAMPLE_RATE / 50 * FRAME_BYTES
+        private const val PATIENCE_MS = 1_500L
+
+        /** Starts to record, or returns `null` when the microphone is not available. Needs its permission. */
+        @SuppressLint("MissingPermission")
+        fun open(): Microphone? {
+            val channel = AudioFormat.CHANNEL_IN_MONO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val buffer = maxOf(AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding), PIECE_BYTES * 10)
+            val record = try {
+                AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE, channel, encoding, buffer)
+            } catch (_: SecurityException) {
+                return null
+            }
+            if (record.state == AudioRecord.STATE_INITIALIZED) {
+                record.startRecording()
+                if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) return Microphone(record)
+            }
+            record.release()
+            return null
+        }
+    }
+}

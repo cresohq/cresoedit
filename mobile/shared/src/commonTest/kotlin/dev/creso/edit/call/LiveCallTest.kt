@@ -125,6 +125,21 @@ class LiveCallTest {
     }
 
     @Test
+    fun theUserSeesWhenTheMicrophoneIsOpen() = runTest {
+        val call = call()
+        ears.opening = 700
+        computer.start()
+        advanceTimeBy(600)
+        assertEquals(CallStatus.Listening, call.status)
+        assertFalse(call.isMicrophoneOpen)
+        advanceTimeBy(200)
+        assertTrue(call.isMicrophoneOpen)
+        ears.says("hello")
+        runCurrent()
+        assertFalse(call.isMicrophoneOpen)
+    }
+
+    @Test
     fun silenceListensAgainAndBrokenRecognitionTurnsTheMicrophoneOff() = runTest {
         val call = listeningCall()
         ears.ends(Heard.Nothing)

@@ -69,6 +69,10 @@ class LiveCall(
     /** What the user is saying right now. */
     var hearing by mutableStateOf("")
         private set
+
+    /** Whether the phone already hears the user while it is [CallStatus.Listening]. */
+    var isMicrophoneOpen by mutableStateOf(false)
+        private set
     var isMuted by mutableStateOf(false)
         private set
 
@@ -303,8 +307,9 @@ class LiveCall(
         while (true) {
             var heard: Heard? = null
             try {
-                heard = input.listen(choice.language ?: audio.language, ::showHearing)
+                heard = input.listen(choice.language ?: audio.language, { isMicrophoneOpen = true }, ::showHearing)
             } finally {
+                isMicrophoneOpen = false
                 val wasHearing = hearing.isNotEmpty()
                 hearing = ""
                 if (wasHearing && heard !is Heard.Words) link.send(CallCommand.Hearing(false))

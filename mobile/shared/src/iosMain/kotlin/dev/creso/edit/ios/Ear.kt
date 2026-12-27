@@ -39,7 +39,7 @@ internal class Ear(private val engine: AVAudioEngine) {
         reports?.trySend(Recognized.Closed)
     }
 
-    suspend fun listen(language: String, onText: (String) -> Unit): Heard {
+    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
         val locale = recognizerLocale(language, supported) ?: return Heard.Failed(NOT_AVAILABLE)
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = locale))
@@ -58,6 +58,7 @@ internal class Ear(private val engine: AVAudioEngine) {
             if (error != null) current.trySend(error.toProblem())
         }
         input.installTapOnBus(0u, TAP_FRAMES, format) { buffer, _ -> buffer?.let(request::appendAudioPCMBuffer) }
+        onReady()
         try {
             return utterance(current, onText, request::endAudio)
         } finally {

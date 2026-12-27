@@ -35,6 +35,8 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
     var isClosed = false
     var resumed = 0
 
+    /** Milliseconds until the microphone is open. */
+    var opening = 0L
     val isListening: Boolean get() = ear != null
 
     fun hears(text: String) = onText(text)
@@ -48,13 +50,15 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
         ends(Heard.Words(text))
     }
 
-    override suspend fun listen(language: String, onText: (String) -> Unit): Heard {
+    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard {
         check(ear == null) { "two ears" }
         val current = CompletableDeferred<Heard>()
         ear = current
         this.onText = onText
         languages.add(language)
         try {
+            delay(opening)
+            onReady()
             return current.await()
         } finally {
             ear = null
