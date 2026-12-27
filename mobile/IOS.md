@@ -6,9 +6,9 @@ still missing.
 
 ## Not checked yet
 
-- **The rest of the list for a real iPhone:** with 1.0.1 from TestFlight, pairing with the QR code and working in a chat
-  were tried and work (2026-12-27). The other steps of [store/test-on-iphone.md](store/test-on-iphone.md) are open,
-  above all locking the phone during an answer, photos from the camera, VoiceOver, and Live, which is newer than 1.0.1.
+- **The rest of the list for a real iPhone:** with 1.0.1 from TestFlight, these work (2026-12-27): pairing with the QR
+  code, a chat, locking the phone during an answer, a photo from the camera, and connecting again after Wi-Fi was off.
+  Still open in [store/test-on-iphone.md](store/test-on-iphone.md): VoiceOver, and Live, which is newer than 1.0.1.
 
 ## TestFlight and the App Store
 
