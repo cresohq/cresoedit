@@ -40,9 +40,9 @@ jobs:
         run: ./mobile/gradlew --project-dir mobile :shared:testAndroidHostTest :androidApp:lintDebug
       - name: Build the debug APK
         run: ./scripts/build-android.sh debug
-      # Catches what only the optimizer breaks. Without a key the APK stays unsigned.
+      # Catches what only the optimizer breaks. Without a key the files stay unsigned.
       - name: Build the release variant
-        run: ./mobile/gradlew --project-dir mobile :androidApp:assembleRelease
+        run: ./scripts/build-android.sh unsigned
 
   # Builds and tests for the simulator, which needs no signing.
   ios:
