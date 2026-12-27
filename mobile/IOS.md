@@ -15,8 +15,7 @@ Version 1.0.1 was the first build sent to App Store Connect (2026-12-27);
 [docs/releasing.md](../docs/releasing.md#the-iphone-app) has the steps for the next ones. The list for a real iPhone
 above comes before external testers and the App Store.
 
-Both also need a privacy policy that covers the app. The one on the website does not yet
-([cresohq/website#14](https://github.com/cresohq/website/issues/14)).
+The [privacy policy](https://edit.creso.dev/legal/privacy/) that both need covers the app.
 
 The texts, the answers to Apple's questions, and the script for the screenshots are in [store/](store/README.md).
 **License:** [LICENSE](LICENSE) allows the App Store and TestFlight as long as the source code of the published
