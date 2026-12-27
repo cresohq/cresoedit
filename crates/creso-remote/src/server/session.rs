@@ -39,6 +39,7 @@ pub(super) async fn handle_me(
         host_theme: state.bridge.host_theme(),
         account_usage: true,
         manage_routines: true,
+        live: true,
         time_zone: system_zone_name(),
         utc_offset_secs: Some(system_utc_offset_secs()),
     })

@@ -68,6 +68,7 @@ fn dispatch_refuses_tools_outside_the_allowlist() -> Result<(), Box<dyn Error>> 
         delegate: true,
         propose: false,
         propose_mcp: false,
+        live: false,
     };
     let delegate = tokens.register(caller("codex-1", delegate_only))?;
     let refused = dispatch_ipc_line(

@@ -61,7 +61,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val session = app.session
     val status = app.status(computer)
     Column(modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-        TopBar(computer, status, showUsage = session?.me?.accountUsage == true)
+        TopBar(computer, status, session)
         UpdateBanner(app.updates)
         when {
             status == ComputerStatus.Revoked -> RevokedState(computer, Modifier.weight(1f))
@@ -77,8 +77,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TopBar(computer: Computer, status: ComputerStatus, showUsage: Boolean) {
+private fun TopBar(computer: Computer, status: ComputerStatus, session: ComputerSession?) {
     val navigator = LocalNavigator.current
+    val calls = LocalApp.current.calls
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
@@ -95,7 +96,8 @@ private fun TopBar(computer: Computer, status: ComputerStatus, showUsage: Boolea
             )
             Icon(Icons.Down, null, Modifier.size(18.dp), Creso.colors.muted)
         }
-        if (showUsage) IconAction(Icons.Usage, "Usage limits", { navigator.open(Overlay.Usage) })
+        if (session?.me?.live == true) IconAction(Icons.Live, "Live", { calls.open(computer, session) })
+        if (session?.me?.accountUsage == true) IconAction(Icons.Usage, "Usage limits", { navigator.open(Overlay.Usage) })
         IconAction(Icons.Settings, "Settings", { navigator.open(Overlay.Settings) })
     }
 }

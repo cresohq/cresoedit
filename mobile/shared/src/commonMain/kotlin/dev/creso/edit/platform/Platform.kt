@@ -29,6 +29,7 @@ class Platform(
     val images: Images,
     val scanner: QrScanner,
     val clipboard: Clipboard,
+    val callAudio: CallAudio,
     /** Whether the phone shows times as `21:36` instead of `9:36 PM`. */
     val uses24HourClock: () -> Boolean,
     /** Whether the system also allows plain HTTP outside of the local network. iOS does not. */

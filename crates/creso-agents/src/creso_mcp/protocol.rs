@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_DOC, TOOL_GET_EDITOR_STATE,
-    TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS, ToolAccess, delegation, docs, setup,
+    TOOL_LIST_ACTIVE_AGENTS, TOOL_SEARCH_DOCS, ToolAccess, delegation, docs, live, setup,
 };
 
 /// MCP protocol revision answered when the client omits `protocolVersion`.
@@ -70,6 +70,9 @@ pub fn tool_definitions_for(access: ToolAccess) -> Value {
     }
     if access.propose {
         tools.extend(setup::tool_definitions(access.propose_mcp));
+    }
+    if access.live {
+        tools.extend(live::tool_definitions());
     }
     Value::Array(tools)
 }

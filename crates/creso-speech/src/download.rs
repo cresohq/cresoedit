@@ -95,13 +95,20 @@ fn remove_stale_partials(dir: &Path, min_age: Duration) {
     }
 }
 
+/// Creates a folder for downloads and removes what earlier ones left behind.
+pub(crate) fn prepare_dir(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    remove_stale_partials(dir, STALE_PARTIAL_AGE);
+    Ok(())
+}
+
 /// Downloads `spec` into the app data models directory, verifying size, SHA-256, and GGML magic.
 ///
 /// # Errors
 /// Returns [`SpeechError`] when the network, disk, or validation fails.
 pub fn download_model(spec: &SpeechModelSpec) -> Result<PathBuf, SpeechError> {
     let dir = models_dir();
-    fs::create_dir_all(&dir)?;
+    prepare_dir(&dir)?;
     let dest = model_path(spec);
     let expected = expected(spec);
     if file_matches(&dest, &expected)? {
@@ -109,7 +116,6 @@ pub fn download_model(spec: &SpeechModelSpec) -> Result<PathBuf, SpeechError> {
     }
     // Earlier versions left this fixed-name file behind when a download failed.
     let _ = fs::remove_file(dest.with_extension("bin.partial"));
-    remove_stale_partials(&dir, STALE_PARTIAL_AGE);
 
     let url = format!("{HF_BASE}/{}", spec.filename);
     fetch_verified(&fetch::agent(), &url, &dest, &expected)?;

@@ -42,6 +42,33 @@ pub(crate) fn remember_git_commit_message(repo_root: &Path, message: &str, cx: &
 /// terminal sizes, visibility, and `ui_scale`) via [`AppConfig::preserve_window_layout`]
 /// inside [`CresoWorkspace::sync_shared_config`].
 pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConfig, cx: &mut App) {
+    persist_config_from(Some(origin_window), config, cx);
+}
+
+/// Saves the project at `path` and makes it available to paired devices, for a change that no
+/// window made.
+pub(crate) fn add_remote_project(path: &Path, cx: &mut App) {
+    let config = cx.update_global::<AppState, _>(|state, _| {
+        match state.project_store.add(path) {
+            Ok(_) => persist_project_store(state),
+            Err(err) => warn!(?err, "Could not save a project added in a Live call"),
+        }
+        let mut config = state.config.clone();
+        config.remote.add_pinned_project(path).then_some(config)
+    });
+    if let Some(config) = config {
+        persist_config_from(None, config, cx);
+    }
+    notify_all_windows_async(cx);
+}
+
+/// The settings all windows share.
+pub(crate) fn config(cx: &App) -> &AppConfig {
+    &cx.global::<AppState>().config
+}
+
+/// `origin_window` already shows `config`.
+fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &mut App) {
     if !cx.has_global::<AppState>() {
         return;
     }
@@ -54,7 +81,7 @@ pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConf
             state
                 .windows
                 .iter()
-                .filter(|tracked| tracked.window_id != origin_window)
+                .filter(|tracked| Some(tracked.window_id) != origin_window)
                 .map(|tracked| (tracked.handle, tracked.workspace.clone()))
                 .collect()
         });

@@ -10,9 +10,26 @@
     <!-- Scanning the pairing code and taking photos; everything else works without it. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Live calls: asked at the first one. The service runs only during a call. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
+
+    <!-- Finding the speech recognition of the phone. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <!--
       Cleartext traffic is allowed because CresoEdit serves plain HTTP in the local network and the
@@ -48,6 +65,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Lets the camera app write the photo into this app's cache. -->
         <provider

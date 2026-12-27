@@ -52,7 +52,8 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-terminal` | PTY sessions and VT100 emulation |
 | `creso-agents` | Agent hub, ACP/Codex protocols, chats, profiles, CLI manager |
 | `creso-extensions`, `creso-extension-api` | Extensions, signed catalog, editor API |
-| `creso-speech` | Whisper dictation |
+| `creso-speech` | Whisper dictation, model downloads |
+| `creso-live` | Live calls: spoken conversation between the phone app and an agent |
 | `creso-remote` | Remote Companion server and embedded web app |
 | `creso-media` | Video playback through the system `ffmpeg`/`ffprobe` |
 | `creso-ssh` | Remote projects over SSH |

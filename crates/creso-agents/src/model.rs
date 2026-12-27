@@ -38,7 +38,7 @@ pub use subagent::{
 };
 pub use tool_call::{
     McpCall, PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo,
-    ToolCallStatus,
+    ToolCallStatus, is_safe_workspace_path,
 };
 pub(crate) use usage::parse_reset_epoch_secs;
 pub use usage::{UsageCost, UsageSnapshot, UsageWindow};

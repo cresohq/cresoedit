@@ -1,0 +1,101 @@
+package dev.creso.edit
+
+import android.Manifest
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.speech.SpeechRecognizer
+import dev.creso.edit.platform.CallAudio
+import dev.creso.edit.platform.CallAudioEvent
+import dev.creso.edit.platform.CallSound
+import dev.creso.edit.platform.Heard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** Live calls with the speech recognition of the phone and its media volume. */
+class AndroidCallAudio(private val context: Context, private val requests: ActivityRequests) : CallAudio {
+    override val language: String get() = Locale.getDefault().toLanguageTag()
+
+    override suspend fun prepare(): String? {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            return "This phone has no speech recognition. Install one, for example the Google app."
+        }
+        if (!requests.permission(Manifest.permission.RECORD_AUDIO)) {
+            return "Allow the microphone for CresoEdit in the system settings."
+        }
+        // Only for the notification with "Hang Up"; the call works without it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requests.permission(Manifest.permission.POST_NOTIFICATIONS)
+        return null
+    }
+
+    override fun start(onEvent: (CallAudioEvent) -> Unit): CallSound = AndroidCallSound(context, onEvent)
+}
+
+private class AndroidCallSound(private val context: Context, private val onEvent: (CallAudioEvent) -> Unit) : CallSound {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val manager = context.getSystemService(AudioManager::class.java)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+    /**
+     * Music pauses during a call. The speech recognition takes the focus over and over again, so
+     * losing it means nothing here.
+     */
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(attributes).setOnAudioFocusChangeListener {}.build()
+    private val player = PcmPlayer(attributes, scope)
+
+    init {
+        manager.requestAudioFocus(focus)
+        CallService.start(context) { onEvent(CallAudioEvent.HangUp) }
+        scope.launch { watchPhoneCalls() }
+    }
+
+    /** Asking for the mode needs no permission, unlike listening to phone calls. */
+    private suspend fun watchPhoneCalls() {
+        var wasBusy = false
+        while (true) {
+            val isBusy = when (manager.mode) {
+                AudioManager.MODE_NORMAL -> false
+                // With a headset, the speech recognition may use this mode as well. Apps that call ring first.
+                AudioManager.MODE_IN_COMMUNICATION -> wasBusy
+                else -> true
+            }
+            if (isBusy != wasBusy) {
+                wasBusy = isBusy
+                if (!isBusy) manager.requestAudioFocus(focus)
+                onEvent(if (isBusy) CallAudioEvent.Paused else CallAudioEvent.Resumed)
+            }
+            delay(MODE_CHECK_MS)
+        }
+    }
+
+    override suspend fun listen(language: String, onText: (String) -> Unit): Heard = recognizeSpeech(context, language, onText)
+
+    override fun play(pcm: ByteArray) = player.play(pcm)
+
+    override suspend fun awaitSilence() = player.awaitSilence()
+
+    /** The end of a phone call is always noticed. */
+    override fun resume() = Unit
+
+    override fun stopPlaying() = player.stop()
+
+    override fun close() {
+        scope.cancel()
+        player.close()
+        manager.abandonAudioFocusRequest(focus)
+        CallService.stop()
+    }
+
+    private companion object {
+        const val MODE_CHECK_MS = 500L
+    }
+}

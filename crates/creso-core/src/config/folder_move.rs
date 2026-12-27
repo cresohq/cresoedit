@@ -10,6 +10,7 @@ impl AppConfig {
         for pinned in &mut self.remote.pinned_projects {
             changed |= moved.apply(pinned);
         }
+        changed |= moved.apply(&mut self.remote.live_projects_folder);
         changed |= moved.apply_to_keys(&mut self.git_profile_bindings);
         changed |= moved.apply_to_keys(&mut self.git_panel_workspaces);
         changed |= moved.apply_to_keys(&mut self.extension_settings.projects);
@@ -33,6 +34,7 @@ mod tests {
         let old = String::from("/code/app");
         let mut config = AppConfig::default();
         config.remote.pinned_projects = vec![PathBuf::from("/code/app"), PathBuf::from("/other")];
+        config.remote.live_projects_folder = PathBuf::from("/code/app/new");
         config
             .git_profile_bindings
             .insert(old.clone(), String::from("work"));
@@ -55,6 +57,10 @@ mod tests {
         assert_eq!(
             config.remote.pinned_projects,
             [PathBuf::from("/code/shop"), PathBuf::from("/other")]
+        );
+        assert_eq!(
+            config.remote.live_projects_folder,
+            PathBuf::from("/code/shop/new")
         );
         assert_eq!(
             config.git_profile_bindings.get("/code/shop"),

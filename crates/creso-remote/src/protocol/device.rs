@@ -32,6 +32,9 @@ pub struct MeResponse {
     /// Whether routines can be created, edited, and run remotely (absent on older hosts).
     #[serde(default)]
     pub manage_routines: bool,
+    /// Whether the host serves Live calls at `/api/v1/live` (absent on older hosts).
+    #[serde(default)]
+    pub live: bool,
     /// IANA name of the host's time zone, which routines run in (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,

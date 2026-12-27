@@ -1,7 +1,7 @@
 # Test the app on a real iPhone
 
-For someone who has never seen the app. It takes about 20 minutes. Do it with the build from TestFlight before
-the first version goes to the App Store, and again after changes to the camera, the connection, or the texts for
+For someone who has never seen the app. It takes about 30 minutes. Do it with the build from TestFlight before
+the first version goes to the App Store, and again after changes to the camera, the connection, Live, or the texts for
 screen readers. A simulator has no camera and never asks for the local network, so nobody could try these steps
 before.
 
@@ -45,7 +45,20 @@ from what is written here, take a screenshot.
 6. Turn off Wi-Fi on the iPhone for a few seconds. The app says that the computer is not reachable. Turn Wi-Fi on
    again: it connects by itself.
 
-## 4. Listen to it
+## 4. Talk to it (Live)
+
+Only with a Mac: download the voice there under **Settings → Speech → Live voice** first.
+
+1. Tap the sound wave at the top. The iPhone asks for the microphone and for speech recognition. Allow both.
+2. When the screen shows **Listening**, ask: "What are my agents doing?" The answer comes from the loudspeaker, and
+   the app does not hear itself.
+3. Lock the phone during an answer, wait for its end, and ask something else. The call goes on.
+4. Ask for a new chat that runs the tests of your project. When the voice asks for permission, say "yes".
+5. Connect a Bluetooth headset and ask again. Let somebody call you: Live stops, and after the phone call it goes on
+   by itself or with **Resume**.
+6. Tap **Hang Up**. The orange dot for the microphone at the top of the screen disappears.
+
+## 5. Listen to it
 
 1. Turn on **VoiceOver** (Settings → Accessibility → VoiceOver). Tapping now reads aloud, and a double tap activates.
 2. Swipe right through the list of chats. Each chat is read with its title and state, and each tab at the bottom with
@@ -54,7 +67,7 @@ from what is written here, take a screenshot.
    No button is read only as "button".
 4. Turn VoiceOver off again.
 
-## 5. Clean up
+## 6. Clean up
 
 1. On the iPhone, tap the computer's name at the top, tap the trash can next to your computer, and confirm with **Remove**. The app goes back to the demo, or to
    **Pair a computer**.

@@ -335,3 +335,18 @@ fn other_items_have_no_mcp_call() -> Result<(), &'static str> {
     assert_eq!(call.mcp, None);
     Ok(())
 }
+
+#[test]
+fn an_error_codex_recovers_from_does_not_fail_the_turn() {
+    let error = |retries: bool| {
+        let params = serde_json::json!({
+            "error": { "message": "stream disconnected" }, "willRetry": retries,
+            "threadId": "t", "turnId": "1"
+        });
+        map_notification(3, "error", &params)
+    };
+    assert!(error(true).is_none());
+    assert!(
+        matches!(error(false), Some(AgentEvent::Error { message, .. }) if message == "stream disconnected")
+    );
+}

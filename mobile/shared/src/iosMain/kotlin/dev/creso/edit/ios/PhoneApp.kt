@@ -32,6 +32,7 @@ class PhoneApp {
             images = IosImages(screen),
             scanner = CameraQrScanner(),
             clipboard = IosClipboard(),
+            callAudio = IosCallAudio(),
             uses24HourClock = { clock.is24Hour },
             allowsHttpEverywhere = false,
             canCloseKeyboard = false,

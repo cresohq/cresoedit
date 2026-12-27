@@ -22,6 +22,13 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +57,35 @@ class KtorTransportTest {
     private val port = runBlocking { server.engine.resolvedConnectors().first().port }
     private val client = createHttpClient()
     private val transport = KtorTransport(client, "http://127.0.0.1:$port", "secret")
+
+    /** A computer that accepts a WebSocket and, once [open] has it, is gone without a goodbye. */
+    private suspend fun <T> openToVanishingComputer(open: suspend (KtorTransport) -> T): T = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+        val isOpen = CountDownLatch(1)
+        thread {
+            socket.accept().use { phone ->
+                val headers = phone.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.toList()
+                val key = headers.first { it.startsWith("Sec-WebSocket-Key", ignoreCase = true) }.substringAfter(':').trim()
+                val accept = MessageDigest.getInstance("SHA-1").digest("${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".encodeToByteArray())
+                val answer = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                    "Sec-WebSocket-Accept: ${Base64.getEncoder().encodeToString(accept)}\r\n\r\n"
+                phone.getOutputStream().write(answer.encodeToByteArray())
+                isOpen.await(10, TimeUnit.SECONDS)
+            }
+        }
+        try {
+            open(KtorTransport(client, "http://127.0.0.1:${socket.localPort}", "secret"))
+        } finally {
+            isOpen.countDown()
+        }
+    }
+
+    @Test
+    fun aComputerThatVanishesOnlyEndsTheConnections() = runBlocking {
+        val live = openToVanishingComputer { it.openLive() }
+        assertNull(live.receive())
+        assertNull(live.closeCode())
+        assertNull(openToVanishingComputer { it.openCall() }.receive())
+    }
 
     @AfterTest
     fun stop() {

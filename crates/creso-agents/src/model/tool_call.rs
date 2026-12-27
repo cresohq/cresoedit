@@ -287,7 +287,8 @@ fn classify_tool_kind(tool_name: &str) -> PermissionToolKind {
 }
 
 /// Returns `true` if `path` resolves strictly inside `workspace_root` and is not a sensitive file.
-fn is_safe_workspace_path(path: &Path, workspace_root: &Path) -> bool {
+#[must_use]
+pub fn is_safe_workspace_path(path: &Path, workspace_root: &Path) -> bool {
     if path.as_os_str().is_empty() || workspace_root.as_os_str().is_empty() {
         return false;
     }

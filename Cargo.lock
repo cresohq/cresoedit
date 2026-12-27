@@ -1440,6 +1440,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "cookie"
+version = "0.18.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d1051564d50bd034562c2205b1757823903e6bdf5f9cc4b0bb1d3d757889010"
+dependencies = [
+ "percent-encoding",
+ "time",
+ "version_check",
+]
+
+[[package]]
+name = "cookie_store"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15b2c103cf610ec6cae3da84a766285b42fd16aad564758459e6ecf128c75206"
+dependencies = [
+ "cookie",
+ "document-features",
+ "idna",
+ "indexmap",
+ "log",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "time",
+ "url",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1947,6 +1976,7 @@ dependencies = [
  "anyhow",
  "creso-agents",
  "creso-core",
+ "creso-live",
  "creso-pilot",
  "creso-ssh",
  "creso-ui",
@@ -2054,6 +2084,7 @@ version = "4.5.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
+ "dunce",
  "proptest",
  "rustix",
  "similar",
@@ -2155,6 +2186,24 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
+name = "creso-live"
+version = "4.5.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-projects",
+ "creso-remote",
+ "creso-speech",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
  "ureq",
 ]
 
@@ -2349,6 +2398,7 @@ dependencies = [
  "creso-github",
  "creso-history",
  "creso-i18n",
+ "creso-live",
  "creso-media",
  "creso-pilot",
  "creso-projects",
@@ -9928,11 +9978,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
 dependencies = [
  "base64 0.23.1",
+ "cookie_store",
  "flate2",
  "log",
  "percent-encoding",
  "rustls",
  "rustls-pki-types",
+ "serde",
+ "serde_json",
  "ureq-proto",
  "utf8-zero",
  "webpki-roots",

@@ -33,6 +33,7 @@ creso-agents.workspace = true
 creso-extension-api.workspace = true
 creso-extensions.workspace = true
 creso-speech.workspace = true
+creso-live.workspace = true
 creso-remote.workspace = true
 creso-update.workspace = true
 creso-media.workspace = true

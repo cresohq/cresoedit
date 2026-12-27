@@ -24,6 +24,7 @@ use creso_agents::{
 use creso_pilot::PilotThinking;
 use serde::{Deserialize, Serialize};
 
+use crate::live_call::{LiveCaller, LiveProjectChange, LiveProjectReply};
 use crate::routines::{RoutineAction, RoutineReply};
 use crate::usage::{AccountUsageReply, UsageLimitDto};
 
@@ -671,6 +672,15 @@ pub enum RemoteCommand {
         force: bool,
         /// Pending HTTP response.
         reply: AccountUsageReply,
+    },
+    /// Start or resume a Live call (not tied to a workspace).
+    OpenLiveCall(LiveCaller),
+    /// Change which projects paired devices can reach (not tied to a workspace).
+    LiveProject {
+        /// What to do.
+        change: LiveProjectChange,
+        /// The call that waits for the result.
+        reply: LiveProjectReply,
     },
 }
 

@@ -26,7 +26,10 @@ Problem = mobile.Problem
 BUNDLE_ID = "dev.creso.edit"
 # https://developer.apple.com/news/upcoming-requirements/ (iOS 26 SDK since April 28, 2026).
 OLDEST_SDK = 26
-TEXTS = ("NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSPhotoLibraryUsageDescription")
+TEXTS = (
+    "NSCameraUsageDescription", "NSLocalNetworkUsageDescription", "NSMicrophoneUsageDescription",
+    "NSPhotoLibraryUsageDescription", "NSSpeechRecognitionUsageDescription",
+)
 
 # https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype
 # C functions, constants, and classes the binary imports, and Objective-C methods it calls. The

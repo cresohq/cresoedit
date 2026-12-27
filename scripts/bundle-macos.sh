@@ -114,12 +114,16 @@ if [[ ! -f "${WHISPER_CACHE}" ]] || ! grep -qx 'GGML_NATIVE:BOOL=OFF' "${WHISPER
     exit 1
 fi
 
+echo "==> Building the voice of Live calls..."
+VOICE_PROGRAM="$(CARGO_TARGET_DIR="${CARGO_TARGET_DIR}" "${ROOT_DIR}/scripts/build-voice.sh")"
+
 echo "==> Assembling macOS bundle at ${BUNDLE_DIR}..."
 rm -rf "${BUNDLE_DIR}"
 mkdir -p "${MACOS_DIR}" "${NOTICES_DIR}"
 
 cp "${CARGO_TARGET_DIR}/release/${BIN_NAME}" "${MACOS_DIR}/${BIN_NAME}"
 chmod +x "${MACOS_DIR}/${BIN_NAME}"
+cp "${VOICE_PROGRAM}" "${MACOS_DIR}/cresoedit-voice"
 cp "${ROOT_DIR}/crates/creso-app/assets/${ICON_NAME}" "${RESOURCES_DIR}/${ICON_NAME}"
 cp "${ROOT_DIR}/LICENSE" "${RESOURCES_DIR}/LICENSE.txt"
 cp "${CARGO_NOTICES}" "${NOTICES_DIR}/Cargo.txt"

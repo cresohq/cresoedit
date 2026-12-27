@@ -24,6 +24,7 @@
         "text_muted": "#A0A1A2",
         "warn": "#F0A020"
       },
+      "live": true,
       "manage_routines": true,
       "planned_messages": true,
       "time_zone": "time_zone",

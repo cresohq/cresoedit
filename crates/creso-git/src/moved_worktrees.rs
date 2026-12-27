@@ -21,6 +21,8 @@ const GITDIR_PREFIX: &str = "gitdir:";
 ///
 /// Returns the first I/O error; every other link is still updated.
 pub fn reconnect_moved_worktrees(project: &FolderMove, folders: &[FolderMove]) -> io::Result<()> {
+    let project = &as_git_writes(project);
+    let folders: &[FolderMove] = &folders.iter().map(as_git_writes).collect::<Vec<_>>();
     let dot_git = project.to().join(".git");
     if dot_git.is_file() {
         return reconnect_to_repository(&dot_git, folders);
@@ -89,6 +91,14 @@ fn reconnect_worktree(admin: &Path, old_admin: &Path, folders: &[FolderMove]) ->
         )?;
     }
     Ok(())
+}
+
+/// The move without the `\\?\` that resolved paths start with on Windows: Git writes none.
+fn as_git_writes(moved: &FolderMove) -> FolderMove {
+    FolderMove::new(
+        dunce::simplified(moved.from()),
+        dunce::simplified(moved.to()),
+    )
 }
 
 fn rebase(path: &Path, folders: &[FolderMove]) -> PathBuf {

@@ -16,7 +16,7 @@ The bundle is written to `dist/CresoEdit.app`. Its dependency notices and asset 
 
 ## Prerequisites for signed releases
 
-The **App Release** workflow builds the macOS release on the `creso-mac` runner: the maintainer's Apple Silicon Mac with Xcode, `cargo-about`, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and the Sparkle key in the Keychain under the `cresohq` account. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle and the bundled Color Picker binary), and signs the Sparkle appcast with the Keychain key.
+The **App Release** workflow builds the macOS release on the `creso-mac` runner: the maintainer's Apple Silicon Mac with Xcode, `cargo-about`, a **Developer ID Application** certificate, an Apple `notarytool` Keychain profile, and the Sparkle key in the Keychain under the `cresohq` account. The build reads the repository’s `SPARKLE_PUBLIC_KEY` and `CRESO_ADDON_PUBLIC_KEY` variables, signs and notarizes `CresoEdit.app` (including Sparkle, the bundled Color Picker binary, and the voice of Live calls), and signs the Sparkle appcast with the Keychain key.
 
 See [macOS Developer ID Signing & Notarization](macos-signing.md) for certificate and `notarytool` setup (`./scripts/macos-signing.sh check`). If the Sparkle key is on another Mac, import the original key so installed versions can verify the update.
 
@@ -283,6 +283,8 @@ and release the phone app too when it says that the app changed. When it says th
 
 4. The **Phone App Release** workflow (`.github/workflows/mobile-release.yml`) checks the version, runs the app's tests, and builds the APK and the bundle for Google Play on GitHub without a key. The `creso-mac` runner signs both, GitHub attests them, and a draft gets `CresoEdit-X.Y.Z-android.apk` and `CresoEdit-X.Y.Z-android.aab`, each with its `.sha256`. After a failed run, start it again with `gh workflow run mobile-release.yml --ref main -f release_tag=mobile-v1.1.0`. The draft is complete when the job `sign` is green: the job `iphone` after it is for [the iPhone app](#the-iphone-app), and Android never waits for it.
 5. **Only when the user explicitly allows it for this version** (a desktop release or "release the phone app" is not enough), and not while Google still reviews an earlier version: upload the `.aab` in the Play Console under **Test and release → Testing → Closed testing**, with the highlights as release notes. The tester list is the Google Group `cresoedit-android-testers@googlegroups.com`. Do not publish the draft.
+
+   The first version with Live needs more in the Play Console under **App content**: declare the microphone foreground service (`FOREGROUND_SERVICE_MICROPHONE`: a call the user starts, which goes on in the background until they hang up), and check that **Data safety** and the privacy policy cover the microphone. Google asks for a video of the feature there.
 
 Once the app is public and the APK is offered on GitHub as well, publish the draft with exactly this command (in the browser, **Set as the latest release** would have to be off), and add the download to `docs/user/remote-companion.md`:
 

@@ -159,8 +159,10 @@ impl AgentRegistry {
             cmd @ (RemoteCommand::PilotControl { .. } | RemoteCommand::Routine { .. }) => {
                 Self::dispatch_remote_automation(cwd, cmd, cx);
             }
-            // Answered in `handle_remote_command`: it needs no workspace.
-            RemoteCommand::ReadAccountUsage { .. } => {}
+            // They need no workspace: answered in `handle_remote_command`, and before it.
+            RemoteCommand::ReadAccountUsage { .. }
+            | RemoteCommand::OpenLiveCall(_)
+            | RemoteCommand::LiveProject { .. } => {}
         }
     }
 
@@ -488,7 +490,9 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RefreshGit { workspace_id }
         | RemoteCommand::PilotControl { workspace_id, .. }
         | RemoteCommand::Routine { workspace_id, .. } => workspace_id,
-        RemoteCommand::ReadAccountUsage { .. } => "",
+        RemoteCommand::ReadAccountUsage { .. }
+        | RemoteCommand::OpenLiveCall(_)
+        | RemoteCommand::LiveProject { .. } => "",
     }
 }
 

@@ -4,6 +4,7 @@
 //! After an intended change, record again and run the app's tests (`mobile/README.md`):
 //! `CRESO_UPDATE_API_FIXTURES=1 cargo test -p creso-remote api_fixtures`.
 
+mod calls;
 mod desk;
 
 use std::collections::{BTreeMap, BTreeSet};

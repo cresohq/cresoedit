@@ -1,4 +1,4 @@
-//! Install state for local Whisper models (Settings → Speech).
+//! Install state for local Whisper models and the voice of Live (Settings → Speech).
 //!
 //! Startup does not look at the disk: the inventory is probed once, on the
 //! background executor, the first time something needs it
@@ -6,11 +6,17 @@
 
 use std::collections::BTreeMap;
 
-use creso_speech::{SPEECH_MODELS, SpeechModelSpec, download_model, model_installed, remove_model};
+use creso_speech::{
+    SPEECH_MODELS, SpeechError, SpeechModelSpec, download_model, download_voice_model,
+    installed_voice_model, model_installed, remove_model, remove_voice_model,
+};
 use futures_util::FutureExt as _;
 use futures_util::future::Shared;
 use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::warn;
+
+/// ID of the voice of Live in [`SpeechModels::status`].
+pub(crate) const LIVE_VOICE: &str = "live-voice";
 
 /// Download / install lifecycle for one catalog model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +35,8 @@ pub(crate) enum SpeechModelState {
     Failed(String),
     /// Removal failed. Retry must not start a download.
     RemovalFailed(String),
+    /// This installation has no program that could use it.
+    Unsupported,
 }
 
 impl SpeechModelState {
@@ -150,7 +158,11 @@ impl SpeechModels {
             .spawn(async move |cx| {
                 let found = cx
                     .background_executor()
-                    .spawn(async { probe_disk(model_installed) })
+                    .spawn(async {
+                        let mut found = probe_disk(model_installed);
+                        found.push((LIVE_VOICE, probe_voice()));
+                        found
+                    })
                     .await;
                 cx.update_global::<Self, _>(|models, _| models.apply_probe(found));
             })
@@ -169,42 +181,67 @@ impl SpeechModels {
     }
 
     pub(crate) fn install(spec: &'static SpeechModelSpec, cx: &mut App) {
-        if !cx.global::<Self>().status(spec.id).can_install() {
+        Self::start_install(spec.id, move || download_model(spec).map(|_| ()), cx);
+    }
+
+    pub(crate) fn install_live_voice(cx: &mut App) {
+        Self::start_install(LIVE_VOICE, download_voice_model, cx);
+    }
+
+    pub(crate) fn remove(spec: &'static SpeechModelSpec, cx: &mut App) {
+        Self::start_removal(spec.id, || remove_model(spec.id), cx);
+    }
+
+    pub(crate) fn remove_live_voice(cx: &mut App) {
+        // A running voice still holds the files.
+        crate::live_call::stop(cx);
+        Self::start_removal(LIVE_VOICE, remove_voice_model, cx);
+    }
+
+    fn start_install(
+        id: &'static str,
+        download: impl FnOnce() -> Result<(), SpeechError> + Send + 'static,
+        cx: &mut App,
+    ) {
+        if !cx.global::<Self>().status(id).can_install() {
             return;
         }
-        Self::set_status(spec.id, SpeechModelState::Installing, cx);
+        Self::set_status(id, SpeechModelState::Installing, cx);
         cx.spawn(async move |cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { download_model(spec) })
+                .spawn(async move { download() })
                 .await;
             cx.update(|cx| {
                 let state = match result {
-                    Ok(_) => SpeechModelState::Installed,
+                    Ok(()) => SpeechModelState::Installed,
                     Err(err) => {
-                        warn!(model = spec.id, ?err, "Whisper model download failed");
+                        warn!(model = id, ?err, "Speech model download failed");
                         SpeechModelState::Failed(err.to_string())
                     }
                 };
-                Self::set_status(spec.id, state, cx);
+                Self::set_status(id, state, cx);
             });
         })
         .detach();
     }
 
-    pub(crate) fn remove(spec: &'static SpeechModelSpec, cx: &mut App) {
+    fn start_removal(
+        id: &'static str,
+        remove: impl FnOnce() -> Result<(), SpeechError> + Send + 'static,
+        cx: &mut App,
+    ) {
         if !matches!(
-            cx.global::<Self>().status(spec.id),
+            cx.global::<Self>().status(id),
             SpeechModelState::Installed | SpeechModelState::RemovalFailed(_)
         ) {
             return;
         }
-        Self::set_status(spec.id, SpeechModelState::Removing, cx);
-        let id = spec.id;
+        Self::set_status(id, SpeechModelState::Removing, cx);
         cx.spawn(async move |cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { remove_model(id) })
+                .spawn(async move { remove() })
                 .await;
             cx.update(|cx| {
                 let state = match result {
@@ -237,6 +274,17 @@ fn probe_disk(installed: impl Fn(&str) -> bool) -> Vec<(&'static str, SpeechMode
             (spec.id, state)
         })
         .collect()
+}
+
+/// Install state of the voice of Live. A disk check.
+fn probe_voice() -> SpeechModelState {
+    if installed_voice_model().is_some() {
+        SpeechModelState::Installed
+    } else if creso_live::voice_program().is_some() {
+        SpeechModelState::Available
+    } else {
+        SpeechModelState::Unsupported
+    }
 }
 
 #[cfg(test)]

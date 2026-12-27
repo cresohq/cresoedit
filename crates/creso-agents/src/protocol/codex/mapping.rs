@@ -49,6 +49,11 @@ pub(super) fn map_notification(
                 stop_reason,
             })
         }
+        // Codex connects again by itself; the turn goes on.
+        "error" if params.get("willRetry").and_then(Value::as_bool) == Some(true) => {
+            debug!("Codex tries again after an error");
+            None
+        }
         "error" => {
             let msg = params
                 .get("message")

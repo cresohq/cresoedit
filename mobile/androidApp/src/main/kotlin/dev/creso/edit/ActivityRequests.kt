@@ -44,8 +44,10 @@ class ActivityRequests {
 
         fun attach(activity: ComponentActivity) {
             launcher = activity.registerForActivityResult(contract) { result ->
-                answer?.complete(result)
+                // Whoever waits may ask the next question right away, so make room for it first.
+                val waiting = answer
                 answer = null
+                waiting?.complete(result)
             }
         }
 

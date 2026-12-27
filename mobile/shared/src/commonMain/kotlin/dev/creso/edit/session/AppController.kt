@@ -30,7 +30,8 @@ class PairingProblem(val text: String, val needsLocalNetwork: Boolean = false)
 
 /**
  * The whole app without its screens: the paired computers and which one is shown. Only that one
- * is connected, and only while the app is in the foreground.
+ * is connected, and only while the app is in the foreground. A Live call has a connection of its
+ * own and goes on in the background.
  */
 class AppController(
     val platform: Platform,
@@ -45,6 +46,7 @@ class AppController(
     val toasts = Toasts()
     val appearance = Appearances(platform.settings)
     val updates = AppUpdates(platform.settings, platform.updatableVersion, times::nowSecs) { transport(AppUpdates.GITHUB_API, null) }
+    val calls = Calls(platform, scope)
 
     var computers by mutableStateOf(store.load())
         private set
@@ -106,6 +108,7 @@ class AppController(
         if (id == selectedId) return
         savePlace()
         session?.disconnect()
+        selectedId?.let(calls::endFor)
         selectedId = id
         store.selected = id
         showSelected()
@@ -118,6 +121,7 @@ class AppController(
         val computer = computers.find { it.id == id } ?: return
         sessions.remove(id)?.disconnect()
         otherStatuses.remove(id)
+        calls.forget(id)
         computers = computers.filter { it.id != id }
         store.save(computers)
         Place.save(platform.settings, id, null)
@@ -269,6 +273,7 @@ class AppController(
     private fun showMe(id: String, me: Me) = change(id) { it.with(me) }
 
     private fun markRevoked(id: String) {
+        calls.endFor(id)
         change(id) { it.copy(revoked = true) }
         scope.launch(work) { store.saveToken(id, null) }
     }
@@ -318,7 +323,7 @@ class AppController(
                 markRevoked(computer.id)
             },
         )
-        val opened = ComputerSession(CompanionApi(way, work), way::openLive, environment)
+        val opened = ComputerSession(CompanionApi(way, work), way::openLive, environment, way::openCall)
         sessions[computer.id] = opened
         Place.load(platform.settings, computer.id)?.restoreInto(opened, times.nowSecs())
         return opened

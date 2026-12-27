@@ -12,6 +12,8 @@ fn defaults_are_disabled_and_lan_ready() {
     assert!(cfg.allow_approvals);
     assert_eq!(cfg.normalized_public_url(), None);
     assert_eq!(cfg.pinned_projects, Vec::<PathBuf>::new());
+    assert!(!cfg.live_project_changes);
+    assert_eq!(cfg.live_projects_folder, PathBuf::new());
 }
 
 #[test]
@@ -45,6 +47,8 @@ fn round_trips_via_toml() -> Result<(), Box<dyn std::error::Error>> {
             PathBuf::from("/tmp/project-alpha"),
             PathBuf::from("/tmp/project-beta"),
         ],
+        live_project_changes: true,
+        live_projects_folder: PathBuf::from("/tmp/projects"),
     };
     let encoded = toml::to_string(&cfg)?;
     let decoded: RemoteAccessConfig = toml::from_str(&encoded)?;

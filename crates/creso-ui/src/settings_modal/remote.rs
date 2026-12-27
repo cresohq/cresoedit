@@ -3,6 +3,7 @@
 
 mod devices;
 mod firewall;
+mod live;
 mod pairing;
 mod qr;
 mod status;
@@ -145,6 +146,7 @@ impl CresoWorkspace {
             pairing.finish(muted),
             paired.finish(muted),
             self.render_remote_pinned_projects_section(query, cx),
+            live::render_section(self, query, cx),
             self.render_remote_network_section(settings, query, cx),
         ])
     }

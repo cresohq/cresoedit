@@ -125,6 +125,10 @@ fn main() -> Result<ExitCode> {
     if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
         return Ok(ExitCode::from(code));
     }
+    // Started by this app to run the voice of a Live call: end it when the app is gone.
+    if let Some(code) = creso_live::run_voice_guard_if_requested() {
+        return Ok(ExitCode::from(code));
+    }
     // Started by a Creso Pilot run as its checks gate: run the command once no other run checks.
     if let Some(code) = creso_pilot::gate::run_cli_if_requested() {
         return Ok(ExitCode::from(code));

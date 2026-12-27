@@ -18,13 +18,13 @@ use crate::server::tests::{http_request, pair_device};
 use crate::ws::CLOSE_CODE_REVOKED;
 use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
 
-type TestResult = Result<(), Box<dyn Error>>;
-type Socket = WebSocketStream<TcpStream>;
+pub(super) type TestResult = Result<(), Box<dyn Error>>;
+pub(super) type Socket = WebSocketStream<TcpStream>;
 
-const WAIT: Duration = Duration::from_secs(5);
+pub(super) const WAIT: Duration = Duration::from_secs(5);
 
 /// Starts a server on an ephemeral port and runs `test` against it.
-fn with_server<F, Fut>(public_url: Option<&str>, test: F) -> TestResult
+pub(super) fn with_server<F, Fut>(public_url: Option<&str>, test: F) -> TestResult
 where
     F: FnOnce(SocketAddr, RemoteBridge) -> Fut,
     Fut: Future<Output = TestResult>,
@@ -50,7 +50,7 @@ async fn connect(addr: SocketAddr, token: &str, origin: Option<&str>) -> Result<
     connect_to(&format!("ws://{addr}/api/v1/ws"), addr, token, origin).await
 }
 
-async fn connect_to(
+pub(super) async fn connect_to(
     url: &str,
     addr: SocketAddr,
     token: &str,
@@ -94,7 +94,7 @@ async fn next_text(socket: &mut Socket) -> Result<String, Box<dyn Error>> {
 }
 
 /// Waits for the server's close frame and returns its code.
-async fn close_code(socket: &mut Socket) -> Result<u16, Box<dyn Error>> {
+pub(super) async fn close_code(socket: &mut Socket) -> Result<u16, Box<dyn Error>> {
     loop {
         match tokio::time::timeout(WAIT, socket.next()).await? {
             Some(Ok(Message::Close(Some(frame)))) => return Ok(u16::from(frame.code)),

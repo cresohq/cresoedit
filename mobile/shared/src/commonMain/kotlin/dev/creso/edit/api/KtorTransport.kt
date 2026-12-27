@@ -17,8 +17,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.websocket.Frame
+import io.ktor.websocket.readBytes
 import io.ktor.websocket.readText
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.cancel
@@ -70,14 +70,14 @@ class KtorTransport(
         ApiResponse(response.status.value, response.bodyAsText(), response.headers[HttpHeaders.Location])
     }
 
-    override suspend fun openLive(): LiveConnection = answered {
-        val session = client.webSocketSession(
-            address.replaceFirst("http", "ws") + "/api/v1/ws?chat_deltas=1",
-        ) {
+    override suspend fun openLive(): LiveConnection = answered { KtorLiveConnection(webSocket("/api/v1/ws?chat_deltas=1")) }
+
+    override suspend fun openCall(): CallConnection = answered { KtorCallConnection(webSocket("/api/v1/live")) }
+
+    private suspend fun webSocket(path: String): ClientWebSocketSession =
+        client.webSocketSession(address.replaceFirst("http", "ws") + path) {
             token?.let { bearerAuth(it) }
         }
-        KtorLiveConnection(session)
-    }
 
     /** Turns every connection problem into [NoAnswerException], but keeps cancellation. */
     private suspend fun <T> answered(block: suspend () -> T): T = try {
@@ -88,6 +88,31 @@ class KtorTransport(
     }
 }
 
+private suspend fun ClientWebSocketSession.trySend(text: String): Boolean = try {
+    send(Frame.Text(text))
+    true
+} catch (_: Exception) {
+    currentCoroutineContext().ensureActive()
+    false
+}
+
+private class KtorCallConnection(private val session: ClientWebSocketSession) : CallConnection {
+    override suspend fun receive(): CallEvent? {
+        while (true) {
+            val event = when (val frame = session.incoming.receiveCatching().getOrNull() ?: return null) {
+                is Frame.Text -> CallEvent.parse(frame.readText())
+                is Frame.Binary -> CallEvent.sound(frame.readBytes())
+                else -> null
+            }
+            if (event != null) return event
+        }
+    }
+
+    override suspend fun send(command: CallCommand): Boolean = session.trySend(command.toJson())
+
+    override fun close() = session.cancel()
+}
+
 private class KtorLiveConnection(private val session: ClientWebSocketSession) : LiveConnection {
     override suspend fun receive(): String? {
         while (true) {
@@ -96,19 +121,14 @@ private class KtorLiveConnection(private val session: ClientWebSocketSession) : 
         }
     }
 
-    override suspend fun send(text: String): Boolean = try {
-        session.send(Frame.Text(text))
-        true
-    } catch (error: Exception) {
-        currentCoroutineContext().ensureActive()
-        false
-    }
+    override suspend fun send(text: String): Boolean = session.trySend(text)
 
     override suspend fun closeCode(): Int? = try {
         withTimeoutOrNull(1_000) {
             (session as? io.ktor.websocket.DefaultWebSocketSession)?.closeReason?.await()?.code?.toInt()
         }
-    } catch (_: CancellationException) {
+    } catch (_: Exception) {
+        // Without a goodbye from the computer, this fails with the reason.
         currentCoroutineContext().ensureActive()
         null
     }
