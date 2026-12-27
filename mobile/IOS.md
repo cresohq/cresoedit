@@ -12,9 +12,10 @@ still missing.
 
 ## TestFlight and the App Store
 
-Version 1.0.1 was the first build sent to App Store Connect (2026-12-27);
-[docs/releasing.md](../docs/releasing.md#the-iphone-app) has the steps for the next ones. The list for a real iPhone
-above comes before external testers and the App Store.
+Version 1.0.1 was the first build sent to App Store Connect and was submitted to the App Store review on 2026-12-27.
+After the approval the maintainer releases it by hand; [docs/releasing.md](../docs/releasing.md#the-iphone-app) has
+the steps, also for the next versions. It is offered everywhere except in China mainland, where Apple asks for filings
+about generated content and a security assessment.
 
 The [privacy policy](https://edit.creso.dev/legal/privacy/) that both need covers the app.
 
