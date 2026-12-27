@@ -188,8 +188,10 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(target_os = "macos"))]
     fn only_devices_that_can_help_are_tried_next() {
+        if cfg!(target_os = "macos") {
+            return; // There is only one device.
+        }
         let list = |names: &str| Some(format!("--device ? not found. Available: {names}\n"));
         let (graphics, processor) = (0, 1);
         for device in [graphics, processor] {
