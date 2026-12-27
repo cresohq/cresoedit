@@ -91,8 +91,8 @@ class KtorTransport(
     }
 }
 
-private suspend fun ClientWebSocketSession.trySend(text: String): Boolean = try {
-    send(Frame.Text(text))
+private suspend fun ClientWebSocketSession.trySend(frame: Frame): Boolean = try {
+    send(frame)
     true
 } catch (_: Exception) {
     currentCoroutineContext().ensureActive()
@@ -111,7 +111,10 @@ private class KtorCallConnection(private val session: ClientWebSocketSession) : 
         }
     }
 
-    override suspend fun send(command: CallCommand): Boolean = session.trySend(command.toJson())
+    override suspend fun send(message: CallMessage): Boolean = when (message) {
+        is CallCommand -> session.trySend(Frame.Text(message.toJson()))
+        is CallRecording -> session.trySend(Frame.Binary(true, message.pcm))
+    }
 
     override fun close() = session.cancel()
 }
@@ -139,7 +142,7 @@ private class KtorLiveConnection(private val session: ClientWebSocketSession) : 
         }
     }
 
-    override suspend fun send(text: String): Boolean = session.trySend(text)
+    override suspend fun send(text: String): Boolean = session.trySend(Frame.Text(text))
 
     override suspend fun closeCode(): Int? = try {
         withTimeoutOrNull(1_000) {

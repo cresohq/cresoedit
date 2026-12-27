@@ -16,6 +16,7 @@
       "agent": "Codex",
       "call_id": "call-1",
       "conversation_id": "talk1",
+      "takes_sound": true,
       "type": "started",
       "voice": "serena",
       "voices": [
@@ -174,17 +175,27 @@
       }
     },
     {
-      "message": "Say { text: \"What is going on?\", answers: None }",
+      "message": "Say { text: \"What is going on?\", answers: None, recorded: false }",
       "send": {
+        "recorded": false,
         "text": "What is going on?",
         "type": "say"
       }
     },
     {
-      "message": "Say { text: \"Yes\", answers: Some(\"ws-1/chat-1/1\") }",
+      "message": "Say { text: \"Yes\", answers: Some(\"ws-1/chat-1/1\"), recorded: false }",
       "send": {
         "answers": "ws-1/chat-1/1",
+        "recorded": false,
         "text": "Yes",
+        "type": "say"
+      }
+    },
+    {
+      "message": "Say { text: \"What is going on?\", answers: None, recorded: true }",
+      "send": {
+        "recorded": true,
+        "text": "What is going on?",
         "type": "say"
       }
     },

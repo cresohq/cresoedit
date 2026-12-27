@@ -46,11 +46,15 @@ internal class Recognition(private val context: Context) {
     private val early = EarlySound()
 
     /** See [dev.creso.edit.platform.CallSound.listen]. */
-    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard {
+    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && early.isWorthTrying && !hasBluetoothMicrophone()) {
             Microphone.open()?.use { microphone ->
                 onReady()
-                listenTo(microphone, language, onText)?.let { return it }
+                val heard = coroutineScope {
+                    val recording = launch { for (pcm in microphone.sound) onSound(pcm) }
+                    listenTo(microphone, language, onText).also { recording.cancel() }
+                }
+                if (heard != null) return if (heard is Heard.Words) heard.copy(isRecorded = true) else heard
             }
         }
         return recognize(context, language, null, onReady, onText).also { early.endedWithout(it is Heard.Words) }

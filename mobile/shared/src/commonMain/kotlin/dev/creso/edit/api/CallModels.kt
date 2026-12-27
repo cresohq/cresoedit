@@ -9,9 +9,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 
-/** What the app sends in a call, over `/api/v1/live`. */
+/** Something the app sends in a call, over `/api/v1/live`. */
+sealed interface CallMessage
+
+/** More sound of what the user is saying: 16 kHz mono PCM with 16-bit little-endian samples. */
+class CallRecording(val pcm: ByteArray) : CallMessage
+
+/** What the app tells the computer in a call. */
 @Serializable
-sealed interface CallCommand {
+sealed interface CallCommand : CallMessage {
     /**
      * Starts a call, or goes on with [callId] after the connection was lost. A new call continues the saved
      * [conversationId], if there is one.
@@ -28,10 +34,13 @@ sealed interface CallCommand {
         val conversationId: String? = null,
     ) : CallCommand
 
-    /** [answers] names the request whose question the user heard to its end right before. */
+    /**
+     * [answers] names the request whose question the user heard to its end right before. With [recorded],
+     * the [CallRecording]s before it have all of what the user said, and [text] is only a draft.
+     */
     @Serializable
     @SerialName("say")
-    data class Say(val text: String, val answers: String? = null) : CallCommand
+    data class Say(val text: String, val answers: String? = null, val recorded: Boolean = false) : CallCommand
 
     /** Whether the user is speaking, so CresoEdit does not start to talk meanwhile. Repeated while it goes on. */
     @Serializable
@@ -109,6 +118,8 @@ sealed interface CallEvent {
         val voice: String = "",
         val voices: List<String> = emptyList(),
         val conversationId: String? = null,
+        /** The computer writes down what the user says itself, from a [CallRecording]. */
+        val takesSound: Boolean = false,
     ) : CallEvent
 
     /** [turn] grows whenever the user takes the turn; sound of an earlier one is out of date. */

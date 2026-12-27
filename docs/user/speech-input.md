@@ -8,9 +8,9 @@ The bar says **Starting microphone…** until the microphone delivers sound; sta
 
 ## Whisper models
 
-Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. The model is chosen there too; the message box only has the microphone. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one.
+Dictation needs one downloaded model. Get it in the **Dictate your prompts** step of the first-run setup or under **Settings → Speech → Whisper models**. The model is chosen there too; the message box only has the microphone. Without a model, the microphone opens that page. If the selected model is not downloaded but another one is, dictation uses the downloaded one. [Live](remote-companion.md#talk-to-your-agents-live) uses the same model for what you say in the phone app.
 
-Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate. They are stored in `speech-models` inside the CresoEdit data folder (`~/Library/Application Support/cresoedit` on macOS, `~/.local/share/cresoedit` on Linux, `%APPDATA%\cresoedit` on Windows).
+Models are downloaded from Hugging Face, checked against a built-in checksum, and loaded only when you dictate or start a Live call. They are stored in `speech-models` inside the CresoEdit data folder (`~/Library/Application Support/cresoedit` on macOS, `~/.local/share/cresoedit` on Linux, `%APPDATA%\cresoedit` on Windows).
 
 | Model | Id (`speech_model`) | Download | Notes |
 |---|---|---|---|
@@ -21,7 +21,7 @@ Models are downloaded from Hugging Face, checked against a built-in checksum, an
 
 Each model row has **Download** and **Remove**; the active one is marked **Active**. A download that stops receiving data for 30 seconds is cancelled and leaves no partial file.
 
-The model loads while you speak your first dictation and stays in memory between dictations, so later ones transcribe sooner. It is freed again after five minutes without dictation.
+The model loads while you speak your first dictation and stays in memory between dictations, so later ones transcribe sooner. It is freed again after five minutes without dictation or a Live call.
 
 ## Vocabulary
 

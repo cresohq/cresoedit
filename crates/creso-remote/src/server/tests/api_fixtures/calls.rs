@@ -43,6 +43,7 @@ fn messages() -> Vec<LiveServerMessage> {
         agent: String::from("Codex"),
         voice: String::from("serena"),
         voices: vec![String::from("serena"), String::from("ryan")],
+        takes_sound: true,
     }];
     let states = [
         LiveState::Connecting,

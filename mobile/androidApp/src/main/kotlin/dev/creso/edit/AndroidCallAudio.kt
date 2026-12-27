@@ -78,8 +78,8 @@ private class AndroidCallSound(private val context: Context, private val onEvent
         }
     }
 
-    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard =
-        recognition.listen(language, onReady, onText)
+    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard =
+        recognition.listen(language, onReady, onText, onSound)
 
     override fun play(pcm: ByteArray) = player.play(pcm)
 

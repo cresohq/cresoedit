@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import dev.creso.edit.api.CallCommand
 import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.CallEvent
+import dev.creso.edit.api.CallRecording
 import dev.creso.edit.api.CallRequest
 import dev.creso.edit.api.CallSpeaker
 import dev.creso.edit.api.CallState
@@ -87,6 +88,9 @@ class LiveCall(
     private var callId: String? = null
     private var isConnected = false
     private var onHold = false
+
+    /** Whether the computer wants to hear the user itself. */
+    private var takesSound = false
     private var hostState = CallState.Connecting
 
     /** The turn both sides are in. What belongs to an earlier one is out of date. */
@@ -224,6 +228,7 @@ class LiveCall(
                 callId = event.callId
                 conversation = event.conversationId
                 agent = event.agent
+                takesSound = event.takesSound
                 // Everything so far follows.
                 lines.clear()
                 requests.clear()
@@ -260,8 +265,8 @@ class LiveCall(
         if (say != null && turn >= unconfirmedTurn) {
             unconfirmed = null
         } else if (say != null && isCatchingUp) {
-            // It got lost together with the connection.
-            say(say)
+            // It got lost together with the connection, and its sound with it.
+            say(say.copy(recorded = false))
         }
         isCatchingUp = false
         // The computer knows nothing about it after a new connection.
@@ -306,8 +311,14 @@ class LiveCall(
         var failures = 0
         while (true) {
             var heard: Heard? = null
+            val recording = Recording { link.send(CallRecording(it)) }
             try {
-                heard = input.listen(choice.language ?: audio.language, { isMicrophoneOpen = true }, ::showHearing)
+                val onText = { text: String ->
+                    showHearing(text)
+                    if (takesSound && hearing.isNotEmpty()) recording.begin()
+                }
+                val language = choice.language ?: audio.language
+                heard = input.listen(language, { isMicrophoneOpen = true }, onText, recording::add)
             } finally {
                 isMicrophoneOpen = false
                 val wasHearing = hearing.isNotEmpty()
@@ -318,7 +329,8 @@ class LiveCall(
                 is Heard.Words -> {
                     problem = null
                     // The phone only listens when everything was played.
-                    say(CallCommand.Say(heard.text, question?.takeIf { it.hasSound && !it.isCut }?.id))
+                    val answers = question?.takeIf { it.hasSound && !it.isCut }?.id
+                    say(CallCommand.Say(heard.text, answers, heard.isRecorded && recording.isSending))
                     return
                 }
                 Heard.Nothing -> {

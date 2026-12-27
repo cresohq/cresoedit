@@ -10,7 +10,7 @@ use creso_agents::{
     ALL_PROVIDERS, ApprovalMode, ProviderId, SessionAccess, SessionLaunchSpec,
     oneshot_low_effort_config,
 };
-use creso_live::{CallSetup, LiveCalls, ProjectPolicy, refuse};
+use creso_live::{CallSetup, LiveCalls, ProjectPolicy, SpeechModel, refuse};
 use creso_remote::{
     LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
     workspace_id_for_path,
@@ -20,6 +20,8 @@ use gpui_kit::{App, Global};
 
 use crate::agent_registry::SharedCliState;
 use crate::app_state;
+use crate::speech_models::{DictationModel, SpeechModels};
+use crate::whisper_recognizer::WhisperDictation;
 
 struct LiveCallService(Arc<LiveCalls>);
 
@@ -80,28 +82,55 @@ pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {
         let message = tr!("remote.live_call.this_agent_is_not_installed_or");
         return refuse(&phone, LiveProblem::Agent, message);
     };
-    cx.background_executor()
-        .spawn(async move {
-            let Some(voice_program) = creso_live::voice_program() else {
-                let message = tr!("remote.live_call.this_version_has_no_voice_for");
-                return refuse(&phone, LiveProblem::NoVoice, message);
-            };
-            let Some(voice_files) = creso_speech::installed_voice_model() else {
-                let message = tr!("remote.live_call.download_the_voice_in_settings");
-                return refuse(&phone, LiveProblem::NoVoiceModel, message);
-            };
-            calls.start(
-                caller,
-                CallSetup {
-                    bridge,
-                    agent,
-                    agent_name,
-                    voice_program,
-                    voice_files,
-                },
-            );
-        })
-        .detach();
+    let probed = SpeechModels::ensure_probed(cx);
+    cx.spawn(async move |cx| {
+        probed.await;
+        let speech_model = cx.update(speech_model);
+        cx.background_executor()
+            .spawn(async move {
+                let Some(voice_program) = creso_live::voice_program() else {
+                    let message = tr!("remote.live_call.this_version_has_no_voice_for");
+                    return refuse(&phone, LiveProblem::NoVoice, message);
+                };
+                let Some(voice_files) = creso_speech::installed_voice_model() else {
+                    let message = tr!("remote.live_call.download_the_voice_in_settings");
+                    return refuse(&phone, LiveProblem::NoVoiceModel, message);
+                };
+                calls.start(
+                    caller,
+                    CallSetup {
+                        bridge,
+                        agent,
+                        agent_name,
+                        voice_program,
+                        voice_files,
+                        speech_model,
+                    },
+                );
+            })
+            .await;
+    })
+    .detach();
+}
+
+/// The Whisper model dictation uses, with the vocabulary of the settings. Without one, the phone
+/// recognizes speech alone.
+fn speech_model(cx: &mut App) -> Option<SpeechModel> {
+    let config = app_state::config(cx);
+    let vocabulary = config.speech_vocabulary.as_slice().into();
+    let model = cx
+        .global::<SpeechModels>()
+        .dictation_model(&config.speech_model);
+    let DictationModel::Ready(id) = model else {
+        return None;
+    };
+    Some(SpeechModel {
+        transcriber: WhisperDictation::transcriber(
+            creso_speech::model_path(creso_speech::model_spec(id)?),
+            cx,
+        ),
+        vocabulary,
+    })
 }
 
 /// Asked first when the phone chose no agent: they answered fastest in measured calls.

@@ -1,8 +1,9 @@
 //! Messages of a Live call: a spoken conversation over `GET /api/v1/live`.
 //!
-//! Text frames carry [`LiveClientMessage`] and [`LiveServerMessage`] as JSON. Binary frames go to
-//! the phone only and carry sound: the turn as a little-endian `u32`, then 24 kHz mono PCM with
-//! 16-bit little-endian samples.
+//! Text frames carry [`LiveClientMessage`] and [`LiveServerMessage`] as JSON. Binary frames carry
+//! sound as mono PCM with 16-bit little-endian samples: to the phone the turn as a little-endian
+//! `u32`, then 24 kHz; from the phone what the user is saying in 16 kHz, when
+//! [`LiveServerMessage::Started`] asks for it.
 
 use async_channel::{Receiver, Sender};
 use creso_agents::ProviderId;
@@ -48,7 +49,13 @@ pub enum LiveClientMessage {
         /// it, the text answers no request.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         answers: Option<String>,
+        /// The binary frames before it hold all of what the user said.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        recorded: bool,
     },
+    /// A binary frame: more sound of what the user is saying.
+    #[serde(skip)]
+    Sound(Vec<u8>),
     /// The user speaks or stopped, so CresoEdit does not start to talk meanwhile. Repeated
     /// every few seconds while the user goes on.
     Hearing {
@@ -176,6 +183,8 @@ pub enum LiveServerMessage {
         voice: String,
         /// Voices to choose from.
         voices: Vec<String>,
+        /// Whether the computer writes down the user's words itself and wants to get their sound.
+        takes_sound: bool,
     },
     /// The state changed.
     State {

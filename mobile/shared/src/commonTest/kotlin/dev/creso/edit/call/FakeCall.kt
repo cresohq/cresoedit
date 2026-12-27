@@ -3,6 +3,8 @@ package dev.creso.edit.call
 import dev.creso.edit.api.CallCommand
 import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.CallEvent
+import dev.creso.edit.api.CallMessage
+import dev.creso.edit.api.CallRecording
 import dev.creso.edit.api.CallState
 import dev.creso.edit.platform.CallAudio
 import dev.creso.edit.platform.CallAudioEvent
@@ -27,6 +29,7 @@ internal class FakeCallAudio : CallAudio {
 internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
     private var ear: CompletableDeferred<Heard>? = null
     private var onText: (String) -> Unit = {}
+    private var onSound: (ByteArray) -> Unit = {}
 
     /** Milliseconds of sound that are not played yet. */
     private var left = 0L
@@ -41,6 +44,8 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
 
     fun hears(text: String) = onText(text)
 
+    fun records(vararg pcm: Byte) = onSound(pcm)
+
     fun ends(heard: Heard) {
         checkNotNull(ear) { "nobody listens" }.complete(heard)
     }
@@ -50,11 +55,12 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
         ends(Heard.Words(text))
     }
 
-    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard {
+    override suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         check(ear == null) { "two ears" }
         val current = CompletableDeferred<Heard>()
         ear = current
         this.onText = onText
+        this.onSound = onSound
         languages.add(language)
         try {
             delay(opening)
@@ -94,6 +100,9 @@ internal class FakeCallSound(val emit: (CallAudioEvent) -> Unit) : CallSound {
 internal class FakeCallConnection : CallConnection {
     private val events = Channel<CallEvent>(Channel.UNLIMITED)
     val sent = mutableListOf<CallCommand>()
+
+    /** The sound it got from the user. */
+    val recorded = mutableListOf<Byte>()
     var answersPings = true
     var isClosed = false
         private set
@@ -107,8 +116,8 @@ internal class FakeCallConnection : CallConnection {
 
     fun state(turn: Long, state: CallState) = emit(CallEvent.State(turn, state))
 
-    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1", conversation: String = "talk-1") {
-        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan"), conversation))
+    fun start(turn: Long = 0, state: CallState = CallState.Listening, call: String = "call-1", conversation: String = "talk-1", takesSound: Boolean = false) {
+        emit(CallEvent.Started(call, "Codex", "serena", listOf("serena", "ryan"), conversation, takesSound))
         state(turn, state)
     }
 
@@ -118,11 +127,14 @@ internal class FakeCallConnection : CallConnection {
 
     override suspend fun receive(): CallEvent? = events.receiveCatching().getOrNull()
 
-    override suspend fun send(command: CallCommand): Boolean {
+    override suspend fun send(message: CallMessage): Boolean {
         if (isClosed) return false
-        sent.add(command)
-        if (command == CallCommand.Ping && answersPings) emit(CallEvent.Pong)
-        if (command == CallCommand.HangUp) drop()
+        when (message) {
+            is CallCommand -> sent.add(message)
+            is CallRecording -> recorded.addAll(message.pcm.toList())
+        }
+        if (message == CallCommand.Ping && answersPings) emit(CallEvent.Pong)
+        if (message == CallCommand.HangUp) drop()
         return true
     }
 

@@ -12,13 +12,21 @@ import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import dev.creso.edit.call.SoundBacklog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
 /** Records until it is closed, and keeps what the speech recognition did not get yet. */
 internal class Microphone private constructor(private val record: AudioRecord) : AutoCloseable {
     private val backlog = SoundBacklog(SAMPLE_RATE * FRAME_BYTES)
+
+    private val recorded = Channel<ByteArray>(Channel.UNLIMITED)
+
+    /** Everything that is recorded, a tenth of a second at a time, for one reader. */
+    val sound: ReceiveChannel<ByteArray> get() = recorded
 
     @Volatile
     private var isClosed = false
@@ -26,13 +34,20 @@ internal class Microphone private constructor(private val record: AudioRecord) :
     init {
         // Only this thread touches `record` from here on.
         thread(name = "call-microphone") {
+            val tenth = ByteArrayOutputStream(TENTH_BYTES)
             while (!isClosed) {
                 val pcm = ByteArray(PIECE_BYTES)
                 val read = record.read(pcm, 0, pcm.size)
                 if (read <= 0) break
                 synchronized(backlog) { backlog.add(if (read == pcm.size) pcm else pcm.copyOf(read)) }
+                tenth.write(pcm, 0, read)
+                if (tenth.size() >= TENTH_BYTES) {
+                    recorded.trySend(tenth.toByteArray())
+                    tenth.reset()
+                }
             }
             record.release()
+            recorded.close()
         }
     }
 
@@ -76,6 +91,7 @@ internal class Microphone private constructor(private val record: AudioRecord) :
         private const val FRAME_BYTES = 2
         private const val PIECE_MS = 20L
         private const val PIECE_BYTES = SAMPLE_RATE / 50 * FRAME_BYTES
+        private const val TENTH_BYTES = SAMPLE_RATE / 10 * FRAME_BYTES
         private const val PATIENCE_MS = 1_500L
 
         /** Starts to record, or returns `null` when the microphone is not available. Needs its permission. */

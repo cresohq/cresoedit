@@ -3,6 +3,7 @@ package dev.creso.edit.call
 import dev.creso.edit.api.CallCommand
 import dev.creso.edit.api.CallConnection
 import dev.creso.edit.api.CallEvent
+import dev.creso.edit.api.CallMessage
 import dev.creso.edit.api.NoAnswerException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -16,14 +17,14 @@ import kotlin.time.Duration.Companion.seconds
 /** Keeps the connection of a call: comes back after a short loss, and gives up after a long one. */
 internal class CallLink(private val open: suspend () -> CallConnection, private val networkChanges: Flow<Unit>) {
     private var connection: CallConnection? = null
-    private var outbox = Channel<CallCommand>(Channel.UNLIMITED)
+    private var outbox = Channel<CallMessage>(Channel.UNLIMITED)
     private val networkChanged = Channel<Unit>(Channel.CONFLATED)
     private var received = 0L
     private var isOver = false
 
-    /** Sends [command] after the ones before it, or drops it without a connection. */
-    fun send(command: CallCommand) {
-        if (connection != null) outbox.trySend(command)
+    /** Sends [message] after the ones before it, or drops it without a connection. */
+    fun send(message: CallMessage) {
+        if (connection != null) outbox.trySend(message)
     }
 
     /** Ends [run] once the connection closes. */
@@ -77,12 +78,12 @@ internal class CallLink(private val open: suspend () -> CallConnection, private 
 
     private suspend fun serve(opened: CallConnection, hello: CallCommand, onEvent: (CallEvent) -> Unit, onConnected: (Boolean) -> Unit) =
         coroutineScope {
-            val commands = Channel<CallCommand>(Channel.UNLIMITED)
-            commands.trySend(hello)
-            outbox = commands
+            val messages = Channel<CallMessage>(Channel.UNLIMITED)
+            messages.trySend(hello)
+            outbox = messages
             connection = opened
             val helpers = launch {
-                launch { for (command in commands) if (!opened.send(command)) break }
+                launch { for (message in messages) if (!opened.send(message)) break }
                 launch { closeWhenDead(opened) }
             }
             onConnected(true)

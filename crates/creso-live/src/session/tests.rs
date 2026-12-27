@@ -13,6 +13,7 @@ use serde_json::json;
 
 use super::agent::Agent;
 use super::{AgentInput, Input, LiveCalls, Parts, Speak};
+use crate::ear::{Ear, Recognize};
 use crate::read_aloud::{Listener, ReadingEnd};
 use crate::test_desk::{Desk, Failure, PROJECT, asks, chat};
 use crate::tools::Tools;
@@ -72,6 +73,19 @@ impl Speak for FakeVoice {
     fn begin(&self, _: u32) {}
 }
 
+/// Understands the number of samples.
+struct FakeEar;
+
+impl Recognize for FakeEar {
+    fn prepare(&self) {}
+
+    fn recognize(&self, samples: &[i16]) -> Result<String, String> {
+        Ok(format!("{} samples", samples.len()))
+    }
+
+    fn release(&self) {}
+}
+
 struct Phone {
     say: PhoneSender<LiveClientMessage>,
     heard: Receiver<LiveFrame>,
@@ -98,10 +112,16 @@ impl Phone {
     }
 
     fn says(&self, text: &str) -> Result<(), Failure> {
+        self.says_with(text, false)
+    }
+
+    fn says_with(&self, text: &str, recorded: bool) -> Result<(), Failure> {
         let (text, answers) = (text.to_owned(), self.asked.take());
-        Ok(self
-            .say
-            .try_send(LiveClientMessage::Say { text, answers })?)
+        Ok(self.say.try_send(LiveClientMessage::Say {
+            text,
+            answers,
+            recorded,
+        })?)
     }
 
     /// Waits for a message `wanted` finds something in.
@@ -174,6 +194,7 @@ fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, first: Vec<Agen
         caller,
         desk.bridge.clone(),
         agent,
+        true,
         move |inputs, bridge, _| {
             let watch = Arc::default();
             let asks = inputs.clone();
@@ -195,6 +216,7 @@ fn call_with(calls: &LiveCalls, desk: &Desk, caller: LiveCaller, first: Vec<Agen
                     inputs: inputs.clone(),
                 }),
                 speaker: Box::new(FakeVoice(Mutex::new(inputs.clone()))),
+                ear: Ear::start(Box::new(FakeEar), inputs.clone()).ok(),
                 watch,
             })
         },
@@ -233,6 +255,34 @@ fn a_call_goes_on_after_a_lost_connection() -> Result<(), Failure> {
         std::thread::sleep(Duration::from_millis(5));
     }
     Ok(())
+}
+
+#[test]
+fn the_computer_writes_down_what_the_phone_recorded() -> Result<(), Failure> {
+    let (desk, calls) = (Desk::new()?, LiveCalls::default());
+    let (phone, caller) = Phone::new("phone", None);
+    call(&calls, &desk, caller);
+    phone.wait_until_listening()?;
+    let sound = || -> Result<(), Failure> {
+        let message = LiveClientMessage::Sound(vec![0; 6]);
+        Ok(phone.say.try_send(message)?)
+    };
+    sound()?;
+    let quiet = LiveClientMessage::Hearing { active: false };
+    phone.say.try_send(quiet)?;
+    sound()?;
+    sound()?;
+    phone.says_with("six sandals", true)?;
+    phone.wait_for_line(LiveSpeaker::You, "six sandals")?;
+    phone.wait_for_line(LiveSpeaker::You, "6 samples")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "You said 6 samples.")?;
+    phone.wait_until_listening()?;
+    // The recognition of the phone used the microphone itself.
+    sound()?;
+    phone.says("hello")?;
+    phone.wait_for_line(LiveSpeaker::Agent, "You said hello.")?;
+    calls.stop();
+    phone.wait_for_end()
 }
 
 #[test]

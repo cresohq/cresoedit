@@ -60,8 +60,12 @@ fn messages_and_sound_go_both_ways() -> TestResult {
         let said = LiveClientMessage::Say {
             answers: None,
             text: String::from("Hallo"),
+            recorded: false,
         };
         assert_eq!(caller.incoming.recv().await?, said);
+        socket.send(Message::Binary(vec![7, 8].into())).await?;
+        let sound = LiveClientMessage::Sound(vec![7, 8]);
+        assert_eq!(caller.incoming.recv().await?, sound);
 
         let state = LiveServerMessage::State {
             turn: 1,

@@ -1,10 +1,13 @@
 package dev.creso.edit.ios
 
+import dev.creso.edit.call.Downsampler
 import dev.creso.edit.platform.Heard
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
 import kotlinx.cinterop.set
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.AVFAudio.AVAudioEngine
 import platform.AVFAudio.AVAudioFormat
@@ -39,7 +42,7 @@ internal class Ear(private val engine: AVAudioEngine) {
         reports?.trySend(Recognized.Closed)
     }
 
-    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit): Heard {
+    suspend fun listen(language: String, onReady: () -> Unit, onText: (String) -> Unit, onSound: (ByteArray) -> Unit): Heard {
         val supported = SFSpeechRecognizer.supportedLocales().mapNotNull { (it as? NSLocale)?.localeIdentifier }
         val locale = recognizerLocale(language, supported) ?: return Heard.Failed(NOT_AVAILABLE)
         val recognizer = SFSpeechRecognizer(locale = NSLocale(localeIdentifier = locale))
@@ -57,10 +60,25 @@ internal class Ear(private val engine: AVAudioEngine) {
             if (result != null) current.trySend(Recognized.Text(result.bestTranscription.formattedString, result.isFinal()))
             if (error != null) current.trySend(error.toProblem())
         }
-        input.installTapOnBus(0u, TAP_FRAMES, format) { buffer, _ -> buffer?.let(request::appendAudioPCMBuffer) }
+        val recorded = Channel<ByteArray>(Channel.UNLIMITED)
+        val downsampler = Downsampler(format.sampleRate)
+        // The system calls it on a thread of its own.
+        input.installTapOnBus(0u, TAP_FRAMES, format) { buffer, _ ->
+            if (buffer != null) {
+                request.appendAudioPCMBuffer(buffer)
+                buffer.floatChannelData?.get(0)?.let { samples ->
+                    recorded.trySend(downsampler.convert(buffer.frameLength.toInt()) { samples[it] })
+                }
+            }
+        }
         onReady()
         try {
-            return utterance(current, onText, request::endAudio)
+            return coroutineScope {
+                val listening = launch { for (pcm in recorded) onSound(pcm) }
+                val heard = utterance(current, onText, request::endAudio)
+                listening.cancel()
+                if (heard is Heard.Words) heard.copy(isRecorded = true) else heard
+            }
         } finally {
             reports = null
             input.removeTapOnBus(0u)

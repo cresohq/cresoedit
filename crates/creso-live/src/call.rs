@@ -7,6 +7,7 @@ mod requests;
 mod talk;
 #[cfg(test)]
 mod tests;
+mod understanding;
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -17,6 +18,7 @@ use crate::brief::NO_ANSWER;
 use crate::phrases::Language;
 use requests::Requests;
 use talk::Talk;
+use understanding::Understanding;
 
 /// How long an agent may take to stop its turn before the next prompt is sent anyway.
 const STOP_LIMIT: Duration = Duration::from_secs(10);
@@ -80,6 +82,8 @@ pub(crate) struct CallInfo {
     pub(crate) agent: String,
     pub(crate) voice: String,
     pub(crate) voices: Vec<String>,
+    /// Whether the phone should send what the user says as sound.
+    pub(crate) takes_sound: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +126,14 @@ impl Transcript {
         self.lines.push_back(line.clone());
         line
     }
+
+    /// Replaces the text of a line.
+    fn change(&mut self, id: u32, text: &str) -> Option<Line> {
+        let line = self.lines.iter_mut().rev().find(|line| line.id == id)?;
+        text.clone_into(&mut line.text);
+        self.is_unsaved = true;
+        Some(line.clone())
+    }
 }
 
 /// What the agent still has to tell the user.
@@ -156,6 +168,8 @@ pub(crate) struct Call {
     owed: Owed,
     /// Since when the user speaks.
     hearing: Option<Instant>,
+    /// What the user said last, while the computer still writes it down.
+    understanding: Option<Understanding>,
     talk: Talk,
     requests: Requests,
     transcript: Transcript,
@@ -183,6 +197,7 @@ impl Call {
             on_hold: false,
             owed: Owed::default(),
             hearing: None,
+            understanding: None,
             talk: Talk::new(now),
             requests: Requests::default(),
             transcript: Transcript::new(earlier),
@@ -225,6 +240,7 @@ impl Call {
             agent,
             voice,
             voices,
+            takes_sound,
         } = self.info.clone();
         self.send(LiveServerMessage::Started {
             call_id,
@@ -232,6 +248,7 @@ impl Call {
             agent,
             voice,
             voices,
+            takes_sound,
         });
         for line in self.transcript.lines.clone() {
             self.send_line(&line);
@@ -248,6 +265,7 @@ impl Call {
     /// The user said something, right after the whole question about the request `answers` if
     /// there is one.
     pub(crate) fn user_said(&mut self, text: &str, answers: Option<&str>, now: Instant) {
+        self.settle(now);
         self.hearing = None;
         let text = text.trim();
         if text.is_empty() {
@@ -257,10 +275,15 @@ impl Call {
         self.take_turn(now);
         self.paused = None;
         self.add_line(LiveSpeaker::You, text.to_owned());
+        self.reply_to(text, answers, now);
+    }
+
+    /// Does what the user wants with `text`.
+    fn reply_to(&mut self, text: &str, answers: Option<&str>, now: Instant) {
         if let Some(prompt) = self.answer_request(text, answers) {
             self.prompts.push(prompt);
-            self.send_prompts(now);
         }
+        self.send_prompts(now);
         self.show_state(now);
     }
 
@@ -331,7 +354,7 @@ impl Call {
     }
 
     const fn has_prompts(&self) -> bool {
-        self.paused.is_none() && !self.prompts.is_empty()
+        self.paused.is_none() && self.understanding.is_none() && !self.prompts.is_empty()
     }
 
     /// The agent is ready for its first prompt.
@@ -449,6 +472,7 @@ impl Call {
 
     /// Time went by. Call it several times per second.
     pub(crate) fn tick(&mut self, now: Instant) {
+        self.stop_waiting_for_words(now);
         if let AgentState::Stopping { until } = self.agent
             && now >= until
         {
@@ -496,6 +520,7 @@ impl Call {
             && self.voice_ready
             && self.agent == AgentState::Idle
             && self.prompts.is_empty()
+            && self.understanding.is_none()
             && self.hearing.is_none()
             && self.talk.is_silent_for(PAUSE_BEFORE_NEWS, now)
     }
@@ -505,7 +530,10 @@ impl Call {
             LiveState::Connecting
         } else if !self.talk.is_silent_for(Duration::ZERO, now) {
             LiveState::Speaking
-        } else if self.agent == AgentState::Working || self.has_prompts() {
+        } else if self.agent == AgentState::Working
+            || self.understanding.is_some()
+            || self.has_prompts()
+        {
             LiveState::Working
         } else {
             LiveState::Listening

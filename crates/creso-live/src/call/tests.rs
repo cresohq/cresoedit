@@ -1,3 +1,5 @@
+mod understanding;
+
 use std::time::{Duration, Instant};
 
 use creso_remote::{LiveAnswer, LiveLine, LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
@@ -31,6 +33,7 @@ impl Scene {
             agent: String::from("Codex"),
             voice: String::from("serena"),
             voices: Vec::new(),
+            takes_sound: false,
         };
         let mut scene = Self {
             call: Call::new(info, Language::German, earlier, now),

@@ -176,6 +176,11 @@ async fn serve(
                             break;
                         }
                     }
+                    Some(Ok(Message::Binary(pcm))) => {
+                        if incoming.try_send(LiveClientMessage::Sound(pcm.into())).is_err() {
+                            break;
+                        }
+                    }
                     Some(Ok(Message::Close(_)) | Err(_)) | None => break,
                     Some(Ok(_)) => {}
                 }

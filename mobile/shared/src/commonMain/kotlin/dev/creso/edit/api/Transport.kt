@@ -29,8 +29,8 @@ interface CallConnection {
     /** The next event that means something to this app, or `null` once the connection is closed. */
     suspend fun receive(): CallEvent?
 
-    /** Sends [command]; `false` when the connection is gone. */
-    suspend fun send(command: CallCommand): Boolean
+    /** Sends [message]; `false` when the connection is gone. */
+    suspend fun send(message: CallMessage): Boolean
 
     fun close()
 }

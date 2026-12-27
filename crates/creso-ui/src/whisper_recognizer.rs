@@ -54,7 +54,7 @@ impl WhisperDictation {
 
     /// The transcriber for `model_path`, reusing the loaded one when the path
     /// is the same. Another path frees the old model once it is not in use.
-    fn transcriber(model_path: PathBuf, cx: &mut App) -> Arc<Transcriber> {
+    pub(crate) fn transcriber(model_path: PathBuf, cx: &mut App) -> Arc<Transcriber> {
         let current = cx
             .try_global::<Self>()
             .and_then(|dictation| dictation.transcriber.clone());

@@ -77,6 +77,8 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 
 **Set it up once on the computer:** open **Settings → Speech → Voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
 
+**Be understood better:** with a [Whisper model](speech-input.md#whisper-models) under **Settings → Speech**, your computer writes down what you say, with the model and the [**Vocabulary**](speech-input.md#vocabulary) you use for dictation. That is more accurate than most phones, above all when you mix German and English; **Large Turbo** is the best at it. The phone's text shows first and is corrected a moment later, before the agent gets it. When the computer takes too long for a sentence (more than 6 seconds, or a bit more for long ones), the agent gets the phone's text, and after two such sentences in a row the rest of the call uses the phone's text. The phone's text is also used without a model, on Android before version 13, and on Android with a Bluetooth microphone.
+
 **Call:** tap the Live button (the sound wave at the top of the app), then **New Conversation**, and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
 
 - **Ask and hand out work:** "What's going on?", "Tell the login chat to add a test", "Start a new chat in the shop project: fix the search". Name an agent or a model to choose it for the new chat: "Start a chat with Opus", "Which models does Codex have?". Without a choice, the chat uses the agent of the project's newest chat and its usual model. The work happens in normal chats, which you also see on the computer. When a chat you started or wrote to in the call is done, Live tells you the result.
@@ -92,9 +94,9 @@ It works on macOS, Linux, and Windows. A Mac with Apple silicon or a graphics ca
 
 **Projects by voice** are off by default. Turn on **Let paired devices add projects** in **Settings → Remote → Live** to say "Open my notes project" for a project you have saved, or "Create a new project called …". New ones are created in the **Folder for new projects** you choose there, never elsewhere. Live does this only when you ask for it, and the computer does not ask again.
 
-**What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text only. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat. Its text is saved on your computer until you delete it, and every paired device can go on with it; the sound is not saved.
+**What leaves your devices:** your speech is turned into text by the speech recognition of your phone. Depending on the phone, its language packs, and its settings, that happens on the phone or at its vendor (usually Google or Apple). CresoEdit gets the text and, when your computer has a Whisper model, also the sound of your sentences, over the connection the app already uses. The computer turns it into text itself and does not save it. The voice of the answers is made on your computer. The conversation goes to the provider of the agent you talk to, like every chat. Its text is saved on your computer until you delete it, and every paired device can go on with it; the sound is not saved.
 
-When no call has been made for a few minutes, the voice is removed from memory. While you never use Live, it costs nothing.
+When no call has been made for a few minutes, the voice and the Whisper model are removed from memory. While you never use Live, it costs nothing.
 
 ## Read replies aloud on the phone
 

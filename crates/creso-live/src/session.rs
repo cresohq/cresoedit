@@ -20,6 +20,7 @@ use tracing::{info, warn};
 
 use crate::brief;
 use crate::call::{Action, Call, CallInfo};
+use crate::ear::{Ear, SpeechModel, Whisper};
 use crate::phrases::Language;
 use crate::read_aloud::Reader;
 use crate::tools::{Tools, saved_projects};
@@ -52,6 +53,11 @@ pub(crate) enum Input {
     Lost(u32),
     Agent(AgentInput),
     Voice(VoiceEvent),
+    /// What the user said in this line was written down, or could not be.
+    Understood {
+        line: u32,
+        text: Option<String>,
+    },
     /// The agent wants the user to be asked about this.
     Ask(Box<LiveRequest>),
     /// Ends the call.
@@ -87,6 +93,8 @@ pub struct CallSetup {
     pub voice_program: std::path::PathBuf,
     /// The model it uses.
     pub voice_files: VoiceModelFiles,
+    /// Writes down what the user says (`None` = the phone does).
+    pub speech_model: Option<SpeechModel>,
 }
 
 struct Current {
@@ -158,10 +166,13 @@ impl LiveCalls {
         let voice = chosen_voice(caller.start.voice.as_deref());
         let language = Language::from_tag(&caller.start.language);
         let (program, files) = (setup.voice_program.clone(), setup.voice_files.clone());
+        let model = setup.speech_model;
+        let whisper = model.map(|model| Whisper::new(model, &caller.start.language));
         self.start_with(
             caller,
             setup.bridge,
             setup.agent_name,
+            whisper.is_some(),
             move |inputs, bridge, conversation| {
                 let watch: Arc<Mutex<Watch>> = Arc::default();
                 let asks = inputs.clone();
@@ -198,18 +209,25 @@ impl LiveCalls {
                 Ok(Parts {
                     agent: Box::new(agent),
                     speaker: Box::new(speaker),
+                    ear: whisper.and_then(|whisper| {
+                        Ear::start(Box::new(whisper), inputs.clone())
+                            .inspect_err(|err| warn!(%err, "Could not start to write down speech"))
+                            .ok()
+                    }),
                     watch,
                 })
             },
         );
     }
 
-    /// Starts a call whose agent and voice come from `parts`, which runs on the call's thread.
+    /// Starts a call whose agent and voice come from `parts`, which runs on the call's thread. With
+    /// `takes_sound`, the phone sends what the user says also as sound.
     fn start_with(
         &self,
         caller: LiveCaller,
         bridge: RemoteBridge,
         agent_name: String,
+        takes_sound: bool,
         parts: impl FnOnce(&Sender<Input>, &RemoteBridge, &LiveConversation) -> Result<Parts, String>
         + Send
         + 'static,
@@ -257,11 +275,13 @@ impl LiveCalls {
                     agent: agent_name,
                     voice: chosen_voice(caller.start.voice.as_deref()),
                     voices: VOICES.iter().map(|voice| (*voice).to_owned()).collect(),
+                    takes_sound,
                 };
                 info!(agent = %info.agent, "Live call started");
                 let mut session = Session::new(info, caller, bridge, inputs, conversation);
                 match parts(&session.inputs, &session.bridge, &session.conversation) {
-                    Ok(parts) => {
+                    Ok(mut parts) => {
+                        session.ear = parts.ear.take();
                         session.go_on(&parts);
                         session.run(&received, &parts);
                         session.save(&parts);
@@ -364,6 +384,8 @@ impl Speak for Speaker {
 struct Parts {
     agent: Box<dyn Agent>,
     speaker: Box<dyn Speak>,
+    /// Taken over by the session.
+    ear: Option<Ear>,
     watch: Arc<Mutex<Watch>>,
 }
 
@@ -375,6 +397,7 @@ struct Session {
     call: Call,
     bridge: RemoteBridge,
     inputs: Sender<Input>,
+    ear: Option<Ear>,
     /// The phone, while it is connected.
     phone: Option<PhoneSender<LiveFrame>>,
     /// Number of the newest connection.
@@ -402,6 +425,7 @@ impl Session {
             call: Call::new(info, language, conversation.lines.clone(), now),
             bridge,
             inputs,
+            ear: None,
             phone: None,
             connection: 0,
             offline_since: None,
@@ -511,13 +535,26 @@ impl Session {
         match input {
             Input::Phone(caller) => {
                 self.connect(*caller);
+                self.forget_sound();
                 self.call.reconnected();
             }
             Input::Message(connection, message) if connection == self.connection => match message {
-                LiveClientMessage::Say { text, answers } => {
-                    self.call.user_said(&text, answers.as_deref(), now);
+                LiveClientMessage::Say {
+                    text,
+                    answers,
+                    recorded,
+                } => self.user_said(&text, answers, recorded, now),
+                LiveClientMessage::Sound(pcm) => {
+                    if let Some(ear) = &mut self.ear {
+                        ear.add(&pcm);
+                    }
                 }
-                LiveClientMessage::Hearing { active } => self.call.hearing(active, now),
+                LiveClientMessage::Hearing { active } => {
+                    if !active {
+                        self.forget_sound();
+                    }
+                    self.call.hearing(active, now);
+                }
                 LiveClientMessage::Interrupt => self.call.interrupt(now),
                 LiveClientMessage::Hold { active } => self.call.hold(active, now),
                 LiveClientMessage::HangUp => return false,
@@ -557,10 +594,33 @@ impl Session {
                 return false;
             }
             Input::Voice(event) => self.call.voice(event, now),
+            Input::Understood { line, text } => self.call.understood(line, text.as_deref(), now),
             Input::Ask(request) => self.call.ask_about(*request),
             Input::End => return false,
         }
         true
+    }
+
+    /// Has the computer write down what the user said when there is sound of it.
+    fn user_said(&mut self, text: &str, answers: Option<String>, recorded: bool, now: Instant) {
+        let recording = self.ear.as_mut().and_then(Ear::take);
+        if let Some(ear) = &self.ear
+            && let Some(recording) = recording
+            && recorded
+            && !text.trim().is_empty()
+        {
+            let limit = recording.limit();
+            let line = self.call.user_spoke(text, answers, limit, now);
+            ear.write_down(line, recording);
+        } else {
+            self.call.user_said(text, answers.as_deref(), now);
+        }
+    }
+
+    fn forget_sound(&mut self) {
+        if let Some(ear) = &mut self.ear {
+            ear.clear();
+        }
     }
 
     fn poll_chats(&mut self, parts: &Parts) {

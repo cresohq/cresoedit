@@ -84,6 +84,54 @@ class LiveCallTest {
     }
 
     @Test
+    fun theComputerGetsTheSoundOfASentence() = runTest {
+        val call = call()
+        computer.start(takesSound = true)
+        runCurrent()
+        ears.records(1)
+        runCurrent()
+        assertTrue(computer.recorded.isEmpty(), "nobody spoke yet")
+        ears.hears("how")
+        ears.records(2, 3)
+        ears.ends(Heard.Words("how are you", isRecorded = true))
+        runCurrent()
+        assertEquals(listOf<Byte>(1, 2, 3), computer.recorded.toList())
+        val said = CallCommand.Say("how are you", recorded = true)
+        assertEquals(said, computer.sent.last())
+
+        // The computer never got it; the next connection does not have the sound.
+        computer.drop()
+        advanceTimeBy(10)
+        computer.start(takesSound = true)
+        runCurrent()
+        assertEquals(said.copy(recorded = false), computer.sent.last())
+        assertEquals(CallStatus.Working, call.status)
+    }
+
+    @Test
+    fun soundStaysOnThePhoneUnlessItIsOfUse() = runTest {
+        listeningCall()
+        ears.records(1)
+        ears.hears("hello")
+        ears.records(2)
+        ears.ends(Heard.Words("hello", isRecorded = true))
+        runCurrent()
+        assertEquals(CallCommand.Say("hello"), computer.sent.last())
+        assertTrue(computer.recorded.isEmpty())
+    }
+
+    @Test
+    fun aRecognitionWithItsOwnMicrophoneHasNoSound() = runTest {
+        call()
+        computer.start(takesSound = true)
+        runCurrent()
+        ears.records(1)
+        ears.says("hello")
+        runCurrent()
+        assertEquals(CallCommand.Say("hello"), computer.sent.last())
+    }
+
+    @Test
     fun interruptingSilencesTheOldTurn() = runTest {
         val call = listeningCall()
         ears.says("tell me everything")
