@@ -176,7 +176,7 @@ impl Reader {
             }
             AgentEvent::PermissionRequested { request, .. } => {
                 let answer = answer_own_request(self.provider, &request);
-                debug!(title = %request.title, allowed = !answer.is_empty(), "Live agent asked for permission");
+                debug!(title = %request.title, answer, "Live agent asked for permission");
                 self.with_hub(|hub| {
                     hub.respond_permission(self.session, request.request_id, answer)
                 });

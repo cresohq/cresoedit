@@ -21,10 +21,11 @@ struct VoiceFile {
     sha256: &'static str,
 }
 
+/// The smaller Q4 file garbles about every fourth short sentence.
 const TALKER: VoiceFile = VoiceFile {
-    name: "qwen-talker-0.6b-customvoice-Q4_K_M.gguf",
-    bytes: 604_878_080,
-    sha256: "b3a7e6613d80f8a703c06267fc1e94d48ce91932ab82ab6e31c50f4ca4868e1e",
+    name: "qwen-talker-0.6b-customvoice-Q8_0.gguf",
+    bytes: 968_588_544,
+    sha256: "4eb38675c736ed6ac72012846ac8d6ef80e5af8bc05726870f0b3a6569588519",
 };
 
 const CODEC: VoiceFile = VoiceFile {
@@ -32,6 +33,9 @@ const CODEC: VoiceFile = VoiceFile {
     bytes: 291_150_624,
     sha256: "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94",
 };
+
+/// Files of earlier versions, which only take room.
+const OUTDATED: &[&str] = &["qwen-talker-0.6b-customvoice-Q4_K_M.gguf"];
 
 /// Download size of the voice in bytes.
 pub const VOICE_MODEL_BYTES: u64 = TALKER.bytes + CODEC.bytes;
@@ -92,7 +96,7 @@ pub fn download_voice_model() -> Result<(), SpeechError> {
             )?;
         }
     }
-    Ok(())
+    remove_files(&dir, OUTDATED)
 }
 
 /// Removes the voice.
@@ -104,8 +108,13 @@ pub fn remove_voice_model() -> Result<(), SpeechError> {
 }
 
 fn remove_from(dir: &Path) -> Result<(), SpeechError> {
-    for file in [&TALKER, &CODEC] {
-        match fs::remove_file(dir.join(file.name)) {
+    remove_files(dir, &[TALKER.name, CODEC.name])?;
+    remove_files(dir, OUTDATED)
+}
+
+fn remove_files(dir: &Path, names: &[&str]) -> Result<(), SpeechError> {
+    for name in names {
+        match fs::remove_file(dir.join(name)) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err.into()),
             _ => {}
         }
@@ -117,7 +126,7 @@ fn remove_from(dir: &Path) -> Result<(), SpeechError> {
 mod tests {
     use std::fs::File;
 
-    use super::{CODEC, TALKER, installed_in, remove_from};
+    use super::{CODEC, OUTDATED, TALKER, installed_in, remove_from};
 
     #[test]
     fn a_voice_counts_only_when_both_files_are_complete() -> Result<(), Box<dyn std::error::Error>>
@@ -131,8 +140,11 @@ mod tests {
         assert_eq!(installed_in(dir.path()), None);
         codec.set_len(CODEC.bytes)?;
         assert!(installed_in(dir.path()).is_some());
+        for name in OUTDATED {
+            File::create(dir.path().join(name))?;
+        }
         remove_from(dir.path())?;
-        assert_eq!(installed_in(dir.path()), None);
+        assert_eq!(std::fs::read_dir(dir.path())?.count(), 0);
         remove_from(dir.path())?;
         Ok(())
     }

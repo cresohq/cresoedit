@@ -80,6 +80,8 @@ pub(in crate::protocol::acp) fn map_permission_request(
             | "commandexecution"
             | "command_execution"
     );
+    let builtin_tool_call = is_antigravity_call_of_builtin_tool(tool, raw_input);
+    let is_execute = is_execute && !builtin_tool_call;
     let is_move = matches!(kind_lower.as_str(), "move" | "move_file");
 
     let command = if is_execute {
@@ -106,7 +108,9 @@ pub(in crate::protocol::acp) fn map_permission_request(
             | "filechange"
             | "file_change"
     );
-    let mcp_server = if !is_execute && !is_edit && command.is_none() && file_path.is_none() {
+    let mcp_server = if builtin_tool_call {
+        Some(String::from(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY))
+    } else if !is_execute && !is_edit && command.is_none() && file_path.is_none() {
         detect_builtin_cresoedit_mcp_server(params, tool)
     } else {
         None
@@ -123,6 +127,22 @@ pub(in crate::protocol::acp) fn map_permission_request(
         mcp_server,
         options: parse_permission_options(params),
     }
+}
+
+/// Antigravity asks for every MCP tool as `call_mcp_tool` of the kind `execute`, and names the
+/// server and the tool in its input. The input must hold nothing else.
+fn is_antigravity_call_of_builtin_tool(tool: Option<&Value>, raw_input: Option<&Value>) -> bool {
+    let name = tool.and_then(|tool| tool.get("name"));
+    let Some(input) = raw_input.and_then(Value::as_object) else {
+        return false;
+    };
+    let field = |key| input.get(key).and_then(Value::as_str);
+    name.and_then(Value::as_str) == Some("call_mcp_tool")
+        && field("ServerName") == Some(crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY)
+        && field("ToolName").is_some_and(crate::creso_mcp::is_builtin_tool)
+        && input
+            .keys()
+            .all(|key| matches!(key.as_str(), "ServerName" | "ToolName" | "Arguments"))
 }
 
 /// Identifies permission requests targeting CresoEdit's built-in read-only MCP server from
@@ -529,6 +549,34 @@ mod tests {
             );
             assert!(!req.can_auto_approve_with_builtin_mcp(ApprovalMode::Ask, None, true));
         }
+    }
+
+    #[test]
+    fn antigravity_calls_of_builtin_tools_are_recognized() {
+        let call = |name: &str, input: serde_json::Value| {
+            let call = json!({ "toolCall": {
+                "name": name, "kind": "execute", "title": "MCP Tool live_list_projects",
+                "rawInput": input,
+            } });
+            map_permission_request(String::from("1"), &call).is_builtin_cresoedit_mcp()
+        };
+        let input = |server: &str, tool: &str| json!({ "Arguments": {}, "ServerName": server, "ToolName": tool });
+        assert!(call(
+            "call_mcp_tool",
+            input("cresoedit", "live_list_projects")
+        ));
+        assert!(!call(
+            "run_command",
+            input("cresoedit", "live_list_projects")
+        ));
+        assert!(!call("call_mcp_tool", input("other", "live_list_projects")));
+        assert!(!call(
+            "call_mcp_tool",
+            input("cresoedit", "propose_changes")
+        ));
+        let mut with_command = input("cresoedit", "live_list_projects");
+        with_command["CommandLine"] = json!("ls");
+        assert!(!call("call_mcp_tool", with_command));
     }
 
     #[test]

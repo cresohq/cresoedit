@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use creso_remote::{LiveRequest, LiveServerMessage, LiveSpeaker, LiveState};
 
+use crate::brief::NO_ANSWER;
 use crate::phrases::Language;
 use requests::Requests;
 use talk::Talk;
@@ -21,6 +22,8 @@ use talk::Talk;
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 /// How long the end of a failed turn may take to arrive after its error.
 const ERROR_LIMIT: Duration = Duration::from_secs(2);
+/// How long an agent may work without a sign of life before its turn is given up.
+const ANSWER_LIMIT: Duration = Duration::from_mins(2);
 /// How long the phone's last sign of speech keeps CresoEdit from talking.
 const HEARING_LIMIT: Duration = Duration::from_secs(20);
 /// Quiet before CresoEdit starts to talk about something new.
@@ -92,6 +95,8 @@ pub(crate) struct Call {
     voice_ready: bool,
     /// Prompts for the agent, sent as soon as it is free.
     prompts: Vec<String>,
+    /// The agent ended its turn without an answer and was asked for it once.
+    reminded: bool,
     /// The user asked for quiet: prompts wait for what they say next, at most until then.
     paused: Option<Instant>,
     /// The phone can neither listen nor play.
@@ -118,6 +123,7 @@ impl Call {
             agent: AgentState::Starting,
             voice_ready: false,
             prompts: Vec::new(),
+            reminded: false,
             paused: None,
             on_hold: false,
             news: VecDeque::new(),
@@ -241,12 +247,17 @@ impl Call {
         self.turn = self.turn.wrapping_add(1);
         self.actions.push(Action::BeginTurn(self.turn));
         self.talk = Talk::new(now);
+        self.reminded = false;
         if self.agent == AgentState::Working {
-            self.actions.push(Action::Cancel);
-            self.agent = AgentState::Stopping {
-                until: now + STOP_LIMIT,
-            };
+            self.stop_agent(now);
         }
+    }
+
+    fn stop_agent(&mut self, now: Instant) {
+        self.actions.push(Action::Cancel);
+        self.agent = AgentState::Stopping {
+            until: now + STOP_LIMIT,
+        };
     }
 
     fn send_prompts(&mut self, now: Instant) {
@@ -275,13 +286,29 @@ impl Call {
     /// The agent ended its turn.
     pub(crate) fn agent_done(&mut self, now: Instant) {
         match self.agent {
-            AgentState::Working => self.finish_reply(),
+            AgentState::Working => {
+                self.finish_reply();
+                self.expect_answer();
+            }
             AgentState::Stopping { .. } => {}
             AgentState::Starting | AgentState::Idle => return,
         }
         self.agent = AgentState::Idle;
         self.send_prompts(now);
         self.show_state(now);
+    }
+
+    /// Asks the agent once more when it said nothing after its last tool, or only that it is
+    /// going to look: the user would wait for an answer that never comes.
+    fn expect_answer(&mut self) {
+        if self.talk.has_answer() {
+            self.reminded = false;
+        } else if std::mem::replace(&mut self.reminded, true) {
+            self.reminded = false;
+            self.host_says(&[self.language.no_answer()]);
+        } else {
+            self.prompts.insert(0, NO_ANSWER.to_owned());
+        }
     }
 
     /// The turn of the agent failed.
@@ -335,8 +362,14 @@ impl Call {
         {
             self.end_pause(now);
         }
-        if self.agent == AgentState::Working && self.hearing.is_none() && self.online {
-            self.fill_silence(now);
+        if self.agent == AgentState::Working {
+            if self.talk.has_no_sign_for(ANSWER_LIMIT, now) {
+                self.finish_reply();
+                self.host_says(&[self.language.no_answer()]);
+                self.stop_agent(now);
+            } else if self.hearing.is_none() && self.online {
+                self.fill_silence(now);
+            }
         }
         if self.is_quiet(now)
             && !self.ask_next_request()

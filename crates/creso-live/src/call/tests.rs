@@ -195,9 +195,9 @@ fn interrupting_stops_the_voice_and_the_agent() {
     let mut scene = Scene::started();
     scene.says("Erzähl mir alles");
     scene.done();
-    scene.call.agent_text("Also. ");
+    scene.call.agent_text("Also, es ist so. ");
     scene.call.interrupt(scene.now);
-    assert_eq!(scene.done(), ["say Also.", "turn 2", "cancel"]);
+    assert_eq!(scene.done(), ["say Also, es ist so.", "turn 2", "cancel"]);
     // It listens at once, also when the agent takes a while to stop.
     assert_eq!(scene.state(), Some(LiveState::Listening));
     scene.call.agent_text("Zuerst. ");
@@ -238,8 +238,98 @@ fn a_slow_agent_does_not_leave_silence() {
     assert_eq!(scene.done(), [""; 0]);
     scene.wait(2);
     assert_eq!(scene.done(), ["say Einen Moment."]);
-    scene.wait(100);
+    scene.wait(45);
     assert_eq!(scene.done(), ["say Ich bin noch dran."; 2]);
+}
+
+const NO_ANSWER: &str = "say Darauf habe ich keine Antwort bekommen. Frag mich bitte noch einmal.";
+
+#[test]
+fn an_agent_that_only_wants_to_look_is_asked_for_the_answer() {
+    let mut scene = Scene::started();
+    scene.says("Was ist los?");
+    scene.done();
+    scene.call.agent_text("Ich schaue mal nach.");
+    scene.call.agent_uses_tool();
+    scene.wait(9);
+    assert_eq!(
+        scene.done(),
+        ["say Ich schaue mal nach.", "say Ich bin noch dran."]
+    );
+    scene.call.agent_done(scene.now);
+    let done = scene.done();
+    assert!(
+        done.concat()
+            .starts_with("prompt [CresoEdit] Your turn ended")
+    );
+    // Only once: then the user is told.
+    scene.call.agent_text("Moment, ich prüfe das.");
+    scene.call.agent_done(scene.now);
+    let done = scene.done();
+    assert!(
+        done.iter().any(|step| NO_ANSWER.starts_with(step)),
+        "{done:?}"
+    );
+    assert!(!done.iter().any(|step| step.starts_with("prompt")));
+    scene.says("Was ist los?");
+    scene.done();
+    scene.call.agent_uses_tool();
+    scene.call.agent_text("Es läuft kein Chat.");
+    scene.call.agent_done(scene.now);
+    assert_eq!(scene.done(), ["say Es läuft kein Chat."]);
+}
+
+#[test]
+fn messages_without_a_space_between_them_are_kept_apart() {
+    let mut scene = Scene::started();
+    scene.says("Was ist los?");
+    scene.done();
+    for delta in [
+        "\n\nIch schaue nach.",
+        "Ich prüfe z.",
+        "B. alle",
+        " Projekte.",
+    ] {
+        scene.call.agent_text(delta);
+    }
+    scene.call.agent_uses_tool();
+    scene.call.agent_text("\n\nAlles ist gut.");
+    scene.call.agent_done(scene.now);
+    assert_eq!(
+        scene.done(),
+        [
+            "say Ich schaue nach.",
+            "say Ich prüfe z.B. alle Projekte.",
+            "say Alles ist gut."
+        ]
+    );
+    let shown = scene
+        .messages
+        .iter()
+        .rev()
+        .find_map(|message| match message {
+            LiveServerMessage::Line { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+    assert_eq!(
+        shown,
+        Some("Ich schaue nach.\n\nIch prüfe z.B. alle Projekte.\n\nAlles ist gut.")
+    );
+}
+
+#[test]
+fn an_agent_that_hangs_is_given_up() {
+    let mut scene = Scene::started();
+    scene.says("Was ist los?");
+    scene.wait(100);
+    scene.call.agent_uses_tool();
+    scene.wait(100);
+    assert!(!scene.done().contains(&String::from("cancel")));
+    scene.wait(25);
+    let done = scene.done();
+    assert!(done.contains(&String::from("cancel")), "{done:?}");
+    assert!(done.iter().any(|step| NO_ANSWER.starts_with(step)));
+    assert_eq!(scene.state(), Some(LiveState::Listening));
 }
 
 #[test]
@@ -267,7 +357,7 @@ fn a_request_is_asked_and_answered_by_voice() {
     scene.wait(1);
     assert!(scene.done().concat().ends_with("Ist das okay?"));
     scene.says("Was heißt das?");
-    assert_eq!(scene.done(), ["turn 1", "say Ja oder nein?"]);
+    assert_eq!(scene.done(), ["turn 1", "say Sag bitte ja oder nein."]);
     scene.says("Ja, bitte");
     assert_eq!(
         scene.done(),
@@ -333,10 +423,10 @@ fn a_sentence_waits_while_the_user_speaks() {
     scene.says("Los");
     scene.done();
     scene.call.hearing(true, scene.now);
-    scene.call.agent_text("Fertig. ");
+    scene.call.agent_text("Alles ist fertig. ");
     assert_eq!(scene.done(), [""; 0]);
     scene.call.hearing(false, scene.now);
-    assert_eq!(scene.done(), ["say Fertig."]);
+    assert_eq!(scene.done(), ["say Alles ist fertig."]);
 }
 
 #[test]
@@ -384,6 +474,7 @@ fn a_question_that_was_not_heard_takes_no_answer() {
     let done = scene.done();
     assert!(!done.iter().any(|step| step.starts_with("answer")));
     assert!(done.concat().contains("has not heard the whole question"));
+    scene.call.agent_text("Hör erst die Frage zu Ende.");
     scene.call.agent_done(scene.now);
     scene.wait(3);
     assert_eq!(scene.asked(), ["r1"], "it is asked again");

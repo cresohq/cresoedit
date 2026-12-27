@@ -165,6 +165,7 @@ impl LiveCalls {
                 let used = Arc::clone(&engine);
                 let speaker = Speaker::new(
                     voice,
+                    language,
                     move || Ok(used.start(&program, &files)?.client.clone()),
                     move |event| {
                         let _ = voices.send(Input::Voice(event));

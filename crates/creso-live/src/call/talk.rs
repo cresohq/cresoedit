@@ -8,10 +8,17 @@ use super::{Action, Call};
 use crate::speakable::{Piece, Speakable, pieces_of};
 use crate::voice::VoiceEvent;
 
-/// Silence after which CresoEdit says that the agent is still working, the first time and later.
+/// Silence after which CresoEdit says that the agent is still working: before the agent said
+/// anything, after it said that it is going to look, and later.
 const FIRST_FILLER: Duration = Duration::from_secs(3);
+const LOOKING_FILLER: Duration = Duration::from_secs(7);
 const NEXT_FILLER: Duration = Duration::from_secs(20);
-const MOST_FILLERS: u8 = 3;
+/// A longer reply says more than that the agent is going to look.
+const LONGEST_ANNOUNCEMENT: usize = 60;
+/// Parts of words that announce a look, in German and English.
+const ANNOUNCING: &[&str] = &[
+    "schau", "sehe", "guck", "prüf", "moment", "sekunde", "let me", "look", "check", "second",
+];
 /// Bytes of one second of sound: 24 kHz, 16 bit, mono.
 const BYTES_PER_SEC: u64 = 48_000;
 
@@ -22,6 +29,11 @@ pub(super) struct Talk {
     /// The transcript line of the reply, once it has text.
     line: Option<u32>,
     text: String,
+    /// Where the text after the last tool starts.
+    after_tool: usize,
+    /// The agent did something since the last look at the clock.
+    sign: bool,
+    last_sign: Instant,
     told_code: bool,
     told_table: bool,
     fillers: u8,
@@ -41,6 +53,9 @@ impl Talk {
             splitter: Speakable::default(),
             line: None,
             text: String::new(),
+            after_tool: 0,
+            sign: false,
+            last_sign: now,
             told_code: false,
             told_table: false,
             fillers: 0,
@@ -56,6 +71,8 @@ impl Talk {
         self.splitter = Speakable::default();
         self.line = None;
         self.text.clear();
+        self.after_tool = 0;
+        self.last_sign = now;
         self.told_code = false;
         self.told_table = false;
         self.fillers = 0;
@@ -66,9 +83,42 @@ impl Talk {
         std::mem::replace(&mut self.unshown_turn, false)
     }
 
+    /// Whether the agent told the user something since its last tool, and not only that it is
+    /// going to look.
+    pub(super) fn has_answer(&self) -> bool {
+        let said = self.text.get(self.after_tool..).unwrap_or_default().trim();
+        !said.is_empty() && !is_announcement(said)
+    }
+
+    /// Whether the agent did nothing for `limit`.
+    pub(super) fn has_no_sign_for(&mut self, limit: Duration, now: Instant) -> bool {
+        if std::mem::take(&mut self.sign) {
+            self.last_sign = now;
+        }
+        now.duration_since(self.last_sign) >= limit
+    }
+
     pub(super) fn is_silent_for(&self, pause: Duration, now: Instant) -> bool {
         self.waiting == 0 && self.held.is_empty() && now >= self.plays_until + pause
     }
+}
+
+/// Whether `delta` begins a second message: some agents send two of them in a row without any
+/// space between them.
+fn starts_new_message(text: &str, delta: &str) -> bool {
+    let Some(before) = text.strip_suffix(['.', '!', '?']) else {
+        return false;
+    };
+    // Not inside an abbreviation or a name such as "z.B." and "Node.JS".
+    let word = before.chars().rev().take_while(|ch| ch.is_lowercase());
+    word.count() >= 4 && delta.starts_with(char::is_uppercase)
+}
+
+fn is_announcement(said: &str) -> bool {
+    let said = said.to_lowercase();
+    said.chars().count() <= LONGEST_ANNOUNCEMENT
+        && !said.contains(|ch: char| ch == '?' || ch.is_ascii_digit())
+        && ANNOUNCING.iter().any(|part| said.contains(part))
 }
 
 impl Call {
@@ -77,8 +127,19 @@ impl Call {
         if self.agent != super::AgentState::Working {
             return;
         }
+        self.talk.sign = true;
+        let delta = if self.talk.text.is_empty() || self.talk.text.ends_with("\n\n") {
+            delta.trim_start_matches('\n')
+        } else {
+            delta
+        };
+        let mut pieces = Vec::new();
+        if starts_new_message(&self.talk.text, delta) {
+            self.talk.text.push_str("\n\n");
+            pieces = self.talk.splitter.finish();
+        }
         self.talk.text.push_str(delta);
-        let pieces = self.talk.splitter.push(delta);
+        pieces.extend(self.talk.splitter.push(delta));
         self.say_pieces(pieces);
     }
 
@@ -89,6 +150,8 @@ impl Call {
             if !self.talk.text.is_empty() && !self.talk.text.ends_with("\n\n") {
                 self.talk.text.push_str("\n\n");
             }
+            self.talk.sign = true;
+            self.talk.after_tool = self.talk.text.len();
         }
     }
 
@@ -173,9 +236,15 @@ impl Call {
     /// Says that the agent still works when nothing was heard for a while.
     pub(super) fn fill_silence(&mut self, now: Instant) {
         let first = self.talk.fillers == 0 && self.talk.text.is_empty();
-        let pause = if first { FIRST_FILLER } else { NEXT_FILLER };
-        if self.talk.fillers < MOST_FILLERS && self.talk.is_silent_for(pause, now) {
-            self.talk.fillers += 1;
+        let pause = if first {
+            FIRST_FILLER
+        } else if self.talk.fillers == 0 && !self.talk.has_answer() {
+            LOOKING_FILLER
+        } else {
+            NEXT_FILLER
+        };
+        if self.talk.is_silent_for(pause, now) {
+            self.talk.fillers = self.talk.fillers.saturating_add(1);
             self.say(self.language.still_working(!first));
         }
     }

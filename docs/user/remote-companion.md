@@ -73,7 +73,7 @@ In the phone app you can call your computer and talk to it, for example on a wal
 
 For now the computer has to be a **Mac**; Live was built for and measured on Apple silicon. On Linux and Windows, **Settings → Speech** shows **Not available**.
 
-**Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 900 MB). It speaks German and English and runs on your computer.
+**Set it up once on the computer:** open **Settings → Speech → Live voice** and download the voice (about 1.3 GB). It speaks German and English and runs on your computer.
 
 **Call:** tap the Live button (the sound wave at the top of the app) and allow the microphone. Speak when the screen shows **Listening**; a short pause ends your sentence.
 

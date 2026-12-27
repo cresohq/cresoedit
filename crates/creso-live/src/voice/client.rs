@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::VoiceError;
 use super::pauses::{Next, Pauses};
+use crate::phrases::Language;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(2);
 /// Longest wait for more sound of one sentence.
@@ -77,11 +78,12 @@ impl VoiceClient {
         })
     }
 
-    /// Speaks `text` and hands out the sound as it is made, until `play` returns `false`.
+    /// Speaks `text`, which is in `language`, and hands out the sound as it is made, until `play` returns `false`.
     pub(crate) fn speak(
         &self,
         text: &str,
         voice: &str,
+        language: Language,
         mut play: impl FnMut(Vec<u8>) -> bool,
     ) -> Result<Generated, VoiceError> {
         let started = Instant::now();
@@ -92,6 +94,8 @@ impl VoiceClient {
             .send_json(json!({
                 "input": text,
                 "voice": voice,
+                // Left to guess, the model reads short sentences as any language it knows.
+                "language": language.name(),
                 "response_format": "pcm",
                 "max_new_tokens": longest,
             }))
@@ -128,6 +132,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::{Generated, VoiceClient};
+    use crate::phrases::Language;
     use crate::voice::test_server::VoiceServer;
 
     #[test]
@@ -143,14 +148,14 @@ mod tests {
         let server = VoiceServer::start("me", 48_000)?;
         let client = VoiceClient::new(server.port, String::from("me"));
         let mut played = 0;
-        let made = client.speak("Hallo", "serena", |sound| {
+        let made = client.speak("Hallo", "serena", Language::German, |sound| {
             played += sound.len();
             true
         })?;
         assert_eq!(played, 48_000);
         assert_eq!(made.sound, Duration::from_secs(1));
         let mut calls = 0;
-        client.speak("Hallo", "serena", |_| {
+        client.speak("Hallo", "serena", Language::German, |_| {
             calls += 1;
             false
         })?;
@@ -158,6 +163,7 @@ mod tests {
         let requests = server.requests();
         let request: Value = serde_json::from_str(requests.first().ok_or("no request")?)?;
         assert_eq!(request.get("voice"), Some(&json!("serena")));
+        assert_eq!(request.get("language"), Some(&json!("German")));
         assert_eq!(request.get("max_new_tokens"), Some(&json!(36)));
         Ok(())
     }
