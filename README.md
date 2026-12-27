@@ -36,7 +36,7 @@
   <a href="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml"><img src="https://github.com/cresohq/cresoedit/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="#install"><img src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20Silicon-57606a?logo=apple" alt="macOS 13 or later on Apple Silicon"></a>
   <a href="#linux"><img src="https://img.shields.io/badge/Linux-x86__64%20%C2%B7%20aarch64-57606a?logo=linux&amp;logoColor=white" alt="Linux on x86_64 and aarch64"></a>
-  <a href="#windows"><img src="https://img.shields.io/badge/Windows-x64%20%C2%B7%20preview-57606a" alt="Windows on x64, preview"></a>
+  <a href="#windows"><img src="https://img.shields.io/badge/Windows-x64-57606a" alt="Windows on x64"></a>
   <a href="https://www.gpui.rs/"><img src="https://img.shields.io/badge/built%20with-GPUI-0e7490" alt="Built with GPUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-6e7781" alt="GPL-3.0 License"></a>
   <a href="https://rustyard.store/apps/cresoedit/"><img src="https://rustyard.store/badge.svg" alt="Listed on Rustyard"></a>
@@ -307,7 +307,7 @@ CresoEdit looks for a new release once a day (turn it off under **Settings → A
 
 ### Windows
 
-> **CresoEdit for Windows is a preview.** If something doesn't work on your PC, [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your Windows version, graphics card, and display scaling. Platform differences, known limits, and what has been tested are listed in the [Windows port notes](docs/windows-port.md).
+If something doesn't work on your PC, [open an issue](https://github.com/cresohq/cresoedit/issues/new) or post in [Discussions](https://github.com/cresohq/cresoedit/discussions), and mention your Windows version, graphics card, and display scaling. Platform differences, known limits, and what has been tested are listed in the [Windows port notes](docs/windows-port.md).
 
 CresoEdit runs natively on Windows x64. Neither download needs admin rights or a Visual C++ runtime, and each has a `.sha256` checksum file on the [release page](https://github.com/cresohq/cresoedit/releases/latest):
 

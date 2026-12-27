@@ -1,6 +1,6 @@
 # CresoEdit on Windows
 
-Status: **Preview.** Since 4.0.0, every release carries a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)). The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
+Status: **Supported.** Since 4.0.0, every release carries a portable ZIP and a per-user setup program (see [Releasing](releasing.md#windows-package)). The workspace builds on Windows x64 with the MSVC toolchain and passes `./scripts/check.sh` in Git Bash.
 
 Last checked: **2026-12-22** on `main` (milestone issues #546–#562), in a Windows 11 x64 virtual machine and, where the table says so, on a real PC with a dedicated GPU.
 
