@@ -2084,6 +2084,7 @@ version = "4.5.0"
 dependencies = [
  "creso-core",
  "creso-ssh",
+ "dunce",
  "proptest",
  "rustix",
  "similar",

@@ -75,7 +75,11 @@ fn ambiguous_profile_label_returns_error() {
 #[test]
 fn launch_spec_always_forces_ask_approval_mode() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let bin = dir.path().join("fake-codex");
+    let bin = dir.path().join(if cfg!(windows) {
+        "fake-codex.exe"
+    } else {
+        "fake-codex"
+    });
     std::fs::write(&bin, "#!/bin/sh\n")?;
     #[cfg(unix)]
     {
