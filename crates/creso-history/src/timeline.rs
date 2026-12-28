@@ -20,14 +20,17 @@ struct Unreadable {
     first: Option<HistoryError>,
 }
 
+/// Content that could not be read; [`Unreadable`] keeps the reason.
+struct Gap;
+
 impl Unreadable {
-    fn note(&mut self, text: Result<Option<String>, HistoryError>) -> Option<Option<String>> {
+    fn note(&mut self, text: Result<Option<String>, HistoryError>) -> Result<Option<String>, Gap> {
         match text {
-            Ok(text) => Some(text),
+            Ok(text) => Ok(text),
             Err(err) => {
                 self.count += 1;
                 self.first.get_or_insert(err);
-                None
+                Err(Gap)
             }
         }
     }
@@ -73,15 +76,13 @@ impl HistoryStore {
         for (index, version) in versions.iter().enumerate().skip(start) {
             let text = unreadable.note(self.text_of(version));
             let stats = match (&previous, &text) {
-                (Some(Some(old)), Some(new)) if version.continuous => Some(line_stats(
+                (Some(Ok(old)), Ok(new)) if version.continuous => Some(line_stats(
                     old.as_deref().unwrap_or(""),
                     new.as_deref().unwrap_or(""),
                 )),
-                (None, Some(new)) if index == 0 => {
-                    Some(line_stats("", new.as_deref().unwrap_or("")))
-                }
-                (_, None) => None,
-                (Some(None), _) if version.continuous => None,
+                (None, Ok(new)) if index == 0 => Some(line_stats("", new.as_deref().unwrap_or(""))),
+                (_, Err(Gap)) => None,
+                (Some(Err(Gap)), _) if version.continuous => None,
                 _ => Some((0, 0)),
             };
             let (lines_added, lines_removed) = stats.unwrap_or_default();
