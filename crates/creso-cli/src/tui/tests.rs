@@ -323,3 +323,37 @@ fn slash_popup_matches_and_tab_completes() {
     let _ = app.handle_key(key(KeyCode::Tab));
     assert_eq!(app.composer, "/thinking");
 }
+
+#[test]
+fn skip_permissions_auto_approves_logged_allow_once_and_prompts_for_ambiguous() {
+    let mut app = test_app();
+    app.skip_permissions = true;
+
+    let mut req = sample_perm("p-auto", "Run ls");
+    let actions = app.handle_agent_event(&AgentEvent::PermissionRequested {
+        local_id: 1,
+        request: req.clone(),
+    });
+    assert_eq!(
+        actions,
+        vec![AppAction::RespondPermission {
+            request_id: String::from("p-auto"),
+            option_id: String::from("allow_once"),
+        }]
+    );
+    assert!(app.prompts.front().is_none());
+    assert!(app.items.iter().any(|item| matches!(
+        item,
+        TranscriptItem::Notice(msg) if msg.contains("[auto-approved]")
+    )));
+
+    // Without a unique AllowOnce option, it must still prompt the user.
+    req.request_id = String::from("p-manual");
+    req.options.clear();
+    let manual = app.handle_agent_event(&AgentEvent::PermissionRequested {
+        local_id: 1,
+        request: req,
+    });
+    assert_eq!(manual, Vec::new());
+    assert!(app.prompts.front().is_some());
+}

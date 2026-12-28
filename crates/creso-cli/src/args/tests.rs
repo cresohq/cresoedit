@@ -42,6 +42,7 @@ fn chat_options_support_space_and_equals_forms() {
             profile: Some(String::from("work")),
             model: Some(String::from("gpt-5.4")),
             plain: false,
+            skip_permissions: false,
         }))
     );
     assert_eq!(
@@ -50,12 +51,14 @@ fn chat_options_support_space_and_equals_forms() {
             "--profile=personal",
             "--model=sonnet",
             "--plain",
+            "--dangerously-skip-permissions",
         ]),
         Ok(CliAction::Chat(ChatOptions {
             provider: Some(ProviderId::Claude),
             profile: Some(String::from("personal")),
             model: Some(String::from("sonnet")),
             plain: true,
+            skip_permissions: true,
         }))
     );
 }
@@ -63,10 +66,8 @@ fn chat_options_support_space_and_equals_forms() {
 #[test]
 fn invalid_flags_and_values_return_errors() {
     assert_eq!(
-        parse_args(["--dangerously-skip-permissions"]),
-        Err(ArgError::UnknownFlag(String::from(
-            "--dangerously-skip-permissions"
-        )))
+        parse_args(["--skip-permissions"]),
+        Err(ArgError::UnknownFlag(String::from("--skip-permissions")))
     );
     assert_eq!(
         parse_args(["--provider"]),

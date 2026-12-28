@@ -9,7 +9,10 @@ use creso_agents::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::permissions::{
+    auto_approve_option_id, deny_option_id, format_auto_approved_log, parse_permission_choice,
+    reply_option_id,
+};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
 
@@ -106,6 +109,7 @@ pub(crate) struct TuiApp {
     pub(crate) exited: bool,
     pub(crate) failure: Option<String>,
     pub(crate) spinner_tick: usize,
+    pub(crate) skip_permissions: bool,
 }
 
 impl TuiApp {
@@ -135,6 +139,7 @@ impl TuiApp {
             exited: false,
             failure: None,
             spinner_tick: 0,
+            skip_permissions: false,
         }
     }
 
@@ -198,13 +203,7 @@ impl TuiApp {
             AgentEvent::ThinkingDelta { delta, .. } => self.push_thinking(delta),
             AgentEvent::ToolCallUpdated { tool_call, .. } => self.update_tool(tool_call),
             AgentEvent::PermissionRequested { request, .. } => {
-                let was_empty = self.prompts.front().is_none();
-                let _ = self
-                    .prompts
-                    .enqueue(PendingPrompt::Permission(request.clone()));
-                if was_empty {
-                    self.focus_front_prompt();
-                }
+                return self.handle_permission_requested(request);
             }
             AgentEvent::PlanRequested { plan, .. } => {
                 let was_empty = self.prompts.front().is_none();
@@ -278,6 +277,27 @@ impl TuiApp {
     }
 
     /// Processes a single keyboard event and returns actions for the runtime loop.
+    fn handle_permission_requested(&mut self, request: &PermissionRequest) -> Vec<AppAction> {
+        if self.skip_permissions
+            && let Some(option_id) = auto_approve_option_id(request)
+        {
+            self.items
+                .push(TranscriptItem::Notice(format_auto_approved_log(request)));
+            return vec![AppAction::RespondPermission {
+                request_id: request.request_id.clone(),
+                option_id,
+            }];
+        }
+        let was_empty = self.prompts.front().is_none();
+        let _ = self
+            .prompts
+            .enqueue(PendingPrompt::Permission(request.clone()));
+        if was_empty {
+            self.focus_front_prompt();
+        }
+        Vec::new()
+    }
+
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
@@ -414,42 +434,16 @@ impl TuiApp {
                 Vec::new()
             }
             KeyCode::Esc | KeyCode::Char('n' | 'N') => self.answer_permission_deny(req),
-            KeyCode::Char('y' | 'Y') => {
-                if let Some(reply) = parse_permission_choice("y", &req.options) {
-                    let option_id = reply_option_id(reply, &req.options);
-                    self.prompts.pop();
-                    self.focus_front_prompt();
-                    vec![AppAction::RespondPermission {
-                        request_id: req.request_id.clone(),
-                        option_id,
-                    }]
-                } else {
-                    Vec::new()
-                }
-            }
+            KeyCode::Char('y' | 'Y') => parse_permission_choice("y", &req.options)
+                .map_or_default(|r| self.finish_permission(req, reply_option_id(r, &req.options))),
             KeyCode::Char(ch) if ch.is_ascii_digit() => {
-                let s = ch.to_string();
-                if let Some(reply) = parse_permission_choice(&s, &req.options) {
-                    let option_id = reply_option_id(reply, &req.options);
-                    self.prompts.pop();
-                    self.focus_front_prompt();
-                    vec![AppAction::RespondPermission {
-                        request_id: req.request_id.clone(),
-                        option_id,
-                    }]
-                } else {
-                    Vec::new()
-                }
+                parse_permission_choice(&ch.to_string(), &req.options).map_or_default(|r| {
+                    self.finish_permission(req, reply_option_id(r, &req.options))
+                })
             }
             KeyCode::Enter => {
-                if let Some(option) = req.options.get(self.prompt_cursor) {
-                    let option_id = option.option_id.clone();
-                    self.prompts.pop();
-                    self.focus_front_prompt();
-                    vec![AppAction::RespondPermission {
-                        request_id: req.request_id.clone(),
-                        option_id,
-                    }]
+                if let Some(opt) = req.options.get(self.prompt_cursor) {
+                    self.finish_permission(req, opt.option_id.clone())
                 } else {
                     self.answer_permission_deny(req)
                 }
@@ -458,8 +452,7 @@ impl TuiApp {
         }
     }
 
-    fn answer_permission_deny(&mut self, req: &PermissionRequest) -> Vec<AppAction> {
-        let option_id = deny_option_id(&req.options);
+    fn finish_permission(&mut self, req: &PermissionRequest, option_id: String) -> Vec<AppAction> {
         self.prompts.pop();
         self.focus_front_prompt();
         let _ = PermissionOptionKind::RejectOnce;
@@ -467,6 +460,11 @@ impl TuiApp {
             request_id: req.request_id.clone(),
             option_id,
         }]
+    }
+
+    fn answer_permission_deny(&mut self, req: &PermissionRequest) -> Vec<AppAction> {
+        let option_id = deny_option_id(&req.options);
+        self.finish_permission(req, option_id)
     }
 
     fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) -> Vec<AppAction> {
@@ -740,14 +738,13 @@ impl TuiApp {
         if self.history.is_empty() {
             return;
         }
-        let next = match self.history_index {
-            None => {
+        let next = self.history_index.map_or_else(
+            || {
                 self.history_draft.clone_from(&self.composer);
                 self.history.len().saturating_sub(1)
-            }
-            Some(0) => 0,
-            Some(i) => i - 1,
-        };
+            },
+            |i| i.saturating_sub(1),
+        );
         self.history_index = Some(next);
         if let Some(entry) = self.history.get(next) {
             self.composer.clone_from(entry);
@@ -762,26 +759,22 @@ impl TuiApp {
         if idx + 1 >= self.history.len() {
             self.history_index = None;
             self.composer = std::mem::take(&mut self.history_draft);
-            self.cursor = self.composer.len();
-        } else {
-            let next = idx + 1;
-            self.history_index = Some(next);
-            if let Some(entry) = self.history.get(next) {
-                self.composer.clone_from(entry);
-                self.cursor = self.composer.len();
-            }
+        } else if let Some(entry) = self.history.get(idx + 1) {
+            self.history_index = Some(idx + 1);
+            self.composer.clone_from(entry);
         }
+        self.cursor = self.composer.len();
     }
 }
 
 fn prev_char_boundary(s: &str, idx: usize) -> usize {
     s.get(..idx)
-        .and_then(|head| head.char_indices().next_back().map(|(pos, _)| pos))
+        .and_then(|h| h.char_indices().next_back().map(|(p, _)| p))
         .unwrap_or(0)
 }
 
 fn next_char_boundary(s: &str, idx: usize) -> usize {
     s.get(idx..)
-        .and_then(|tail| tail.chars().next().map(|ch| idx + ch.len_utf8()))
+        .and_then(|t| t.chars().next().map(|c| idx + c.len_utf8()))
         .unwrap_or(s.len())
 }

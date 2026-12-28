@@ -329,3 +329,57 @@ fn only_a_mode_option_with_agent_can_leave_plan_mode() {
     assert!(!super::has_agent_mode(&[option("mode", "plan")]));
     assert!(!super::has_agent_mode(&[option("model", "agent")]));
 }
+
+#[test]
+fn skip_permissions_auto_approves_and_logs_unique_allow_once_only()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut state = CliSessionState {
+        skip_permissions: true,
+        ..CliSessionState::default()
+    };
+    let mut out = Vec::new();
+    let allow_req = PermissionRequest {
+        request_id: String::from("p1"),
+        title: String::from("Run tests"),
+        tool_name: Some(String::from("bash")),
+        command: Some(String::from("cargo test")),
+        file_path: None,
+        mcp_server: None,
+        detail: String::new(),
+        crosses_sandbox_boundary: false,
+        options: vec![PermissionOption {
+            option_id: String::from("once"),
+            label: String::from("Allow once"),
+            kind: PermissionOptionKind::AllowOnce,
+        }],
+    };
+    handle_event(
+        &mut state,
+        &AgentEvent::PermissionRequested {
+            local_id: 1,
+            request: allow_req,
+        },
+        &mut out,
+    )?;
+    assert!(state.prompts.front().is_none());
+    assert_eq!(
+        state.auto_approvals,
+        vec![(String::from("p1"), String::from("once"))]
+    );
+    assert!(String::from_utf8_lossy(&out).contains("[auto-approved] Run tests"));
+
+    // Plan requests are never auto-approved.
+    handle_event(
+        &mut state,
+        &AgentEvent::PlanRequested {
+            local_id: 1,
+            plan: plan(),
+        },
+        &mut out,
+    )?;
+    assert!(matches!(
+        state.prompts.front(),
+        Some(PendingPrompt::Plan(_))
+    ));
+    Ok(())
+}

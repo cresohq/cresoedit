@@ -20,7 +20,7 @@ use futures_util::StreamExt as _;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use self::app::{AppAction, SessionMeta, TuiApp};
+use self::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
 
 enum LoopMessage {
     Agent(Box<AgentEvent>),
@@ -51,7 +51,7 @@ impl Drop for TerminalGuard {
 }
 
 /// Runs the full-screen `ratatui` TUI in the current terminal.
-pub(crate) fn run_tui(spec: SessionLaunchSpec) -> Result<(), String> {
+pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result<(), String> {
     let meta = SessionMeta {
         provider: spec.provider,
         profile: spec
@@ -86,6 +86,12 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec) -> Result<(), String> {
     spawn_ticker(tx);
 
     let mut app = TuiApp::new(meta);
+    app.skip_permissions = skip_permissions;
+    if skip_permissions {
+        app.items.push(TranscriptItem::Notice(String::from(
+            crate::permissions::SKIP_PERMISSIONS_WARNING,
+        )));
+    }
     let mut user_quit = false;
 
     loop {

@@ -82,9 +82,9 @@ where
             }
             let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
             let result = if use_tui {
-                tui::run_tui(spec)
+                tui::run_tui(spec, opts.skip_permissions)
             } else {
-                session::run_chat(spec, stdin, out, err)
+                session::run_chat(spec, stdin, out, err, opts.skip_permissions)
             };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");
