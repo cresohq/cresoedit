@@ -10,8 +10,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+pub(crate) use crate::fast::bind_group_layouts::WgpuBindGroupLayouts;
 use crate::fast::instance_sizing::{self, InstanceSizing};
-pub(crate) use crate::fast::pipelines::{WgpuBindGroupLayouts, WgpuPipelines, WgpuShaderModules};
+use crate::fast::pipeline_cache::PipelineKey;
+use crate::fast::pipelines::WgpuPipelines;
 
 const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
 
@@ -625,6 +627,7 @@ impl WgpuRenderer {
         }
 
         core.resources.queue.present(frame);
+        core.resources.pipelines.complete();
         if core.atlas.take_dropped_textures() {
             core.atlas.schedule_reclaim_poll();
         }
@@ -647,14 +650,15 @@ impl WgpuRendererCore {
         let bind_group_layouts =
             Self::create_bind_group_layouts(&device, uses_texture_instance_data);
         let fast_pipelines = context.fast_pipelines.clone();
-        let pipelines = Self::shared_pipelines(
-            &fast_pipelines,
+        let pipelines = fast_pipelines.get(
+            PipelineKey {
+                surface_format: target_format,
+                alpha_mode,
+                dual_source_blending,
+                uses_texture_instance_data,
+            },
             &device,
             &bind_group_layouts,
-            target_format,
-            alpha_mode,
-            dual_source_blending,
-            uses_texture_instance_data,
         );
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),
@@ -744,44 +748,6 @@ impl WgpuRendererCore {
         }
     }
 
-    /// The device's pipelines for this target, built only by the first
-    /// renderer that needs them (`fast::pipeline_cache`).
-    fn shared_pipelines(
-        cache: &crate::fast::pipeline_cache::SharedPipelines,
-        device: &wgpu::Device,
-        layouts: &WgpuBindGroupLayouts,
-        surface_format: wgpu::TextureFormat,
-        alpha_mode: wgpu::CompositeAlphaMode,
-        dual_source_blending: bool,
-        uses_texture_instance_data: bool,
-    ) -> Arc<WgpuPipelines> {
-        let key = crate::fast::pipeline_cache::PipelineKey {
-            surface_format,
-            alpha_mode,
-            dual_source_blending,
-            uses_texture_instance_data,
-        };
-        cache.pipelines.get_or_build(key, || {
-            let modules = cache.modules.get_or_build(
-                (dual_source_blending, uses_texture_instance_data),
-                || {
-                    Self::create_shader_modules(
-                        device,
-                        dual_source_blending,
-                        uses_texture_instance_data,
-                    )
-                },
-            );
-            Self::create_pipelines_with_modules(
-                device,
-                layouts,
-                &modules,
-                surface_format,
-                alpha_mode,
-            )
-        })
-    }
-
     pub(crate) fn resources(&self) -> &WgpuResources {
         &self.resources
     }
@@ -791,14 +757,15 @@ impl WgpuRendererCore {
         surface_format: wgpu::TextureFormat,
         alpha_mode: wgpu::CompositeAlphaMode,
     ) {
-        self.resources.pipelines = Self::shared_pipelines(
-            &self.fast_pipelines,
+        self.resources.pipelines = self.fast_pipelines.get(
+            PipelineKey {
+                surface_format,
+                alpha_mode,
+                dual_source_blending: self.dual_source_blending,
+                uses_texture_instance_data: self.uses_texture_instance_data,
+            },
             &self.resources.device,
             &self.resources.bind_group_layouts,
-            surface_format,
-            alpha_mode,
-            self.dual_source_blending,
-            self.uses_texture_instance_data,
         );
     }
 

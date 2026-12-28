@@ -14,13 +14,13 @@ fn texture_renderer() -> crate::wgpu_renderer::WgpuHeadlessRenderer {
     let core = &mut renderer.core;
     let device = &core.resources.device;
     let layouts = crate::wgpu_renderer::WgpuRendererCore::create_bind_group_layouts(device, true);
-    let pipelines = crate::wgpu_renderer::WgpuRendererCore::create_pipelines(
-        device,
-        &layouts,
+    let modules = crate::fast::pipelines::WgpuShaderModules::new(device, false, true);
+    let pipelines = crate::fast::pipelines::WgpuPipelines::new(
+        std::sync::Arc::new(modules),
+        layouts.clone(),
         core.target_format,
         wgpu::CompositeAlphaMode::Opaque,
-        false,
-        true,
+        None,
     );
     let (instances, capacity) = crate::wgpu_renderer::WgpuRendererCore::create_instance_texture(
         device,

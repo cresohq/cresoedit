@@ -8,13 +8,14 @@
 //! [`PipelineKey`], and wgpu deduplicates bind group layouts with the same entries, so a
 //! pipeline built for one renderer accepts the bind groups of every other renderer on the
 //! device. The shader modules do not depend on the target at all. Built once per device,
-//! naga translates the shaders once and the driver compiles each pipeline once.
+//! the driver compiles each pipeline once.
 
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use crate::wgpu_renderer::{WgpuPipelines, WgpuShaderModules};
+use crate::fast::bind_group_layouts::WgpuBindGroupLayouts;
+use crate::fast::pipelines::{WgpuPipelines, WgpuShaderModules};
 
 /// What a set of pipelines depends on besides the device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,46 @@ pub(crate) struct SharedPipelines {
     /// By dual-source blending and texture instance data.
     pub(crate) modules: KeyedCache<(bool, bool), WgpuShaderModules>,
     pub(crate) pipelines: KeyedCache<PipelineKey, WgpuPipelines>,
+}
+
+impl SharedPipelines {
+    /// The pipelines for `key`. The first call for a key starts compiling them on other threads
+    /// and does not wait (`fast::pipelines`).
+    pub(crate) fn get(
+        &self,
+        key: PipelineKey,
+        device: &wgpu::Device,
+        layouts: &WgpuBindGroupLayouts,
+    ) -> Arc<WgpuPipelines> {
+        let same_code = self.pipelines.find(|built| {
+            *built
+                == PipelineKey {
+                    alpha_mode: built.alpha_mode,
+                    ..key
+                }
+        });
+        self.pipelines.get_or_build(key, || {
+            let modules = self.modules.get_or_build(
+                (key.dual_source_blending, key.uses_texture_instance_data),
+                || {
+                    Arc::new(WgpuShaderModules::new(
+                        device,
+                        key.dual_source_blending,
+                        key.uses_texture_instance_data,
+                    ))
+                },
+            );
+            let pipelines = Arc::new(WgpuPipelines::new(
+                modules,
+                layouts.clone(),
+                key.surface_format,
+                key.alpha_mode,
+                same_code,
+            ));
+            pipelines.prepare();
+            pipelines
+        })
+    }
 }
 
 /// Values built once per key and shared. A device needs a handful of keys at most.
@@ -56,14 +97,21 @@ impl<K, V> Default for KeyedCache<K, V> {
 }
 
 impl<K: PartialEq + std::fmt::Debug, V> KeyedCache<K, V> {
+    /// The first value built for a key that `matches`.
+    fn find(&self, matches: impl Fn(&K) -> bool) -> Option<Arc<V>> {
+        let built = self.built.lock();
+        let (_, value) = built.iter().find(|(key, _)| matches(key))?;
+        Some(Arc::clone(value))
+    }
+
     /// The value for `key`, built with `build` the first time it is asked for.
-    pub(crate) fn get_or_build(&self, key: K, build: impl FnOnce() -> V) -> Arc<V> {
+    pub(crate) fn get_or_build(&self, key: K, build: impl FnOnce() -> Arc<V>) -> Arc<V> {
         let mut built = self.built.lock();
         if let Some((_, value)) = built.iter().find(|(built_key, _)| *built_key == key) {
             return Arc::clone(value);
         }
         log::debug!("Building GPU objects for {key:?}");
-        let value = Arc::new(build());
+        let value = build();
         built.push((key, Arc::clone(&value)));
         value
     }
@@ -82,7 +130,7 @@ mod tests {
         let builds = Cell::new(0);
         let build = |value| {
             builds.set(builds.get() + 1);
-            value
+            Arc::new(value)
         };
 
         let first = cache.get_or_build("premultiplied", || build(1));
@@ -99,8 +147,8 @@ mod tests {
     fn clones_share_the_built_values() {
         let cache = KeyedCache::default();
         let clone = cache.clone();
-        let first = cache.get_or_build(1, || "first");
-        let shared = clone.get_or_build(1, || "second");
+        let first = cache.get_or_build(1, || Arc::new("first"));
+        let shared = clone.get_or_build(1, || Arc::new("second"));
         assert!(Arc::ptr_eq(&first, &shared));
     }
 }

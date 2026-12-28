@@ -23,9 +23,9 @@ use gpui::{
 use crate::WgpuAtlas;
 use crate::fast::frame::{FrameHost, FrameState, FrameTarget};
 use crate::fast::layers::TileCache;
+use crate::fast::pipelines::{WgpuPipelines, WgpuShaderModules};
 use crate::wgpu_renderer::{
-    GammaParams, GlobalParams, RenderingParameters, WgpuBindGroupLayouts, WgpuPipelines,
-    WgpuRendererCore,
+    GammaParams, GlobalParams, RenderingParameters, WgpuBindGroupLayouts, WgpuRendererCore,
 };
 
 /// Reuse a target and wait for GPU completion, excluding pixel readback.
@@ -422,7 +422,7 @@ fn coord(x: i32, y: i32) -> TileCoord {
     TileCoord { x, y }
 }
 
-fn background() -> Rgba {
+pub(super) fn background() -> Rgba {
     rgba(0x336699ff)
 }
 
@@ -541,7 +541,7 @@ fn assert_same_pixels(actual: &[u8], expected: &[u8], width: usize) {
 /// Content of every primitive kind, spread over the four tiles of
 /// (0, 0)..(1024, 1024) and across their edges, moved by `offset` and
 /// clipped to `clip`.
-fn content(
+pub(super) fn content(
     harness: &Harness,
     offset: (f32, f32),
     clip: Bounds<ScaledPixels>,
@@ -555,7 +555,7 @@ fn content(
 
 /// Inserts [`content`]'s primitives into `scene`.
 #[derive(Clone, Copy, PartialEq)]
-enum Paths {
+pub(super) enum Paths {
     With,
     Without,
     /// No path in the tiles; [`add_covered_paths`] over them.
@@ -850,7 +850,7 @@ pub(super) struct Harness {
     queue: Arc<wgpu::Queue>,
     format: wgpu::TextureFormat,
     atlas: WgpuAtlas,
-    pipelines: WgpuPipelines,
+    pub(super) pipelines: WgpuPipelines,
     bind_group_layouts: WgpuBindGroupLayouts,
     atlas_sampler: wgpu::Sampler,
     rendering_params: RenderingParameters,
@@ -902,13 +902,13 @@ impl Harness {
 
         let rendering_params = RenderingParameters::new();
         let bind_group_layouts = WgpuRendererCore::create_bind_group_layouts(&device, false);
-        let pipelines = WgpuRendererCore::create_pipelines(
-            &device,
-            &bind_group_layouts,
+        let modules = WgpuShaderModules::new(&device, dual_source_blending, false);
+        let pipelines = WgpuPipelines::new(
+            Arc::new(modules),
+            bind_group_layouts.clone(),
             format,
             wgpu::CompositeAlphaMode::Opaque,
-            dual_source_blending,
-            false,
+            None,
         );
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),

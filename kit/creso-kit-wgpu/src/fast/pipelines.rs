@@ -1,501 +1,351 @@
 // Modified by Longbridge for gpui-fast.
 // Modified for creso-kit; see kit/ORIGIN.md.
-//! The renderer's shader modules, bind group layouts and render pipelines.
+//! The renderer's render pipelines, each built once, when it is needed or before.
+//!
+//! The driver compiles a pipeline as it is created. With a cold shader cache (the first start, or
+//! after a driver update) that takes 10 to 70 ms each, more than everything else before the
+//! window's first frame. So:
+//!
+//! - What a window's first frame is drawn with compiles on threads of its own while the program
+//!   builds its interface. A frame waits only for the pipelines it draws with.
+//! - Most pipelines exist twice. The plain one leaves out rounded clips, gradients, patterns and
+//!   dashed borders, takes the driver half as long, and draws the same pixels wherever nothing of
+//!   that is used. The full one draws everything.
+//! - The others compile one after the other once the first frame is on the screen and are let go
+//!   again: most windows never need them, and they take several MiB. A later frame that does
+//!   makes them within a millisecond or two, because the driver keeps their code in its cache.
 
-use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
-use crate::wgpu_renderer::{DEPTH_FORMAT, GammaParams, GlobalParams, WgpuRendererCore};
+use gpui::{BorderStyle, Quad};
 
-/// Shader variant for backends with storage buffer support.
-const STORAGE_BUFFER_SHADERS: &str = concat!(
-    include_str!("../shaders.wgsl"),
-    include_str!("../shaders_storage.wgsl"),
-);
+use crate::fast::bind_group_layouts::WgpuBindGroupLayouts;
+use crate::fast::shader_modules::ShaderModule;
+use crate::wgpu_renderer::DEPTH_FORMAT;
 
-/// Shader variant for adapters without storage buffers (some OpenGL ES drivers).
-const WEBGL_SHADERS: &str = concat!(
-    include_str!("../shaders.wgsl"),
-    include_str!("../shaders_webgl.wgsl"),
-);
+/// What a pipeline draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Draws {
+    OpaqueQuads,
+    Quads,
+    MonoSprites,
+    /// Drawn as [`Self::MonoSprites`] without dual-source blending.
+    SubpixelSprites,
+    PolySprites,
+    Shadows,
+    Underlines,
+    PathTiles,
+}
 
-/// Subpixel text rendering requires dual-source blending, so it gets its own variants.
-const SUBPIXEL_STORAGE_BUFFER_SHADERS: &str = concat!(
-    "enable dual_source_blending;\n",
-    include_str!("../shaders.wgsl"),
-    include_str!("../shaders_storage.wgsl"),
-    include_str!("../shaders_subpixel.wgsl"),
-);
+/// What windows are drawn with, in the order the first frame is likely to need it.
+const DRAWS: [Draws; 8] = [
+    Draws::Quads,
+    Draws::MonoSprites,
+    Draws::SubpixelSprites,
+    Draws::PolySprites,
+    Draws::Shadows,
+    Draws::OpaqueQuads,
+    Draws::Underlines,
+    Draws::PathTiles,
+];
 
-const SUBPIXEL_WEBGL_SHADERS: &str = concat!(
-    "enable dual_source_blending;\n",
-    include_str!("../shaders.wgsl"),
-    include_str!("../shaders_webgl.wgsl"),
-    include_str!("../shaders_subpixel.wgsl"),
-);
-
-/// The shader modules pipelines are built from (`fast::pipeline_cache`).
+/// The shader modules of a device, each created once.
 pub(crate) struct WgpuShaderModules {
-    main: wgpu::ShaderModule,
-    subpixel: Option<wgpu::ShaderModule>,
+    device: wgpu::Device,
+    subpixel: bool,
+    texture_transport: bool,
+    created: [OnceLock<wgpu::ShaderModule>; 4],
 }
 
-pub(crate) struct WgpuPipelines {
-    pub(crate) quads: wgpu::RenderPipeline,
-    pub(crate) opaque_quads: wgpu::RenderPipeline,
-    pub(crate) shadows: wgpu::RenderPipeline,
-    pub(crate) path_tiles: wgpu::RenderPipeline,
-    pub(crate) underlines: wgpu::RenderPipeline,
-    pub(crate) mono_sprites: wgpu::RenderPipeline,
-    pub(crate) subpixel_sprites: Option<wgpu::RenderPipeline>,
-    pub(crate) poly_sprites: wgpu::RenderPipeline,
-    #[allow(dead_code)]
-    pub(crate) premultiplied_alpha: bool,
-}
-
-pub(crate) struct WgpuBindGroupLayouts {
-    pub(crate) fast_rounded_clip: crate::fast::rounded_clip::Bindings,
-    pub(crate) globals: wgpu::BindGroupLayout,
-    pub(crate) instances: wgpu::BindGroupLayout,
-    pub(crate) path_tiles: wgpu::BindGroupLayout,
-    pub(crate) texture: wgpu::BindGroupLayout,
-}
-
-impl WgpuRendererCore {
-    pub(crate) fn create_bind_group_layouts(
-        device: &wgpu::Device,
-        uses_texture_instance_data: bool,
-    ) -> WgpuBindGroupLayouts {
-        let globals =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("globals_layout"),
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: NonZeroU64::new(
-                                std::mem::size_of::<GlobalParams>() as u64
-                            ),
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Buffer {
-                            ty: wgpu::BufferBindingType::Uniform,
-                            has_dynamic_offset: false,
-                            min_binding_size: NonZeroU64::new(
-                                std::mem::size_of::<GammaParams>() as u64
-                            ),
-                        },
-                        count: None,
-                    },
-                ],
-            });
-
-        let instance_data_entry = wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: if uses_texture_instance_data {
-                wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Uint,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                }
-            } else {
-                wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                }
-            },
-            count: None,
-        };
-
-        let instances = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("instances_layout"),
-            entries: &[instance_data_entry],
-        });
-
-        // Path tiles read their curves and paints too. The texture transport
-        // reads all three from the one instance texture.
-        let path_tiles = if uses_texture_instance_data {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("path_tiles_layout"),
-                entries: &[instance_data_entry],
-            })
-        } else {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("path_tiles_layout"),
-                entries: &[
-                    instance_data_entry,
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        ..instance_data_entry
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 2,
-                        ..instance_data_entry
-                    },
-                ],
-            })
-        };
-
-        let texture = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("texture_layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-
-        WgpuBindGroupLayouts {
-            fast_rounded_clip: crate::fast::rounded_clip::Bindings::new(device),
-            globals,
-            instances,
-            path_tiles,
-            texture,
-        }
-    }
-
-    /// Renderers take their pipelines from `fast::pipeline_cache`; tests
-    /// build them directly.
-    #[cfg(test)]
-    pub(crate) fn create_pipelines(
-        device: &wgpu::Device,
-        layouts: &WgpuBindGroupLayouts,
-        surface_format: wgpu::TextureFormat,
-        alpha_mode: wgpu::CompositeAlphaMode,
-        dual_source_blending: bool,
-        uses_texture_instance_data: bool,
-    ) -> WgpuPipelines {
-        let modules =
-            Self::create_shader_modules(device, dual_source_blending, uses_texture_instance_data);
-        Self::create_pipelines_with_modules(device, layouts, &modules, surface_format, alpha_mode)
-    }
-
-    /// The shader modules on their own, so that the pipelines for another
-    /// alpha mode reuse them (`fast::pipeline_cache`).
-    pub(crate) fn create_shader_modules(
+impl WgpuShaderModules {
+    pub(crate) fn new(
         device: &wgpu::Device,
         dual_source_blending: bool,
-        uses_texture_instance_data: bool,
-    ) -> WgpuShaderModules {
-        // Diagnostic guard: verify the device actually has
-        // DUAL_SOURCE_BLENDING. We have a crash report (ZED-5G1) where a
-        // feature mismatch caused a wgpu-hal abort, but we haven't
-        // identified the code path that produces the mismatch. This
-        // guard prevents the crash and logs more evidence.
-        // Remove this check once:
-        // a) We find and fix the root cause, or
-        // b) There are no reports of this warning appearing for some time.
-        let device_has_feature = device
-            .features()
-            .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
-        if dual_source_blending && !device_has_feature {
+        texture_transport: bool,
+    ) -> Self {
+        // A pipeline with dual-source blending on a device without it aborts the process.
+        let subpixel = dual_source_blending
+            && device
+                .features()
+                .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+        if dual_source_blending && !subpixel {
             log::error!(
-                "BUG: dual_source_blending flag is true but device does not \
-                 have DUAL_SOURCE_BLENDING enabled (device features: {:?}). \
-                 Falling back to mono text rendering. Please report this at \
-                 https://github.com/zed-industries/zed/issues",
+                "BUG: dual-source blending is on, but the device does not have it (features: \
+                 {:?}); drawing text without subpixel antialiasing",
                 device.features(),
             );
         }
-        let dual_source_blending = dual_source_blending && device_has_feature;
-
-        let (shader_source, subpixel_shader_source) = if uses_texture_instance_data {
-            (WEBGL_SHADERS, SUBPIXEL_WEBGL_SHADERS)
-        } else {
-            (STORAGE_BUFFER_SHADERS, SUBPIXEL_STORAGE_BUFFER_SHADERS)
-        };
-        // Naga translates both modules at once (see `fast::parallel`).
-        let mut sources = vec![("gpui_shaders", shader_source)];
-        if dual_source_blending {
-            sources.push(("gpui_subpixel_shaders", subpixel_shader_source));
+        Self {
+            device: device.clone(),
+            subpixel,
+            texture_transport,
+            created: Default::default(),
         }
-        let mut modules = crate::fast::parallel::map(&sources, |&(label, source)| {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(label),
-                source: crate::fast::rounded_clip::shader_source(source),
-            })
-        })
-        .into_iter();
-        let main = modules
-            .next()
-            .expect("the main shader module is always built");
-        let subpixel = modules.next();
-        WgpuShaderModules { main, subpixel }
     }
 
-    pub(crate) fn create_pipelines_with_modules(
-        device: &wgpu::Device,
-        layouts: &WgpuBindGroupLayouts,
-        modules: &WgpuShaderModules,
+    fn get(&self, subpixel: bool, plain: bool) -> &wgpu::ShaderModule {
+        let (slot, module) = match (subpixel, plain, self.texture_transport) {
+            (false, false, false) => (0, ShaderModule::Storage),
+            (false, true, false) => (1, ShaderModule::StoragePlain),
+            (true, false, false) => (2, ShaderModule::SubpixelStorage),
+            (true, true, false) => (3, ShaderModule::SubpixelStoragePlain),
+            (false, _, true) => (0, ShaderModule::Texture),
+            (true, _, true) => (2, ShaderModule::SubpixelTexture),
+        };
+        self.created[slot].get_or_init(|| module.create(&self.device))
+    }
+}
+
+/// The pipelines for one kind of render target.
+pub(crate) struct WgpuPipelines {
+    modules: Arc<WgpuShaderModules>,
+    layouts: WgpuBindGroupLayouts,
+    surface_format: wgpu::TextureFormat,
+    pub(crate) premultiplied_alpha: bool,
+    /// Pipelines of the same shaders for another blend state. The driver finds their code in its
+    /// cache once these are compiled, so each waits for its counterpart instead of compiling
+    /// the same code at the same time.
+    same_code: Option<Arc<WgpuPipelines>>,
+    /// By [`Draws`], the full and the plain one.
+    built: [[OnceLock<wgpu::RenderPipeline>; 2]; DRAWS.len()],
+    next: AtomicUsize,
+    completed: AtomicBool,
+    /// Draws everything with the full pipelines, for the tests to compare with.
+    #[cfg(test)]
+    pub(crate) full_only: bool,
+}
+
+impl WgpuPipelines {
+    pub(crate) fn new(
+        modules: Arc<WgpuShaderModules>,
+        layouts: WgpuBindGroupLayouts,
         surface_format: wgpu::TextureFormat,
         alpha_mode: wgpu::CompositeAlphaMode,
-    ) -> WgpuPipelines {
-        let shader_module = &modules.main;
-        let subpixel_shader_module = &modules.subpixel;
-        let premultiplied_alpha = alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
-        let blend_mode = if premultiplied_alpha {
-            wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING
-        } else {
-            wgpu::BlendState::ALPHA_BLENDING
-        };
-
-        let color_target = wgpu::ColorTargetState {
-            format: surface_format,
-            blend: Some(blend_mode),
-            write_mask: wgpu::ColorWrites::ALL,
-        };
-
-        let create_pipeline = |name: &str,
-                               vs_entry: &str,
-                               fs_entry: &str,
-                               globals_layout: &wgpu::BindGroupLayout,
-                               data_layout: &wgpu::BindGroupLayout,
-                               texture_layout: Option<&wgpu::BindGroupLayout>,
-                               topology: wgpu::PrimitiveTopology,
-                               color_targets: &[Option<wgpu::ColorTargetState>],
-                               depth_write_enabled: bool,
-                               module: &wgpu::ShaderModule| {
-            let mut bind_group_layouts = vec![Some(globals_layout), Some(data_layout)];
-            bind_group_layouts.extend(texture_layout.map(Some));
-            crate::fast::rounded_clip::pipeline_layouts(&mut bind_group_layouts, layouts);
-            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(&format!("{name}_layout")),
-                bind_group_layouts: &bind_group_layouts,
-                immediate_size: 0,
-            });
-
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(name),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module,
-                    entry_point: Some(vs_entry),
-                    buffers: &[],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module,
-                    entry_point: Some(fs_entry),
-                    targets: color_targets,
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology,
-                    strip_index_format: None,
-                    front_face: wgpu::FrontFace::Ccw,
-                    cull_mode: None,
-                    polygon_mode: wgpu::PolygonMode::Fill,
-                    unclipped_depth: false,
-                    conservative: false,
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(depth_write_enabled),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
-                }),
-                multisample: wgpu::MultisampleState::default(),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-
-        // The driver compiles each pipeline as it is created, which takes
-        // most of the time before the first frame with a cold shader cache. The pipelines
-        // are independent, so they compile on threads of their own (see `fast::parallel`).
-        struct PipelineSpec<'a> {
-            name: &'static str,
-            vs_entry: &'static str,
-            fs_entry: &'static str,
-            data_layout: &'a wgpu::BindGroupLayout,
-            texture_layout: Option<&'a wgpu::BindGroupLayout>,
-            color_targets: &'a [Option<wgpu::ColorTargetState>],
-            depth_write_enabled: bool,
-            module: &'a wgpu::ShaderModule,
+        same_code: Option<Arc<WgpuPipelines>>,
+    ) -> Self {
+        Self {
+            modules,
+            layouts,
+            surface_format,
+            premultiplied_alpha: alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied,
+            same_code,
+            built: Default::default(),
+            next: AtomicUsize::new(0),
+            completed: AtomicBool::new(false),
+            #[cfg(test)]
+            full_only: false,
         }
-        let blended_targets = [Some(color_target)];
-        let opaque_targets = [Some(wgpu::ColorTargetState {
-            format: surface_format,
-            blend: None,
-            write_mask: wgpu::ColorWrites::ALL,
-        })];
-        let subpixel_targets = [Some(wgpu::ColorTargetState {
-            format: surface_format,
-            blend: Some(wgpu::BlendState {
-                color: wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::Src1,
-                    dst_factor: wgpu::BlendFactor::OneMinusSrc1,
-                    operation: wgpu::BlendOperation::Add,
-                },
-                alpha: wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::One,
-                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                    operation: wgpu::BlendOperation::Add,
-                },
-            }),
-            write_mask: wgpu::ColorWrites::COLOR,
-        })];
-        let spec = |name, vs_entry, fs_entry, data_layout, texture_layout| PipelineSpec {
-            name,
-            vs_entry,
-            fs_entry,
-            data_layout,
-            texture_layout,
-            color_targets: &blended_targets,
-            depth_write_enabled: false,
-            module: shader_module,
+    }
+
+    /// The pipeline for `draws`, compiled now if no thread got to it yet. `plain` asks for the
+    /// one that draws no rounded clips, and no quads that are not [`is_plain`].
+    pub(crate) fn get(&self, draws: Draws, plain: bool) -> &wgpu::RenderPipeline {
+        let (draws, plain) = self.variant(draws, plain);
+        self.built[draws as usize][plain as usize].get_or_init(|| {
+            if let Some(same_code) = &self.same_code {
+                same_code.get(draws, plain);
+            }
+            self.build(draws, plain, &self.modules)
+        })
+    }
+
+    /// Which pipeline draws `draws` on this device.
+    fn variant(&self, draws: Draws, plain: bool) -> (Draws, bool) {
+        let draws = match draws {
+            Draws::SubpixelSprites if !self.modules.subpixel => Draws::MonoSprites,
+            draws => draws,
         };
-        let mut specs = vec![
-            spec("quads", "vs_quad", "fs_quad", &layouts.instances, None),
-            PipelineSpec {
-                color_targets: &opaque_targets,
-                depth_write_enabled: true,
-                ..spec(
-                    "opaque_quads",
-                    "vs_opaque_quad",
-                    "fs_opaque_quad",
-                    &layouts.instances,
-                    None,
-                )
-            },
-            spec(
-                "shadows",
-                "vs_shadow",
-                "fs_shadow",
-                &layouts.instances,
-                None,
-            ),
-            spec(
-                "path_tiles",
-                "vs_path_tile",
-                "fs_path_tile",
-                &layouts.path_tiles,
-                None,
-            ),
-            spec(
-                "underlines",
-                "vs_underline",
-                "fs_underline",
-                &layouts.instances,
-                None,
-            ),
-            spec(
-                "mono_sprites",
+        let plain = match draws {
+            // Never clipped or filled with anything but a color.
+            Draws::OpaqueQuads => true,
+            // Paths may be filled with gradients.
+            Draws::PathTiles => false,
+            _ => plain,
+        } && !self.modules.texture_transport;
+        #[cfg(test)]
+        let plain = plain && !self.full_only;
+        (draws, plain)
+    }
+
+    /// Compiles what a first frame is likely drawn with on threads of its own.
+    pub(crate) fn prepare(self: &Arc<Self>) {
+        // Paths are rare, and take the longest.
+        let likely = DRAWS.len() - 1;
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        for _ in 0..threads.min(likely) {
+            let pipelines = Arc::clone(self);
+            spawn(move || {
+                while let Some(&draws) =
+                    DRAWS[..likely].get(pipelines.next.fetch_add(1, Ordering::Relaxed))
+                {
+                    pipelines.get(draws, true);
+                }
+            });
+        }
+    }
+
+    /// Has the driver compile the pipelines nothing needed yet into its cache, one after the
+    /// other on one thread. Called after every frame; only the first call does something.
+    pub(crate) fn complete(self: &Arc<Self>) {
+        if self.completed.load(Ordering::Relaxed) || self.completed.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        // The code of the counterpart serves both.
+        if let Some(same_code) = &self.same_code {
+            return same_code.complete();
+        }
+        let pipelines = Arc::clone(self);
+        spawn(move || {
+            // Many windows draw paths soon after their first frame.
+            pipelines.get(Draws::PathTiles, false);
+            let own = &pipelines.modules;
+            let modules = WgpuShaderModules::new(&own.device, own.subpixel, own.texture_transport);
+            for draws in DRAWS {
+                for plain in [true, false] {
+                    let built = &pipelines.built[draws as usize][plain as usize];
+                    if pipelines.variant(draws, plain) == (draws, plain) && built.get().is_none() {
+                        drop(pipelines.build(draws, plain, &modules));
+                    }
+                }
+            }
+        });
+    }
+
+    fn build(
+        &self,
+        draws: Draws,
+        plain: bool,
+        modules: &WgpuShaderModules,
+    ) -> wgpu::RenderPipeline {
+        let started = std::time::Instant::now();
+        let layouts = &self.layouts;
+        let instances = &layouts.instances;
+        let (vs_entry, fs_entry, data_layout, texture_layout) = match draws {
+            Draws::OpaqueQuads => ("vs_opaque_quad", "fs_opaque_quad", instances, None),
+            Draws::Quads => ("vs_quad", "fs_quad", instances, None),
+            Draws::MonoSprites => (
                 "vs_mono_sprite",
                 "fs_mono_sprite",
-                &layouts.instances,
+                instances,
                 Some(&layouts.texture),
             ),
-            spec(
-                "poly_sprites",
+            Draws::SubpixelSprites => (
+                "vs_mono_sprite",
+                "fs_subpixel_sprite",
+                instances,
+                Some(&layouts.texture),
+            ),
+            Draws::PolySprites => (
                 "vs_poly_sprite",
                 "fs_poly_sprite",
-                &layouts.instances,
+                instances,
                 Some(&layouts.texture),
             ),
-        ];
-        if let Some(subpixel_module) = subpixel_shader_module {
-            specs.push(PipelineSpec {
-                color_targets: &subpixel_targets,
-                module: subpixel_module,
-                ..spec(
-                    "subpixel_sprites",
-                    "vs_mono_sprite",
-                    "fs_subpixel_sprite",
-                    &layouts.instances,
-                    Some(&layouts.texture),
-                )
-            });
-        }
-        let mut pipelines = crate::fast::parallel::map(&specs, |spec| {
-            create_pipeline(
-                spec.name,
-                spec.vs_entry,
-                spec.fs_entry,
-                &layouts.globals,
-                spec.data_layout,
-                spec.texture_layout,
-                wgpu::PrimitiveTopology::TriangleStrip,
-                spec.color_targets,
-                spec.depth_write_enabled,
-                spec.module,
-            )
-        })
-        .into_iter();
-        let mut next = || pipelines.next().expect("one pipeline per spec");
+            Draws::Shadows => ("vs_shadow", "fs_shadow", instances, None),
+            Draws::Underlines => ("vs_underline", "fs_underline", instances, None),
+            Draws::PathTiles => ("vs_path_tile", "fs_path_tile", &layouts.path_tiles, None),
+        };
+        let device = &modules.device;
+        let module = modules.get(draws == Draws::SubpixelSprites, plain);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(vs_entry),
+            bind_group_layouts: &[
+                Some(&layouts.globals),
+                Some(data_layout),
+                texture_layout,
+                Some(&layouts.fast_rounded_clip.layout),
+            ],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(fs_entry),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some(vs_entry),
+                buffers: &[],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some(fs_entry),
+                targets: &[Some(self.color_target(draws))],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH_FORMAT,
+                depth_write_enabled: Some(draws == Draws::OpaqueQuads),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        log::debug!(
+            "Built the pipeline {draws:?} (plain: {plain}, premultiplied: {}) in {:?}",
+            self.premultiplied_alpha,
+            started.elapsed()
+        );
+        pipeline
+    }
 
-        WgpuPipelines {
-            quads: next(),
-            opaque_quads: next(),
-            shadows: next(),
-            path_tiles: next(),
-            underlines: next(),
-            mono_sprites: next(),
-            poly_sprites: next(),
-            subpixel_sprites: subpixel_shader_module.as_ref().map(|_| next()),
-            premultiplied_alpha,
+    fn color_target(&self, draws: Draws) -> wgpu::ColorTargetState {
+        let (blend, write_mask) = match draws {
+            Draws::OpaqueQuads => (None, wgpu::ColorWrites::ALL),
+            Draws::SubpixelSprites => (
+                Some(wgpu::BlendState {
+                    color: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::Src1,
+                        dst_factor: wgpu::BlendFactor::OneMinusSrc1,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                    alpha: wgpu::BlendComponent {
+                        src_factor: wgpu::BlendFactor::One,
+                        dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                        operation: wgpu::BlendOperation::Add,
+                    },
+                }),
+                wgpu::ColorWrites::COLOR,
+            ),
+            _ if self.premultiplied_alpha => (
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                wgpu::ColorWrites::ALL,
+            ),
+            _ => (
+                Some(wgpu::BlendState::ALPHA_BLENDING),
+                wgpu::ColorWrites::ALL,
+            ),
+        };
+        wgpu::ColorTargetState {
+            format: self.surface_format,
+            blend,
+            write_mask,
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn webgl_shader_is_valid_wgsl_without_storage_buffers() {
-        assert!(!WEBGL_SHADERS.contains("var<storage"));
-        validate_wgsl(WEBGL_SHADERS, naga::valid::Capabilities::empty());
+/// Runs `work` on a thread. Without one, frames compile what they draw with themselves.
+fn spawn(work: impl FnOnce() + Send + 'static) {
+    let thread = std::thread::Builder::new()
+        .name("gpui-pipelines".into())
+        // Shader compilers recurse; give them a main thread's stack.
+        .stack_size(8 << 20)
+        .spawn(work);
+    if let Err(error) = thread {
+        log::warn!("No thread to compile pipelines on: {error}");
     }
+}
 
-    #[test]
-    fn storage_buffer_shader_is_valid_wgsl() {
-        validate_wgsl(STORAGE_BUFFER_SHADERS, naga::valid::Capabilities::empty());
-    }
-
-    #[test]
-    fn subpixel_storage_buffer_shader_is_valid_wgsl() {
-        validate_wgsl(
-            SUBPIXEL_STORAGE_BUFFER_SHADERS,
-            naga::valid::Capabilities::DUAL_SOURCE_BLENDING,
-        );
-    }
-
-    #[test]
-    fn subpixel_webgl_shader_is_valid_wgsl_without_storage_buffers() {
-        assert!(!SUBPIXEL_WEBGL_SHADERS.contains("var<storage"));
-        validate_wgsl(
-            SUBPIXEL_WEBGL_SHADERS,
-            naga::valid::Capabilities::DUAL_SOURCE_BLENDING,
-        );
-    }
-
-    fn validate_wgsl(source: &str, capabilities: naga::valid::Capabilities) {
-        let module = naga::front::wgsl::parse_str(source).expect("shader should parse");
-        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities)
-            .validate(&module)
-            .expect("shader should validate");
-    }
+/// Whether the plain pipeline draws `quads` right: filled with one color, borders not dashed.
+pub(crate) fn is_plain(quads: &[Quad]) -> bool {
+    quads
+        .iter()
+        .all(|quad| quad.border_style == BorderStyle::Solid && quad.background.as_solid().is_some())
 }

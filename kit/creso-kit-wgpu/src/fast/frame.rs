@@ -39,10 +39,9 @@ use crate::fast::bind_groups::BindGroupCache;
 use crate::fast::globals::{DepthTargets, SceneGlobals};
 use crate::fast::layers::{TileCache, composite, raster};
 use crate::fast::pass_state::PassState;
+use crate::fast::pipelines::{Draws, WgpuPipelines, is_plain};
 use crate::fast::rounded_clip::{Clip, ClipPass, ClipSets, Masks};
-use crate::wgpu_renderer::{
-    GlobalParams, InstanceData, WgpuBindGroupLayouts, WgpuPipelines, WgpuRendererCore,
-};
+use crate::wgpu_renderer::{GlobalParams, InstanceData, WgpuBindGroupLayouts, WgpuRendererCore};
 
 /// The renderer's state that outlives a frame.
 #[derive(Default)]
@@ -864,9 +863,10 @@ pub(crate) fn draw_scene(
             );
             viewport = Some(step.depth);
         }
+        let plain = step.clip.is_none();
         let batch = match step.kind {
             StepKind::Opaque => {
-                bound.set_pipeline(&mut pass, &pipelines.opaque_quads);
+                bound.set_pipeline(&mut pass, pipelines.get(Draws::OpaqueQuads, true));
                 bound.set_bind_group(&mut pass, 0, scene_globals);
                 bound.set_bind_group(&mut pass, 1, &upload.quads.group);
                 pass.draw(0..4, 0..scene.quads.len() as u32);
@@ -879,7 +879,7 @@ pub(crate) fn draw_scene(
                 &mut pass,
                 &mut bound,
                 scene_globals,
-                &pipelines.quads,
+                pipelines.get(Draws::Quads, plain && is_plain(&scene.quads[range.clone()])),
                 &upload.quads,
                 None,
                 range,
@@ -888,7 +888,7 @@ pub(crate) fn draw_scene(
                 &mut pass,
                 &mut bound,
                 scene_globals,
-                &pipelines.shadows,
+                pipelines.get(Draws::Shadows, plain),
                 &upload.shadows,
                 None,
                 range,
@@ -900,7 +900,7 @@ pub(crate) fn draw_scene(
                 if step.tiles.is_empty() {
                     continue;
                 }
-                bound.set_pipeline(&mut pass, &pipelines.path_tiles);
+                bound.set_pipeline(&mut pass, pipelines.get(Draws::PathTiles, plain));
                 bound.set_bind_group(&mut pass, 0, scene_globals);
                 bound.set_bind_group(&mut pass, 1, group);
                 let first = graph.paths.tiles_first;
@@ -910,7 +910,7 @@ pub(crate) fn draw_scene(
                 &mut pass,
                 &mut bound,
                 scene_globals,
-                &pipelines.underlines,
+                pipelines.get(Draws::Underlines, plain),
                 &upload.underlines,
                 None,
                 range,
@@ -924,7 +924,7 @@ pub(crate) fn draw_scene(
                     &mut pass,
                     &mut bound,
                     scene_globals,
-                    &pipelines.mono_sprites,
+                    pipelines.get(Draws::MonoSprites, plain),
                     &upload.monochrome_sprites,
                     Some(&texture),
                     range,
@@ -939,10 +939,7 @@ pub(crate) fn draw_scene(
                     &mut pass,
                     &mut bound,
                     scene_globals,
-                    pipelines
-                        .subpixel_sprites
-                        .as_ref()
-                        .unwrap_or(&pipelines.mono_sprites),
+                    pipelines.get(Draws::SubpixelSprites, plain),
                     &upload.subpixel_sprites,
                     Some(&texture),
                     range,
@@ -964,7 +961,7 @@ pub(crate) fn draw_scene(
                         &mut pass,
                         &mut bound,
                         scene_globals,
-                        &pipelines.poly_sprites,
+                        pipelines.get(Draws::PolySprites, plain),
                         &upload.polychrome_sprites,
                         Some(&texture_bind_group("layer_tile_bind_group", view)),
                         run,
@@ -980,7 +977,7 @@ pub(crate) fn draw_scene(
                     &mut pass,
                     &mut bound,
                     scene_globals,
-                    &pipelines.poly_sprites,
+                    pipelines.get(Draws::PolySprites, plain),
                     &upload.polychrome_sprites,
                     Some(&texture),
                     range,

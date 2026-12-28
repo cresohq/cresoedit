@@ -10,6 +10,7 @@
 //! tests — is written here, one file per topic.
 
 pub(crate) mod atlas;
+pub(crate) mod bind_group_layouts;
 pub(crate) mod bind_groups;
 pub(crate) mod colr_v1;
 pub(crate) mod composition;
@@ -19,11 +20,13 @@ pub(crate) mod globals;
 pub(crate) mod instance_sizing;
 pub(crate) mod layers;
 pub(crate) mod limits;
-pub(crate) mod parallel;
 pub(crate) mod pass_state;
 pub(crate) mod pipeline_cache;
 pub(crate) mod pipelines;
 pub(crate) mod rounded_clip;
+pub(crate) mod shader_modules;
+#[cfg(test)]
+pub(crate) mod shader_source;
 pub(crate) mod surface_config;
 pub(crate) mod synthetic_italic;
 pub(crate) mod vertex_storage_probe;

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Rejects an adapter whose driver cannot compile a render pipeline that reads
 //! a storage buffer from the vertex stage, so adapter selection moves on to
 //! the next one instead of aborting on the first real pipeline.
@@ -20,21 +21,7 @@
 //! <https://github.com/gfx-rs/wgpu/issues/9487>.
 
 use crate::WgpuContext;
-
-const PROBE_SHADER: &str = "
-    struct Probe { v: vec4<f32> }
-    @group(0) @binding(0) var<storage, read> b_probe: array<Probe>;
-
-    @vertex
-    fn vs_probe(@builtin(instance_index) i: u32) -> @builtin(position) vec4<f32> {
-        return b_probe[i].v;
-    }
-
-    @fragment
-    fn fs_probe() -> @location(0) vec4<f32> {
-        return vec4<f32>(1.0);
-    }
-";
+use crate::fast::shader_modules::ShaderModule;
 
 /// Checks that `device` can draw the way the renderer will on `adapter`:
 /// when the renderer reads instance data from storage buffers, compiles a
@@ -44,7 +31,11 @@ pub(crate) async fn check(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
 ) -> anyhow::Result<()> {
-    if WgpuContext::requires_texture_instance_data(adapter) {
+    // Only GL drivers are known to report the storage buffers wrongly, and compiling the probe
+    // takes a while at a start with a cold shader cache.
+    if adapter.get_info().backend != wgpu::Backend::Gl
+        || WgpuContext::requires_texture_instance_data(adapter)
+    {
         return Ok(());
     }
     probe_pipeline(device, format).await
@@ -53,10 +44,7 @@ pub(crate) async fn check(
 async fn probe_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> anyhow::Result<()> {
     let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
 
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("vertex_storage_probe"),
-        source: wgpu::ShaderSource::Wgsl(PROBE_SHADER.into()),
-    });
+    let module = ShaderModule::Probe.create(device);
     let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("vertex_storage_probe_bind_group_layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
