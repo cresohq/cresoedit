@@ -8,7 +8,7 @@
 
 use crate::wgpu_renderer::create_surface;
 use crate::{WgpuRenderer, WgpuSurfaceConfig};
-use raw_window_handle::HasWindowHandle;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use std::rc::Rc;
 
 impl WgpuRenderer {
@@ -21,20 +21,17 @@ impl WgpuRenderer {
         config: WgpuSurfaceConfig,
     ) -> anyhow::Result<Self>
     where
-        W: HasWindowHandle,
+        W: HasWindowHandle + HasDisplayHandle,
     {
         let gpu_context = self
             .context
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("renderer has no shared GPU context"))?;
-        let window_handle = window
-            .window_handle()
-            .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
         let context_ref = gpu_context.borrow();
         let context = context_ref
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("GPU context is not initialized"))?;
-        let surface = create_surface(&context.instance, window_handle.as_raw())?;
+        let surface = create_surface(&context.instance, window)?;
         context.check_compatible_with_surface(&surface)?;
         let mut renderer = Self::new_internal(
             Some(Rc::clone(gpu_context)),
@@ -58,7 +55,7 @@ impl WgpuRenderer {
         config: WgpuSurfaceConfig,
     ) -> anyhow::Result<()>
     where
-        W: HasWindowHandle,
+        W: HasWindowHandle + HasDisplayHandle,
     {
         let gpu_context = Rc::clone(
             self.context

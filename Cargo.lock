@@ -4224,6 +4224,7 @@ name = "gpui-fast-wgpu"
 version = "0.1.24"
 dependencies = [
  "anyhow",
+ "ash",
  "bytemuck",
  "cosmic-text",
  "etagere 0.3.1",
@@ -4232,10 +4233,12 @@ dependencies = [
  "image",
  "itertools 0.14.0",
  "js-sys",
+ "libloading",
  "log",
  "parking_lot",
  "profiling",
  "raw-window-handle",
+ "serde_json",
  "skrifa 0.40.0",
  "smallvec",
  "swash",

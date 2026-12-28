@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 # Runs the test suite of the vendored gpui-base with the retained renderer (gpui-fast), as
 # CresoEdit builds it. The crates in vendor/ are outside the workspace, so `cargo test --workspace`
-# does not run it. Part of the full ./scripts/check.sh, and of --changed when vendor/ changed.
+# does not run it. On Linux also the tests of the renderer's driver choice, a file without
+# dependencies whose crate does not build its own suite here. Part of the full ./scripts/check.sh,
+# and of --changed when vendor/ changed.
 #
 #   ./scripts/check-vendor-tests.sh [test filter ...]
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+if [ "$(uname -s)" = Linux ]; then
+    echo "==> Running the vendored graphics driver choice tests"
+    driver_tests="$(mktemp -d)"
+    # The rest of the crate uses what looks unused here.
+    if ! rustc --edition 2024 --test -A dead_code -o "${driver_tests}/tests" \
+        vendor/gpui-fast-wgpu/src/fast/vulkan_drivers.rs || ! "${driver_tests}/tests" --quiet; then
+        rm -rf "${driver_tests}"
+        exit 1
+    fi
+    rm -rf "${driver_tests}"
+fi
 
 crate=vendor/gpui-base
 # Outside the workspace, Cargo would build into the crate's own folder.

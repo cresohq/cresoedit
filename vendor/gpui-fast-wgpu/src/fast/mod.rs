@@ -27,5 +27,9 @@ pub(crate) mod surface_format;
 pub(crate) mod synthetic_italic;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod vertex_storage_probe;
+#[cfg(target_os = "linux")]
+pub(crate) mod vulkan_drivers;
+#[cfg(target_os = "linux")]
+pub(crate) mod vulkan_instance;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) mod wgpu_context;

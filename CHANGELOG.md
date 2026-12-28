@@ -12,6 +12,7 @@ announcement start with these bullets.
 
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
 - **Less graphics memory after scrolling in large windows:** three seconds after the last scroll, a window gives back the memory it used to scroll smoothly. On Linux, that is about 32 MB after scrolling a Markdown preview in a 4K window. Archiving a chat does the same at once.
+- **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
 
 ### Fixes
 

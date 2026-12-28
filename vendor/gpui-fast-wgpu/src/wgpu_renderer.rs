@@ -375,12 +375,6 @@ impl WgpuRenderer {
     where
         W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
-        let window_handle = window
-            .window_handle()
-            .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
-
-        let raw_window_handle = window_handle.as_raw();
-
         // An existing context's instance must create the surface, since the surface has to come
         // from the instance that selects the adapter, or wgpu panics. Without a context, the
         // first window's surface and the context come out of one call: which instance they
@@ -390,11 +384,11 @@ impl WgpuRenderer {
             .as_ref()
             .map(|ctx| ctx.instance.clone());
         let (surface, new_context) = match existing_instance {
-            Some(instance) => (create_surface(&instance, raw_window_handle)?, None),
+            Some(instance) => (create_surface(&instance, window)?, None),
             None => {
                 let (surface, context) = WgpuContext::new_with_surface(
                     window,
-                    |instance| create_surface(instance, raw_window_handle),
+                    |instance| create_surface(instance, window),
                     &config,
                     compositor_gpu,
                     false,
@@ -2273,17 +2267,13 @@ impl WgpuRenderer {
     /// different instance will cause a "Device does not exist" panic because
     /// the wgpu device is bound to its originating instance.
     #[cfg(not(target_family = "wasm"))]
-    pub fn replace_surface<W: HasWindowHandle>(
+    pub fn replace_surface<W: HasWindowHandle + HasDisplayHandle>(
         &mut self,
         window: &W,
         config: WgpuSurfaceConfig,
         instance: &wgpu::Instance,
     ) -> anyhow::Result<()> {
-        let window_handle = window
-            .window_handle()
-            .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
-
-        let surface = create_surface(instance, window_handle.as_raw())?;
+        let surface = create_surface(instance, window)?;
 
         let width = (config.size.width.0 as u32).max(1);
         let height = (config.size.height.0 as u32).max(1);
@@ -2359,10 +2349,6 @@ impl WgpuRenderer {
             .as_ref()
             .is_none_or(|ctx| ctx.device_lost());
 
-        let window_handle = window
-            .window_handle()
-            .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
-
         let config = WgpuSurfaceConfig {
             size: gpui::Size {
                 width: gpui::DevicePixels(self.surface_config.width as i32),
@@ -2388,7 +2374,7 @@ impl WgpuRenderer {
 
             let (surface, new_context) = WgpuContext::new_with_surface(
                 window,
-                |instance| create_surface(instance, window_handle.as_raw()),
+                |instance| create_surface(instance, window),
                 &config,
                 self.compositor_gpu,
                 true,
@@ -2398,7 +2384,7 @@ impl WgpuRenderer {
         } else {
             let ctx_ref = gpu_context.borrow();
             let instance = &ctx_ref.as_ref().unwrap().instance;
-            create_surface(instance, window_handle.as_raw())?
+            create_surface(instance, window)?
         };
 
         let gpu_context = Rc::clone(gpu_context);
@@ -2954,13 +2940,22 @@ fn instance_range(range: Range<usize>) -> Range<u32> {
 #[cfg(not(target_family = "wasm"))]
 pub(crate) fn create_surface(
     instance: &wgpu::Instance,
-    raw_window_handle: raw_window_handle::RawWindowHandle,
+    window: &(impl HasWindowHandle + HasDisplayHandle),
 ) -> anyhow::Result<wgpu::Surface<'static>> {
+    let raw_window_handle = window
+        .window_handle()
+        .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?
+        .as_raw();
+    // CresoEdit patch: an instance made by `fast::vulkan_instance` has no display handle of its
+    // own. On one that has, this is the same handle: all windows share the platform's connection.
+    let raw_display_handle = window
+        .display_handle()
+        .map_err(|e| anyhow::anyhow!("Failed to get display handle: {e}"))?
+        .as_raw();
     unsafe {
         instance
             .create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                // Fall back to the display handle already provided via InstanceDescriptor::display.
-                raw_display_handle: None,
+                raw_display_handle: Some(raw_display_handle),
                 raw_window_handle,
             })
             .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))

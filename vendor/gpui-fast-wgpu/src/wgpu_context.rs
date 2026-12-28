@@ -522,6 +522,9 @@ impl WgpuContext {
     /// - The adapter is the compositor's GPU, when the compositor's GPU is known. GL adapters
     ///   report no device ID, so they never match it.
     ///
+    /// CresoEdit patch: when the compositor's GPU is known, an instance with only the drivers made
+    /// for that GPU comes before (`fast::vulkan_instance`), under the same conditions.
+    ///
     /// Otherwise it drops that instance and creates the `VULKAN | GL` one. `create_surface`
     /// creates the window's surface on the instance it is given, since a surface can only be
     /// used with the instance that created it.
@@ -537,31 +540,25 @@ impl WgpuContext {
         W: raw_window_handle::HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
         if Self::device_id_filter().is_none() {
+            // CresoEdit patch: first only with the drivers of the compositor's card.
+            #[cfg(target_os = "linux")]
+            if let Some(vulkan) = compositor_gpu
+                .as_ref()
+                .and_then(crate::fast::vulkan_instance::instance_for_gpu)
+                && let Some(found) =
+                    Self::try_vulkan_instance(vulkan, &create_surface, config, compositor_gpu)
+            {
+                return Ok(found);
+            }
+
             let vulkan = Self::instance_with_backends(
                 Some(Box::new(window.clone())),
                 wgpu::Backends::VULKAN,
             );
-            let attempt = create_surface(&vulkan).and_then(|surface| {
-                let context =
-                    Self::new_rejecting_software(vulkan.clone(), &surface, config, compositor_gpu)?;
-                Ok((surface, context))
-            });
-            match attempt {
-                Ok((surface, context))
-                    if vulkan_choice_is_final(
-                        &context.adapter.get_info(),
-                        compositor_gpu.as_ref(),
-                    ) =>
-                {
-                    return Ok((surface, context));
-                }
-                Ok((_, context)) => log::info!(
-                    "Vulkan adapter {:?} might not be the best one, trying every backend",
-                    context.adapter.get_info().name
-                ),
-                Err(error) => {
-                    log::info!("No hardware Vulkan adapter ({error:#}), trying every backend")
-                }
+            if let Some(found) =
+                Self::try_vulkan_instance(vulkan, &create_surface, config, compositor_gpu)
+            {
+                return Ok(found);
             }
         }
 
@@ -573,6 +570,40 @@ impl WgpuContext {
             Self::new(instance, &surface, config, compositor_gpu)?
         };
         Ok((surface, context))
+    }
+
+    /// CresoEdit patch (split from [`Self::new_with_surface`]): the surface and context on a
+    /// Vulkan-only instance, if the adapter chosen there is the final choice. Otherwise the
+    /// instance is dropped, and with it the drivers it loaded.
+    #[cfg(not(target_family = "wasm"))]
+    fn try_vulkan_instance(
+        vulkan: wgpu::Instance,
+        create_surface: impl Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surface<'static>>,
+        config: &WgpuSurfaceConfig,
+        compositor_gpu: Option<CompositorGpuHint>,
+    ) -> Option<(wgpu::Surface<'static>, Self)> {
+        let attempt = create_surface(&vulkan).and_then(|surface| {
+            let context = Self::new_rejecting_software(vulkan, &surface, config, compositor_gpu)?;
+            Ok((surface, context))
+        });
+        match attempt {
+            Ok((surface, context))
+                if vulkan_choice_is_final(&context.adapter.get_info(), compositor_gpu.as_ref()) =>
+            {
+                Some((surface, context))
+            }
+            Ok((_, context)) => {
+                log::info!(
+                    "Vulkan adapter {:?} might not be the best one, trying more drivers",
+                    context.adapter.get_info().name
+                );
+                None
+            }
+            Err(error) => {
+                log::info!("No hardware Vulkan adapter ({error:#}), trying more drivers");
+                None
+            }
+        }
     }
 
     pub fn check_compatible_with_surface(&self, surface: &wgpu::Surface<'_>) -> anyhow::Result<()> {

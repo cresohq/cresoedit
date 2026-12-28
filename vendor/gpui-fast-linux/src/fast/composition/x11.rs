@@ -30,6 +30,7 @@ use std::{
     any::Any,
     cell::RefCell,
     num::NonZeroU32,
+    ptr::NonNull,
     rc::{Rc, Weak},
 };
 
@@ -896,6 +897,7 @@ impl OverlayWindow {
                 xcb,
                 window_renderer,
                 spare_renderer,
+                root,
                 x_window,
                 visual_id,
                 size,
@@ -1000,12 +1002,21 @@ impl OverlayWindow {
         xcb: &Rc<XCBConnection>,
         window_renderer: &WgpuRenderer,
         spare_renderer: Option<WgpuRenderer>,
+        root: xproto::Window,
         x_window: xproto::Window,
         visual_id: u32,
         size: Size<DevicePixels>,
     ) -> anyhow::Result<WgpuRenderer> {
+        // CresoEdit patch: the screen, for the display handle below.
+        let screen = xcb
+            .setup()
+            .roots
+            .iter()
+            .position(|screen| screen.root == root)
+            .context("overlay window is on an unknown screen")?;
         let raw_window = OverlayRawWindow {
             connection: xcb.clone(),
+            screen,
             x_window,
             visual_id,
         };
@@ -1114,6 +1125,7 @@ impl OverlayWindow {
 /// The overlay window's handle for creating its renderer's surface.
 struct OverlayRawWindow {
     connection: Rc<XCBConnection>,
+    screen: usize,
     x_window: xproto::Window,
     visual_id: u32,
 }
@@ -1126,6 +1138,19 @@ impl rwh::HasWindowHandle for OverlayRawWindow {
         handle.visual_id = NonZeroU32::new(self.visual_id);
         // SAFETY: The overlay window outlives its renderer, which is destroyed first.
         Ok(unsafe { rwh::WindowHandle::borrow_raw(handle.into()) })
+    }
+}
+
+/// CresoEdit patch: the same handle as the window's own, because the renderer's instance may have
+/// none (`fast::vulkan_instance` in `gpui-fast-wgpu`).
+impl rwh::HasDisplayHandle for OverlayRawWindow {
+    fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
+        let connection =
+            as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(&*self.connection);
+        let connection = NonNull::new(connection as *mut _).ok_or(rwh::HandleError::Unavailable)?;
+        let handle = rwh::XcbDisplayHandle::new(Some(connection), self.screen as i32);
+        // SAFETY: `self` keeps the connection open.
+        Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
     }
 }
 

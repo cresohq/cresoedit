@@ -149,6 +149,16 @@ default-features = false
 [dependencies.unicode-segmentation]
 version = "1.10"
 
+# CresoEdit patch: `src/fast/vulkan_instance.rs`. `ash` must be the version wgpu-hal uses.
+[target.'cfg(target_os = "linux")'.dependencies.ash]
+version = "0.38"
+
+[target.'cfg(target_os = "linux")'.dependencies.libloading]
+version = "0.8"
+
+[target.'cfg(target_os = "linux")'.dependencies.serde_json]
+version = "1"
+
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wgpu]
 version = "31.0.1"
 features = [
