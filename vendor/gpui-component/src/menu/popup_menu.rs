@@ -7,16 +7,15 @@ use crate::styled::concentric_radius;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
-    Action, Anchor, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, DismissEvent,
-    Edges, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyBinding, ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
+    Action, Anchor, App, AppContext, AvailableSpace, Bounds, Context, DismissEvent, Edges, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding,
+    ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, canvas, deferred, div,
     prelude::FluentBuilder, px, rems,
 };
 use gpui::{ClickEvent, MouseDownEvent, Point, Subscription};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
 const CONTEXT: &str = "PopupMenu";
@@ -46,36 +45,16 @@ pub fn init(cx: &mut App) {
 pub enum PopupMenuItem {
     /// A menu separator item.
     Separator,
-    /// A non-interactive label item.
-    Label(SharedString),
     /// A standard menu item.
     Item {
-        icon: Option<Icon>,
         label: SharedString,
         disabled: bool,
         checked: bool,
-        /// Destructive command: the label, icon, and highlight use the theme danger color.
-        danger: bool,
-        is_link: bool,
         action: Option<Box<dyn Action>>,
-        // For link item
-        handler: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
-    },
-    /// A menu item with custom element render.
-    ElementItem {
-        icon: Option<Icon>,
-        /// The name assistive technology reads, set with
-        /// [`PopupMenuItem::accessibility_label`].
-        accessibility_label: Option<SharedString>,
-        disabled: bool,
-        checked: bool,
-        action: Option<Box<dyn Action>>,
-        render: Box<dyn Fn(&mut Window, &mut App) -> AnyElement + 'static>,
         handler: Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
     },
     /// A submenu item that opens another popup menu.
     Submenu {
-        icon: Option<Icon>,
         label: SharedString,
         disabled: bool,
         menu: Entity<PopupMenu>,
@@ -88,31 +67,10 @@ impl PopupMenuItem {
     #[inline]
     pub fn new(label: impl Into<SharedString>) -> Self {
         PopupMenuItem::Item {
-            icon: None,
             label: label.into(),
             disabled: false,
             checked: false,
-            danger: false,
             action: None,
-            is_link: false,
-            handler: None,
-        }
-    }
-
-    /// Create a new menu item with custom element render.
-    #[inline]
-    pub fn element<F, E>(builder: F) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        PopupMenuItem::ElementItem {
-            icon: None,
-            accessibility_label: None,
-            disabled: false,
-            checked: false,
-            action: None,
-            render: Box::new(move |window, cx| builder(window, cx).into_any_element()),
             handler: None,
         }
     }
@@ -121,7 +79,6 @@ impl PopupMenuItem {
     #[inline]
     pub fn submenu(label: impl Into<SharedString>, menu: Entity<PopupMenu>) -> Self {
         PopupMenuItem::Submenu {
-            icon: None,
             label: label.into(),
             disabled: false,
             menu,
@@ -134,57 +91,12 @@ impl PopupMenuItem {
         PopupMenuItem::Separator
     }
 
-    /// Creates a label menu item.
-    #[inline]
-    pub fn label(label: impl Into<SharedString>) -> Self {
-        PopupMenuItem::Label(label.into())
-    }
-
-    /// Set the icon for the menu item.
-    ///
-    /// Only works for [`PopupMenuItem::Item`], [`PopupMenuItem::ElementItem`] and [`PopupMenuItem::Submenu`].
-    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
-        match &mut self {
-            PopupMenuItem::Item { icon: i, .. } => {
-                *i = Some(icon.into());
-            }
-            PopupMenuItem::ElementItem { icon: i, .. } => {
-                *i = Some(icon.into());
-            }
-            PopupMenuItem::Submenu { icon: i, .. } => {
-                *i = Some(icon.into());
-            }
-            _ => {}
-        }
-        self
-    }
-
-    /// Set the name assistive technology reads for an item drawn by
-    /// [`PopupMenuItem::element`], which has no label of its own to read:
-    /// without one, a screen reader announces it as an unnamed menu item.
-    ///
-    /// Only works for [`PopupMenuItem::ElementItem`]; the other items are
-    /// named by their label.
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        if let PopupMenuItem::ElementItem {
-            accessibility_label,
-            ..
-        } = &mut self
-        {
-            *accessibility_label = Some(label.into());
-        }
-        self
-    }
-
     /// Set the action for the menu item.
     ///
-    /// Only works for [`PopupMenuItem::Item`] and [`PopupMenuItem::ElementItem`].
+    /// Only works for [`PopupMenuItem::Item`].
     pub fn action(mut self, action: Box<dyn Action>) -> Self {
         match &mut self {
             PopupMenuItem::Item { action: a, .. } => {
-                *a = Some(action);
-            }
-            PopupMenuItem::ElementItem { action: a, .. } => {
                 *a = Some(action);
             }
             _ => {}
@@ -194,13 +106,10 @@ impl PopupMenuItem {
 
     /// Set the disabled state for the menu item.
     ///
-    /// Only works for [`PopupMenuItem::Item`], [`PopupMenuItem::ElementItem`] and [`PopupMenuItem::Submenu`].
+    /// Only works for [`PopupMenuItem::Item`] and [`PopupMenuItem::Submenu`].
     pub fn disabled(mut self, disabled: bool) -> Self {
         match &mut self {
             PopupMenuItem::Item { disabled: d, .. } => {
-                *d = disabled;
-            }
-            PopupMenuItem::ElementItem { disabled: d, .. } => {
                 *d = disabled;
             }
             PopupMenuItem::Submenu { disabled: d, .. } => {
@@ -213,13 +122,10 @@ impl PopupMenuItem {
 
     /// Set checked state for the menu item.
     ///
-    /// NOTE: If `check_side` is [`Side::Left`], the icon will replace with a check icon.
+    /// NOTE: The check icon replaces the icon of the item.
     pub fn checked(mut self, checked: bool) -> Self {
         match &mut self {
             PopupMenuItem::Item { checked: c, .. } => {
-                *c = checked;
-            }
-            PopupMenuItem::ElementItem { checked: c, .. } => {
                 *c = checked;
             }
             _ => {}
@@ -227,22 +133,9 @@ impl PopupMenuItem {
         self
     }
 
-    /// Mark the item as a destructive action such as delete, stop, or close.
-    ///
-    /// Uses the theme danger color for the label, icon, and hover/selection highlight;
-    /// a disabled destructive item falls back to `muted_foreground`.
-    ///
-    /// Only works for [`PopupMenuItem::Item`].
-    pub fn danger(mut self) -> Self {
-        if let PopupMenuItem::Item { danger, .. } = &mut self {
-            *danger = true;
-        }
-        self
-    }
-
     /// Add a click handler for the menu item.
     ///
-    /// Only works for [`PopupMenuItem::Item`] and [`PopupMenuItem::ElementItem`].
+    /// Only works for [`PopupMenuItem::Item`].
     pub fn on_click<F>(mut self, handler: F) -> Self
     where
         F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -251,28 +144,9 @@ impl PopupMenuItem {
             PopupMenuItem::Item { handler: h, .. } => {
                 *h = Some(Rc::new(handler));
             }
-            PopupMenuItem::ElementItem { handler: h, .. } => {
-                *h = Some(Rc::new(handler));
-            }
             _ => {}
         }
         self
-    }
-
-    /// Create a link menu item.
-    #[inline]
-    pub fn link(label: impl Into<SharedString>, href: impl Into<String>) -> Self {
-        let href = href.into();
-        PopupMenuItem::Item {
-            icon: None,
-            label: label.into(),
-            disabled: false,
-            checked: false,
-            danger: false,
-            action: None,
-            is_link: true,
-            handler: Some(Rc::new(move |_, _, cx| cx.open_url(&href))),
-        }
     }
 
     #[inline]
@@ -281,9 +155,6 @@ impl PopupMenuItem {
             && matches!(
                 self,
                 PopupMenuItem::Item {
-                    disabled: false,
-                    ..
-                } | PopupMenuItem::ElementItem {
                     disabled: false,
                     ..
                 } | PopupMenuItem::Submenu {
@@ -298,22 +169,16 @@ impl PopupMenuItem {
         matches!(self, PopupMenuItem::Separator)
     }
 
-    /// Whether the row is a menu item for accessibility. Separators and group
-    /// labels are presentational, so they are not counted in the item set.
+    /// Whether the row is a menu item for accessibility. Separators are
+    /// presentational, so they are not counted in the item set.
     #[inline]
     fn is_menu_item(&self) -> bool {
-        !matches!(self, PopupMenuItem::Separator | PopupMenuItem::Label(_))
+        !self.is_separator()
     }
 
-    fn has_left_icon(&self, check_side: Side) -> bool {
+    fn has_check(&self) -> bool {
         match self {
-            PopupMenuItem::Item { icon, checked, .. } => {
-                icon.is_some() || (check_side.is_left() && *checked)
-            }
-            PopupMenuItem::ElementItem { icon, checked, .. } => {
-                icon.is_some() || (check_side.is_left() && *checked)
-            }
-            PopupMenuItem::Submenu { icon, .. } => icon.is_some(),
+            PopupMenuItem::Item { checked, .. } => *checked,
             _ => false,
         }
     }
@@ -322,20 +187,15 @@ impl PopupMenuItem {
     fn is_checked(&self) -> bool {
         match self {
             PopupMenuItem::Item { checked, .. } => *checked,
-            PopupMenuItem::ElementItem { checked, .. } => *checked,
             _ => false,
         }
     }
 
     fn a11y_label(&self) -> Option<SharedString> {
         match self {
-            PopupMenuItem::Item { label, .. }
-            | PopupMenuItem::Label(label)
-            | PopupMenuItem::Submenu { label, .. } => Some(label.clone()),
-            PopupMenuItem::ElementItem {
-                accessibility_label,
-                ..
-            } => accessibility_label.clone(),
+            PopupMenuItem::Item { label, .. } | PopupMenuItem::Submenu { label, .. } => {
+                Some(label.clone())
+            }
             PopupMenuItem::Separator => None,
         }
     }
@@ -357,17 +217,9 @@ pub struct PopupMenu {
     pub(crate) trigger_focus_handle: Option<FocusHandle>,
     /// The menu's name for assistive technology.
     accessibility_label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
     selected_index: Option<usize>,
-    min_width: Option<Pixels>,
-    max_width: Option<Pixels>,
-    max_height: Option<Pixels>,
     bounds: Bounds<Pixels>,
     size: Size,
-    check_side: Side,
-    /// Indexes of the items added as options that can be checked, so an
-    /// unchecked one reports its state rather than reading as a command.
-    checkable: HashSet<usize>,
 
     /// The parent menu of this menu, if this is a submenu
     parent_menu: Option<WeakEntity<Self>>,
@@ -380,7 +232,6 @@ pub struct PopupMenu {
     /// Frames left to scroll the checked item into view on open. Zero once
     /// done, so the user's scrolling is not overridden afterwards.
     scroll_to_checked_frames: u8,
-    external_link_icon: bool,
     scroll_handle: ScrollHandle,
     /// The side of its parent menu this submenu is on, as last drawn.
     side: Side,
@@ -419,21 +270,14 @@ impl PopupMenu {
             previous_focus_handle: None,
             trigger_focus_handle: None,
             accessibility_label: None,
-            accessibility_id: None,
             parent_menu: None,
             menu_items: Vec::new(),
             selected_index: None,
-            min_width: None,
-            max_width: None,
-            max_height: None,
-            check_side: Side::Left,
-            checkable: HashSet::new(),
             bounds: Bounds::default(),
             scrollable: false,
             opens_on_checked_item: true,
             scroll_to_checked_frames: SCROLL_TO_CHECKED_FRAMES,
             scroll_handle: ScrollHandle::default(),
-            external_link_icon: true,
             size: Size::default(),
             side: Side::Right,
             priority: gpui_base::POPUP_PRIORITY,
@@ -461,24 +305,6 @@ impl PopupMenu {
         self
     }
 
-    /// Set the focus to restore when the menu is dismissed, without changing
-    /// where actions are dispatched.
-    pub(crate) fn set_previous_focus(
-        &mut self,
-        handle: Option<FocusHandle>,
-        cx: &mut Context<Self>,
-    ) {
-        self.previous_focus_handle = handle.clone();
-
-        for item in &self.menu_items {
-            if let PopupMenuItem::Submenu { menu, .. } = item {
-                menu.update(cx, |menu, cx| {
-                    menu.set_previous_focus(handle.clone(), cx);
-                });
-            }
-        }
-    }
-
     /// Set the focus handle on the trigger's dispatch path that shortcut hints
     /// resolve against, without changing focus or where actions are dispatched.
     pub(crate) fn set_trigger_focus(
@@ -497,47 +323,6 @@ impl PopupMenu {
         }
     }
 
-    /// Set the name assistive technology announces for the menu, usually the
-    /// label of the control that opens it.
-    ///
-    /// A submenu is named after its item unless this is set.
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessibility_label = Some(label.into());
-        self
-    }
-
-    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    /// Set min width of the popup menu, default is 8rem
-    pub fn min_w(mut self, width: impl Into<Pixels>) -> Self {
-        self.min_width = Some(width.into());
-        self
-    }
-
-    /// Set max width of the popup menu, default is 31.25rem (500px at the
-    /// default 16px rem)
-    pub fn max_w(mut self, width: impl Into<Pixels>) -> Self {
-        self.max_width = Some(width.into());
-        self
-    }
-
-    /// Set max height of the popup menu, default is half of the window height,
-    /// at most 28.125rem (450px at the default 16px rem)
-    pub fn max_h(mut self, height: impl Into<Pixels>) -> Self {
-        self.max_height = Some(height.into());
-        self
-    }
-
-    /// Set the menu to be scrollable to show vertical scrollbar.
-    pub fn scrollable(mut self, scrollable: bool) -> Self {
-        self.scrollable = scrollable;
-        self
-    }
-
     /// CresoEdit patch: whether a scrollable menu opens scrolled to its first
     /// checked item, the way a picker opens on its current value. Default is
     /// `true`. Turn it off for command menus that also hold checked toggles,
@@ -545,91 +330,6 @@ impl PopupMenu {
     /// `pub(crate)` `set_opens_on_checked_item`.
     pub fn scroll_to_checked(mut self, scroll_to_checked: bool) -> Self {
         self.set_opens_on_checked_item(scroll_to_checked);
-        self
-    }
-
-    /// Add Menu Item
-    pub fn menu(self, label: impl Into<SharedString>, action: Box<dyn Action>) -> Self {
-        self.menu_with_disabled(label, action, false)
-    }
-
-    /// Add Menu Item with disabled state
-    pub fn menu_with_disabled(
-        mut self,
-        label: impl Into<SharedString>,
-        action: Box<dyn Action>,
-        disabled: bool,
-    ) -> Self {
-        self.add_menu_item(label, None, action, disabled, false);
-        self
-    }
-
-    /// Add label
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.menu_items.push(PopupMenuItem::label(label.into()));
-        self
-    }
-
-    /// Add Menu to open link
-    pub fn link(self, label: impl Into<SharedString>, href: impl Into<String>) -> Self {
-        self.link_with_disabled(label, href, false)
-    }
-
-    /// Add Menu to open link with disabled state
-    pub fn link_with_disabled(
-        mut self,
-        label: impl Into<SharedString>,
-        href: impl Into<String>,
-        disabled: bool,
-    ) -> Self {
-        let href = href.into();
-        self.menu_items
-            .push(PopupMenuItem::link(label, href).disabled(disabled));
-        self
-    }
-
-    /// Add Menu Item with Icon.
-    pub fn menu_with_icon(
-        self,
-        label: impl Into<SharedString>,
-        icon: impl Into<Icon>,
-        action: Box<dyn Action>,
-    ) -> Self {
-        self.menu_with_icon_and_disabled(label, icon, action, false)
-    }
-
-    /// Add Menu Item with Icon and disabled state
-    pub fn menu_with_icon_and_disabled(
-        mut self,
-        label: impl Into<SharedString>,
-        icon: impl Into<Icon>,
-        action: Box<dyn Action>,
-        disabled: bool,
-    ) -> Self {
-        self.add_menu_item(label, Some(icon.into()), action, disabled, false);
-        self
-    }
-
-    /// Add Menu Item with check icon
-    pub fn menu_with_check(
-        self,
-        label: impl Into<SharedString>,
-        checked: bool,
-        action: Box<dyn Action>,
-    ) -> Self {
-        self.menu_with_check_and_disabled(label, checked, action, false)
-    }
-
-    /// Add Menu Item with check icon and disabled state
-    pub fn menu_with_check_and_disabled(
-        mut self,
-        label: impl Into<SharedString>,
-        checked: bool,
-        action: Box<dyn Action>,
-        disabled: bool,
-    ) -> Self {
-        self.checkable.insert(self.menu_items.len());
-        self.add_menu_item(label, None, action, disabled, checked);
         self
     }
 
@@ -644,43 +344,6 @@ impl PopupMenu {
         }
 
         self.menu_items.push(PopupMenuItem::separator());
-        self
-    }
-
-    /// Add a Submenu
-    pub fn submenu(
-        self,
-        label: impl Into<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        f: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
-    ) -> Self {
-        self.submenu_with_icon(None, label, window, cx, f)
-    }
-
-    /// Add a Submenu item with icon
-    pub fn submenu_with_icon(
-        mut self,
-        icon: Option<Icon>,
-        label: impl Into<SharedString>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        f: impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
-    ) -> Self {
-        let label = label.into();
-        let submenu = PopupMenu::build(window, cx, f);
-        let parent_menu = cx.entity().downgrade();
-        let parent_priority = self.priority;
-        submenu.update(cx, |view, _| {
-            view.parent_menu = Some(parent_menu);
-            view.priority = parent_priority + 1;
-            view.accessibility_label
-                .get_or_insert_with(|| label.clone());
-        });
-
-        self.menu_items.push(
-            PopupMenuItem::submenu(label, submenu).when_some(icon, |this, icon| this.icon(icon)),
-        );
         self
     }
 
@@ -719,30 +382,11 @@ impl PopupMenu {
         let mut menu = std::mem::replace(self, Self::new(cx));
         menu.menu_items.clear();
         menu.selected_index = None;
-        menu.checkable.clear();
         // The measurements went with the items: let a checked item in the new
         // content be scrolled to, even if the old content spent the frames.
         menu.scroll_to_checked_frames = SCROLL_TO_CHECKED_FRAMES;
         *self = f(menu, window, cx);
         cx.notify();
-    }
-
-    fn add_menu_item(
-        &mut self,
-        label: impl Into<SharedString>,
-        icon: Option<Icon>,
-        action: Box<dyn Action>,
-        disabled: bool,
-        checked: bool,
-    ) -> &mut Self {
-        self.menu_items.push(
-            PopupMenuItem::new(label)
-                .when_some(icon, |item, icon| item.icon(icon))
-                .disabled(disabled)
-                .checked(checked)
-                .action(action),
-        );
-        self
     }
 
     pub(crate) fn active_submenu(&self) -> Option<Entity<PopupMenu>> {
@@ -756,10 +400,6 @@ impl PopupMenu {
         }
 
         None
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.menu_items.is_empty()
     }
 
     fn clickable_menu_items(&self) -> impl Iterator<Item = (usize, &PopupMenuItem)> {
@@ -803,16 +443,6 @@ impl PopupMenu {
                             self.dispatch_confirm_action(action, window, cx);
                         }
 
-                        self.dismiss(&Cancel, window, cx)
-                    }
-                    Some(PopupMenuItem::ElementItem {
-                        handler, action, ..
-                    }) => {
-                        if let Some(handler) = handler {
-                            handler(event, window, cx);
-                        } else if let Some(action) = action.as_ref() {
-                            self.dispatch_confirm_action(action, window, cx);
-                        }
                         self.dismiss(&Cancel, window, cx)
                     }
                     Some(PopupMenuItem::Submenu {
@@ -1158,26 +788,17 @@ impl PopupMenu {
         })
     }
 
-    fn render_icon(
-        has_icon: bool,
-        checked: bool,
-        icon: Option<Icon>,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) -> Option<impl IntoElement> {
-        if !has_icon {
-            return None;
-        }
-
-        let icon = if let Some(icon) = icon {
-            icon
-        } else if checked {
-            Icon::new(IconName::Check)
-        } else {
-            Icon::empty()
-        };
-
-        Some(item_icon(icon))
+    /// The check of a checked item, and the room for one beside it in a menu
+    /// that has any.
+    fn render_check(has_check: bool, checked: bool) -> Option<Icon> {
+        let icon = has_check.then(|| {
+            if checked {
+                Icon::new(IconName::Check)
+            } else {
+                Icon::empty()
+            }
+        });
+        icon.map(|icon| icon.xsmall())
     }
 
     fn render_item(
@@ -1188,13 +809,8 @@ impl PopupMenu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> MenuItemElement {
-        let has_left_icon = options.has_left_icon;
-        let is_left_check = options.check_side.is_left() && item.is_checked();
-        let right_check_icon = if options.check_side.is_right() && item.is_checked() {
-            Some(Icon::new(IconName::Check).xsmall())
-        } else {
-            None
-        };
+        let has_check = options.has_check;
+        let is_checked = item.is_checked();
 
         let selected = self.selected_index == Some(ix);
         const EDGE_PADDING: Pixels = px(4.);
@@ -1253,9 +869,7 @@ impl PopupMenu {
                 cx.notify();
             }))
             .when_some(item.a11y_label(), |this, label| this.aria_label(label))
-            .checked(
-                (item.is_checked() || self.checkable.contains(&ix)).then(|| item.is_checked()),
-            );
+            .checked(item.is_checked().then_some(true));
 
         match item {
             // A 2px row drawing a 1px line along its bottom. Square, so the
@@ -1273,71 +887,14 @@ impl PopupMenu {
                 .border_b_1()
                 .border_color(cx.theme().border)
                 .disabled(true),
-            PopupMenuItem::Label(label) => {
-                this.presentational().disabled(true).cursor_default().child(
-                    h_flex()
-                        .flex_row_dir(cx)
-                        .cursor_default()
-                        .items_center()
-                        .gap_x_1()
-                        .children(Self::render_icon(has_left_icon, false, None, window, cx))
-                        .child(div().flex_1().child(label.clone())),
-                )
-            }
-            PopupMenuItem::ElementItem {
-                render,
-                icon,
-                disabled,
-                action,
-                ..
-            } => {
-                // The custom element is the item content; the row around it is
-                // still a menu item, so it shows its action shortcut like one.
-                let action = action.as_ref().map(|action| action.boxed_clone());
-                let key = self.render_key_binding(action, window, cx);
-                this.when(!disabled, |this| {
-                    this.on_click(cx.listener(move |this, event, window, cx| {
-                        this.on_click(ix, event, window, cx)
-                    }))
-                })
-                .disabled(*disabled)
-                .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
-                .child(
-                    h_flex()
-                        .flex_row_dir(cx)
-                        .flex_1()
-                        .min_h(item_height)
-                        .items_center()
-                        .gap_x_1()
-                        .children(Self::render_icon(
-                            has_left_icon,
-                            is_left_check,
-                            icon.clone(),
-                            window,
-                            cx,
-                        ))
-                        .child((render)(window, cx))
-                        .children(right_check_icon.map(|icon| icon.ms(rems(0.75), cx))),
-                )
-                .children(key)
-            }
             PopupMenuItem::Item {
-                icon,
                 label,
                 action,
                 disabled,
-                is_link,
-                danger,
                 ..
             } => {
-                let show_link_icon = *is_link && self.external_link_icon;
                 let action = action.as_ref().map(|action| action.boxed_clone());
                 let key = self.render_key_binding(action, window, cx);
-                let danger_text = danger_text_color(*danger, *disabled, cx.theme());
-                let icon = icon.clone().map(|icon| match danger_text {
-                    Some(color) => icon.text_color(color),
-                    None => icon,
-                });
 
                 this.when(!disabled, |this| {
                     this.on_click(cx.listener(move |this, event, window, cx| {
@@ -1346,16 +903,9 @@ impl PopupMenu {
                 })
                 .disabled(*disabled)
                 .when(*disabled, |this| this.opacity(DISABLED_ITEM_OPACITY))
-                .danger(*danger)
                 .h(item_height)
                 .gap_x_1()
-                .children(Self::render_icon(
-                    has_left_icon,
-                    is_left_check,
-                    icon,
-                    window,
-                    cx,
-                ))
+                .children(Self::render_check(has_check, is_checked))
                 .child(
                     h_flex()
                         .flex_row_dir(cx)
@@ -1364,48 +914,19 @@ impl PopupMenu {
                         .gap_3()
                         .items_center()
                         .justify_between()
-                        .when(!show_link_icon, |this| {
-                            this.child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .child(label.clone()),
-                            )
-                        })
-                        .children(right_check_icon)
-                        .when(show_link_icon, |this| {
-                            this.child(
-                                h_flex()
-                                    .flex_row_dir(cx)
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .justify_between()
-                                    .gap_1p5()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(0.))
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .text_ellipsis()
-                                            .child(label.clone()),
-                                    )
-                                    .child(
-                                        Icon::new(IconName::ExternalLink)
-                                            .xsmall()
-                                            .flex_shrink_0()
-                                            .text_color(cx.theme().muted_foreground),
-                                    ),
-                            )
-                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .child(label.clone()),
+                        )
                         .children(key),
                 )
             }
             PopupMenuItem::Submenu {
-                icon,
                 label,
                 menu,
                 disabled,
@@ -1426,13 +947,7 @@ impl PopupMenu {
                         .size_full()
                         .items_center()
                         .gap_x_1()
-                        .children(Self::render_icon(
-                            has_left_icon,
-                            false,
-                            icon.clone(),
-                            window,
-                            cx,
-                        ))
+                        .children(Self::render_check(has_check, false))
                         .child(
                             h_flex()
                                 .flex_row_dir(cx)
@@ -1509,6 +1024,13 @@ impl PopupMenu {
                 }),
         }
     }
+
+    /// Set the menu to be scrollable to show vertical scrollbar.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn scrollable(mut self, scrollable: bool) -> Self {
+        self.scrollable = scrollable;
+        self
+    }
 }
 
 impl FluentBuilder for PopupMenu {}
@@ -1521,8 +1043,7 @@ impl Focusable for PopupMenu {
 
 #[derive(Clone, Copy)]
 struct RenderOptions {
-    has_left_icon: bool,
-    check_side: Side,
+    has_check: bool,
     radius: Pixels,
 }
 
@@ -1530,16 +1051,6 @@ struct RenderOptions {
 /// `muted_foreground` alone equals `foreground` in many themes (e.g. Creso One Dark), so a
 /// disabled item looked exactly like an enabled one.
 const DISABLED_ITEM_OPACITY: f32 = 0.5;
-
-fn danger_text_color(danger: bool, disabled: bool, theme: &crate::Theme) -> Option<gpui::Hsla> {
-    danger.then(|| {
-        if disabled {
-            theme.muted_foreground
-        } else {
-            theme.danger
-        }
-    })
-}
 
 impl Render for PopupMenu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1592,19 +1103,13 @@ impl Render for PopupMenu {
             .count();
         let mut position = 0;
 
-        let max_height = self.max_height.unwrap_or_else(|| {
-            let window_half_height = window.window_bounds().get_bounds().size.height * 0.5;
-            window_half_height.min(rems(28.125).to_pixels(window.rem_size()))
-        });
+        let window_half_height = window.window_bounds().get_bounds().size.height * 0.5;
+        let max_height = window_half_height.min(rems(28.125).to_pixels(window.rem_size()));
 
-        let has_left_icon = self
-            .menu_items
-            .iter()
-            .any(|item| item.has_left_icon(self.check_side));
+        let has_check = self.menu_items.iter().any(|item| item.has_check());
 
         let options = RenderOptions {
-            has_left_icon,
-            check_side: self.check_side,
+            has_check,
             // Rows sit the items list's `p_1` inside the popup's corners.
             radius: concentric_radius(cx.theme().radius, rems(0.25).to_pixels(window.rem_size())),
         };
@@ -1615,9 +1120,6 @@ impl Render for PopupMenu {
             .role(Role::Menu)
             .when_some(self.accessibility_label.clone(), |this, label| {
                 this.aria_label(label)
-            })
-            .when_some(self.accessibility_id.clone(), |this, id| {
-                this.accessibility_id(id)
             })
             .key_context(CONTEXT)
             .track_focus(&self.focus_handle)
@@ -1638,11 +1140,7 @@ impl Render for PopupMenu {
                     .p_1()
                     .gap_y_0p5()
                     .min_w(rems(8.))
-                    .when_some(self.min_width, |this, min_width| this.min_w(min_width))
-                    .map(|this| match self.max_width {
-                        Some(max_width) => this.max_w(max_width),
-                        None => this.max_w(rems(31.25)),
-                    })
+                    .max_w(rems(31.25))
                     .when(self.scrollable, |this| {
                         this.max_h(max_height)
                             .overflow_y_scroll()
@@ -1717,80 +1215,12 @@ fn side_of(bounds: Bounds<Pixels>, parent: Bounds<Pixels>) -> Side {
     }
 }
 
-/// An item's icon at the size it was given, or the menu's small one.
-fn item_icon(icon: Icon) -> Icon {
-    if icon.has_size() { icon } else { icon.xsmall() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use gpui::actions;
 
     actions!(popup_menu_test, [CheckItem]);
-    actions!(
-        popup_menu_test_element_shortcut,
-        [PlainAction, ElementAction]
-    );
-    const ELEMENT_SHORTCUT_CONTEXT: &str = "popup_menu_test_element_shortcut";
-
-    #[test]
-    fn an_item_icon_keeps_the_size_it_was_given() {
-        let given = Icon::new(IconName::Search).with_size(Size::Medium);
-        assert!(item_icon(given.clone()).same_layout(&given));
-
-        let styled = Icon::new(IconName::Search).size_5();
-        assert!(item_icon(styled.clone()).same_layout(&styled));
-
-        let unsized_icon = Icon::new(IconName::Search);
-        assert!(item_icon(unsized_icon).same_layout(&Icon::new(IconName::Search).xsmall()));
-    }
-
-    #[gpui::test]
-    fn custom_menu_item_preserves_mouse_event(cx: &mut gpui::TestAppContext) {
-        use gpui::{Modifiers, MouseButton, MouseUpEvent};
-        use std::cell::RefCell;
-
-        cx.update(crate::init);
-        let events = Rc::new(RefCell::new(Vec::new()));
-        let (_, cx) = cx.add_window_view({
-            let events = events.clone();
-            move |_, cx| {
-                PopupMenu::new(cx).item(
-                    PopupMenuItem::element(|_, _| {
-                        div()
-                            .debug_selector(|| "custom-menu-content".into())
-                            .w(px(100.))
-                            .h(px(20.))
-                            .child("Custom")
-                    })
-                    .on_click(move |event, _, _| events.borrow_mut().push(event.clone())),
-                )
-            }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let position = cx.debug_bounds("custom-menu-content").unwrap().center();
-        let modifiers = Modifiers {
-            shift: true,
-            ..Modifiers::default()
-        };
-        cx.simulate_mouse_down(position, MouseButton::Left, modifiers);
-        cx.simulate_event(MouseUpEvent {
-            position,
-            button: MouseButton::Left,
-            modifiers,
-            click_count: 2,
-        });
-        cx.run_until_parked();
-        let events = events.borrow();
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].mouse_position(), Some(position));
-        assert_eq!(events[0].modifiers(), modifiers);
-        let ClickEvent::Mouse(event) = &events[0] else {
-            panic!("expected the original mouse click");
-        };
-        assert_eq!(event.up.click_count, 2);
-    }
 
     #[gpui::test]
     fn popup_menu_item_a11y_label_uses_visible_label(cx: &mut gpui::TestAppContext) {
@@ -1798,25 +1228,10 @@ mod tests {
 
         assert_eq!(PopupMenuItem::new("Open").a11y_label(), Some("Open".into()));
         assert_eq!(
-            PopupMenuItem::link("Docs", "https://example.com").a11y_label(),
-            Some("Docs".into())
-        );
-        assert_eq!(
-            PopupMenuItem::label("Recent files").a11y_label(),
-            Some("Recent files".into())
-        );
-        assert_eq!(
             PopupMenuItem::submenu("More", submenu).a11y_label(),
             Some("More".into())
         );
         assert_eq!(PopupMenuItem::separator().a11y_label(), None);
-        assert_eq!(PopupMenuItem::element(|_, _| div()).a11y_label(), None);
-        assert_eq!(
-            PopupMenuItem::element(|_, _| div())
-                .accessibility_label("Custom")
-                .a11y_label(),
-            Some("Custom".into())
-        );
     }
 
     #[gpui::test]
@@ -1826,42 +1241,7 @@ mod tests {
         assert!(PopupMenuItem::new("Fast").is_menu_item());
         assert!(PopupMenuItem::new("Off").disabled(true).is_menu_item());
         assert!(PopupMenuItem::submenu("More", submenu).is_menu_item());
-        assert!(PopupMenuItem::element(|_, _| div()).is_menu_item());
-        assert!(!PopupMenuItem::label("Recommended").is_menu_item());
         assert!(!PopupMenuItem::separator().is_menu_item());
-    }
-
-    #[gpui::test]
-    fn danger_items_use_theme_danger_color_only_when_actionable(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        let (danger, muted) = cx.update(|cx| (cx.theme().danger, cx.theme().muted_foreground));
-
-        cx.update(|cx| {
-            assert_eq!(danger_text_color(false, false, cx.theme()), None);
-            assert_eq!(danger_text_color(true, false, cx.theme()), Some(danger));
-            assert_eq!(danger_text_color(true, true, cx.theme()), Some(muted));
-        });
-
-        assert!(matches!(
-            PopupMenuItem::new("Delete").danger(),
-            PopupMenuItem::Item { danger: true, .. }
-        ));
-        assert!(matches!(
-            PopupMenuItem::new("Open"),
-            PopupMenuItem::Item { danger: false, .. }
-        ));
-        assert!(matches!(
-            PopupMenuItem::link("Danger docs", "https://example.com").danger(),
-            PopupMenuItem::Item {
-                danger: true,
-                is_link: true,
-                ..
-            }
-        ));
-        assert!(matches!(
-            PopupMenuItem::separator().danger(),
-            PopupMenuItem::Separator
-        ));
     }
 
     #[gpui::test]
@@ -1878,54 +1258,6 @@ mod tests {
 
         menu.read_with(cx, |menu, _| {
             assert_eq!(menu.scroll_handle.max_offset(), gpui::Point::default());
-        });
-    }
-
-    #[gpui::test]
-    fn long_menu_item_labels_stay_within_max_width(cx: &mut gpui::TestAppContext) {
-        struct MenuHost {
-            menu: Entity<PopupMenu>,
-        }
-
-        impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div().flex().items_start().child(self.menu.clone())
-            }
-        }
-
-        cx.update(crate::init);
-        let (host, cx) = cx.add_window_view(|_, cx| {
-            let menu = cx.new(|cx| {
-                PopupMenu::new(cx)
-                    .max_w(px(160.))
-                    .item(
-                        PopupMenuItem::new(
-                            "A very long menu item label that should truncate with an ellipsis",
-                        )
-                        .icon(IconName::Delete),
-                    )
-                    .item(PopupMenuItem::link(
-                        "A very long external link label that should also truncate cleanly",
-                        "https://example.com",
-                    ))
-            });
-            MenuHost { menu }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        let menu = host.read_with(cx, |host, _| host.menu.clone());
-        menu.read_with(cx, |menu, _| {
-            assert!(
-                menu.bounds.size.width > px(0.) && menu.bounds.size.width <= px(162.),
-                "popup menu width {:?} must stay within max_w(160px) plus border",
-                menu.bounds.size.width
-            );
-            // Two single-line items (~26px each) plus padding/border stay compact without wrapping.
-            assert!(
-                menu.bounds.size.height < px(80.),
-                "long labels should truncate to a single line instead of wrapping (height: {:?})",
-                menu.bounds.size.height
-            );
         });
     }
 
@@ -1975,11 +1307,13 @@ mod tests {
                 {
                     move |window, cx| {
                         let menu = PopupMenu::build(window, cx, |menu, window, cx| {
-                            menu.min_w(px(230.))
-                                .item(PopupMenuItem::new("About"))
-                                .submenu("Settings", window, cx, |menu, _, _| {
-                                    menu.item(PopupMenuItem::new("Info"))
-                                })
+                            menu.item(PopupMenuItem::new("About the whole program"))
+                                .item(PopupMenuItem::submenu(
+                                    "Settings",
+                                    PopupMenu::build(window, cx, |menu, _, _| {
+                                        menu.item(PopupMenuItem::new("Info"))
+                                    }),
+                                ))
                         });
                         cx.new(|_| MenuHost { menu, shown: false })
                     }
@@ -2024,7 +1358,7 @@ mod tests {
         let parent = menu.read_with(cx, |menu, _| menu.bounds);
         let (bounds, side) = submenu.read_with(cx, |menu, _| (menu.bounds, menu.side));
 
-        assert_eq!(parent.right(), px(380.));
+        assert_eq!(parent.right(), px(368.));
         assert!(bounds.size.width < px(160.), "{bounds:?}");
         assert_eq!(
             bounds.left(),
@@ -2086,49 +1420,6 @@ mod tests {
         let left = Bounds::new(point(px(-32.), px(46.)), size(px(128.), px(134.)));
         assert_eq!(side_of(right, parent), Side::Right);
         assert_eq!(side_of(left, parent), Side::Left);
-    }
-
-    #[gpui::test]
-    fn long_submenu_labels_stay_within_max_width(cx: &mut gpui::TestAppContext) {
-        struct MenuHost {
-            menu: Entity<PopupMenu>,
-        }
-
-        impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div().flex().items_start().child(self.menu.clone())
-            }
-        }
-
-        cx.update(crate::init);
-        let (host, cx) = cx.add_window_view(|window, cx| {
-            let menu = PopupMenu::build(window, cx, |menu, window, cx| {
-                menu.max_w(px(160.)).submenu(
-                    "Left: a-repository-name@e6b8a2bdbded8e6fe9b76f8273dd77d278c679df",
-                    window,
-                    cx,
-                    |menu, _, _| menu.item(PopupMenuItem::new("Copy Path")),
-                )
-            });
-            MenuHost { menu }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        let menu = host.read_with(cx, |host, _| host.menu.clone());
-        let menu_bounds = menu.read_with(cx, |menu, _| menu.bounds);
-        let label = cx.debug_bounds("submenu-label").unwrap();
-        assert!(
-            label.right() <= menu_bounds.right(),
-            "submenu label {:?} must end inside the menu {:?}, leaving room for the arrow",
-            label,
-            menu_bounds
-        );
-        // One single-line item (~26px) plus padding/border.
-        assert!(
-            menu_bounds.size.height < px(48.),
-            "a long submenu label should truncate to a single line instead of wrapping (height: {:?})",
-            menu_bounds.size.height
-        );
     }
 
     /// Hovering a disabled submenu row must not select it: a selected row
@@ -2202,114 +1493,6 @@ mod tests {
         });
     }
 
-    /// `rebuild` replaces the menu's items in place. `checkable` holds the
-    /// indexes of the items added as options, so it has to go with them:
-    /// kept, an index that was an option in the old menu marked whatever new
-    /// item took that place as one, and assistive technology announced a
-    /// plain command as "not checked" instead of not a toggle.
-    #[cfg(feature = "test-support")]
-    #[gpui::test]
-    fn rebuilding_a_menu_forgets_which_items_were_options(cx: &mut gpui::TestAppContext) {
-        use gpui::{Context, ElementId, Render};
-        use gpui_base::test_support::find;
-
-        struct MenuHost {
-            menu: Entity<PopupMenu>,
-        }
-
-        impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div().flex().items_start().child(self.menu.clone())
-            }
-        }
-
-        cx.update(crate::init);
-        let (host, cx) = cx.add_window_view(|_, cx| {
-            let menu = cx
-                .new(|cx| PopupMenu::new(cx).menu_with_check("Option", true, Box::new(CheckItem)));
-            MenuHost { menu }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        let menu = host.read_with(cx, |host, _| host.menu.clone());
-        let checked = |cx: &mut gpui::VisualTestContext| {
-            cx.update(|window, _| {
-                find(window, &[], &ElementId::from(0usize))
-                    .expect("the first item is drawn")
-                    .checked()
-            })
-        };
-        assert_eq!(
-            checked(cx),
-            Some(true),
-            "a checked option reports its check"
-        );
-
-        menu.update_in(cx, |menu, window, cx| {
-            menu.rebuild(window, cx, |menu, _, _| {
-                menu.menu("Plain", Box::new(CheckItem))
-            });
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        assert_eq!(
-            checked(cx),
-            None,
-            "an item that took an option's place is not an option"
-        );
-    }
-
-    /// An element item carries an action like any other row, so it shows the
-    /// action shortcut too: the custom element is its content, not a
-    /// replacement for the menu item around it.
-    #[gpui::test]
-    fn an_element_item_shows_its_action_shortcut(cx: &mut gpui::TestAppContext) {
-        use gpui::KeyBinding;
-
-        struct MenuHost {
-            menu: Entity<PopupMenu>,
-        }
-
-        impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div()
-                    .key_context(ELEMENT_SHORTCUT_CONTEXT)
-                    .child(self.menu.clone())
-            }
-        }
-
-        cx.update(|cx| {
-            crate::init(cx);
-            cx.bind_keys([
-                KeyBinding::new("ctrl-a", PlainAction, Some(ELEMENT_SHORTCUT_CONTEXT)),
-                KeyBinding::new("ctrl-b", ElementAction, Some(ELEMENT_SHORTCUT_CONTEXT)),
-            ]);
-        });
-        let (host, cx) = cx.add_window_view(|_, cx| {
-            let menu = cx.new(|cx| {
-                PopupMenu::new(cx)
-                    .item(PopupMenuItem::new("Plain").action(Box::new(PlainAction)))
-                    .item(
-                        PopupMenuItem::element(|_, _| div().child("Custom"))
-                            .action(Box::new(ElementAction)),
-                    )
-            });
-            MenuHost { menu }
-        });
-        let focus = host.read_with(cx, |host, cx| host.menu.read(cx).focus_handle.clone());
-        cx.update(|window, cx| focus.focus(window, cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        assert!(
-            cx.debug_bounds("kbd:ctrl-a").is_some(),
-            "a plain item shows its action shortcut"
-        );
-        assert!(
-            cx.debug_bounds("kbd:ctrl-b").is_some(),
-            "an element item shows its action shortcut"
-        );
-    }
-
     /// A menu that opens with a placeholder and is rebuilt with its content
     /// keeps the frame budget it had when it opened. `scroll_to_checked_item`
     /// gives up while there is nothing checked to scroll to, so a rebuild has
@@ -2335,8 +1518,7 @@ mod tests {
             let menu = cx.new(|cx| {
                 PopupMenu::new(cx)
                     .scrollable(true)
-                    .max_h(px(80.))
-                    .menu("Loading...", Box::new(CheckItem))
+                    .item(PopupMenuItem::new("Loading...").action(Box::new(CheckItem)))
             });
             MenuHost { menu }
         });
@@ -2346,8 +1528,12 @@ mod tests {
         let menu = host.read_with(cx, |host, _| host.menu.clone());
         menu.update_in(cx, |menu, window, cx| {
             menu.rebuild(window, cx, |menu, _, _| {
-                (0..10).fold(menu, |menu, ix| {
-                    menu.menu_with_check(format!("Option {ix}"), ix == 9, Box::new(CheckItem))
+                (0..100).fold(menu, |menu, ix| {
+                    menu.item(
+                        PopupMenuItem::new(format!("Option {ix}"))
+                            .checked(ix == 99)
+                            .action(Box::new(CheckItem)),
+                    )
                 })
             });
         });

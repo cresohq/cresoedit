@@ -79,28 +79,13 @@ fn build_popup(
                     label,
                     disabled,
                     checked,
-                    icon: Some(icon),
-                    action: Some(action),
-                } => menu.item(
-                    PopupMenuItem::new(label)
-                        .icon(*icon)
-                        .action(action)
-                        .disabled(disabled)
-                        .checked(checked),
-                ),
-                NativeMenuItem::Item {
-                    label,
-                    disabled,
-                    checked,
-                    icon: None,
-                    action: Some(action),
+                    action,
                 } => menu.item(
                     PopupMenuItem::new(label)
                         .action(action)
                         .disabled(disabled)
                         .checked(checked),
                 ),
-                NativeMenuItem::Item { action: None, .. } => menu,
                 NativeMenuItem::Submenu {
                     label,
                     disabled,

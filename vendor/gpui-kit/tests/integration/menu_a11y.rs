@@ -1,6 +1,6 @@
 //! What a screen reader learns about a `PopupMenu` (#4130).
 
-use crate::common;
+use crate::{common, menu_items::MenuItems as _};
 use gpui_kit::component::{button::Button, menu::DropdownMenu};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -18,9 +18,7 @@ impl Render for Sort {
                 Button::new("sort")
                     .label("Sort")
                     .dropdown_menu(|menu, window, cx| {
-                        menu.accessibility_label("Sort")
-                            .label("Order")
-                            .menu_with_check("Name", true, Box::new(Choose))
+                        menu.menu_with_check("Name", true, Box::new(Choose))
                             .menu_with_check("Date", false, Box::new(Choose))
                             .separator()
                             .submenu("Group by", window, cx, |menu, _, _| {
@@ -56,12 +54,11 @@ fn accessible_menu_items(window: &Window) -> Vec<(String, Option<u64>, Option<u6
     items
 }
 
-/// A screen reader names the menu and says where each item is, "2 of 4".
-/// Separators only draw a line and group labels only title a group, so they
-/// are neither announced as items nor counted, and a submenu is named after
+/// A screen reader says where each item is, "2 of 4".
+/// Separators only draw a line, so they are neither announced as items nor counted, and a submenu is named after
 /// the item that opens it.
 #[gpui_kit::test]
-fn a_menu_is_named_and_numbers_its_items_without_separators(cx: &mut TestAppContext) {
+fn a_menu_numbers_its_items_without_separators(cx: &mut TestAppContext) {
     // GPUI Fast's test window builds accessibility data only when asked to.
     // Re-run in a child so the flag is set before any frame, without changing
     // the process environment during parallel tests.
@@ -69,7 +66,7 @@ fn a_menu_is_named_and_numbers_its_items_without_separators(cx: &mut TestAppCont
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "menu_a11y::a_menu_is_named_and_numbers_its_items_without_separators",
+                "menu_a11y::a_menu_numbers_its_items_without_separators",
                 "--nocapture",
             ])
             .env("GPUI_A11Y_ACTIVE", "1")
@@ -87,11 +84,9 @@ fn a_menu_is_named_and_numbers_its_items_without_separators(cx: &mut TestAppCont
         window.click("sort", cx);
         window.render_frame(cx);
 
-        assert_eq!(window.find("popup-menu").label(), Some("Sort"));
         let menu = window.within("popup-menu");
-        assert_eq!(menu.find(3usize).role(), None, "separator");
-        assert_eq!(menu.find(5usize).role(), None, "separator");
-        assert_eq!(menu.find(0usize).role(), None, "group label");
+        assert_eq!(menu.find(2usize).role(), None, "separator");
+        assert_eq!(menu.find(4usize).role(), None, "separator");
         let item = |label: &str, position| (label.to_owned(), Some(position), Some(4));
         assert_eq!(
             accessible_menu_items(window),
@@ -103,7 +98,7 @@ fn a_menu_is_named_and_numbers_its_items_without_separators(cx: &mut TestAppCont
             ]
         );
 
-        window.within("popup-menu").click(4usize, cx);
+        window.within("popup-menu").click(3usize, cx);
         window.render_frame(cx);
         assert_eq!(
             window.within("submenu").find("popup-menu").label(),

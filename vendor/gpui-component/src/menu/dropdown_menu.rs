@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, Element, ElementId, Entity, FocusHandle,
     Focusable, GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-    RenderOnce, SharedString, Styled, Window, prelude::FluentBuilder,
+    RenderOnce, SharedString, Styled, Window,
 };
 
 use crate::{Selectable, button::Button, menu::PopupMenu, popover::Popover};
@@ -38,7 +38,6 @@ pub struct DropdownMenuPopover<T: Selectable + IntoElement + 'static> {
     anchor: Anchor,
     trigger: T,
     builder: Rc<dyn Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu>,
-    on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
 }
 
 impl<T> DropdownMenuPopover<T>
@@ -56,25 +55,7 @@ where
             anchor: anchor.into(),
             trigger,
             builder: Rc::new(builder),
-            on_open_change: None,
         }
-    }
-
-    /// Set the anchor corner for the dropdown menu popover.
-    pub fn anchor(mut self, anchor: impl Into<Anchor>) -> Self {
-        self.anchor = anchor.into();
-        self
-    }
-
-    /// Add a callback to be called when the menu opens or closes.
-    ///
-    /// The `&bool` parameter is the **new open state**.
-    pub fn on_open_change(
-        mut self,
-        callback: impl Fn(&bool, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_open_change = Some(Rc::new(callback));
-        self
     }
 }
 
@@ -114,9 +95,6 @@ where
             .overlay_closable(false)
             .trigger(self.trigger)
             .anchor(self.anchor)
-            .when_some(self.on_open_change, |this, callback| {
-                this.on_open_change(move |open, window, cx| callback(open, window, cx))
-            })
             .content(move |_, window, cx| {
                 // Here is special logic to only create the PopupMenu once and reuse it.
                 // Because this `content` will called in every time render, so we need to store the menu
@@ -278,6 +256,7 @@ impl Element for TriggerFocus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::PopupMenuItem;
     use gpui::{
         KeyBinding, MouseButton, ParentElement as _, Render, TestAppContext, WeakEntity, actions,
         div, point, px,
@@ -309,7 +288,9 @@ mod tests {
                                 .label("Edit")
                                 .w(px(100.))
                                 .h(px(30.))
-                                .dropdown_menu(|menu, _, _| menu.menu("Copy", Box::new(CopyText))),
+                                .dropdown_menu(|menu, _, _| {
+                                    menu.item(PopupMenuItem::new("Copy").action(Box::new(CopyText)))
+                                }),
                         ),
                 )
                 .child(div().child("Status"))
@@ -332,7 +313,7 @@ mod tests {
                     .h(px(30.))
                     .dropdown_menu(move |menu, _, cx| {
                         *slot.borrow_mut() = Some(cx.weak_entity());
-                        menu.menu("Copy", Box::new(CopyText))
+                        menu.item(PopupMenuItem::new("Copy").action(Box::new(CopyText)))
                     }),
             )
         }

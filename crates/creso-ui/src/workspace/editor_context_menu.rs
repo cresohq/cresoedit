@@ -4,7 +4,7 @@
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::WeakEntity;
 use gpui_kit::component::input::{
-    Editor, InputHit, InputHitArea, default_context_menu, spelling_context_menu,
+    Editor, InputHit, InputHitArea, default_context_menu,
 };
 use gpui_kit::component::native_menu::NativeMenu;
 
@@ -90,8 +90,6 @@ pub(crate) fn with_editor_context_menu(
         let menu = if let Some(preview) = markdown_preview.clone() {
             markdown_editor_menu(menu, state, preview)
         } else {
-            let misspelling = state.context_menu_misspelling(cx);
-            let menu = spelling_context_menu(menu, misspelling.as_ref());
             default_context_menu(menu, state.context_menu_capabilities())
         };
         // Read when the menu opens, so rendering the editor does no extension work.
