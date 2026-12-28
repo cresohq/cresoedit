@@ -313,6 +313,31 @@ fn rapid_typing_keeps_resetting_prompt_guard() {
 }
 
 #[test]
+fn typing_that_starts_after_the_guard_does_not_answer() {
+    let after_guard = || Instant::now().checked_sub(Duration::from_millis(500));
+    let mut app = test_app();
+    app.handle_agent_event(&AgentEvent::PermissionRequested {
+        local_id: 1,
+        request: sample_perm("p1", "cmd"),
+    });
+    app.prompt_shown_at = after_guard();
+    for ch in "why 1".chars() {
+        assert_eq!(app.handle_key(key(KeyCode::Char(ch))), [] as [AppAction; 0]);
+    }
+    assert!(app.prompts.front().is_some());
+
+    // After a pause, `y` is an answer again.
+    app.prompt_shown_at = after_guard();
+    assert_eq!(
+        app.handle_key(key(KeyCode::Char('y'))),
+        [AppAction::RespondPermission {
+            request_id: String::from("p1"),
+            option_id: String::from("allow_once"),
+        }]
+    );
+}
+
+#[test]
 fn slash_popup_matches_and_tab_completes() {
     let mut app = test_app();
     for ch in "/th".chars() {

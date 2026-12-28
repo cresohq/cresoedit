@@ -92,7 +92,7 @@ In an interactive terminal, `creso` opens a full-screen TUI with a scrollable tr
 
 ## Permissions and plans
 
-`creso` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
+`creso` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. In the terminal UI, keys do not count as an answer while you are typing: pause briefly, then answer. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
 
 Passing `--dangerously-skip-permissions` opts in for that single run only: `creso` prints a warning at startup, auto-approves requests that have a unique `AllowOnce` option, and logs every auto-approval. It never writes desktop settings and still asks for plans and ambiguous or unrecognized requests.
 

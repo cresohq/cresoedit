@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use creso_agents::{
-    AgentEvent, AgentPlan, PLAN_CONTINUE_PROMPT, PermissionOptionKind, PermissionRequest,
-    ProviderId, ToolCallInfo, ToolCallStatus,
+    AgentEvent, AgentPlan, PLAN_CONTINUE_PROMPT, PermissionRequest, ProviderId, ToolCallInfo,
+    ToolCallStatus,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -276,7 +276,6 @@ impl TuiApp {
         actions
     }
 
-    /// Processes a single keyboard event and returns actions for the runtime loop.
     fn handle_permission_requested(&mut self, request: &PermissionRequest) -> Vec<AppAction> {
         if self.skip_permissions
             && let Some(option_id) = auto_approve_option_id(request)
@@ -298,6 +297,7 @@ impl TuiApp {
         Vec::new()
     }
 
+    /// Processes a single keyboard event and returns actions for the runtime loop.
     pub(crate) fn handle_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             match key.code {
@@ -406,11 +406,12 @@ impl TuiApp {
         let Some(front) = self.prompts.front().cloned() else {
             return Vec::new();
         };
-        if !matches!(
+        // Any other key means the user is typing text: `y` in "why" must not approve.
+        let navigates = matches!(
             key.code,
             KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
-        ) && self.prompt_guard_active()
-        {
+        );
+        if !navigates && (self.prompt_guard_active() || !answers_prompt(key.code, &front)) {
             self.prompt_shown_at = Some(Instant::now());
             return Vec::new();
         }
@@ -455,7 +456,6 @@ impl TuiApp {
     fn finish_permission(&mut self, req: &PermissionRequest, option_id: String) -> Vec<AppAction> {
         self.prompts.pop();
         self.focus_front_prompt();
-        let _ = PermissionOptionKind::RejectOnce;
         vec![AppAction::RespondPermission {
             request_id: req.request_id.clone(),
             option_id,
@@ -764,6 +764,17 @@ impl TuiApp {
             self.composer.clone_from(entry);
         }
         self.cursor = self.composer.len();
+    }
+}
+
+/// Whether `code` answers `prompt`, as opposed to being part of typed text.
+fn answers_prompt(code: KeyCode, prompt: &PendingPrompt) -> bool {
+    match (code, prompt) {
+        (KeyCode::Esc | KeyCode::Enter | KeyCode::Char('y' | 'Y' | 'n' | 'N'), _) => true,
+        (KeyCode::Char(ch), PendingPrompt::Permission(req)) if ch.is_ascii_digit() => {
+            parse_permission_choice(&ch.to_string(), &req.options).is_some()
+        }
+        _ => false,
     }
 }
 
