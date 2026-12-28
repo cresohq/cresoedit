@@ -1,4 +1,4 @@
-//! Local IPC MCP bridge for `creso` so orchestrating agents can call `cresoedit` delegation
+//! Local IPC MCP bridge for `cresocli` so orchestrating agents can call `cresoedit` delegation
 //! tools (`list_delegation_targets`, `delegate_task`, `wait_for_tasks`, `get_task_status`,
 //! `cancel_task`, `continue_task`) even without the desktop app running.
 
@@ -25,7 +25,7 @@ pub(crate) struct IncomingDelegationCall {
     pub(crate) reply: mpsc::SyncSender<Result<Value, String>>,
 }
 
-/// Running local MCP socket server for one `creso` session.
+/// Running local MCP socket server for one `cresocli` session.
 pub(crate) struct CliMcpBridge {
     server: McpSocketServer,
     tokens: Arc<TokenStore>,
@@ -72,7 +72,7 @@ impl CliMcpBridge {
         let wait_limit = Duration::from_secs(timeout_secs.saturating_add(30));
         let handler: ToolHandler = Arc::new(move |_caller, tool, arguments| {
             if !DELEGATION_TOOLS.contains(&tool.as_str()) {
-                return ToolCallOutcome::Err(format!("Tool not available in creso CLI: {tool}"));
+                return ToolCallOutcome::Err(format!("Tool not available in cresocli: {tool}"));
             }
             if tool == TOOL_LIST_DELEGATION_TARGETS {
                 return ToolCallOutcome::Ok(list_targets().to_string());
@@ -89,7 +89,7 @@ impl CliMcpBridge {
                 })
                 .is_err()
             {
-                return ToolCallOutcome::Err(String::from("creso CLI session has ended."));
+                return ToolCallOutcome::Err(String::from("The cresocli session has ended."));
             }
             match reply_rx.recv_timeout(wait_limit) {
                 Ok(Ok(val)) => ToolCallOutcome::Ok(val.to_string()),
@@ -110,10 +110,10 @@ impl CliMcpBridge {
         })
     }
 
-    /// Builds the [`McpServer`] entry pointing at `creso --mcp` to attach to the parent session.
+    /// Builds the [`McpServer`] entry pointing at `cresocli --mcp` to attach to the parent session.
     pub(crate) fn launch_server(&self) -> Result<McpServer, String> {
         let exe = std::env::current_exe()
-            .map_err(|err| format!("failed to resolve creso executable path: {err}"))?;
+            .map_err(|err| format!("failed to resolve cresocli executable path: {err}"))?;
         let access = ToolAccess {
             inspect: false,
             delegate: true,

@@ -1,4 +1,4 @@
-//! Pure event rendering and state tracking for a `creso` chat session.
+//! Pure event rendering and state tracking for a `cresocli` chat session.
 
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -48,7 +48,7 @@ pub(crate) struct CliSessionState {
     tools: HashMap<String, (String, ToolCallStatus)>,
     /// Whether the underlying agent subprocess exited.
     pub(crate) exited: bool,
-    /// First fatal start/exit error reason so `creso` exits non-zero.
+    /// First fatal start/exit error reason so `cresocli` exits non-zero.
     pub(crate) failure: Option<String>,
     /// Explicit opt-in flag from `--dangerously-skip-permissions`.
     pub(crate) skip_permissions: bool,

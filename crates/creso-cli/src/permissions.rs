@@ -1,6 +1,6 @@
 //! Permission and plan prompt formatting and safe user-decision parsing.
 //!
-//! By default, `creso` never silently approves any permission request.
+//! By default, `cresocli` never silently approves any permission request.
 
 use std::fmt::Write as _;
 

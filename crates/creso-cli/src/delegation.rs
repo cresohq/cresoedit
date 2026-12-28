@@ -1,4 +1,4 @@
-//! Headless delegation host for `creso`, reusing [`creso_agents::delegation`].
+//! Headless delegation host for `cresocli`, reusing [`creso_agents::delegation`].
 //!
 //! Tracks the main chat session, hidden child subagent sessions, delegation timers, and
 //! read-only delegation settings with zero GPUI or UI dependencies.

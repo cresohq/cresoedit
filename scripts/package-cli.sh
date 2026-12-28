@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the download of the `creso` command (crates/creso-cli) for this machine: one .tar.gz with
+# Builds the download of the `cresocli` command (crates/creso-cli) for this machine: one .tar.gz with
 # the program, the license, and the third-party notices, and a .sha256 file next to it.
 #
-#   Linux:  creso-cli-X.Y.Z-linux-x86_64.tar.gz, creso-cli-X.Y.Z-linux-aarch64.tar.gz
-#   macOS:  creso-cli-X.Y.Z-macos-arm64.tar.gz
+#   Linux:  cresocli-X.Y.Z-linux-x86_64.tar.gz, cresocli-X.Y.Z-linux-aarch64.tar.gz
+#   macOS:  cresocli-X.Y.Z-macos-arm64.tar.gz
 #
-# The names start with `creso-cli-`, so nothing that looks for an app package (`cresoedit…`,
+# The names start with `cresocli-`, so nothing that looks for an app package (`cresoedit…`,
 # `CresoEdit…`) finds them. See docs/releasing.md.
 set -euo pipefail
 umask 022
@@ -53,7 +53,7 @@ case "$(uname -s)/$(uname -m)" in
     Linux/x86_64) PLATFORM="linux-x86_64"; TARGET="x86_64-unknown-linux-musl" ;;
     Linux/aarch64 | Linux/arm64) PLATFORM="linux-aarch64"; TARGET="aarch64-unknown-linux-musl" ;;
     Darwin/arm64) PLATFORM="macos-arm64"; TARGET="aarch64-apple-darwin" ;;
-    *) fail "No creso package for $(uname -s) on $(uname -m)." ;;
+    *) fail "No cresocli package for $(uname -s) on $(uname -m)." ;;
 esac
 if [[ "${UNSIGNED}" -eq 1 && "${PLATFORM}" != macos-* ]]; then
     fail "--unsigned is for macOS; the Linux packages are never signed."
@@ -68,7 +68,7 @@ case "${PLATFORM}" in
     macos-*) TOOLS+=(codesign ditto security shasum xcrun) ;;
 esac
 for tool in "${TOOLS[@]}"; do
-    command -v "${tool}" >/dev/null || fail "Missing ${tool}. See \"creso packages\" in docs/releasing.md."
+    command -v "${tool}" >/dev/null || fail "Missing ${tool}. See \"cresocli packages\" in docs/releasing.md."
 done
 
 package_info="$(cargo metadata --locked --no-deps --format-version 1 --manifest-path "${ROOT_DIR}/Cargo.toml" | python3 -c '
@@ -99,7 +99,7 @@ OUT_DIR="$(cd -- "${OUT_DIR}" && pwd)"
 WORK_DIR="$(mktemp -d "${TARGET_DIR}/cli-packaging.XXXXXX")"
 trap 'rm -rf -- "${WORK_DIR}"' EXIT
 
-echo "==> Building creso ${VERSION} (${TARGET})..."
+echo "==> Building cresocli ${VERSION} (${TARGET})..."
 case "${PLATFORM}" in
     linux-*)
         # Linked statically against musl: runs on every distribution, whatever its glibc.
@@ -110,18 +110,18 @@ case "${PLATFORM}" in
         ;;
     macos-*) export MACOSX_DEPLOYMENT_TARGET=13.0 ;;
 esac
-BUILD_ARGS=(--locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --package creso-cli --bin creso)
-BINARY="${TARGET_DIR}/release/creso"
+BUILD_ARGS=(--locked --release --manifest-path "${ROOT_DIR}/Cargo.toml" --package creso-cli --bin cresocli)
+BINARY="${TARGET_DIR}/release/cresocli"
 if [[ "${PLATFORM}" == linux-* ]]; then
     BUILD_ARGS+=(--target "${TARGET}")
-    BINARY="${TARGET_DIR}/${TARGET}/release/creso"
+    BINARY="${TARGET_DIR}/${TARGET}/release/cresocli"
 fi
 cargo build "${BUILD_ARGS[@]}"
 
 # One folder, so unpacking never scatters files; Homebrew steps into it by itself.
-PAYLOAD="${WORK_DIR}/creso"
+PAYLOAD="${WORK_DIR}/cresocli"
 mkdir -p "${PAYLOAD}/Third-Party-Notices"
-install -m 755 "${BINARY}" "${PAYLOAD}/creso"
+install -m 755 "${BINARY}" "${PAYLOAD}/cresocli"
 
 echo "==> Generating third-party notices..."
 cargo about generate --locked --fail --target "${TARGET}" \
@@ -129,29 +129,29 @@ cargo about generate --locked --fail --target "${TARGET}" \
     --output-file "${PAYLOAD}/Third-Party-Notices/Cargo.txt" "${ROOT_DIR}/licenses/dependencies.hbs"
 install -m 644 "${ROOT_DIR}/LICENSE" "${PAYLOAD}/LICENSE.txt"
 
-NAME="creso-cli-${VERSION}-${PLATFORM}.tar.gz"
+NAME="cresocli-${VERSION}-${PLATFORM}.tar.gz"
 case "${PLATFORM}" in
     linux-*)
-        dynamic="$(readelf --wide --program-headers --dynamic "${PAYLOAD}/creso")"
+        dynamic="$(readelf --wide --program-headers --dynamic "${PAYLOAD}/cresocli")"
         if grep -E 'INTERP|\(NEEDED\)' <<<"${dynamic}"; then
-            fail "creso must be linked statically."
+            fail "cresocli must be linked statically."
         fi
         install -m 644 "${ROOT_DIR}/packaging/cli/musl.txt" "${PAYLOAD}/Third-Party-Notices/musl.txt"
         echo "==> Packing ${NAME}..."
-        tar -C "${WORK_DIR}" --sort=name --owner=0 --group=0 --numeric-owner -czf "${OUT_DIR}/${NAME}" creso
+        tar -C "${WORK_DIR}" --sort=name --owner=0 --group=0 --numeric-owner -czf "${OUT_DIR}/${NAME}" cresocli
         (cd "${OUT_DIR}" && sha256sum "${NAME}" >"${NAME}.sha256")
         ;;
     macos-*)
-        echo "==> Signing creso..."
-        sign_macho_binary "${PAYLOAD}/creso" "${IDENTITY}" "dev.cresoedit.creso"
+        echo "==> Signing cresocli..."
+        sign_macho_binary "${PAYLOAD}/cresocli" "${IDENTITY}" "dev.cresoedit.cresocli"
         if [[ "${UNSIGNED}" -eq 0 ]]; then
-            verify_app_signature "${PAYLOAD}/creso" "${IDENTITY}"
-            notarize_binary "${PAYLOAD}/creso" "${NOTARY_PROFILE}"
+            verify_app_signature "${PAYLOAD}/cresocli" "${IDENTITY}"
+            notarize_binary "${PAYLOAD}/cresocli" "${NOTARY_PROFILE}"
         fi
         echo "==> Packing ${NAME}..."
         # Plain files only: no `._` files and no extended attributes of this Mac.
         COPYFILE_DISABLE=1 tar -C "${WORK_DIR}" --no-xattrs --uid 0 --gid 0 --numeric-owner \
-            -czf "${OUT_DIR}/${NAME}" creso
+            -czf "${OUT_DIR}/${NAME}" cresocli
         (cd "${OUT_DIR}" && shasum -a 256 "${NAME}" >"${NAME}.sha256")
         ;;
 esac

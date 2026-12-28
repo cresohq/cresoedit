@@ -1,4 +1,4 @@
-//! Minimal, zero-dependency CLI argument parser for `creso`.
+//! Minimal, zero-dependency CLI argument parser for `cresocli`.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -14,7 +14,7 @@ pub(crate) enum CliAction {
     Version,
     /// List installed providers and read-only profile metadata.
     ListProviders,
-    /// Install the latest release over this program (`creso update`).
+    /// Install the latest release over this program (`cresocli update`).
     Update,
     /// Start an interactive chat session in the current directory.
     Chat(ChatOptions),
@@ -60,7 +60,7 @@ impl fmt::Display for ArgError {
             Self::MissingValue(flag) => write!(f, "missing value for {flag}"),
             Self::UnknownProvider(value) => write!(
                 f,
-                "unknown provider '{value}' (run `creso --list-providers` to see available providers)"
+                "unknown provider '{value}' (run `cresocli --list-providers` to see available providers)"
             ),
             Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
         }
@@ -132,7 +132,7 @@ where
     }
 }
 
-/// Parses what follows `creso update`: nothing but `--help`.
+/// Parses what follows `cresocli update`: nothing but `--help`.
 fn parse_update<I, S>(mut rest: I) -> Result<CliAction, ArgError>
 where
     I: Iterator<Item = S>,
@@ -165,15 +165,15 @@ fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
     ProviderId::parse(raw).ok_or_else(|| ArgError::UnknownProvider(raw.to_owned()))
 }
 
-/// Static help text for `creso --help`.
+/// Static help text for `cresocli --help`.
 pub(crate) const fn help_text() -> &'static str {
-    "Usage: creso [OPTIONS]
-       creso update
+    "Usage: cresocli [OPTIONS]
+       cresocli update
 
 Start a headless CresoEdit agent chat in the current directory.
 
 Commands:
-  update                 Install the latest release of creso
+  update                 Install the latest release of cresocli
 
 Options:
   -h, --help             Print this help message and exit
@@ -202,9 +202,9 @@ Interactive commands:
   /quit, /exit           Exit cleanly"
 }
 
-/// Static version text for `creso --version` (zero I/O or agent discovery).
+/// Static version text for `cresocli --version` (zero I/O or agent discovery).
 pub(crate) fn version_text() -> String {
-    format!("creso {}", creso_core::APP_VERSION)
+    format!("cresocli {}", creso_core::APP_VERSION)
 }
 
 #[cfg(test)]

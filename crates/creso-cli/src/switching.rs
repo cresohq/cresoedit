@@ -125,7 +125,7 @@ pub(crate) fn build_switch_spec(
         .map(PathBuf::as_path);
     let binary = resolve_binary(provider, custom).ok_or_else(|| {
         format!(
-            "{} CLI is not installed (run `creso --list-providers` to check)",
+            "{} CLI is not installed (run `cresocli --list-providers` to check)",
             provider.display_name()
         )
     })?;

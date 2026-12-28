@@ -1,10 +1,10 @@
 name: CLI Packages
 run-name: CLI Packages ${{ inputs.release_tag || github.ref_name }}
 
-# Builds the downloads of the `creso` command (agent chat in the terminal) for Linux and macOS and
+# Builds the downloads of the `cresocli` command (agent chat in the terminal) for Linux and macOS and
 # keeps them as workflow artifacts. It publishes nothing itself: the App Release workflow
 # (app-release.yml) calls it for a release tag and uploads the packages to the draft. Run it by hand
-# to test a build. See "creso packages" in docs/releasing.md.
+# to test a build. See "cresocli packages" in docs/releasing.md.
 on:
   workflow_dispatch:
     inputs:
@@ -50,7 +50,7 @@ jobs:
         with:
           ref: ${{ inputs.release_tag || github.ref }}
           persist-credentials: false
-      # Only a C compiler for musl: `creso` needs none of the app's libraries.
+      # Only a C compiler for musl: `cresocli` needs none of the app's libraries.
       - name: Install musl-gcc
         run: |
           sudo apt-get update
@@ -78,7 +78,7 @@ jobs:
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: creso-cli-linux-${{ matrix.arch }}
+          name: cresocli-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/cli-packages/
           if-no-files-found: error
 
@@ -108,7 +108,7 @@ jobs:
         run: ./scripts/check-cli-package.sh "$RUNNER_TEMP"/cli-packages/*.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: creso-cli-macos-arm64
+          name: cresocli-macos-arm64
           path: ${{ runner.temp }}/cli-packages/
           if-no-files-found: error
       - name: Remove the release build

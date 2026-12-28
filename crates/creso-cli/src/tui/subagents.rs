@@ -78,7 +78,7 @@ pub(super) fn set_delegation(
 ) {
     if enabled && !has_bridge {
         app.items.push(TranscriptItem::Notice(String::from(
-            "Delegation tools are only attached at startup. Restart with `creso --delegate` to enable subagents.",
+            "Delegation tools are only attached at startup. Restart with `cresocli --delegate` to enable subagents.",
         )));
     } else if let Some(record) = delegation
         .sessions

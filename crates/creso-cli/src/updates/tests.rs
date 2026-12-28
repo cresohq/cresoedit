@@ -3,7 +3,7 @@ use std::error::Error;
 use super::*;
 
 fn standalone() -> CliInstall {
-    CliInstall::Standalone(PathBuf::from("/home/me/.local/bin/creso"))
+    CliInstall::Standalone(PathBuf::from("/home/me/.local/bin/cresocli"))
 }
 
 #[test]
@@ -14,14 +14,14 @@ fn tells_only_about_newer_releases() {
     assert_eq!(
         notice("5.0.0", &Version::new(5, 10, 0), &install).as_deref(),
         Some(
-            "[update] creso 5.10.0 is available (this is 5.0.0). Run `creso update` to install it."
+            "[update] cresocli 5.10.0 is available (this is 5.0.0). Run `cresocli update` to install it."
         )
     );
 }
 
 #[test]
 fn names_the_command_that_fits_the_installation() {
-    assert!(how_to_update(&CliInstall::Homebrew).contains("brew upgrade creso"));
+    assert!(how_to_update(&CliInstall::Homebrew).contains("brew upgrade cresocli"));
     assert!(how_to_update(&CliInstall::Cargo).contains("cargo install"));
     assert!(how_to_update(&CliInstall::System).contains("package manager"));
 }

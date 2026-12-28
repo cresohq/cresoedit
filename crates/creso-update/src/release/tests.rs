@@ -275,12 +275,12 @@ fn the_packages_of_the_creso_command_are_no_app_update() -> TestResult {
     let release = release_with(
         "v2.3.0",
         &[
-            "creso-cli-2.3.0-linux-x86_64.tar.gz",
-            "creso-cli-2.3.0-linux-x86_64.tar.gz.sha256",
-            "creso-cli-2.3.0-linux-aarch64.tar.gz",
-            "creso-cli-2.3.0-linux-aarch64.tar.gz.sha256",
-            "creso-cli-2.3.0-macos-arm64.tar.gz",
-            "creso-cli-2.3.0-macos-arm64.tar.gz.sha256",
+            "cresocli-2.3.0-linux-x86_64.tar.gz",
+            "cresocli-2.3.0-linux-x86_64.tar.gz.sha256",
+            "cresocli-2.3.0-linux-aarch64.tar.gz",
+            "cresocli-2.3.0-linux-aarch64.tar.gz.sha256",
+            "cresocli-2.3.0-macos-arm64.tar.gz",
+            "cresocli-2.3.0-macos-arm64.tar.gz.sha256",
         ],
     )?;
     for kind in [

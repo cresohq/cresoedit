@@ -344,9 +344,9 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertIn("ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}", formula)
         self.assertNotIn("permissions:", formula)
         self.assertIn("sha256sum --check", formula)
-        # The template is outside scripts/, and the first release adds a new file.
+        # The template is outside scripts/, and the first release adds and removes files.
         self.assertIn("            packaging/homebrew\n", formula)
-        self.assertLess(formula.index("git add Formula/creso.rb"), formula.index("git diff --cached --quiet"))
+        self.assertLess(formula.index("git add --all"), formula.index("git diff --cached --quiet"))
 
 
 class SdkReleaseTests(unittest.TestCase):
@@ -501,7 +501,7 @@ class AppReleaseTests(unittest.TestCase):
 
 
 class CliPackageTests(unittest.TestCase):
-    """The packages of the `creso` command."""
+    """The packages of the `cresocli` command."""
 
     def test_the_packages_are_built_beside_the_others(self):
         text = APP_RELEASE.read_text()
@@ -549,15 +549,15 @@ class CliPackageTests(unittest.TestCase):
     def test_the_names_agree_and_match_no_app_package(self):
         root = WORKFLOWS.parent.parent
         script = (root / "scripts/package-cli.sh").read_text()
-        self.assertIn('NAME="creso-cli-${VERSION}-${PLATFORM}.tar.gz"', script)
+        self.assertIn('NAME="cresocli-${VERSION}-${PLATFORM}.tar.gz"', script)
         upload = job_block(APP_RELEASE.read_text(), "cli-upload")
-        self.assertIn('name="creso-cli-$version-$platform.tar.gz"', upload)
+        self.assertIn('name="cresocli-$version-$platform.tar.gz"', upload)
         platforms = re.search(r"for platform in (.*); do", upload).group(1).split()
         self.assertEqual(sorted(set(re.findall(r'PLATFORM="([^"]+)"', script))), sorted(platforms))
         # The artifacts must not land in the folder of the app's packages either.
-        artifacts = re.findall(r"name: (creso-cli-\S+)", CLI_PACKAGES.read_text())
+        artifacts = re.findall(r"name: (cresocli-\S+)", CLI_PACKAGES.read_text())
         self.assertEqual(len(artifacts), 2)
-        self.assertIn("pattern: creso-cli-*", upload)
+        self.assertIn("pattern: cresocli-*", upload)
         self.assertIn("pattern: cresoedit-linux-*", job_block(APP_RELEASE.read_text(), "linux-upload"))
 
 

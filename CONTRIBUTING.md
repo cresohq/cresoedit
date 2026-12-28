@@ -58,12 +58,12 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-media` | Video playback through the system `ffmpeg`/`ffprobe` |
 | `creso-ssh` | Remote projects over SSH |
 | `creso-setup` | Per-user Windows setup program (install, upgrade, uninstall) |
-| `creso-update` | In-app updates for the Linux packages, and `creso update` |
+| `creso-update` | In-app updates for the Linux packages, and `cresocli update` |
 | `creso-workbook` | Excel workbooks for the Tables extension |
 | `creso-ui` | Native GPU UI on GPUI (`gpui-kit`), window and workspace |
 | `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
 | `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | Agent sessions, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
-| `creso-cli` | Agent chat in the terminal (`creso`), without GPUI |
+| `creso-cli` | Agent chat in the terminal (`cresocli`), without GPUI |
 | `creso-app` | Thin binary entrypoint |
 
 The first-party extensions in `extensions/` are workspace members too; see the [extension guide](extensions/README.md).
