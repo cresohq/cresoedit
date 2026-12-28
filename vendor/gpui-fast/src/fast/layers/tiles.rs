@@ -282,13 +282,6 @@ fn hash_primitive(primitive: &Primitive, tile: &Bounds<ScaledPixels>, hasher: &m
             // texture dirties the tiles showing it.
             hasher.write_u32(sprite.pad);
         }
-        Primitive::Surface(surface) => {
-            // A surface's pixels come from outside the scene; layers never
-            // hold one (spec §6.5), so it only needs to hash apart.
-            hasher.write_u8(7);
-            hash_bounds(&surface.bounds, hasher);
-            hash_mask(&surface.content_mask, tile, hasher);
-        }
     }
 }
 

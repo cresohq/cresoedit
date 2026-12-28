@@ -18,8 +18,8 @@
 use std::ops::Range;
 
 use crate::{
-    Bounds, DrawOrder, MonochromeSprite, PaintSurface, PaintedPath, PolychromeSprite, Quad,
-    ScaledPixels, Scene, Shadow, SubpixelSprite, Underline, Window,
+    Bounds, DrawOrder, MonochromeSprite, PaintedPath, PolychromeSprite, Quad, ScaledPixels, Scene,
+    Shadow, SubpixelSprite, Underline, Window,
     window::{DrawPhase, PaintIndex, PrepaintStateIndex},
 };
 
@@ -303,7 +303,6 @@ pub(crate) struct Tails {
     monochrome_sprites: Vec<MonochromeSprite>,
     subpixel_sprites: Vec<SubpixelSprite>,
     polychrome_sprites: Vec<PolychromeSprite>,
-    surfaces: Vec<PaintSurface>,
 }
 
 /// Cuts the primitives of every popup band off `scene`'s arrays, leaving the
@@ -321,7 +320,6 @@ pub(crate) fn split_tails(scene: &mut Scene) -> Tails {
         monochrome_sprites: split(&mut scene.monochrome_sprites, |sprite| sprite.order),
         subpixel_sprites: split(&mut scene.subpixel_sprites, |sprite| sprite.order),
         polychrome_sprites: split(&mut scene.polychrome_sprites, |sprite| sprite.order),
-        surfaces: split(&mut scene.surfaces, |surface| surface.order),
     }
 }
 
@@ -338,7 +336,6 @@ pub(crate) fn restore_tails(scene: &mut Scene, mut tails: Tails) {
     scene
         .polychrome_sprites
         .append(&mut tails.polychrome_sprites);
-    scene.surfaces.append(&mut tails.surfaces);
 }
 
 #[cfg(test)]

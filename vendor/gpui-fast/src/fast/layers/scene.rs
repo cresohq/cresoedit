@@ -435,10 +435,6 @@ fn move_with_clip(
             mv(&mut sprite.bounds);
             mask(&mut sprite.content_mask.bounds);
         }
-        Primitive::Surface(surface) => {
-            mv(&mut surface.bounds);
-            mask(&mut surface.content_mask.bounds);
-        }
     }
 }
 

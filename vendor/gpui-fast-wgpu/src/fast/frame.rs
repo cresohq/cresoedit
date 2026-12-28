@@ -994,9 +994,6 @@ pub(crate) fn draw_scene(
                     range,
                 );
             }
-            // Surfaces are macOS-only for video playback and are not
-            // implemented by the WGPU renderer.
-            PrimitiveBatch::Surfaces(_surfaces) => {}
         }
     }
     drop(pass);

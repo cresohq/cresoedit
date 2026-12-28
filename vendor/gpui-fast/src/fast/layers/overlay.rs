@@ -57,7 +57,6 @@ fn rank(primitive: &Primitive) -> u8 {
         Primitive::MonochromeSprite(_) => 4,
         Primitive::SubpixelSprite(_) => 5,
         Primitive::PolychromeSprite(_) => 6,
-        Primitive::Surface(_) => 7,
     }
 }
 

@@ -5,7 +5,7 @@
 //! the bounds tree replays.
 
 use crate::{
-    DrawOrder, MonochromeSprite, PaintSurface, PaintedPath, PolychromeSprite, Quad, Scene, Shadow,
+    DrawOrder, MonochromeSprite, PaintedPath, PolychromeSprite, Quad, Scene, Shadow,
     SubpixelSprite, Underline,
 };
 use std::mem;
@@ -29,7 +29,6 @@ pub(crate) struct SortScratch {
     monochrome_sprites: Vec<MonochromeSprite>,
     subpixel_sprites: Vec<SubpixelSprite>,
     polychrome_sprites: Vec<PolychromeSprite>,
-    surfaces: Vec<PaintSurface>,
 }
 
 /// The order to gather a kind of primitive in, and what working it out takes.
@@ -372,7 +371,6 @@ pub(crate) fn sort_in_drawing_order(scene: &mut Scene) {
     sort_sprites!(monochrome_sprites);
     sort_sprites!(subpixel_sprites);
     sort_sprites!(polychrome_sprites);
-    sort!(surfaces, |surface: &PaintSurface| surface.order);
 }
 
 #[cfg(test)]
@@ -693,7 +691,6 @@ pub(crate) fn set_draw_order(primitive: &mut crate::scene::Primitive, order: Dra
         Primitive::MonochromeSprite(p) => p.order = order,
         Primitive::SubpixelSprite(p) => p.order = order,
         Primitive::PolychromeSprite(p) => p.order = order,
-        Primitive::Surface(p) => p.order = order,
     }
 }
 

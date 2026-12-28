@@ -62,7 +62,6 @@ pub struct Scene {
     pub monochrome_sprites: Vec<MonochromeSprite>,
     pub subpixel_sprites: Vec<SubpixelSprite>,
     pub polychrome_sprites: Vec<PolychromeSprite>,
-    pub surfaces: Vec<PaintSurface>,
     animations: Vec<SpriteAnimation>,
     pub(crate) sort_scratch: crate::fast::scene::SortScratch,
     pub(crate) fast_purpose: crate::fast::scene::ScenePurpose,
@@ -87,7 +86,6 @@ impl Scene {
         self.monochrome_sprites.clear();
         self.subpixel_sprites.clear();
         self.polychrome_sprites.clear();
-        self.surfaces.clear();
         crate::fast::layers::scene::SceneLayers::clear(&mut self.layers);
         crate::fast::beyond_window::bands::ScenePopups::clear(&mut self.fast_popups);
         self.animations.clear();
@@ -145,7 +143,7 @@ impl Scene {
             primitives: SmallVec::new(),
             bounds: Bounds::default(),
             max_kind: PrimitiveKind::Shadow,
-            max_shared_kind: PrimitiveKind::Surface,
+            max_shared_kind: PrimitiveKind::PolychromeSprite,
         });
         self.paint_operations
             .push(PaintOperation::StartLayer(bounds));
@@ -246,10 +244,6 @@ impl Scene {
             Primitive::PolychromeSprite(sprite) => self
                 .polychrome_sprites
                 .push(PolychromeSprite { order, ..sprite }),
-            Primitive::Surface(mut surface) => {
-                surface.order = order;
-                self.surfaces.push(surface);
-            }
         }
     }
 
@@ -311,7 +305,6 @@ impl Scene {
             && self.monochrome_sprites.is_empty()
             && self.subpixel_sprites.is_empty()
             && self.polychrome_sprites.is_empty()
-            && self.surfaces.is_empty()
     }
 
     pub fn finish(&mut self) {
@@ -351,8 +344,6 @@ impl Scene {
             subpixel_sprites_iter: self.subpixel_sprites.iter().peekable(),
             polychrome_sprites_start: 0,
             polychrome_sprites_iter: self.polychrome_sprites.iter().peekable(),
-            surfaces_start: 0,
-            surfaces_iter: self.surfaces.iter().peekable(),
         }
     }
 }
@@ -385,7 +376,6 @@ pub(crate) enum PrimitiveKind {
     MonochromeSprite,
     SubpixelSprite,
     PolychromeSprite,
-    Surface,
 }
 
 impl PrimitiveKind {
@@ -400,9 +390,7 @@ impl PrimitiveKind {
             Self::MonochromeSprite => Self::Underline,
             Self::SubpixelSprite => Self::MonochromeSprite,
             Self::PolychromeSprite => Self::SubpixelSprite,
-            kind @ (Self::Shadow | Self::Quad | Self::Path | Self::Underline | Self::Surface) => {
-                kind
-            }
+            kind @ (Self::Shadow | Self::Quad | Self::Path | Self::Underline) => kind,
         }
     }
 }
@@ -424,7 +412,6 @@ pub enum Primitive {
     MonochromeSprite(MonochromeSprite),
     SubpixelSprite(SubpixelSprite),
     PolychromeSprite(PolychromeSprite),
-    Surface(PaintSurface),
 }
 
 #[expect(missing_docs)]
@@ -438,7 +425,6 @@ impl Primitive {
             Primitive::MonochromeSprite(_) => PrimitiveKind::MonochromeSprite,
             Primitive::SubpixelSprite(_) => PrimitiveKind::SubpixelSprite,
             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
-            Primitive::Surface(_) => PrimitiveKind::Surface,
         }
     }
 
@@ -451,7 +437,6 @@ impl Primitive {
             Primitive::MonochromeSprite(sprite) => &sprite.bounds,
             Primitive::SubpixelSprite(sprite) => &sprite.bounds,
             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
-            Primitive::Surface(surface) => &surface.bounds,
         }
     }
 
@@ -463,8 +448,7 @@ impl Primitive {
             | Primitive::Quad(_)
             | Primitive::Path(_)
             | Primitive::Underline(_)
-            | Primitive::PolychromeSprite(_)
-            | Primitive::Surface(_) => TransformationMatrix::unit(),
+            | Primitive::PolychromeSprite(_) => TransformationMatrix::unit(),
         }
     }
 
@@ -484,7 +468,6 @@ impl Primitive {
             Primitive::MonochromeSprite(sprite) => &sprite.content_mask,
             Primitive::SubpixelSprite(sprite) => &sprite.content_mask,
             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
-            Primitive::Surface(surface) => &surface.content_mask,
         }
     }
 }
@@ -511,8 +494,6 @@ struct BatchIterator<'a> {
     subpixel_sprites_iter: Peekable<slice::Iter<'a, SubpixelSprite>>,
     polychrome_sprites_start: usize,
     polychrome_sprites_iter: Peekable<slice::Iter<'a, PolychromeSprite>>,
-    surfaces_start: usize,
-    surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
 }
 
 impl<'a> Iterator for BatchIterator<'a> {
@@ -544,10 +525,6 @@ impl<'a> Iterator for BatchIterator<'a> {
             (
                 self.polychrome_sprites_iter.peek().map(|s| s.order),
                 PrimitiveKind::PolychromeSprite,
-            ),
-            (
-                self.surfaces_iter.peek().map(|s| s.order),
-                PrimitiveKind::Surface,
             ),
         ];
         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
@@ -680,20 +657,6 @@ impl<'a> Iterator for BatchIterator<'a> {
                     range: sprites_start..sprites_end,
                 })
             }
-            PrimitiveKind::Surface => {
-                let surfaces_start = self.surfaces_start;
-                let mut surfaces_end = surfaces_start + 1;
-                self.surfaces_iter.next();
-                while self
-                    .surfaces_iter
-                    .next_if(|surface| (surface.order, batch_kind) < max_order_and_kind)
-                    .is_some()
-                {
-                    surfaces_end += 1;
-                }
-                self.surfaces_start = surfaces_end;
-                Some(PrimitiveBatch::Surfaces(surfaces_start..surfaces_end))
-            }
         }
     }
 }
@@ -725,7 +688,6 @@ pub enum PrimitiveBatch {
         texture_id: AtlasTextureId,
         range: Range<usize>,
     },
-    Surfaces(Range<usize>),
 }
 
 impl PrimitiveBatch {
@@ -757,7 +719,6 @@ impl PrimitiveBatch {
                     texture_id.index
                 )
             }
-            Self::Surfaces(range) => format!("surfaces ({})", range.len()),
         }
     }
 }
@@ -1066,22 +1027,6 @@ pub struct PolychromeSprite {
 impl From<PolychromeSprite> for Primitive {
     fn from(sprite: PolychromeSprite) -> Self {
         Primitive::PolychromeSprite(sprite)
-    }
-}
-
-#[derive(Clone, Debug)]
-#[allow(missing_docs)]
-pub struct PaintSurface {
-    pub order: DrawOrder,
-    pub bounds: Bounds<ScaledPixels>,
-    pub content_mask: ContentMask<ScaledPixels>,
-    #[cfg(target_os = "macos")]
-    pub image_buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
-}
-
-impl From<PaintSurface> for Primitive {
-    fn from(surface: PaintSurface) -> Self {
-        Primitive::Surface(surface)
     }
 }
 

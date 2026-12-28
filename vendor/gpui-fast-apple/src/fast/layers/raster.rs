@@ -21,8 +21,6 @@ use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use gpui::{DevicePixels, LayerKey, Rgba, Scene, TileCoord, decode_layer_tile, size};
 use objc2::{Message as _, runtime::ProtocolObject};
-use objc2_core_foundation::CFRetained;
-use objc2_core_video::CVMetalTexture;
 use objc2_foundation::NSString;
 use objc2_metal::{
     MTLClearColor, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandQueue, MTLPixelFormat,
@@ -96,7 +94,6 @@ fn encode(
     crate::fast::dynamic_textures::encode_uploads(&command_buffer);
     command_buffer.setLabel(Some(&NSString::from_str("scroll_layer_tiles")));
 
-    let mut surface_textures: Vec<CFRetained<CVMetalTexture>> = Vec::new();
     let mut result = Ok(());
     for &(index, tile) in planned {
         let layer = &scene.layers.frames[index];
@@ -128,7 +125,6 @@ fn encode(
             viewport_size,
             &command_buffer,
             clear_color(layer.background),
-            &mut surface_textures,
         );
         if let Err(error) = drawn {
             result = Err(error);
@@ -151,7 +147,7 @@ fn encode(
 
     let instance_buffer_pool = renderer.instance_buffer_pool.clone();
     let failed = renderer.fast_layers.failure_flag();
-    let frame_resources = Cell::new(Some((instance_buffer, surface_textures)));
+    let frame_resources = Cell::new(Some(instance_buffer));
     let block = RcBlock::new(
         move |command_buffer: ptr::NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
             // SAFETY: Metal hands its completion handlers the command buffer that completed.
@@ -159,7 +155,7 @@ fn encode(
             if command_buffer.status() == MTLCommandBufferStatus::Error {
                 failed.store(true, std::sync::atomic::Ordering::Release);
             }
-            if let Some((instance_buffer, _surface_textures)) = frame_resources.take() {
+            if let Some(instance_buffer) = frame_resources.take() {
                 instance_buffer_pool.lock().release(instance_buffer);
             }
         },

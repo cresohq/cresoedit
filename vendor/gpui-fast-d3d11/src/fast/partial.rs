@@ -48,7 +48,7 @@
 //!   signature is the scene's, relative to it, so it stays or moves as one.
 //! - Nothing is copied for a fractional scroll offset or a clip off the
 //!   pixel grid: what moved is damage, or the frame is drawn whole. Frames
-//!   with scroll layers or surfaces, or with damage over [`MAX_DAMAGE`] of
+//!   with scroll layers, or with damage over [`MAX_DAMAGE`] of
 //!   the window, are drawn whole.
 //!
 //! One difference remains: an image drawn scaled samples its texture at
@@ -435,15 +435,15 @@ fn sig(
 }
 
 /// The scene's primitives as signatures, or `None` for a scene that cannot
-/// be compared (scroll layers, whose tiles change under unchanged sprites;
-/// surfaces). `uploaded`: the tiles uploaded since the last frame.
+/// be compared (scroll layers, whose tiles change under unchanged
+/// sprites). `uploaded`: the tiles uploaded since the last frame.
 pub(crate) fn signatures(
     scene: &Scene,
     uploaded: &HashSet<(AtlasTextureId, u32)>,
     dynamic: &dyn Fn(AtlasTextureId) -> bool,
 ) -> Option<Vec<Sig>> {
     // A scroll layer's tiles change under sprites that stay the same.
-    if scene.layers.frames.iter().any(|frame| frame.tile_size != 0) || !scene.surfaces.is_empty() {
+    if scene.layers.frames.iter().any(|frame| frame.tile_size != 0) {
         return None;
     }
     let fresh = |tile: &AtlasTile| {

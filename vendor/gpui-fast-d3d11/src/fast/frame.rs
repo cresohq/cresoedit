@@ -435,8 +435,6 @@ pub(crate) fn draw_scene_masked(
                     .try_for_each(|run| draw.instances(pipeline, run.start, run.len(), Some(&view)))
                 }
             }
-            // Upstream draws nothing for surfaces on Windows either.
-            PrimitiveBatch::Surfaces(_) => Ok(()),
         }
         .with_context(|| scene_too_large(scene))?;
     }
@@ -558,7 +556,7 @@ pub(crate) fn scene_globals(viewport: &D3D11_VIEWPORT, draws_opaque: bool) -> Gl
 fn scene_too_large(scene: &Scene) -> String {
     format!(
         "scene too large:\
-        {} paths, {} shadows, {} quads, {} underlines, {} mono, {} subpixel, {} poly, {} surfaces",
+        {} paths, {} shadows, {} quads, {} underlines, {} mono, {} subpixel, {} poly",
         scene.paths.len(),
         scene.shadows.len(),
         scene.quads.len(),
@@ -566,6 +564,5 @@ fn scene_too_large(scene: &Scene) -> String {
         scene.monochrome_sprites.len(),
         scene.subpixel_sprites.len(),
         scene.polychrome_sprites.len(),
-        scene.surfaces.len(),
     )
 }

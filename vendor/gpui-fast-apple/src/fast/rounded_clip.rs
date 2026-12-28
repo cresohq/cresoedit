@@ -8,8 +8,6 @@ use std::{mem, ops::Range, ptr::NonNull};
 use anyhow::{Context as _, Result};
 use gpui::{AtlasTextureId, DevicePixels, LayerFrame, Scene, Size};
 use objc2::runtime::ProtocolObject;
-use objc2_core_foundation::CFRetained;
-use objc2_core_video::CVMetalTexture;
 use objc2_metal::{MTLDevice, MTLRenderCommandEncoder, MTLResourceOptions};
 
 use crate::metal_renderer::{InstanceBufferWriter, MetalRenderer, write_instances};
@@ -107,7 +105,6 @@ pub(crate) fn draw_group(
     viewport: Size<DevicePixels>,
     encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
     clips: &mut Vec<Clip>,
-    surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     parent_depth: f64,
 ) -> Result<bool> {
     let Some(frame) = group(scene, texture_id) else {
@@ -143,7 +140,6 @@ pub(crate) fn draw_group(
             viewport,
             encoder,
             clips,
-            surface_textures,
             Some(parent_depth),
         );
         clips.pop();

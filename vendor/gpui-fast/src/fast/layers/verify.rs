@@ -36,7 +36,6 @@ fn drawing_sequence(scene: &Scene) -> Vec<Primitive> {
     gather!(monochrome_sprites, 4, MonochromeSprite);
     gather!(subpixel_sprites, 5, SubpixelSprite);
     gather!(polychrome_sprites, 6, PolychromeSprite);
-    gather!(surfaces, 7, Surface);
     sequence.sort_by_key(|(key, _)| *key);
     sequence
         .into_iter()
@@ -60,7 +59,6 @@ fn clip_to(primitive: &mut Primitive, mask: &Bounds<ScaledPixels>) {
         Primitive::MonochromeSprite(p) => &mut p.content_mask,
         Primitive::SubpixelSprite(p) => &mut p.content_mask,
         Primitive::PolychromeSprite(p) => &mut p.content_mask,
-        Primitive::Surface(p) => &mut p.content_mask,
     };
     content_mask.bounds = content_mask.bounds.intersect(mask);
 }
@@ -217,7 +215,6 @@ fn describe(primitive: &Primitive) -> String {
                 ..*p
             }
         ),
-        Primitive::Surface(p) => format!("surface {:?} {:?}", p.bounds, p.content_mask),
     }
 }
 

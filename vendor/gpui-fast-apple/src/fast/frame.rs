@@ -1,11 +1,10 @@
 // Modified by Longbridge for gpui-fast.
 //! Metal frame encoding for retained tiles and nested rounded clips.
 use super::{
-    CFRetained, CVMetalTexture, DevicePixels, GlobalInputIndex, InstanceBindings,
-    InstanceBufferWriter, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue,
-    MTLRenderCommandEncoder, MTLTexture, MTLViewport, MetalRenderer, PaintedPath, PrimitiveBatch,
-    ProtocolObject, Result, Retained, Scene, Size, mem, new_command_encoder_for_texture, ptr,
-    quad_depth, quad_depth_scale,
+    DevicePixels, GlobalInputIndex, InstanceBindings, InstanceBufferWriter, MTLClearColor,
+    MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLRenderCommandEncoder, MTLTexture,
+    MTLViewport, MetalRenderer, PaintedPath, PrimitiveBatch, ProtocolObject, Result, Retained,
+    Scene, Size, mem, new_command_encoder_for_texture, ptr, quad_depth, quad_depth_scale,
 };
 use anyhow::Context as _;
 
@@ -17,7 +16,6 @@ impl MetalRenderer {
         writer: &mut InstanceBufferWriter,
         texture: &ProtocolObject<dyn MTLTexture>,
         viewport_size: Size<DevicePixels>,
-        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>> {
         if scene.layers.frames.is_empty() {
             return self.draw_primitives_to_texture(
@@ -25,7 +23,6 @@ impl MetalRenderer {
                 instance_bindings,
                 texture,
                 viewport_size,
-                surface_textures,
             );
         }
         let command_queue = self.command_queue.clone();
@@ -47,7 +44,6 @@ impl MetalRenderer {
                 blue: 0.,
                 alpha,
             },
-            surface_textures,
         )?;
         Ok(command_buffer)
     }
@@ -62,7 +58,6 @@ impl MetalRenderer {
         viewport_size: Size<DevicePixels>,
         command_buffer: &ProtocolObject<dyn MTLCommandBuffer>,
         clear: MTLClearColor,
-        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
     ) -> Result<()> {
         let depth_texture = self.depth_texture_matching(texture)?;
         let encoder = new_command_encoder_for_texture(
@@ -80,7 +75,6 @@ impl MetalRenderer {
             viewport_size,
             &encoder,
             &mut Vec::new(),
-            surface_textures,
             None,
         );
         encoder.endEncoding();
@@ -96,7 +90,6 @@ impl MetalRenderer {
         viewport_size: Size<DevicePixels>,
         command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
         clips: &mut Vec<crate::fast::rounded_clip::Clip>,
-        surface_textures: &mut Vec<CFRetained<CVMetalTexture>>,
         parent_depth: Option<f64>,
     ) -> Result<()> {
         self.fast_layers.note_composited(scene);
@@ -182,7 +175,6 @@ impl MetalRenderer {
                         viewport_size,
                         command_encoder,
                         clips,
-                        surface_textures,
                         znear,
                     )? {
                         // The nested scene used its own depth constants and tile runs.
@@ -202,15 +194,6 @@ impl MetalRenderer {
                             command_encoder,
                         );
                     }
-                }
-                PrimitiveBatch::Surfaces(range) => {
-                    self.draw_surfaces(
-                        &scene.surfaces[range.clone()],
-                        range.start,
-                        instance_bindings,
-                        command_encoder,
-                        surface_textures,
-                    )?;
                 }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
