@@ -12,15 +12,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
 
 use super::{
-    AppRouterState, approvals_denied, authenticate, not_found_response, shutting_down_response,
-    unauthorized_response,
+    AppRouterState, SignedIn, approvals_denied, not_found_response, shutting_down_response,
 };
 use crate::protocol::RemoteCommand;
 use crate::routines::{
@@ -59,12 +58,9 @@ type RoutinePath = Path<(String, String)>;
 
 async fn handle_routines(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path(workspace_id): Path<String>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     state.bridge.routines(&workspace_id).map_or_else(
         || not_found_response("Routines are off for this workspace"),
         |routines| Json(RoutinesResponse { routines }).into_response(),
@@ -73,99 +69,95 @@ async fn handle_routines(
 
 async fn handle_new_form(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path(workspace_id): Path<String>,
 ) -> Response {
-    ask_desktop(&state, &headers, workspace_id, RoutineAction::NewForm).await
+    ask_desktop(&state, workspace_id, RoutineAction::NewForm).await
 }
 
 async fn handle_edit_form(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
 ) -> Response {
     let action = RoutineAction::EditForm { id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_create(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path(workspace_id): Path<String>,
     Json(request): Json<CreateRoutineRequest>,
 ) -> Response {
     let action = RoutineAction::Create(Box::new(request));
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_edit(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
     Json(request): Json<EditRoutineRequest>,
 ) -> Response {
     let request = Box::new(request);
     let action = RoutineAction::Edit { id, request };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_delete(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
 ) -> Response {
     let action = RoutineAction::Delete { id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_run(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
     Json(RunRoutineRequest { request_id }): Json<RunRoutineRequest>,
 ) -> Response {
     let action = RoutineAction::Run { id, request_id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_stop(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
 ) -> Response {
     let action = RoutineAction::Stop { id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_pause(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
 ) -> Response {
     let action = RoutineAction::Pause { id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
 async fn handle_resume(
     State(state): Bridge,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
 ) -> Response {
     let action = RoutineAction::Resume { id };
-    ask_desktop(&state, &headers, workspace_id, action).await
+    ask_desktop(&state, workspace_id, action).await
 }
 
-/// Checks the device and the approvals setting, hands `action` to the desktop, and waits for the
+/// Checks the approvals setting, hands `action` to the desktop, and waits for the
 /// answer.
 async fn ask_desktop(
     state: &AppRouterState,
-    headers: &HeaderMap,
     workspace_id: String,
     action: RoutineAction,
 ) -> Response {
-    if authenticate(&state.bridge, headers).is_none() {
-        return unauthorized_response();
-    }
     if action.starts_work()
         && let Some(denied) = approvals_denied(&state.bridge)
     {

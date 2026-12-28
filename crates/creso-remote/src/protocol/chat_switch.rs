@@ -1,6 +1,7 @@
 //! Switching the account or provider of an existing chat from the companion: the choices a
 //! chat's detail offers (so the phone needs no extra request) and the two switch requests.
 
+use crate::reply::Reply;
 use creso_agents::ProviderId;
 use serde::{Deserialize, Serialize};
 
@@ -104,32 +105,11 @@ pub struct SwitchChatProviderRequest {
 }
 
 /// Completion of an account or provider switch requested by an HTTP client.
-#[derive(Debug, Clone)]
-pub struct ChatSwitchReply(async_channel::Sender<Result<(), String>>);
-
-impl ChatSwitchReply {
-    pub(crate) fn new() -> (Self, async_channel::Receiver<Result<(), String>>) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Returns the outcome (or why the switch was refused) to the requesting client.
-    pub fn respond(self, result: Result<(), String>) {
-        let _ = self.0.try_send(result);
-    }
-}
-
-impl PartialEq for ChatSwitchReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for ChatSwitchReply {}
+pub type ChatSwitchReply = Reply<Result<(), String>>;
 
 #[cfg(test)]
 mod tests {
-    use super::{AccountSwitch, ChatSwitchOptionsDto, ChatSwitchReply, SwitchChatAccountRequest};
+    use super::{AccountSwitch, ChatSwitchOptionsDto, SwitchChatAccountRequest};
 
     fn request(raw: &str) -> Result<SwitchChatAccountRequest, serde_json::Error> {
         serde_json::from_str(raw)
@@ -174,13 +154,5 @@ mod tests {
         assert_eq!(options, ChatSwitchOptionsDto::default());
         assert!(!options.can_switch);
         Ok(())
-    }
-
-    #[test]
-    fn reply_reports_once() {
-        let (reply, receiver) = ChatSwitchReply::new();
-        assert_eq!(reply, reply.clone());
-        reply.respond(Err(String::from("busy")));
-        assert_eq!(receiver.try_recv().ok(), Some(Err(String::from("busy"))));
     }
 }

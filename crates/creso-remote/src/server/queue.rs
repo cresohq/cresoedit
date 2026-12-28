@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use super::{
-    AppRouterState, approvals_denied, authenticate, dispatch_command, not_found_response,
-    shutting_down_response, unauthorized_response,
+    AppRouterState, SignedIn, approvals_denied, dispatch_command, not_found_response,
+    shutting_down_response,
 };
 use crate::protocol::{
     EditQueuedPromptRequest, QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand,
@@ -19,13 +19,10 @@ use crate::protocol::{
 
 pub(super) async fn handle_edit_queued_prompt(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
     Json(edit): Json<EditQueuedPromptRequest>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let (reply, result) = QueuedPromptEditReply::new();
     let command = RemoteCommand::EditQueuedPrompt {
         workspace_id,
@@ -45,12 +42,9 @@ pub(super) async fn handle_edit_queued_prompt(
 
 pub(super) async fn handle_remove_queued_prompt(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let (reply, result) = QueuedPromptEditReply::new();
     let command = RemoteCommand::RemoveQueuedPrompt {
         workspace_id,
@@ -113,12 +107,9 @@ const fn queued_prompt_error(err: QueuedPromptEditError) -> (StatusCode, &'stati
 
 pub(super) async fn handle_send_queued_prompt_now(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
@@ -152,12 +143,9 @@ pub(super) async fn handle_send_queued_prompt_now(
 
 pub(super) async fn handle_steer_queued_prompt(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
@@ -187,24 +175,31 @@ pub(super) async fn handle_steer_queued_prompt(
     )
 }
 
-pub(super) async fn handle_send_scheduled_prompt_now(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
-        return not_found_response("Chat not found");
+/// The answer when the chat or its scheduled message is no longer there.
+fn scheduled_prompt_gone(
+    state: &AppRouterState,
+    workspace_id: &str,
+    chat_id: &str,
+    prompt_id: u64,
+) -> Option<Response> {
+    let Some(detail) = state.bridge.active_chat_detail(workspace_id, chat_id) else {
+        return Some(not_found_response("Chat not found"));
     };
-    if detail.summary.archived
-        || !detail
+    let waiting = !detail.summary.archived
+        && detail
             .scheduled_items
             .iter()
-            .any(|item| item.id == prompt_id)
-    {
-        return not_found_response("Message is no longer scheduled");
+            .any(|item| item.id == prompt_id);
+    (!waiting).then(|| not_found_response("Message is no longer scheduled"))
+}
+
+pub(super) async fn handle_send_scheduled_prompt_now(
+    State(state): State<Arc<AppRouterState>>,
+    _: SignedIn,
+    Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
+) -> Response {
+    if let Some(gone) = scheduled_prompt_gone(&state, &workspace_id, &chat_id, prompt_id) {
+        return gone;
     }
     dispatch_command(
         &state.bridge,
@@ -218,22 +213,11 @@ pub(super) async fn handle_send_scheduled_prompt_now(
 
 pub(super) async fn handle_remove_scheduled_prompt(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
-    let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
-        return not_found_response("Chat not found");
-    };
-    if detail.summary.archived
-        || !detail
-            .scheduled_items
-            .iter()
-            .any(|item| item.id == prompt_id)
-    {
-        return not_found_response("Message is no longer scheduled");
+    if let Some(gone) = scheduled_prompt_gone(&state, &workspace_id, &chat_id, prompt_id) {
+        return gone;
     }
     dispatch_command(
         &state.bridge,

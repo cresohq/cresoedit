@@ -2,6 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::reply::Reply;
 use creso_agents::{PromptQueue, ScheduledPromptQueue};
 use serde::{Deserialize, Serialize};
 
@@ -86,33 +87,7 @@ pub enum QueuedPromptEditError {
 }
 
 /// A pending HTTP response for a queued edit or removal, carried with the desktop command.
-#[derive(Debug, Clone)]
-pub struct QueuedPromptEditReply(async_channel::Sender<Result<(), QueuedPromptEditError>>);
-
-impl QueuedPromptEditReply {
-    pub(crate) fn new() -> (
-        Self,
-        async_channel::Receiver<Result<(), QueuedPromptEditError>>,
-    ) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Applies the change and returns its result to the waiting client, if still connected.
-    pub fn respond_with(self, apply: impl FnOnce() -> Result<(), QueuedPromptEditError>) {
-        if !self.0.is_closed() {
-            let _ = self.0.try_send(apply());
-        }
-    }
-}
-
-impl PartialEq for QueuedPromptEditReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for QueuedPromptEditReply {}
+pub type QueuedPromptEditReply = Reply<Result<(), QueuedPromptEditError>>;
 
 fn system_time_unix_secs(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH)

@@ -22,7 +22,8 @@ use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use super::{
-    AppRouterState, authenticate, forbidden_response, origin_allowed, unauthorized_response,
+    AppRouterState, SignedIn, authenticate, forbidden_response, origin_allowed,
+    unauthorized_response,
 };
 use crate::auth::AuthenticatedDevice;
 use crate::live_call::{
@@ -51,13 +52,7 @@ pub(super) fn routes() -> Router<Arc<AppRouterState>> {
         )
 }
 
-async fn handle_conversations(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
+async fn handle_conversations(State(state): State<Arc<AppRouterState>>, _: SignedIn) -> Response {
     let store = state.bridge.live_conversations().clone();
     match tokio::task::spawn_blocking(move || store.list()).await {
         Ok(list) => Json(list).into_response(),
@@ -71,12 +66,9 @@ async fn handle_conversations(
 
 async fn handle_delete_conversation(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path(id): Path<String>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let store = state.bridge.live_conversations().clone();
     match tokio::task::spawn_blocking(move || store.delete(&id)).await {
         Ok(Ok(())) => Json(json!({ "status": "deleted" })).into_response(),

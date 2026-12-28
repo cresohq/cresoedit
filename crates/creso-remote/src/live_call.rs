@@ -5,6 +5,7 @@
 //! `u32`, then 24 kHz; from the phone what the user is saying in 16 kHz, when
 //! [`LiveServerMessage::Started`] asks for it.
 
+use crate::reply::Reply;
 use async_channel::{Receiver, Sender};
 use creso_agents::ProviderId;
 use serde::{Deserialize, Serialize};
@@ -289,30 +290,7 @@ pub enum LiveProjectChange {
 }
 
 /// Completion of a [`LiveProjectChange`].
-#[derive(Debug, Clone)]
-pub struct LiveProjectReply(Sender<Result<String, String>>);
-
-impl LiveProjectReply {
-    /// A reply and the receiver of the project's workspace ID, or of the reason it was refused.
-    #[must_use]
-    pub fn new() -> (Self, Receiver<Result<String, String>>) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Reports the result.
-    pub fn respond(self, result: Result<String, String>) {
-        let _ = self.0.try_send(result);
-    }
-}
-
-impl PartialEq for LiveProjectReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for LiveProjectReply {}
+pub type LiveProjectReply = Reply<Result<String, String>>;
 
 #[cfg(test)]
 mod tests {

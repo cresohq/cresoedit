@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::reply::Reply;
 use serde::{Deserialize, Serialize};
 
 /// How far in the past a requested send time may lie (clock skew between phone and host). Such
@@ -71,33 +72,7 @@ impl SchedulePromptError {
 }
 
 /// A pending HTTP response for a planned prompt, carried with the desktop command.
-#[derive(Debug, Clone)]
-pub struct SchedulePromptReply(async_channel::Sender<Result<(), SchedulePromptError>>);
-
-impl SchedulePromptReply {
-    pub(crate) fn new() -> (
-        Self,
-        async_channel::Receiver<Result<(), SchedulePromptError>>,
-    ) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Plans the prompt and returns the result to the waiting client, if still connected.
-    pub fn respond_with(self, apply: impl FnOnce() -> Result<(), SchedulePromptError>) {
-        if !self.0.is_closed() {
-            let _ = self.0.try_send(apply());
-        }
-    }
-}
-
-impl PartialEq for SchedulePromptReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for SchedulePromptReply {}
+pub type SchedulePromptReply = Reply<Result<(), SchedulePromptError>>;
 
 #[cfg(test)]
 mod tests {

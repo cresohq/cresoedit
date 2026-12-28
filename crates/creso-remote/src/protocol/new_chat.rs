@@ -1,6 +1,7 @@
 //! New Chat sheet types: the create request and the provider's models and thinking levels,
 //! sent only on request so the per-update chats payload stays small.
 
+use crate::reply::Reply;
 use creso_agents::ProviderId;
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use serde::{Deserialize, Serialize};
@@ -72,36 +73,13 @@ pub struct ProviderModelsDto {
 }
 
 /// Completion of a model list requested by an HTTP client.
-#[derive(Debug, Clone)]
-pub struct ProviderModelsReply(async_channel::Sender<ProviderModelsDto>);
-
-impl ProviderModelsReply {
-    /// A reply and the receiver of the lists.
-    #[must_use]
-    pub fn new() -> (Self, async_channel::Receiver<ProviderModelsDto>) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Returns the lists to the requesting client.
-    pub fn respond(self, models: ProviderModelsDto) {
-        let _ = self.0.try_send(models);
-    }
-}
-
-impl PartialEq for ProviderModelsReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for ProviderModelsReply {}
+pub type ProviderModelsReply = Reply<ProviderModelsDto>;
 
 #[cfg(test)]
 mod tests {
     use creso_pilot::{PilotThinking, ThinkingChoice};
 
-    use super::{CreateChatRequest, ProviderModelsReply, ThinkingOptionDto};
+    use super::{CreateChatRequest, ThinkingOptionDto};
 
     #[test]
     fn create_request_without_thinking_still_parses() -> Result<(), serde_json::Error> {
@@ -138,20 +116,5 @@ mod tests {
             (dto.option.as_str(), dto.value.as_str(), dto.label.as_str()),
             ("effort", "low", "Low")
         );
-    }
-
-    #[test]
-    fn reply_reports_once() {
-        let (reply, receiver) = ProviderModelsReply::new();
-        assert_eq!(reply, reply.clone());
-        reply.respond(super::ProviderModelsDto {
-            provider: creso_agents::ProviderId::Codex,
-            models: Vec::new(),
-            default_thinking: Vec::new(),
-            preferred_model: None,
-            preferred_thinking: None,
-            error: None,
-        });
-        assert!(receiver.try_recv().is_ok());
     }
 }

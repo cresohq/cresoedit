@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
@@ -10,8 +10,7 @@ use serde_json::json;
 use tracing::warn;
 
 use super::{
-    AppRouterState, authenticate, dispatch_command, not_found_response, shutting_down_response,
-    unauthorized_response,
+    AppRouterState, SignedIn, dispatch_command, not_found_response, shutting_down_response,
 };
 use crate::live::SentChat;
 use crate::protocol::{ArchiveRestoreReply, ChatDetailDto, RemoteCommand};
@@ -70,13 +69,10 @@ fn active_detail_response(
 
 pub(super) async fn handle_chat_detail(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
     Query(query): Query<ChatDetailQuery>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     if let Some(resp) = active_detail_response(&state.bridge, &workspace_id, &chat_id, &query) {
         return resp;
     }
@@ -136,12 +132,9 @@ pub(super) async fn handle_chat_detail(
 
 async fn handle_restore_chat(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     if state
         .bridge
         .archived_chat(&workspace_id, &chat_id)
@@ -180,12 +173,9 @@ async fn handle_restore_chat(
 
 async fn handle_archive_chat(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     dispatch_command(
         &state.bridge,
         RemoteCommand::ArchiveChat {

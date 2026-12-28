@@ -4,26 +4,21 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use super::{
-    AppRouterState, authenticate, dispatch_command, not_found_response, unauthorized_response,
-};
+use super::{AppRouterState, SignedIn, dispatch_command, not_found_response};
 use crate::protocol::{RemoteCommand, StopBackgroundTaskRequest};
 
 /// Sends the same stop request as the desktop strip's Stop button. The task leaves the chat when
 /// the agent reports it stopped.
 pub(super) async fn handle_stop_background_task(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
     Json(req): Json<StopBackgroundTaskRequest>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
@@ -54,12 +49,9 @@ pub(super) async fn handle_stop_background_task(
 /// Cancels the chat's pending wake-up, like the desktop strip's Stop button next to it.
 pub(super) async fn handle_cancel_wakeup(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
     };
