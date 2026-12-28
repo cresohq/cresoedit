@@ -6,6 +6,8 @@ The `creso` command (`./scripts/package-cli.sh`) is signed and notarized with th
 
 Contributor local builds (`./scripts/bundle-macos.sh`) continue to use ad-hoc signing (`-`) by default and do not require an Apple Developer account.
 
+On a Mac with the certificate, `./scripts/install-macos.sh` builds the checkout, signs it with the Developer ID (without notarizing), and replaces `/Applications/CresoEdit.app`; the updater stays. Use it instead of running an ad-hoc bundle next to the installed app: macOS ties permissions such as the microphone to the signature, so two differently signed apps with the same bundle ID keep taking them from each other.
+
 ## 1. Install a Developer ID Application Certificate
 
 You need a **Developer ID Application** certificate (not "Apple Development" or "Mac App Distribution") in your login Keychain.

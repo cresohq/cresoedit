@@ -189,6 +189,9 @@ lint_sources() {
     echo "==> Testing the try-build script"
     python3 -I scripts/test-try-build.py
 
+    echo "==> Testing the macOS install script"
+    python3 -I scripts/test-install-macos.py
+
     echo "==> Testing benchmark sampling and cleanup"
     python3 -I scripts/test-bench.py
     python3 -I scripts/test-bench-editors.py >/dev/null

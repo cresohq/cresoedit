@@ -137,7 +137,7 @@ Before editing files in a shared checkout, or when `check.sh` / Clippy reports f
 ### 6.1 Test builds yes, releases no
 **Build and run the app to check your own change**, without asking: debug builds with a throwaway config/data dir, or, when the change is about packaging, startup, or bundled resources, a release bundle (`CRESO_BUNDLE_DIR="$PWD/target/agent-bundle/CresoEdit.app" ./scripts/bundle-macos.sh` on macOS, `./scripts/package-linux.sh` into `target/` on Linux).
 
-**Never without an explicit allow from the user in the current session:** signing with a real identity, notarizing, DMG/Sparkle artefacts, GitHub releases, publishing a feed, or anything else that ships a build to users. Never write to `dist/` (the user's own app lives there) or to `/Applications`.
+**Never without an explicit allow from the user in the current session:** signing with a real identity, notarizing, DMG/Sparkle artefacts, GitHub releases, publishing a feed, or anything else that ships a build to users. Never write to `dist/` (the user's own app lives there) or to `/Applications`, and never run `scripts/install-macos.sh` (it signs and replaces the user's installed app).
 
 **Clean up before you finish, also on failure:** quit every app instance you started, and delete `target/agent-bundle/` and any package you produced.
 
