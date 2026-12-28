@@ -1,7 +1,7 @@
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div};
 
 pub(super) fn render_settings_git(
     ws: &CresoWorkspace,

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_agents::LocalSessionId;
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;

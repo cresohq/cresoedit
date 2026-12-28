@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 
 use creso_core::clock::unix_secs;
 use creso_github::GhStatus;
+use creso_kit::{App, Entity};
 use creso_pilot::FleetEvent;
 use creso_remote::{
     PilotControl, PilotRunSource, PilotSource, RemoteBridge, pilot_status_dto, queue_is_stale,
     workspace_id_for_path,
 };
-use gpui_kit::{App, Entity};
 
 use super::PilotHub;
 use super::project::PilotProject;

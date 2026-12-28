@@ -33,8 +33,8 @@ use std::sync::Arc;
 use creso_core::{Document, DocumentId, LanguageId, LineEnding};
 use creso_extensions::protocol::{Action, Item, Response};
 use creso_extensions::{Catalog, Extension, ExtensionError, ExtensionStore};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AnyElement, App, AppContext, AsyncApp, Context, Entity, Focusable as _, IntoElement as _,
     StyleRefinement, Styled as _, Subscription, Window,
 };
@@ -638,7 +638,7 @@ impl CresoWorkspace {
     /// The video tab's own view, reused between frames unless it changed.
     pub(crate) fn render_video_document(&self, doc_id: DocumentId) -> AnyElement {
         self.extensions.videos.view(doc_id).map_or_else(
-            || gpui_kit::div().into_any_element(),
+            || creso_kit::div().into_any_element(),
             |view| {
                 view.clone()
                     .cached(StyleRefinement::default().size_full())
@@ -670,7 +670,7 @@ impl CresoWorkspace {
         true
     }
 
-    fn viewer_focus(&self, doc_id: DocumentId, cx: &App) -> Option<gpui_kit::FocusHandle> {
+    fn viewer_focus(&self, doc_id: DocumentId, cx: &App) -> Option<creso_kit::FocusHandle> {
         self.extensions
             .videos
             .view(doc_id)

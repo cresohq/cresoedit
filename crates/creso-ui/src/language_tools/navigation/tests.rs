@@ -16,7 +16,7 @@ use super::references::{Entry, build_group, entries, step, summary};
 use super::rename::same_revision;
 use super::rename_plan::{PlanError, Source, Target, content_hash, plan};
 use super::text::{FileText, LineIndex, path_label, place, preview_of};
-use gpui_kit::component::input::Rope;
+use creso_kit::component::input::Rope;
 
 fn location(path: &str, range: Range<usize>) -> Location {
     Location::new(path, range)

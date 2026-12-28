@@ -1,4 +1,4 @@
-use gpui_kit::{KeyBinding, Keymap, Keystroke, NoAction, base::input::Copy};
+use creso_kit::{KeyBinding, Keymap, Keystroke, NoAction, base::input::Copy};
 
 use super::{ShortcutLookup, action_label, fixed_actions};
 use crate::actions::{KeyStyle, QuickOpen, keystroke_to_binding_string};

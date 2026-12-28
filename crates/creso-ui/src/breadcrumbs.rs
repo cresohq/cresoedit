@@ -4,13 +4,13 @@ use crate::workspace::render_cx::RenderCx;
 use std::path::{Path, PathBuf};
 
 use creso_core::DocumentId;
-use creso_projects::active_symbols_at_line;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::RopeExt as _;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::RopeExt as _;
+use creso_kit::{
     AnyElement, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
     div, px, rems,
 };
+use creso_projects::active_symbols_at_line;
 
 use crate::workspace::CresoWorkspace;
 

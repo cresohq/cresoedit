@@ -1,5 +1,5 @@
 use creso_extensions::editors::{PageSize, Region};
-use gpui_kit::{point, px};
+use creso_kit::{point, px};
 
 use super::layout::PAGE_GAP;
 use super::{CanvasState, Fit};

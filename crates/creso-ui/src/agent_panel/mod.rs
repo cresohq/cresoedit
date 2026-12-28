@@ -59,9 +59,9 @@ use std::path::PathBuf;
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, ContextAttachment, LocalSessionId, ProviderId,
 };
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::speech::SpeechState;
-use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
+use creso_kit::component::input::{InputState, TextareaState};
+use creso_kit::component::speech::SpeechState;
+use creso_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
 
 use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use crate::app_state::SharedAgentProfiles;
@@ -125,7 +125,7 @@ pub(crate) struct AgentPanelState {
     pub(crate) speech_state: Entity<SpeechState>,
     speech_sub: Subscription,
     speech_locale: Option<&'static str>,
-    /// How the next [`SpeechEvent::Cancelled`](gpui_kit::component::speech::SpeechEvent::Cancelled) should be reported.
+    /// How the next [`SpeechEvent::Cancelled`](creso_kit::component::speech::SpeechEvent::Cancelled) should be reported.
     speech_cancel_mode: SpeechCancelMode,
     /// After Local Whisper finishes transcribing, send this session's prompt.
     speech_send_after_final: Option<LocalSessionId>,

@@ -7,13 +7,13 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, FileDiffStat, GitRepo};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
     tooltip::Tooltip,
 };
-use gpui_kit::{
+use creso_kit::{
     App, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px,
 };

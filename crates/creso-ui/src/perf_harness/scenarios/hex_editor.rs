@@ -3,13 +3,13 @@ use super::extension_fixture::{Extension, Fixture, wait};
 use super::extension_steps::{position, rows_ready, scroll_page, stop_and_wait, type_and_wait};
 use super::*;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_hex_editor(cx: &mut TestAppContext) {
     hex(cx, false);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn editing_a_hex_editor(cx: &mut TestAppContext) {
     hex(cx, true);

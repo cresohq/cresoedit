@@ -1,0 +1,75 @@
+//! Bundled Lucide icons shared by GPUI Kit presentation and behavior layers.
+//!
+//! [`IconName`] and [`IconNamed`] do not depend on GPUI Component. Register
+//! `Assets` for the default component bundle. Applications add further icons
+//! with `icon_assets!` or their own source.
+//!
+//! `Assets` and `icon_assets!` need the `bundled` feature, on
+//! by default. Without it, the crate provides only the icon names.
+
+mod icon;
+pub use icon::{IconName, IconNamed};
+
+/// Embed application assets for GPUI Component.
+///
+/// This assets provides icons svg files for [IconName].
+///
+/// ## Usage
+///
+/// ```rust,no_run
+/// use gpui_kit_assets::Assets;
+///
+/// let app = gpui_platform::application().with_assets(Assets);
+/// ```
+///
+/// The icons are embedded in the binary using RustEmbed.
+#[cfg(feature = "bundled")]
+mod native_assets;
+
+#[cfg(feature = "bundled")]
+pub use native_assets::Assets;
+
+// Public only so exported macros can resolve dependencies in downstream crates,
+// including applications that depend solely on the creso-kit umbrella crate.
+#[cfg(feature = "bundled")]
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::icon::embedded::*;
+    pub use gpui::{AssetSource, Result, SharedString};
+}
+
+/// Embed only the selected icons in an application.
+///
+/// ```ignore
+/// use creso_kit::assets::{icon_assets, IconName};
+/// icon_assets!(AppAssets, [Search, Check]);
+/// // creso_kit::application().with_assets(AppAssets)
+/// ```
+///
+/// Unlisted paths return `Ok(None)`. The selected SVG bytes are borrowed from
+/// static storage; loading them does not copy them or build a runtime cache.
+/// This source contains only the selected icons. Applications using components
+/// can compose it with `Assets` to retain their default icons.
+#[cfg(feature = "bundled")]
+#[macro_export]
+macro_rules! icon_assets {
+    ($vis:vis $name:ident, [$($icon:ident),* $(,)?]) => {
+        #[derive(Clone, Copy, Debug, Default)]
+        $vis struct $name;
+
+        impl $crate::__private::AssetSource for $name {
+            fn load(&self, path: &str) -> $crate::__private::Result<Option<::std::borrow::Cow<'static, [u8]>>> {
+                $(if path == $crate::__private::$icon.0 {
+                    return Ok(Some(::std::borrow::Cow::Borrowed($crate::__private::$icon.1)));
+                })*
+                let _ = path;
+                Ok(None)
+            }
+
+            fn list(&self, path: &str) -> $crate::__private::Result<::std::vec::Vec<$crate::__private::SharedString>> {
+                let paths: &[&str] = &[$($crate::__private::$icon.0),*];
+                Ok(paths.iter().copied().filter(|name| name.starts_with(path)).map(Into::into).collect())
+            }
+        }
+    };
+}

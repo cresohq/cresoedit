@@ -4,7 +4,7 @@
 //! The message list itself keeps the whole width and centers its rows, so the wheel scrolls the
 //! chat beside the column too.
 
-use gpui_kit::{AnyElement, Div, IntoElement, ParentElement, Rems, Styled, div, rems};
+use creso_kit::{AnyElement, Div, IntoElement, ParentElement, Rems, Styled, div, rems};
 
 use super::AgentPanelView;
 

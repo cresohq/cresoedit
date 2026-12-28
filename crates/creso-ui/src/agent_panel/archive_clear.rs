@@ -1,10 +1,10 @@
 //! "Delete all" for the chat archive, confirmed in a dialog.
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _};
-use gpui_kit::{App, Context, IntoElement, ParentElement as _, Styled as _, Window, div};
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::dialog::DialogFooter;
+use creso_kit::component::{ActiveTheme as _, Icon, Sizable as _, WindowExt as _};
+use creso_kit::{App, Context, IntoElement, ParentElement as _, Styled as _, Window, div};
 
 use super::AgentPanelView;
 

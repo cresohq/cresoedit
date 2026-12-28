@@ -2,12 +2,12 @@
 
 use std::rc::Rc;
 
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use creso_pilot::{PilotProvider, PilotSettings, QueueEntry};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div};
 
 use super::PilotProject;
 use super::thinking_menu::thinking_button;
@@ -343,4 +343,4 @@ impl PilotView {
     }
 }
 
-use gpui_kit::prelude::FluentBuilder as _;
+use creso_kit::prelude::FluentBuilder as _;

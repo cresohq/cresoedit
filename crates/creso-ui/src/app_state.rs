@@ -21,11 +21,11 @@ use std::rc::Rc;
 use crate::path_picker::pick_folder;
 use creso_agents::AgentProfilesConfig;
 use creso_core::{AppConfig, AppMetadata, AppSession, LoadedConfig, WindowSession};
-use creso_projects::ProjectStore;
-use gpui_kit::{
+use creso_kit::{
     AnyWindowHandle, App, AppContext, AsyncApp, BorrowAppContext, Global, Subscription, Task,
     WeakEntity, WindowId,
 };
+use creso_projects::ProjectStore;
 use tracing::{error, info, warn};
 
 pub(crate) use open_windows::{
@@ -456,7 +456,7 @@ pub(crate) fn open_editor_window(
         cx,
     );
     let initial_snapshot = initial_session.clone().unwrap_or_default();
-    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opened = creso_kit::open_window(options, cx, move |window, cx| {
         cx.new(move |cx| CresoWorkspace::new(initial_session.as_ref(), window, cx))
     });
 

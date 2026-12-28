@@ -4,11 +4,11 @@ use super::SettingsModalState;
 use super::section::settings_query_matches;
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, ParentElement, Styled, div, prelude::FluentBuilder as _};
+use creso_kit::{Context, Div, ParentElement, Styled, div, prelude::FluentBuilder as _};
 
 pub(super) fn filter_button(
     settings: &SettingsModalState,

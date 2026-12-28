@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
+use creso_kit::{AppContext as _, ClipboardItem, Context, Window};
 use creso_projects::tasks::{ensure_tasks_file, tasks_file_path};
-use gpui_kit::{AppContext as _, ClipboardItem, Context, Window};
 
 use super::{TaskPicker, TaskPickerEvent, TaskRun};
 use crate::actions::RunTask;
@@ -129,7 +129,7 @@ pub(crate) fn rerun_task(
 }
 
 /// `run` with the variables of its project's active environment as they are now.
-fn with_environment(mut run: TaskRun, cx: &gpui_kit::App) -> TaskRun {
+fn with_environment(mut run: TaskRun, cx: &creso_kit::App) -> TaskRun {
     run.environment = crate::environments::launch_env(
         cx,
         &run.project,

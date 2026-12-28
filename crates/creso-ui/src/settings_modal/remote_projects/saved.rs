@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::RemoteAccessConfig;
+use creso_kit::Context;
 use creso_projects::ProjectEntry;
-use gpui_kit::Context;
 
 use crate::app_state;
 use crate::settings_modal::section::{settings_names_match, settings_query_matches};

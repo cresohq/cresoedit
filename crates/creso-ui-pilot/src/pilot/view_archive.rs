@@ -2,11 +2,11 @@
 
 use super::confirm::{backdrop, question};
 use creso_core::ClockFormat;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Disableable as _, Icon, Sizable};
+use creso_kit::{AnyElement, Context, Div, ParentElement, Styled, div, px};
 use creso_pilot::{IssueResult, MAX_RESULTS, ResultKind, can_restore, waiting_on_user};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable as _, Icon, Sizable};
-use gpui_kit::{AnyElement, Context, Div, ParentElement, Styled, div, px};
 use jiff::ZonedDateTime;
 
 use super::PilotProject;

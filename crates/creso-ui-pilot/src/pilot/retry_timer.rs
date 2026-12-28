@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     FleetEvent, PilotSettings, ProviderAvailability, StopReason, retry_delay, unavailable_providers,
 };
-use gpui_kit::Context;
 
 use super::project::PilotProject;
 

@@ -1,6 +1,6 @@
 //! Load manifest associations once, before any explorer rows are rendered.
 use creso_core::icon_pack::IconPackManifest;
-use gpui_kit::{SharedString, component::IconName};
+use creso_kit::{SharedString, component::IconName};
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -141,7 +141,7 @@ fn read_pack(path: &Path) -> io::Result<Pack> {
 mod tests {
     use super::*;
     #[test]
-    fn loads_custom_pack_and_resolves_images_relative_to_manifest() -> gpui_kit::Result<()> {
+    fn loads_custom_pack_and_resolves_images_relative_to_manifest() -> creso_kit::Result<()> {
         let parent = tempfile::tempdir()?;
         let root = parent.path().join("local");
         fs::create_dir(&root)?;

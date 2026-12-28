@@ -1,12 +1,12 @@
-//! Tests of the overscroll patch in `vendor/gpui-base` (`Physics::pull` in `scroll_bounce.rs`).
+//! Tests of the overscroll patch in `kit/creso-kit-base` (`Physics::pull` in `scroll_bounce.rs`).
 //!
 //! A trackpad gesture that kept pushing past the end of a bouncing list (the Git diff preview)
 //! stored all of its travel, although the edge stops stretching after a few dozen pixels. The
 //! list stayed at its end, and the same gesture then had to travel the whole distance back
 //! before the list scrolled again.
 
-use gpui_kit::base::ScrollBounce;
-use gpui_kit::{
+use creso_kit::base::ScrollBounce;
+use creso_kit::{
     AppContext as _, Context, IntoElement, ListAlignment, ListState, ParentElement as _, Render,
     ScrollDelta, ScrollEvent, Styled as _, TestAppContext, TouchPhase, VisualTestContext, Window,
     div, list, point, px,
@@ -67,7 +67,7 @@ fn offset(list: &ListState) -> f32 {
     list.scroll_px_offset_for_scrollbar().y.as_f32()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_list_pushed_far_past_its_end_scrolls_back_soon(cx: &mut TestAppContext) {
     let (mut cx, list) = open(cx);
     let end = -list.max_offset_for_scrollbar().y.as_f32();

@@ -1,9 +1,9 @@
 //! The TODO Explorer markers field in Settings.
 
 use creso_core::AppConfig;
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, Window};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
 
 use crate::workspace::CresoWorkspace;
 

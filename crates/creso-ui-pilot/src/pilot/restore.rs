@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use creso_agents::CwdRestore;
 use creso_git::GitRepo;
 use creso_github::GhCli;
+use creso_kit::App;
 use creso_pilot::{PilotStore, PilotWorktree, plan_issue_restore};
-use gpui_kit::App;
 
 use creso_ui_shared::gh_status::SharedGhStatus;
 

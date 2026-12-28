@@ -1,6 +1,6 @@
 use super::*;
 use creso_extensions::addons::ThemeSource;
-use gpui_kit::component::highlighter::SyntaxColors;
+use creso_kit::component::highlighter::SyntaxColors;
 
 #[test]
 fn custom_theme_uses_light_defaults_for_missing_or_invalid_colors()
@@ -44,7 +44,7 @@ fn custom_theme_uses_light_defaults_for_missing_or_invalid_colors()
 }
 
 #[test]
-fn reloading_user_file_replaces_colors_and_keeps_fonts_independent() -> gpui_kit::Result<()> {
+fn reloading_user_file_replaces_colors_and_keeps_fonts_independent() -> creso_kit::Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("ocean.json");
     let mut source: serde_json::Value =
@@ -92,7 +92,7 @@ fn reloading_user_file_replaces_colors_and_keeps_fonts_independent() -> gpui_kit
 }
 
 #[test]
-fn user_theme_overrides_builtin_id_and_appears_in_matching() -> gpui_kit::Result<()> {
+fn user_theme_overrides_builtin_id_and_appears_in_matching() -> creso_kit::Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join(format!("{}.json", DEFAULT_DARK.id));
     let mut source: serde_json::Value =
@@ -145,7 +145,7 @@ fn user_theme_overrides_builtin_id_and_appears_in_matching() -> gpui_kit::Result
 fn every_builtin_is_a_color_only_scheme() -> Result<(), serde_json::Error> {
     let mut entries = Vec::new();
     for file in FILES {
-        let _: gpui_kit::component::ThemeSet = serde_json::from_str(file)?;
+        let _: creso_kit::component::ThemeSet = serde_json::from_str(file)?;
         let set: CustomThemeSet = serde_json::from_str(file)?;
         for definition in set.themes {
             let theme = definition.config;

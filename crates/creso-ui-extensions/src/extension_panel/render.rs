@@ -3,11 +3,11 @@
 use super::view::{ExtensionPanel, PanelState};
 use crate::form::Form;
 use creso_extensions::ui::panel::{self, Action, Detail, Icon as PanelIcon, Row, Table, Tone};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems, uniform_list,
 };
@@ -225,7 +225,7 @@ impl ExtensionPanel {
         &self,
         detail: Option<&Detail>,
         cx: &Context<'_, Self>,
-    ) -> Option<gpui_kit::Stateful<Div>> {
+    ) -> Option<creso_kit::Stateful<Div>> {
         if detail.is_none() && self.form.is_none() {
             return None;
         }
@@ -277,7 +277,7 @@ trait WhenSelected {
     fn when_selected(self, selected: bool, color: Hsla) -> Self;
 }
 
-impl WhenSelected for gpui_kit::Stateful<Div> {
+impl WhenSelected for creso_kit::Stateful<Div> {
     fn when_selected(self, selected: bool, color: Hsla) -> Self {
         if selected { self.bg(color) } else { self }
     }
@@ -335,7 +335,7 @@ fn render_detail(detail: &Detail, cx: &Context<'_, ExtensionPanel>) -> Div {
     column
 }
 
-fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> gpui_kit::Stateful<Div> {
+fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> creso_kit::Stateful<Div> {
     let theme = cx.theme();
     let cell = |text: &str, muted: bool| {
         let cell = div()

@@ -8,8 +8,8 @@ use creso_core::language_addons::{
     ADDONS, AddonError, AddonGrammar, AddonGrammarMetadata, AddonSpec, LanguageAddon,
 };
 use creso_extensions::addons::{Release, StoreCatalog};
-use gpui_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
-use gpui_kit::{App, BorrowAppContext, Global, SharedString};
+use creso_kit::component::highlighter::{GrammarConfig, LanguageRegistry};
+use creso_kit::{App, BorrowAppContext, Global, SharedString};
 use thiserror::Error;
 use tree_sitter::{Parser, Query, WasmStore, wasmtime::Engine};
 

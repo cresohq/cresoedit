@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use creso_core::KeymapPreset;
-use gpui_kit::{Keystroke, NoAction};
+use creso_kit::{Keystroke, NoAction};
 
 use crate::actions::bindings::styled_key_bindings;
 use crate::actions::defaults::default_keys_in;

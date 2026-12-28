@@ -1,4 +1,4 @@
-//! Tests of the focus invalidation patch in `vendor/gpui-fast` (`window.rs`,
+//! Tests of the focus invalidation patch in `kit/creso-kit-engine` (`window.rs`,
 //! `fast/dependencies.rs`, `fast/retained.rs`).
 //!
 //! Moving focus used to call `window.refresh()`, which bypassed every retained view in the window
@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StyleRefinement, Styled as _, Subscription, TestAppContext, Window,
     div, px,
@@ -80,7 +80,7 @@ impl Render for Root {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn moving_focus_rebuilds_only_affected_cached_views(cx: &mut TestAppContext) {
     let left_builds = Rc::new(Cell::new(0));
     let right_builds = Rc::new(Cell::new(0));
@@ -106,7 +106,7 @@ fn moving_focus_rebuilds_only_affected_cached_views(cx: &mut TestAppContext) {
             unrelated,
         }
     });
-    let mut cx = gpui_kit::VisualTestContext::from_window(window.into(), cx);
+    let mut cx = creso_kit::VisualTestContext::from_window(window.into(), cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
 

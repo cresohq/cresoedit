@@ -3,10 +3,10 @@
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::DropdownMenu;
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use creso_kit::component::Sizable;
+use creso_kit::component::button::Button;
+use creso_kit::component::menu::DropdownMenu;
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 use super::form::RoutineForm;
 use super::view::RoutinesView;

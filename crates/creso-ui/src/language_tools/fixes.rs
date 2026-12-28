@@ -5,9 +5,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use creso_core::DocumentId;
-use gpui_kit::component::input::{CodeActionProvider, EditorState};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, App, Context, Entity, Result, SharedString, Task, WeakEntity, Window};
+use creso_kit::component::input::{CodeActionProvider, EditorState};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, App, Context, Entity, Result, SharedString, Task, WeakEntity, Window};
 use lsp_types::{CodeAction, CodeActionKind};
 
 use crate::workspace::CresoWorkspace;

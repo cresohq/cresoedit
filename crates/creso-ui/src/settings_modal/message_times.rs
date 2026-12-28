@@ -1,7 +1,7 @@
 //! The "Message times" switch in Settings → Agents → Chat.
 
-use gpui_kit::component::switch::Switch;
-use gpui_kit::{Context, Div};
+use creso_kit::component::switch::Switch;
+use creso_kit::{Context, Div};
 
 use crate::workspace::CresoWorkspace;
 

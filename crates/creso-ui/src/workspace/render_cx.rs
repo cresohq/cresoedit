@@ -1,7 +1,7 @@
 //! Read-only render context for views that draw workspace state without updating the workspace.
 //!
 //! A retained view that renders through `workspace.update(..)` writes the workspace while the
-//! window draws. `gpui-fast` then rebuilds every other view that read the workspace in that frame
+//! window draws. `creso-kit-engine` then rebuilds every other view that read the workspace in that frame
 //! (AGENTS.md §3.2), so typing in one editor pane rebuilt the other pane as well. [`RenderCx`]
 //! offers the parts of `Context<CresoWorkspace>` that render helpers need — the app, the
 //! workspace handle, and listeners — on top of a plain read.
@@ -9,7 +9,7 @@
 use std::ops::Deref;
 
 use crate::workspace::workspace_listener;
-use gpui_kit::{App, Context, WeakEntity, Window};
+use creso_kit::{App, Context, WeakEntity, Window};
 
 use super::CresoWorkspace;
 

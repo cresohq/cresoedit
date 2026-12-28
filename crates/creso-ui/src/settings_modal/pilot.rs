@@ -1,8 +1,8 @@
 //! Settings → Creso Pilot: the current project's Pilot settings.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, div};
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{Context, Div, div};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};

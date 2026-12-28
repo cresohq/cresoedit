@@ -8,7 +8,7 @@
     reason = "test scenario: a missing element or a failed setup must fail the scenario"
 )]
 
-use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
+use creso_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 
 use super::super::fixture::{Harness, OpenFile};
 
@@ -28,7 +28,7 @@ defaults write -g AppleInterfaceStyle Dark
 Hidden while tested.
 ";
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn pilot_manual_tests_can_be_selected_and_copied(cx: &mut TestAppContext) {
     let harness = Harness::boot("pilot_manual_tests", OpenFile::Main, cx);
@@ -107,10 +107,10 @@ fn pilot_manual_tests_can_be_selected_and_copied(cx: &mut TestAppContext) {
 /// Drags with the left button from `(x0, y0)` to `(x1, y1)` and presses `Cmd+C`.
 fn drag_and_copy(
     cx: &mut VisualTestContext,
-    x0: gpui_kit::Pixels,
-    x1: gpui_kit::Pixels,
-    y0: gpui_kit::Pixels,
-    y1: gpui_kit::Pixels,
+    x0: creso_kit::Pixels,
+    x1: creso_kit::Pixels,
+    y0: creso_kit::Pixels,
+    y1: creso_kit::Pixels,
 ) {
     let start = point(x0, y0);
     let end = point(x1, y1);
@@ -126,7 +126,7 @@ fn drag_and_copy(
 }
 
 fn clipboard(cx: &VisualTestContext) -> String {
-    cx.read(gpui_kit::App::read_from_clipboard)
+    cx.read(creso_kit::App::read_from_clipboard)
         .and_then(|item| item.text())
         .unwrap_or_default()
 }

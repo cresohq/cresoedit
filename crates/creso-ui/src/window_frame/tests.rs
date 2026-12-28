@@ -1,5 +1,5 @@
 use creso_core::{AppConfig, SidebarPosition};
-use gpui_kit::{Decorations, Tiling, WindowButton, WindowControls};
+use creso_kit::{Decorations, Tiling, WindowButton, WindowControls};
 
 use super::{
     CornerRows, DEFAULT_BUTTONS, FrameState, HeldCorners, TopRow, app_draws_buttons,

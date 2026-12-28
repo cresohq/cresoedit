@@ -12,12 +12,12 @@ use creso_extensions::editors::TextDelta;
 use creso_extensions::language_tools::{
     DocumentColors, DocumentDiagnostics, LanguageTools, PendingChanges, Throttle, Update,
 };
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{
     EditorState, GutterDecoration, GutterDecorationCollection, InputEdit, RopeExt as _,
     TextDecoration, TextDecorationCollection,
 };
-use gpui_kit::{App, Entity, HighlightStyle, Hsla, Subscription, Task, UnderlineStyle, px};
+use creso_kit::{App, Entity, HighlightStyle, Hsla, Subscription, Task, UnderlineStyle, px};
 
 use super::worker::Command;
 

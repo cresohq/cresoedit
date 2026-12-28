@@ -1,4 +1,4 @@
-use gpui_kit::Action;
+use creso_kit::Action;
 
 /// Lists the references of the symbol at the cursor.
 #[derive(Action, Clone, Debug, Default, PartialEq, Eq)]

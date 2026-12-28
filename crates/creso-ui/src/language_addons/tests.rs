@@ -1,9 +1,9 @@
 use std::fmt::Write as _;
 use std::{env, io, path::PathBuf, time::Duration};
 
-use gpui_kit::component::highlighter::SyntaxHighlighter;
-use gpui_kit::component::input::HighlightStyleResolver;
-use gpui_kit::{HighlightStyle, rgb};
+use creso_kit::component::highlighter::SyntaxHighlighter;
+use creso_kit::component::input::HighlightStyleResolver;
+use creso_kit::{HighlightStyle, rgb};
 
 use super::{ADDONS, load_package_lazy};
 

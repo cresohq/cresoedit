@@ -1940,6 +1940,454 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-kit"
+version = "0.1.0"
+dependencies = [
+ "creso-kit-assets",
+ "creso-kit-base",
+ "creso-kit-component",
+ "creso-kit-engine",
+ "creso-kit-macros",
+ "creso-kit-platform",
+ "lsp-types",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "creso-kit-apple"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-task",
+ "block2 0.6.2",
+ "cbindgen",
+ "core-foundation",
+ "core-foundation-sys",
+ "core-graphics",
+ "core-text",
+ "creso-kit-engine",
+ "creso-kit-util",
+ "dispatch2",
+ "etagere",
+ "futures",
+ "image",
+ "libc",
+ "log",
+ "mach2 0.8.1",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-text",
+ "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
+ "parking_lot",
+ "pathfinder_geometry",
+ "smallvec",
+ "zed-font-kit",
+]
+
+[[package]]
+name = "creso-kit-assets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "creso-kit-engine",
+ "creso-kit-platform",
+ "rust-embed",
+]
+
+[[package]]
+name = "creso-kit-base"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "anyhow",
+ "ashpd",
+ "creso-kit-engine",
+ "creso-kit-platform",
+ "creso-kit-sum-tree",
+ "data-url",
+ "futures",
+ "html5ever",
+ "image",
+ "indoc",
+ "lsp-types",
+ "markdown",
+ "markup5ever_rcdom",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "raw-window-handle",
+ "regex",
+ "ropey",
+ "serde",
+ "serde_json",
+ "smallvec",
+ "smol",
+ "sys-locale",
+ "tracing",
+ "unicode-bidi",
+ "unicode-linebreak",
+ "unicode-segmentation",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "creso-kit-component"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "block2 0.6.2",
+ "cpal",
+ "creso-kit-apple",
+ "creso-kit-assets",
+ "creso-kit-base",
+ "creso-kit-engine",
+ "creso-kit-platform",
+ "creso-kit-sum-tree",
+ "enum-iterator",
+ "log",
+ "lsp-types",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-av-foundation",
+ "objc2-avf-audio",
+ "objc2-foundation 0.3.2",
+ "objc2-speech",
+ "once_cell",
+ "raw-window-handle",
+ "regex",
+ "ropey",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "serde_repr",
+ "similar",
+ "smallvec",
+ "smol",
+ "tracing",
+ "tree-sitter",
+ "tree-sitter-c",
+ "tree-sitter-cmake",
+ "tree-sitter-css",
+ "tree-sitter-html",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-md",
+ "tree-sitter-php",
+ "tree-sitter-python",
+ "tree-sitter-rust",
+ "tree-sitter-sequel",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "unicode-width",
+ "windows 0.62.2",
+ "windows-collections",
+ "windows-future",
+]
+
+[[package]]
+name = "creso-kit-d3d11"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "creso-kit-engine",
+ "creso-kit-util",
+ "etagere",
+ "find-msvc-tools",
+ "image",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+]
+
+[[package]]
+name = "creso-kit-derive-refineable"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "creso-kit-engine"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "anyhow",
+ "async-channel",
+ "async-task",
+ "backtrace",
+ "bitflags 2.13.2",
+ "creso-kit-engine-macros",
+ "creso-kit-refineable",
+ "creso-kit-scheduler",
+ "creso-kit-shared-string",
+ "creso-kit-sum-tree",
+ "creso-kit-util",
+ "derive_more",
+ "env_logger",
+ "etagere",
+ "futures",
+ "hdrhistogram",
+ "heapless",
+ "icu_properties",
+ "icu_segmenter",
+ "image",
+ "itertools 0.14.0",
+ "jiff",
+ "libc",
+ "log",
+ "lyon_path",
+ "parking",
+ "parking_lot",
+ "pin-project",
+ "pollster",
+ "profiling",
+ "proptest",
+ "rand 0.9.5",
+ "raw-window-handle",
+ "resvg",
+ "seahash",
+ "serde",
+ "serde_json",
+ "slotmap",
+ "smallvec",
+ "spin 0.10.1",
+ "strum",
+ "taffy",
+ "thiserror 2.0.21",
+ "tiny-skia-path 0.12.0",
+ "ttf-parser",
+ "unicode-segmentation",
+ "url",
+ "usvg",
+ "uuid",
+ "waker-fn",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "creso-kit-engine-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "creso-kit-linux"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_unix",
+ "anyhow",
+ "as-raw-xcb-connection",
+ "ashpd",
+ "async-process",
+ "bytemuck",
+ "calloop",
+ "calloop-wayland-source",
+ "creso-kit-engine",
+ "creso-kit-util",
+ "creso-kit-wgpu",
+ "filedescriptor",
+ "futures",
+ "libc",
+ "log",
+ "memmap2",
+ "notify-rust",
+ "open",
+ "parking_lot",
+ "raw-window-handle",
+ "smallvec",
+ "strum",
+ "url",
+ "uuid",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-cursor",
+ "wayland-protocols",
+ "wayland-protocols-plasma",
+ "x11rb",
+ "xkbcommon",
+ "zed-xim",
+]
+
+[[package]]
+name = "creso-kit-macos"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_macos",
+ "anyhow",
+ "block2 0.6.2",
+ "core-foundation",
+ "core-foundation-sys",
+ "core-graphics",
+ "creso-kit-apple",
+ "creso-kit-engine",
+ "creso-kit-scheduler",
+ "creso-kit-util",
+ "ctor",
+ "dispatch2",
+ "foreign-types",
+ "futures",
+ "image",
+ "itertools 0.14.0",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
+ "objc2-core-video",
+ "objc2-foundation 0.3.2",
+ "objc2-uniform-type-identifiers",
+ "objc2-user-notifications",
+ "parking_lot",
+ "raw-window-handle",
+ "semver",
+ "serde_json",
+ "smallvec",
+ "strum",
+ "uuid",
+]
+
+[[package]]
+name = "creso-kit-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "creso-kit-platform"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "creso-kit-engine",
+ "creso-kit-linux",
+ "creso-kit-macos",
+ "creso-kit-wgpu",
+ "creso-kit-windows",
+]
+
+[[package]]
+name = "creso-kit-refineable"
+version = "0.1.0"
+dependencies = [
+ "creso-kit-derive-refineable",
+]
+
+[[package]]
+name = "creso-kit-scheduler"
+version = "0.1.0"
+dependencies = [
+ "async-task",
+ "backtrace",
+ "flume",
+ "futures",
+ "parking_lot",
+ "rand 0.9.5",
+]
+
+[[package]]
+name = "creso-kit-shared-string"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "smol_str",
+]
+
+[[package]]
+name = "creso-kit-sum-tree"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "heapless",
+ "log",
+ "proptest",
+ "rand 0.9.5",
+ "rayon",
+]
+
+[[package]]
+name = "creso-kit-util"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "rustc-hash 2.1.3",
+ "which",
+]
+
+[[package]]
+name = "creso-kit-wgpu"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "bytemuck",
+ "cosmic-text",
+ "creso-kit-engine",
+ "creso-kit-util",
+ "etagere",
+ "image",
+ "itertools 0.14.0",
+ "libloading",
+ "log",
+ "parking_lot",
+ "profiling",
+ "raw-window-handle",
+ "serde_json",
+ "skrifa 0.40.0",
+ "smallvec",
+ "swash",
+ "tiny-skia 0.12.0",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "wgpu",
+ "zed-font-kit",
+]
+
+[[package]]
+name = "creso-kit-windows"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_windows",
+ "anyhow",
+ "creso-kit-d3d11",
+ "creso-kit-engine",
+ "creso-kit-scheduler",
+ "creso-kit-util",
+ "dunce",
+ "embed-resource",
+ "futures",
+ "image",
+ "itertools 0.14.0",
+ "log",
+ "parking_lot",
+ "rand 0.9.5",
+ "raw-window-handle",
+ "smallvec",
+ "unicode-bidi",
+ "uuid",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
+ "windows-numerics",
+ "windows-registry",
+]
+
+[[package]]
 name = "creso-live"
 version = "4.6.0"
 dependencies = [
@@ -2150,6 +2598,8 @@ dependencies = [
  "creso-github",
  "creso-history",
  "creso-i18n",
+ "creso-kit",
+ "creso-kit-linux",
  "creso-live",
  "creso-media",
  "creso-pilot",
@@ -2167,8 +2617,6 @@ dependencies = [
  "creso-update",
  "dirs 6.0.0",
  "futures-util",
- "gpui-fast-linux",
- "gpui-kit",
  "image",
  "jiff",
  "lsp-types",
@@ -2202,11 +2650,11 @@ dependencies = [
  "creso-git",
  "creso-history",
  "creso-i18n",
+ "creso-kit",
  "creso-pilot",
  "creso-remote",
  "creso-ssh",
  "creso-ui-shared",
- "gpui-kit",
  "jiff",
  "serde_json",
  "tempfile",
@@ -2221,8 +2669,8 @@ dependencies = [
  "creso-extension-api",
  "creso-extensions",
  "creso-i18n",
+ "creso-kit",
  "creso-ui-shared",
- "gpui-kit",
  "serde_json",
  "tracing",
 ]
@@ -2236,10 +2684,10 @@ dependencies = [
  "creso-git",
  "creso-github",
  "creso-i18n",
+ "creso-kit",
  "creso-pilot",
  "creso-ssh",
  "creso-ui-shared",
- "gpui-kit",
  "tempfile",
  "tracing",
 ]
@@ -2254,11 +2702,11 @@ dependencies = [
  "creso-git",
  "creso-github",
  "creso-i18n",
+ "creso-kit",
  "creso-pilot",
  "creso-remote",
  "creso-ui-agents",
  "creso-ui-shared",
- "gpui-kit",
  "jiff",
  "serde_json",
  "tempfile",
@@ -2275,8 +2723,8 @@ dependencies = [
  "creso-extensions",
  "creso-github",
  "creso-i18n",
+ "creso-kit",
  "creso-projects",
- "gpui-kit",
  "jiff",
  "objc2-foundation 0.3.2",
  "serde_json",
@@ -2292,11 +2740,11 @@ dependencies = [
  "creso-agents",
  "creso-core",
  "creso-i18n",
+ "creso-kit",
  "creso-projects",
  "creso-ssh",
  "creso-terminal",
  "creso-ui-shared",
- "gpui-kit",
  "num-traits",
  "tempfile",
  "tracing",
@@ -3403,432 +3851,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpui-base"
-version = "1.1.0"
-dependencies = [
- "aho-corasick",
- "anyhow",
- "ashpd",
- "data-url",
- "futures",
- "gpui-fast",
- "gpui_sum_tree",
- "html5ever",
- "image",
- "lsp-types",
- "markdown",
- "markup5ever_rcdom",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "raw-window-handle",
- "regex",
- "ropey",
- "serde",
- "serde_json",
- "smallvec",
- "smol",
- "sys-locale",
- "tracing",
- "unicode-bidi",
- "unicode-linebreak",
- "unicode-segmentation",
- "windows 0.62.2",
-]
-
-[[package]]
-name = "gpui-component"
-version = "1.1.0"
-dependencies = [
- "anyhow",
- "block2 0.6.2",
- "cpal",
- "enum-iterator",
- "gpui-base",
- "gpui-fast",
- "gpui-kit-assets",
- "gpui_sum_tree",
- "log",
- "lsp-types",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-av-foundation",
- "objc2-avf-audio",
- "objc2-foundation 0.3.2",
- "objc2-speech",
- "once_cell",
- "raw-window-handle",
- "regex",
- "ropey",
- "rust-i18n",
- "serde",
- "serde_json",
- "serde_repr",
- "similar",
- "smallvec",
- "smol",
- "tracing",
- "tree-sitter",
- "tree-sitter-json",
- "unicode-bidi",
- "unicode-segmentation",
- "unicode-width",
- "windows 0.62.2",
- "windows-collections",
- "windows-future",
-]
-
-[[package]]
-name = "gpui-fast"
-version = "0.1.24"
-dependencies = [
- "accesskit",
- "anyhow",
- "async-channel",
- "async-task",
- "backtrace",
- "bitflags 2.13.2",
- "derive_more",
- "env_logger",
- "etagere",
- "futures",
- "gpui-fast-macros",
- "gpui-fast-scheduler",
- "gpui_refineable",
- "gpui_shared_string",
- "gpui_sum_tree",
- "gpui_util",
- "hdrhistogram",
- "heapless",
- "icu_properties",
- "icu_segmenter",
- "image",
- "itertools 0.14.0",
- "jiff",
- "libc",
- "log",
- "lyon_path",
- "parking",
- "parking_lot",
- "pin-project",
- "pollster",
- "profiling",
- "proptest",
- "rand 0.9.5",
- "raw-window-handle",
- "resvg",
- "seahash",
- "serde",
- "serde_json",
- "slotmap",
- "smallvec",
- "spin 0.10.1",
- "strum",
- "taffy",
- "thiserror 2.0.21",
- "tiny-skia-path 0.12.0",
- "ttf-parser",
- "unicode-segmentation",
- "url",
- "usvg",
- "uuid",
- "waker-fn",
- "windows 0.62.2",
-]
-
-[[package]]
-name = "gpui-fast-apple"
-version = "0.1.24"
-dependencies = [
- "anyhow",
- "async-task",
- "block2 0.6.2",
- "cbindgen",
- "core-foundation",
- "core-foundation-sys",
- "core-graphics",
- "core-text",
- "dispatch2",
- "etagere",
- "futures",
- "gpui-fast",
- "gpui_util",
- "image",
- "libc",
- "log",
- "mach2 0.8.1",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-core-text",
- "objc2-foundation 0.3.2",
- "objc2-metal 0.3.2",
- "objc2-quartz-core 0.3.2",
- "parking_lot",
- "pathfinder_geometry",
- "smallvec",
- "zed-font-kit",
-]
-
-[[package]]
-name = "gpui-fast-d3d11"
-version = "0.1.24"
-dependencies = [
- "anyhow",
- "etagere",
- "find-msvc-tools",
- "gpui-fast",
- "gpui_util",
- "image",
- "itertools 0.14.0",
- "log",
- "parking_lot",
- "windows 0.62.2",
- "windows-core 0.62.2",
-]
-
-[[package]]
-name = "gpui-fast-linux"
-version = "0.1.24"
-dependencies = [
- "accesskit",
- "accesskit_unix",
- "anyhow",
- "as-raw-xcb-connection",
- "ashpd",
- "async-process",
- "bytemuck",
- "calloop",
- "calloop-wayland-source",
- "filedescriptor",
- "futures",
- "gpui-fast",
- "gpui-fast-wgpu",
- "gpui_util",
- "libc",
- "log",
- "memmap2",
- "notify-rust",
- "open",
- "parking_lot",
- "raw-window-handle",
- "smallvec",
- "strum",
- "url",
- "uuid",
- "wayland-backend",
- "wayland-client",
- "wayland-cursor",
- "wayland-protocols",
- "wayland-protocols-plasma",
- "x11rb",
- "xkbcommon",
- "zed-xim",
-]
-
-[[package]]
-name = "gpui-fast-macos"
-version = "0.1.24"
-dependencies = [
- "accesskit",
- "accesskit_macos",
- "anyhow",
- "block2 0.6.2",
- "core-foundation",
- "core-foundation-sys",
- "core-graphics",
- "ctor",
- "dispatch2",
- "foreign-types",
- "futures",
- "gpui-fast",
- "gpui-fast-apple",
- "gpui-fast-scheduler",
- "gpui_util",
- "image",
- "itertools 0.14.0",
- "log",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-core-graphics",
- "objc2-core-video",
- "objc2-foundation 0.3.2",
- "objc2-uniform-type-identifiers",
- "objc2-user-notifications",
- "parking_lot",
- "raw-window-handle",
- "semver",
- "serde_json",
- "smallvec",
- "strum",
- "uuid",
-]
-
-[[package]]
-name = "gpui-fast-macros"
-version = "0.1.24"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "gpui-fast-platform"
-version = "0.1.24"
-dependencies = [
- "anyhow",
- "gpui-fast",
- "gpui-fast-linux",
- "gpui-fast-macos",
- "gpui-fast-wgpu",
- "gpui-fast-windows",
-]
-
-[[package]]
-name = "gpui-fast-scheduler"
-version = "0.1.24"
-dependencies = [
- "async-task",
- "backtrace",
- "flume",
- "futures",
- "parking_lot",
- "rand 0.9.5",
-]
-
-[[package]]
-name = "gpui-fast-wgpu"
-version = "0.1.24"
-dependencies = [
- "anyhow",
- "ash",
- "bytemuck",
- "cosmic-text",
- "etagere",
- "gpui-fast",
- "gpui_util",
- "image",
- "itertools 0.14.0",
- "libloading",
- "log",
- "parking_lot",
- "profiling",
- "raw-window-handle",
- "serde_json",
- "skrifa 0.40.0",
- "smallvec",
- "swash",
- "tiny-skia 0.12.0",
- "unicode-bidi",
- "unicode-segmentation",
- "wgpu",
- "zed-font-kit",
-]
-
-[[package]]
-name = "gpui-fast-windows"
-version = "0.1.24"
-dependencies = [
- "accesskit",
- "accesskit_windows",
- "anyhow",
- "dunce",
- "embed-resource",
- "futures",
- "gpui-fast",
- "gpui-fast-d3d11",
- "gpui-fast-scheduler",
- "gpui_util",
- "image",
- "itertools 0.14.0",
- "log",
- "parking_lot",
- "rand 0.9.5",
- "raw-window-handle",
- "smallvec",
- "unicode-bidi",
- "uuid",
- "windows 0.62.2",
- "windows-core 0.62.2",
- "windows-numerics",
- "windows-registry",
-]
-
-[[package]]
-name = "gpui-kit"
-version = "1.1.0"
-dependencies = [
- "gpui-base",
- "gpui-component",
- "gpui-fast",
- "gpui-fast-platform",
- "gpui-kit-assets",
- "gpui-pre-macros",
-]
-
-[[package]]
-name = "gpui-kit-assets"
-version = "1.1.0"
-dependencies = [
- "anyhow",
- "gpui-fast",
- "rust-embed",
-]
-
-[[package]]
-name = "gpui-pre-macros"
-version = "0.3.16"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "gpui_derive_refineable"
-version = "0.3.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "gpui_refineable"
-version = "0.3.0"
-dependencies = [
- "gpui_derive_refineable",
-]
-
-[[package]]
-name = "gpui_shared_string"
-version = "0.3.0"
-dependencies = [
- "serde",
- "smol_str",
-]
-
-[[package]]
-name = "gpui_sum_tree"
-version = "0.3.0"
-dependencies = [
- "heapless",
- "rayon",
-]
-
-[[package]]
-name = "gpui_util"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "log",
- "rustc-hash 2.1.3",
- "which",
-]
-
-[[package]]
 name = "granit-parser"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4291,6 +4313,7 @@ dependencies = [
  "qoi",
  "ravif",
  "rayon",
+ "rgb",
  "tiff",
  "zune-core",
  "zune-jpeg",
@@ -4328,6 +4351,15 @@ dependencies = [
  "hashbrown 0.17.2",
  "serde",
  "serde_core",
+]
+
+[[package]]
+name = "indoc"
+version = "2.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76e7217d10630ccd0e2f599fb4093264334839c620648a103ac60b863438b05d"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
@@ -8219,6 +8251,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "tree-sitter-c"
+version = "0.24.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9b2eb57a55fed6b00812912e730b7a275cf4fe98bfd6a5d76263d4438371728"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-cmake"
+version = "0.7.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4af210143be775f7ceede9e5ff6340d348945b42a2bace67a93cb7808c0083f8"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-css"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5ad6489794d41350d12a7fbe520e5199f688618f43aace5443980d1ddcf1b29e"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-html"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "261b708e5d92061ede329babaaa427b819329a9d427a1d710abb0f67bbef63ee"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-javascript"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf40bf599e0416c16c125c3cec10ee5ddc7d1bb8b0c60fa5c4de249ad34dc1b1"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "tree-sitter-json"
 version = "0.24.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8233,6 +8315,56 @@ name = "tree-sitter-language"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
+
+[[package]]
+name = "tree-sitter-md"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ed661bfe3c264961425f77cd89ad2998bf5d629e71ce8bab1e5d7e940d6246e"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-php"
+version = "0.24.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d8c17c3ab69052c5eeaa7ff5cd972dd1bc25d1b97ee779fec391ad3b5df5592"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-python"
+version = "0.23.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d065aaa27f3aaceaf60c1f0e0ac09e1cb9eb8ed28e7bcdaa52129cffc7f4b04"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-rust"
+version = "0.24.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-sequel"
+version = "0.3.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "711e236e1ae0708f911d8413c3b5656f522416cba683ea91589aebc49eda1b5a"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
 
 [[package]]
 name = "triomphe"

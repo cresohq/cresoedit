@@ -1,14 +1,14 @@
 use creso_core::prompt_skills::PromptSkillError;
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState, Textarea, TextareaState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, FontWeight, ParentElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::section::settings_names_match;
 use super::{SettingsCategory, SettingsModalState, settings_query_matches};

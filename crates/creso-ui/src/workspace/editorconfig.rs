@@ -9,12 +9,12 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use creso_core::{AppConfig, DocumentId, LineEnding};
+use creso_kit::component::input::TabSize;
 use creso_projects::ChangedPaths;
 use creso_projects::editorconfig::{
     EditorConfigCache, EditorConfigProperties, IndentStyle, Indentation, SaveTransforms,
     is_editorconfig_path,
 };
-use gpui_kit::component::input::TabSize;
 
 /// Resolved `.editorconfig` properties of the open documents and the shared file cache.
 ///

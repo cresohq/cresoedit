@@ -5,7 +5,7 @@ use creso_core::{
     DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
     WindowGeometry, WindowMode,
 };
-use gpui_kit::{
+use creso_kit::{
     App, Bounds, DisplayId, Pixels, Window, WindowBounds, WindowOptions, point, px, size,
 };
 

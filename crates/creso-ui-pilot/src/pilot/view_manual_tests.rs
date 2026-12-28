@@ -1,14 +1,14 @@
 //! Pilot view section: the manual test list, with selectable headings and Markdown notes.
 
-use creso_pilot::{ManualTestEntry, ManualTestOp, StoreError};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::SelectableText;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::base::SelectableText;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     Context, Div, FontWeight, InteractiveElement as _, ParentElement, Styled, Window, div,
 };
+use creso_pilot::{ManualTestEntry, ManualTestOp, StoreError};
 
 use super::PilotProject;
 use super::manual_test_text::ManualTestText;

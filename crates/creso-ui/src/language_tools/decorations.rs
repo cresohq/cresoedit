@@ -20,11 +20,11 @@ use creso_core::Rope;
 use creso_extension_api::language::DecorationSet;
 use creso_extension_api::language::decorations::{GutterIcon, Tone, UnderlineStyle};
 use creso_extensions::language_tools::{DecorationKind, DocumentDecorations, ItemData, StoredSet};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{
     EditorState, LineDecorationCollection, TextDecoration, TextDecorationCollection,
 };
-use gpui_kit::{App, Entity, HighlightStyle, Hsla, UnderlineStyle as GpuiUnderline, px};
+use creso_kit::{App, Entity, HighlightStyle, Hsla, UnderlineStyle as GpuiUnderline, px};
 
 pub(crate) use self::interaction::{
     decoration_menu_entries, on_editor_mouse_down, on_editor_mouse_move, render_tooltip,
@@ -217,7 +217,7 @@ fn highlight_style(spec: HighlightSpec, color: impl Fn(Tone) -> Hsla) -> Highlig
 }
 
 /// Color of a tone in the current theme.
-pub(crate) fn tone_color(tone: Tone, theme: &gpui_kit::component::Theme) -> Hsla {
+pub(crate) fn tone_color(tone: Tone, theme: &creso_kit::component::Theme) -> Hsla {
     match tone {
         Tone::Success => theme.success,
         Tone::Warning => theme.warning,
@@ -231,7 +231,7 @@ pub(crate) fn tone_color(tone: Tone, theme: &gpui_kit::component::Theme) -> Hsla
 }
 
 /// Every tone's color in `theme`, to notice a theme change.
-fn palette(theme: &gpui_kit::component::Theme) -> [Hsla; 6] {
+fn palette(theme: &creso_kit::component::Theme) -> [Hsla; 6] {
     [
         Tone::Success,
         Tone::Warning,

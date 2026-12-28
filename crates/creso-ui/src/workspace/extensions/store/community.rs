@@ -1,9 +1,9 @@
 //! The Community label, author, and Source link of third-party catalog extensions.
 
 use creso_extensions::addons::{CatalogSource, Release};
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use creso_kit::component::Sizable;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::super::panel::message;
 use crate::workspace::CresoWorkspace;

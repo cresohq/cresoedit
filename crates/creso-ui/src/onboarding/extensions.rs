@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use creso_core::format_disk_size;
 use creso_extensions::addons::{AddonKind, AddonManifest, Release, StoreCatalog, is_community_id};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -308,7 +308,7 @@ pub(super) fn render_step(
                 .child(
                     div()
                         .text_lg()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(tr!("onboarding.extensions.optional_official_extensions")),
                 )
@@ -445,7 +445,7 @@ fn render_extension_meta(item: &ExtensionChecklistItem, cx: &Context<'_, CresoWo
                 .child(
                     div()
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .truncate()
                         .child(item.name.clone()),
@@ -500,7 +500,7 @@ fn render_offline_state(error: Option<&str>, cx: &Context<'_, CresoWorkspace>) -
         .child(
             div()
                 .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!(
                     "onboarding.extensions.no_connection_to_the_extension_catalog"

@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, StatusEntry};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, ClickEvent, Div, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };

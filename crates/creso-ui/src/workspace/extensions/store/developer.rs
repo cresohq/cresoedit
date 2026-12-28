@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use creso_core::{Document, DocumentId, LanguageId};
 use creso_extensions::addons::DevelopmentError;
 use creso_extensions::logs;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, Window, div, px};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{Disableable, Sizable};
+use creso_kit::{Context, Div, ParentElement, Styled, Window, div, px};
 
 use super::super::panel::{extension_row, message};
 use super::filter::matches_type;

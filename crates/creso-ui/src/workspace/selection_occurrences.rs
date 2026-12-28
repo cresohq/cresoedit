@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use creso_core::DocumentId;
-use gpui_kit::component::input::{EditorState, RangeDecoration, RangeDecorationCollection};
-use gpui_kit::{Context, Focusable as _, Task, Window};
+use creso_kit::component::input::{EditorState, RangeDecoration, RangeDecorationCollection};
+use creso_kit::{Context, Focusable as _, Task, Window};
 
 use super::select_all_occurrences::{
     AllOccurrencesSource, OccurrencePlan, all_occurrences_plan, unfold_range,
@@ -48,7 +48,7 @@ impl SelectionOccurrences {
         &mut self,
         matches: Vec<Range<usize>>,
         selection: Range<usize>,
-        cx: &mut gpui_kit::App,
+        cx: &mut creso_kit::App,
     ) {
         self.scan = None;
         self.candidates = selectable_ranges(&matches, selection);
@@ -339,7 +339,7 @@ pub(super) fn selectable_ranges(
     matches: &[Range<usize>],
     selected: Range<usize>,
 ) -> Vec<Range<usize>> {
-    // gpui-kit merges touching selections. Keep a gap so each edit replaces one match.
+    // creso-kit merges touching selections. Keep a gap so each edit replaces one match.
     let mut last_end = None;
     matches
         .iter()

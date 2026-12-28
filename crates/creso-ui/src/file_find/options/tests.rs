@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui_kit::base::input::{Rope, SearchQueryMatcher};
+use creso_kit::base::input::{Rope, SearchQueryMatcher};
 
 use super::{FindOptions, expand_replacement};
 

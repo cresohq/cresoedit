@@ -4,12 +4,12 @@
 
 use creso_agents::claude_mode::{claude_mode_option, is_plan_active, offers_plan};
 use creso_agents::{ApprovalMode, LocalSessionId, ProviderId};
-use gpui_kit::component::{
+use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{AnyElement, IntoElement, WeakEntity};
+use creso_kit::{AnyElement, IntoElement, WeakEntity};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::workspace::CresoWorkspace;

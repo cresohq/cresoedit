@@ -12,10 +12,10 @@
 use std::path::Path;
 
 use crate::workspace::workspace_listener;
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
+use creso_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StyleRefinement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder as _,
     px,

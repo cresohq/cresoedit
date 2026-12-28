@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::{AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES};
 use creso_core::{DocumentId, copy_line};
-use gpui_kit::component::input::{InlineTokenError, InlineTokenSpan};
-use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Window};
+use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
+use creso_kit::{ClipboardEntry, ClipboardItem, Context, Window};
 
 use super::file_mention::mention_attachment;
 use super::inline_attachments::{
@@ -97,7 +97,7 @@ impl CresoWorkspace {
 
     /// Intercepts `Copy` (`⌘C` / Edit → Copy) during the capture phase on code editors.
     ///
-    /// When text is selected, propagates normally to `gpui-kit`'s built-in selection copy and
+    /// When text is selected, propagates normally to `creso-kit`'s built-in selection copy and
     /// records multi-line selections so pasting into the agent composer attaches a
     /// `file:start-end` context chip like `⌘⇧L`.
     ///

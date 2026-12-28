@@ -1,5 +1,5 @@
 //! Steps shared by the scenarios of extension tabs and their processes.
-use gpui_kit::{TestAppContext, VisualTestContext, point, px};
+use creso_kit::{TestAppContext, VisualTestContext, point, px};
 
 use super::super::fixture::{Harness, swipe};
 use super::extension_fixture::wait;

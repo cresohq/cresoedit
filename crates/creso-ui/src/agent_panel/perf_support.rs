@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use creso_agents::{AgentRunState, ChatMessage, ChatMessageRole};
-use gpui_kit::component::text::TextViewState;
-use gpui_kit::{App, BorrowAppContext as _, Context, WeakEntity};
+use creso_kit::component::text::TextViewState;
+use creso_kit::{App, BorrowAppContext as _, Context, WeakEntity};
 
 use super::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;

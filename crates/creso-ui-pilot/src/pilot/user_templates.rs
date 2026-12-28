@@ -6,8 +6,8 @@
 
 use std::collections::VecDeque;
 
+use creso_kit::{App, AppContext as _, Context, Entity, Global, Task};
 use creso_pilot::{TemplateOp, UserTemplates};
-use gpui_kit::{App, AppContext as _, Context, Entity, Global, Task};
 
 /// Called with the result of one change: the new id for a save-as, or the error text.
 pub(crate) type TemplateDone = Box<dyn FnOnce(Result<Option<String>, String>, &mut App)>;

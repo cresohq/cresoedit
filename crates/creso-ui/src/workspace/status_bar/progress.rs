@@ -1,8 +1,8 @@
 //! Progress of running extension requests in the status bar, each with a cancel button.
 
 use creso_extensions::session::{Progress, SessionKey};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, div,
 };

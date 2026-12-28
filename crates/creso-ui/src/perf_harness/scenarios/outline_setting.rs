@@ -5,7 +5,7 @@
 //! These press keys and check the sidebar; they do not count renders, so they have no baseline
 //! entry.
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::git_panel::SidebarTab;
@@ -27,7 +27,7 @@ fn offers_outline_command(harness: &Harness, cx: &TestAppContext) -> bool {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn turning_the_outline_off_and_on_again(cx: &mut TestAppContext) {
     let harness = Harness::boot("outline_setting", OpenFile::Main, cx);
@@ -73,7 +73,7 @@ fn turning_the_outline_off_and_on_again(cx: &mut TestAppContext) {
     assert_eq!(sidebar_tab(&harness, cx), SidebarTab::Files);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_window_opened_with_the_outline_off_has_no_outline(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(

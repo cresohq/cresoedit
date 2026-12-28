@@ -2,9 +2,9 @@
 //! for Markdown, and the editor's default items everywhere else.
 
 use creso_core::{Document, DocumentId, PaneId};
-use gpui_kit::WeakEntity;
-use gpui_kit::component::input::{Editor, InputHit, InputHitArea, default_context_menu};
-use gpui_kit::component::native_menu::NativeMenu;
+use creso_kit::WeakEntity;
+use creso_kit::component::input::{Editor, InputHit, InputHitArea, default_context_menu};
+use creso_kit::component::native_menu::NativeMenu;
 
 use super::CresoWorkspace;
 use super::extensions::command_menus::add_editor_commands;

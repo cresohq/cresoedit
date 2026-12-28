@@ -8,7 +8,7 @@ use std::sync::Arc;
 use creso_extensions::addons::{
     AddonError, AddonManifest, AddonStore, PendingInstall, Release, ReleaseSource,
 };
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::disclosure::Disclosure;
 use crate::workspace::CresoWorkspace;

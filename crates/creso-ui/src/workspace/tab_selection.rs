@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use creso_core::{DocumentId, PaneId};
-use gpui_kit::{ClickEvent, Context, ScrollHandle, Window};
+use creso_kit::{ClickEvent, Context, ScrollHandle, Window};
 
 use super::CresoWorkspace;
 
@@ -23,7 +23,7 @@ pub(crate) struct TabBarUiState {
     /// Pane and drop zone under an active drag, drawn as an overlay by that pane.
     pub(crate) drag_hover: Option<crate::split_view::DragHoverTarget>,
     /// One retained view per pane (see [`crate::split_view::PaneView`]).
-    pub(crate) pane_views: HashMap<PaneId, gpui_kit::Entity<crate::split_view::PaneView>>,
+    pub(crate) pane_views: HashMap<PaneId, creso_kit::Entity<crate::split_view::PaneView>>,
 }
 
 /// Computes a shift-click range selection over an ordered tab strip.

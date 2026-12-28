@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use gpui_kit::{Pixels, Window, rems};
+use creso_kit::{Pixels, Window, rems};
 
 use super::indent::TREE_ROW_HEIGHT_REMS;
 use crate::workspace::sidebar::InlinePromptPlacement;

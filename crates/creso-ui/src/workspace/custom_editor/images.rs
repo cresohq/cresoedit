@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use gpui_kit::{App, RenderImage};
+use creso_kit::{App, RenderImage};
 
 thread_local! {
     /// Images released where no app context was at hand; dropped from the atlas on the next

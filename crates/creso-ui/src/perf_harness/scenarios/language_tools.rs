@@ -2,12 +2,12 @@
 //! the text and are drawn from the editor's own decorations, colors move with the text, so typing
 //! keeps the ordinary typing budget.
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile, check};
 use super::{STEPS, scroll_editor, type_characters};
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_language_tool(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_language_tool", OpenFile::Main, cx);
@@ -35,7 +35,7 @@ fn typing_with_language_tool(cx: &mut TestAppContext) {
 
 /// Typing with the Color Picker's swatches drawn: colors move with the text, and the workspace
 /// redraws only when a report changes them, so typing keeps the ordinary typing budget.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_color_tool(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_color_tool", OpenFile::Main, cx);
@@ -62,7 +62,7 @@ fn typing_with_color_tool(cx: &mut TestAppContext) {
 
 /// Typing with a few thousand decorations: gutter icons and hints are asked for the visible rows
 /// only and move with the text, so typing keeps the ordinary typing budget.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_decorations(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_decorations", OpenFile::Long, cx);
@@ -80,7 +80,7 @@ fn typing_with_decorations(cx: &mut TestAppContext) {
 }
 
 /// Scrolling through a few thousand decorations keeps the ordinary scrolling budget.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_with_decorations(cx: &mut TestAppContext) {
     let harness = Harness::boot("scrolling_with_decorations", OpenFile::Long, cx);

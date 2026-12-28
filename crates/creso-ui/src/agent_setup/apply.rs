@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use creso_agents::AgentProfilesConfig;
 use creso_agents::creso_mcp::setup::ExtensionAction;
 use creso_core::snippets::user_snippets_dir;
+use creso_kit::{Context, Task, Window};
 use creso_pilot::routine::Routine;
 use creso_pilot::{PilotSettings, PilotStore};
-use gpui_kit::{Context, Task, Window};
 use serde_json::Value;
 
 use super::edits::{apply_config, apply_profile, apply_snippet, apply_task};

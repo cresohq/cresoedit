@@ -9,14 +9,14 @@ use crate::agent_panel::file_picker::with_file_menu;
 use crate::workspace::CresoWorkspace;
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Selectable, Sizable,
     button::{Button, ButtonVariants},
     input::{Enter, Escape, Input, MoveDown, MoveUp, Paste, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
+use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WeakEntity, div, px, rems,
 };
@@ -218,7 +218,7 @@ impl AgentPanelView {
 
     fn render_schedule_time_field(
         &self,
-        input: &Entity<gpui_kit::component::input::InputState>,
+        input: &Entity<creso_kit::component::input::InputState>,
         is_hour: bool,
         cx: &Context<'_, Self>,
     ) -> Div {

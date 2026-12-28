@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use creso_kit::TestAppContext;
 use creso_projects::environments::{EnvVar, LaunchTarget};
-use gpui_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::ToggleStatusBarEnvironment;
@@ -55,7 +55,7 @@ fn run_quick_open(harness: &Harness, cx: &mut TestAppContext, query: &str) {
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn environments_switch_from_quick_open_and_the_status_menu(cx: &mut TestAppContext) {
     let harness = Harness::boot("environments", OpenFile::Main, cx);

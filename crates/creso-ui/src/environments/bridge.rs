@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::path_picker::pick_file;
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, AppContext as _, Context, Pixels, Point, Window};
 use creso_projects::environments::{import_name_for, parse_dotenv};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, AppContext as _, Context, Pixels, Point, Window};
 
 use super::choices::{EnvironmentChoice, menu_entries};
 use super::registry;
@@ -30,7 +30,7 @@ pub(crate) fn active_root(ws: &CresoWorkspace) -> Option<PathBuf> {
 }
 
 /// Reads the environments of the project that just opened (once per session and project).
-pub(crate) fn load_project_environments(root: &Path, cx: &mut gpui_kit::App) {
+pub(crate) fn load_project_environments(root: &Path, cx: &mut creso_kit::App) {
     registry::ensure_loaded(root, cx);
 }
 

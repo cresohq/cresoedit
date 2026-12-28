@@ -1,9 +1,9 @@
 //! Archive drawer shared by the dock and fullscreen agent panel.
 
 use creso_agents::ArchivedChat;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable, tooltip::Tooltip};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable, tooltip::Tooltip};
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };

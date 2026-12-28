@@ -1,0 +1,55 @@
+[package]
+name = "creso-kit-assets"
+version = "0.1.0"
+edition = "2024"
+description = "The icons of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-kit"
+publish = false
+autotests = false
+
+[lib]
+name = "creso_kit_assets"
+path = "src/lib.rs"
+
+[[test]]
+name = "icons"
+path = "tests/icons.rs"
+required-features = ["bundled"]
+
+[features]
+bundled = ["dep:anyhow", "dep:rust-embed"]
+default = ["bundled"]
+
+[dependencies]
+anyhow = { version = "1", optional = true }
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine" }
+rust-embed = { version = "8.7.2", optional = true, features = [
+    "interpolate-folder-path",
+    "include-exclude",
+] }
+
+[dev-dependencies]
+gpui_platform = { path = "../creso-kit-platform", package = "creso-kit-platform", default-features = false, features = [
+    "font-kit",
+    "wayland",
+    "x11",
+] }
+
+[lints.clippy]
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+module_inception = "allow"
+non_canonical_partial_ord_impl = "allow"
+redundant_clone = "deny"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+type_complexity = "allow"
+useless_conversion = "allow"
+style = { level = "allow", priority = -1 }

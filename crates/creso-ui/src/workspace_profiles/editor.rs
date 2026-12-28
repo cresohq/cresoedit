@@ -7,8 +7,10 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
 use creso_core::workspace_profiles::WorkspaceProfile;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, WeakEntity, Window, WindowId};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
+    App, AppContext as _, Context, Entity, Subscription, WeakEntity, Window, WindowId,
+};
 
 use super::{bridge, registry};
 use crate::workspace::CresoWorkspace;

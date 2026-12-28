@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, DecodeError, DocumentId};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::workspace::{Load, default_for, load_tab};
 use crate::workspace::{CresoWorkspace, StatusLevel, StatusNotice};

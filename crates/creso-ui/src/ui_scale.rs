@@ -1,15 +1,15 @@
 //! Per-window interface zoom (`AppConfig::ui_scale`) applied as the window's rem size.
 //!
-//! gpui-component's `Root` resets `window.rem_size` to the global `Theme::font_size` every
+//! creso-kit-component's `Root` resets `window.rem_size` to the global `Theme::font_size` every
 //! time it renders. Re-applying the zoom from a view's `render` is not enough: retained views
 //! are only rendered when they change, so overlays such as tooltips would alternate between
 //! the zoomed and the unzoomed size. [`WindowUiScale`] is a root plugin registered after
-//! gpui-component's, so its `prepare` runs right after that reset on every root render.
+//! creso-kit-component's, so its `prepare` runs right after that reset on every root render.
 
 use std::collections::HashMap;
 
-use gpui_kit::base::{Root, RootPlugin};
-use gpui_kit::{
+use creso_kit::base::{Root, RootPlugin};
+use creso_kit::{
     App, Context, Global, IntoElement, Pixels, Render, Subscription, Window, WindowId, div, px,
 };
 
@@ -50,7 +50,7 @@ struct UiScaleState {
 
 impl Global for UiScaleState {}
 
-/// Registers the root plugin. Call after `gpui_kit::init` so it runs after `Root`'s reset.
+/// Registers the root plugin. Call after `creso_kit::init` so it runs after `Root`'s reset.
 pub(crate) fn init(cx: &mut App) {
     let window_closed = cx.on_window_closed(|cx, window| {
         if cx.has_global::<UiScaleState>() {

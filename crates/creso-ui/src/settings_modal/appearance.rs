@@ -3,8 +3,8 @@ use crate::app_icons::AppIconAsset;
 use crate::workspace::CresoWorkspace;
 use creso_core::UI_SCALE_STEP;
 use creso_core::app_icon::{AppIconChoice, LEGACY_ICON_ID};
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{
     Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, img, px, rems,
 };
@@ -60,9 +60,11 @@ impl CresoWorkspace {
                     Button::new("settings-status-items")
                         .small()
                         .label(tr!("settings.appearance.customize"))
-                        .on_click(cx.listener(|ws, event: &gpui_kit::ClickEvent, window, cx| {
-                            ws.open_status_bar_context_menu(event.position(), window, cx);
-                        })),
+                        .on_click(
+                            cx.listener(|ws, event: &creso_kit::ClickEvent, window, cx| {
+                                ws.open_status_bar_context_menu(event.position(), window, cx);
+                            }),
+                        ),
                     cx,
                 )
             },

@@ -6,12 +6,12 @@
 
 use creso_agents::ProviderId;
 use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     ChatStart, FailureKind, FleetEvent, PilotProvider, PilotSettings, ProviderAvailability,
     ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, conflict_prompt, keeps_chat,
     pick_provider,
 };
-use gpui_kit::Context;
 
 use super::project::PilotProject;
 use crate::automation::{self, TurnEnd, UnattendedChat};

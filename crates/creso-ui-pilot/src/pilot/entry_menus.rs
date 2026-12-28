@@ -4,11 +4,11 @@
 use std::rc::Rc;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
+use creso_kit::component::button::Button;
+use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use creso_kit::{App, Context, IntoElement};
 use creso_ui_agents::model_catalog::ModelMenu;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::{App, Context, IntoElement};
 
 use super::{ModelCatalog, ModelChoice, block_reason, live_catalog_menu};
 

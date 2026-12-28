@@ -4,11 +4,11 @@
 use std::rc::Rc;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
+use creso_kit::{
     AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, div, rems,
 };

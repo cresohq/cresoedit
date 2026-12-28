@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use creso_core::{ConfigNotice, Document, DocumentId, LogLevel, WindowSession};
-use gpui_kit::{App, Context, Subscription, Task, Window};
+use creso_kit::{App, Context, Subscription, Task, Window};
 
 use super::custom_editor::workspace as custom;
 use super::focus_fallback::{self, FocusTarget};

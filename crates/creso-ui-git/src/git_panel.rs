@@ -24,12 +24,12 @@ use creso_git::{
     DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions,
     RepoSummary, SyncOptions,
 };
-use creso_ui_shared::render_span;
-use gpui_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
+use creso_kit::{
     App, AppContext as _, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
+use creso_ui_shared::render_span;
 
 use self::model::GitRepoModel;
 use self::submodules::DraggedGitRepoSection;

@@ -4,11 +4,11 @@
 //! notifies the workspace) does not redraw it. Its handlers reach the workspace through a weak
 //! handle, which records nothing.
 
-use creso_ui_shared::render_span;
-use gpui_kit::{
+use creso_kit::{
     App, ClickEvent, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Stateful, Styled as _, Window, div,
 };
+use creso_ui_shared::render_span;
 use std::path::PathBuf;
 
 use super::host::{GitPanelAction, GitPanelHost};

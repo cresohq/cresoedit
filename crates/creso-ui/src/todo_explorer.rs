@@ -15,10 +15,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use creso_kit::{Context, Task, Window};
 use creso_projects::{
     MarkerHit, MarkerQuery, MarkerSearchSummary, MarkerSet, relocate_marker, search_project_markers,
 };
-use gpui_kit::{Context, Task, Window};
 
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;

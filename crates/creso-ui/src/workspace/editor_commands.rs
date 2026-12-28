@@ -9,9 +9,9 @@ use creso_core::{
     CoreError, Document, DocumentId, LineRangeEdit, MoveDirection, OpenEncoding, Rope,
     TextEncoding, cut_line_in_rope, duplicate_lines_in_rope, move_lines_in_rope,
 };
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, Window};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, Window};
 
 /// Change per click of the minimap width stepper, in logical pixels.
 const MINIMAP_WIDTH_STEP: f32 = 10.0;
@@ -98,7 +98,7 @@ impl CresoWorkspace {
 
     /// Intercepts `Cut` (`Cmd+X` / Edit → Cut) during the capture phase on code editors.
     ///
-    /// When text is selected, propagates normally to `gpui-kit`'s built-in selection cut.
+    /// When text is selected, propagates normally to `creso-kit`'s built-in selection cut.
     /// When nothing is selected, cuts the entire active line onto the clipboard and stops
     /// propagation so `InputState::cut` does not overwrite the clipboard with an empty string.
     pub(crate) fn capture_editor_cut(
@@ -327,7 +327,7 @@ impl CresoWorkspace {
             .state
             .read(cx)
             .sticky_scroll()
-            .map(gpui_kit::base::input::StickyScroll::max_lines);
+            .map(creso_kit::base::input::StickyScroll::max_lines);
         if current != wanted {
             slot.state.update(cx, |editor, cx| {
                 editor.set_sticky_scroll(wanted.map(crate::sticky_scroll::sticky_scroll), cx);

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use crate::local_history::format::describe_conflicts;
 use creso_agents::{ChatMessage, ContextAttachment, LocalSessionId, RewindPlan, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{
+use creso_kit::component::input::TextareaState;
+use creso_kit::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, Entity, Focusable, WeakEntity, Window,
 };
 

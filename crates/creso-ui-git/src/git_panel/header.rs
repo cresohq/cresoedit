@@ -8,12 +8,12 @@ use super::view::{GitPanelCx, small_button};
 use super::{GitOperationStatus, GitRemoteOperation};
 use creso_core::GitSettings;
 use creso_git::{ForcePushMode, RepoSummary, StashOptions};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     menu::{DropdownMenu, PopupMenu, PopupMenuItem},
 };
-use gpui_kit::{
+use creso_kit::{
     App, ClickEvent, Div, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };

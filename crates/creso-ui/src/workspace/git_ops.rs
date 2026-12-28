@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 pub(crate) use self::file_changes::{FileChangeRefresh, refresh_after_file_change};
 use self::policy::{

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths};
+use creso_kit::{App, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths};
 
 pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
     item.entries().iter().flat_map(|entry| match entry {
@@ -86,7 +86,7 @@ pub(crate) fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
 mod macos {
     use std::path::PathBuf;
 
-    use gpui_kit::{ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat};
+    use creso_kit::{ClipboardEntry, ClipboardItem, ExternalPaths, Image, ImageFormat};
     use objc2::runtime::ProtocolObject;
     use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardWriting};
     use objc2_foundation::{NSArray, NSString, NSURL};

@@ -1,6 +1,6 @@
 use creso_agents::{ChatMessage, ChatMessageRole};
-use gpui_kit::TestAppContext;
-use gpui_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
+use creso_kit::TestAppContext;
+use creso_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
 
 use super::{MarkdownPart, RowMessage, TimelineMarkdown, held_parts, holds_state};
 
@@ -80,9 +80,9 @@ fn long_thinking_holds_a_state_only_while_expanded() {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_row_is_ready_once_its_long_body_is_parsed(cx: &TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let messages = [
         message(10, ChatMessageRole::User, "Explain it"),
         message(11, ChatMessageRole::Assistant, &long_markdown()),
@@ -120,9 +120,9 @@ fn a_row_is_ready_once_its_long_body_is_parsed(cx: &TestAppContext) {
     assert!(updates.is_empty());
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_streaming_row_keeps_its_state_and_stays_ready(cx: &TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let mut msg = message(5, ChatMessageRole::Assistant, "Partial");
     msg.is_streaming = true;
     let mut held = TimelineMarkdown::default();
@@ -164,11 +164,11 @@ fn a_streaming_row_keeps_its_state_and_stays_ready(cx: &TestAppContext) {
 
 /// Far from the visible rows a message drops its states; back near them it gets new ones, parsed
 /// before the row is drawn, for exactly the parts it shows by then.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_dropped_row_comes_back_with_the_parts_it_shows(cx: &mut TestAppContext) {
     use MarkdownPart::{Body, Thinking};
 
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let cx = cx.add_empty_window();
     let mut msg = message(3, ChatMessageRole::Assistant, &long_markdown());
     msg.thinking = long_markdown();

@@ -2,11 +2,11 @@
 //! panel around it, never the cached chat timeline above the composer. The menu floats over the
 //! timeline, so its changing height does not resize the timeline's slot either.
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile, check};
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_a_file_mention(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_a_file_mention", OpenFile::Main, cx);

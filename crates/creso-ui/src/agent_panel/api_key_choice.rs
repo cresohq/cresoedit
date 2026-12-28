@@ -2,10 +2,10 @@
 //! chat's account menu (shared rules in `creso_ui_agents::agent_panel::account_menu`).
 
 use creso_agents::{AgentError, LocalSessionId};
+use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
+use creso_kit::{App, WeakEntity};
 use creso_ui_agents::agent_panel::account_menu::ApiKeyMenu;
 pub(crate) use creso_ui_agents::agent_panel::account_menu::StoredApiKeyStatus;
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::{App, WeakEntity};
 
 use crate::workspace::CresoWorkspace;
 

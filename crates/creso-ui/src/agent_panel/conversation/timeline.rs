@@ -16,8 +16,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::agent_panel::AgentPanelView;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     AnyElement, App, Context, Entity, FocusHandle, FollowMode, InteractiveElement, IntoElement,
     ListAlignment, ListOffset, ListState, ParentElement, Rems, Render, StyleRefinement, Styled,
     WeakEntity, Window, div, list, prelude::FluentBuilder as _, px,
@@ -313,7 +313,7 @@ impl AgentPanelView {
     }
 
     fn render_timeline_row(
-        panel: &gpui_kit::Entity<Self>,
+        panel: &creso_kit::Entity<Self>,
         local_id: creso_agents::LocalSessionId,
         index: usize,
         cx: &App,

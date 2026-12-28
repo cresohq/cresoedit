@@ -2,8 +2,8 @@
 
 use std::{cell::RefCell, rc::Rc};
 
-use gpui_kit::component::diff::DiffLineRange;
-use gpui_kit::{App, Context, Div, Entity, IntoElement, Window};
+use creso_kit::component::diff::DiffLineRange;
+use creso_kit::{App, Context, Div, Entity, IntoElement, Window};
 
 use super::ActiveDiffView;
 use super::diff_header::{DiffHeaderAction, DiffHeaderMeasure};

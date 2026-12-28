@@ -1,12 +1,12 @@
-//! Tests of the patches in `vendor/gpui-fast` and `vendor/gpui-component`.
+//! Tests of the patches in `kit/creso-kit-engine` and `kit/creso-kit-component`.
 //!
 //! The vendored crates' own suites need files from their upstream repositories, so the patches
 //! are tested here, through the public GPUI Kit API. This file covers the press handling (#155):
 //! a press and its release draw only what shows the pressed state, and the managed tooltips of
 //! buttons still stay dismissed after a press until the pointer leaves. `scroll_state` covers
 //! the scroll state of a list inside a cached view, `gutter_menu` the gutter right-click of
-//! `vendor/gpui-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
-//! synchronous parse in `vendor/gpui-component`, `menu_scroll` whether a popup menu opens on its
+//! `kit/creso-kit-base`, `highlighter_timeout` Tree-sitter parser recovery after a timed-out
+//! synchronous parse in `kit/creso-kit-component`, `menu_scroll` whether a popup menu opens on its
 //! checked item, and `native_menu_pointer` the pointer that a native menu re-reads when it
 //! closes. `overscroll_return` covers how far a list stretched past its end has to be pulled
 //! back before it scrolls again, `speech_levels` how high the dictation waveform draws a quiet
@@ -40,9 +40,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::Button;
-use gpui_kit::{
+use creso_kit::component::WindowExt as _;
+use creso_kit::component::button::Button;
+use creso_kit::{
     AnyView, AnyWindowHandle, AppContext as _, Context, Entity, InteractiveElement as _,
     IntoElement, Modifiers, MouseButton, ParentElement as _, Pixels, Point, Render,
     StatefulInteractiveElement as _, Styled as _, TestAppContext, VisualTestContext, Window, div,
@@ -83,11 +83,11 @@ impl Render for Pressable {
             .id("pressable")
             .w(px(50.0))
             .h(px(20.0))
-            .bg(gpui_kit::black())
+            .bg(creso_kit::black())
             .on_click(move |_, _, _| clicks.set(clicks.get() + 1))
             .on_hover(move |is_hovered, _, _| hovered.borrow_mut().push(*is_hovered));
         if self.active_style {
-            div().child(pressable.active(|style| style.bg(gpui_kit::white())))
+            div().child(pressable.active(|style| style.bg(creso_kit::white())))
         } else {
             div().child(pressable)
         }
@@ -136,11 +136,11 @@ impl Render for TooltipButton {
 }
 
 fn open(
-    children: impl FnOnce(&mut gpui_kit::App) -> Vec<AnyView>,
+    children: impl FnOnce(&mut creso_kit::App) -> Vec<AnyView>,
     cx: &mut TestAppContext,
 ) -> (VisualTestContext, Rc<Cell<usize>>) {
     cx.update(|cx| {
-        gpui_kit::init(cx);
+        creso_kit::init(cx);
         // The tooltip tests count painted quads, not fade frames.
         cx.set_reduce_motion(true);
     });
@@ -153,7 +153,7 @@ fn open(
                 children,
                 builds: builds_for_window,
             });
-            gpui_kit::base::Root::new(view, window, cx)
+            creso_kit::base::Root::new(view, window, cx)
         })
         .into();
     let mut window_cx = VisualTestContext::from_window(window, cx);
@@ -227,7 +227,7 @@ impl PressableFixture {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_click_without_an_active_style_builds_no_view(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(false, cx);
     let builds = fixture.builds();
@@ -239,7 +239,7 @@ fn a_click_without_an_active_style_builds_no_view(cx: &mut TestAppContext) {
     assert_eq!(fixture.builds(), builds, "no view was built again");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_press_with_an_active_style_builds_only_its_own_view(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(true, cx);
     let (outer, pressable) = fixture.builds();
@@ -261,7 +261,7 @@ fn a_press_with_an_active_style_builds_only_its_own_view(cx: &mut TestAppContext
 
 /// A hover listener hears the pointer leave as it moves while a press is held, even over its
 /// element. The release draws no frame, so it tells the listener the pointer is over it again.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_release_tells_a_hover_listener_the_pointer_is_over_it_again(cx: &mut TestAppContext) {
     let mut fixture = PressableFixture::open(false, cx);
     assert_eq!(*fixture.hovered.borrow(), [true]);
@@ -316,7 +316,7 @@ fn quads_after_wait(cx: &mut VisualTestContext) -> usize {
     cx.update(|window, _| window.painted_quads().len())
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
     cx: &mut TestAppContext,
 ) {
@@ -360,7 +360,7 @@ fn a_press_on_a_button_with_a_tooltip_dismisses_it_without_drawing_other_views(
 
 /// A button that a click removed never hears the pointer leave, so its press ends when the
 /// pointer moves away, or a button shown again at the same place would lose its tooltip.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &mut TestAppContext) {
     let (mut cx, button, _) = open_tooltip_button(true, cx);
     let at = tooltip_center();
@@ -388,8 +388,8 @@ fn a_press_on_a_removed_button_ends_when_the_pointer_moves_away(cx: &mut TestApp
 }
 
 /// Moving the pointer elsewhere in the window must not rebuild a retained view that contains a
-/// managed tooltip whose bounds did not change (`vendor/gpui-component/src/tooltip.rs`).
-#[gpui_kit::test]
+/// managed tooltip whose bounds did not change (`kit/creso-kit-component/src/tooltip.rs`).
+#[creso_kit::test]
 fn moving_the_pointer_does_not_rebuild_a_view_with_a_tooltip(cx: &mut TestAppContext) {
     let (mut cx, button, _) = open_tooltip_button(false, cx);
     let builds = cx.read_entity(&button, |view, _| view.builds.clone());

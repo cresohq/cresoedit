@@ -22,9 +22,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use creso_agents::{ChatMessage, ChatMessageRole};
-use gpui_kit::base::text::{MAX_SYNC_FULL_REPLACE_BYTES, MeasuredBlocks};
-use gpui_kit::component::text::TextViewState;
-use gpui_kit::{App, AppContext as _, Entity, Window};
+use creso_kit::base::text::{MAX_SYNC_FULL_REPLACE_BYTES, MeasuredBlocks};
+use creso_kit::component::text::TextViewState;
+use creso_kit::{App, AppContext as _, Entity, Window};
 
 use super::super::markdown::linkify_markdown_urls;
 use super::super::user_markdown::{UserBodyDisplay, user_body_display};

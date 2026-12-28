@@ -14,8 +14,8 @@ use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_github::pr::OPEN_PR_LIST_LIMIT;
 use creso_github::{FixMerge, GhCli, PullRequestState, fix_merge_prompt};
+use creso_kit::{App, Context, WeakEntity, Window};
 use creso_pilot::PilotStore;
-use gpui_kit::{App, Context, WeakEntity, Window};
 
 use super::host::{PullRequestChat, PullRequestHost};
 use super::model::{ActionKind, ActionToken, PrKey};

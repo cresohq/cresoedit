@@ -1,12 +1,12 @@
 //! Pilot view section "LEFT BEHIND": issues CresoEdit was working on when it ended.
 
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 use creso_pilot::ActiveRun;
 use creso_ui_shared::clock_format::format_unix_time;
 use creso_ui_shared::view_helpers::{muted, section_title};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::PilotProject;
 use super::view::PilotView;

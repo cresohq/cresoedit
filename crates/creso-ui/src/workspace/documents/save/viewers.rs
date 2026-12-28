@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use creso_core::{DocumentId, FileCopy, ReadOnlyPolicy, copy_file_contents};
-use gpui_kit::Context;
+use creso_kit::Context;
 use tracing::{error, info};
 
 use crate::workspace::CresoWorkspace;

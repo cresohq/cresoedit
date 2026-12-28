@@ -11,11 +11,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use creso_core::RemoteAccessConfig;
+use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
     RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
-use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;

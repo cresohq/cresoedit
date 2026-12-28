@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::trust;
 use crate::path_picker::{pick_file, pick_folder};

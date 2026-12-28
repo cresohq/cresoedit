@@ -16,8 +16,8 @@ use creso_agents::creso_mcp::delegation::{
 use creso_agents::delegation::{TargetProblems, target_problems};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_core::agent_delegation::AgentDelegationSettings;
+use creso_kit::{App, BorrowAppContext};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext};
 use tracing::info;
 
 pub use self::host::RunHost;

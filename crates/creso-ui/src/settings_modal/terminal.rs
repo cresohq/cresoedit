@@ -2,8 +2,8 @@
 
 use crate::path_picker::pick_file;
 use creso_core::config::TerminalSettings;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, Window, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, ParentElement, Styled, Window, div};
 
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;

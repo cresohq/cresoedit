@@ -14,9 +14,9 @@ use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
-use gpui_kit::component::input::{EditorState, InputEvent, InputState};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, Context, Entity, Pixels, Point, Window};
+use creso_kit::component::input::{EditorState, InputEvent, InputState};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{AppContext, Context, Entity, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
 use tracing::warn;
 

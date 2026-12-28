@@ -1,8 +1,8 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
+use creso_kit::{App, BorrowAppContext as _, Context, Window};
 use creso_ui_agents::agent_registry::runtime::StoreLoadState;
 use creso_ui_agents::host::AgentHost;
-use gpui_kit::{App, BorrowAppContext as _, Context, Window};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;

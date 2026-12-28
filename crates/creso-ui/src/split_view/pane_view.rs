@@ -7,7 +7,7 @@
 //! never invalidates another.
 
 use creso_core::{DocumentId, PaneId, SplitAxis, SplitNode};
-use gpui_kit::{Context, IntoElement, Render, Styled as _, WeakEntity, Window, div};
+use creso_kit::{Context, IntoElement, Render, Styled as _, WeakEntity, Window, div};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::render_cx::RenderCx;

@@ -4,7 +4,7 @@
 //! is remembered for that project folder only (`extension_status_hidden` in the config); a
 //! hidden item is not visible, so its extension does no work for it.
 
-use gpui_kit::{Action, Context};
+use creso_kit::{Action, Context};
 
 use super::model::ViewKey;
 use crate::workspace::CresoWorkspace;

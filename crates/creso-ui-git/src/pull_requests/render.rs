@@ -2,15 +2,15 @@
 
 use crate::gh_setup::{NeedsGh, render_gh_setup};
 use creso_github::PullRequestSummary;
-use creso_ui_shared::render_span;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use creso_ui_shared::render_span;
 
 use super::model::{Loadable, short_date, summary_badges};
 use super::view::PullRequestsView;

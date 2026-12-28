@@ -1,6 +1,6 @@
 use super::{all, catalog, resolve};
 use creso_core::app_icon::{AppIconChoice, DEFAULT_ICON_ID, LEGACY_ICON_ID};
-use gpui_kit::AssetSource;
+use creso_kit::AssetSource;
 use std::error::Error;
 
 #[test]

@@ -51,8 +51,8 @@ pub(crate) use prepare::tests::git as test_git;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 use creso_pilot::FleetEvent;
-use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global};
 
 pub use creso_ui_agents::model_catalog::{ModelCatalog, ModelChoice, live_catalog_menu};
 pub use follow::Follow;

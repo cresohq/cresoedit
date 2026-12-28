@@ -29,8 +29,8 @@ use std::time::Instant;
 use creso_core::{Document, DocumentId};
 use creso_extensions::addons::NativeExtension;
 use creso_extensions::language_tools::{DocumentInfo, LanguageTools};
-use gpui_kit::component::input::{InputEditsEvent, Rope};
-use gpui_kit::{App, Context, Task};
+use creso_kit::component::input::{InputEditsEvent, Rope};
+use creso_kit::{App, Context, Task};
 
 pub(crate) use self::editor_tools::EditorTools;
 use self::editor_tools::{Attach, visible_bytes};
@@ -477,8 +477,8 @@ pub(crate) fn document_path(ws: &CresoWorkspace, doc_id: DocumentId) -> Option<s
 }
 
 /// The Problems list and quick fix actions of the workspace root.
-pub(crate) fn with_actions(root: gpui_kit::Div, cx: &WorkspaceCx<'_>) -> gpui_kit::Div {
-    use gpui_kit::InteractiveElement as _;
+pub(crate) fn with_actions(root: creso_kit::Div, cx: &WorkspaceCx<'_>) -> creso_kit::Div {
+    use creso_kit::InteractiveElement as _;
     root.on_action(cx.listener(problems::on_show_problems))
         .on_action(cx.listener(fixes::on_apply_fix))
         .on_action(cx.listener(navigation::on_find_references))

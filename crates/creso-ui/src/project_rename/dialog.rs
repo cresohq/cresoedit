@@ -4,14 +4,14 @@ use crate::modals::name_prompt_card;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
-use creso_projects::ProjectEntry;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
+use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Styled as _, Subscription,
     Window, div, prelude::FluentBuilder as _,
 };
+use creso_projects::ProjectEntry;
 
 use super::Renamed;
 use crate::home_path::compact_home_path;

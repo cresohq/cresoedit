@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "macos")]
 use std::process::Command;
 
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Context, Pixels, Point, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Context, Pixels, Point, Window};
 use tracing::warn;
 
 use super::CresoWorkspace;

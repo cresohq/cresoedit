@@ -1,7 +1,7 @@
 /// Key context of the grid.
 pub const CUSTOM_EDITOR_CONTEXT: &str = "CustomEditor";
 
-gpui_kit::actions!(
+creso_kit::actions!(
     custom_editor,
     [
         #[derive(Eq)]

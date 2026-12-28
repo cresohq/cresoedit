@@ -1,8 +1,8 @@
 //! The Mac keyboard hint and the "Capture desktop shortcuts" row under the Shortcut style row
 //! (Linux, macOS style). Decisions and strings live in [`crate::desktop_shortcuts`].
 
-use gpui_kit::component::{ActiveTheme, Disableable as _, switch::Switch};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use creso_kit::component::{ActiveTheme, Disableable as _, switch::Switch};
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 
 use crate::desktop_shortcuts::{CAPTURE_TITLE, SETTINGS_HINT, capture_row, current_support};
 use crate::workspace::CresoWorkspace;

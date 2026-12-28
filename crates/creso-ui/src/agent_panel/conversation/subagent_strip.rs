@@ -4,9 +4,9 @@
 //! without subagents pay nothing.
 
 use creso_agents::{ActiveSubagent, AgentRunState, active_subagents};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::ActiveTheme;
+use creso_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
 
 use super::background::{MAX_ROW_CHARS, running_work_strip};
 use super::formatting::{active_subagents_heading, subagent_activity, subagent_heading};

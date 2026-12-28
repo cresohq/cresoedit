@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use creso_agents::ProviderId;
 use creso_core::clock::unix_secs_signed;
 use creso_github::GhCli;
+use creso_kit::{App, Context};
 use creso_pilot::routine::run::{
     branch_name, chat_title, exhausted_outcome, provider_order, takeover_prompt,
 };
@@ -19,7 +20,6 @@ use creso_pilot::{
     FailureKind, PilotProvider, PilotSettings, classify_failure, config_with_thinking,
     resolve_thinking,
 };
-use gpui_kit::{App, Context};
 use jiff::ZonedDateTime;
 
 use super::project::RoutineProject;

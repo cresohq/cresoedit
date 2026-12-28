@@ -1,6 +1,6 @@
 //! Hooks for the render-count scenarios of the agent chat lists (`perf_harness`).
 
-use gpui_kit::{App, Bounds, Context, Pixels};
+use creso_kit::{App, Bounds, Context, Pixels};
 
 use crate::agent_panel::AgentPanelView;
 

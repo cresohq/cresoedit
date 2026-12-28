@@ -29,7 +29,7 @@ done
         registry: Arc::default(),
         window: 1,
     };
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let executor = cx.update(|app| app.background_executor().clone());
     let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
     cx.update(|app| AgentRegistry::init(&[], app));

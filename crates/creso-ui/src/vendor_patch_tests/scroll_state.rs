@@ -1,4 +1,4 @@
-//! Tests of the scroll state patch in `vendor/gpui-fast` (`fast/splice.rs`).
+//! Tests of the scroll state patch in `kit/creso-kit-engine` (`fast/splice.rs`).
 //!
 //! A cached view drawn again around a nested list that was scrolled to an item and notified
 //! (the Explorer inside the sidebar, revealing the active file) kept the scroll state as it was
@@ -8,7 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, ScrollStrategy,
     StyleRefinement, Styled as _, TestAppContext, UniformListScrollHandle, VisualTestContext,
     Window, div, px, uniform_list,
@@ -154,7 +154,7 @@ impl Fixture {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_frame_around_a_scrolled_list_is_not_built_again_later(cx: &mut TestAppContext) {
     let mut fixture = Fixture::open(1, cx);
     let (frame, lists) = fixture.builds();
@@ -177,7 +177,7 @@ fn a_frame_around_a_scrolled_list_is_not_built_again_later(cx: &mut TestAppConte
 
 /// Two lists that follow the same scroll handle are both built by the scroll, the second one
 /// without being notified. The frame is drawn around both and stays up to date.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_frame_around_two_lists_scrolled_together_is_not_built_again_later(cx: &mut TestAppContext) {
     let mut fixture = Fixture::open(2, cx);
     let (frame, lists) = fixture.builds();

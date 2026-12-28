@@ -1,11 +1,11 @@
 //! Dictating into the message field: the transcript joins whatever is written there by then.
 
-use gpui_kit::TestAppContext;
-use gpui_kit::component::speech::SpeechEvent;
+use creso_kit::TestAppContext;
+use creso_kit::component::speech::SpeechEvent;
 
 use super::super::fixture::{Harness, OpenFile};
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_dictation_keeps_text_written_before_and_while_it_runs(cx: &mut TestAppContext) {
     let harness = boot_with_chat("dictation_keeps_text", cx);
@@ -24,7 +24,7 @@ fn a_dictation_keeps_text_written_before_and_while_it_runs(cx: &mut TestAppConte
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_dictation_into_an_empty_field_keeps_text_typed_meanwhile(cx: &mut TestAppContext) {
     let harness = boot_with_chat("dictation_into_empty_field", cx);
@@ -34,7 +34,7 @@ fn a_dictation_into_an_empty_field_keeps_text_typed_meanwhile(cx: &mut TestAppCo
     assert_eq!(draft(&harness, cx), "Typed. Spoken.");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn discarding_a_dictation_keeps_text_typed_meanwhile(cx: &mut TestAppContext) {
     let harness = boot_with_chat("dictation_discarded", cx);

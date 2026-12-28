@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{
+use creso_kit::{
     Modifiers, MouseButton, NavigationDirection, TestAppContext, VisualTestContext, point, px,
 };
 
@@ -46,12 +46,12 @@ fn long_path(harness: &Harness, cx: &TestAppContext) -> Option<PathBuf> {
     })
 }
 
-fn act(harness: &Harness, cx: &mut TestAppContext, action: impl gpui_kit::Action) {
+fn act(harness: &Harness, cx: &mut TestAppContext, action: impl creso_kit::Action) {
     cx.dispatch_action(harness.window, action);
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn go_back_and_forward_through_jumps(cx: &mut TestAppContext) {
     let harness = Harness::boot("go_back_and_forward", OpenFile::MainAndLong, cx);
@@ -111,7 +111,7 @@ fn go_back_and_forward_through_jumps(cx: &mut TestAppContext) {
     assert_eq!(caret(&harness, cx), at("main.rs", 0));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_far_click_in_the_same_file_is_a_jump(cx: &mut TestAppContext) {
     let harness = Harness::boot("far_click_jump", OpenFile::Long, cx);

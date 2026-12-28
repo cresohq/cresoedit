@@ -7,9 +7,9 @@ use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::formatting::reset_formatter_prompts;
 use creso_core::ImageToolbarPosition;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
-use gpui_kit::{Context, Div};
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
+use creso_kit::{Context, Div};
 
 const EDITORCONFIG_KEYWORDS: &[&str] = &[
     "editorconfig",

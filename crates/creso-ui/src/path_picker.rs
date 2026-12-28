@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, PathPromptOptions, SharedString};
+use creso_kit::{App, PathPromptOptions, SharedString};
 use tracing::warn;
 
 /// Asks for one folder. `Ok(None)` when the user cancels, `Err` when the dialog cannot be shown.

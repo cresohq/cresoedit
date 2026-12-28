@@ -2,13 +2,13 @@
 
 use crate::workspace::render_cx::RenderCx;
 use creso_core::{Document, DocumentId, LanguageId, PaneId};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{
     Copy, Cut, EditorState, GoToDefinition, Paste, SelectAll, ToggleCodeActions,
 };
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::component::text::{TextView, TextViewState};
-use gpui_kit::{
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::component::text::{TextView, TextViewState};
+use creso_kit::{
     Action, AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement,
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
 };
@@ -172,7 +172,7 @@ impl CresoWorkspace {
     pub(super) fn previewed_text(
         &self,
         source_id: DocumentId,
-        cx: &gpui_kit::App,
+        cx: &creso_kit::App,
     ) -> Option<String> {
         let preview = self.markdown_preview_for_source(source_id)?;
         let view = &self.markdown_previews.get(&preview)?.view;
@@ -249,7 +249,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .w_full()
-                    .max_w(gpui_kit::rems(60.))
+                    .max_w(creso_kit::rems(60.))
                     .mx_auto()
                     .p_6()
                     .child(TextView::new(&preview.view).selectable(true)),

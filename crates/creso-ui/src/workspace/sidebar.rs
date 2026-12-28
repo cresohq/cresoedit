@@ -6,7 +6,7 @@ use crate::app_state;
 use crate::git_panel::SidebarTab;
 use crate::sidebar::{OutlineSource, OutlineStatus};
 use creso_core::{DocumentId, SidebarPosition};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 use std::path::Path;
 
 mod batch;

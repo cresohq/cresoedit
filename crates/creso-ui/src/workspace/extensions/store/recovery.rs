@@ -1,15 +1,15 @@
 //! One signed catalog request, one recovery prompt, and one update toast across startup windows.
 use super::{CresoWorkspace, trust, update_ui, updates};
 use creso_extensions::addons::{Inventory, Release, StoreCatalog};
-use futures_util::{FutureExt, future::Shared};
-use gpui_kit::component::{
+use creso_kit::component::{
     WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
     scroll::ScrollableElement as _,
 };
-use gpui_kit::{Context, Global, Task, WeakEntity, Window};
-use gpui_kit::{ParentElement, Pixels, SharedString, Styled, div, px};
+use creso_kit::{Context, Global, Task, WeakEntity, Window};
+use creso_kit::{ParentElement, Pixels, SharedString, Styled, div, px};
+use futures_util::{FutureExt, future::Shared};
 use std::sync::Arc;
 
 /// Height of the trust dialog without its detail text (padding, title, footer), in rem.
@@ -29,13 +29,13 @@ struct Recovery {
 impl Global for Recovery {}
 
 /// Whether no window has decided on this start's extension update toast yet.
-pub(super) fn announcing(cx: &gpui_kit::App) -> bool {
+pub(super) fn announcing(cx: &creso_kit::App) -> bool {
     !cx.try_global::<Recovery>()
         .is_some_and(|recovery| recovery.announced)
 }
 
 /// Claims the start toast for this window; `false` when another window already did.
-pub(super) fn claim_announcement(cx: &mut gpui_kit::App) -> bool {
+pub(super) fn claim_announcement(cx: &mut creso_kit::App) -> bool {
     let recovery = cx.default_global::<Recovery>();
     !std::mem::replace(&mut recovery.announced, true)
 }
@@ -55,7 +55,7 @@ pub(super) fn track_batch(running: bool, cx: &mut Context<'_, CresoWorkspace>) {
 }
 
 /// Whether an extension change or install batch still runs in this or another window.
-fn busy(ws: &CresoWorkspace, cx: &gpui_kit::App) -> bool {
+fn busy(ws: &CresoWorkspace, cx: &creso_kit::App) -> bool {
     let state = &ws.extensions.addons;
     state.change != super::Change::Idle
         || state.batch.has_pending_work()
@@ -308,7 +308,7 @@ fn whole_lines(available: Pixels, line_height: Pixels) -> Pixels {
 #[cfg(test)]
 mod tests {
     use super::whole_lines;
-    use gpui_kit::px;
+    use creso_kit::px;
 
     #[test]
     fn the_detail_height_is_a_whole_number_of_lines() {

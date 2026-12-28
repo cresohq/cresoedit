@@ -7,9 +7,9 @@ use std::sync::Arc;
 use creso_core::clock::unix_secs_signed;
 use creso_core::{Document, DocumentId, PaneId};
 use creso_git::{FileBlame, LineBlame};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{
     AnyElement, AvailableSpace, Bounds, Context, IntoElement as _, ParentElement as _, Pixels,
     Styled as _, Window, canvas, div, point, px, size,
 };

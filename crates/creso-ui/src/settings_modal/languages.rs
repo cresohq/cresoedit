@@ -1,9 +1,9 @@
 use super::section::{SettingsSection, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 use creso_core::language_addons::ADDONS;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::{Sizable, button::Button};
-use gpui_kit::{Context, Div, IntoElement};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::{Sizable, button::Button};
+use creso_kit::{Context, Div, IntoElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_languages(

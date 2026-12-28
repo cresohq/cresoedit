@@ -13,13 +13,13 @@ pub(crate) use self::firewall::{
 };
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription, Window, div,
 };
 

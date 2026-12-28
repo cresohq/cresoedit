@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use creso_core::{CoreError, Document, DocumentId, DocumentTextSnapshot, ReloadSpec};
+use creso_kit::{Context, Window};
 use creso_projects::ChangedPaths;
-use gpui_kit::{Context, Window};
 
 use super::reload_filter::filter_open_documents_for_reload;
 use crate::workspace::CresoWorkspace;

@@ -10,11 +10,11 @@
 use std::collections::BTreeMap;
 
 use creso_agents::ProviderId;
+use creso_kit::Context;
 use creso_pilot::{
     IssueResult, PilotSettings, ResumePoint, chat_title, resume_prompt, retryable_failures,
     worktree_path,
 };
-use gpui_kit::Context;
 
 use super::chat_start::{Resume, ResumeOf};
 use super::ops;

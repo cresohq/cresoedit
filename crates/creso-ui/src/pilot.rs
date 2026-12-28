@@ -2,8 +2,8 @@
 
 pub(crate) mod automation;
 
+use creso_kit::{AppContext as _, Context, WeakEntity, Window};
 use creso_ui_pilot::{WindowAction, WindowActions};
-use gpui_kit::{AppContext as _, Context, WeakEntity, Window};
 
 use crate::settings_modal::SettingsCategory;
 use crate::workspace::{CresoWorkspace, pull_requests};

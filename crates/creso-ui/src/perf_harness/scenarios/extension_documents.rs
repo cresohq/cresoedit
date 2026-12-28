@@ -13,7 +13,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 
 use creso_core::DocumentId;
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use creso_kit::{AnyWindowHandle, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile, sandbox_home};
 use crate::workspace::extensions::saved_document_hooks as hooks;
@@ -169,7 +169,7 @@ fn install_provider(note: &str) -> PathBuf {
     folder
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_save_updates_the_clean_tab_of_the_other_window(cx: &mut TestAppContext) {
     let mut windows = Windows::boot("extension_documents", "one\r\ntwo\r\nthree\r\n", cx);
@@ -202,7 +202,7 @@ fn a_save_updates_the_clean_tab_of_the_other_window(cx: &mut TestAppContext) {
     assert_eq!(windows.text(first, cx), "ab one\ntOW\nthree\n");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn unsaved_edits_of_the_other_window_stay_and_cannot_overwrite(cx: &mut TestAppContext) {
     let mut windows = Windows::boot("extension_documents_dirty", "text\n", cx);
@@ -224,7 +224,7 @@ fn unsaved_edits_of_the_other_window_stay_and_cannot_overwrite(cx: &mut TestAppC
 
 /// Text typed while the save runs stays in the saving window. Closing its tab in that moment does
 /// not keep the save from the other window.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_other_window_gets_exactly_the_saved_text(cx: &mut TestAppContext) {
     let mut windows = Windows::boot("extension_documents_in_flight", "text\n", cx);
@@ -253,7 +253,7 @@ fn the_other_window_gets_exactly_the_saved_text(cx: &mut TestAppContext) {
     assert_eq!(windows.text(second, cx), "saved newer text\n");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_markdown_preview_in_the_other_window_follows(cx: &mut TestAppContext) {
     let mut windows = Windows::boot("extension_documents_preview", "text\n", cx);

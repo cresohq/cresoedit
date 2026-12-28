@@ -1,0 +1,55 @@
+[package]
+name = "creso-kit-platform"
+version = "0.1.0"
+edition = "2024"
+description = "Picks the platform layer of creso-kit for the target."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_platform"
+path = "src/gpui_platform.rs"
+test = false
+doctest = false
+
+[features]
+default = []
+font-kit = ["gpui_platform_macos/font-kit"]
+headless-renderer = [
+    "gpui/headless-renderer",
+    "gpui_platform_macos/headless-renderer",
+    "gpui_platform_windows/headless-renderer",
+    "gpui_renderer_wgpu/headless-renderer",
+]
+test-support = [
+    "gpui/test-support",
+    "gpui_platform_macos/test-support",
+    "gpui_platform_windows/test-support",
+    "gpui_renderer_wgpu/test-support",
+    "headless-renderer",
+    "text-system",
+]
+text-system = ["font-kit", "gpui_renderer_wgpu"]
+wayland = ["gpui_platform_linux/wayland"]
+windows-manifest-provided-by-host = ["gpui_platform_windows/windows-manifest-provided-by-host"]
+x11 = ["gpui_platform_linux/x11"]
+
+[dependencies]
+anyhow = "1.0.86"
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gpui_platform_linux = { path = "../creso-kit-linux", package = "creso-kit-linux", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpui_renderer_wgpu = { path = "../creso-kit-wgpu", package = "creso-kit-wgpu", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+gpui_platform_macos = { path = "../creso-kit-macos", package = "creso-kit-macos", default-features = false }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+gpui_platform_windows = { path = "../creso-kit-windows", package = "creso-kit-windows" }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

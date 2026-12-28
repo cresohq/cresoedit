@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use creso_agents::BackgroundTaskState;
+use creso_kit::{Context, Task, Window};
 use creso_terminal::{TerminalError, TerminalSession};
 use creso_ui_shared::background_task::FollowKey;
-use gpui_kit::{Context, Task, Window};
 
 use super::background_follow::{
     FOLLOW_PROGRAM, FollowEnding, FollowedTask, ended_notice, follow_args, follow_tab_label,

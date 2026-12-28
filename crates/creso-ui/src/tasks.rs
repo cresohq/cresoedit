@@ -12,10 +12,10 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 
+use creso_kit::Context;
 use creso_projects::ProjectTask;
 use creso_projects::tasks::load_tasks;
 use creso_ui_terminal::TaskRun;
-use gpui_kit::Context;
 
 pub(crate) use bridge::{
     close_task_form, copy_tasks_file_path, move_task_picker_selection, on_run_task,

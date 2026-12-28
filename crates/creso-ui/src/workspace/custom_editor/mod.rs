@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 use creso_core::DocumentId;
 use creso_extensions::editors::ExtensionEditors;
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 pub(crate) use queue::SaveTarget;
 pub(crate) use view::{CustomEditorEvent, CustomEditorView};
@@ -228,7 +228,7 @@ impl CustomEditorTabs {
         doc_id: DocumentId,
         path: PathBuf,
         choice: EditorChoice,
-        buffer: Option<Entity<gpui_kit::component::input::EditorState>>,
+        buffer: Option<Entity<creso_kit::component::input::EditorState>>,
         window: &Window,
         cx: &mut Context<'_, CresoWorkspace>,
     ) -> Option<Entity<CustomEditorView>> {

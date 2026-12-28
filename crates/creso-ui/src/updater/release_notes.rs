@@ -3,13 +3,13 @@
 use std::{fs, io, path::Path};
 
 use creso_core::{APP_VERSION, CoreError, app_support_dir, atomic_write};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     dialog::DialogFooter,
     text::TextView,
 };
-use gpui_kit::{App, FontWeight, ParentElement, SharedString, Styled, Window, div};
+use creso_kit::{App, FontWeight, ParentElement, SharedString, Styled, Window, div};
 use tracing::warn;
 
 use crate::app_state::AppState;

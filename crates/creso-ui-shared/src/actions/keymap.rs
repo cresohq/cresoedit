@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use creso_core::{KeyOverrides, KeymapPreset, ShortcutStyle};
-use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
+use creso_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, NoAction};
 use tracing::warn;
 
 use super::bindings::{plain_key_bindings, search_toggle_bindings, styled_key_bindings};

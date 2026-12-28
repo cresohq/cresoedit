@@ -5,12 +5,12 @@
 use std::collections::BTreeMap;
 
 use creso_core::clock::unix_secs;
+use creso_kit::{App, Context};
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext,
     QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
     issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
 };
-use gpui_kit::{App, Context};
 
 use super::ModelCatalog;
 use super::ops;

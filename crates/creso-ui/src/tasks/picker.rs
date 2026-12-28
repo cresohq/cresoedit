@@ -1,13 +1,13 @@
 //! Run Task picker: filter and run the project's tasks, and add, edit, rename or delete them.
 
-use creso_projects::TaskDraft;
-use creso_projects::tasks::{remove_task, upsert_task};
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
     Subscription, Window,
 };
+use creso_projects::TaskDraft;
+use creso_projects::tasks::{remove_task, upsert_task};
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{ProjectTasks, TaskRun};
 
@@ -48,7 +48,7 @@ pub(crate) struct TaskPicker {
 impl EventEmitter<TaskPickerEvent> for TaskPicker {}
 
 impl Focusable for TaskPicker {
-    fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _cx: &creso_kit::App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
@@ -97,7 +97,7 @@ impl TaskPicker {
     }
 
     /// `true` once the tasks file was read, so edits never overwrite tasks that are not loaded.
-    pub(super) fn can_edit(&self, cx: &gpui_kit::App) -> bool {
+    pub(super) fn can_edit(&self, cx: &creso_kit::App) -> bool {
         self.tasks.read(cx).is_editable()
     }
 
@@ -108,12 +108,12 @@ impl TaskPicker {
     }
 
     /// Indices into the loaded task list that match the filter, in saved order.
-    pub(super) fn visible_indices(&self, cx: &gpui_kit::App) -> Vec<usize> {
+    pub(super) fn visible_indices(&self, cx: &creso_kit::App) -> Vec<usize> {
         let query = self.filter.read(cx).value();
         self.tasks.read(cx).visible_indices(&query)
     }
 
-    fn clamp_selection(&mut self, cx: &gpui_kit::App) {
+    fn clamp_selection(&mut self, cx: &creso_kit::App) {
         let count = self.visible_indices(cx).len();
         self.selected = self.selected.min(count.saturating_sub(1));
     }

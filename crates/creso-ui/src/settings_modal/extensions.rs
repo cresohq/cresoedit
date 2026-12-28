@@ -1,7 +1,7 @@
 //! Settings → Extensions: update checks and the settings that enabled extensions declare.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, div};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};

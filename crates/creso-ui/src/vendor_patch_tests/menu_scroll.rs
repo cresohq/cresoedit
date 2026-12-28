@@ -1,12 +1,12 @@
-//! Tests of the `PopupMenu::scroll_to_checked` patch in `vendor/gpui-component` (#527).
+//! Tests of the `PopupMenu::scroll_to_checked` patch in `kit/creso-kit-component` (#527).
 //!
 //! A scrollable menu opens scrolled to its first checked item, the way a picker opens on its
 //! current value. A command menu whose checked rows are setting toggles (Git → More Actions)
 //! turns that off, so it opens at its first command.
 
-use gpui_kit::base::test_support::find;
-use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::{
+use creso_kit::base::test_support::find;
+use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
+use creso_kit::{
     Context, ElementId, Entity, IntoElement, ParentElement as _, Pixels, Render, Styled as _,
     TestAppContext, Window, div, px,
 };
@@ -55,9 +55,9 @@ fn first_item_top(cx: &mut TestAppContext, scroll_to_checked: bool) -> Pixels {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_command_menu_opens_at_its_first_item(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let commands = first_item_top(cx, false);
     assert!(
         commands >= px(0.0),
@@ -65,9 +65,9 @@ fn a_command_menu_opens_at_its_first_item(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_picker_still_opens_on_its_checked_item(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let picker = first_item_top(cx, true);
     assert!(
         picker < px(0.0),

@@ -1,6 +1,6 @@
 //! The minimap rows of Settings → Editor.
 
-use gpui_kit::{Context, Div};
+use creso_kit::{Context, Div};
 
 use crate::settings_modal::section::SettingsSection;
 use crate::workspace::CresoWorkspace;

@@ -2,7 +2,7 @@
 //!
 //! Free functions over [`CresoWorkspace`] so the coordinator does not grow another `impl` file.
 
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::recording::{KeySlot, ShortcutId, ShortcutRecording};
 use crate::actions::{

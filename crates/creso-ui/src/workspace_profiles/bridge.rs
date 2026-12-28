@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::workspace_profiles::{ApplyReport, ProfileSettings, WorkspaceProfile};
-use gpui_kit::{App, Context, Window, WindowId};
+use creso_kit::{App, Context, Window, WindowId};
 
 use super::registry::{self, ProfilesLoad};
 use crate::app_state::{self, open_windows_where};

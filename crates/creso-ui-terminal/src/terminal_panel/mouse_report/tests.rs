@@ -1,6 +1,6 @@
 use super::*;
 
-use gpui_kit::{NavigationDirection, point, px};
+use creso_kit::{NavigationDirection, point, px};
 
 const CELL: TerminalCellPos = TerminalCellPos::new(1, 2);
 

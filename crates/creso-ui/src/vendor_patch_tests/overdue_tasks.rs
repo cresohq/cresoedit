@@ -1,4 +1,4 @@
-//! Tests of the overdue task patch in `vendor/gpui-fast` (`fast/misc/overdue_tasks.rs`).
+//! Tests of the overdue task patch in `kit/creso-kit-engine` (`fast/misc/overdue_tasks.rs`).
 //!
 //! On macOS an animating window can keep the system's main queue from being served for seconds.
 //! Tasks waiting there (microphone audio, agent output) then run before the next frame.
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::sleep;
 use std::time::Duration;
 
-use gpui_kit::{ForegroundExecutor, PlatformDispatcher, Priority, RunnableVariant};
+use creso_kit::{ForegroundExecutor, PlatformDispatcher, Priority, RunnableVariant};
 
 /// A main queue that only runs its turns when told to.
 #[derive(Default)]

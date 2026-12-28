@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
-use gpui_kit::{
+use creso_kit::{
     AnyElement, App, Context, Focusable as _, IntoElement as _, ParentElement as _,
     StyleRefinement, Styled as _, Window,
 };
@@ -40,7 +40,7 @@ pub(crate) fn answer_dialog(
     key: &creso_extensions::session::SessionKey,
     handle: creso_extension_api::session::Handle,
     answer: creso_extension_api::dialog::Answer,
-    cx: &mut gpui_kit::App,
+    cx: &mut creso_kit::App,
 ) -> Result<(), creso_extension_api::dialog::Answer> {
     if !key.is_package() {
         return Err(answer);
@@ -71,7 +71,7 @@ pub(crate) fn run_extension_input(
     extension: &str,
     path: &Path,
     input: creso_extensions::editors::Input,
-    cx: &mut gpui_kit::App,
+    cx: &mut creso_kit::App,
 ) -> Result<(), &'static str> {
     let view = ws
         .extensions
@@ -123,10 +123,10 @@ pub(crate) fn attach_view(
 pub(crate) fn render_document(ws: &CresoWorkspace, doc_id: DocumentId, cx: &App) -> AnyElement {
     ws.extensions.custom_editors.view(doc_id).map_or_else(
         || {
-            gpui_kit::div()
+            creso_kit::div()
                 .p_4()
                 .text_sm()
-                .text_color(gpui_kit::component::ActiveTheme::theme(cx).muted_foreground)
+                .text_color(creso_kit::component::ActiveTheme::theme(cx).muted_foreground)
                 .child(tr!(
                     "extensions.custom_editor.no_installed_extension_opens_this_file"
                 ))
@@ -182,7 +182,7 @@ pub(crate) fn canvas_tile_requests_for_perf(ws: &CresoWorkspace, cx: &App) -> us
 #[cfg(test)]
 pub(crate) fn focused_canvas_for_perf(
     ws: &CresoWorkspace,
-) -> Option<gpui_kit::Entity<super::CustomEditorView>> {
+) -> Option<creso_kit::Entity<super::CustomEditorView>> {
     ws.active_focused_doc_id()
         .and_then(|id| ws.extensions.custom_editors.view(id))
         .cloned()

@@ -10,14 +10,14 @@
 use std::sync::Arc;
 
 use creso_git::UntrustedRepository;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use creso_kit::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::ToggleGitPanel;
 
 const COMMAND: &str = "git config --global --add safe.directory '%(prefix)///server/share/repo'";
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn an_untrusted_repository_shows_its_command_until_git_opens_it(cx: &mut TestAppContext) {
     let harness = Harness::boot("git_untrusted", OpenFile::Main, cx);
@@ -43,7 +43,7 @@ fn an_untrusted_repository_shows_its_command_until_git_opens_it(cx: &mut TestApp
     };
     window_cx.simulate_click(copy.center(), Modifiers::default());
     let copied = window_cx
-        .read(gpui_kit::App::read_from_clipboard)
+        .read(creso_kit::App::read_from_clipboard)
         .and_then(|item| item.text());
     assert_eq!(copied.as_deref(), Some(COMMAND));
 

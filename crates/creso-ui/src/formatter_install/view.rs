@@ -1,10 +1,12 @@
 //! Rendering of the missing-formatter modal.
 
 use crate::modals::modal_card;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div};
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
+    Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
+};
 
 use super::{FormatterInstall, InstallPhase};
 use crate::install_prompt::{command_box, output_box};

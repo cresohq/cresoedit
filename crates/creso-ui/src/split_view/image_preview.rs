@@ -6,11 +6,11 @@ use std::rc::Rc;
 use crate::preview_toolbar::{PreviewToolbar, ZoomControls};
 use crate::workspace::{CresoWorkspace, ImageViewMode, ImageViewerState};
 use creso_core::{Document, DocumentId, ImageToolbarPosition, PaneId, format_image_size_label};
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Selectable, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Selectable, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, PinchEvent, Pixels, Point, ScrollEvent,
     Styled, StyledImage, div, img, px, relative,

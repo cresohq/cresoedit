@@ -7,11 +7,11 @@ use crate::symbol_navigation::lsp_range_for_bytes;
 use creso_core::{
     DetectedUrl, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, find_urls_capped, url_at_offset_in_line,
 };
-use gpui_kit::base::input::pointer_modifiers;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, InputHitArea, Rope, RopeExt as _, TextDecoration};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{
+use creso_kit::base::input::pointer_modifiers;
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{EditorState, InputHitArea, Rope, RopeExt as _, TextDecoration};
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::{
     AnyTooltip, AnyView, App, AppContext as _, Bounds, Context, CursorStyle, Entity,
     HighlightStyle, HitboxBehavior, IntoElement, MouseDownEvent, MouseMoveEvent,
     ParentElement as _, Pixels, Point, Render, Styled, UnderlineStyle, Window, canvas, div, point,

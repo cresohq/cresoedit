@@ -29,6 +29,26 @@ members = [
     "crates/creso-ui-shared",
     "crates/creso-ui-terminal",
     "crates/creso-app",
+    "kit/creso-kit",
+    "kit/creso-kit-apple",
+    "kit/creso-kit-assets",
+    "kit/creso-kit-base",
+    "kit/creso-kit-component",
+    "kit/creso-kit-d3d11",
+    "kit/creso-kit-derive-refineable",
+    "kit/creso-kit-engine",
+    "kit/creso-kit-engine-macros",
+    "kit/creso-kit-linux",
+    "kit/creso-kit-macos",
+    "kit/creso-kit-macros",
+    "kit/creso-kit-platform",
+    "kit/creso-kit-refineable",
+    "kit/creso-kit-scheduler",
+    "kit/creso-kit-shared-string",
+    "kit/creso-kit-sum-tree",
+    "kit/creso-kit-util",
+    "kit/creso-kit-wgpu",
+    "kit/creso-kit-windows",
     "extensions/joplin",
     "extensions/color-picker",
     "extensions/image-editor",
@@ -75,7 +95,8 @@ creso-ui-pilot = { path = "crates/creso-ui-pilot" }
 creso-ui-shared = { path = "crates/creso-ui-shared" }
 creso-ui-terminal = { path = "crates/creso-ui-terminal" }
 
-gpui-kit = { version = "1.1", default-features = false, features = ["component", "assets", "x11", "speech"] }
+creso-kit-linux = { path = "kit/creso-kit-linux", default-features = false }
+creso-kit = { path = "kit/creso-kit", default-features = false, features = ["component", "assets", "x11", "speech"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
@@ -181,24 +202,4 @@ strip = "symbols"
 # Every GPUI crate comes from vendor/, for all platforms, and so do other crates we patch. See
 # vendor/README.md for their origin and our changes.
 [patch.crates-io]
-gpui-base = { path = "vendor/gpui-base" }
-gpui-component = { path = "vendor/gpui-component" }
-gpui-fast = { path = "vendor/gpui-fast" }
-gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
-gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
-gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
-gpui-fast-macos = { path = "vendor/gpui-fast-macos" }
-gpui-fast-macros = { path = "vendor/gpui-fast-macros" }
-gpui-fast-platform = { path = "vendor/gpui-fast-platform" }
-gpui-fast-scheduler = { path = "vendor/gpui-fast-scheduler" }
-gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
-gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
-gpui-kit = { path = "vendor/gpui-kit" }
-gpui-kit-assets = { path = "vendor/gpui-kit-assets" }
-gpui-pre-macros = { path = "vendor/gpui-pre-macros" }
-gpui_derive_refineable = { path = "vendor/gpui_derive_refineable" }
-gpui_refineable = { path = "vendor/gpui_refineable" }
-gpui_shared_string = { path = "vendor/gpui_shared_string" }
-gpui_sum_tree = { path = "vendor/gpui_sum_tree" }
-gpui_util = { path = "vendor/gpui_util" }
 zbus = { path = "vendor/zbus" }

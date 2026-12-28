@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_agents::{AgentError, AttachedImage, ContextAttachment, LocalSessionId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use crate::agent_panel::AgentSessionState;

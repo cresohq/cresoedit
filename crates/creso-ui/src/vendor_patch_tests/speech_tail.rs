@@ -1,4 +1,4 @@
-//! Tests of the `SpeechState::stop_tail` patch in `vendor/gpui-component`.
+//! Tests of the `SpeechState::stop_tail` patch in `kit/creso-kit-component`.
 //!
 //! Local Whisper dictation keeps the microphone open for a moment after the user stops, so a
 //! word that is still fading out reaches the recognizer instead of being cut off.
@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui_kit::component::speech::{
+use creso_kit::component::speech::{
     AudioFormat, AudioInput, AudioSink, RecognitionSession, SpeechError, SpeechRecognizer,
     SpeechSink, SpeechState, SpeechStatus,
 };
-use gpui_kit::{App, AppContext as _, Entity, Subscription, TestAppContext};
+use creso_kit::{App, AppContext as _, Entity, Subscription, TestAppContext};
 
 const TAIL: Duration = Duration::from_millis(300);
 
@@ -103,7 +103,7 @@ pub(super) fn push_samples(input: &Input, samples: Vec<i16>, cx: &TestAppContext
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn audio_during_the_tail_reaches_the_recognizer(cx: &mut TestAppContext) {
     let (state, recognizer, input) = started(TAIL, cx);
     push(&input, 160, cx);
@@ -130,7 +130,7 @@ fn audio_during_the_tail_reaches_the_recognizer(cx: &mut TestAppContext) {
     assert_eq!(recognizer.0.borrow().samples, 240, "nothing after the tail");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn without_a_tail_stop_finishes_at_once(cx: &mut TestAppContext) {
     let (state, recognizer, input) = started(Duration::ZERO, cx);
     push(&input, 160, cx);
@@ -142,7 +142,7 @@ fn without_a_tail_stop_finishes_at_once(cx: &mut TestAppContext) {
     assert_eq!(recognizer.0.borrow().samples, 160);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn cancelling_during_the_tail_ends_the_session(cx: &mut TestAppContext) {
     let (state, recognizer, input) = started(TAIL, cx);
     state.update(cx, SpeechState::stop);

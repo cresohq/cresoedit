@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::ProviderId;
 use creso_github::GhStatus;
+use creso_kit::TestAppContext;
 use creso_pilot::{PilotProvider, PilotSettings};
 use creso_remote::{PilotControl, PilotStatusDto, RemoteBridge, workspace_id_for_path};
-use gpui_kit::TestAppContext;
 
 use super::{PilotSyncKey, handle_control, needs_sync, sync_pilots};
 use crate::pilot::PilotHub;
@@ -21,7 +21,7 @@ fn sent(bridge: &RemoteBridge) -> Option<PilotStatusDto> {
 
 /// Settings loaded first, `gh` detected afterwards: the overview is sent again without the
 /// "gh must be installed" blocker, although the Pilot itself did not change.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[expect(clippy::expect_used, reason = "test setup")]
 fn gh_detected_after_the_settings_sends_the_overview_again(cx: &TestAppContext) {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -79,7 +79,7 @@ fn gh_detected_after_the_settings_sends_the_overview_again(cx: &TestAppContext) 
 
 /// Creso Pilot turned off: a project the Companion shows gets the reason it cannot start, any
 /// other project is not sent at all, and Play does nothing.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[expect(clippy::expect_used, reason = "test setup")]
 fn a_pilot_turned_off_cannot_be_started_from_the_phone(cx: &TestAppContext) {
     let dir = tempfile::tempdir().expect("temp dir");

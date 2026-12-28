@@ -1,7 +1,7 @@
 use super::*;
 use crate::theme::{Scheme, ThemeCategory};
 use creso_core::theme::{DARK_DEFAULT, DEFAULT_DARK, DEFAULT_LIGHT};
-use gpui_kit::rgb;
+use creso_kit::rgb;
 use std::{collections::BTreeMap, rc::Rc};
 
 fn catalog() -> ThemeCatalog {

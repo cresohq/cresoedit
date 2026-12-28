@@ -1,9 +1,9 @@
-use gpui_kit::AssetSource;
+use creso_kit::AssetSource;
 
 use super::CresoAssets;
 
 #[test]
-fn sidebar_cursor_icons_are_embedded() -> gpui_kit::Result<()> {
+fn sidebar_cursor_icons_are_embedded() -> creso_kit::Result<()> {
     for path in [
         "sidebar/files.svg",
         "sidebar/search.svg",
@@ -32,7 +32,7 @@ fn sidebar_cursor_icons_are_embedded() -> gpui_kit::Result<()> {
 
 /// Provider icons share one canvas and content box so dock/settings pills stay even.
 #[test]
-fn agent_provider_icons_share_uniform_frame() -> gpui_kit::Result<()> {
+fn agent_provider_icons_share_uniform_frame() -> creso_kit::Result<()> {
     const CANVAS: u32 = 64;
     const INSET: u32 = 6;
     const PLATE: u32 = CANVAS - 2 * INSET;
@@ -71,7 +71,7 @@ fn agent_provider_icons_share_uniform_frame() -> gpui_kit::Result<()> {
     Ok(())
 }
 
-fn load_provider_icon(provider: creso_agents::ProviderId) -> gpui_kit::Result<image::RgbaImage> {
+fn load_provider_icon(provider: creso_agents::ProviderId) -> creso_kit::Result<image::RgbaImage> {
     let path = format!("agents/{}.png", provider.as_str());
     let data = CresoAssets.load(&path)?.ok_or_else(|| {
         std::io::Error::new(
@@ -115,7 +115,7 @@ fn mark_extent(image: &image::RgbaImage) -> Option<u32> {
 /// Every provider mark sits on a plate and reads about the same size, so a bare mark that
 /// fills the whole box (Claude) no longer looks bigger than a plated one (Cursor) on dark themes.
 #[test]
-fn agent_provider_marks_share_optical_size() -> gpui_kit::Result<()> {
+fn agent_provider_marks_share_optical_size() -> creso_kit::Result<()> {
     const MIN_MARK: u32 = 28;
     const MAX_MARK: u32 = 46;
 
@@ -143,7 +143,7 @@ fn agent_provider_marks_share_optical_size() -> gpui_kit::Result<()> {
     reason = "test scans the crate sources on the test thread"
 )]
 fn every_icon_used_in_the_ui_is_embedded() -> Result<(), Box<dyn std::error::Error>> {
-    use gpui_kit::assets::IconName;
+    use creso_kit::assets::IconName;
 
     fn collect(dir: &std::path::Path, out: &mut Vec<String>) -> std::io::Result<()> {
         for entry in std::fs::read_dir(dir)? {

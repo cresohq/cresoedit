@@ -5,12 +5,12 @@ use std::path::Path;
 
 use crate::modals::quick_open_row;
 use creso_core::{Document, DocumentId};
-use creso_projects::SymbolDef;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::Position;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::Position;
+use creso_kit::{
     Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
 };
+use creso_projects::SymbolDef;
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::documents::PreviewCaret;

@@ -1,14 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId, LanguageId};
-use creso_projects::{QuickOpenMatch, fuzzy_search_files};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
-use gpui_kit::{
+use creso_kit::component::input::{Input, InputState};
+use creso_kit::component::{ActiveTheme, Icon, IconName, Sizable};
+use creso_kit::{
     AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };
+use creso_projects::{QuickOpenMatch, fuzzy_search_files};
 
 use crate::command_palette::{PaletteCommand, workspace_commands};
 use crate::workspace::{CresoWorkspace, matching_addon_commands};

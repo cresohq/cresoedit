@@ -1,11 +1,11 @@
 //! TODO Explorer rows in the Quick Open list.
 
 use crate::modals::quick_open_row;
-use creso_projects::MarkerHit;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, relative,
 };
+use creso_projects::MarkerHit;
 
 use crate::workspace::CresoWorkspace;
 

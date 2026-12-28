@@ -1,8 +1,8 @@
 //! Root workspace action registration and event routing.
 
 use creso_core::{Document, LanguageId, MoveDirection};
-use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::{
+use creso_kit::component::input::{Redo, Undo};
+use creso_kit::{
     Context, Div, ExternalPaths, Focusable as _, InteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _,
 };

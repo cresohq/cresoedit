@@ -9,7 +9,7 @@ use creso_extensions::ExtensionError;
 use creso_extensions::editors::{
     Effect, ExtensionEditors, Input, Layout, OpenDocument, Recovery, Selection,
 };
-use gpui_kit::{ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, SharedString};
+use creso_kit::{ClipboardItem, Context, EventEmitter, FocusHandle, Focusable, SharedString};
 
 use super::model::{PAGE, RowCache};
 use super::queue::{Operation, Queue, SaveTarget};
@@ -91,7 +91,7 @@ pub(crate) struct CustomEditorView {
 impl EventEmitter<CustomEditorEvent> for CustomEditorView {}
 
 impl Focusable for CustomEditorView {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _: &creso_kit::App) -> FocusHandle {
         self.focus.clone()
     }
 }

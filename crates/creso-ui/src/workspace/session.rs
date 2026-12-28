@@ -8,7 +8,7 @@ pub(crate) use editor_state::RestoredTabs;
 
 use crate::app_state;
 use creso_core::{Document, DocumentId, WindowSession};
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 impl CresoWorkspace {
     /// Returns the active [`Document`] inside the currently focused split pane.

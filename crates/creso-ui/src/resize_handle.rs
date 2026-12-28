@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui_kit::{
+use creso_kit::{
     App, Axis, CursorStyle, DispatchPhase, ElementId, Hitbox, HitboxBehavior, Hsla,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, Pixels, Point, Styled, Window, canvas, div, px,
@@ -170,7 +170,7 @@ pub(crate) fn resized(start: f32, travel: f32, grows_with_travel: bool, ui_scale
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::point;
+    use creso_kit::point;
 
     #[test]
     fn travel_follows_the_axis() {

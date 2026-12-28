@@ -1,4 +1,4 @@
-//! Tests the `vendor/gpui-component` patch in `SyntaxHighlighter::update_edits`:
+//! Tests the `kit/creso-kit-component` patch in `SyntaxHighlighter::update_edits`:
 //! a timed-out synchronous parse must reset the Tree-sitter parser before the
 //! next edit instead of resuming the cancelled parse against different text
 //! (or eagerly calling `parser.parse("", None).unwrap()`).
@@ -6,9 +6,9 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use gpui_kit::component::highlighter::SyntaxHighlighter;
-use gpui_kit::component::input::HighlightStyleResolver;
-use gpui_kit::{HighlightStyle, rgb};
+use creso_kit::component::highlighter::SyntaxHighlighter;
+use creso_kit::component::input::HighlightStyleResolver;
+use creso_kit::{HighlightStyle, rgb};
 use tree_sitter::{InputEdit, Point};
 
 struct TestColors;

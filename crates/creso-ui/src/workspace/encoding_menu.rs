@@ -2,8 +2,8 @@
 //! menu that offers them. The workspace handles the actions in `editor_commands.rs`.
 
 use creso_core::{DocumentId, ENCODING_CHOICES, TextEncoding};
-use gpui_kit::Action;
-use gpui_kit::component::native_menu::NativeMenu;
+use creso_kit::Action;
+use creso_kit::component::native_menu::NativeMenu;
 
 /// Reads the tab's file again in `encoding`, discarding unsaved changes after asking.
 #[derive(Action, Clone, PartialEq, Eq)]

@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use creso_git::{GitError, GitRepo, RepoSummary, StatusEntry};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{ClickEvent, Context, Pixels, Point, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{ClickEvent, Context, Pixels, Point, Window};
 
 use self::optimistic::{optimistically_stage_paths, optimistically_unstage_paths};
 use super::CresoWorkspace;

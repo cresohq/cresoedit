@@ -1,0 +1,104 @@
+[package]
+name = "creso-kit-base"
+version = "0.1.0"
+edition = "2024"
+description = "Behavior and state under the controls of creso-kit: editor, text, lists, popups."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-kit"
+publish = false
+autotests = false
+
+[lib]
+name = "creso_kit_base"
+path = "src/lib.rs"
+doctest = false
+
+[[test]]
+name = "element_ext"
+path = "tests/element_ext.rs"
+
+[[test]]
+name = "html_paragraph_ids"
+path = "tests/html_paragraph_ids.rs"
+
+[[test]]
+name = "selection_focus"
+path = "tests/selection_focus.rs"
+
+[features]
+default = []
+test-support = ["gpui/test-support", "dep:image"]
+
+[dependencies]
+aho-corasick = "1.1.3"
+anyhow = "1"
+data-url = "0.3"
+futures = "0.3"
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine" }
+html5ever = "0.27"
+image = { version = "0.25", optional = true, default-features = false }
+lsp-types = { version = "0.97.0", features = ["proposed"] }
+markdown = { version = "1.0.0", features = ["serde"] }
+markup5ever_rcdom = "0.3.0"
+regex = "1"
+ropey = { version = "=2.0.0-beta.1", features = [
+    "metric_chars",
+    "metric_lines_lf",
+    "metric_utf16",
+] }
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1"
+smallvec = "1"
+smol = "2"
+sum-tree = { path = "../creso-kit-sum-tree", package = "creso-kit-sum-tree" }
+sys-locale = "0.3"
+tracing = "0.1.41"
+unicode-bidi = "0.3.18"
+unicode-linebreak = "0.1.5"
+unicode-segmentation = "1.12.0"
+
+[dev-dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
+gpui_platform = { path = "../creso-kit-platform", package = "creso-kit-platform", default-features = false, features = [
+    "font-kit",
+    "wayland",
+    "x11",
+] }
+image = "0.25"
+indoc = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14", features = ["async-io", "settings"], default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = [
+    "NSAccessibility",
+    "NSEvent",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+] }
+objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSString"] }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging"] }
+
+[lints.clippy]
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+module_inception = "allow"
+non_canonical_partial_ord_impl = "allow"
+redundant_clone = "deny"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+type_complexity = "allow"
+useless_conversion = "allow"
+style = { level = "allow", priority = -1 }

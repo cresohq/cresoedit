@@ -1,7 +1,7 @@
 //! Window-side handlers for approval actions and ephemeral (commit message, inline edit) results.
 
 use creso_agents::LocalSessionId;
-use gpui_kit::Context;
+use creso_kit::Context;
 
 use crate::agent_registry::{
     AgentRegistry, EphemeralFailure, EphemeralResult, sanitize_ai_commit_message,

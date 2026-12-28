@@ -4,8 +4,8 @@ use crate::path_picker::{pick_files, pick_folder};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext, Context, ExternalPaths, ScrollHandle, Window};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext, Context, ExternalPaths, ScrollHandle, Window};
 
 use super::git_ops::GitRemoteFetchScope;
 use super::{CresoWorkspace, ExplorerPromptKind};

@@ -5,7 +5,7 @@
 //! arrow's pressed style, and the release its click. A click where nothing listens for the mouse
 //! renders no view at all.
 
-use gpui_kit::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
+use creso_kit::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 
 use super::super::fixture::{Harness, OpenFile, check, swipe};
 use super::STEPS;
@@ -16,7 +16,7 @@ const CHATS: usize = 24;
 /// Clicks on the row's right arrow.
 const CLICKS: usize = 3;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_the_chat_tabs(cx: &mut TestAppContext) {
     let harness = boot_with_chats("scrolling_the_chat_tabs", cx);
@@ -37,7 +37,7 @@ fn scrolling_the_chat_tabs(cx: &mut TestAppContext) {
     check("scrolling_the_chat_tabs", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn paging_the_chat_tabs(cx: &mut TestAppContext) {
     let harness = boot_with_chats("paging_the_chat_tabs", cx);
@@ -64,7 +64,7 @@ fn paging_the_chat_tabs(cx: &mut TestAppContext) {
     check("paging_the_chat_tabs", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn clicking_beside_the_chat_tab_arrow(cx: &mut TestAppContext) {
     let harness = boot_with_chats("clicking_beside_the_chat_tab_arrow", cx);
@@ -116,7 +116,7 @@ fn chat_tab_row(harness: &Harness, cx: &TestAppContext) -> (Bounds<Pixels>, Pixe
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_the_sidebar_chats(cx: &mut TestAppContext) {
     let harness = boot_with_chats("scrolling_the_sidebar_chats", cx);

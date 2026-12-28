@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AccountProfile, AgentHub, LocalSessionId, ProviderId, QuotaProbeSpec};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use super::cli_cache::SharedCliState;

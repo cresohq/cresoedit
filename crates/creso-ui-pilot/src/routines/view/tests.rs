@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use creso_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use creso_pilot::routine::Routine;
 use creso_pilot::{PilotSettings, PilotStore};
-use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use tempfile::TempDir;
 
 use super::RoutinesView;
@@ -32,7 +32,7 @@ fn routine(name: &str) -> Option<Routine> {
 fn editing(cx: &mut TestAppContext) -> (Entity<RoutinesView>, &mut VisualTestContext, TempDir) {
     let dir = tempfile::tempdir().expect("temp dir");
     let store = PilotStore::in_base(dir.path(), Path::new(PROJECT));
-    cx.update(gpui_kit::component::init);
+    cx.update(creso_kit::component::init);
     let project = cx.update(|cx| {
         PilotHub::project(Path::new(PROJECT), cx).update(cx, |pilot, _| {
             pilot.store = store.clone();
@@ -68,7 +68,7 @@ fn names(view: &Entity<RoutinesView>, cx: &VisualTestContext) -> Vec<String> {
     routines.into_iter().flatten().map(|r| r.name).collect()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_change_from_elsewhere_is_replaced_only_when_saved_again(cx: &mut TestAppContext) {
     let (view, cx, _dir) = editing(cx);
     let project = view.read_with(cx, |view, _| view.project.clone());
@@ -83,7 +83,7 @@ fn a_change_from_elsewhere_is_replaced_only_when_saved_again(cx: &mut TestAppCon
     assert_eq!(names(&view, cx), ["Mine"]);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_routine_deleted_elsewhere_comes_back_only_when_saved_again(cx: &mut TestAppContext) {
     let (view, cx, _dir) = editing(cx);
     let project = view.read_with(cx, |view, _| view.project.clone());
@@ -94,7 +94,7 @@ fn a_routine_deleted_elsewhere_comes_back_only_when_saved_again(cx: &mut TestApp
     assert_eq!(names(&view, cx), ["Mine"]);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn an_edit_nobody_interfered_with_is_saved_at_once(cx: &mut TestAppContext) {
     let (view, cx, _dir) = editing(cx);
     let project = view.read_with(cx, |view, _| view.project.clone());

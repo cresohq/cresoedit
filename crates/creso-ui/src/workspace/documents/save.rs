@@ -6,7 +6,7 @@ use creso_core::{
     AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
     LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
 mod targets;

@@ -12,8 +12,8 @@ use std::rc::Rc;
 use creso_github::actions::commands::{describe_action_error, describe_log_error};
 use creso_github::actions::parse_dispatch_inputs;
 use creso_github::{CancelToken, DispatchRequest, GhCli, GhStatus, RunJob, RunOperation};
-use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext as _, Context, Entity, Window};
+use creso_kit::component::input::InputState;
+use creso_kit::{AppContext as _, Context, Entity, Window};
 
 use super::host::GitHubHost;
 use super::model::{
@@ -537,7 +537,7 @@ impl ActionsView {
     }
 
     /// `true` while the fullscreen AI workspace shows this view (read outside `render`).
-    fn is_visible(&self, cx: &gpui_kit::App) -> bool {
+    fn is_visible(&self, cx: &creso_kit::App) -> bool {
         self.host.shows_actions(cx)
     }
 }

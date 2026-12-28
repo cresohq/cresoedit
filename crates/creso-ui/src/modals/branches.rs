@@ -4,11 +4,11 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
 use creso_git::BranchInfo;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{
     AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
@@ -307,7 +307,7 @@ impl CresoWorkspace {
         });
     }
 
-    pub(crate) fn branch_modal_id(&self) -> Option<gpui_kit::EntityId> {
+    pub(crate) fn branch_modal_id(&self) -> Option<creso_kit::EntityId> {
         match &self.modal.active {
             Some(ActiveModal::BranchSwitcher { input, .. }) => Some(input.entity_id()),
             Some(ActiveModal::CreateBranch(form)) => Some(form.input.entity_id()),
@@ -411,7 +411,7 @@ impl CresoWorkspace {
                     .child(
                         div()
                             .text_sm()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
                             .truncate()
                             .child(title),
                     )
@@ -461,7 +461,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_sm()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .child(label),
             )
             .child(
@@ -596,7 +596,7 @@ impl CresoWorkspace {
     fn render_branch_row_title(
         branch: &BranchInfo,
         tracking: String,
-        tracking_color: gpui_kit::Hsla,
+        tracking_color: creso_kit::Hsla,
         cx: &Context<'_, Self>,
     ) -> Div {
         div()
@@ -754,7 +754,7 @@ fn branch_tracking_label(branch: &BranchInfo) -> String {
     )
 }
 
-fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Stateful<Div> {
+fn branch_card(id: &'static str, cx: &Context<'_, CresoWorkspace>) -> creso_kit::Stateful<Div> {
     let theme = cx.theme();
     div()
         .id(id)

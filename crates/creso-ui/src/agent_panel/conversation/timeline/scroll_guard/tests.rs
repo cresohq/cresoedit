@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui_kit::px;
+use creso_kit::px;
 
 use super::{HOLD_LIMIT, HoldState};
 

@@ -1,5 +1,5 @@
 //! Host integration for GitHub CLI setup.
-use gpui_kit::{App, Window};
+use creso_kit::{App, Window};
 
 pub trait GitHubHost {
     fn shows_actions(&self, cx: &App) -> bool;

@@ -1,8 +1,8 @@
 //! Settings → Workspace Profiles: named workspace setups shared by all projects.
 
 use super::manage_page::ManagePage;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};

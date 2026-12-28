@@ -5,13 +5,13 @@ use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
+use creso_kit::component::button::{Button, ButtonVariants};
 use creso_ui_shared::gh_status::SharedGhStatus;
-use gpui_kit::component::button::{Button, ButtonVariants};
 
 /// Characters added or removed per click on the chat tooltip length stepper.
 const TOOLTIP_CHARS_STEP: usize = 8;
-use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
-use gpui_kit::{Context, Div, ParentElement};
+use creso_kit::component::{ActiveTheme, Sizable, switch::Switch};
+use creso_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(crate) fn render_agent_preferences(

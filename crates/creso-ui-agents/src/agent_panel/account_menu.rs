@@ -8,8 +8,8 @@
 use std::path::Path;
 
 use creso_agents::{AccountProfile, AgentProfilesConfig};
+use creso_kit::{App, Global};
 use creso_ssh::RemotePath;
-use gpui_kit::{App, Global};
 
 use super::AgentSessionState;
 

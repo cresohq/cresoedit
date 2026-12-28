@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use creso_extensions::ui::HostAction;
 use creso_extensions::views::RefreshDecision;
-use gpui_kit::Context;
+use creso_kit::Context;
 
 use super::model::ViewKey;
 use super::render_extension_views;

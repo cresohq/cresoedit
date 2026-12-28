@@ -107,8 +107,8 @@ mod workspace_profiles;
 
 use std::time::Duration;
 
-use gpui_kit::component::input::{FoldRange, Position};
-use gpui_kit::{TestAppContext, VisualTestContext, point, px};
+use creso_kit::component::input::{FoldRange, Position};
+use creso_kit::{TestAppContext, VisualTestContext, point, px};
 
 use super::fixture::{Harness, OpenFile, check, swipe};
 use crate::actions::{ToggleGitPanel, ToggleOutlinePanel, ToggleSplitEditor};
@@ -117,7 +117,7 @@ use creso_extensions::editors::PageSize;
 /// Keystrokes or scroll steps per scenario.
 const STEPS: usize = 50;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_single_pane(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_single_pane", OpenFile::Main, cx);
@@ -127,7 +127,7 @@ fn typing_single_pane(cx: &mut TestAppContext) {
 }
 
 /// A contributed button must share the ordinary typing budget, even with its label visible.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_extension_button(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_extension_button", OpenFile::Main, cx);
@@ -146,7 +146,7 @@ fn typing_with_extension_button(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_split_panes(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_split_panes", OpenFile::MainAndLong, cx);
@@ -158,7 +158,7 @@ fn typing_split_panes(cx: &mut TestAppContext) {
     check("typing_split_panes", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_git_sidebar(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_git_sidebar", OpenFile::Main, cx);
@@ -171,7 +171,7 @@ fn typing_with_git_sidebar(cx: &mut TestAppContext) {
 
 /// Bracket pair colors are computed while the editor lays out, so typing and scrolling with them
 /// on must not render more than with them off.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_bracket_colors(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -191,7 +191,7 @@ fn typing_with_bracket_colors(cx: &mut TestAppContext) {
     check("typing_with_bracket_colors", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_with_bracket_colors(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -209,7 +209,7 @@ fn scrolling_with_bracket_colors(cx: &mut TestAppContext) {
     check("scrolling_with_bracket_colors", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_outline_sidebar(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_with_outline_sidebar", OpenFile::Main, cx);
@@ -221,7 +221,7 @@ fn typing_with_outline_sidebar(cx: &mut TestAppContext) {
 }
 
 /// Each step moves the cursor into the next function, so the Outline's highlight moves each time.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn moving_the_cursor_with_outline(cx: &mut TestAppContext) {
     let harness = Harness::boot("moving_the_cursor_with_outline", OpenFile::Long, cx);
@@ -240,7 +240,7 @@ fn moving_the_cursor_with_outline(cx: &mut TestAppContext) {
     check("moving_the_cursor_with_outline", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn moving_the_cursor(cx: &mut TestAppContext) {
     let harness = Harness::boot("moving_the_cursor", OpenFile::Main, cx);
@@ -253,7 +253,7 @@ fn moving_the_cursor(cx: &mut TestAppContext) {
     check("moving_the_cursor", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_the_editor(cx: &mut TestAppContext) {
     let harness = Harness::boot("scrolling_the_editor", OpenFile::Long, cx);
@@ -266,7 +266,7 @@ fn scrolling_the_editor(cx: &mut TestAppContext) {
 }
 
 /// Typing with the minimap on, including the picture update once typing pauses.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_minimap(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -295,7 +295,7 @@ fn typing_with_minimap(cx: &mut TestAppContext) {
 }
 
 /// Scrolling with the minimap on: only the viewport rectangle moves.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_with_minimap(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -330,7 +330,7 @@ fn settle_minimap(harness: &Harness, cx: &TestAppContext) -> Option<u64> {
     generation
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_with_sticky_scroll(cx: &mut TestAppContext) {
     // One scope around the whole file keeps a line pinned wherever the scroll ends.
@@ -346,7 +346,7 @@ fn scrolling_with_sticky_scroll(cx: &mut TestAppContext) {
     check("scrolling_with_sticky_scroll", &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_with_sticky_scroll(cx: &mut TestAppContext) {
     let harness = sticky_scroll_harness("typing_with_sticky_scroll", false, cx);
@@ -396,7 +396,7 @@ fn sticky_scroll_harness(scenario: &str, whole_file: bool, cx: &TestAppContext) 
 // Not recorded in `perf-baseline.json` (macOS) yet: record it there with
 // `./scripts/perf-check.sh --update`, then drop this `cfg`.
 #[cfg(target_os = "linux")]
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_pdf(cx: &mut TestAppContext) {
     use creso_extensions::editors::{CanvasUpdate, Effect, Overlay, Region, Tone};
@@ -442,7 +442,7 @@ fn scrolling_a_pdf(cx: &mut TestAppContext) {
 
 /// A canvas editor tab scrolled through fake pages: only the tab renders per step, and tiles
 /// arrive without blocking the scroll.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_canvas(cx: &mut TestAppContext) {
     let harness = Harness::boot("scrolling_a_canvas", OpenFile::Main, cx);
@@ -468,7 +468,7 @@ fn scrolling_a_canvas(cx: &mut TestAppContext) {
 
 /// An image canvas tab while a crop frame or a shape is dragged: the extension answers every
 /// pointer move with overlays only, so only the tab renders and no tile is requested again.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn dragging_on_an_image_canvas(cx: &mut TestAppContext) {
     use crate::workspace::custom_editor::workspace as canvas;
@@ -530,7 +530,7 @@ fn drag_effect(step: usize) -> creso_extensions::editors::Effect {
 }
 
 /// Scrolls the editor down one step per frame.
-fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
+fn scroll_editor(cx: &mut TestAppContext, window: creso_kit::AnyWindowHandle) {
     let mut window_cx = VisualTestContext::from_window(window, cx);
     for _ in 0..STEPS {
         window_cx.simulate_event(swipe(point(px(500.0), px(300.0)), 40.0));
@@ -538,7 +538,7 @@ fn scroll_editor(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
 }
 
 /// Types one character per frame into the focused editor.
-fn type_characters(cx: &mut TestAppContext, window: gpui_kit::AnyWindowHandle) {
+fn type_characters(cx: &mut TestAppContext, window: creso_kit::AnyWindowHandle) {
     for _ in 0..STEPS {
         cx.simulate_input(window, "a");
         cx.run_until_parked();

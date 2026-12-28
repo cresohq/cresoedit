@@ -1,8 +1,8 @@
 //! The Find References list: a header per file, one row per reference with its line and the
 //! match marked. ↑↓ move, Enter or a click opens the reference. Only the visible rows are built.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     AnyElement, Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled,
     UniformListScrollHandle, Window, div, prelude::FluentBuilder as _, px, uniform_list,

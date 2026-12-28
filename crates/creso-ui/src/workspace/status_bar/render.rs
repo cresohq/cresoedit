@@ -8,12 +8,12 @@ use crate::{
     git_panel::SidebarTab,
     workspace::{StatusLevel, StatusNotice},
 };
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
     tooltip::Tooltip,
 };
-use gpui_kit::{
+use creso_kit::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
@@ -652,7 +652,7 @@ impl StatusBarView {
         id: &'static str,
         label: &'static str,
         cx: &Context<'_, Self>,
-    ) -> gpui_kit::Stateful<Div> {
+    ) -> creso_kit::Stateful<Div> {
         let theme = cx.theme();
         let hover = theme.secondary_hover;
         div()

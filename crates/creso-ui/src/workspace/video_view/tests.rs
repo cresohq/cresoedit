@@ -2,8 +2,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use creso_kit::{AppContext as _, Entity, TestAppContext};
 use creso_media::MediaInfo;
-use gpui_kit::{AppContext as _, Entity, TestAppContext};
 
 use super::{Phase, Transport, VideoView};
 
@@ -21,7 +21,7 @@ fn sound_tab(cx: &mut TestAppContext) -> Entity<VideoView> {
 }
 
 /// Opening or seeking a paused sound file starts no decoder and leaves Play usable.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_paused_sound_file_decodes_nothing(cx: &mut TestAppContext) {
     let view = sound_tab(cx);
     view.update(cx, |view, cx| {
@@ -34,7 +34,7 @@ fn a_paused_sound_file_decodes_nothing(cx: &mut TestAppContext) {
 }
 
 /// A sound file has no picture to show at the end, which is not a failure.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_sound_file_ends_or_says_why_it_cannot_play(cx: &mut TestAppContext) {
     let view = sound_tab(cx);
     view.update(cx, |view, cx| {

@@ -1,6 +1,6 @@
 //! Key presses the terminal panel handles itself instead of sending them to the shell.
 
-use gpui_kit::Modifiers;
+use creso_kit::Modifiers;
 
 use creso_ui_shared::actions::KeyStyle;
 

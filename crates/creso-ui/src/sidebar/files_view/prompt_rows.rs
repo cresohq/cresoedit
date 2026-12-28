@@ -1,9 +1,9 @@
 //! Explorer rows holding the inline input for creating or renaming an entry.
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
@@ -126,7 +126,7 @@ fn render_create_row(
 /// A row holding the inline input, in place of an entry being renamed or where a new one goes.
 fn render_prompt_row(
     model: &ExplorerModel,
-    id: gpui_kit::ElementId,
+    id: creso_kit::ElementId,
     depth: usize,
     icon: AnyElement,
     cx: &App,

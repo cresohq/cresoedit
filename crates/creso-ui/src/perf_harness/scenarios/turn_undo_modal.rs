@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use creso_history::{HistoryStore, TurnRef};
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::local_history::{LocalHistory, TurnUndoModal, confirm_turn_undo_modal};
@@ -130,7 +130,7 @@ fn open_turn_undo_preview(
     paths
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn turn_undo_conflict_modal_round_trip(cx: &TestAppContext) {
     let harness = Harness::boot("turn_undo_conflict_modal_round_trip", OpenFile::Main, cx);
@@ -230,7 +230,7 @@ fn turn_undo_conflict_modal_round_trip(cx: &TestAppContext) {
     assert_eq!(read_file(&conflict_b), "x\nuser B\nz\n");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn turn_undo_late_conflicts_opens_modal_and_returns(cx: &TestAppContext) {
     let harness = Harness::boot(

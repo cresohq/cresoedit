@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use creso_extensions::language_tools::{Navigation, group_by_file};
-use gpui_kit::component::input::Rope;
-use gpui_kit::{AppContext as _, Context, Window};
+use creso_kit::component::input::Rope;
+use creso_kit::{AppContext as _, Context, Window};
 
 use super::references::{ReferenceGroup, build_group};
 use super::references_view::{ReferencesEvent, ReferencesView};

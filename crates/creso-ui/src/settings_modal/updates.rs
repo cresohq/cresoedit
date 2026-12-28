@@ -3,8 +3,8 @@ use super::section::SettingsSection;
 use crate::updater::UpdatePhase;
 use crate::workspace::CresoWorkspace;
 use creso_core::APP_VERSION;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_updates_section(

@@ -4,13 +4,13 @@
 //! and the setting is on, and never polled.
 
 use creso_agents::{DEFAULT_OLLAMA_HOST, fetch_ollama_models, normalize_host};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::Button,
     input::{Input, InputEvent, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
     div, rems,
 };

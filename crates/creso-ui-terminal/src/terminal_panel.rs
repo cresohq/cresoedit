@@ -32,12 +32,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use creso_core::theme::TerminalAnsiPalette;
-use creso_terminal::{TerminalError, TerminalSelectionRange, TerminalSession};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Pixels, Point,
     SharedString, Task, Window, px,
 };
+use creso_terminal::{TerminalError, TerminalSelectionRange, TerminalSession};
 use tracing::warn;
 
 use creso_ui_shared::actions::{KeyStyle, TerminalSendBackTab, TerminalSendTab};

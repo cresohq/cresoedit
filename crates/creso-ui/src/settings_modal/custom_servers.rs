@@ -11,12 +11,12 @@ use creso_agents::{
     AgentError, ApiKey, CredentialStore, CustomServer, LLAMA_CPP_BASE_URL, LM_STUDIO_BASE_URL,
     check_server,
 };
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, FontWeight, ParentElement as _, SharedString,
     Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
 };

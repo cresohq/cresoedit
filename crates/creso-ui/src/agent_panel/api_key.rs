@@ -4,14 +4,14 @@
 //! never shown.
 
 use creso_agents::{AccountProfile, AgentError, ApiKey, CredentialStore, ProviderId};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{
+use creso_kit::assets::IconName;
+use creso_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
     div, prelude::FluentBuilder as _, px,
 };
@@ -199,7 +199,7 @@ pub(super) fn render_api_key_block(
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!("agents.shared.api_key")),
             )
@@ -268,7 +268,7 @@ fn render_status(state: KeyState, busy: bool, cx: &Context<'_, CresoWorkspace>) 
         .text_xs()
         .text_color(color)
         .when(tone != KeyTone::Neutral, |row| {
-            row.font_weight(gpui_kit::FontWeight::MEDIUM)
+            row.font_weight(creso_kit::FontWeight::MEDIUM)
         })
         .children(icon.map(|icon| Icon::new(icon).xsmall().text_color(color)))
         .child(state.status(busy))

@@ -7,8 +7,8 @@ use std::sync::Arc;
 use creso_extensions::ui::HostAction;
 use creso_extensions::ui::panel::{PanelEvent, PanelModel};
 use creso_extensions::views::LiveViews;
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription,
     UniformListScrollHandle, Window,
 };
@@ -74,7 +74,7 @@ impl fmt::Debug for ExtensionPanel {
 }
 
 impl Focusable for ExtensionPanel {
-    fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _cx: &creso_kit::App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
@@ -203,7 +203,8 @@ impl ExtensionPanel {
         self.query = query;
         self.cache.reset(total);
         self.cursor = None;
-        self.scroll.scroll_to_item(0, gpui_kit::ScrollStrategy::Top);
+        self.scroll
+            .scroll_to_item(0, creso_kit::ScrollStrategy::Top);
         cx.notify();
     }
 
@@ -290,7 +291,7 @@ impl ExtensionPanel {
             self.cursor = next;
             if let Some(index) = next {
                 self.scroll
-                    .scroll_to_item(index, gpui_kit::ScrollStrategy::Nearest);
+                    .scroll_to_item(index, creso_kit::ScrollStrategy::Nearest);
             }
             cx.notify();
         }
@@ -306,7 +307,7 @@ impl ExtensionPanel {
     }
 
     /// Whether the list, not a form field, has the keyboard.
-    pub(super) fn list_has_focus(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+    pub(super) fn list_has_focus(&self, window: &Window, cx: &creso_kit::App) -> bool {
         self.focus_handle.is_focused(window)
             || self
                 .search
@@ -341,7 +342,7 @@ impl ExtensionPanel {
     /// Scrolls the list so row `index` is at the top and draws it.
     pub fn perf_scroll(&self, index: usize, cx: &mut Context<'_, Self>) {
         self.scroll
-            .scroll_to_item(index, gpui_kit::ScrollStrategy::Top);
+            .scroll_to_item(index, creso_kit::ScrollStrategy::Top);
         cx.notify();
     }
 

@@ -3,15 +3,15 @@
 
 use crate::pilot::confirm::{backdrop, question};
 use creso_core::clock::unix_secs_signed;
-use creso_pilot::routine::{Routine, RunResult};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
+use creso_pilot::routine::{Routine, RunResult};
 use jiff::tz::TimeZone;
 
 use super::format::{next_run_label, result_tone, run_line};
@@ -262,10 +262,10 @@ impl RoutinesView {
     fn with_id(
         id: &SharedString,
         cx: &Context<'_, Self>,
-        f: impl Fn(&mut Self, &str, &mut gpui_kit::Window, &mut Context<'_, Self>) + 'static,
-    ) -> impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut App) + 'static {
+        f: impl Fn(&mut Self, &str, &mut creso_kit::Window, &mut Context<'_, Self>) + 'static,
+    ) -> impl Fn(&creso_kit::ClickEvent, &mut creso_kit::Window, &mut App) + 'static {
         let id = id.clone();
-        cx.listener(move |view, _: &gpui_kit::ClickEvent, window, cx| f(view, &id, window, cx))
+        cx.listener(move |view, _: &creso_kit::ClickEvent, window, cx| f(view, &id, window, cx))
     }
 
     fn render_delete_confirm(id: &str, cx: &Context<'_, Self>) -> Div {

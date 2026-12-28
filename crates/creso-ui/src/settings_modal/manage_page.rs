@@ -1,9 +1,9 @@
 //! Settings pages that hold one editor, such as Environments and Workspace Profiles.
 
 use creso_i18n::Key;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _};
-use gpui_kit::{Context, Entity, ParentElement as _, Render, Styled as _, Window, div};
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Sizable as _};
+use creso_kit::{Context, Entity, ParentElement as _, Render, Styled as _, Window, div};
 
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;

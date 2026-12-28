@@ -1,7 +1,7 @@
 //! The update toast in the corner of the window: what it says and offers in each phase.
 
-use gpui_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
+use creso_kit::{
     App, ClickEvent, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
 };
 

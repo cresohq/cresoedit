@@ -2,8 +2,8 @@ use super::section::SettingsSection;
 use crate::theme::installed_fonts;
 use crate::workspace::CresoWorkspace;
 use creso_core::font::available_mono_fonts;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div};
 
 impl CresoWorkspace {
     pub(super) fn add_font_settings(

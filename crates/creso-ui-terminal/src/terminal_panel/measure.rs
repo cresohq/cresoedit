@@ -1,6 +1,6 @@
 //! Measures the monospace cell width of the terminal font from the live text system.
 
-use gpui_kit::{Font, FontFeatures, SharedString, TextRun, Window, black, font, px};
+use creso_kit::{Font, FontFeatures, SharedString, TextRun, Window, black, font, px};
 
 /// Sample used to average a monospace advance from the live text system.
 const CHAR_WIDTH_SAMPLE: &str = "0000000000";

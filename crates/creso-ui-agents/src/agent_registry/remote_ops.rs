@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, PromptQueue};
+use creso_kit::{App, BorrowAppContext};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
     RemoteCommand, RoutineError, SchedulePromptError, SendPromptError, git_overview_from_summary,
 };
-use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;

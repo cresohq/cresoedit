@@ -1,11 +1,11 @@
 //! The card that replaces the pull requests or Actions view until `gh` can be used.
 
 use creso_github::GhStatus;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::Sizable;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::{Context, Div, ParentElement, Styled, Window, div};
 use creso_ui_shared::view_helpers::{card, hint_row};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::{Context, Div, ParentElement, Styled, Window, div};
 
 /// A view that needs a signed-in GitHub CLI.
 pub(crate) trait NeedsGh: Sized + 'static {

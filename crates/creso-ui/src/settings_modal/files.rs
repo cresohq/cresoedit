@@ -6,10 +6,10 @@ use crate::local_history::{
 };
 use crate::workspace::CresoWorkspace;
 use creso_core::{AutosaveTiming, FileDisplay};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{Context, Div, ParentElement};
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_files(

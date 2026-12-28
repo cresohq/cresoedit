@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use creso_agents::LocalSessionId;
 use creso_git::GitError;
 use creso_github::{GhCli, gh_install_command, homebrew_available};
-use gpui_kit::component::diff::{DiffFile, DiffState};
-use gpui_kit::{AppContext as _, Context, Window};
+use creso_kit::component::diff::{DiffFile, DiffState};
+use creso_kit::{AppContext as _, Context, Window};
 
 use super::CresoWorkspace;
 use super::git_diff::live_diff_content_fingerprint;
@@ -204,7 +204,7 @@ pub(crate) fn toggle_pilot_view(
 /// Lets the sidebar indicator follow this window's Pilot runner.
 pub(crate) fn attach_pilot_indicator(
     ws: &CresoWorkspace,
-    pilot: gpui_kit::Entity<crate::pilot::PilotProject>,
+    pilot: creso_kit::Entity<crate::pilot::PilotProject>,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     ws.sidebar_view

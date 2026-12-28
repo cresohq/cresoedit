@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use creso_core::{FileDisplay, LineEnding, StatusBarItems, TextEncoding};
-use gpui_kit::App;
+use creso_kit::App;
 
 use super::super::{CresoWorkspace, StatusNotice};
 use crate::agent_panel::AgentStatusBadge;

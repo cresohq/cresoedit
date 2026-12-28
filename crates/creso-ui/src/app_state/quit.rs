@@ -6,7 +6,7 @@ mod phase;
 
 use std::time::Duration;
 
-use gpui_kit::{App, AppContext as _, AsyncApp, BorrowAppContext, Task};
+use creso_kit::{App, AppContext as _, AsyncApp, BorrowAppContext, Task};
 
 use super::{AppState, OpenWindow, open_windows};
 use crate::unsaved_backups::UnsavedBackups;

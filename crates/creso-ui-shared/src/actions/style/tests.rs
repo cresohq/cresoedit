@@ -1,4 +1,4 @@
-use gpui_kit::{Keystroke, Modifiers, OperatingSystem};
+use creso_kit::{Keystroke, Modifiers, OperatingSystem};
 
 use super::{KeyStyle, captured_binding, format_binding, resolve_binding, same_binding};
 use crate::actions::SHORTCUT_SPECS;

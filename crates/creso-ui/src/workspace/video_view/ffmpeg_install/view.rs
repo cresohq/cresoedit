@@ -1,12 +1,12 @@
 //! Rendering of the `FFmpeg` offer in a video tab.
 
-use creso_media::install::DOWNLOAD_PAGE;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
+use creso_kit::{
     Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
+use creso_media::install::DOWNLOAD_PAGE;
 
 use super::super::render::system_player_button;
 use super::FfmpegInstall;

@@ -1,7 +1,7 @@
 use super::CresoWorkspace;
 use crate::git_panel::SidebarTab;
 use creso_core::Document;
-use gpui_kit::{ClickEvent, Context, Window};
+use creso_kit::{ClickEvent, Context, Window};
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},

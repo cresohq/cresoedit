@@ -1,0 +1,47 @@
+[package]
+name = "creso-kit-sum-tree"
+version = "0.1.0"
+edition = "2024"
+description = "The B+ tree with summaries of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/zed-industries/gpui"
+publish = false
+
+[lib]
+name = "creso_kit_sum_tree"
+path = "src/sum_tree.rs"
+doctest = false
+
+[features]
+test-support = ["proptest"]
+
+[dependencies]
+heapless = "0.9.2"
+proptest = { version = "1.12.0", features = ["attr-macro"], optional = true }
+rayon = "1.8"
+
+[dev-dependencies]
+env_logger = "0.11"
+log = { version = "0.4", features = ["std"], default-features = false }
+proptest = { version = "1.12.0", features = ["attr-macro"] }
+rand = { version = "0.9", features = ["std", "std_rng", "os_rng"], default-features = false }
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.clippy]
+dbg_macro = "deny"
+declare_interior_mutable_const = "deny"
+disallowed_methods = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+nonminimal_bool = "allow"
+redundant_clone = "deny"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+style = { level = "allow", priority = -1 }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

@@ -2,16 +2,16 @@
 
 use async_channel::Sender;
 use creso_agents::ProviderId;
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     Sizable as _,
     button::Button,
     input::{Input, InputEvent, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
     div,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;

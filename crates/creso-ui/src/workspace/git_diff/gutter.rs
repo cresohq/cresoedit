@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use creso_core::{Document, DocumentId};
 use creso_git::{GutterChangeKind, compute_gutter_marks};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::GutterDecoration;
-use gpui_kit::{Context, Window};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::GutterDecoration;
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::editor::EditorSlot;
@@ -153,7 +153,7 @@ impl CresoWorkspace {
 /// Gutter decorations for Git change marks, in the current theme's colors.
 fn gutter_decorations(
     marks: &[(GutterChangeKind, Range<usize>)],
-    cx: &gpui_kit::App,
+    cx: &creso_kit::App,
 ) -> Vec<GutterDecoration> {
     let theme = cx.theme();
     marks
@@ -171,7 +171,7 @@ fn gutter_decorations(
 
 impl EditorSlot {
     /// Removes the Git change markers from the gutter and the minimap.
-    pub(in crate::workspace) fn clear_git_marks(&self, cx: &mut gpui_kit::App) {
+    pub(in crate::workspace) fn clear_git_marks(&self, cx: &mut creso_kit::App) {
         self.git_gutter.clear(cx);
         self.minimap.set_git_marks(Vec::new());
     }

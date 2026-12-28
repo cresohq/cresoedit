@@ -13,9 +13,9 @@ use creso_github::{
     CancelToken, GhCli, GhError, GhStatus, MergeMethod, PullRequestDetail, PullRequestState,
     PullRequestSummary, ReviewAction,
 };
+use creso_kit::component::input::{InputEvent, TextareaState};
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::PilotStore;
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::host::{PullRequestHost, PullRequestPatch};
 use super::model::{ActionKind, PrKey, PrViewModel};

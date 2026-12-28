@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use gpui_kit::component::text::TextViewState;
-use gpui_kit::{Context, TestAppContext, VisualTestContext, WeakEntity, point};
+use creso_kit::component::text::TextViewState;
+use creso_kit::{Context, TestAppContext, VisualTestContext, WeakEntity, point};
 
 #[cfg(target_os = "linux")]
 use super::super::fixture::check;
@@ -63,7 +63,7 @@ fn state(window: &mut VisualTestContext) -> (usize, u64) {
     window.update(|window, _| (window.held_scroll_layers(), window.drawn_frames()))
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn archiving_a_scrolled_chat_drops_its_scroll_layer(cx: &mut TestAppContext) {
     let (harness, mut window) = boot_and_scroll("archiving_a_scrolled_chat", cx);
@@ -77,7 +77,7 @@ fn archiving_a_scrolled_chat_drops_its_scroll_layer(cx: &mut TestAppContext) {
     assert_eq!(state(&mut window).0, 0, "the archived chat kept its layer");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_scrolled_chat_drops_its_scroll_layer_when_idle(cx: &mut TestAppContext) {
     let (_harness, mut window) = boot_and_scroll("a_scrolled_chat_when_idle", cx);
@@ -95,7 +95,7 @@ fn held_markdown(harness: &Harness, cx: &VisualTestContext) -> Vec<WeakEntity<Te
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_long_chat_holds_few_messages_and_none_once_archived(cx: &mut TestAppContext) {
     const REPLIES: usize = 30;
@@ -135,7 +135,7 @@ fn a_long_chat_holds_few_messages_and_none_once_archived(cx: &mut TestAppContext
 // Not recorded in `perf-baseline.json` (macOS) yet: record it there with
 // `./scripts/perf-check.sh --update`, then drop this `cfg`.
 #[cfg(target_os = "linux")]
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_long_replies(cx: &mut TestAppContext) {
     let (harness, _) = boot("scrolling_long_replies", cx, |panel, cx| {

@@ -1,13 +1,13 @@
 //! The usage display at the top left of the composer: one limit, and all of them in a popover.
 
 use creso_agents::{LocalSessionId, UsageSnapshot, UsageWindow};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable, Theme, ThemeStyled,
     button::{Button, ButtonVariants},
     popover::Popover,
 };
-use gpui_kit::{
+use creso_kit::{
     Anchor, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Styled, div,
     px, relative,
 };

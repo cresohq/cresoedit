@@ -1,8 +1,8 @@
 //! Desktop workspace updates requested by the agent registry.
 use std::{collections::HashSet, path::Path};
 
+use creso_kit::App;
 use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
-use gpui_kit::App;
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentPanelView;
@@ -93,7 +93,7 @@ pub(crate) fn tick_desktop_clocks(cx: &mut App) {
     let clocks: Vec<_> = registry
         .desktop_panels()
         .values()
-        .filter_map(gpui_kit::AnyWeakEntity::upgrade)
+        .filter_map(creso_kit::AnyWeakEntity::upgrade)
         .filter_map(|panel| {
             let panel = panel.downcast::<AgentPanelView>().ok()?;
             let panel = panel.read(cx);

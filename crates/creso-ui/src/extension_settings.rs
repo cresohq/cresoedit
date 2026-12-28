@@ -12,8 +12,8 @@ use creso_core::config::ExtensionSettings;
 use creso_extensions::addons::settings::{
     SecretStore, SettingContribution, SettingType, valid_secret,
 };
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
 use serde_json::Value;
 
 pub(crate) use self::model::Scope;

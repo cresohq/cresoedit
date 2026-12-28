@@ -1,12 +1,12 @@
 //! The question cards the Pilot and Routines lay over their own view.
 
-use creso_ui_shared::view_helpers::{hint_row, muted};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::button::Button;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::button::Button;
+use creso_kit::{
     AnyElement, App, Div, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
 };
+use creso_ui_shared::view_helpers::{hint_row, muted};
 
 /// Lays `card` in the middle of the view and dims the rest with `opacity`.
 pub(crate) fn backdrop(id: &'static str, opacity: f32, card: Div, cx: &App) -> AnyElement {

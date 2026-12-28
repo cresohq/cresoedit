@@ -12,8 +12,8 @@ use crate::language_addons::LanguageAddons;
 use crate::theme::ThemeCatalog;
 use crate::window_frame::WindowFrame;
 use creso_core::{AppConfig, AppMetadata, SplitTree, TabManager, WindowSession};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AppContext, Context, Entity, FocusHandle, Subscription, UniformListScrollHandle, Window,
 };
 use std::collections::{HashMap, HashSet};
@@ -243,7 +243,7 @@ impl CresoWorkspace {
     ) -> Vec<Subscription> {
         let mut window_subscriptions = Self::register_window_lifecycle_hooks(window, cx);
         window_subscriptions.push(cx.observe_global::<LanguageAddons>(Self::sync_language_addons));
-        window_subscriptions.push(cx.observe_global::<gpui_kit::component::Theme>(|ws, cx| {
+        window_subscriptions.push(cx.observe_global::<creso_kit::component::Theme>(|ws, cx| {
             crate::language_tools::decorations::theme_changed(ws, cx);
         }));
         window_subscriptions.push(super::extensions::watch_inventory(window, cx));

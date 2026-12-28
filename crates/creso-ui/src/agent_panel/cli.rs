@@ -6,7 +6,7 @@ use creso_agents::{
     ALL_PROVIDERS, AccountLogin, AgentRunState, CliStatus, LocalSessionId, ProviderId,
     install_preview, trust_workspace,
 };
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 use super::account_login::AccountCodeForm;
 use super::mark_exited;

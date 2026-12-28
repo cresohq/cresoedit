@@ -4,10 +4,10 @@
 //! logging in, and show a compact "Useful shortcuts" reference.
 
 use creso_agents::{ALL_PROVIDERS, CliStatus, ProviderId};
-use gpui_kit::component::button::Button;
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -170,7 +170,7 @@ pub(super) fn render_step(
                 .child(
                     div()
                         .text_lg()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(tr!("onboarding.agents.choose_your_coding_agents")),
                 )
@@ -370,7 +370,7 @@ fn render_provider_identity(
                         .child(
                             div()
                                 .text_sm()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                 .text_color(theme.foreground)
                                 .child(provider.display_name()),
                         )
@@ -435,7 +435,7 @@ fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
                         div()
                             .min_w(key_width)
                             .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
                             .text_color(theme.foreground)
                             .child(shortcut_text(keys)),
                     )
@@ -461,7 +461,7 @@ fn render_compact_shortcuts(cx: &Context<'_, CresoWorkspace>) -> Div {
         .child(
             div()
                 .text_xs()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!("onboarding.agents.useful_shortcuts")),
         )

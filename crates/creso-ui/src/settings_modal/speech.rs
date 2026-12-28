@@ -7,17 +7,17 @@ use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
-use creso_speech::SPEECH_MODELS;
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::Button,
     input::{Input, InputEvent, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription,
     Window, div,
 };
+use creso_speech::SPEECH_MODELS;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 impl CresoWorkspace {
     /// The comma-separated vocabulary field and the subscription that saves what is typed.
@@ -54,7 +54,7 @@ impl CresoWorkspace {
         status: &SpeechModelState,
         is_active: bool,
         cx: &Context<'_, Self>,
-    ) -> gpui_kit::AnyElement {
+    ) -> creso_kit::AnyElement {
         match status {
             SpeechModelState::Available | SpeechModelState::Failed(_) => {
                 Button::new(format!("settings-speech-install-{}", spec.id))

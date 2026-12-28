@@ -8,7 +8,7 @@ use std::sync::Arc;
 use creso_extension_api::dialog::Answer;
 use creso_extensions::addons::{AddonRuntime, CommandOutcome, InstalledAddon};
 use creso_extensions::editor_api::{CommandEffect, CommandRequest, FocusedFile, Target};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use self::capture::Capture;
 use super::super::views;

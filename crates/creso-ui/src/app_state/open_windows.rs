@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::{AnyWindowHandle, App, Context, WeakEntity, Window};
+use creso_kit::{AnyWindowHandle, App, Context, WeakEntity, Window};
 
 use super::{AppState, TrackedWindow};
 use crate::workspace::CresoWorkspace;

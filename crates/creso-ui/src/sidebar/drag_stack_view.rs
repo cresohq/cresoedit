@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::LanguageId;
-use creso_projects::FlatTreeRow;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Animation, AnimationExt as _, AnyElement, App, Context, Div, IntoElement, ParentElement,
     Pixels, Point, Render, SharedString, Styled, Window, div, ease_out_quint, px, rems,
 };
+use creso_projects::FlatTreeRow;
 
 use super::depth_indent_rems;
 use super::drag_stack::{

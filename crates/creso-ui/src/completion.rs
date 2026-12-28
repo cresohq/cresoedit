@@ -13,8 +13,8 @@ use creso_core::{
     MIN_AUTO_PREFIX_CHARS, MIN_INVOKED_PREFIX_CHARS, TabManager, identifier_prefix, is_word_char,
     suggest_buffer_words,
 };
-use gpui_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
-use gpui_kit::{App, Result, Task, WeakEntity, Window};
+use creso_kit::component::input::{CompletionProvider, Rope, RopeExt as _};
+use creso_kit::{App, Result, Task, WeakEntity, Window};
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse,
     CompletionTriggerKind, InsertTextFormat,
@@ -266,7 +266,7 @@ mod tests {
 
     use creso_core::LanguageId;
     use creso_core::snippets::{Snippet, SnippetScope, SnippetSource};
-    use gpui_kit::component::input::Rope;
+    use creso_kit::component::input::Rope;
     use lsp_types::{CompletionItemKind, InsertTextFormat};
 
     use super::{identifier_prefix_in_rope, snippet_items};

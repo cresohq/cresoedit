@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::DocumentId;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::workspace::CresoWorkspace;
@@ -54,7 +54,7 @@ fn read<R>(harness: &Harness, cx: &TestAppContext, read: impl FnOnce(&CresoWorks
     harness.read_workspace(cx, |workspace, _| read(workspace))
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn outside_changes_without_a_project(cx: &mut TestAppContext) {
     let harness = Harness::boot(

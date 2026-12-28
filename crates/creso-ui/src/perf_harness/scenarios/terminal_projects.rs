@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::ToggleTerminal;
@@ -47,7 +47,7 @@ fn folder_line(root: &std::path::Path) -> String {
     format!("[{name}]")
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn terminals_stay_with_their_project(cx: &mut TestAppContext) {
     let harness = Harness::boot("terminal_projects", OpenFile::Main, cx);

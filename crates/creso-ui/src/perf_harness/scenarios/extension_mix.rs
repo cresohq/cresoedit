@@ -1,6 +1,6 @@
 //! Several extensions at once: a grid tab beside a visible status view, and the same extension
 //! in two windows.
-use gpui_kit::AnyWindowHandle;
+use creso_kit::AnyWindowHandle;
 
 use super::extension_fixture::{Extension, Fixture, wait};
 use super::extension_steps::stop_and_wait;
@@ -30,7 +30,7 @@ fn scroll(window: AnyWindowHandle, cx: &TestAppContext) {
 
 /// Scrolls a CSV grid page by page while a second extension refreshes its status item after
 /// every page.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_grid_beside_a_status_view(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Tables, Extension::Status]);
@@ -59,11 +59,11 @@ fn scrolling_a_grid_beside_a_status_view(cx: &mut TestAppContext) {
 fn read_in<R>(
     window: AnyWindowHandle,
     cx: &TestAppContext,
-    read: impl FnOnce(&CresoWorkspace, &gpui_kit::App) -> R,
+    read: impl FnOnce(&CresoWorkspace, &creso_kit::App) -> R,
 ) -> Option<R> {
     let result = cx.update(|cx| {
         window.update(cx, |_, window, cx| {
-            let view = gpui_kit::base::Root::read(window, cx).view().clone();
+            let view = creso_kit::base::Root::read(window, cx).view().clone();
             view.downcast::<CresoWorkspace>()
                 .ok()
                 .map(|workspace| read(workspace.read(cx), cx))
@@ -83,7 +83,7 @@ fn settled_in(window: AnyWindowHandle, cx: &TestAppContext, top: u64) -> bool {
 
 /// Scrolls the same CSV file in two windows, page by page in turn. Both windows use one
 /// extension, each with its own session.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Tables]);
@@ -106,7 +106,7 @@ fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
     };
     let opened = cx.update(|cx| {
         second.update(cx, |_, window, cx| {
-            let view = gpui_kit::base::Root::read(window, cx).view().clone();
+            let view = creso_kit::base::Root::read(window, cx).view().clone();
             if let Ok(workspace) = view.downcast::<CresoWorkspace>() {
                 workspace.update(cx, |ws, cx| {
                     ws.open_file_at_location(path, 1, 1, window, cx);
@@ -128,7 +128,7 @@ fn scrolling_a_grid_in_two_windows(cx: &mut TestAppContext) {
     assert_eq!(running, Some(1), "each window runs its own session");
     cx.update(|cx| {
         second.update(cx, |_, window, cx| {
-            let view = gpui_kit::base::Root::read(window, cx).view().clone();
+            let view = creso_kit::base::Root::read(window, cx).view().clone();
             if let Ok(workspace) = view.downcast::<CresoWorkspace>() {
                 workspace.update(cx, |ws, _| {
                     ws.extensions.stop_perf_extensions(&["creso.tables"]);

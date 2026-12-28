@@ -1,4 +1,4 @@
-use gpui_kit::{Keystroke, Modifiers};
+use creso_kit::{Keystroke, Modifiers};
 
 use super::{
     KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, ShortcutRecording, intercept_recording,

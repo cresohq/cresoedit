@@ -7,10 +7,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use creso_kit::{App, BorrowAppContext as _, Global};
 use creso_projects::environments::{
     EnvironmentError, EnvironmentSet, EnvironmentStore, LaunchTarget, merge_env,
 };
-use gpui_kit::{App, BorrowAppContext as _, Global};
 
 /// Loading state of one project's environments.
 #[derive(Debug, Clone, PartialEq, Eq)]

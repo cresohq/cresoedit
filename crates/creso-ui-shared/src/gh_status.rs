@@ -1,7 +1,7 @@
 //! Cached GitHub CLI installation and sign-in state for the desktop UI.
 
 use creso_github::{GhStatus, detect_gh};
-use gpui_kit::{App, Global, Task};
+use creso_kit::{App, Global, Task};
 
 /// Last detected `gh` state; `None` until something checked.
 #[derive(Debug, Default)]

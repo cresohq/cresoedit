@@ -1,9 +1,9 @@
 //! Settings → Speech → Voice: downloads and removes the voice of CresoEdit, and turns on reading
 //! replies aloud.
 
+use creso_kit::component::{ActiveTheme, Disableable, Sizable, button::Button, switch::Switch};
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
 use creso_speech::VOICE_MODEL_BYTES;
-use gpui_kit::component::{ActiveTheme, Disableable, Sizable, button::Button, switch::Switch};
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
 
 use crate::settings_modal::section::SettingsSection;
 use crate::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
@@ -125,7 +125,7 @@ fn read_aloud_row(
 fn live_voice_action(
     status: &SpeechModelState,
     cx: &Context<'_, CresoWorkspace>,
-) -> gpui_kit::AnyElement {
+) -> creso_kit::AnyElement {
     let note = match status {
         SpeechModelState::Checking => tr!("settings.shared.checking"),
         SpeechModelState::Installing => tr!("settings.speech.downloading"),

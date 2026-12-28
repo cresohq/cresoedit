@@ -6,8 +6,8 @@ use std::sync::Arc;
 use creso_extension_api::language::{ColorDecoration, Diagnostic, Report, Severity, TextScope};
 use creso_extensions::language_tools::LanguageTools;
 use creso_extensions::session::SessionProgram;
-use gpui_kit::Context;
-use gpui_kit::component::input::RopeExt as _;
+use creso_kit::Context;
+use creso_kit::component::input::RopeExt as _;
 
 use super::editor_tools::{Attach, EditorTools};
 use crate::workspace::CresoWorkspace;

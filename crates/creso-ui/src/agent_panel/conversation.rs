@@ -47,12 +47,12 @@ use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
 
 use creso_agents::{AgentRunState, ProviderId, is_workspace_trust_error};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
+use creso_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
 };
 use jiff::tz::TimeZone;

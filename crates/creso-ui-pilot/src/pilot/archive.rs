@@ -5,8 +5,8 @@
 //! background one after another, in click order. A failed save shows the error and reloads
 //! both lists from disk.
 
+use creso_kit::Context;
 use creso_pilot::{ArchiveOp, IssueResult, MAX_RESULTS, apply_archive_op};
-use gpui_kit::Context;
 
 use super::project::PilotProject;
 

@@ -5,8 +5,8 @@
 
 use std::ops::Range;
 
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{Context, Window};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{Context, Window};
 
 /// Inserts `transcript` after the text in `input` as one undo step. Inline tokens stay.
 pub(super) fn insert_transcript(

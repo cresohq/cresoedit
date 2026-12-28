@@ -11,9 +11,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use creso_core::Document;
+use creso_kit::component::input::InputState;
+use creso_kit::{Entity, FocusHandle, UniformListScrollHandle};
 use creso_projects::FlatTreeRow;
-use gpui_kit::component::input::InputState;
-use gpui_kit::{Entity, FocusHandle, UniformListScrollHandle};
 
 use crate::file_icon_view::FileIcons;
 use crate::workspace::{CresoWorkspace, ExplorerListing, ExplorerPromptKind};

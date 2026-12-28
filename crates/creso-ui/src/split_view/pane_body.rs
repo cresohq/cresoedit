@@ -2,11 +2,11 @@ use crate::workspace::editor_context_menu::with_editor_context_menu;
 use crate::workspace::render_cx::RenderCx;
 use crate::workspace::{CresoWorkspace, merge_conflicts, navigation};
 use creso_core::{Document, DocumentId, PaneId};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme,
     input::{Editor, EditorState, Enter, Escape, IndentInline, OutdentInline, Redo, Undo},
 };
-use gpui_kit::{
+use creso_kit::{
     AnyElement, Entity, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Styled, div, px,
 };
@@ -119,17 +119,17 @@ impl CresoWorkspace {
                         crate::snippets::end_snippet_session(this, doc_id);
                     }))
                     .capture_action(cx.listener(
-                        move |this, _: &gpui_kit::component::input::Copy, _, cx| {
+                        move |this, _: &creso_kit::component::input::Copy, _, cx| {
                             this.capture_editor_copy(doc_id, cx);
                         },
                     ))
                     .capture_action(cx.listener(
-                        move |this, _: &gpui_kit::component::input::Cut, window, cx| {
+                        move |this, _: &creso_kit::component::input::Cut, window, cx| {
                             this.capture_editor_cut(doc_id, window, cx);
                         },
                     ))
                     .on_action(cx.listener(
-                        move |this, _: &gpui_kit::component::input::Search, window, cx| {
+                        move |this, _: &creso_kit::component::input::Search, window, cx| {
                             this.open_file_find(doc_id, window, cx);
                         },
                     ))
@@ -180,7 +180,7 @@ impl CresoWorkspace {
         editor: Editor,
         state: &Entity<EditorState>,
         cx: &RenderCx<'_>,
-    ) -> gpui_kit::Div {
+    ) -> creso_kit::Div {
         let scaled_font = px(self.config.font_size * self.config.ui_scale);
         div()
                             .relative()
@@ -190,7 +190,7 @@ impl CresoWorkspace {
                             // Re-paint URL hand-cursor hitboxes only when Cmd/Ctrl toggles on a
                             // buffer that actually has URL link decorations (never on Shift).
                             .on_modifiers_changed(cx.listener(
-                                move |this, event: &gpui_kit::ModifiersChangedEvent, _, cx| {
+                                move |this, event: &creso_kit::ModifiersChangedEvent, _, cx| {
                                     let active =
                                         event.modifiers.secondary(cx) && !event.modifiers.alt;
                                     if let Some(slot) = this.editors.get_mut(&doc_id)
@@ -204,7 +204,7 @@ impl CresoWorkspace {
                                 },
                             ))
                             .on_mouse_move(cx.listener(
-                                move |this, event: &gpui_kit::MouseMoveEvent, _, cx| {
+                                move |this, event: &creso_kit::MouseMoveEvent, _, cx| {
                                     crate::language_tools::decorations::on_editor_mouse_move(
                                         this, doc_id, event, cx,
                                     );

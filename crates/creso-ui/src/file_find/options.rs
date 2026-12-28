@@ -7,8 +7,8 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use creso_kit::base::input::{Rope, RopeExt as _, SearchQueryMatcher};
 use creso_projects::{SearchOptions, SearchPattern};
-use gpui_kit::base::input::{Rope, RopeExt as _, SearchQueryMatcher};
 
 /// The editor-side matcher: a compiled pattern, or no matches for an invalid one.
 #[derive(Debug)]

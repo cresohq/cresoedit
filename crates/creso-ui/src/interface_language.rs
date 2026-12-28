@@ -1,7 +1,7 @@
 //! Applies the `language` setting to the interface texts, the component library, and the app menus.
 
 use creso_i18n::Language;
-use gpui_kit::App;
+use creso_kit::App;
 use tracing::warn;
 
 /// The language code to start with: `saved`, or on the first start the language of the system when
@@ -30,7 +30,7 @@ pub(crate) fn activate(code: &str) {
     if !language.code().eq_ignore_ascii_case(code.trim()) {
         warn!(code, "Unknown interface language, using English");
     }
-    gpui_kit::component::set_locale(language.component_locale());
+    creso_kit::component::set_locale(language.component_locale());
     language.activate();
 }
 

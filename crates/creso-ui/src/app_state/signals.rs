@@ -3,8 +3,8 @@
 //! remote projects end instead of being left running.
 
 use async_signal::{Signal, Signals};
+use creso_kit::App;
 use futures_util::StreamExt as _;
-use gpui_kit::App;
 use tracing::{info, warn};
 
 /// Starts listening for termination signals. The first one quits after running saves finish;

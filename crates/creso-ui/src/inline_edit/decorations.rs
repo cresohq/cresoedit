@@ -4,9 +4,9 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider};
-use gpui_kit::{App, Entity};
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::input::{EditorState, LineDecoration, LineDecorationProvider};
+use creso_kit::{App, Entity};
 
 use super::diff::{BlockLayout, prompt_rows};
 use super::{InlineEdit, Phase};

@@ -4,11 +4,11 @@
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
+use creso_kit::component::Sizable;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use creso_kit::{App, Context, ElementId, IntoElement};
 use creso_pilot::{PilotThinking, ThinkingChoice};
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
-use gpui_kit::{App, Context, ElementId, IntoElement};
 
 use super::{ModelCatalog, live_catalog_menu};
 

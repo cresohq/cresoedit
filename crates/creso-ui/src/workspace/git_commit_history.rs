@@ -3,8 +3,8 @@
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::Path;
 
-use gpui_kit::component::input::{BufferPoint, RopeExt as _, TextareaState};
-use gpui_kit::{AppContext as _, Context, Entity, Focusable as _, Window};
+use creso_kit::component::input::{BufferPoint, RopeExt as _, TextareaState};
+use creso_kit::{AppContext as _, Context, Entity, Focusable as _, Window};
 
 use super::CresoWorkspace;
 use crate::app_state;

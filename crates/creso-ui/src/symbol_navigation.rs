@@ -8,15 +8,15 @@ use std::str::FromStr as _;
 use std::sync::{Arc, RwLock};
 
 use creso_core::{DocumentId, LanguageId};
-use creso_projects::{DefinitionTarget, SymbolIndex};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{
     DefinitionProvider, HoverProvider, Rope, RopeExt as _, ShowDocumentHandler,
 };
-use gpui_kit::{
+use creso_kit::{
     App, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Result, ScrollHandle, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div, px,
 };
+use creso_projects::{DefinitionTarget, SymbolIndex};
 use lsp_types::{
     Hover, HoverContents, LocationLink, MarkupContent, MarkupKind, Position, Range as LspRange, Uri,
 };
@@ -47,7 +47,7 @@ pub(crate) struct SymbolIndexState {
     pub(crate) pending_paths: HashSet<PathBuf>,
     pub(crate) pending_pick: Option<(String, Vec<DefinitionTarget>)>,
     /// The extension that found the pending targets; `None` for the symbol index.
-    pub(crate) pending_pick_source: Option<gpui_kit::SharedString>,
+    pub(crate) pending_pick_source: Option<creso_kit::SharedString>,
     /// The running Find References or Rename Symbol request.
     pub(crate) navigation: crate::language_tools::navigation::NavigationState,
     /// Where the caret was before each jump, across all panes (see `workspace::navigation`).
@@ -461,7 +461,7 @@ impl CresoWorkspace {
     pub(crate) fn render_definition_picker_card(
         symbol: &str,
         targets: &[DefinitionTarget],
-        source: Option<&gpui_kit::SharedString>,
+        source: Option<&creso_kit::SharedString>,
         selected_index: usize,
         scroll: &ScrollHandle,
         focus_handle: &FocusHandle,
@@ -508,7 +508,7 @@ impl CresoWorkspace {
     fn render_definition_picker_row(
         idx: usize,
         target: &DefinitionTarget,
-        source: Option<&gpui_kit::SharedString>,
+        source: Option<&creso_kit::SharedString>,
         is_selected: bool,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {

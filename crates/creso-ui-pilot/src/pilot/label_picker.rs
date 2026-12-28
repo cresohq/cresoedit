@@ -7,19 +7,19 @@
 //! right away while the refresh runs. Nothing is fetched while the picker is closed.
 
 use creso_github::RepoLabel;
-use creso_pilot::PilotSettings;
-use creso_pilot::settings::DEFAULT_PICKUP_LABEL;
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::popover::Popover;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::Button;
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::popover::Popover;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     App, AppContext as _, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, px,
 };
+use creso_pilot::PilotSettings;
+use creso_pilot::settings::DEFAULT_PICKUP_LABEL;
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::PilotProject;
 use super::label_choices::{

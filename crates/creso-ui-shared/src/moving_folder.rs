@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, Global};
+use creso_kit::{App, Global};
 
 /// Only exists while a project folder is being renamed.
 #[derive(Debug)]

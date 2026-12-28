@@ -1,0 +1,141 @@
+[package]
+name = "creso-kit-macos"
+version = "0.1.0"
+edition = "2024"
+description = "The macOS platform layer of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_macos"
+path = "src/gpui_platform_macos.rs"
+doctest = false
+
+[features]
+default = ["gpui/default"]
+font-kit = ["gpui_platform_apple/font-kit"]
+headless-renderer = ["gpui/headless-renderer", "gpui_platform_apple/headless-renderer"]
+test-support = ["gpui/test-support", "headless-renderer", "gpui_platform_apple/test-support"]
+
+[dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+accesskit = { version = "0.25.2", features = ["enumn"] }
+accesskit_macos = "0.27.3"
+anyhow = "1.0.86"
+block2 = "0.6"
+core-foundation = "0.10"
+core-foundation-sys = "0.8.6"
+core-graphics = "0.24"
+ctor = "1.0.12"
+dispatch2 = { version = "0.3", features = ["std", "block2", "objc2"], default-features = false }
+foreign-types = "0.5"
+futures = "0.3.34"
+gpui_platform_apple = { path = "../creso-kit-apple", package = "creso-kit-apple" }
+gpui_scheduler = { path = "../creso-kit-scheduler", package = "creso-kit-scheduler" }
+gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
+image = { version = "0.25.1", default-features = false, features = [
+    "bmp",
+    "dds",
+    "exr",
+    "ff",
+    "gif",
+    "hdr",
+    "ico",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "rayon",
+    "tga",
+    "tiff",
+    "webp",
+] }
+itertools = "0.14.0"
+log = { version = "0.4", features = ["std"], default-features = false }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "NSAlert",
+    "NSAppearance",
+    "NSApplication",
+    "NSButton",
+    "NSCell",
+    "NSColor",
+    "NSControl",
+    "NSCursor",
+    "NSDragging",
+    "NSDraggingItem",
+    "NSEvent",
+    "NSGraphics",
+    "NSImage",
+    "NSMenu",
+    "NSMenuItem",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSPasteboard",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSavePanel",
+    "NSScreen",
+    "NSScroller",
+    "NSTrackingArea",
+    "NSView",
+    "NSVisualEffectView",
+    "NSWindow",
+    "NSWorkspace",
+    "block2",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+    "objc2-uniform-type-identifiers",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGDirectDisplay",
+    "CGColor",
+    "objc2",
+] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = ["CVHostTime"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSArray",
+    "NSAttributedString",
+    "NSBundle",
+    "NSData",
+    "NSDictionary",
+    "NSError",
+    "NSObject",
+    "NSProcessInfo",
+    "NSRange",
+    "NSSet",
+    "NSString",
+    "NSURL",
+    "objc2-core-foundation",
+    "std",
+] }
+objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = [
+    "std",
+    "UTCoreTypes",
+    "UTType",
+] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "UNNotification",
+    "UNNotificationAction",
+    "UNNotificationCategory",
+    "UNNotificationContent",
+    "UNNotificationRequest",
+    "UNNotificationResponse",
+    "UNNotificationTrigger",
+    "UNUserNotificationCenter",
+] }
+parking_lot = "0.12.1"
+raw-window-handle = "0.6"
+semver = { version = "1.0", features = ["serde"] }
+serde_json = { version = "1.0.144", features = ["preserve_order", "raw_value"] }
+smallvec = { version = "1.6", features = ["union", "const_new"] }
+strum = { version = "0.28", features = ["derive"] }
+uuid = { version = "1.1", features = ["serde"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

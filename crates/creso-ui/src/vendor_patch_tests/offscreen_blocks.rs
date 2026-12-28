@@ -1,4 +1,4 @@
-//! Tests of the patch in `vendor/gpui-base` (`text/offscreen_blocks.rs`) that lays out only the
+//! Tests of the patch in `kit/creso-kit-base` (`text/offscreen_blocks.rs`) that lays out only the
 //! blocks in view of a long answer.
 //!
 //! Every test plays the same steps in a view that skips the blocks out of view and in one that
@@ -9,9 +9,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use gpui_kit::base::{TextSelection, Theme};
-use gpui_kit::component::text::{TextView, TextViewState};
-use gpui_kit::{
+use creso_kit::base::{TextSelection, Theme};
+use creso_kit::component::text::{TextView, TextViewState};
+use creso_kit::{
     AppContext as _, Bounds, Context, Entity, FollowMode, InteractiveElement as _, IntoElement,
     ListAlignment, ListState, Modifiers, MouseButton, ParentElement as _, Pixels, Point, Render,
     ScrollDelta, ScrollEvent, Styled as _, TestAppContext, VisualTestContext, Window, div, list,
@@ -209,7 +209,7 @@ fn same_in_both<T: std::fmt::Debug + PartialEq>(
     skipping
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_streamed_answer_lays_out_only_the_blocks_in_view(cx: &mut TestAppContext) {
     let built = Cell::new(0);
     let shown = same_in_both(cx, |chat| {
@@ -231,7 +231,7 @@ fn a_streamed_answer_lays_out_only_the_blocks_in_view(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn scrolling_shows_the_blocks_that_were_out_of_view(cx: &mut TestAppContext) {
     let shown = same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -247,7 +247,7 @@ fn scrolling_shows_the_blocks_that_were_out_of_view(cx: &mut TestAppContext) {
 
 /// After two frames of steady scrolling a list may move a layer that holds its rows instead of
 /// drawing them. It must not hold a row without the blocks that come into view later.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn slow_scrolling_shows_every_block_that_comes_into_view(cx: &mut TestAppContext) {
     let steps = same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -261,7 +261,7 @@ fn slow_scrolling_shows_every_block_that_comes_into_view(cx: &mut TestAppContext
     assert!(steps.iter().all(|(_, quads)| *quads > 0), "{steps:?}");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn another_code_font_measures_the_blocks_again(cx: &mut TestAppContext) {
     same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -279,7 +279,7 @@ fn another_code_font_measures_the_blocks_again(cx: &mut TestAppContext) {
 
 /// A host that dropped the state of an answer and makes another one for the same text shows it as
 /// before in the first frame, without laying out the blocks out of view.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn another_state_of_the_same_text_takes_over_the_heights(cx: &mut TestAppContext) {
     let mut chat = Fixture::open(true, cx);
     chat.stream(&answer());
@@ -317,7 +317,7 @@ fn another_state_of_the_same_text_takes_over_the_heights(cx: &mut TestAppContext
 }
 
 /// Heights of a longer text than the state has must not reach past its blocks.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn heights_of_a_longer_text_do_not_break_a_shorter_one(cx: &mut TestAppContext) {
     let mut chat = Fixture::open(true, cx);
     chat.stream(&answer());
@@ -334,7 +334,7 @@ fn heights_of_a_longer_text_do_not_break_a_shorter_one(cx: &mut TestAppContext) 
     assert_eq!(chat.shown().code_blocks.len(), 1);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn tab_reaches_every_code_block_from_a_focused_one(cx: &mut TestAppContext) {
     let mut chat = Fixture::open(true, cx);
     chat.stream(&answer());
@@ -373,7 +373,7 @@ fn every_kind_of_block() -> String {
         .concat()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn no_kind_of_block_is_measured_again(cx: &mut TestAppContext) {
     let most_built = Cell::new(0);
     same_in_both(cx, |chat| {
@@ -393,7 +393,7 @@ fn no_kind_of_block_is_measured_again(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn another_width_measures_the_blocks_again(cx: &mut TestAppContext) {
     same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -410,7 +410,7 @@ fn another_width_measures_the_blocks_again(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn replacing_the_text_forgets_the_old_blocks(cx: &mut TestAppContext) {
     same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -420,7 +420,7 @@ fn replacing_the_text_forgets_the_old_blocks(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_selection_copies_the_blocks_it_covers(cx: &mut TestAppContext) {
     let copied = same_in_both(cx, |chat| {
         chat.stream(&answer());
@@ -434,7 +434,7 @@ fn a_selection_copies_the_blocks_it_covers(cx: &mut TestAppContext) {
     assert!(copied.0.len() > 20, "text was selected: {copied:?}");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_selection_from_another_message_copies_the_blocks_it_covers(cx: &mut TestAppContext) {
     let copied = same_in_both(cx, |chat| {
         chat.stream(&answer());

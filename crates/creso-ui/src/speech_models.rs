@@ -6,13 +6,13 @@
 
 use std::collections::BTreeMap;
 
+use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_speech::{
     SPEECH_MODELS, SpeechError, SpeechModelSpec, download_model, download_voice_model,
     installed_voice_model, model_installed, remove_model, remove_voice_model,
 };
 use futures_util::FutureExt as _;
 use futures_util::future::Shared;
-use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::warn;
 
 /// ID of the voice of Live in [`SpeechModels::status`].

@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use creso_core::formatter::install::install_spec;
 use creso_core::tool_install::InstallError;
+use creso_kit::{AppContext as _, TestAppContext};
 use creso_media::install::InstallOption;
-use gpui_kit::{AppContext as _, TestAppContext};
 
 use super::super::{Phase, VideoView};
 use super::FfmpegReady;
@@ -101,7 +101,7 @@ fn retry_after_a_manual_install_checks_again() {
 }
 
 /// Every tab without `FFmpeg` starts over once one of them installed it; others stay.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn tabs_without_ffmpeg_start_over_when_it_is_there(cx: &mut TestAppContext) {
     let [missing, also_missing, unreadable] = ["a.mp4", "b.mp4", "c.mp4"]
         .map(|path| cx.new(|cx| VideoView::new(PathBuf::from(path), false, cx)));
@@ -135,8 +135,8 @@ mod clicks {
     use std::rc::Rc;
 
     use creso_core::tool_install::{InstallCancel, InstallSpec, Installer};
+    use creso_kit::{Entity, Modifiers, TestAppContext, VisualTestContext};
     use creso_media::install::InstallOption;
-    use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
     use super::super::state::{InstallPhase, InstallState};
     use super::super::{FfmpegInstall, FfmpegReady};
@@ -181,11 +181,11 @@ mod clicks {
         offer.read_with(cx, |offer, _| offer.state.phase().clone())
     }
 
-    #[gpui_kit::test]
+    #[creso_kit::test]
     fn try_again_after_a_failure_installs(cx: &mut TestAppContext) {
         let ready = Rc::new(Cell::new(0));
         let _subscription = cx.update(|cx| {
-            gpui_kit::component::init(cx);
+            creso_kit::component::init(cx);
             let ready = Rc::clone(&ready);
             cx.observe_global::<FfmpegReady>(move |_| ready.set(ready.get() + 1))
         });
@@ -213,9 +213,9 @@ mod clicks {
         assert_eq!(ready.get(), 1);
     }
 
-    #[gpui_kit::test]
+    #[creso_kit::test]
     fn cancel_and_closing_the_tab_stop_the_install(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::component::init);
+        cx.update(creso_kit::component::init);
         let cancel = InstallCancel::new();
         let (offer, cx) = cx.add_window_view(|_, cx| {
             let mut offer = FfmpegInstall::new(PathBuf::from("a.mp4"), cx);
@@ -233,7 +233,7 @@ mod clicks {
 
         let closed = InstallCancel::new();
         let tab = cx.update(|_, cx| {
-            use gpui_kit::AppContext as _;
+            use creso_kit::AppContext as _;
             cx.new(|cx| {
                 let mut offer = FfmpegInstall::new(PathBuf::from("b.mp4"), cx);
                 offer.cancel = Some(closed.clone());

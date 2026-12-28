@@ -18,10 +18,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use creso_media::{MediaError, MediaInfo, Player, PlayerOptions, VideoFrame};
-use gpui_kit::{
+use creso_kit::{
     App, AppContext as _, Context, Entity, FocusHandle, Focusable, RenderImage, Subscription, Task,
 };
+use creso_media::{MediaError, MediaInfo, Player, PlayerOptions, VideoFrame};
 
 use controls::VisibilityWatch;
 use ffmpeg_install::{FfmpegInstall, FfmpegReady};

@@ -1,9 +1,9 @@
 //! Settings → Agents → Setup changes: whether agent chats may propose changes to CresoEdit's
 //! settings and setup for the user to confirm, and whether those may add new MCP servers.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, switch::Switch};
-use gpui_kit::{Context, Div, ParentElement as _, Styled as _, div};
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Sizable as _, switch::Switch};
+use creso_kit::{Context, Div, ParentElement as _, Styled as _, div};
 
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;

@@ -1,4 +1,4 @@
-//! Tests of the gutter right-click patch in `vendor/gpui-base` (`input/base/state.rs`, #300).
+//! Tests of the gutter right-click patch in `kit/creso-kit-base` (`input/base/state.rs`, #300).
 //!
 //! A right-click on the line numbers opens the menu for the row beside it, in the pane that was
 //! clicked, and keeps the selection: Copy Path with Line names that row without moving the caret.
@@ -6,9 +6,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{Editor, EditorState, GutterColumn, InputHitArea};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{
+use creso_kit::component::input::{Editor, EditorState, GutterColumn, InputHitArea};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, Modifiers, MouseButton, ParentElement as _,
     Pixels, Point, Render, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,
 };
@@ -72,9 +72,9 @@ fn right_click(cx: &mut VisualTestContext, position: Point<Pixels>) {
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_gutter_right_click_names_the_row_of_the_clicked_pane(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let opened: Opened = Rc::default();
     let text = "first\nsecond\nthird\nfourth\nfifth";
     let (split, cx) = cx.add_window_view(|window, cx| {

@@ -2,7 +2,7 @@
 //! presses, drags and releases go to the extension in page coordinates.
 
 use creso_extensions::editors::{CanvasPoint, Input, Modifiers, PointerAction, Region};
-use gpui_kit::{
+use creso_kit::{
     Context, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, ScrollEvent,
     Window, px,
 };
@@ -319,7 +319,7 @@ impl CustomEditorView {
         let Some(state) = self.canvas.as_mut() else {
             return;
         };
-        if event.pressed_button != Some(gpui_kit::MouseButton::Left) {
+        if event.pressed_button != Some(creso_kit::MouseButton::Left) {
             return;
         }
         if let Some(grab) = state.thumb_grab {

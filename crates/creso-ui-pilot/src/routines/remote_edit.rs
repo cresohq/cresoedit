@@ -10,6 +10,7 @@ mod tests;
 use std::path::Path;
 
 use creso_core::clock::unix_secs_signed;
+use creso_kit::{App, Entity};
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::Routine;
 use creso_pilot::routine::next_run::{local_date, system_zone_name, utc_offset_secs};
@@ -17,7 +18,6 @@ use creso_remote::{
     CreateRoutineRequest, EditRoutineRequest, RoutineAction, RoutineAnswer, RoutineError,
     RoutineFields, RoutineFormDto, RoutineReply, routine_id_for_request, routine_version,
 };
-use gpui_kit::{App, Entity};
 use jiff::tz::TimeZone;
 
 use super::view::default_provider;
@@ -335,7 +335,7 @@ fn on_existing(
     runner: &Entity<RoutineProject>,
     id: &str,
     cx: &mut App,
-    action: impl FnOnce(&mut RoutineProject, &str, &mut gpui_kit::Context<'_, RoutineProject>),
+    action: impl FnOnce(&mut RoutineProject, &str, &mut creso_kit::Context<'_, RoutineProject>),
 ) -> Answer {
     if runner.read(cx).routine(id).is_none() {
         return Err(RoutineError::Gone);

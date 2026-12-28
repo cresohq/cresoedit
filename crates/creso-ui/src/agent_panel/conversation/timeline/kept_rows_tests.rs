@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use gpui_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
-use gpui_kit::component::text::TextViewState;
-use gpui_kit::{
+use creso_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
+use creso_kit::component::text::TextViewState;
+use creso_kit::{
     ListOffset, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WeakEntity,
     WindowHandle, point, px,
 };
@@ -144,7 +144,7 @@ fn read_to_the_start(
     (heights, places)
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn reading_on_holds_no_more_messages_and_reading_back_shows_the_same(cx: &mut TestAppContext) {
     let (window, mut cx) = open(chat(), cx);
     cx.run_until_parked();
@@ -176,7 +176,7 @@ fn show_place(window: WindowHandle<Host>, place: ListOffset, cx: &mut VisualTest
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_dropped_row_is_whole_in_its_first_frame(cx: &mut TestAppContext) {
     let (window, mut cx) = open(chat(), cx);
     cx.run_until_parked();
@@ -208,7 +208,7 @@ fn a_dropped_row_is_whole_in_its_first_frame(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_dropped_row_gets_its_block_heights_back_and_its_neighbors_are_prepared(
     cx: &mut TestAppContext,
 ) {
@@ -249,7 +249,7 @@ fn a_dropped_row_gets_its_block_heights_back_and_its_neighbors_are_prepared(
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_row_with_a_selection_keeps_its_text(cx: &mut TestAppContext) {
     let (window, mut cx) = open(chat(), cx);
     cx.run_until_parked();
@@ -273,7 +273,7 @@ fn a_row_with_a_selection_keeps_its_text(cx: &mut TestAppContext) {
     assert_eq!(still_selected, text);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn an_answer_written_while_out_of_view_comes_back_whole(cx: &mut TestAppContext) {
     let mut rows = chat();
     let mut written = assistant(answer_id(ANSWERS), answer(ANSWERS));
@@ -313,7 +313,7 @@ fn an_answer_written_while_out_of_view_comes_back_whole(cx: &mut TestAppContext)
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_closed_timeline_frees_every_message(cx: &mut TestAppContext) {
     let (window, mut cx) = open(chat(), cx);
     cx.run_until_parked();

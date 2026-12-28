@@ -8,7 +8,7 @@ use creso_agents::{
     SessionLaunchSpec, StoredChat,
 };
 use creso_core::clock::unix_millis;
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::archive_restore::{
     CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,

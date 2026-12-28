@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use creso_core::{AppSession, WindowSession};
-use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Task, WeakEntity, WindowId};
+use creso_kit::{AnyWindowHandle, App, BorrowAppContext, Task, WeakEntity, WindowId};
 use tracing::{info, warn};
 
 use super::placement::capture_window_geometry;

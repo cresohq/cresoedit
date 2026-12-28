@@ -11,12 +11,12 @@ use std::path::PathBuf;
 use creso_agents::ProviderId;
 use creso_core::clock::unix_secs;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
+use creso_kit::{Context, EventEmitter, Task};
 use creso_pilot::{
     ArchiveOp, FailureKind, FleetEvent, FleetMode, FleetState, IssueResult, MAX_PARALLEL,
     ManualTestList, ManualTestOp, PilotProvider, PilotSettings, PilotStore, ProviderAvailability,
     ProviderBlock, QueueEntry, SharedLimits, StopReason, StoreError, UserTemplates,
 };
-use gpui_kit::{Context, EventEmitter, Task};
 
 use super::PilotHub;
 use super::archive::ArchiveState;
@@ -408,13 +408,13 @@ impl PilotProject {
     }
 
     /// `gh` bound to this project, when installed and signed in.
-    pub(crate) fn gh(&self, cx: &gpui_kit::App) -> Option<GhCli> {
+    pub(crate) fn gh(&self, cx: &creso_kit::App) -> Option<GhCli> {
         let binary = SharedGhStatus::cached(cx)?.ready_binary()?.to_path_buf();
         Some(GhCli::new(binary, Some(self.project.clone())))
     }
 
     /// Why the Pilot cannot be started without the desktop (Companion), if it cannot.
-    pub(crate) fn remote_start_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+    pub(crate) fn remote_start_blocker(&self, cx: &creso_kit::App) -> Option<&'static str> {
         if let Some(blocker) = self.play_blocker(cx) {
             return Some(blocker);
         }
@@ -426,7 +426,7 @@ impl PilotProject {
     }
 
     /// Why Play is disabled, if it is.
-    pub(crate) fn play_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+    pub(crate) fn play_blocker(&self, cx: &creso_kit::App) -> Option<&'static str> {
         if !PilotHub::enabled(cx) {
             return Some(tr!("pilot.project.turned_off"));
         }

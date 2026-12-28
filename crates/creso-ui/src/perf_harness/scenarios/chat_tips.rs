@@ -2,14 +2,14 @@
 //! turns tips off.
 
 use creso_agents::ProviderId;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use creso_kit::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::agent_panel::show_chat_tip;
 
 const TIP: &str = "agent-chat-tip";
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_click_on_the_tip_fills_the_message_field(cx: &TestAppContext) {
     let harness = boot_with_tip("a_click_on_the_tip", cx);
@@ -23,7 +23,7 @@ fn a_click_on_the_tip_fills_the_message_field(cx: &TestAppContext) {
     assert!(!is_shown(&harness, TIP, cx), "a second tip on one day");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn writing_a_message_removes_the_tip(cx: &mut TestAppContext) {
     let harness = boot_with_tip("writing_removes_the_tip", cx);
@@ -36,7 +36,7 @@ fn writing_a_message_removes_the_tip(cx: &mut TestAppContext) {
     assert!(!is_shown(&harness, TIP, cx), "the tip stayed");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_close_button_turns_tips_off(cx: &TestAppContext) {
     let harness = boot_with_tip("the_close_button_turns_tips_off", cx);

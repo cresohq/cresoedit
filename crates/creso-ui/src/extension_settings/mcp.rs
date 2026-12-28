@@ -1,8 +1,8 @@
 //! MCP servers on the Settings → Extensions page: one On/Off choice per server, off by default.
 
 use creso_extensions::addons::mcp_servers::McpServerContribution;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, div,
 };

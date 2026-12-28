@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use creso_core::theme::DEFAULT_DARK;
 use creso_core::{AppConfig, Document, DocumentId, FileDisplay};
-use gpui_kit::base::input::VisibleStyleProvider;
-use gpui_kit::component::input::TabSize;
-use gpui_kit::{App, Context, Window};
+use creso_kit::base::input::VisibleStyleProvider;
+use creso_kit::component::input::TabSize;
+use creso_kit::{App, Context, Window};
 
 use super::CresoWorkspace;
 use crate::app_state;
@@ -365,10 +365,10 @@ impl CresoWorkspace {
     }
 
     /// The app icon picked in the settings for the active theme, as an image of `size`.
-    pub(crate) fn app_icon_image(&self, size: gpui_kit::Rems) -> Option<gpui_kit::Img> {
+    pub(crate) fn app_icon_image(&self, size: creso_kit::Rems) -> Option<creso_kit::Img> {
         crate::app_icons::resolve(&self.config.app_icon, self.active_theme_id()).map(|icon| {
-            use gpui_kit::Styled as _;
-            gpui_kit::img(icon.path.clone()).size(size).flex_shrink_0()
+            use creso_kit::Styled as _;
+            creso_kit::img(icon.path.clone()).size(size).flex_shrink_0()
         })
     }
 

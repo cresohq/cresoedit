@@ -7,13 +7,13 @@
 mod form;
 
 use creso_core::user_mcp::{UserMcpSecrets, UserMcpServer};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState, Textarea, TextareaState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, FontWeight, ParentElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
 };

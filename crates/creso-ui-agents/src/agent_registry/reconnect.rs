@@ -7,8 +7,8 @@ use creso_agents::{
     AccountProfile, AgentProfilesConfig, AgentRunState, ChatMessageRole, ChatProfile,
     ChatStartOptions, LocalSessionId, ProviderId, SessionLaunchSpec, StoredChat,
 };
+use creso_kit::{App, BorrowAppContext};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 

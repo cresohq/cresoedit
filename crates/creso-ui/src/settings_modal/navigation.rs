@@ -1,9 +1,9 @@
 //! Category navigation and scoped search.
 use super::{SettingsCategory, SettingsModalState, SettingsPage};
 use crate::workspace::CresoWorkspace;
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable as _};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::{ActiveTheme, Icon, Sizable as _};
+use creso_kit::{
     Context, InteractiveElement, IntoElement, ParentElement, Rems, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder as _, px, relative, rems,
 };
@@ -187,7 +187,7 @@ pub(super) fn render_settings_category_nav(
                     .px_2()
                     .py_0p5()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.muted_foreground)
                     .child(group),
             );

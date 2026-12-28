@@ -5,8 +5,8 @@
 //! measure the real header layout.
 
 use creso_core::SidebarPosition;
-use gpui_kit::component::diff::{DiffFile, DiffState};
-use gpui_kit::{AppContext as _, Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
+use creso_kit::component::diff::{DiffFile, DiffState};
+use creso_kit::{AppContext as _, Bounds, Pixels, TestAppContext, VisualTestContext, px, size};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::git_panel::ActiveDiffView;
@@ -36,7 +36,7 @@ const PATCH: &str = "diff --git a/src/some/deeply/nested/module/with_a_rather_lo
  three
 ";
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
     let harness = Harness::boot(

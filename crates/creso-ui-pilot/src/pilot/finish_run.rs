@@ -4,11 +4,11 @@
 //! keeps the worktree: the agent gets one chance to resolve it ([`super::agent_run`]).
 
 use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     FleetEvent, IssueResult, ManualTestOp, ResultKind, STOPPED_REASON, StoppedRun,
     stop_resume_point,
 };
-use gpui_kit::Context;
 
 use super::kept_work::clean_up_unfinished;
 use super::ops::{self, FinishOutcome};

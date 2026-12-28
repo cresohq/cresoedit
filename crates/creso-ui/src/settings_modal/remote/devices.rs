@@ -3,9 +3,9 @@
 //! While another CresoEdit process serves the Companion, the list is read-only: that process
 //! holds the device list in memory, so a revoke has to happen there.
 
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div, ParentElement, Styled, div, px};
 use creso_remote::PairedDeviceInfo;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
 
 use crate::remote_bridge::RemoteService;
 use crate::workspace::CresoWorkspace;

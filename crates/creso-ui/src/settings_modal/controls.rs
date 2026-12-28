@@ -1,12 +1,12 @@
 use crate::theme::pack_directory;
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, px, rems,
 };

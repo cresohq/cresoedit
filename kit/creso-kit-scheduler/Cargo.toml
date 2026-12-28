@@ -1,0 +1,27 @@
+[package]
+name = "creso-kit-scheduler"
+version = "0.1.0"
+edition = "2024"
+description = "The task scheduler of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_scheduler"
+path = "src/gpui_scheduler.rs"
+doctest = false
+
+[features]
+test-support = []
+
+[dependencies]
+async-task = "4.8.0"
+backtrace = "0.3"
+flume = { version = "0.12", features = ["async"], default-features = false }
+futures = "0.3.34"
+parking_lot = "0.12.1"
+rand = { version = "0.9", features = ["std", "std_rng", "os_rng"], default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

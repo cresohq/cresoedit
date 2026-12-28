@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use creso_kit::{Context, Window};
 use creso_terminal::TerminalSession;
-use gpui_kit::{Context, Window};
 
 use super::{TerminalLayoutProps, TerminalTab, TerminalView, mouse_report};
 

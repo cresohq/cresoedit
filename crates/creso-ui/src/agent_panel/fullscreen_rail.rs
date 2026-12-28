@@ -9,10 +9,10 @@
 
 use std::cell::RefCell;
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, Theme};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Sizable, Theme};
+use creso_kit::{
     AnyElement, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
     relative, rems,
@@ -45,7 +45,7 @@ pub(super) struct RailScroll {
 impl RailScroll {
     /// How far the active chat list is scrolled down, for the render-count scenarios.
     #[cfg(all(test, not(target_os = "linux")))]
-    pub(super) fn offset_for_perf(&self) -> gpui_kit::Pixels {
+    pub(super) fn offset_for_perf(&self) -> creso_kit::Pixels {
         -self.scroll.offset().y
     }
 
@@ -132,7 +132,7 @@ impl AgentPanelView {
     pub(super) fn render_fullscreen_body(
         &self,
         stage: Div,
-        rem: gpui_kit::Pixels,
+        rem: creso_kit::Pixels,
         cx: &Context<'_, Self>,
     ) -> Div {
         let body = div()
@@ -236,7 +236,7 @@ impl AgentPanelView {
     /// overlay opens under the pointer and closes once the pointer leaves it.
     fn render_rail_peek_overlay(
         &self,
-        rem: gpui_kit::Pixels,
+        rem: creso_kit::Pixels,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let theme = cx.theme();
@@ -279,7 +279,7 @@ impl AgentPanelView {
             .collect()
     }
 
-    fn render_fullscreen_rail(&self, rem: gpui_kit::Pixels, cx: &Context<'_, Self>) -> Div {
+    fn render_fullscreen_rail(&self, rem: creso_kit::Pixels, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
         let visible = self.rail_sessions(cx);
@@ -340,7 +340,7 @@ impl AgentPanelView {
                     .flex_shrink_0()
                     .px_1p5()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(muted)
                     .child(tr!("agents.fullscreen_rail.chats")),
             )

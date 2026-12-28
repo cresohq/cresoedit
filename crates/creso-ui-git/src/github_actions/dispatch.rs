@@ -1,11 +1,11 @@
 //! Rendering of the "Run workflow" form: workflow, ref, inputs, and the confirmation.
 
 use creso_github::{InputKind, WorkflowInput};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Selectable as _, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Disableable as _, Selectable as _, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, FontWeight, IntoElement, ParentElement, SharedString, Styled, div,
 };
 

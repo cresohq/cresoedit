@@ -1,4 +1,4 @@
-use gpui_kit::Action;
+use creso_kit::Action;
 
 /// Moves the cursor to the next merge conflict of the file.
 #[derive(Action, Clone, Debug, Default, PartialEq, Eq)]

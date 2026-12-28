@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use creso_core::{Document, LanguageId};
-use gpui_kit::{AnyElement, App};
+use creso_kit::{AnyElement, App};
 
 pub(crate) use creso_ui_shared::file_icon_view::FileIcons;
 use creso_ui_shared::file_icon_view::file_icon;

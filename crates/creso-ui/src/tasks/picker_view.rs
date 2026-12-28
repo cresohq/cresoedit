@@ -3,14 +3,14 @@
 use std::path::Path;
 
 use crate::modals::modal_card;
-use creso_projects::ProjectTask;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputState};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
+use creso_projects::ProjectTask;
 
 use super::TasksLoad;
 use super::picker::{TaskForm, TaskPicker, TaskPickerEvent};

@@ -4,12 +4,12 @@
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::DropdownMenu;
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 use creso_pilot::PilotProvider;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::DropdownMenu;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 use super::entry_menus::{self, OnPick, provider_items};
 use super::settings_editor::{PilotSettingsEditor, SettingsForm};
@@ -29,7 +29,7 @@ pub(super) fn step_priority(current: u8, up: bool) -> u8 {
     }
 }
 
-fn field(title: &'static str, control: impl IntoElement, cx: &gpui_kit::App) -> Div {
+fn field(title: &'static str, control: impl IntoElement, cx: &creso_kit::App) -> Div {
     div()
         .flex()
         .flex_col()
@@ -60,7 +60,7 @@ impl PilotSettingsEditor {
                     div()
                         .flex_grow(1.)
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .child(tr!("pilot.settings_providers.providers", count)),
                 )
                 .child(Self::add_provider_button(cx)),
@@ -86,7 +86,7 @@ impl PilotSettingsEditor {
                                 div()
                                     .flex_grow(1.)
                                     .text_sm()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                     .child(format!(
                                         "{}. {}",
                                         index + 1,
@@ -173,7 +173,7 @@ impl PilotSettingsEditor {
     /// Priority of one provider row: − / number / +.
     fn priority_stepper(index: usize, priority: u8, cx: &Context<'_, Self>) -> Div {
         let step = move |up: bool| {
-            cx.listener(move |view: &mut Self, _: &gpui_kit::ClickEvent, _, cx| {
+            cx.listener(move |view: &mut Self, _: &creso_kit::ClickEvent, _, cx| {
                 view.edit_draft(
                     |form| {
                         // The entry moves into its new priority group (sorted list).

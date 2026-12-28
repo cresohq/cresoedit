@@ -1,4 +1,4 @@
-//! Tests of the level scaling patch in `vendor/gpui-component` (`speech/level.rs`).
+//! Tests of the level scaling patch in `kit/creso-kit-component` (`speech/level.rs`).
 //!
 //! The dictation waveform scales its bars to the loudest recent level, so a quiet headset
 //! microphone fills the waveform while you speak instead of barely moving it. It also keeps
@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::speech_tail::{push_samples, started};
 
@@ -21,13 +21,13 @@ fn tone(amplitude: i16, levels: usize) -> Vec<i16> {
 }
 
 fn levels(
-    state: &gpui_kit::Entity<gpui_kit::component::speech::SpeechState>,
+    state: &creso_kit::Entity<creso_kit::component::speech::SpeechState>,
     cx: &TestAppContext,
 ) -> Vec<f32> {
     state.read_with(cx, |state, _| state.levels().collect())
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_quiet_microphone_still_fills_the_waveform(cx: &mut TestAppContext) {
     let (state, _, input) = started(Duration::ZERO, cx);
     // About -35 dBFS, normal speech into a headset: 0.3 on the plain dB scale.
@@ -36,7 +36,7 @@ fn a_quiet_microphone_still_fills_the_waveform(cx: &mut TestAppContext) {
     assert!(last > 0.8, "{last}");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_loud_microphone_keeps_its_quieter_parts_lower(cx: &mut TestAppContext) {
     let (state, _, input) = started(Duration::ZERO, cx);
     push_samples(&input, tone(16_000, 10), cx);
@@ -48,7 +48,7 @@ fn a_loud_microphone_keeps_its_quieter_parts_lower(cx: &mut TestAppContext) {
     assert!((0.3..0.8).contains(&quiet), "{quiet}");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn silence_stays_flat(cx: &mut TestAppContext) {
     let (state, _, input) = started(Duration::ZERO, cx);
     // -60 dBFS room noise, below the noise floor.
@@ -56,7 +56,7 @@ fn silence_stays_flat(cx: &mut TestAppContext) {
     assert!(levels(&state, cx).iter().all(|level| *level == 0.0));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_long_dictation_fills_a_wide_fullscreen_composer(cx: &mut TestAppContext) {
     /// Bar and gap of the composer's small waveform, in logical pixels.
     const PITCH: usize = 7;

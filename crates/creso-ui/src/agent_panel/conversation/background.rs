@@ -5,12 +5,12 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::{BackgroundTask, BackgroundWork, ScheduledWakeup};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, FontWeight, Hsla, ParentElement, Styled, div, px};
 use jiff::tz::TimeZone;
 
 use crate::agent_panel::session_tab::one_line_capped;
@@ -171,7 +171,7 @@ fn background_row(
 }
 
 /// Accent color of background work, distinct from Ready (muted) and Working (primary).
-pub(in crate::agent_panel) fn background_accent(cx: &gpui_kit::App) -> Hsla {
+pub(in crate::agent_panel) fn background_accent(cx: &creso_kit::App) -> Hsla {
     cx.theme().info
 }
 

@@ -2,7 +2,7 @@
 use super::extension_fixture::{Extension, Fixture, wait};
 use super::*;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_unused_extension(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Tables]);
@@ -23,7 +23,7 @@ fn typing_unused_extension(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_status_extension(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Status]);
@@ -52,12 +52,12 @@ fn typing_status_extension(cx: &mut TestAppContext) {
     check(name, &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_extension_grid(cx: &mut TestAppContext) {
     grid(cx, false);
 }
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn editing_extension_grid(cx: &mut TestAppContext) {
     grid(cx, true);
@@ -141,7 +141,7 @@ fn grid(cx: &mut TestAppContext, edit: bool) {
 }
 
 /// A panel of a million rows: scrolling fetches pages, picking a row renders the model again.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_extension_panel(cx: &mut TestAppContext) {
     use crate::workspace::extensions::views::{model::ViewKey, select_extension_view};

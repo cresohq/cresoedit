@@ -2,8 +2,8 @@
 //! welcome → shortcut style (Linux) → theme → agents → git identity → extensions →
 //! dictation → project → good to know.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     AnyElement, Context, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative, rems,
@@ -202,7 +202,7 @@ impl CresoWorkspace {
     ) {
         if let Some(ActiveModal::Onboarding(state)) = &mut self.modal.active {
             state.step = target;
-            state.body_scroll.set_offset(gpui_kit::Point::default());
+            state.body_scroll.set_offset(creso_kit::Point::default());
             state.focus_handle.focus(window, cx);
         } else {
             return;
@@ -488,7 +488,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_2xl()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!(
                         "onboarding.onboarding.welcome_to",
@@ -531,7 +531,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_lg()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!("onboarding.onboarding.pick_a_color_theme")),
             )
@@ -628,7 +628,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_lg()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!("onboarding.onboarding.open_a_project")),
             )

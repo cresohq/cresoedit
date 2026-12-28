@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use creso_agents::{
     AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
 };
-use gpui_kit::{BorrowAppContext, Context, Window};
+use creso_kit::{BorrowAppContext, Context, Window};
 
 use super::events::pick_auto_approve_option;
 use crate::agent_registry::AgentRegistry;

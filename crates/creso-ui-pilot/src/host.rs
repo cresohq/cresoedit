@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use creso_agents::LocalSessionId;
-use gpui_kit::{App, Window};
+use creso_kit::{App, Window};
 
 /// Navigation and commands that act on the enclosing window.
 #[derive(Debug)]

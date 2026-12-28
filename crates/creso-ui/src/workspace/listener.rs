@@ -1,6 +1,6 @@
 //! Event listeners that update the workspace from a view with its own entity.
 
-use gpui_kit::{App, Context, WeakEntity, Window};
+use creso_kit::{App, Context, WeakEntity, Window};
 
 use super::CresoWorkspace;
 

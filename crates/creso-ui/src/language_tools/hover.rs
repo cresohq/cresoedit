@@ -3,7 +3,7 @@
 
 use creso_core::DocumentId;
 use creso_extension_api::language::{Diagnostic, Hover as ToolHover, Severity};
-use gpui_kit::{App, WeakEntity};
+use creso_kit::{App, WeakEntity};
 use lsp_types::{Hover, HoverContents, MarkupContent, MarkupKind};
 
 use super::worker::Command;

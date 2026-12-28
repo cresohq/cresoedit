@@ -20,11 +20,11 @@ creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-ui-agents.workspace = true
 creso-ui-shared.workspace = true
-gpui-kit.workspace = true
+creso-kit.workspace = true
 jiff.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-gpui-kit = { workspace = true, features = ["test-support"] }
+creso-kit = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 tempfile.workspace = true

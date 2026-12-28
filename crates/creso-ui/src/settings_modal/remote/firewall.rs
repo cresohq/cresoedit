@@ -3,9 +3,9 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::RemoteBindMode;
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 use creso_remote::{FirewallPortStatus, LinuxFirewallHint};
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 
 use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;

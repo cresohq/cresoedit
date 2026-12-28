@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
 use creso_core::{KeyOverrides, KeymapPreset};
-use gpui_kit::{Action, App, KeyBinding, Keystroke, NoAction, OperatingSystem};
+use creso_kit::{Action, App, KeyBinding, Keystroke, NoAction, OperatingSystem};
 
 use super::bindings::{search_toggle_bindings, styled_key_bindings};
 use super::keymap::{BASE_BINDING_COUNT, is_shell_key, load_binding};

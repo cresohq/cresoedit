@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use creso_git::{BlameCommit, LineBlame, parse_blame_porcelain};
-use gpui_kit::{Bounds, point, px, size};
+use creso_kit::{Bounds, point, px, size};
 
 use super::{
     EditorBlameCache, InlineBlameTransition, blame_label_bounds, format_inline_blame,

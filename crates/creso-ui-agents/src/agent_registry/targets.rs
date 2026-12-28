@@ -7,7 +7,7 @@ use creso_extension_api::targets::{CAPABILITY, Contribution, Phase, Prepare, Pre
 use creso_extensions::session::{
     CallOptions, RefreshSink, Session, SessionConfig, SessionKey, SessionProgram, SessionRegistry,
 };
-use gpui_kit::{App, BackgroundExecutor, BorrowAppContext};
+use creso_kit::{App, BackgroundExecutor, BorrowAppContext};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::Duration;

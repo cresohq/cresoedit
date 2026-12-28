@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::setup::ChangeOutcome;
-use creso_pilot::routine::calendar::CivilDate;
-use creso_ui_shared::actions::{SHORTCUT_SPECS, ShortcutSpec};
-use gpui_kit::{
+use creso_kit::{
     AnyWindowHandle, App, BorrowAppContext as _, Entity, Global, Keystroke, OperatingSystem,
 };
+use creso_pilot::routine::calendar::CivilDate;
+use creso_ui_shared::actions::{SHORTCUT_SPECS, ShortcutSpec};
 
 use super::context::{CatalogEntry, DiskState, InstalledEntry, SetupContext};
 use super::proposal::{Proposal, plan, set_aside_refused, with_refused};

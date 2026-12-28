@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
 use creso_git::{GitRepo, RefsOverview};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::remote_fetch::{
     GIT_BACKGROUND_FETCH_TIMEOUT, GIT_BACKGROUND_FULL_FETCH_TIMEOUT, fetch_submodule_remote,

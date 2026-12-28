@@ -1,9 +1,9 @@
 //! macOS: the checkbox on the last wizard step that installs the `cresoedit` command when the
 //! wizard is finished (see [`crate::shell_command`]). It is on by default.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;

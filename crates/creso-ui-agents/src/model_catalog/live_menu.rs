@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
-use gpui_kit::component::menu::PopupMenu;
-use gpui_kit::{Context, Window};
+use creso_kit::component::menu::PopupMenu;
+use creso_kit::{Context, Window};
 
 use super::ModelCatalog;
 
@@ -44,9 +44,9 @@ mod tests {
     use std::rc::Rc;
 
     use creso_agents::{ModelInfo, ProbedModels, ProviderId};
-    use gpui_kit::base::test_support::find;
-    use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-    use gpui_kit::{
+    use creso_kit::base::test_support::find;
+    use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
+    use creso_kit::{
         Context, ElementId, Entity, IntoElement, ParentElement as _, Render, Styled as _,
         TestAppContext, VisualTestContext, Window, div,
     };
@@ -74,9 +74,9 @@ mod tests {
         })
     }
 
-    #[gpui_kit::test]
+    #[creso_kit::test]
     fn an_open_menu_shows_the_models_once_they_are_loaded(cx: &mut TestAppContext) {
-        cx.update(gpui_kit::init);
+        cx.update(creso_kit::init);
         cx.update(|cx| ModelCatalog::set(PROVIDER, ModelFetch::Loading, cx));
         let (_, cx) = cx.add_window_view(|window, cx| {
             MenuHost(PopupMenu::build(window, cx, |menu, window, cx| {

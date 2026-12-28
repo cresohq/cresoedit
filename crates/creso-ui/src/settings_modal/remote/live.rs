@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 
 use crate::path_picker::pick_folder;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div, IntoElement, Window};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div, IntoElement, Window};
 
 use crate::home_path::compact_home_path;
 use crate::settings_modal::section::SettingsSection;

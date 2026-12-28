@@ -1,14 +1,14 @@
 //! Sidebar panel for project-wide full-text search (`Cmd+Shift+F`).
 
-use creso_projects::{TextSearchHit, TextSearchResult};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState, MoveDown, MoveUp};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Input, InputState, MoveDown, MoveUp};
+use creso_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
+use creso_projects::{TextSearchHit, TextSearchResult};
 
 use crate::actions::{
     PROJECT_SEARCH_CONTEXT, SearchToggle, ToggleSearchMatchCase, ToggleSearchRegex,

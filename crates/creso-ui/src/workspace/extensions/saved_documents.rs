@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use creso_core::{Document, DocumentId, LineEnding};
-use gpui_kit::{App, Context, Global, Subscription, Window};
+use creso_kit::{App, Context, Global, Subscription, Window};
 
 use super::ExtensionDocument;
 use crate::workspace::CresoWorkspace;

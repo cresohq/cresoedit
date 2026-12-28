@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use creso_core::{LocalHistorySettings, canonicalize_project_path};
 use creso_history::{HistoryLimits, HistoryStore};
+use creso_kit::{App, AsyncApp, Global, Task};
 use creso_projects::ChangeFeed;
-use gpui_kit::{App, AsyncApp, Global, Task};
 use tracing::warn;
 
 pub(crate) use agent_turns::{chat_file_changes, record_turn_activity};

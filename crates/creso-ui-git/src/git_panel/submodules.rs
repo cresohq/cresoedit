@@ -7,8 +7,8 @@ use std::sync::Arc;
 use creso_git::{
     BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry, StatusEntry,
 };
-use gpui_kit::Entity;
-use gpui_kit::component::input::TextareaState;
+use creso_kit::Entity;
+use creso_kit::component::input::TextareaState;
 
 use super::{
     ChangeBucket, GitChangeKey, GitOperationStatus, GitPanelCollapseState, GitPanelSection,

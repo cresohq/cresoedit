@@ -1,7 +1,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use gpui_kit::component::input::Rope;
+use creso_kit::component::input::Rope;
 
 use super::{MentionQuery, mention_attachment};
 

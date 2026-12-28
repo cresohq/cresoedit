@@ -1,7 +1,7 @@
 //! The look shared by the workspace's corner toasts: a card with title, detail, × and buttons.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Div, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, Stateful, StatefulInteractiveElement, Styled, div, px, rems,
 };

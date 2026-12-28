@@ -12,8 +12,8 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use creso_kit::{Context, Window};
 use creso_projects::ChangedPaths;
-use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
 use super::project::WATCHER_POLL_INTERVAL;
@@ -91,8 +91,8 @@ pub(super) fn ensure_started(
 #[cfg(test)]
 pub(crate) mod hooks {
     use creso_core::DocumentId;
+    use creso_kit::{Context, Window};
     use creso_projects::ChangedPaths;
-    use gpui_kit::{Context, Window};
 
     use crate::workspace::CresoWorkspace;
     use crate::workspace::project::disk_reload::{self, DiskVersion};

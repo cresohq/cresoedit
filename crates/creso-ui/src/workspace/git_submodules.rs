@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use creso_core::{ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, Context, Entity, Window};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{App, Context, Entity, Window};
 
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;

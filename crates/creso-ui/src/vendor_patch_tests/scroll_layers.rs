@@ -1,4 +1,4 @@
-//! Tests of the scroll layer patch in `vendor/gpui-fast` (`fast/layers/idle_drop.rs`).
+//! Tests of the scroll layer patch in `kit/creso-kit-engine` (`fast/layers/idle_drop.rs`).
 //!
 //! A window kept the content and the tiles of what was scrolled until it had drawn 120 more
 //! frames, and an idle window draws none. Now it drops them a few seconds after the last scroll,
@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, InteractiveElement as _, IntoElement, ListAlignment, ListState,
     ParentElement as _, Render, ScrollDelta, ScrollEvent, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, TestAppContext, TouchPhase, VisualTestContext,
@@ -28,7 +28,7 @@ impl Render for Page {
             .flex()
             .w(px(400.0))
             .h(px(200.0))
-            .bg(gpui_kit::white())
+            .bg(creso_kit::white())
             .child(
                 div().w(px(200.0)).h_full().child(
                     list(self.list.clone(), |row, _, _| {
@@ -51,7 +51,7 @@ impl Render for Page {
                         div()
                             .h(px(20.0))
                             .flex_shrink_0()
-                            .bg(gpui_kit::rgb(0x10_0000 + row))
+                            .bg(creso_kit::rgb(0x10_0000 + row))
                     })),
             )
     }
@@ -125,7 +125,7 @@ impl Fixture {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn an_idle_window_drops_its_layers_once_and_sleeps(cx: &mut TestAppContext) {
     for (what, x) in [("a list", LIST), ("a scroll container", CONTAINER)] {
         let mut page = Fixture::open(cx);
@@ -146,7 +146,7 @@ fn an_idle_window_drops_its_layers_once_and_sleeps(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_pause_while_scrolling_keeps_the_layers(cx: &mut TestAppContext) {
     let mut page = Fixture::open(cx);
     page.scroll(LIST, 6);
@@ -162,7 +162,7 @@ fn a_pause_while_scrolling_keeps_the_layers(cx: &mut TestAppContext) {
     assert_eq!(page.state().0, 0);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn scrolling_after_the_drop_works_as_before(cx: &mut TestAppContext) {
     let mut page = Fixture::open(cx);
     for round in 1..=3_u8 {
@@ -183,7 +183,7 @@ fn scrolling_after_the_drop_works_as_before(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn layers_can_be_dropped_at_once(cx: &mut TestAppContext) {
     let mut page = Fixture::open(cx);
     page.scroll(LIST, 6);

@@ -30,7 +30,7 @@ mod shortcut_specs;
 mod style;
 pub mod video_view;
 
-use gpui_kit::Keystroke;
+use creso_kit::Keystroke;
 
 pub use self::bindings::SearchToggle;
 pub use self::conflicts::{
@@ -48,7 +48,7 @@ pub use self::navigation::{FindReferences, RenameSymbol, ShowProblems};
 pub use self::shortcut_specs::{SHORTCUT_SPECS, ShortcutSpec};
 pub use self::style::{KeyStyle, format_binding, is_command_click, resolve_binding, same_binding};
 
-gpui_kit::actions!(
+creso_kit::actions!(
     creso,
     [
         #[derive(Eq)]
@@ -311,7 +311,7 @@ pub const SIDEBAR_TREE_CONTEXT: &str = "SidebarTree";
 pub const MODAL_LIST_CONTEXT: &str = "ModalList";
 /// Key context string attached to the Project Search sidebar panel.
 pub const PROJECT_SEARCH_CONTEXT: &str = "ProjectSearch";
-/// Key context string attached to the active code editor (`gpui-kit` Input in editor mode).
+/// Key context string attached to the active code editor (`creso-kit` Input in editor mode).
 pub const EDITOR_CONTEXT: &str = "Input";
 pub const AGENT_COMPOSER_CONTEXT: &str = "AgentComposer";
 /// Key context string attached to the interactive PTY terminal canvas.
@@ -320,7 +320,7 @@ pub const TERMINAL_CONTEXT: &str = "Terminal";
 pub const TERMINAL_FIND_CONTEXT: &str = "TerminalFind";
 
 /// Tracked `(keystroke, context)` pair registered by customizable shortcut rules so changing a
-/// binding can cleanly disable the previous keystroke via [`NoAction`](gpui_kit::NoAction).
+/// binding can cleanly disable the previous keystroke via [`NoAction`](creso_kit::NoAction).
 pub type BoundShortcutKey = (String, Option<&'static str>);
 
 /// Formats a keybinding string (e.g. `"secondary-shift-p"`) for display in the style in effect:

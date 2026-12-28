@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use creso_agents::ContextAttachment;
-use gpui_kit::component::input::{InlineToken, InputContent};
+use creso_kit::component::input::{InlineToken, InputContent};
 
 /// Clipboard text longer than this many lines is attached as an inline chip instead of raw lines.
 pub(super) const LARGE_PASTE_LINE_THRESHOLD: usize = 40;

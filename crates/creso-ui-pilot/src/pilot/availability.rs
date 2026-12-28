@@ -1,7 +1,7 @@
 //! Which of a run's providers can start: enabled in Settings → Providers and installed.
 
+use creso_kit::{App, Context};
 use creso_pilot::{ProviderAvailability, ProviderBlock};
-use gpui_kit::{App, Context};
 
 use super::project::PilotProject;
 use crate::automation;

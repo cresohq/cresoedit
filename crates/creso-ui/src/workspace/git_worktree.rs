@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, Document, DocumentId, ReloadSpec};
 use creso_git::{GitError, GitRepo};
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{App, BorrowAppContext, Context, EntityId, Window, point, px};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{App, BorrowAppContext, Context, EntityId, Window, point, px};
 
 use super::CresoWorkspace;
 use crate::app_state::{AppState, OpenWindow, open_windows_where};

@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use creso_core::{Document, DocumentId, LanguageId, Rope};
 use creso_git::{FileBlame, GutterMark, compute_gutter_marks};
-use gpui_kit::component::input::{
+use creso_kit::component::input::{
     EditorState, GutterDecorationCollection, InputEditsEvent, InputEvent, TextDecorationCollection,
 };
-use gpui_kit::{App, AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
+use creso_kit::{App, AppContext, Context, Entity, IntoElement as _, Subscription, Window, canvas};
 
 use super::CresoWorkspace;
 use super::editor_sync::LineFeedTracker;
@@ -58,7 +58,7 @@ pub(crate) struct EditorSlot {
     pub(super) selection_occurrences: SelectionOccurrences,
     pub(crate) head_text: Option<Arc<str>>,
     pub(crate) git_blame: Option<crate::git_blame::EditorBlameCache>,
-    pub(super) analysis_task: Option<gpui_kit::Task<()>>,
+    pub(super) analysis_task: Option<creso_kit::Task<()>>,
     /// Symbols from the last background analysis, shared with the Outline panel.
     pub(crate) cached_symbols: Arc<[creso_projects::SymbolDef]>,
     pub(crate) revision: u64,
@@ -95,7 +95,7 @@ pub(super) struct EditorDisplay {
     soft_wrap: bool,
     show_whitespace: bool,
     surround_selection: bool,
-    tab_size: gpui_kit::component::input::TabSize,
+    tab_size: creso_kit::component::input::TabSize,
 }
 
 impl CresoWorkspace {
@@ -542,7 +542,7 @@ impl CresoWorkspace {
         &self,
         doc_id: DocumentId,
         cx: &RenderCx<'_>,
-    ) -> Option<gpui_kit::AnyElement> {
+    ) -> Option<creso_kit::AnyElement> {
         let slot = self.editors.get(&doc_id)?;
         if slot.url_links.get_ranges(cx).is_empty() {
             return None;

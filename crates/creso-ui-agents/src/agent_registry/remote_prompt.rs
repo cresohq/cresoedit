@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AttachedImage, ContextAttachment};
+use creso_kit::{App, BorrowAppContext};
 use creso_remote::{SendPromptError, SendPromptReply};
-use gpui_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;

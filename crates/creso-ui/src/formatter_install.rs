@@ -12,7 +12,7 @@ use creso_core::formatter::install::install_spec;
 use creso_core::tool_install::{
     InstallCancel, InstallError, InstallSpec, find_program, run_install,
 };
-use gpui_kit::{Context, EventEmitter, FocusHandle, Focusable, Task};
+use creso_kit::{Context, EventEmitter, FocusHandle, Focusable, Task};
 
 /// Longest an install may take before it counts as failed.
 const INSTALL_TIMEOUT: Duration = Duration::from_mins(10);
@@ -89,7 +89,7 @@ impl Drop for FormatterInstall {
 impl EventEmitter<FormatterInstallEvent> for FormatterInstall {}
 
 impl Focusable for FormatterInstall {
-    fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _cx: &creso_kit::App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }

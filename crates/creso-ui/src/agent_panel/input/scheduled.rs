@@ -3,8 +3,8 @@
 use std::time::SystemTime;
 
 use creso_agents::LocalSessionId;
-use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext, Context, Window};
+use creso_kit::component::input::InputState;
+use creso_kit::{AppContext, Context, Window};
 use jiff::ZonedDateTime;
 
 use crate::agent_panel::{ScheduleTimePicker, schedule};

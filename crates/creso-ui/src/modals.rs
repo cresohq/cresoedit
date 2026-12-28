@@ -8,11 +8,11 @@ use std::path::PathBuf;
 use std::ops::Range;
 
 use creso_core::DocumentId;
-use gpui_kit::base::ColorPickerState;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
+use creso_kit::base::ColorPickerState;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputState};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
     AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, InteractiveElement,
     IntoElement, MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement,
     Styled, Subscription, Window, div, px, rgba,
@@ -70,7 +70,7 @@ pub(crate) enum ActiveModal {
         email_input: Entity<InputState>,
     },
     ThemePicker {
-        scroll: gpui_kit::ScrollHandle,
+        scroll: creso_kit::ScrollHandle,
         input: Entity<InputState>,
         selected: Option<String>,
         _subscription: Subscription,
@@ -128,7 +128,7 @@ pub(crate) enum ActiveModal {
         symbol: String,
         targets: Vec<creso_projects::DefinitionTarget>,
         /// The extension that found the targets, shown instead of their kind.
-        source: Option<gpui_kit::SharedString>,
+        source: Option<creso_kit::SharedString>,
         selected_index: usize,
         scroll: ScrollHandle,
         focus_handle: FocusHandle,

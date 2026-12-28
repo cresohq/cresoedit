@@ -1,10 +1,10 @@
 //! Rendering of the Settings → Extensions editor.
 
 use creso_extensions::addons::settings::{SettingContribution, SettingScope, SettingType};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px, rems,
 };

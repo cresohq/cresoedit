@@ -1,7 +1,7 @@
 //! Keyboard, mouse and scroll handling of a custom editor tab.
 
 use creso_extensions::editors::{Input, Modifiers};
-use gpui_kit::{
+use creso_kit::{
     Context, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollEvent,
     Window, px,
 };
@@ -20,7 +20,7 @@ pub(super) enum Drag {
     Scrollbar,
 }
 
-pub(super) const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
+pub(super) const fn modifiers_of(modifiers: creso_kit::Modifiers) -> Modifiers {
     Modifiers::new()
         .with_shift(modifiers.shift)
         .with_control(modifiers.control)
@@ -29,7 +29,7 @@ pub(super) const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
 }
 
 /// Command on macOS, Control elsewhere.
-const fn secondary(modifiers: gpui_kit::Modifiers) -> bool {
+const fn secondary(modifiers: creso_kit::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
         modifiers.platform
     } else {

@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use creso_core::language_addons::{ADDONS, AddonSpec};
 use creso_extensions::addons::{Release, StoreCatalog};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
+use creso_kit::{
     Anchor, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, rems,
 };

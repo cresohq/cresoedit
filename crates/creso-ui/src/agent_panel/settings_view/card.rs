@@ -1,8 +1,8 @@
 //! Compact provider summary and optional account and install details.
 use creso_agents::{CliStatus, ProviderId};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -116,7 +116,7 @@ fn summary_text(
         .child(
             div()
                 .min_w(px(0.0))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .child(name),
         );
     div()

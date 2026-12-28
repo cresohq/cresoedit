@@ -14,11 +14,11 @@ use creso_agents::{
     UsageSnapshot, cached_account_quota, read_account_quota, read_codex_rate_limits,
 };
 use creso_core::clock::unix_secs;
+use creso_kit::{App, BorrowAppContext, Global};
 use creso_remote::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
 };
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::debug;
 
 use crate::agent_registry::SharedCliState;

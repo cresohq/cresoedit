@@ -3,13 +3,13 @@
 //!
 //! `Shift` (and `Cmd` on macOS) keeps the mouse with the terminal for selection and links.
 
+use creso_kit::{
+    Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    ScrollDelta, ScrollEvent,
+};
 use creso_terminal::{
     MouseModifiers, TerminalCellPos, TerminalInputModes, TerminalMouseButton, TerminalMouseEvent,
     TerminalMouseEventKind, encode_mouse, encode_wheel_arrows,
-};
-use gpui_kit::{
-    Context, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    ScrollDelta, ScrollEvent,
 };
 use num_traits::ToPrimitive as _;
 use tracing::warn;

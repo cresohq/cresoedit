@@ -16,7 +16,7 @@ use creso_extensions::language_tools::{
     PositionRequest, Update,
 };
 use creso_extensions::session::Notification;
-use gpui_kit::{BackgroundExecutor, Task};
+use creso_kit::{BackgroundExecutor, Task};
 
 /// Work for an extension's queue.
 pub(super) enum Command {

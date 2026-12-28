@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::CresoWorkspace;
 use super::session::RestoredTabs;

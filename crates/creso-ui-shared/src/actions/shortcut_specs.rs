@@ -2,14 +2,14 @@
 
 use creso_core::AppConfig;
 use creso_i18n::Key;
-use gpui_kit::Action;
+use creso_kit::Action;
 // The component binds these but does not re-export them from `component::input`.
-use gpui_kit::base::input::{
+use creso_kit::base::input::{
     AddCursorAbove, AddCursorBelow, DeleteToEndOfLine, MoveDown, MoveEnd, MoveHome, MoveLeft,
     MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToNextWord, MoveToPreviousWord,
     MoveToStart, MoveUp,
 };
-use gpui_kit::component::input::{GoToDefinition, Search, ShowCompletions};
+use creso_kit::component::input::{GoToDefinition, Search, ShowCompletions};
 
 use super::{
     AttachSelectionToAgent, CURSOR_MOVEMENT, CloseTab, CloseWindow, DuplicateLineDown,

@@ -14,12 +14,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::path_picker::pick_folder;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 pub(crate) use self::saved::{
     SavedProjectFolders, refresh_saved_project_folders, saved_projects_section_visible,

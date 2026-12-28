@@ -2,9 +2,9 @@
 //! action buttons (Remote Companion, Creso Pilot, Local history, Ask your agent, Settings), the GitHub star link,
 //! and the macOS shell-command checkbox.
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, Window,
     div, px,
 };
@@ -120,7 +120,7 @@ pub(super) fn render_step(
                         .child(
                             div()
                                 .text_sm()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                 .text_color(theme.foreground)
                                 .child(item.title.text()),
                         )
@@ -155,7 +155,7 @@ pub(super) fn render_step(
         .child(
             div()
                 .text_lg()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!("onboarding.good_to_know.good_to_know")),
         )

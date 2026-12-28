@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use creso_core::KeyOverrides;
-use gpui_kit::{Keystroke, OperatingSystem, SharedString};
+use creso_kit::{Keystroke, OperatingSystem, SharedString};
 
 use crate::actions::{KeyStyle, SHORTCUT_SPECS, effective_keys_in, resolve_binding};
 

@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use creso_core::snippets::{ExpandOptions, SnippetSession, expand_body, indent_unit};
-use gpui_kit::base::input::{CompletionInsertHandler, CompletionInsertion};
-use gpui_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::base::input::{CompletionInsertHandler, CompletionInsertion};
+use creso_kit::component::input::{EditorState, RopeExt as _};
 use lsp_types::{CompletionItem, InsertTextFormat};
 
 use super::SnippetSessionHandle;

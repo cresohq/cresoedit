@@ -2,7 +2,7 @@
 //! typing and the other keys reach the grid as key events; these are the keys that global
 //! bindings would otherwise take first.
 
-use gpui_kit::KeyBinding;
+use creso_kit::KeyBinding;
 
 use super::bindings::{StyledBinding, styled};
 use super::custom_editor::{

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use creso_core::{AutosaveTiming, BufferBackup, Document, DocumentId, SlotId};
-use gpui_kit::{App, Context, Focusable as _, Task, Window};
+use creso_kit::{App, Context, Focusable as _, Task, Window};
 
 use crate::actions::ToggleAutosave;
 use crate::unsaved_backups::UnsavedBackups;

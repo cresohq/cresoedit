@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::runtime::WorkspaceAgentRuntime;
 use super::{AgentRegistry, StoreLoadState, normalize_workspace_path};

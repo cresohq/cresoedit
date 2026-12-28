@@ -1,8 +1,8 @@
 //! The start toast for extension updates and the **Update all** button of the Extensions sidebar.
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{Context, IntoElement, StatefulInteractiveElement, Window};
+use creso_kit::component::button::Button;
+use creso_kit::component::{Disableable, Sizable};
+use creso_kit::{Context, IntoElement, StatefulInteractiveElement, Window};
 
 use crate::workspace::toast_card::{action_button, close_button, toast_card};
 

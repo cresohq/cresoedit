@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use creso_core::{Document, DocumentId, LineEnding, ReadOnlyPolicy};
-use gpui_kit::component::input::{Editor, EditorState, InputEditsEvent, InputEvent};
-use gpui_kit::{
+use creso_kit::component::input::{Editor, EditorState, InputEditsEvent, InputEvent};
+use creso_kit::{
     AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Render,
     Styled as _, Subscription, TestAppContext, Window, div, px,
 };
@@ -32,9 +32,9 @@ impl Render for EditorHost {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn long_line_horizontal_navigation_and_selection(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let long_line = "0123456789".repeat(600);
     let expected_len = long_line.len();
     let (host, cx) = cx.add_window_view(|window, cx| {
@@ -97,9 +97,9 @@ fn long_line_horizontal_navigation_and_selection(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn crlf_edit_and_save_preserves_crlf_on_disk(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let dir = match tempfile::tempdir() {
         Ok(dir) => dir,
         Err(err) => panic!("tempdir failed: {err}"),

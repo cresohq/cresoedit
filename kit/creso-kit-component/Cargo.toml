@@ -1,0 +1,153 @@
+[package]
+name = "creso-kit-component"
+version = "0.1.0"
+edition = "2024"
+description = "The styled controls of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-kit"
+publish = false
+autotests = false
+
+[lib]
+name = "creso_kit_component"
+path = "src/lib.rs"
+doctest = false
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[features]
+default = []
+speech = [
+    "dep:cpal",
+    "dep:block2",
+    "dep:objc2-speech",
+    "dep:objc2-avf-audio",
+    "dep:objc2-av-foundation",
+    "objc2-foundation/NSArray",
+    "objc2-foundation/NSBundle",
+    "objc2-foundation/NSDictionary",
+    "objc2-foundation/NSError",
+    "objc2-foundation/NSLocale",
+    "windows/Foundation_Collections",
+    "windows/Globalization",
+    "windows/Media_SpeechRecognition",
+    "dep:windows-collections",
+    "dep:windows-future",
+]
+test-support = ["gpui/test-support", "gpui-base/test-support"]
+
+[dependencies]
+anyhow = "1"
+cpal = { version = "0.15.3", optional = true }
+enum-iterator = "2.1.0"
+gpui-base = { path = "../creso-kit-base", package = "creso-kit-base", default-features = false }
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine" }
+gpui-kit-assets = { path = "../creso-kit-assets", package = "creso-kit-assets", default-features = false }
+log = "0.4"
+lsp-types = { version = "0.97.0", features = ["proposed"] }
+once_cell = "1.19.0"
+regex = "1"
+ropey = { version = "=2.0.0-beta.1", features = [
+    "metric_chars",
+    "metric_lines_lf",
+    "metric_utf16",
+] }
+rust-i18n = "4.2.0"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1"
+serde_repr = "0.1"
+similar = { version = "2.7", features = ["unicode"] }
+smallvec = "1"
+smol = "2"
+sum-tree = { path = "../creso-kit-sum-tree", package = "creso-kit-sum-tree" }
+tracing = "0.1.41"
+tree-sitter = "0.27.2"
+tree-sitter-json = "0.24.8"
+unicode-bidi = "0.3.18"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+
+[dev-dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
+gpui-kit-assets = { path = "../creso-kit-assets", package = "creso-kit-assets", default-features = false, features = [
+    "bundled",
+] }
+gpui_platform = { path = "../creso-kit-platform", package = "creso-kit-platform", default-features = false, features = [
+    "font-kit",
+    "wayland",
+    "x11",
+] }
+tree-sitter-c = "0.24.1"
+tree-sitter-cmake = "0.7.4"
+tree-sitter-sequel = "0.3.8"
+tree-sitter-css = "0.23.2"
+tree-sitter-html = "0.23.2"
+tree-sitter-javascript = "0.23.1"
+tree-sitter-md = "0.5.4"
+tree-sitter-php = "0.24.2"
+tree-sitter-python = "0.23.6"
+tree-sitter-rust = "0.24.0"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { version = "0.6", optional = true }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSMenu", "NSMenuItem", "NSView"] }
+objc2-av-foundation = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "AVCaptureDevice",
+    "AVMediaFormat",
+] }
+objc2-avf-audio = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "AVAudioBuffer",
+    "AVAudioFormat",
+    "AVAudioTypes",
+] }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSGeometry"] }
+objc2-speech = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "block2",
+    "objc2-avf-audio",
+    "SFSpeechRecognitionMetadata",
+    "SFSpeechRecognitionRequest",
+    "SFSpeechRecognitionResult",
+    "SFSpeechRecognitionTask",
+    "SFSpeechRecognizer",
+    "SFTranscription",
+] }
+raw-window-handle = "0.6.2"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_apple = { path = "../creso-kit-apple", package = "creso-kit-apple", features = ["font-kit"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6.2"
+windows = { version = "0.62", features = [
+    "Wdk_System",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_WindowsAndMessaging",
+] }
+windows-collections = { version = "0.3", optional = true }
+windows-future = { version = "0.3", optional = true }
+
+[lints.clippy]
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+module_inception = "allow"
+non_canonical_partial_ord_impl = "allow"
+redundant_clone = "deny"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+type_complexity = "allow"
+useless_conversion = "allow"
+style = { level = "allow", priority = -1 }

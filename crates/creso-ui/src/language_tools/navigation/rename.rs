@@ -8,8 +8,8 @@ use creso_core::DocumentId;
 use creso_extension_api::language::WorkspaceEdit;
 use creso_extension_api::language::navigation::valid_new_name;
 use creso_extensions::language_tools::{LanguageTools, PositionRequest};
-use gpui_kit::component::input::{Rope, RopeExt as _};
-use gpui_kit::{App, AppContext as _, Context, Window};
+use creso_kit::component::input::{Rope, RopeExt as _};
+use creso_kit::{App, AppContext as _, Context, Window};
 
 use super::apply::{self, DiskWrite, Now};
 use super::rename_plan::{self, PlanError, PlannedFile, RenamePlan, Source, Target, content_hash};

@@ -1,7 +1,7 @@
 //! Native QR code drawing for Remote Companion pairing.
 
+use creso_kit::{Bounds, Div, ParentElement, Styled, canvas, div, fill, point, px, rgb, size};
 use creso_remote::QrMatrix;
-use gpui_kit::{Bounds, Div, ParentElement, Styled, canvas, div, fill, point, px, rgb, size};
 
 /// Standard ISO/IEC 18004 QR quiet zone width in modules on every side.
 const QR_QUIET_MODULES: usize = 4;

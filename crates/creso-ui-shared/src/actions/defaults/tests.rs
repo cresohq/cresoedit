@@ -1,7 +1,7 @@
 //! Pins the default keys to the keys that triggered each action before actions had key lists.
 
 use creso_core::KeymapPreset;
-use gpui_kit::{KeybindingKeystroke, Keystroke, OperatingSystem};
+use creso_kit::{KeybindingKeystroke, Keystroke, OperatingSystem};
 
 use super::default_keys;
 use crate::actions::SHORTCUT_SPECS;

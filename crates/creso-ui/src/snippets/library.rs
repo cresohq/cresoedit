@@ -15,7 +15,7 @@ use creso_core::snippets::{
     Snippet, is_snippet_file, load_project_snippets, load_user_snippets, merge_snippets,
     user_snippets_dir,
 };
-use gpui_kit::{App, Task};
+use creso_kit::{App, Task};
 use tracing::{debug, warn};
 
 /// Shared snippet cache of one workspace.

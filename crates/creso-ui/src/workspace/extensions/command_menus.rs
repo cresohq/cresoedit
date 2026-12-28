@@ -12,8 +12,8 @@ use creso_extensions::addons::command_menus::{CommandPlacement, MenuLocation};
 use creso_extensions::addons::{AddonRuntime, InstalledAddon};
 use creso_extensions::editor_api::Target;
 use creso_extensions::views::{MenuTarget, WindowContext};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{App, Context, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{App, Context, Window};
 
 use super::super::CresoWorkspace;
 use super::store::matches_query;

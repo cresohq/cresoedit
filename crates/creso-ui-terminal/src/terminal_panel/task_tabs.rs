@@ -1,7 +1,7 @@
 //! Saved tasks running in their own terminal tabs: start, restart, stop, and status.
 
+use creso_kit::{Context, Window};
 use creso_terminal::TerminalSession;
-use gpui_kit::{Context, Window};
 
 use std::path::PathBuf;
 use std::time::Duration;

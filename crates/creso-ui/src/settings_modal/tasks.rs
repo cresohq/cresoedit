@@ -1,9 +1,9 @@
 //! Settings → Tasks: the current project's saved tasks and its tasks file.
 
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 use creso_projects::tasks::tasks_file_path;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::controls::button_group;
 use super::section::{SettingsSection, settings_page};

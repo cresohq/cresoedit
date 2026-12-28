@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::Sender;
 use creso_agents::LocalSessionId;
+use creso_kit::{App, Context, Window};
 use creso_live::{Listener, LiveCalls, ReadingEnd, SAMPLE_RATE};
 use creso_media::{PcmOutput, Silencer};
 use creso_remote::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
-use gpui_kit::{App, Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

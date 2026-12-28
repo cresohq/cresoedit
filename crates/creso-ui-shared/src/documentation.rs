@@ -1,8 +1,8 @@
 //! Help links shared by the Pilot and pull request views.
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Icon, Sizable};
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Icon, Sizable};
 
 /// Online documentation of Creso Pilot and the PR view.
 const DOCS_URL: &str = "https://github.com/cresohq/cresoedit/blob/main/docs/creso-pilot.md";

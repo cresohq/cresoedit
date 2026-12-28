@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use creso_core::KeyOverrides;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{KeyStyle, SHORTCUT_SPECS, ToggleTerminal, primary_key, resolve_binding};
@@ -56,7 +56,7 @@ fn wait_for(
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn finding_in_the_terminal_scrollback(cx: &mut TestAppContext) {
     let harness = Harness::boot("terminal_find", OpenFile::Main, cx);

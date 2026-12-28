@@ -6,7 +6,7 @@ use std::{
 
 use creso_core::PostCommitCommand;
 use creso_git::{StashEntry, StashOptions};
-use gpui_kit::{App, ClickEvent, Pixels, Point, Window};
+use creso_kit::{App, ClickEvent, Pixels, Point, Window};
 
 use super::{GitChangeKey, GitPanelSection, GitRemoteOperation};
 

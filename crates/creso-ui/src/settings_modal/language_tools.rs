@@ -6,9 +6,9 @@ use crate::workspace::CresoWorkspace;
 use creso_core::LanguageId;
 use creso_core::formatter::choice::{BUILTIN, FormatterPick, pick_formatter};
 use creso_core::formatter::formatter_tool;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Selectable as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div};
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Selectable as _, Sizable as _, h_flex, v_flex};
+use creso_kit::{Context, IntoElement, ParentElement, Styled, div};
 
 /// The switch for problems, hover text and quick fixes from extensions.
 pub(super) fn add_rows(
@@ -110,7 +110,7 @@ fn formatter_choice(
     language: LanguageId,
     options: &[FormatterOption],
     cx: &Context<'_, CresoWorkspace>,
-) -> gpui_kit::AnyElement {
+) -> creso_kit::AnyElement {
     let key = language.syntax_key();
     let builtin = formatter_tool(language);
     let ids: Vec<&str> = options.iter().map(|(id, _)| id.as_str()).collect();
@@ -152,7 +152,7 @@ fn choice_button(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Button {
     let choice = id.to_owned();
-    Button::new(gpui_kit::SharedString::from(format!(
+    Button::new(creso_kit::SharedString::from(format!(
         "settings-formatter-{language}-{id}"
     )))
     .small()

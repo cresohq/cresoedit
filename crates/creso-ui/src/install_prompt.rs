@@ -1,8 +1,8 @@
 //! Pieces shared by the prompts that offer to install a missing tool (formatters, `FFmpeg`).
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Sizable as _};
+use creso_kit::{
     App, ClipboardItem, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, div, px,
 };

@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{TestAppContext, VisualTestContext};
+use creso_kit::{TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile, check};
 use crate::actions::ToggleAgentFullscreen;
@@ -13,7 +13,7 @@ use crate::agent_panel::ChatSearchTarget;
 /// Covers the search's typing pause.
 const SEARCH_SETTLE: Duration = Duration::from_millis(400);
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_a_chat_search(cx: &mut TestAppContext) {
     let harness = Harness::boot("typing_a_chat_search", OpenFile::Main, cx);
@@ -127,7 +127,7 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
 
 /// A search typed while the project's chats are still loading (#337) shows them once the load
 /// is done, without typing again. Checks results only, so it has no baseline entry.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
     let harness = Harness::boot("chat_search_waits_for_loading_chats", OpenFile::Main, cx);
@@ -180,7 +180,7 @@ fn chat_search_waits_for_loading_chats(cx: &mut TestAppContext) {
 /// Archiving, restoring, or deleting a chat that an open search lists (#348) runs the search
 /// again, so the hit follows the chat without clearing the field. Checks results only, so it
 /// has no baseline entry.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
     let harness = Harness::boot("chat_search_follows_archive_changes", OpenFile::Main, cx);

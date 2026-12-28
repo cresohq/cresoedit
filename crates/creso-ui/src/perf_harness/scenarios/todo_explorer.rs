@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::TestAppContext;
-use gpui_kit::component::input::Position;
+use creso_kit::TestAppContext;
+use creso_kit::component::input::Position;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::QuickOpenItem;
@@ -87,7 +87,7 @@ fn type_query(harness: &Harness, cx: &TestAppContext, query: &str) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn todo_explorer_lists_markers_and_opens_their_lines(cx: &mut TestAppContext) {
     let harness = Harness::boot("todo_explorer", OpenFile::Main, cx);

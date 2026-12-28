@@ -2,7 +2,7 @@
 //! list again, and a press on the refresh button next to it leaves it open.
 
 use creso_agents::UsageWindow;
-use gpui_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
+use creso_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::agent_registry::AgentRegistry;
@@ -11,7 +11,7 @@ const BUTTON: &str = "agent-usage-button";
 const MENU: &str = "agent-usage-menu";
 const REFRESH: &str = "agent-usage-refresh";
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
     let harness = Harness::boot("usage_menu", OpenFile::Main, cx);
@@ -55,7 +55,7 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
 
     // A press anywhere else still closes it.
     window.simulate_mouse_down(
-        menu.bottom_right() + gpui_kit::point(gpui_kit::px(40.), gpui_kit::px(-4.)),
+        menu.bottom_right() + creso_kit::point(creso_kit::px(40.), creso_kit::px(-4.)),
         MouseButton::Left,
         Modifiers::default(),
     );

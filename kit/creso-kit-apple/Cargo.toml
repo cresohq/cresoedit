@@ -1,0 +1,133 @@
+[package]
+name = "creso-kit-apple"
+version = "0.1.0"
+edition = "2024"
+description = "The Metal renderer and the text system of creso-kit for macOS."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_apple"
+path = "src/gpui_platform_apple.rs"
+doctest = false
+
+[features]
+default = []
+font-kit = ["dep:font-kit", "dep:core-text", "dep:objc2-core-text", "dep:pathfinder_geometry"]
+headless-renderer = ["gpui/headless-renderer"]
+test-support = ["gpui/test-support", "headless-renderer"]
+
+[dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anyhow = "1.0.86"
+async-task = "4.8.0"
+block2 = "0.6"
+core-foundation = "0.10"
+core-foundation-sys = "0.8.6"
+core-graphics = "0.24"
+core-text = { version = "21", optional = true }
+dispatch2 = { version = "0.3", features = ["std", "block2"], default-features = false }
+etagere = "0.3"
+font-kit = { version = "0.14.1-zed", optional = true, default-features = false, package = "zed-font-kit", features = [
+    "source",
+] }
+futures = "0.3.34"
+gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
+image = { version = "0.25.1", default-features = false, features = [
+    "bmp",
+    "dds",
+    "exr",
+    "ff",
+    "gif",
+    "hdr",
+    "ico",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "rayon",
+    "tga",
+    "tiff",
+    "webp",
+] }
+libc = "0.2"
+log = { version = "0.4", features = ["std"], default-features = false }
+mach2 = "0.8"
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFData",
+    "CFDictionary",
+    "CFString",
+    "CFNumber",
+    "CFBase",
+    "CFCGTypes",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "CGDirectDisplay",
+    "CGColorSpace",
+] }
+objc2-core-text = { version = "0.3.2", optional = true, default-features = false, features = [
+    "std",
+    "CTFont",
+    "CTFontDescriptor",
+    "CTParagraphStyle",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "NSObject",
+    "NSProcessInfo",
+    "NSRange",
+    "NSRunLoop",
+    "NSString",
+    "objc2-core-foundation",
+    "std",
+    "NSThread",
+    "NSNotification",
+    "NSOperation",
+    "block2",
+] }
+objc2-metal = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "block2",
+    "dispatch2",
+    "objc2-core-foundation",
+    "MTLAllocation",
+    "MTLBlitCommandEncoder",
+    "MTLBuffer",
+    "MTLCommandBuffer",
+    "MTLCommandEncoder",
+    "MTLCommandQueue",
+    "MTLDepthStencil",
+    "MTLDevice",
+    "MTLDrawable",
+    "MTLLibrary",
+    "MTLPixelFormat",
+    "MTLRenderCommandEncoder",
+    "MTLRenderPass",
+    "MTLRenderPipeline",
+    "MTLResource",
+    "MTLTexture",
+    "MTLTypes",
+] }
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CALayer",
+    "CAMetalDisplayLink",
+    "CAMetalLayer",
+    "objc2-metal",
+    "CADisplayLink",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+] }
+parking_lot = "0.12.1"
+pathfinder_geometry = { version = "0.5", optional = true }
+smallvec = { version = "1.6", features = ["union", "const_new"] }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cbindgen = { version = "0.29.4", default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

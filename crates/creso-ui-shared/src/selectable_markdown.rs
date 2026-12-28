@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::text::CodeBlock;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::base::text::CodeBlock;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
     text::{TextView, TextViewState},
 };
-use gpui_kit::{
+use creso_kit::{
     App, ClipboardItem, Div, Entity, InteractiveElement as _, ParentElement, Styled, Window, div,
     rems,
 };
@@ -47,8 +47,8 @@ impl MarkdownActions {
     /// Builds a Markdown view with this host's reusable actions.
     pub fn view(
         &self,
-        id: impl Into<gpui_kit::ElementId>,
-        markdown: impl Into<gpui_kit::SharedString>,
+        id: impl Into<creso_kit::ElementId>,
+        markdown: impl Into<creso_kit::SharedString>,
     ) -> TextView {
         let open_link = Arc::clone(&self.open_link);
         let copied = Arc::clone(&self.copied);
@@ -67,8 +67,8 @@ impl MarkdownActions {
 ///
 /// Pass the same `SharedString` on every render: the view only re-parses when the text changes.
 pub fn selectable_markdown_view(
-    id: impl Into<gpui_kit::ElementId>,
-    markdown: impl Into<gpui_kit::SharedString>,
+    id: impl Into<creso_kit::ElementId>,
+    markdown: impl Into<creso_kit::SharedString>,
     open_link: impl Fn(&str, &mut Window, &mut App) + Send + Sync + 'static,
     copied: impl Fn(&mut App) + Clone + Send + Sync + 'static,
 ) -> TextView {

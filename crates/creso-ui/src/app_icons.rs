@@ -5,7 +5,7 @@
 
 use crate::assets::{APP_ICONS_DIR, PackAssets};
 use creso_core::app_icon::{AppIconChoice, DEFAULT_ICON_ID, LEGACY_ICON_ID};
-use gpui_kit::SharedString;
+use creso_kit::SharedString;
 use std::sync::OnceLock;
 
 const EXTENSION: &str = ".webp";

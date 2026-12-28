@@ -4,8 +4,8 @@ use crate::workspace::CresoWorkspace;
 use creso_core::LogLevel;
 use creso_core::keep_awake::KeepAwakeMode;
 use creso_i18n::Language;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
 
 #[cfg(not(target_os = "linux"))]
 const KEEP_AWAKE_INFO: creso_i18n::Key =

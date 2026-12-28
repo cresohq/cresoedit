@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Context, Div, Keymap, Keystroke, ParentElement, SharedString, Styled, div,
     prelude::FluentBuilder as _,
 };

@@ -1,10 +1,10 @@
 #![expect(
     clippy::unwrap_used,
-    reason = "`gpui_kit::test` ignores a returned error, so a test must panic to fail"
+    reason = "`creso_kit::test` ignores a returned error, so a test must panic to fail"
 )]
 
-use gpui_kit::component::input::{InlineToken, InputContent, Textarea, TextareaState};
-use gpui_kit::{
+use creso_kit::component::input::{InlineToken, InputContent, Textarea, TextareaState};
+use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window, WindowHandle,
 };
 
@@ -37,7 +37,7 @@ impl Render for Field {
 }
 
 fn field(content: InputContent, cx: &mut TestAppContext) -> WindowHandle<Field> {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     cx.add_window(|window, cx| {
         Field(cx.new(|cx| {
             let mut input = TextareaState::new(window, cx);
@@ -59,7 +59,7 @@ fn update<R>(
         .unwrap()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_selection_is_not_replaced_by_the_transcript(cx: &mut TestAppContext) {
     let field = field(InputContent::new("One. Two."), cx);
     update(field, cx, |input, window, cx| {
@@ -70,7 +70,7 @@ fn a_selection_is_not_replaced_by_the_transcript(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_caret_inside_the_text_stays_and_the_transcript_goes_to_the_end(cx: &mut TestAppContext) {
     let field = field(InputContent::new("One. Two."), cx);
     update(field, cx, |input, window, cx| {
@@ -81,7 +81,7 @@ fn a_caret_inside_the_text_stays_and_the_transcript_goes_to_the_end(cx: &mut Tes
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn attachments_survive_a_dictation_and_undoing_it(cx: &mut TestAppContext) {
     let content = InputContent::new("Sieh dir @a.rs an, @b.rs")
         .with_token(9..14, InlineToken::new("att-1", "@a.rs"))

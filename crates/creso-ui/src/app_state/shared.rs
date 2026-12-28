@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use creso_core::AppConfig;
+use creso_kit::{App, BorrowAppContext, WindowId};
 use creso_projects::{ProjectEntry, ProjectError, ProjectStore};
-use gpui_kit::{App, BorrowAppContext, WindowId};
 use tracing::warn;
 
 use super::{AppState, open_windows, open_windows_where};

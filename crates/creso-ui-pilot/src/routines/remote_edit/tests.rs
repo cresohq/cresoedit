@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{AgentProfilesConfig, LocalSessionId, ProviderId};
+use creso_kit::{App, AppContext as _, Entity, TestAppContext};
 use creso_pilot::routine::{Routine, RunResult};
 use creso_pilot::{PilotSettings, PilotStore};
 use creso_remote::{
@@ -12,7 +13,6 @@ use creso_remote::{
 };
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
-use gpui_kit::{App, AppContext as _, Entity, TestAppContext};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -169,7 +169,7 @@ fn saved_id(answer: &Result<RoutineAnswer, RoutineError>) -> String {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_first_routine_needs_the_full_auto_confirmation_once(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     assert_eq!(
@@ -187,7 +187,7 @@ fn the_first_routine_needs_the_full_auto_confirmation_once(cx: &TestAppContext) 
     assert_eq!(on_disk.map(|r| r.len()), Some(2));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_repeated_create_makes_one_routine_and_takes_later_typing(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let id = saved_id(&send(cx, create("One", "a", true)));
@@ -219,7 +219,7 @@ fn a_repeated_create_makes_one_routine_and_takes_later_typing(cx: &TestAppContex
     assert_eq!(desk.routines(cx), Vec::new());
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn an_edit_keeps_history_and_pause_and_refuses_a_stale_form(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let id = saved_id(&send(cx, create("One", "a", true)));
@@ -251,7 +251,7 @@ fn an_edit_keeps_history_and_pause_and_refuses_a_stale_form(cx: &TestAppContext)
     assert_eq!(desk.routines(cx), after);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_run_starts_once_per_press_and_can_be_stopped(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let id = saved_id(&send(cx, create("One", "a", true)));
@@ -276,7 +276,7 @@ fn a_run_starts_once_per_press_and_can_be_stopped(cx: &TestAppContext) {
     assert_eq!(results(cx), [RunResult::Stopped]);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn invalid_values_agents_and_accounts_are_refused(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let refused = |change: fn(&mut RoutineFields)| {
@@ -304,7 +304,7 @@ fn invalid_values_agents_and_accounts_are_refused(cx: &TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn nothing_happens_while_routines_are_off_or_unreadable(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     cx.update(|cx| {
@@ -327,7 +327,7 @@ fn nothing_happens_while_routines_are_off_or_unreadable(cx: &TestAppContext) {
     assert_eq!(send(cx, RoutineAction::NewForm), Err(RoutineError::Off));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_form_of_a_new_routine_has_the_desktop_defaults(cx: &TestAppContext) {
     let _desk = Desk::new(cx);
     let form = match send(cx, RoutineAction::NewForm) {
@@ -347,7 +347,7 @@ fn the_form_of_a_new_routine_has_the_desktop_defaults(cx: &TestAppContext) {
     assert_eq!(start, form.map(|f| json!(f.today)));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_change_that_cannot_be_written_is_not_reported_as_saved(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let id = saved_id(&send(cx, create("One", "a", true)));
@@ -368,7 +368,7 @@ fn a_change_that_cannot_be_written_is_not_reported_as_saved(cx: &TestAppContext)
     assert_eq!(send(cx, delete()), Err(RoutineError::Gone));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn unreadable_pilot_settings_are_not_replaced_by_a_confirmation(cx: &TestAppContext) {
     let desk = Desk::new(cx);
     let project = cx.read(|cx| desk.runner.read(cx).project.clone());

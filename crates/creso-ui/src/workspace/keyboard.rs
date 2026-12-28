@@ -10,7 +10,7 @@ use crate::git_panel::SidebarTab;
 use crate::modals::ActiveModal;
 use crate::onboarding::OnboardingCloseRequest;
 use creso_core::{LanguageId, MoveDirection, UI_SCALE_STEP};
-use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
+use creso_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 impl CresoWorkspace {
     pub(super) fn on_new_tab(
@@ -327,7 +327,7 @@ impl CresoWorkspace {
                 .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window))
         });
         if focused {
-            window.dispatch_action(Box::new(gpui_kit::component::input::Escape), cx);
+            window.dispatch_action(Box::new(creso_kit::component::input::Escape), cx);
         }
     }
 

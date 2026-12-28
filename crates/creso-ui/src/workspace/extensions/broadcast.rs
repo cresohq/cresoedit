@@ -4,7 +4,7 @@
 //! [`AddonsRevision`]; the other windows read the inventory again, so a disabled extension
 //! stops there too (its views end their processes). Nothing runs until an extension changes.
 
-use gpui_kit::{App, Context, Global, Subscription, Window};
+use creso_kit::{App, Context, Global, Subscription, Window};
 
 use crate::workspace::CresoWorkspace;
 

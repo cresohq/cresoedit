@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use creso_kit::{Context, Task, Window};
 use creso_projects::ChangedPaths;
-use gpui_kit::{Context, Task, Window};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::git_queue::GitRefreshScope;

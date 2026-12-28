@@ -4,11 +4,11 @@
 
 use std::path::PathBuf;
 
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
 use creso_projects::environments::{
     ENVIRONMENT_COLORS, EnvVar, Environment, LaunchTargets, parse_hex_color,
 };
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
 
 use super::registry;
 use crate::workspace::CresoWorkspace;
@@ -58,7 +58,7 @@ impl EnvironmentEditor {
     }
 
     /// The stored version of the environment being edited.
-    pub(super) fn stored<'a>(&self, cx: &'a gpui_kit::App) -> Option<&'a Environment> {
+    pub(super) fn stored<'a>(&self, cx: &'a creso_kit::App) -> Option<&'a Environment> {
         let root = self.root.as_deref()?;
         let id = &self.form.as_ref()?.id;
         registry::project(cx, root)?.set.get(id)
@@ -143,7 +143,7 @@ impl EnvironmentEditor {
     }
 
     /// The environment as currently entered in the form.
-    pub(super) fn draft(&self, cx: &gpui_kit::App) -> Option<Environment> {
+    pub(super) fn draft(&self, cx: &creso_kit::App) -> Option<Environment> {
         let form = self.form.as_ref()?;
         Some(Environment {
             id: form.id.clone(),
@@ -165,7 +165,7 @@ impl EnvironmentEditor {
     }
 
     /// `true` when the form differs from the stored environment.
-    pub(super) fn is_dirty(&self, cx: &gpui_kit::App) -> bool {
+    pub(super) fn is_dirty(&self, cx: &creso_kit::App) -> bool {
         match (self.draft(cx), self.stored(cx)) {
             (Some(draft), Some(stored)) => !same_content(&draft, stored),
             _ => false,

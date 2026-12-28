@@ -7,7 +7,7 @@ use creso_extension_api::editors::Replacement;
 use creso_extension_api::extension::document::MAX_DOCUMENT;
 use creso_extensions::addons::EditorAccess;
 use creso_extensions::editor_api::Document;
-use gpui_kit::{Context, EntityId, SharedString, Window};
+use creso_kit::{Context, EntityId, SharedString, Window};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::EditorSlot;

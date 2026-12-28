@@ -3,17 +3,17 @@
 //! customizable actions, also their second keys, are their default keys in the catalog instead.
 
 use creso_core::KeymapPreset;
-use gpui_kit::base::input::{
+use creso_kit::base::input::{
     Copy, Cut, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
     DeleteToPreviousWordStart, Indent, MoveEnd, MoveHome, MoveToEnd, MoveToNextWord,
     MoveToPreviousWord, MoveToStart, Outdent, SelectAll, SelectToEnd, SelectToStart,
     ToggleCodeActions,
 };
-use gpui_kit::component::input::{
+use creso_kit::component::input::{
     Paste, Redo, SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart,
     SelectToStartOfLine, Undo,
 };
-use gpui_kit::{Action, KeyBinding, NoAction};
+use creso_kit::{Action, KeyBinding, NoAction};
 
 use super::style::KeyStyle;
 use super::video_view::{

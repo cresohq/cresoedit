@@ -4,8 +4,8 @@
 //! `wrap_modal_backdrop(...)` so positioning (always centered), styling, click-blocking, and focus
 //! handoff stay consistent and never leak keystrokes back to the background editor.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
@@ -21,7 +21,7 @@ pub(crate) fn modal_card(
     subtitle: Option<String>,
     focus_handle: Option<&FocusHandle>,
     cx: &App,
-) -> Stateful<gpui_kit::Div> {
+) -> Stateful<creso_kit::Div> {
     let theme = cx.theme();
     let fg = theme.popover_foreground;
     let muted = theme.muted_foreground;
@@ -71,7 +71,7 @@ pub(crate) fn name_prompt_card(
     title: &'static str,
     note: impl IntoElement,
     cx: &App,
-) -> Stateful<gpui_kit::Div> {
+) -> Stateful<creso_kit::Div> {
     let theme = cx.theme();
     div()
         .id(id)
@@ -89,7 +89,7 @@ pub(crate) fn name_prompt_card(
         .child(
             div()
                 .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .child(title),
         )
         .child(

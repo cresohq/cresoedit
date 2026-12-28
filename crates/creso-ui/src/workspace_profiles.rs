@@ -12,7 +12,7 @@ mod editor;
 mod editor_view;
 mod registry;
 
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 use crate::workspace::CresoWorkspace;
 
@@ -68,7 +68,7 @@ pub(crate) fn open_settings_page(
     if let Some(settings) = ws.modal.settings_mut()
         && settings.profiles.is_none()
     {
-        settings.profiles = Some(gpui_kit::AppContext::new(cx, |cx| {
+        settings.profiles = Some(creso_kit::AppContext::new(cx, |cx| {
             ProfileEditor::new(workspace, window_id, root, window, cx)
         }));
     }

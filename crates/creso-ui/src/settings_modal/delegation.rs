@@ -6,10 +6,10 @@ pub(crate) use roles::RoleEditor;
 use super::agent_picker;
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 use creso_core::agent_delegation::{DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
-use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
+use creso_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
 use super::controls::ROW_TEXT_MIN_REMS;
@@ -211,7 +211,7 @@ fn render_target(
         }));
     #[cfg(test)]
     let switch = {
-        use gpui_kit::InteractiveElement as _;
+        use creso_kit::InteractiveElement as _;
         div()
             .debug_selector(move || format!("delegation-switch-{index}"))
             .child(switch)

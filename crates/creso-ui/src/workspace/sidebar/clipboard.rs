@@ -2,8 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use creso_kit::{ClipboardEntry, ClipboardItem, Context, Image, Window};
 use creso_projects::{ProjectError, import_bytes_into_dir, import_entry_into_dir};
-use gpui_kit::{ClipboardEntry, ClipboardItem, Context, Image, Window};
 
 use super::{CresoWorkspace, SidebarUndoOp, sidebar_drop_destination};
 use crate::actions::{SidebarCopySelected, SidebarPasteFiles};
@@ -162,7 +162,7 @@ impl CresoWorkspace {
 mod tests {
     use std::fs;
 
-    use gpui_kit::{ExternalPaths, ImageFormat};
+    use creso_kit::{ExternalPaths, ImageFormat};
 
     use super::*;
     use crate::clipboard::{files_item, paths_as_text};

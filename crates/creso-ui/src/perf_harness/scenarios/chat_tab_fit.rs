@@ -5,14 +5,14 @@
 //! measure the real tab layout.
 
 use creso_core::{MAX_AGENT_DOCK_WIDTH, MAX_UI_SCALE, MIN_UI_SCALE, UI_SCALE_STEP};
-use gpui_kit::{Bounds, Pixels, TestAppContext, VisualTestContext, px};
+use creso_kit::{Bounds, Pixels, TestAppContext, VisualTestContext, px};
 
 use super::super::fixture::{Harness, OpenFile};
 
 /// Slack for sub-pixel layout rounding when comparing tab edges.
 const EPSILON: f32 = 0.5;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn four_expanded_chat_tabs_fit_in_one_row(cx: &TestAppContext) {
     // More than four chats, so the strip overflows and shows its layout chevron.
@@ -41,7 +41,7 @@ fn four_expanded_chat_tabs_fit_in_one_row(cx: &TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn four_compact_chat_tabs_fit_without_scrolling(cx: &TestAppContext) {
     let harness = boot_at_max_width("four_compact_chat_tabs_fit_without_scrolling", true, 4, cx);

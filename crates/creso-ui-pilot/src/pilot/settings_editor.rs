@@ -3,9 +3,9 @@
 
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
+use creso_kit::component::input::{InputEvent, TextareaState};
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::choices::base_branch_choices;
 use super::label_picker::{LabelMenu, LabelPicked};

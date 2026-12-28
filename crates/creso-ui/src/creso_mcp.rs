@@ -32,7 +32,7 @@ use creso_agents::creso_mcp::{
     ToolAccess, build_launch_server,
 };
 use creso_core::clock::unix_secs;
-use gpui_kit::{App, BorrowAppContext as _, Global, Task};
+use creso_kit::{App, BorrowAppContext as _, Global, Task};
 use serde_json::Value;
 use tracing::{info, warn};
 

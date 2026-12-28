@@ -1,11 +1,11 @@
 //! The form an extension asks the user to fill in, shown in a dialog or in its panel.
 
 use creso_extension_api::dialog::{Field, FieldKind};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement, Styled,
     Subscription, Window, div,
 };

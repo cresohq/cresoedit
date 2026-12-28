@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use creso_git::ImageDiffBytes;
-use gpui_kit::{Image, ImageFormat};
+use creso_kit::{Image, ImageFormat};
 
 use crate::git_panel::ActiveImageDiff;
 
@@ -57,7 +57,7 @@ mod tests {
     use std::path::Path;
 
     use creso_git::ImageDiffBytes;
-    use gpui_kit::ImageFormat;
+    use creso_kit::ImageFormat;
 
     use super::{
         image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,

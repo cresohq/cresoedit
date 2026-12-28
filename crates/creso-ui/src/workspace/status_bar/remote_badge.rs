@@ -1,8 +1,8 @@
 //! The SSH host badge of a remote project.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::{
     InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, div,
 };
@@ -16,7 +16,7 @@ impl StatusBarView {
     pub(super) fn render_remote_badge(
         &self,
         remote: &RemoteStatus,
-        cx: &gpui_kit::Context<'_, Self>,
+        cx: &creso_kit::Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let hover_surface = theme.secondary_hover;

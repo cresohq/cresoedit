@@ -1,8 +1,8 @@
 //! Settings → Agents → AI workspace: which areas are on, and how the chat is laid out there.
 
 use creso_core::ai_workspace::{AiWorkspaceSettings, ChatWidth};
-use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
-use gpui_kit::{Context, Div};
+use creso_kit::component::{ActiveTheme, Sizable, switch::Switch};
+use creso_kit::{Context, Div};
 
 use super::routines;
 use super::section::SettingsSection;

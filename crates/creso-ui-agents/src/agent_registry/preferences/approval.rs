@@ -8,7 +8,7 @@ use creso_agents::claude_mode::{
     is_plan_active,
 };
 use creso_agents::{ApprovalMode, LocalSessionId, ProviderId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 use tracing::debug;
 
 use crate::agent_panel::AgentSessionState;

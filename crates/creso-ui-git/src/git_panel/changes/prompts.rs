@@ -2,11 +2,11 @@
 
 use crate::git_panel::host::GitPanelAction;
 
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
 };
-use gpui_kit::{App, Div, ParentElement, StatefulInteractiveElement, Styled, div};
+use creso_kit::{App, Div, ParentElement, StatefulInteractiveElement, Styled, div};
 
 use crate::git_panel::model::GitRepoModel;
 use crate::git_panel::view::{GitPanelCx, small_button};

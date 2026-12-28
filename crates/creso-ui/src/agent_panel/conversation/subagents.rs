@@ -7,12 +7,12 @@ use super::tools::{tool_disclosure_icon, tool_status_style};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use creso_agents::{LocalSessionId, SubagentBlock, SubagentStatus, ToolCallInfo, ToolCallStatus};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{
+use creso_kit::{
     App, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Stateful, Styled, div, px,
 };
 

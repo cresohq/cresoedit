@@ -7,17 +7,17 @@ use crate::workspace::CresoWorkspace;
 use creso_core::agent_delegation::{
     AgentDelegationSettings, BUILTIN_ROLES, DelegationRole, DelegationTarget, MAX_ROLES,
 };
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable as _, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, ParentElement, Styled, Window, div,
     prelude::FluentBuilder as _,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 pub(crate) struct RoleEditor {
     original: Option<String>,

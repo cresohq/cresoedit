@@ -6,8 +6,8 @@
 //! never per keystroke.
 
 use creso_core::DocumentId;
-use gpui_kit::component::input::InputState;
-use gpui_kit::{App, Context, Entity, Focusable as _, Window};
+use creso_kit::component::input::InputState;
+use creso_kit::{App, Context, Entity, Focusable as _, Window};
 
 use super::FileFind;
 use crate::workspace::CresoWorkspace;

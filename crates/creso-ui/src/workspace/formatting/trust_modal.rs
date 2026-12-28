@@ -10,10 +10,10 @@ use std::path::PathBuf;
 
 use creso_core::DocumentId;
 use creso_core::formatter::{LocalFormatterChoice, ProjectCode, local_formatter_key};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{Context, FocusHandle, ParentElement, Stateful, Styled, Window, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{Context, FocusHandle, ParentElement, Stateful, Styled, Window, div};
 
 use super::FormatTrigger;
 use crate::modals::{ActiveModal, modal_card};
@@ -165,7 +165,7 @@ fn answer(
 pub(crate) fn render_local_formatter_card(
     prompt: &LocalFormatterPrompt,
     cx: &Context<'_, CresoWorkspace>,
-) -> Stateful<gpui_kit::Div> {
+) -> Stateful<creso_kit::Div> {
     let theme = cx.theme();
     let PromptText {
         title,

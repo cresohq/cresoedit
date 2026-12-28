@@ -2,16 +2,16 @@
 //!
 //! [`SpeechWaveform`] requests an animation frame while capturing. That must not
 //! rebuild the cached agent panel (dock or fullscreen): embed this entity with
-//! [`Entity::cached`](gpui_kit::Entity::cached) at a definite size so GPUI can
+//! [`Entity::cached`](creso_kit::Entity::cached) at a definite size so GPUI can
 //! splice only this subtree. Without caching, nested dirty views force the
 //! panel to rebuild and composer hover/tooltips flicker.
 
 use std::time::Instant;
 
+use creso_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 use creso_media::format_timestamp;
-use gpui_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 
 /// Renders the scrolling level bars and the recorded time for the shared [`SpeechState`].
 pub(super) struct DictationWaveformView {

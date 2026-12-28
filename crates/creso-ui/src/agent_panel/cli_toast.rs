@@ -1,5 +1,5 @@
 use creso_agents::ProviderId;
-use gpui_kit::{Context, IntoElement, StatefulInteractiveElement};
+use creso_kit::{Context, IntoElement, StatefulInteractiveElement};
 
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;

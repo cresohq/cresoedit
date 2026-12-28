@@ -6,12 +6,12 @@ use super::formatting::{
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use creso_agents::{ToolCallInfo, ToolCallStatus};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{
+use creso_kit::{
     App, ClipboardItem, Div, FontWeight, Hsla, InteractiveElement, ParentElement, Pixels, Stateful,
     StatefulInteractiveElement, Styled, div, px,
 };

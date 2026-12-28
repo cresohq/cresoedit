@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::format_disk_size;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 use tracing::warn;
 
 use super::LocalHistory;

@@ -3,12 +3,12 @@
 
 use creso_agents::{AccountProfile, ProviderId};
 use creso_core::clock::unix_secs;
-use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
     Window, div,
 };
+use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
 use jiff::tz::TimeZone;
 
 use crate::workspace::CresoWorkspace;

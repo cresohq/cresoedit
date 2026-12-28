@@ -1,14 +1,14 @@
 //! Preview colors without modifying any persisted preference until confirmation.
 use crate::{app_state, modals::ActiveModal, theme::Scheme, workspace::CresoWorkspace};
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     StatefulInteractiveElement, Styled, Window, div, px, relative, rems,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 impl CresoWorkspace {
     pub(crate) fn open_theme_picker(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -113,7 +113,7 @@ impl CresoWorkspace {
         selected: Option<&str>,
         scroll: &ScrollHandle,
         cx: &Context<'_, Self>,
-    ) -> impl gpui_kit::IntoElement {
+    ) -> impl creso_kit::IntoElement {
         let theme = cx.theme();
         let query = input.read(cx).value().to_string();
         let catalog = app_state::themes(cx);

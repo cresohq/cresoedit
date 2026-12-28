@@ -10,8 +10,8 @@ mod stashes;
 use std::path::Path;
 
 use creso_git::StatusEntry;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
     div, px,
 };

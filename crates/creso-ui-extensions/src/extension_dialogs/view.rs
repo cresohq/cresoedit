@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use creso_extension_api::dialog::{Answer, Dialog, Input, Pick, Response};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
     Subscription, Window,
 };
@@ -85,7 +85,7 @@ impl fmt::Debug for DialogView {
 }
 
 impl Focusable for DialogView {
-    fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, _cx: &creso_kit::App) -> FocusHandle {
         self.focus_handle.clone()
     }
 }
@@ -250,7 +250,7 @@ impl DialogView {
 
     /// Whether Enter submits the form: it does unless a text field has the focus, so Enter on a
     /// checkbox submits instead of only toggling it.
-    pub(super) fn enter_submits_form(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+    pub(super) fn enter_submits_form(&self, window: &Window, cx: &creso_kit::App) -> bool {
         let Body::Form(body) = &self.body else {
             return false;
         };

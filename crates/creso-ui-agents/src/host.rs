@@ -6,8 +6,8 @@ use std::path::Path;
 use creso_agents::{CwdRestore, LocalSessionId, SessionLaunchSpec};
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
+use creso_kit::{App, Global, Task};
 use creso_remote::{PilotControl, RoutineAction, RoutineReply};
-use gpui_kit::{App, Global, Task};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::desktop::DesktopUpdateBatch;

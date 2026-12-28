@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use gpui_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
+use creso_kit::{KeyBinding, KeyContext, Keymap, Keystroke, NoAction};
 
 use super::{
     binding_contexts, bindings_behind, customizable_bindings, is_emacs_shell_key, is_shell_key,
@@ -11,7 +11,7 @@ use crate::actions::{
     EDITOR_CONTEXT, FindInTerminal, NewTab, NextTab, PrevTab, QuickOpen, SHORTCUT_SPECS,
     TERMINAL_CONTEXT, ToggleTerminal,
 };
-use gpui_kit::component::input::Search;
+use creso_kit::component::input::Search;
 
 #[test]
 fn startup_disables_only_overridden_defaults() {
@@ -242,7 +242,7 @@ fn only_emacs_chords_and_meta_x_go_to_the_shell() {
 /// disabled `Ctrl+X` in inputs (Linux), the global Save chord, then the terminal pass-through.
 fn emacs_keymap() -> Vec<KeyBinding> {
     vec![
-        KeyBinding::new("ctrl-x", gpui_kit::base::input::Cut, Some(EDITOR_CONTEXT)),
+        KeyBinding::new("ctrl-x", creso_kit::base::input::Cut, Some(EDITOR_CONTEXT)),
         KeyBinding::new("ctrl-x", NoAction, Some(EDITOR_CONTEXT)),
         KeyBinding::new("ctrl-x ctrl-s", crate::actions::SaveFile, None),
         KeyBinding::new("ctrl-x ctrl-s", NoAction, Some(TERMINAL_CONTEXT)),
@@ -323,7 +323,7 @@ fn bound_in(
 #[test]
 fn global_ctrl_letters_reach_the_shell_in_a_focused_terminal()
 -> Result<(), Box<dyn std::error::Error>> {
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let (bindings, _) =
         cx.update(|cx| customizable_bindings(&BTreeMap::new(), &[], KeyStyle::LinuxCtrl, cx));
     let keymap = Keymap::new(bindings);
@@ -332,7 +332,7 @@ fn global_ctrl_letters_reach_the_shell_in_a_focused_terminal()
     for key in ["ctrl-f", "ctrl-p", "ctrl-t"] {
         assert!(bound_in(&keymap, key, &terminal)?.is_empty(), "{key}");
     }
-    let runs = |keys: &'static str, stack: &[&str], action: &dyn gpui_kit::Action| {
+    let runs = |keys: &'static str, stack: &[&str], action: &dyn creso_kit::Action| {
         bound_in(&keymap, keys, stack).map(|bound| {
             bound
                 .first()
@@ -355,7 +355,7 @@ fn a_ctrl_letter_bound_in_the_terminal_stays_there() -> Result<(), Box<dyn std::
         vec![String::from("cmd-f")],
     );
     assert!(!shell_keys(&overrides, KeyStyle::LinuxCtrl).contains(&String::from("ctrl-f")));
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let (bindings, _) =
         cx.update(|cx| customizable_bindings(&overrides, &[], KeyStyle::LinuxCtrl, cx));
     let keymap = Keymap::new(bindings);
@@ -372,7 +372,7 @@ fn a_ctrl_letter_bound_in_the_terminal_stays_there() -> Result<(), Box<dyn std::
 fn a_style_key_removed_and_reset_moves_again_without_a_restart()
 -> Result<(), Box<dyn std::error::Error>> {
     use creso_core::KeymapPreset;
-    use gpui_kit::base::input::MoveToPreviousWord;
+    use creso_kit::base::input::MoveToPreviousWord;
 
     let style = KeyStyle::LinuxSuper;
     let input = ["Workspace", EDITOR_CONTEXT];
@@ -383,7 +383,7 @@ fn a_style_key_removed_and_reset_moves_again_without_a_restart()
                 .is_some_and(|binding| binding.action().partial_eq(&MoveToPreviousWord))
         })
     };
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     // As at a start: the style's bindings (Alt+Left among them), then the shortcuts.
     let mut keymap = cx.update(|cx| styled_bindings(style, KeymapPreset::Default, cx));
     let (bindings, bound) = cx.update(|cx| customizable_bindings(&BTreeMap::new(), &[], style, cx));

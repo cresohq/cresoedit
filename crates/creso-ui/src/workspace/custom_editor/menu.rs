@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, Context, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, Context, Window};
 
 use super::EditorChoice;
 use crate::workspace::CresoWorkspace;

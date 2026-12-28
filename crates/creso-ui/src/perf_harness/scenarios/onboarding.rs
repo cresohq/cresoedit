@@ -6,7 +6,7 @@
 
 use creso_agents::ProviderId;
 use creso_core::GitProfile;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{DismissModal, RunSetupWizard};
@@ -32,7 +32,7 @@ fn agent_access(harness: &Harness, cx: &TestAppContext) -> Option<(bool, bool)> 
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(

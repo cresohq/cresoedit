@@ -14,8 +14,8 @@ use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::delegation::{self as runs, DelegationCall, probe_key};
 use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
+use creso_kit::App;
 use futures_util::{StreamExt as _, stream};
-use gpui_kit::App;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};

@@ -3,8 +3,8 @@
 //! The Pilot view hands these exact strings to its selectable text views on every render, so the
 //! Markdown views recognize them without comparing or parsing again until the list changes.
 
+use creso_kit::SharedString;
 use creso_pilot::{ManualTestEntry, ManualTestList};
-use gpui_kit::SharedString;
 
 use creso_ui_shared::markdown_urls::linkify_markdown_urls;
 

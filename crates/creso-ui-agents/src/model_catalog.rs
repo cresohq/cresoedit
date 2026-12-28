@@ -8,8 +8,8 @@ pub use live_menu::live_catalog_menu;
 use std::collections::HashMap;
 
 use creso_agents::{ConfigOption, ModelInfo, ProbedModels, ProviderId, probe_models};
+use creso_kit::{App, BorrowAppContext, Global};
 use creso_pilot::{ThinkingChoice, model_thought_options, thinking_choices};
-use gpui_kit::{App, BorrowAppContext, Global};
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;

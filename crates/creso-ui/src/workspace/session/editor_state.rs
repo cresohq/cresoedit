@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use creso_core::editor_session::{clamp_point, offset_from_scroll_top, scroll_top_from_offset};
 use creso_core::{DocumentId, EditorSession, FileView, SplitTree};
-use gpui_kit::component::input::{Position, RopeExt as _};
-use gpui_kit::{App, Context, Window};
+use creso_kit::component::input::{Position, RopeExt as _};
+use creso_kit::{App, Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

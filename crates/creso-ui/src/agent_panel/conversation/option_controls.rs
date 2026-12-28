@@ -3,7 +3,7 @@
 //! tooltip.
 
 use creso_agents::ConfigOption;
-use gpui_kit::assets::IconName as LucideIcon;
+use creso_kit::assets::IconName as LucideIcon;
 
 /// Marker that agents append to the choice they recommend. The picker still shows it; the
 /// button leaves it out so the composer row keeps its room.
@@ -43,7 +43,7 @@ pub(crate) fn option_icon(opt: &ConfigOption) -> Option<LucideIcon> {
 #[cfg(test)]
 mod tests {
     use creso_agents::ConfigOption;
-    use gpui_kit::assets::IconName as LucideIcon;
+    use creso_kit::assets::IconName as LucideIcon;
 
     use super::{compact_choice_label, option_icon};
 

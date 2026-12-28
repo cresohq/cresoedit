@@ -9,7 +9,7 @@ pub(crate) use creso_ui_shared::file_find::{FindRow, PatternToggles, render_find
 
 use crate::workspace::render_cx::RenderCx;
 use creso_core::DocumentId;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
     input::{
@@ -17,7 +17,7 @@ use gpui_kit::component::{
         RopeExt as _,
     },
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement as _,
     ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
@@ -33,7 +33,7 @@ pub(crate) use history::FileFindHistory;
 use history::{FileFindHistoryNav, FindField};
 use options::{FindOptions, expand_replacement};
 
-/// Large enough that gpui-base clamps surrounding padding to half the viewport,
+/// Large enough that creso-kit-base clamps surrounding padding to half the viewport,
 /// so search jumps land near the vertical center instead of the bottom edge.
 const SEARCH_REVEAL_SURROUNDING_LINES: usize = 10_000;
 
@@ -392,7 +392,7 @@ impl CresoWorkspace {
         &self,
         id: DocumentId,
         cx: &RenderCx<'_>,
-    ) -> Option<gpui_kit::Stateful<Div>> {
+    ) -> Option<creso_kit::Stateful<Div>> {
         let slot = self.editors.get(&id)?;
         let find = slot.find.as_ref()?;
         let session = slot.state.read(cx).search_session();
@@ -550,7 +550,7 @@ fn selection_end_position(start: Position, select_chars: u32) -> Position {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::component::input::Position;
+    use creso_kit::component::input::Position;
 
     use super::{next_match_target, selection_end_position};
 

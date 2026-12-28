@@ -2,9 +2,9 @@
 use super::super::fixture::{Harness, OpenFile};
 use crate::settings_modal::SettingsCategory;
 use creso_core::agent_delegation::DelegationTarget;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
+use creso_kit::{Modifiers, TestAppContext, VisualTestContext};
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn delegation_switch_preserves_roles_and_model(cx: &TestAppContext) {
     let mut target = DelegationTarget::new("codex", None);

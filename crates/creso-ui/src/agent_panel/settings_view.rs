@@ -2,9 +2,9 @@
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
 use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::{Sizable, input::Input, switch::Switch};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::{Sizable, input::Input, switch::Switch};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
@@ -32,7 +32,7 @@ impl CresoWorkspace {
     pub(in crate::agent_panel) fn expand_provider(
         &mut self,
         provider: ProviderId,
-        window: &mut gpui_kit::Window,
+        window: &mut creso_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(settings) = self.modal.settings_mut() else {
@@ -114,7 +114,7 @@ impl CresoWorkspace {
                 .child(
                     div()
                         .text_xs()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(fg)
                         .child(tr!("agents.settings_view.agent_clis")),
                 )
@@ -321,7 +321,7 @@ impl CresoWorkspace {
             let ws = cx.weak_entity();
             log_box = log_box.child(
                 div().text_xs().text_color(theme.muted_foreground).child(
-                    gpui_kit::component::text::TextView::markdown(
+                    creso_kit::component::text::TextView::markdown(
                         ("settings-cli-task-log", provider as usize),
                         crate::agent_panel::conversation::linkify_markdown_urls(&tail),
                     )
@@ -382,7 +382,7 @@ impl CresoWorkspace {
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .child(tr!("agents.settings_view.accounts")),
             )
@@ -455,7 +455,7 @@ impl CresoWorkspace {
                 .child(
                     div()
                         .text_xs()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(fg)
                         .child(if is_active {
                             tr!("agents.settings_view.active", profile = profile.label)

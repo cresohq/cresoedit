@@ -13,7 +13,7 @@ use creso_agents::{
     HandoffFileChange, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
     clamp_chat_title, format_history_handoff,
 };
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 use tracing::info;
 
 use super::AgentRegistry;

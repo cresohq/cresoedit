@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::clock::unix_secs_signed;
-use gpui_kit::{App, AppContext as _, BorrowAppContext, Entity, Global, Task};
+use creso_kit::{App, AppContext as _, BorrowAppContext, Entity, Global, Task};
 
 use crate::automation;
 use creso_core::canonicalize_project_path;

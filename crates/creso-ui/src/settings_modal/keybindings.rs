@@ -5,8 +5,8 @@ use crate::actions::{
     resolve_binding, same_binding,
 };
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, Focusable, InputPreference, KeystrokeEvent, ParentElement, Styled, Subscription,
     Window, div,
 };

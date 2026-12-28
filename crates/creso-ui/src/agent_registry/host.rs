@@ -4,8 +4,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
+use creso_kit::App;
 use creso_ui_agents::host::{AgentHost, QueueEdit};
-use gpui_kit::App;
 
 use super::{AgentRegistry, EphemeralResult, desktop};
 use crate::agent_panel::SessionViewUi;

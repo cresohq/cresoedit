@@ -1,15 +1,15 @@
 //! The "Creso Pilot" view of the fullscreen AI workspace.
 
 use super::confirm::{backdrop, question};
-use creso_pilot::FleetEvent;
-use creso_ui_shared::render_span;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable as _, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Disableable as _, Icon, Sizable};
+use creso_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use creso_pilot::FleetEvent;
+use creso_ui_shared::render_span;
 
 use super::PilotProject;
 use super::label_picker::{LabelMenu, LabelPicked};
@@ -307,7 +307,7 @@ impl Render for PilotView {
                             .icon(Icon::new(LucideIcon::Copy).xsmall())
                             .label(tr!("common.copy"))
                             .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                cx.write_to_clipboard(creso_kit::ClipboardItem::new_string(
                                     copied.clone(),
                                 ));
                             }),

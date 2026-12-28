@@ -1,9 +1,9 @@
 //! Dictation.
 
 use creso_agents::LocalSessionId;
+use creso_kit::component::speech::{SpeechEvent, SpeechState};
+use creso_kit::{AppContext, Context, Entity, Subscription, Window};
 use creso_speech::{SpeechLanguage, SpeechModelSpec, model_path, model_spec};
-use gpui_kit::component::speech::{SpeechEvent, SpeechState};
-use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::dictation_text::insert_transcript;
 use super::{AgentPanelState, SpeechCancelMode};

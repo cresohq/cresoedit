@@ -19,7 +19,7 @@ use creso_core::launch::instance::{Claim, InstanceListener, claim};
 use creso_core::{
     FileKind, LaunchActivation, LaunchRequest, WindowSession, canonicalize_project_path,
 };
-use gpui_kit::{AnyWindowHandle, App, AsyncApp, Entity};
+use creso_kit::{AnyWindowHandle, App, AsyncApp, Entity};
 use tracing::{debug, error, warn};
 
 pub(crate) use self::plan::{FirstWindow, first_window};
@@ -191,7 +191,7 @@ async fn open_request(request: LaunchRequest, cx: &AsyncApp) {
 /// Hands the activation tokens of a launch to the platform for the next window activation.
 #[cfg(target_os = "linux")]
 fn set_pending_activation(activation: LaunchActivation) {
-    use gpui_platform_linux::external_activation::{ExternalActivation, set_pending};
+    use creso_kit_linux::external_activation::{ExternalActivation, set_pending};
     set_pending((!activation.is_empty()).then_some(ExternalActivation {
         xdg_activation_token: activation.xdg_activation_token,
         desktop_startup_id: activation.desktop_startup_id,
@@ -360,8 +360,8 @@ fn update_workspace(
     cx: &mut App,
     update: impl FnOnce(
         &mut CresoWorkspace,
-        &mut gpui_kit::Window,
-        &mut gpui_kit::Context<'_, CresoWorkspace>,
+        &mut creso_kit::Window,
+        &mut creso_kit::Context<'_, CresoWorkspace>,
     ),
 ) {
     let Some((handle, workspace)) = target else {

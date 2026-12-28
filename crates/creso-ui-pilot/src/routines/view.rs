@@ -8,13 +8,13 @@ use creso_core::clock::unix_secs_signed;
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
 
+use creso_kit::{
+    Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
+};
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
 use creso_pilot::routine::{Routine, new_routine_id};
 use creso_remote::routine_version;
-use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
-};
 use jiff::tz::TimeZone;
 
 use super::RoutineProject;
@@ -119,7 +119,7 @@ impl RoutinesView {
 
     /// Whether the project's full-auto warning was confirmed (shared with Creso Pilot);
     /// `None` while the Pilot settings load.
-    fn full_auto_confirmed(&self, cx: &gpui_kit::App) -> Option<bool> {
+    fn full_auto_confirmed(&self, cx: &creso_kit::App) -> Option<bool> {
         let project = &self.project.read(cx).project;
         let pilot = PilotHub::get(project, cx)?;
         pilot
@@ -131,7 +131,7 @@ impl RoutinesView {
 
     /// Why the edited routine cannot be saved yet: it was changed or deleted elsewhere (on a
     /// phone, by an agent) while the form was open. Saving again then does what the user wants.
-    fn changed_elsewhere(&mut self, cx: &gpui_kit::App) -> Option<String> {
+    fn changed_elsewhere(&mut self, cx: &creso_kit::App) -> Option<String> {
         let form = self.form.as_mut()?;
         let id = form.editing.as_deref()?;
         let current = self.project.read(cx).routine(id).map(routine_version);
@@ -290,7 +290,7 @@ impl RoutinesView {
 }
 
 /// Provider, account, and model of a new chat in `project` (the current defaults).
-pub(super) fn default_provider(project: &std::path::Path, cx: &gpui_kit::App) -> PilotProvider {
+pub(super) fn default_provider(project: &std::path::Path, cx: &creso_kit::App) -> PilotProvider {
     let project = canonicalize_project_path(project);
     let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
         return PilotProvider::new(creso_agents::ProviderId::Claude);
@@ -314,7 +314,7 @@ fn show_chat(
     project: &std::path::Path,
     chat_id: &str,
     window: &mut Window,
-    cx: &mut gpui_kit::App,
+    cx: &mut creso_kit::App,
 ) -> bool {
     let local_id = automation::host(cx).and_then(|host| host.active_chat(project, chat_id, cx));
     let Some(local_id) = local_id else {

@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use creso_core::{AppConfig, ConfigChange, ConfigFileSync, ConfigNotice, DiskCheck, WriteOutcome};
+use creso_kit::{App, AsyncApp, BorrowAppContext};
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
-use gpui_kit::{App, AsyncApp, BorrowAppContext};
 use notify::{EventKind, RecursiveMode, Watcher as _};
 use tracing::{debug, info, warn};
 

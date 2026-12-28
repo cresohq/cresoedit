@@ -1,8 +1,8 @@
 //! The Problems list modal: one row per problem, ↑↓ to move, Enter or a click to open it.
 
 use creso_extension_api::language::Severity;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative,

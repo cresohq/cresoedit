@@ -1,17 +1,17 @@
 //! Drawing of Settings → Creso Pilot; its pages share one draft.
 
-use creso_pilot::{
-    DESKTOP_NOTIFICATIONS, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS,
-};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Textarea;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Textarea;
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::switch::Switch;
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{
     App, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
     Render, SharedString, Styled, Window, div, px,
+};
+use creso_pilot::{
+    DESKTOP_NOTIFICATIONS, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS,
 };
 
 use super::PilotProject;

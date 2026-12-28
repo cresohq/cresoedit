@@ -1,4 +1,4 @@
-use gpui_kit::Modifiers;
+use creso_kit::Modifiers;
 
 use super::{TerminalCommand, terminal_command};
 use creso_ui_shared::actions::KeyStyle;

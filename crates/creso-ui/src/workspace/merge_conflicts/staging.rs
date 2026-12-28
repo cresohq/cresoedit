@@ -4,7 +4,7 @@ use std::path::Path;
 
 use creso_core::merge_conflict::scan_conflicts;
 use creso_core::{DocumentId, DocumentTextSnapshot, LineEnding, TextEncoding};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::listed;
 use crate::workspace::CresoWorkspace;

@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use crate::workspace::CresoWorkspace;
 use creso_core::percent_decode_bytes;
+use creso_kit::{App, WeakEntity, Window};
 pub(crate) use creso_ui_shared::markdown_urls::linkify_markdown_urls;
-use gpui_kit::{App, WeakEntity, Window};
 
 /// Local file target extracted from an agent Markdown link (`path`, optional 1-based line/column).
 #[derive(Debug, Clone, PartialEq, Eq)]

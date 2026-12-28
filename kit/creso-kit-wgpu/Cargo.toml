@@ -1,0 +1,73 @@
+[package]
+name = "creso-kit-wgpu"
+version = "0.1.0"
+edition = "2024"
+description = "The wgpu renderer and the text system of creso-kit for Linux."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_wgpu"
+path = "src/gpui_renderer_wgpu.rs"
+doctest = false
+
+[features]
+default = []
+font-kit = ["dep:font-kit"]
+headless-renderer = ["gpui/headless-renderer", "dep:image"]
+test-support = ["gpui/test-support", "headless-renderer"]
+
+[dependencies]
+anyhow = "1.0.86"
+bytemuck = "1"
+cosmic-text = "0.19.0"
+etagere = "0.3"
+font-kit = { version = "0.14.1-zed", optional = true, default-features = false, package = "zed-font-kit" }
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
+gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
+image = { version = "0.25.1", optional = true, default-features = false, features = [
+    "bmp",
+    "dds",
+    "exr",
+    "ff",
+    "gif",
+    "hdr",
+    "ico",
+    "jpeg",
+    "png",
+    "pnm",
+    "qoi",
+    "rayon",
+    "tga",
+    "tiff",
+    "webp",
+] }
+itertools = "0.14.0"
+log = { version = "0.4", features = ["std"], default-features = false }
+parking_lot = "0.12.1"
+profiling = "1"
+raw-window-handle = "0.6"
+skrifa = "0.40"
+smallvec = { version = "1.6", features = ["union", "const_new"] }
+swash = "0.2.6"
+tiny-skia = "0.12"
+unicode-bidi = { version = "0.3.18", features = ["hardcoded-data"], default-features = false }
+unicode-segmentation = "1.10"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ash = "0.38"
+libloading = "0.8"
+serde_json = "1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = [
+    "std",
+    "metal",
+    "gles",
+    "vulkan",
+    "wgsl",
+] }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow", priority = 0 }

@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui_kit::component::input::{EditorState, Spacer, SpacerProvider};
-use gpui_kit::{App, Entity};
+use creso_kit::component::input::{EditorState, Spacer, SpacerProvider};
+use creso_kit::{App, Entity};
 
 /// Blank rows an editor shows beside one buffer row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

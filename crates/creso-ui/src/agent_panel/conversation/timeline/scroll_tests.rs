@@ -8,9 +8,9 @@
 use std::rc::Rc;
 
 use creso_agents::{ChatMessage, ChatMessageRole};
-use gpui_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
-use gpui_kit::component::text::TextView;
-use gpui_kit::{
+use creso_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
+use creso_kit::component::text::TextView;
+use creso_kit::{
     AnyElement, Context, IntoElement, ListOffset, ParentElement, Pixels, Render, ScrollDelta,
     ScrollEvent, Styled, TestAppContext, VisualTestContext, Window, WindowHandle, div, list, point,
     px,
@@ -110,7 +110,7 @@ pub(super) fn open(
     rows: Vec<Row>,
     cx: &mut TestAppContext,
 ) -> (WindowHandle<Host>, VisualTestContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let rows = Rc::new(rows);
     let window = cx.add_window(|_, _| Host {
         timeline: Timeline::new(),
@@ -139,7 +139,7 @@ pub(super) fn item_height(
         .map_or(px(0.0), |bounds| bounds.size.height)
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn scrolling_up_into_a_long_answer_that_is_still_parsing_does_not_skip_it(cx: &mut TestAppContext) {
     let answer = "A paragraph of a long answer, wrapped over a few lines in the narrow list.\n\n"
         .repeat(MAX_SYNC_FULL_REPLACE_BYTES / 60);
@@ -184,7 +184,7 @@ fn scrolling_up_into_a_long_answer_that_is_still_parsing_does_not_skip_it(cx: &m
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_short_answer_has_its_final_height_in_the_first_frame(cx: &mut TestAppContext) {
     let rows = vec![
         Row::Fixed(VIEWPORT),

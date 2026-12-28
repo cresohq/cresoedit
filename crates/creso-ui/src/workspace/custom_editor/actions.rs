@@ -2,7 +2,7 @@
 //! because workspace bindings (Escape, ⌘F, …) would take the keys before a key-down handler.
 
 use creso_extensions::editors::{Input, Shortcut};
-use gpui_kit::{Context, Div, InteractiveElement as _, Stateful, Window};
+use creso_kit::{Context, Div, InteractiveElement as _, Stateful, Window};
 
 use super::view::CustomEditorView;
 

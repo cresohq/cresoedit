@@ -21,7 +21,7 @@ pub(crate) use indent::depth_indent_rems;
 use indent::indent_guide_rems;
 pub(crate) use prompt_window::{reveal_scroll_top, tree_row_height};
 
-use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, ParentElement, Styled, div, px};
 
 use crate::git_panel::SidebarTab;
 use crate::workspace::CresoWorkspace;
@@ -74,7 +74,7 @@ impl CresoWorkspace {
     pub(crate) fn attach_indent_guides<E: ParentElement>(
         mut el: E,
         depth: usize,
-        guide_color: gpui_kit::Hsla,
+        guide_color: creso_kit::Hsla,
     ) -> E {
         for level in 0..depth {
             el = el.child(

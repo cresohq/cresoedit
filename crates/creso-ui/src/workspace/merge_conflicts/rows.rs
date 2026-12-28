@@ -5,10 +5,10 @@ use std::ops::Range;
 
 use creso_core::Rope;
 use creso_core::merge_conflict::ConflictBlock;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Theme;
-use gpui_kit::component::input::{LineDecoration, LineDecorationProvider, RopeExt as _};
-use gpui_kit::{App, Hsla};
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::Theme;
+use creso_kit::component::input::{LineDecoration, LineDecorationProvider, RopeExt as _};
+use creso_kit::{App, Hsla};
 
 use super::Metrics;
 

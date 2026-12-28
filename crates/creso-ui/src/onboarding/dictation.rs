@@ -1,9 +1,9 @@
 //! The wizard's optional dictation step: download a Whisper model, so the microphone in agent
 //! chats works right away. Downloads start at once and go on after the wizard closes.
 
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 use creso_speech::SPEECH_MODELS;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
 
 use crate::workspace::CresoWorkspace;
 
@@ -17,7 +17,7 @@ pub(super) fn render_step(selected: &str, cx: &Context<'_, CresoWorkspace>) -> D
         .child(
             div()
                 .text_lg()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!("onboarding.dictation.dictate_your_prompts")),
         )

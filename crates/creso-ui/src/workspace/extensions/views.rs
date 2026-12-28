@@ -24,7 +24,7 @@ use creso_extensions::ui::{self, ViewModel};
 use creso_extensions::views::{
     ActiveFile, LiveViews, ProjectContext, RefreshGate, ViewKind, WindowContext,
 };
-use gpui_kit::{Context, Subscription, Task};
+use creso_kit::{Context, Subscription, Task};
 
 use self::model::{ViewKey, ViewState, ViewStatusItem};
 pub(crate) use self::panels::{active_extension_panel, select_extension_view};

@@ -1,11 +1,13 @@
 //! Rendering of the Connect to SSH Host dialog.
 
 use crate::modals::modal_card;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
+    Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
+};
 use creso_ssh::askpass::PromptKind;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div};
 
 use super::dialog::{Phase, SshConnectDialog};
 use super::target::suggestions;

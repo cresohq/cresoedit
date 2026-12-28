@@ -10,7 +10,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use creso_core::{AppConfig, AppMetadata, AppSession, EditorSession, WindowSession};
-use gpui_kit::{
+use creso_kit::{
     AnyWindowHandle, Entity, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
     point, px,
 };
@@ -174,9 +174,9 @@ impl Harness {
         let subscriber =
             tracing::subscriber::set_default(tracing_subscriber::registry().with(counter.clone()));
         cx.update(|cx| {
-            gpui_kit::init(cx);
+            creso_kit::init(cx);
             crate::ui_scale::init(cx);
-            gpui_kit::component::set_locale("en");
+            creso_kit::component::set_locale("en");
             crate::app_state::bootstrap(
                 AppMetadata::current(),
                 creso_core::AppConfig::load_default_or_default(),
@@ -214,7 +214,7 @@ impl Harness {
     pub(super) fn read_workspace<R>(
         &self,
         cx: &TestAppContext,
-        read: impl FnOnce(&CresoWorkspace, &gpui_kit::App) -> R,
+        read: impl FnOnce(&CresoWorkspace, &creso_kit::App) -> R,
     ) -> R {
         let workspace = self.workspace(cx);
         cx.read(|cx| read(workspace.read(cx), cx))
@@ -224,7 +224,7 @@ impl Harness {
     pub(super) fn read_window<R>(
         &self,
         cx: &TestAppContext,
-        read: impl FnOnce(&CresoWorkspace, &gpui_kit::Window, &gpui_kit::App) -> R,
+        read: impl FnOnce(&CresoWorkspace, &creso_kit::Window, &creso_kit::App) -> R,
     ) -> R {
         let workspace = self.workspace(cx);
         let result = cx.update(|cx| {
@@ -236,9 +236,9 @@ impl Harness {
 
     /// Whether an in-app dialog (`ConfirmDialog`) is open in the window.
     pub(super) fn has_dialog(&self, cx: &TestAppContext) -> bool {
-        use gpui_kit::component::WindowExt as _;
-        let mut window_cx = gpui_kit::VisualTestContext::from_window(self.window, cx);
-        window_cx.update(gpui_kit::Window::has_active_dialog)
+        use creso_kit::component::WindowExt as _;
+        let mut window_cx = creso_kit::VisualTestContext::from_window(self.window, cx);
+        window_cx.update(creso_kit::Window::has_active_dialog)
     }
 
     /// Clicks the open dialog's button labeled `label`, like a person answering it.
@@ -249,13 +249,13 @@ impl Harness {
 
     /// Clicks the element with this `debug_selector`.
     pub(super) fn click(&self, cx: &TestAppContext, selector: &'static str) {
-        let mut window_cx = gpui_kit::VisualTestContext::from_window(self.window, cx);
+        let mut window_cx = creso_kit::VisualTestContext::from_window(self.window, cx);
         window_cx.update(|window, _| window.refresh());
         window_cx.run_until_parked();
         let Some(bounds) = window_cx.debug_bounds(selector) else {
             panic!("the window shows no {selector}");
         };
-        window_cx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+        window_cx.simulate_click(bounds.center(), creso_kit::Modifiers::default());
         window_cx.run_until_parked();
     }
 
@@ -265,8 +265,8 @@ impl Harness {
         cx: &TestAppContext,
         update: impl FnOnce(
             &mut CresoWorkspace,
-            &mut gpui_kit::Window,
-            &mut gpui_kit::Context<'_, CresoWorkspace>,
+            &mut creso_kit::Window,
+            &mut creso_kit::Context<'_, CresoWorkspace>,
         ),
     ) {
         let workspace = self.workspace(cx);
@@ -296,7 +296,7 @@ impl Harness {
     fn workspace(&self, cx: &TestAppContext) -> Entity<CresoWorkspace> {
         let workspace = cx.update(|cx| {
             self.window.update(cx, |_, window, cx| {
-                gpui_kit::base::Root::read(window, cx)
+                creso_kit::base::Root::read(window, cx)
                     .view()
                     .clone()
                     .downcast::<CresoWorkspace>()
@@ -329,9 +329,9 @@ impl Harness {
         &self,
         cx: &TestAppContext,
         edit: impl FnOnce(
-            &mut gpui_kit::component::input::EditorState,
-            &mut gpui_kit::Window,
-            &mut gpui_kit::Context<'_, gpui_kit::component::input::EditorState>,
+            &mut creso_kit::component::input::EditorState,
+            &mut creso_kit::Window,
+            &mut creso_kit::Context<'_, creso_kit::component::input::EditorState>,
         ),
     ) {
         let workspace = self.workspace(cx);

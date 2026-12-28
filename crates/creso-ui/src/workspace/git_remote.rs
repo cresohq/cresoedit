@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use creso_core::PostCommitCommand;
 use creso_git::{CommitOptions, ForcePushMode, GitCancelToken, GitRepo};
+use creso_kit::{Context, Window};
 use creso_ui_git::git_panel::force_push::force_push_needs_confirmation;
-use gpui_kit::{Context, Window};
 
 use super::CresoWorkspace;
 use super::git_worktree::{DirtyBufferPolicy, WorktreeReport};

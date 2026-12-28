@@ -1,6 +1,6 @@
-use gpui_kit::Entity;
-use gpui_kit::component::text::{TextView, TextViewState};
-use gpui_kit::{App, WeakEntity, Window};
+use creso_kit::Entity;
+use creso_kit::component::text::{TextView, TextViewState};
+use creso_kit::{App, WeakEntity, Window};
 
 use creso_ui_shared::selectable_markdown::{self, MarkdownActions};
 
@@ -32,8 +32,8 @@ fn callbacks(
 }
 
 pub(crate) fn selectable_markdown_view(
-    id: impl Into<gpui_kit::ElementId>,
-    markdown: impl Into<gpui_kit::SharedString>,
+    id: impl Into<creso_kit::ElementId>,
+    markdown: impl Into<creso_kit::SharedString>,
     workspace: &WeakEntity<CresoWorkspace>,
 ) -> TextView {
     let (open_link, copied) = callbacks(workspace);

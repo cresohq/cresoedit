@@ -3,10 +3,10 @@
 use crate::settings_modal::SettingsModalState;
 use creso_core::DocumentId;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
+use creso_kit::component::diff::DiffMode;
+use creso_kit::component::input::{InputState, TextareaState};
+use creso_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
 use creso_projects::{ExplorerTree, ProjectFile, ProjectWatcher, TextSearchResult};
-use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -294,7 +294,7 @@ pub(crate) struct ModalWorkspaceState {
 
 impl ModalWorkspaceState {
     /// Drops prompts of the previous project and starts reading the new project's environments.
-    pub(super) fn reset_for_project(&mut self, root: &std::path::Path, cx: &mut gpui_kit::App) {
+    pub(super) fn reset_for_project(&mut self, root: &std::path::Path, cx: &mut creso_kit::App) {
         self.explorer_prompt = None;
         self.pending_delete.clear();
         crate::environments::load_project_environments(root, cx);

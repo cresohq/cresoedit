@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use creso_agents::ContextAttachment;
-use gpui_kit::component::input::Rope;
+use creso_kit::component::input::Rope;
 
 /// Longest query the menu still follows; a longer word is treated as plain text.
 const MAX_QUERY_BYTES: usize = 256;

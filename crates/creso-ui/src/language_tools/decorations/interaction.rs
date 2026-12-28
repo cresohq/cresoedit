@@ -7,9 +7,9 @@
 use std::rc::Rc;
 
 use creso_extensions::language_tools::ItemData;
-use gpui_kit::component::input::{EditorState, GutterColumn, InputHitArea};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{
+use creso_kit::component::input::{EditorState, GutterColumn, InputHitArea};
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::{
     Action, AnyElement, AnyTooltip, Context, IntoElement as _, MouseButton, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, Styled as _, Window, canvas, point, px,
 };

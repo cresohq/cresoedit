@@ -11,15 +11,15 @@ use std::time::Duration;
 use creso_agents::creso_mcp::PROPOSAL_WAIT_SECS;
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::setup::{ChangeOutcome, ChangeStatus};
-use futures_util::future::{Either, select};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _, v_flex};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _, v_flex};
+use creso_kit::{
     App, AppContext as _, AsyncApp, Context, Div, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     div, px,
 };
+use futures_util::future::{Either, select};
 
 use super::bridge::{PendingProposals, Target};
 use super::plan::Edit;

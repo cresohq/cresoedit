@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use creso_core::TextEncoding;
 use creso_git::{GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line};
-use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState};
-use gpui_kit::{AppContext, Context, Window};
+use creso_kit::component::diff::{DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState};
+use creso_kit::{AppContext, Context, Window};
 
 use super::CresoWorkspace;
 use super::git_image_diff::{

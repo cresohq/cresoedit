@@ -26,10 +26,10 @@ use creso_extensions::addons::{
     AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, InstalledAddon,
     Inventory, Release, StoreCatalog,
 };
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::{Disableable, Sizable};
+use creso_kit::{
     AppContext, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
 };
 

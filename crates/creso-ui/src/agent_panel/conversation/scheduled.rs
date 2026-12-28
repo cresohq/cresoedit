@@ -4,12 +4,12 @@ use super::queue::{prompt_preview, prompt_row, prompt_strip};
 use crate::agent_panel::schedule::format_send_at;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use creso_agents::ScheduledPrompt;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, ParentElement, Styled, div, px};
 use jiff::ZonedDateTime;
 
 impl AgentPanelView {

@@ -1,4 +1,4 @@
-//! Tests of the patch in `vendor/gpui-fast` (`window/a11y/delta.rs`) and `vendor/gpui-base`
+//! Tests of the patch in `kit/creso-kit-engine` (`window/a11y/delta.rs`) and `kit/creso-kit-base`
 //! (`input/base/a11y_text.rs`) that tells a screen reader only what changed since the last
 //! frame.
 //!
@@ -8,9 +8,9 @@
 use std::collections::HashMap;
 
 use accesskit_consumer::{NodeRef, Tree, TreeChangeHandler};
-use gpui_kit::accesskit::{Node, NodeId, Role, TreeUpdate};
-use gpui_kit::component::input::{Editor, EditorState, Position};
-use gpui_kit::{
+use creso_kit::accesskit::{Node, NodeId, Role, TreeUpdate};
+use creso_kit::component::input::{Editor, EditorState, Position};
+use creso_kit::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     TestAppContext, VisualTestContext, Window, div, px,
 };
@@ -99,7 +99,7 @@ struct Fixture {
 
 impl Fixture {
     fn open(text: &str, cx: &mut TestAppContext) -> Self {
-        cx.update(gpui_kit::component::init);
+        cx.update(creso_kit::component::init);
         let (page, cx) = cx.add_window_view(|window, cx| {
             let editor = cx.new(|cx| EditorState::new(window, cx).default_value(text.to_owned()));
             Page { editor, note: None }
@@ -186,7 +186,7 @@ fn text_runs(updates: &[TreeUpdate]) -> usize {
         .count()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn an_edit_sends_only_the_lines_it_touched(cx: &mut TestAppContext) {
     let text = long_text();
     let mut fixture = Fixture::open(&text, cx);
@@ -212,7 +212,7 @@ fn an_edit_sends_only_the_lines_it_touched(cx: &mut TestAppContext) {
     assert!(idle.iter().all(|update| update.nodes.is_empty()));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_newly_attached_screen_reader_gets_the_whole_tree(cx: &mut TestAppContext) {
     let mut fixture = Fixture::open(&long_text(), cx);
     fixture.updates();

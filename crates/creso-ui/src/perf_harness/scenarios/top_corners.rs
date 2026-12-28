@@ -5,7 +5,9 @@
 //! These count no renders. macOS has neither button.
 
 use creso_core::SidebarPosition;
-use gpui_kit::{Bounds, Decorations, Modifiers, Pixels, TestAppContext, Tiling, VisualTestContext};
+use creso_kit::{
+    Bounds, Decorations, Modifiers, Pixels, TestAppContext, Tiling, VisualTestContext,
+};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::QuickOpen;
@@ -165,7 +167,7 @@ fn apply(harness: &Harness, layout: &Layout, cx: &TestAppContext) {
     redraw(harness, cx);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_corners_hold_the_menu_and_the_window_buttons(cx: &TestAppContext) {
     let harness = Harness::boot("the_corners_hold_the_menu", OpenFile::Main, cx);
@@ -189,7 +191,7 @@ fn the_corners_hold_the_menu_and_the_window_buttons(cx: &TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_unsaved_banner_and_a_large_zoom_keep_the_corners(cx: &TestAppContext) {
     let harness = Harness::boot("the_unsaved_banner_keeps_the_corners", OpenFile::Main, cx);
@@ -211,7 +213,7 @@ fn the_unsaved_banner_and_a_large_zoom_keep_the_corners(cx: &TestAppContext) {
     // The strip above a panel grows with the menu button.
     harness.update_workspace(cx, |workspace, window, _| {
         workspace.modal.pending_close = None;
-        window.set_rem_size(gpui_kit::px(32.0));
+        window.set_rem_size(creso_kit::px(32.0));
     });
     apply(&harness, &LAYOUTS[1], cx);
     let menu = bounds(&harness, "app-menu-button", cx).unwrap_or_default();
@@ -221,7 +223,7 @@ fn the_unsaved_banner_and_a_large_zoom_keep_the_corners(cx: &TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_narrow_pane_keeps_the_close_button(cx: &TestAppContext) {
     let harness = Harness::boot("a_narrow_pane_keeps_close", OpenFile::MainAndLong, cx);
@@ -233,7 +235,7 @@ fn a_narrow_pane_keeps_the_close_button(cx: &TestAppContext) {
         workspace.toggle_split_editor(window, cx);
     });
     VisualTestContext::from_window(harness.window, cx)
-        .simulate_resize(gpui_kit::size(gpui_kit::px(260.0), gpui_kit::px(500.0)));
+        .simulate_resize(creso_kit::size(creso_kit::px(260.0), creso_kit::px(500.0)));
     redraw(&harness, cx);
     let edge = window_width(&harness, cx);
     let close = bounds(&harness, "window-close", cx);
@@ -245,7 +247,7 @@ fn a_narrow_pane_keeps_the_close_button(cx: &TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn split_panes_share_the_corners(cx: &TestAppContext) {
     let harness = Harness::boot("split_panes_share_the_corners", OpenFile::MainAndLong, cx);
@@ -269,7 +271,7 @@ fn split_panes_share_the_corners(cx: &TestAppContext) {
     assert_buttons(&harness, inset, "split", cx);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_window_closes_while_a_modal_is_open(cx: &mut TestAppContext) {
     let harness = Harness::boot("the_window_closes_while_a_modal", OpenFile::Main, cx);

@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use creso_core::PostCommitCommand;
 use creso_git::{CommitOptions, GitError};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     ClipboardItem, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
@@ -355,7 +355,7 @@ impl CresoWorkspace {
 
     /// Footer: Copy / command output toggles on the left, Ask Agent and the dialog buttons on the
     /// right.
-    fn render_git_dialog_footer(dialog: &GitDialogState, cx: &Context<'_, Self>) -> gpui_kit::Div {
+    fn render_git_dialog_footer(dialog: &GitDialogState, cx: &Context<'_, Self>) -> creso_kit::Div {
         let has_output = dialog.command_output.is_some();
         let show_output = dialog.show_output;
         let error_actions = dialog.offers_error_actions();

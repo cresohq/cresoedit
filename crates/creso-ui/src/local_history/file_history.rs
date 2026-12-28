@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use creso_history::{HistoryStore, TimelineEntry};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
 };
@@ -644,7 +644,7 @@ impl CresoWorkspace {
     }
 }
 
-fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {
+fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> creso_kit::Div {
     div()
         .size_full()
         .flex()
@@ -656,11 +656,11 @@ fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {
 }
 
 trait SelectedSurface {
-    fn when_selected(self, selected: bool, surface: gpui_kit::Hsla) -> Self;
+    fn when_selected(self, selected: bool, surface: creso_kit::Hsla) -> Self;
 }
 
-impl SelectedSurface for gpui_kit::Stateful<gpui_kit::Div> {
-    fn when_selected(self, selected: bool, surface: gpui_kit::Hsla) -> Self {
+impl SelectedSurface for creso_kit::Stateful<creso_kit::Div> {
+    fn when_selected(self, selected: bool, surface: creso_kit::Hsla) -> Self {
         if selected { self.bg(surface) } else { self }
     }
 }

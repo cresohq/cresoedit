@@ -17,9 +17,9 @@ use std::time::Duration;
 use creso_agents::AgentError;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
+use creso_kit::{App, AsyncApp, BorrowAppContext as _, Task};
 use creso_projects::ProjectError;
 use creso_ui_shared::moving_folder;
-use gpui_kit::{App, AsyncApp, BorrowAppContext as _, Task};
 use tracing::warn;
 
 pub(crate) use dialog::{RenameProjectModal, open_rename_project, render_rename_project_card};

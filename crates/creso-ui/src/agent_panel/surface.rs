@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use crate::workspace::workspace_listener;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
-use gpui_kit::{
+use creso_kit::{
     App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
     Render, Subscription, WeakEntity, Window,
 };
 
-use gpui_kit::component::input::InputEvent;
+use creso_kit::component::input::InputEvent;
 
 use super::archive_preview::ArchivePreview;
 use super::chat_search::{ChatSearchFieldView, ChatSearchView, SearchActiveChanged};
@@ -98,7 +98,7 @@ pub(crate) struct ElapsedClock;
 
 impl Render for ElapsedClock {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
-        gpui_kit::div()
+        creso_kit::div()
     }
 }
 
@@ -204,7 +204,7 @@ impl AgentPanelView {
     }
 
     fn observe_speech_ui(
-        speech: &Entity<gpui_kit::component::speech::SpeechState>,
+        speech: &Entity<creso_kit::component::speech::SpeechState>,
         cx: &mut Context<'_, Self>,
     ) -> Subscription {
         cx.observe(speech, |panel, speech, cx| {
@@ -380,7 +380,7 @@ impl Render for AgentPanelView {
             Some(AgentPanelLayout::Fullscreen { corners }) => self
                 .render_agent_fullscreen_view(corners, window.rem_size(), cx)
                 .into_any_element(),
-            None => gpui_kit::div().into_any_element(),
+            None => creso_kit::div().into_any_element(),
         }
     }
 }
@@ -412,7 +412,7 @@ impl CresoWorkspace {
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
         window_frame: &Entity<WindowFrame>,
-        subscriptions: &mut Vec<gpui_kit::Subscription>,
+        subscriptions: &mut Vec<creso_kit::Subscription>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<AgentPanelView> {

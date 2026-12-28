@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use creso_core::{DocumentId, Rope};
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{App, AsyncApp, Hsla, RenderImage, Rgba, WeakEntity};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{App, AsyncApp, Hsla, RenderImage, Rgba, WeakEntity};
 
 use super::lines::{self, LineRuns, LineSplice, Rgba8, StyleRun};
 use super::raster::rasterize;

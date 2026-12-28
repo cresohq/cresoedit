@@ -6,9 +6,9 @@ use std::path::Path;
 
 use creso_agents::claude_mode::{MODE_OPTION_ID, PERMISSION_OPTION_ID};
 use creso_agents::{ConfigOption, LocalSessionId, ProviderId};
+use creso_kit::{App, BorrowAppContext};
 use creso_pilot::{PilotThinking, ThinkingChoice};
 use creso_remote::{ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto};
-use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;

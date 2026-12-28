@@ -1,6 +1,6 @@
 #![expect(
     clippy::unwrap_used,
-    reason = "`gpui_kit::test` ignores a returned error, so a test must panic to fail"
+    reason = "`creso_kit::test` ignores a returned error, so a test must panic to fail"
 )]
 
 use std::collections::BTreeMap;
@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use creso_core::GitProfile;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RefsOverview, StashEntry};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window};
 
 use super::{GitReading, apply_bound_profile};
 use crate::workspace::state::GitWorkspaceState;
@@ -176,13 +176,13 @@ struct Field(Entity<TextareaState>);
 
 impl Render for Field {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
-        gpui_kit::div()
+        creso_kit::div()
     }
 }
 
 /// The Git panel of a repository with a branch, a commit, and a stash.
 fn shown_state(cx: &mut TestAppContext) -> GitWorkspaceState {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let input = cx
         .add_window(|window, cx| Field(cx.new(|cx| TextareaState::new(window, cx))))
         .read_with(cx, |field, _| field.0.clone())
@@ -241,7 +241,7 @@ fn reading(problem: Option<&str>, identity: Option<GitIdentity>) -> GitReading {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn lists_that_could_not_be_read_keep_what_is_shown(cx: &mut TestAppContext) {
     let shown = shown_state(cx);
     let mut reading = reading(Some("no access"), None);
@@ -253,7 +253,7 @@ fn lists_that_could_not_be_read_keep_what_is_shown(cx: &mut TestAppContext) {
 }
 
 /// The last stash was dropped: it must not come back from the panel.
-#[gpui_kit::test]
+#[creso_kit::test]
 fn lists_that_are_really_empty_replace_what_is_shown(cx: &mut TestAppContext) {
     let shown = shown_state(cx);
     let new_identity = identity("New", "new@example.com");

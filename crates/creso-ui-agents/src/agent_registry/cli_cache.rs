@@ -16,7 +16,7 @@ use creso_agents::{
     ProviderId, detect_clis, find_standalone_claude_cli, probe_account_hint, spawn_account_login,
     spawn_install_cli, spawn_update_cli,
 };
-use gpui_kit::{App, BorrowAppContext, Global, Task};
+use creso_kit::{App, BorrowAppContext, Global, Task};
 
 use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};

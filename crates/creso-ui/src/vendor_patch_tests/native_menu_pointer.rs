@@ -1,11 +1,11 @@
-//! Tests of `Window::sync_mouse_position` in `vendor/gpui-fast`, which the macOS native menu
-//! (`vendor/gpui-component`, `native_menu/macos.rs`) calls when its tracking loop returns.
+//! Tests of `Window::sync_mouse_position` in `kit/creso-kit-engine`, which the macOS native menu
+//! (`kit/creso-kit-component`, `native_menu/macos.rs`) calls when its tracking loop returns.
 //!
 //! The system menu loop takes the mouse moves, so without it the window keeps hit testing at the
 //! right-click position: after Duplicate inserted rows above it, the Explorer row that moved under
 //! that stale position painted hovered, which looks exactly like a selected row.
 
-use gpui_kit::{
+use creso_kit::{
     Context, InteractiveElement as _, IntoElement, Modifiers, Render, Styled as _, TestAppContext,
     Window, div, point, px,
 };
@@ -18,9 +18,9 @@ impl Render for Rows {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_pointer_is_read_again_from_the_platform_window(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let (_, cx) = cx.add_window_view(|_, _| Rows);
     cx.update(|window, cx| window.draw(cx).clear(cx));
 
