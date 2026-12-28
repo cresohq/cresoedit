@@ -590,7 +590,6 @@ impl Platform for WindowsPlatform {
     fn platform_info(&self) -> gpui::PlatformInfo {
         gpui::PlatformInfo {
             os: gpui::OperatingSystem::Windows,
-            target: gpui::PlatformTarget::Native,
         }
     }
 

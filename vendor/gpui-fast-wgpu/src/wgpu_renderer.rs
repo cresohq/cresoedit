@@ -8,7 +8,6 @@ use gpui::{
 };
 use gpui_util::collections::FxHashMap;
 use log::warn;
-#[cfg(not(target_family = "wasm"))]
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use smallvec::SmallVec;
 use std::cell::RefCell;
@@ -27,7 +26,7 @@ const STORAGE_BUFFER_SHADERS: &str = concat!(
     include_str!("shaders_storage.wgsl"),
 );
 
-/// Shader variant for adapters without storage buffers (WebGL2 and some OpenGL ES drivers).
+/// Shader variant for adapters without storage buffers (some OpenGL ES drivers).
 const WEBGL_SHADERS: &str = concat!(
     include_str!("shaders.wgsl"),
     include_str!("shaders_webgl.wgsl"),
@@ -118,8 +117,7 @@ pub struct WgpuSurfaceConfig {
     /// mode if supported by the surface, falling back to `Fifo`.
     /// When `None`, defaults to `Fifo` (VSync).
     ///
-    /// Mobile platforms may prefer `Mailbox` (triple-buffering) to avoid
-    /// blocking in `get_current_texture()` during lifecycle transitions.
+    /// `Mailbox` (triple-buffering) avoids blocking in `get_current_texture()`.
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
@@ -233,7 +231,6 @@ pub(crate) struct WgpuRendererCore {
     pub(crate) rendering_params: RenderingParameters,
     is_bgr: bool,
     dual_source_blending: bool,
-    transient_attachments: bool,
     adapter_info: wgpu::AdapterInfo,
     depth_texture: Option<DepthTexture>,
     pub(crate) target_format: wgpu::TextureFormat, // read by crate::fast::frame
@@ -249,19 +246,18 @@ pub(crate) enum RendererState {
         surface: wgpu::Surface<'static>,
         core: WgpuRendererCore,
     },
-    /// The native surface is gone (Android `TerminateWindow`, browser context loss) but
-    /// the device, pipelines, and atlas remain so `replace_surface` can resume without
-    /// re-uploading cached textures.
+    /// The native surface is gone but the device, pipelines, and atlas remain so
+    /// `replace_surface` can resume without re-uploading cached textures.
     Unconfigured { core: WgpuRendererCore },
     /// Released by `destroy`, or dropped for a device recovery that has not succeeded yet.
     Released,
 }
 
 pub struct WgpuRenderer {
-    /// Shared GPU context for device recovery coordination (unused on WASM).
+    /// Shared GPU context for device recovery coordination.
     #[allow(dead_code)]
     pub(crate) context: Option<GpuContext>,
-    /// Compositor GPU hint for adapter selection (unused on WASM).
+    /// Compositor GPU hint for adapter selection.
     #[allow(dead_code)]
     pub(crate) compositor_gpu: Option<CompositorGpuHint>,
     pub(crate) state: RendererState,
@@ -365,7 +361,6 @@ impl WgpuRenderer {
     /// # Safety
     /// The caller must ensure that the window handle remains valid for the lifetime
     /// of the returned renderer.
-    #[cfg(not(target_family = "wasm"))]
     pub fn new<W>(
         gpu_context: GpuContext,
         window: &W,
@@ -422,30 +417,6 @@ impl WgpuRenderer {
         )
     }
 
-    #[cfg(target_family = "wasm")]
-    pub fn new_from_canvas(
-        context: &WgpuContext,
-        canvas: &web_sys::HtmlCanvasElement,
-        config: WgpuSurfaceConfig,
-    ) -> anyhow::Result<Self> {
-        let surface = context
-            .instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
-            .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))?;
-        Self::new_from_surface(context, surface, config)
-    }
-
-    #[cfg(target_family = "wasm")]
-    #[allow(clippy::arc_with_non_send_sync)]
-    pub fn new_from_surface(
-        context: &WgpuContext,
-        surface: wgpu::Surface<'static>,
-        config: WgpuSurfaceConfig,
-    ) -> anyhow::Result<Self> {
-        let atlas = Arc::new(WgpuAtlas::from_context(context));
-        Self::new_internal(None, context, surface, config, false, None, atlas)
-    }
-
     /// Returns the surface configuration for `config`, along with the transparent and
     /// opaque alpha modes that the surface supports.
     pub(crate) fn surface_configuration(
@@ -463,12 +434,7 @@ impl WgpuRenderer {
             .get_downlevel_capabilities()
             .flags
             .contains(wgpu::DownlevelFlags::SURFACE_VIEW_FORMATS);
-        let formats = crate::fast::surface_format::preferred_canvas(&surface_caps.formats)
-            .map(|format| SurfaceFormats {
-                texture: format,
-                view: format,
-            })
-            .or_else(|| SurfaceFormats::choose(&surface_caps.formats, view_formats_supported))
+        let formats = SurfaceFormats::choose(&surface_caps.formats, view_formats_supported)
             .ok_or_else(|| {
                 anyhow::anyhow!(
                     "Surface reports no supported texture formats for adapter {:?}",
@@ -566,7 +532,6 @@ impl WgpuRenderer {
         let surface_format = SurfaceFormats::of(&surface_config).view;
         let alpha_mode = surface_config.alpha_mode;
         let max_texture_size = context.device.limits().max_texture_dimension_2d;
-        #[cfg(not(target_family = "wasm"))]
         crate::fast::dynamic_textures::init(context);
         let core = WgpuRendererCore::new(context, atlas.clone(), surface_format, alpha_mode);
 
@@ -1191,19 +1156,8 @@ impl WgpuRenderer {
     }
 
     pub fn draw(&mut self, scene: &Scene) -> bool {
-        #[cfg(target_family = "wasm")]
-        if self.device_lost() {
-            if matches!(self.state, RendererState::Ready { .. }) {
-                log::error!(
-                    "Browser graphics context was lost; rendering has stopped. Reload the page to recover."
-                );
-                self.unconfigure_surface();
-            }
-            return false;
-        }
-
-        // Bail out early if the surface has been unconfigured (e.g. during
-        // Android background/rotation transitions).  Attempting to acquire
+        // Bail out early if the surface has been unconfigured (the
+        // window's surface is gone or being replaced).  Attempting to acquire
         // a texture from an unconfigured surface can block indefinitely on
         // some drivers (Adreno).
         let RendererState::Ready { surface, core } = &mut self.state else {
@@ -1274,7 +1228,6 @@ impl WgpuRenderer {
         }
 
         core.resources.queue.present(frame);
-        #[cfg(not(target_family = "wasm"))]
         if core.atlas.take_dropped_textures() {
             core.atlas.schedule_reclaim_poll();
         }
@@ -1406,7 +1359,6 @@ impl WgpuRendererCore {
             rendering_params,
             is_bgr: false,
             dual_source_blending,
-            transient_attachments: context.supports_transient_attachments(),
             adapter_info: context.adapter.get_info(),
             depth_texture: None,
             target_format,
@@ -1736,11 +1688,8 @@ impl WgpuRendererCore {
         {
             return;
         }
-        let usage = if self.transient_attachments {
-            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT
-        } else {
-            wgpu::TextureUsages::RENDER_ATTACHMENT
-        };
+        let usage =
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
         let texture = self
             .resources()
             .device
@@ -2246,8 +2195,8 @@ impl WgpuRenderer {
     ///
     /// This does **not** drop the renderer — the device, queue, atlas, and
     /// pipelines stay alive.  Use this when the native window is destroyed
-    /// (e.g. Android `TerminateWindow`) but you intend to re-create the
-    /// surface later without losing cached atlas textures.
+    /// but you intend to re-create the surface later without losing cached
+    /// atlas textures.
     pub fn unconfigure_surface(&mut self) {
         self.state = match std::mem::replace(&mut self.state, RendererState::Released) {
             RendererState::Ready { core, surface } => {
@@ -2258,15 +2207,14 @@ impl WgpuRenderer {
         };
     }
 
-    /// Replace the wgpu surface with a new one (e.g. after Android destroys
-    /// and recreates the native window).  Keeps the device, queue, atlas, and
+    /// Replace the wgpu surface with a new one (e.g. after the native window
+    /// was recreated).  Keeps the device, queue, atlas, and
     /// all pipelines intact so cached `AtlasTextureId`s remain valid.
     ///
     /// The `instance` **must** be the same [`wgpu::Instance`] that was used to
     /// create the adapter and device (i.e. from the [`WgpuContext`]).  Using a
     /// different instance will cause a "Device does not exist" panic because
     /// the wgpu device is bound to its originating instance.
-    #[cfg(not(target_family = "wasm"))]
     pub fn replace_surface<W: HasWindowHandle + HasDisplayHandle>(
         &mut self,
         window: &W,
@@ -2336,7 +2284,6 @@ impl WgpuRenderer {
     /// This method coordinates recovery across multiple windows:
     /// - The first window to call this will recreate the shared context
     /// - Subsequent windows will adopt the already-recovered context
-    #[cfg(not(target_family = "wasm"))]
     pub fn recover<W>(&mut self, window: &W) -> anyhow::Result<()>
     where
         W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
@@ -2412,13 +2359,13 @@ impl WgpuRenderer {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 struct HeadlessRenderTarget {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 impl HeadlessRenderTarget {
     fn size(&self) -> Size<DevicePixels> {
         Size {
@@ -2428,7 +2375,7 @@ impl HeadlessRenderTarget {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 pub struct WgpuHeadlessRenderer {
     context: WgpuContext,
     pub(crate) core: WgpuRendererCore,
@@ -2445,7 +2392,7 @@ pub struct WgpuHeadlessRenderer {
 ///
 /// Query sets are added as frames are submitted, so rendering never waits on the
 /// GPU; all pending queries are resolved and read back when stats are taken.
-#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 struct GpuFrameProfiler {
     device: wgpu::Device,
     nanoseconds_per_tick: f64,
@@ -2457,7 +2404,7 @@ struct GpuFrameProfiler {
     passes_per_frame: Vec<u32>,
 }
 
-#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 impl GpuFrameProfiler {
     /// Results are written in flag declaration order: vertex, then fragment.
     const PASS_STATISTICS: wgpu::PipelineStatisticsTypes =
@@ -2521,7 +2468,7 @@ impl GpuFrameProfiler {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 impl FrameQueries for GpuFrameProfiler {
     fn timestamp_writes(&mut self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         if let Some(passes) = self.passes_per_frame.last_mut() {
@@ -2551,14 +2498,14 @@ impl FrameQueries for GpuFrameProfiler {
 }
 
 /// Query sets of one type, filled in order and read back all at once.
-#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 struct QueryPool {
     ty: wgpu::QueryType,
     sets: Vec<wgpu::QuerySet>,
     reserved: u32,
 }
 
-#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+#[cfg(feature = "bench-support")]
 impl QueryPool {
     const QUERIES_PER_SET: u32 = wgpu::QUERY_SET_MAX_QUERIES;
 
@@ -2651,7 +2598,7 @@ impl QueryPool {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 impl WgpuHeadlessRenderer {
     pub fn new() -> anyhow::Result<Self> {
         let (context, target_format) = WgpuContext::new_headless()?;
@@ -2891,7 +2838,7 @@ impl WgpuHeadlessRenderer {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
     fn render_scene_to_image(
         &mut self,
@@ -2937,7 +2884,6 @@ fn instance_range(range: Range<usize>) -> Range<u32> {
     range.start as u32..range.end as u32
 }
 
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn create_surface(
     instance: &wgpu::Instance,
     window: &(impl HasWindowHandle + HasDisplayHandle),

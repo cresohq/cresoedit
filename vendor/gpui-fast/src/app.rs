@@ -52,17 +52,16 @@ use crate::asset_cache::CachedLoad;
 use crate::subscription::SingleSubscriberSet;
 use crate::{
     Action, ActionBuildError, ActionRegistry, ActivationPolicy, ActivityGuard, Any, AnyView,
-    AnyWindowHandle, AppContext, AppLifecyclePhase, Arena, ArenaBox, Asset, AssetSource,
-    BackgroundExecutor, Bounds, ClipboardItem, ClipboardReadError, CursorStyle, DispatchPhase,
-    DisplayChanges, DisplayEvent, DisplayId, EventEmitter, ExternalDragPayload, FocusHandle,
-    FocusMap, ForegroundExecutor, Global, KeyBinding, KeyContext, Keymap, Keystroke, LayoutId,
-    Menu, MenuItem, MissingGlyph, OwnedMenu, PathPromptOptions, Pixels, Platform, PlatformDisplay,
-    PlatformKeyboardLayout, PlatformKeyboardMapper, Point, PowerMode, Priority, PromptBuilder,
-    PromptButton, PromptHandle, PromptLevel, Render, RenderImage, RenderablePromptHandle,
-    Reservation, SharedString, SubscriberSet, Subscription, SvgRenderer, SystemNotification,
-    SystemNotificationResponse, Task, TextRenderingMode, TextSystem, ThermalState, Window,
-    WindowAppearance, WindowButtonLayout, WindowHandle, WindowId, WindowInvalidator,
-    WindowingRequest,
+    AnyWindowHandle, AppContext, Arena, ArenaBox, Asset, AssetSource, BackgroundExecutor, Bounds,
+    ClipboardItem, CursorStyle, DispatchPhase, DisplayChanges, DisplayEvent, DisplayId,
+    EventEmitter, ExternalDragPayload, FocusHandle, FocusMap, ForegroundExecutor, Global,
+    KeyBinding, KeyContext, Keymap, Keystroke, LayoutId, Menu, MenuItem, MissingGlyph, OwnedMenu,
+    PathPromptOptions, Pixels, Platform, PlatformDisplay, PlatformKeyboardLayout,
+    PlatformKeyboardMapper, Point, PowerMode, Priority, PromptBuilder, PromptButton, PromptHandle,
+    PromptLevel, Render, RenderImage, RenderablePromptHandle, Reservation, SharedString,
+    SubscriberSet, Subscription, SvgRenderer, SystemNotification, SystemNotificationResponse, Task,
+    TextRenderingMode, TextSystem, ThermalState, Window, WindowAppearance, WindowButtonLayout,
+    WindowHandle, WindowId, WindowInvalidator, WindowingRequest,
     colors::{Colors, GlobalColors},
     hash, init_app_menus,
 };
@@ -312,9 +311,6 @@ impl Application {
 
     /// Start the application. The provided callback will be called once the
     /// app is fully launched.
-    ///
-    /// On WebAssembly, this returns immediately and retains the app for the lifetime
-    /// of the Wasm instance. Use [`Self::run_embedded`] to control its lifetime explicitly.
     pub fn run<F>(self, on_finish_launching: F)
     where
         F: 'static + FnOnce(&mut App),
@@ -330,19 +326,15 @@ impl Application {
             crate::hot_reload::init(cx);
             on_finish_launching(cx);
         }));
-
-        #[cfg(target_family = "wasm")]
-        std::mem::forget(self);
     }
 
     /// Start the application for an embedder that drives the run loop itself.
     ///
     /// On ordinary platforms `Platform::run` blocks for the lifetime of the app, and the
     /// app state is kept alive by [`Application::run`]'s stack frame. Embedded platforms —
-    /// where the run loop belongs to someone else, e.g. GPUI compiled into a Wasm guest,
-    /// or a GPUI view hosted inside a foreign native application — implement
-    /// `Platform::run` to invoke the launch callback and return immediately. This method
-    /// supports that shape: it returns an [`ApplicationHandle`] that keeps the app alive
+    /// where the run loop belongs to someone else, e.g. a GPUI view hosted inside a foreign
+    /// native application — implement `Platform::run` to invoke the launch callback and return
+    /// immediately. This method supports that shape: it returns an [`ApplicationHandle`] that keeps the app alive
     /// and lets the embedder re-enter it whenever the external run loop yields control.
     pub fn run_embedded<F>(self, on_finish_launching: F) -> ApplicationHandle
     where
@@ -409,7 +401,6 @@ impl Application {
 }
 
 type Handler = Box<dyn FnMut(&mut App) -> bool + 'static>;
-type AppLifecycleHandler = Box<dyn FnMut(AppLifecyclePhase, &mut App) -> bool + 'static>;
 type DisplayHandler = Box<dyn FnMut(DisplayEvent, &mut App) -> bool + 'static>;
 
 /// The properties of a display that GPUI reports changes to.
@@ -978,7 +969,7 @@ pub struct App {
     pub(crate) foreground_executor: ForegroundExecutor,
     #[cfg(feature = "profiler")]
     foreground_journal: crate::profiler::journal::ForegroundJournal,
-    #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+    #[cfg(feature = "profiler")]
     hang_monitor: Option<crate::profiler::hang::HangMonitor>,
     pub(crate) entities: EntityMap,
     pub(crate) new_entity_observers: SubscriberSet<TypeId, NewEntityListener>,
@@ -1006,8 +997,6 @@ pub struct App {
     displays: FxHashMap<DisplayId, DisplayState>,
     pub(crate) system_sleep_observers: SingleSubscriberSet<Handler>,
     pub(crate) system_wake_observers: SingleSubscriberSet<Handler>,
-    app_lifecycle_observers: SingleSubscriberSet<AppLifecycleHandler>,
-    memory_warning_observers: SingleSubscriberSet<Handler>,
     pub(crate) release_listeners: SubscriberSet<EntityId, ReleaseListener>,
     pub(crate) global_observers: SubscriberSet<TypeId, crate::fast::observers::Observer>,
     pub(crate) quit_observers: SingleSubscriberSet<QuitHandler>,
@@ -1127,7 +1116,7 @@ impl App {
                 foreground_executor,
                 #[cfg(feature = "profiler")]
                 foreground_journal,
-                #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+                #[cfg(feature = "profiler")]
                 hang_monitor: None,
                 svg_renderer: SvgRenderer::new(asset_source.clone()),
                 loading_assets: Default::default(),
@@ -1164,8 +1153,6 @@ impl App {
                 displays: read_displays(platform.as_ref()),
                 system_sleep_observers: SingleSubscriberSet::new(),
                 system_wake_observers: SingleSubscriberSet::new(),
-                app_lifecycle_observers: SingleSubscriberSet::new(),
-                memory_warning_observers: SingleSubscriberSet::new(),
                 global_observers: SubscriberSet::new(),
                 quit_observers: SingleSubscriberSet::new(),
                 restart_observers: SingleSubscriberSet::new(),
@@ -1291,32 +1278,6 @@ impl App {
             }
         }));
 
-        platform.on_app_lifecycle(Box::new({
-            let app = Rc::downgrade(&app);
-            move |phase| {
-                if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
-                        cx.app_lifecycle_observers
-                            .clone()
-                            .retain(|callback| callback(phase, cx));
-                    });
-                }
-            }
-        }));
-
-        platform.on_memory_warning(Box::new({
-            let app = Rc::downgrade(&app);
-            move || {
-                if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
-                        cx.memory_warning_observers
-                            .clone()
-                            .retain(|callback| callback(cx));
-                    });
-                }
-            }
-        }));
-
         platform.on_power_mode_change(Box::new({
             let app = Rc::downgrade(&app);
             move || {
@@ -1395,12 +1356,11 @@ impl App {
     /// Quit the application gracefully.
     ///
     /// Native applications give handlers registered with [`Context::on_app_quit`]
-    /// [`SHUTDOWN_TIMEOUT`] to complete. WebAssembly runs them asynchronously as best-effort cleanup
-    /// because its event-loop thread cannot block.
+    /// [`SHUTDOWN_TIMEOUT`] to complete.
     pub fn shutdown(&mut self) {
         // Requested first so the final hang poll overlaps with the quit
         // handlers. It's awaited alongside them, within `SHUTDOWN_TIMEOUT`.
-        #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+        #[cfg(feature = "profiler")]
         let hang_monitor_flush = self
             .hang_monitor
             .as_ref()
@@ -1412,7 +1372,7 @@ impl App {
             futures.push(observer(self));
         }
 
-        #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+        #[cfg(feature = "profiler")]
         if let Some(flushed) = hang_monitor_flush {
             futures.push(
                 async move {
@@ -1430,7 +1390,6 @@ impl App {
         self.quitting = true;
 
         let futures = futures::future::join_all(futures);
-        #[cfg(not(target_family = "wasm"))]
         if self
             .foreground_executor
             .block_with_timeout(SHUTDOWN_TIMEOUT, futures)
@@ -1438,8 +1397,6 @@ impl App {
         {
             log::error!("timed out waiting on app_will_quit");
         }
-        #[cfg(target_family = "wasm")]
-        self.foreground_executor.spawn(futures).detach();
 
         self.quitting = false;
     }
@@ -2030,33 +1987,6 @@ impl App {
         }))
     }
 
-    /// Observes mobile application lifecycle changes. Desktop platforms do not
-    /// emit these events. On iOS these currently describe the single connected
-    /// scene, not individual windows.
-    ///
-    /// Save important changes incrementally: neither disconnection nor quit is
-    /// guaranteed before the system terminates a backgrounded application.
-    /// Dropping the returned subscription removes the observer.
-    pub fn on_app_lifecycle(
-        &self,
-        mut callback: impl FnMut(AppLifecyclePhase, &mut App) + 'static,
-    ) -> Subscription {
-        self.app_lifecycle_observers
-            .insert(Box::new(move |phase, cx| {
-                callback(phase, cx);
-                true
-            }))
-    }
-
-    /// Observes mobile memory-pressure warnings so applications can release
-    /// expendable caches. Dropping the subscription removes the observer.
-    pub fn on_memory_warning(&self, mut callback: impl FnMut(&mut App) + 'static) -> Subscription {
-        self.memory_warning_observers.insert(Box::new(move |cx| {
-            callback(cx);
-            true
-        }))
-    }
-
     /// Returns the appearance of the application's windows.
     pub fn window_appearance(&self) -> WindowAppearance {
         self.platform.window_appearance()
@@ -2089,19 +2019,6 @@ impl App {
     /// Reads data from the platform clipboard.
     pub fn read_from_clipboard(&self) -> Option<ClipboardItem> {
         self.platform.read_from_clipboard()
-    }
-
-    /// Reads data from the platform clipboard, resolving once the contents
-    /// are available.
-    ///
-    /// Prefer this over [`App::read_from_clipboard`] in code that can await:
-    /// on platforms where clipboard access is asynchronous and
-    /// permission-gated (e.g. web), the synchronous read always returns
-    /// `None` while this method performs a real read.
-    pub fn read_from_clipboard_async(
-        &self,
-    ) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
-        self.platform.read_from_clipboard_async()
     }
 
     /// Sets the text rendering mode for the application.
@@ -2692,7 +2609,7 @@ impl App {
     /// spawned.
     ///
     /// [`HangMonitorPollReason::Flush`]: crate::profiler::hang::HangMonitorPollReason::Flush
-    #[cfg(all(feature = "profiler", not(target_family = "wasm")))]
+    #[cfg(feature = "profiler")]
     pub fn start_hang_monitor(
         &mut self,
         config: crate::profiler::hang::HangMonitorConfig,

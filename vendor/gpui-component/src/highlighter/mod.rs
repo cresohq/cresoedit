@@ -41,8 +41,8 @@ pub use languages::*;
 #[cfg(feature = "tree-sitter")]
 pub use registry::*;
 
-// WASM stub implementation (no tree-sitter support or disabled)
+// Stub implementation (tree-sitter disabled)
 #[cfg(not(feature = "tree-sitter"))]
-mod wasm_stub;
+mod no_tree_sitter;
 #[cfg(not(feature = "tree-sitter"))]
-pub use wasm_stub::*;
+pub use no_tree_sitter::*;

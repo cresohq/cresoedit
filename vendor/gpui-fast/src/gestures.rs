@@ -104,9 +104,8 @@ impl OngoingScroll {
     }
 }
 
-/// Feel constants consumed by gesture recognizers. Provided on a best-effort
-/// basis, depending on each platform's support, defaulting to GPUI's own
-/// (iOS flavored) values
+/// Feel constants consumed by gesture recognizers. The defaults are iOS
+/// flavored.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GestureTuning {
     /// Distance a touch may travel before it stops being a potential tap and
@@ -153,20 +152,6 @@ pub enum ScrollPhysics {
         /// deceleration rate is `0.998`.
         decay_per_ms: f32,
     },
-    /// The friction spline of Android's `OverScroller`: fling duration and
-    /// distance follow a logarithmic deceleration law, and progress along
-    /// the fling follows a cubic-Bezier ease-out curve. Transcribed from
-    /// AOSP's `SplineOverScroller` (Apache-2.0).
-    FrictionSpline {
-        /// The scroll friction coefficient;
-        /// `ViewConfiguration.getScrollFriction()` is `0.015` on Android.
-        friction: f32,
-        /// Pixels per physical inch of the display, in the coordinate space
-        /// the fling runs in. Android folds display density into its
-        /// deceleration coefficient, so the same finger speed flings
-        /// further in pixels on a denser screen.
-        pixels_per_inch: f32,
-    },
 }
 
 impl ScrollPhysics {
@@ -174,19 +159,6 @@ impl ScrollPhysics {
     pub fn ios() -> Self {
         Self::Exponential {
             decay_per_ms: 0.998,
-        }
-    }
-
-    /// Android scroll feel: `OverScroller` with stock friction, at Android's
-    /// nominal density of 160 density-independent pixels per inch — the
-    /// right pairing when fling distances are in logical pixels. Platforms
-    /// that fling in physical pixels, or know the display's true density in
-    /// their logical space, should construct
-    /// [`ScrollPhysics::FrictionSpline`] directly.
-    pub fn android() -> Self {
-        Self::FrictionSpline {
-            friction: 0.015,
-            pixels_per_inch: 160.,
         }
     }
 
@@ -200,17 +172,6 @@ impl ScrollPhysics {
                 }
                 let milliseconds = (MOMENTUM_STOP_VELOCITY / speed).ln() / decay_per_ms.ln();
                 Duration::from_secs_f32(milliseconds / 1000.)
-            }
-            Self::FrictionSpline {
-                friction,
-                pixels_per_inch,
-            } => {
-                if speed <= 0. {
-                    return Duration::ZERO;
-                }
-                let deceleration = friction_spline::deceleration(speed, friction, pixels_per_inch);
-                let seconds = (deceleration / (friction_spline::deceleration_rate() - 1.)).exp();
-                Duration::from_secs_f64(seconds)
             }
         }
     }
@@ -231,150 +192,8 @@ impl ScrollPhysics {
                 let milliseconds = elapsed.as_secs_f32() * 1000.;
                 (speed / 1000.) * (decay_per_ms.powf(milliseconds) - 1.) / decay_per_ms.ln()
             }
-            Self::FrictionSpline {
-                friction,
-                pixels_per_inch,
-            } => {
-                let deceleration = friction_spline::deceleration(speed, friction, pixels_per_inch);
-                let rate = friction_spline::deceleration_rate();
-                let total_distance = friction as f64
-                    * friction_spline::physical_coefficient(pixels_per_inch)
-                    * (rate / (rate - 1.) * deceleration).exp();
-                let progress = elapsed.as_secs_f64() / duration.as_secs_f64();
-                total_distance as f32 * friction_spline::distance_coefficient(progress as f32)
-            }
         }
     }
-}
-
-/// The fling model of Android's `OverScroller.SplineOverScroller`,
-/// transcribed from AOSP (Apache-2.0). `SPLINE_TIME`, which AOSP uses for
-/// programmatic scroll animations rather than flings, is intentionally not
-/// transcribed.
-mod friction_spline {
-    use std::sync::LazyLock;
-
-    const NB_SAMPLES: usize = 100;
-    const INFLEXION: f32 = 0.35;
-    const START_TENSION: f32 = 0.5;
-    const END_TENSION: f32 = 1.0;
-    const P1: f32 = START_TENSION * INFLEXION;
-    const P2: f32 = 1.0 - END_TENSION * (1.0 - INFLEXION);
-
-    /// Android's `DECELERATION_RATE`: `ln(0.78) / ln(0.9)`.
-    pub(super) fn deceleration_rate() -> f64 {
-        0.78f64.ln() / 0.9f64.ln()
-    }
-
-    /// `SPLINE_POSITION` from AOSP's static initializer: fractional fling
-    /// distance sampled at 100 evenly spaced fractions of the fling
-    /// duration, from a cubic Bezier with control points shaped by
-    /// `INFLEXION` and the start/end tensions.
-    static SPLINE_POSITION: LazyLock<[f32; NB_SAMPLES + 1]> = LazyLock::new(|| {
-        let mut spline_position = [0f32; NB_SAMPLES + 1];
-        let mut x_min = 0f32;
-        for (i, sample) in spline_position.iter_mut().take(NB_SAMPLES).enumerate() {
-            let alpha = i as f32 / NB_SAMPLES as f32;
-            let mut x_max = 1f32;
-            let (x, coefficient) = loop {
-                let x = x_min + (x_max - x_min) / 2.;
-                let coefficient = 3. * x * (1. - x);
-                let time = coefficient * ((1. - x) * P1 + x * P2) + x * x * x;
-                if (time - alpha).abs() < 1e-5 {
-                    break (x, coefficient);
-                }
-                if time > alpha {
-                    x_max = x;
-                } else {
-                    x_min = x;
-                }
-            };
-            *sample = coefficient * ((1. - x) * START_TENSION + x) + x * x * x;
-        }
-        spline_position[NB_SAMPLES] = 1.;
-        spline_position
-    });
-
-    /// `SensorManager.GRAVITY_EARTH · 39.37 in/m · ppi · 0.84`, AOSP's
-    /// `mPhysicalCoeff`: gravity expressed in pixels, times an empirical
-    /// "look and feel" tuning factor.
-    pub(super) fn physical_coefficient(pixels_per_inch: f32) -> f64 {
-        9.80665 * 39.37 * pixels_per_inch as f64 * 0.84
-    }
-
-    /// AOSP's `getSplineDeceleration`.
-    pub(super) fn deceleration(speed: f32, friction: f32, pixels_per_inch: f32) -> f64 {
-        (INFLEXION as f64 * speed as f64
-            / (friction as f64 * physical_coefficient(pixels_per_inch)))
-        .ln()
-    }
-
-    /// Fraction of the total fling distance covered at fraction `time` of
-    /// the fling duration: table lookup plus linear interpolation, as in
-    /// `SplineOverScroller.update`.
-    pub(super) fn distance_coefficient(time: f32) -> f32 {
-        if time >= 1. {
-            return 1.;
-        }
-        let index = ((NB_SAMPLES as f32 * time) as usize).min(NB_SAMPLES - 1);
-        let time_lower = index as f32 / NB_SAMPLES as f32;
-        let time_upper = (index + 1) as f32 / NB_SAMPLES as f32;
-        let distance_lower = SPLINE_POSITION[index];
-        let distance_upper = SPLINE_POSITION[index + 1];
-        let velocity_coefficient = (distance_upper - distance_lower) / (time_upper - time_lower);
-        distance_lower + (time - time_lower) * velocity_coefficient
-    }
-
-    #[cfg(test)]
-    pub(super) fn bezier_time_and_position(parameter: f32) -> (f32, f32) {
-        let coefficient = 3. * parameter * (1. - parameter);
-        let cubed = parameter * parameter * parameter;
-        (
-            coefficient * ((1. - parameter) * P1 + parameter * P2) + cubed,
-            coefficient * ((1. - parameter) * START_TENSION + parameter) + cubed,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) fn spline_position_samples() -> &'static [f32; NB_SAMPLES + 1] {
-        &SPLINE_POSITION
-    }
-}
-
-/// The set of gesture kinds that participate in recognition.
-///
-/// Used by [`PlatformGestures::native_recognizers`] to declare which gestures
-/// the platform recognizes natively rather than leaving to gpui core's
-/// portable recognizers.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct GestureKinds {
-    /// Tap (and multi-tap), synthesized as mouse presses by the portable recognizer.
-    pub tap: bool,
-    /// Long press, surfaced as [`LongPressEvent`].
-    pub long_press: bool,
-    /// Pan/scroll (including fling momentum), surfaced as
-    /// [`ScrollEvent`](crate::ScrollEvent)s.
-    pub pan: bool,
-    /// Pinch to zoom, surfaced as [`PinchEvent`](crate::PinchEvent)s.
-    pub pinch: bool,
-}
-
-impl GestureKinds {
-    /// No gestures; gpui core's portable recognizers handle everything.
-    pub const NONE: Self = Self {
-        tap: false,
-        long_press: false,
-        pan: false,
-        pinch: false,
-    };
-
-    /// All gesture kinds.
-    pub const ALL: Self = Self {
-        tap: true,
-        long_press: true,
-        pan: true,
-        pinch: true,
-    };
 }
 
 /// A direct touch drag claimed by an element before touch input becomes a tap,
@@ -397,49 +216,6 @@ impl InputEvent for TouchDragEvent {
 }
 impl GestureEvent for TouchDragEvent {}
 impl MouseEvent for TouchDragEvent {}
-
-/// A back-navigation gesture, such as the iOS swipe from the leading screen
-/// edge.
-///
-/// Elements receive it through
-/// [`InteractiveElement::on_back_gesture`](crate::InteractiveElement::on_back_gesture).
-/// The innermost element under [`Self::start_position`] claims the whole
-/// gesture when it starts; the platform cancels the gesture if no element does.
-/// Every phase is delivered at the start position, so the claiming element
-/// should stay in place while it animates its contents.
-#[derive(Clone, Debug, Default)]
-pub struct BackGestureEvent {
-    /// The phase of the gesture.
-    pub phase: BackGesturePhase,
-    /// Where the gesture started.
-    pub start_position: Point<Pixels>,
-    /// How far the gesture has travelled toward going back, from 0 to 1.
-    pub progress: f32,
-}
-
-/// The phase of a [`BackGestureEvent`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum BackGesturePhase {
-    /// The gesture began. Claiming it here routes the remaining phases to the
-    /// same element.
-    #[default]
-    Started,
-    /// The gesture moved; [`BackGestureEvent::progress`] changed.
-    Progressed,
-    /// The gesture ended and the platform decided to go back.
-    Committed,
-    /// The gesture ended without going back.
-    Cancelled,
-}
-
-impl Sealed for BackGestureEvent {}
-impl InputEvent for BackGestureEvent {
-    fn to_platform_input(self) -> PlatformInput {
-        PlatformInput::BackGesture(self)
-    }
-}
-impl GestureEvent for BackGestureEvent {}
-impl MouseEvent for BackGestureEvent {}
 
 /// A phased long-press gesture recognized from a touch.
 #[derive(Clone, Debug)]
@@ -470,28 +246,6 @@ impl InputEvent for LongPressEvent {
 }
 impl GestureEvent for LongPressEvent {}
 impl MouseEvent for LongPressEvent {}
-
-/// Platform gesture recognition services.
-///
-/// If your mobile platform supports native gesture recognition, use this
-/// to share it with GPUI.
-pub trait PlatformGestures {
-    /// Feel constants for the portable recognizers on this platform.
-    fn tuning(&self) -> GestureTuning {
-        GestureTuning::default()
-    }
-
-    /// The gesture kinds this platform recognizes natively.
-    fn native_recognizers(&self) -> GestureKinds {
-        GestureKinds::NONE
-    }
-}
-
-/// A no-op [`PlatformGestures`] implementation: no native recognizers and
-/// default tuning. Suitable for desktop platforms and tests.
-pub struct NullPlatformGestures;
-
-impl PlatformGestures for NullPlatformGestures {}
 
 /// Ceiling on recognized fling velocity, in pixels per second (matches
 /// Flutter's `kMaxFlingVelocity`).
@@ -1989,62 +1743,24 @@ mod tests {
     }
 
     #[test]
-    fn spline_position_table_matches_the_bezier_curve() {
-        let samples = friction_spline::spline_position_samples();
-        // AOSP's initializer solves sample 0 numerically like every other
-        // sample, so it lands within solver tolerance of zero, not at zero.
-        assert!(samples[0].abs() < 1e-4);
-        assert_eq!(samples[100], 1.);
-        for window in samples.windows(2) {
-            assert!(window[0] < window[1], "table must be strictly increasing");
-        }
-        // Each table entry must lie on the defining parametric Bezier: for
-        // sample i there must be a curve parameter whose time component is
-        // i/100 and whose position component is the stored value.
-        for (i, &stored_position) in samples.iter().enumerate().take(100) {
-            let alpha = i as f32 / 100.;
-            let (mut lower, mut upper) = (0f32, 1f32);
-            for _ in 0..50 {
-                let middle = (lower + upper) / 2.;
-                let (time, _) = friction_spline::bezier_time_and_position(middle);
-                if time > alpha {
-                    upper = middle;
-                } else {
-                    lower = middle;
-                }
-            }
-            let (time, position) = friction_spline::bezier_time_and_position((lower + upper) / 2.);
-            assert!(
-                (time - alpha).abs() < 1e-4,
-                "sample {i}: time {time} != {alpha}"
-            );
-            assert!(
-                (position - stored_position).abs() < 1e-3,
-                "sample {i}: position {position} != stored {stored_position}"
-            );
-        }
-    }
+    fn fling_curves_are_sane() {
+        let physics = ScrollPhysics::ios();
+        let slow = physics.fling_duration(500.);
+        let fast = physics.fling_duration(4000.);
+        assert!(slow > Duration::ZERO, "{physics:?}");
+        assert!(fast > slow, "faster flings must coast longer: {physics:?}");
 
-    #[test]
-    fn fling_curves_are_sane_for_both_physics() {
-        for physics in [ScrollPhysics::ios(), ScrollPhysics::android()] {
-            let slow = physics.fling_duration(500.);
-            let fast = physics.fling_duration(4000.);
-            assert!(slow > Duration::ZERO, "{physics:?}");
-            assert!(fast > slow, "faster flings must coast longer: {physics:?}");
-
-            let halfway = physics.fling_distance(4000., fast / 2);
-            let total = physics.fling_distance(4000., fast);
-            assert!(halfway > 0. && halfway < total, "{physics:?}");
-            assert!(
-                physics.fling_distance(4000., fast * 2) == total,
-                "distance must not grow past the fling duration: {physics:?}"
-            );
-            assert!(
-                physics.fling_distance(4000., fast) > physics.fling_distance(500., slow),
-                "faster flings must travel further: {physics:?}"
-            );
-        }
+        let halfway = physics.fling_distance(4000., fast / 2);
+        let total = physics.fling_distance(4000., fast);
+        assert!(halfway > 0. && halfway < total, "{physics:?}");
+        assert!(
+            physics.fling_distance(4000., fast * 2) == total,
+            "distance must not grow past the fling duration: {physics:?}"
+        );
+        assert!(
+            physics.fling_distance(4000., fast) > physics.fling_distance(500., slow),
+            "faster flings must travel further: {physics:?}"
+        );
     }
 
     #[test]
@@ -2053,7 +1769,7 @@ mod tests {
         // cover identical ground.
         let total_distance_with_tick_length = |tick: Duration| -> f32 {
             let mut recognizer = TouchGestureRecognizer::new(GestureTuning {
-                scroll_physics: ScrollPhysics::android(),
+                scroll_physics: ScrollPhysics::ios(),
                 ..GestureTuning::default()
             });
             let now = Instant::now();

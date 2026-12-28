@@ -40,7 +40,7 @@ impl Clip {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 pub(crate) fn headless_instance() -> wgpu::Instance {
     if cfg!(target_os = "macos") {
         wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -541,7 +541,6 @@ fn fast_clip_subpixel(color: SubpixelSpriteFragmentOutput, position: vec2<f32>) 
 
 #[cfg(test)]
 mod tests {
-    #[cfg(not(target_family = "wasm"))]
     use super::{Bindings, Clip, ClipSets, Staging};
     use super::{MAX_RETAINED_TILE_MASKS, Mask, Masks, shader};
 
@@ -556,7 +555,6 @@ mod tests {
         assert_eq!(masks.tiles.len(), MAX_RETAINED_TILE_MASKS);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     #[test]
     fn rounded_clip_mask_reuses_unchanged_data() {
         let (context, _) = crate::WgpuContext::new_headless().expect("clip cache requires a GPU");

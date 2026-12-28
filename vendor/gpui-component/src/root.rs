@@ -288,7 +288,6 @@ impl WindowState {
 
     fn notification_layer(
         root: &Entity<WindowState>,
-        window: &Window,
         cx: &App,
     ) -> Option<impl IntoElement + use<>> {
         let active_sheet_placement = root.read(cx).active_sheet.clone().map(|d| {
@@ -307,27 +306,19 @@ impl WindowState {
         // Defer the whole notification stack after every dialog and its
         // popups, including embedded Base forms.
         let priority = gpui_base::TOP_PRIORITY;
-        // Keep toasts out from under the system bars and the on-screen keyboard.
-        let safe_insets = window_border::window_safe_insets(window);
 
         Some(
             deferred(
-                div()
-                    .absolute()
-                    .top(safe_insets.top)
-                    .right(safe_insets.right)
-                    .bottom(safe_insets.bottom)
-                    .left(safe_insets.left)
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .when_some(mt, |this, offset| this.mt(offset))
-                            .when_some(mr, |this, offset| this.mr(offset))
-                            .when_some(mb, |this, offset| this.mb(offset))
-                            .when_some(ml, |this, offset| this.ml(offset))
-                            .child(root.read(cx).notification.clone()),
-                    ),
+                div().absolute().inset_0().child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .when_some(mt, |this, offset| this.mt(offset))
+                        .when_some(mr, |this, offset| this.mr(offset))
+                        .when_some(mb, |this, offset| this.mb(offset))
+                        .when_some(ml, |this, offset| this.ml(offset))
+                        .child(root.read(cx).notification.clone()),
+                ),
             )
             .with_priority(priority),
         )
@@ -1063,7 +1054,7 @@ impl RenderOnce for WindowStateLayers {
             .debug_selector(|| "root-layers".to_string())
             .children(WindowState::sheet_layer(root.clone(), window, cx))
             .children(WindowState::dialog_layer(&root, window, cx))
-            .children(WindowState::notification_layer(&root, window, cx))
+            .children(WindowState::notification_layer(&root, cx))
     }
 }
 
@@ -1466,7 +1457,6 @@ mod tests {
     }
 
     /// Views under Root that read the window state while they render.
-    #[cfg(feature = "gpui-fast")]
     mod retained {
         use std::{cell::Cell, rc::Rc};
 

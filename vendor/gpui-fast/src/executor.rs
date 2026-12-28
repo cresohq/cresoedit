@@ -413,7 +413,7 @@ impl ForegroundExecutor {
     }
 
     /// Used by the test harness to run an async test in a synchronous fashion.
-    #[cfg(all(not(target_family = "wasm"), any(test, feature = "test-support")))]
+    #[cfg(any(test, feature = "test-support"))]
     #[track_caller]
     pub fn block_test<R>(&self, future: impl Future<Output = R>) -> R {
         use std::cell::Cell;
@@ -436,13 +436,11 @@ impl ForegroundExecutor {
 
     /// Block the current thread until the given future resolves.
     /// Consider using `block_with_timeout` instead.
-    #[cfg(not(target_family = "wasm"))]
     pub fn block_on<R>(&self, future: impl Future<Output = R>) -> R {
         self.inner.block_on(future)
     }
 
     /// Block the current thread until the given future resolves or the timeout elapses.
-    #[cfg(not(target_family = "wasm"))]
     pub fn block_with_timeout<R, Fut: Future<Output = R>>(
         &self,
         duration: Duration,
@@ -466,7 +464,6 @@ impl ForegroundExecutor {
 #[cfg(test)]
 mod test {
     use super::*;
-    #[cfg(not(target_family = "wasm"))]
     use crate::TestAppContext;
     use crate::{App, TestDispatcher, TestPlatform};
     use std::{cell::RefCell, rc::Rc};
@@ -474,14 +471,12 @@ mod test {
     static_assertions::assert_not_impl_any!(ForegroundExecutor: Send, Sync);
     static_assertions::assert_impl_all!(SendForegroundExecutor: Send, Sync);
 
-    #[cfg(not(target_family = "wasm"))]
     #[gpui::test]
     async fn injected_background_executor_runs_on_the_test_scheduler(executor: BackgroundExecutor) {
         assert!(executor.is_test());
         assert_eq!(executor.spawn(async { 42 }).await, 42);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn retain_entity_in_pending_task(cx: &mut TestAppContext, executor: &BackgroundExecutor) {
         use crate::AppContext;
         let entity = cx.new(|_| ());
@@ -494,7 +489,6 @@ mod test {
             .detach();
     }
 
-    #[cfg(not(target_family = "wasm"))]
     #[gpui::property_test(config = proptest::test_runner::Config { cases: 1, ..Default::default() })]
     fn sync_property_test_drains_tasks_before_checking_leaks(
         cx: &mut TestAppContext,
@@ -505,7 +499,6 @@ mod test {
         retain_entity_in_pending_task(other, &executor);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     #[gpui::property_test(config = proptest::test_runner::Config { cases: 1, ..Default::default() })]
     async fn async_property_test_drains_tasks_before_checking_leaks(
         cx: &mut TestAppContext,

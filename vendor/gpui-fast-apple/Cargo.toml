@@ -66,29 +66,29 @@ version = "^0.1.24"
 default-features = false
 package = "gpui-fast"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.anyhow]
+[target.'cfg(target_os = "macos")'.dependencies.anyhow]
 version = "1.0.86"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.async-task]
+[target.'cfg(target_os = "macos")'.dependencies.async-task]
 version = "4.8.0"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.block2]
+[target.'cfg(target_os = "macos")'.dependencies.block2]
 version = "0.6"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-foundation]
+[target.'cfg(target_os = "macos")'.dependencies.core-foundation]
 version = "0.10"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-foundation-sys]
+[target.'cfg(target_os = "macos")'.dependencies.core-foundation-sys]
 version = "0.8.6"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-graphics]
+[target.'cfg(target_os = "macos")'.dependencies.core-graphics]
 version = "0.24"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-text]
+[target.'cfg(target_os = "macos")'.dependencies.core-text]
 version = "21"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.dispatch2]
+[target.'cfg(target_os = "macos")'.dependencies.dispatch2]
 version = "0.3"
 features = [
     "std",
@@ -96,24 +96,24 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.etagere]
+[target.'cfg(target_os = "macos")'.dependencies.etagere]
 version = "0.3"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.font-kit]
+[target.'cfg(target_os = "macos")'.dependencies.font-kit]
 version = "0.14.1-zed"
 features = ["source"]
 optional = true
 default-features = false
 package = "zed-font-kit"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.futures]
+[target.'cfg(target_os = "macos")'.dependencies.futures]
 version = "0.3.34"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.gpui_util]
+[target.'cfg(target_os = "macos")'.dependencies.gpui_util]
 version = "=0.3.0"
 package = "gpui_util"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.image]
+[target.'cfg(target_os = "macos")'.dependencies.image]
 version = "0.25.1"
 features = [
     "bmp",
@@ -134,21 +134,21 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.libc]
+[target.'cfg(target_os = "macos")'.dependencies.libc]
 version = "0.2"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.log]
+[target.'cfg(target_os = "macos")'.dependencies.log]
 version = "0.4"
 features = ["std"]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.mach2]
+[target.'cfg(target_os = "macos")'.dependencies.mach2]
 version = "0.8"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2]
+[target.'cfg(target_os = "macos")'.dependencies.objc2]
 version = "0.6"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-foundation]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-foundation]
 version = "0.3.2"
 features = [
     "std",
@@ -161,7 +161,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-graphics]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-graphics]
 version = "0.3.2"
 features = [
     "CGDirectDisplay",
@@ -169,7 +169,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-text]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-text]
 version = "0.3.2"
 features = [
     "std",
@@ -180,7 +180,7 @@ features = [
 optional = true
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-video]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-video]
 version = "0.3.2"
 features = [
     "CVBuffer",
@@ -194,7 +194,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-foundation]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
 version = "0.3.2"
 features = [
     "NSArray",
@@ -226,7 +226,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-metal]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-metal]
 version = "0.3.2"
 features = [
     "std",
@@ -253,7 +253,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-quartz-core]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-quartz-core]
 version = "0.3.2"
 features = [
     "std",
@@ -267,7 +267,7 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-security]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-security]
 version = "0.3.2"
 features = [
     "std",
@@ -276,24 +276,24 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.parking_lot]
+[target.'cfg(target_os = "macos")'.dependencies.parking_lot]
 version = "0.12.1"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.pathfinder_geometry]
+[target.'cfg(target_os = "macos")'.dependencies.pathfinder_geometry]
 version = "0.5"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.smallvec]
+[target.'cfg(target_os = "macos")'.dependencies.smallvec]
 version = "1.6"
 features = [
     "union",
     "const_new",
 ]
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.thiserror]
+[target.'cfg(target_os = "macos")'.dependencies.thiserror]
 version = "2.0.12"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.build-dependencies.cbindgen]
+[target.'cfg(target_os = "macos")'.build-dependencies.cbindgen]
 version = "0.29.4"
 default-features = false
 

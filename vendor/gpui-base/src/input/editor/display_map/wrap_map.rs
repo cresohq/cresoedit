@@ -161,7 +161,7 @@ impl WrapMap {
     pub(super) fn wrap_stale_rows(
         &mut self,
         rows: Range<usize>,
-        deadline: Option<web_time::Instant>,
+        deadline: Option<std::time::Instant>,
         cx: &mut App,
     ) -> usize {
         self.wrapper.wrap_stale_rows(rows, deadline, cx)

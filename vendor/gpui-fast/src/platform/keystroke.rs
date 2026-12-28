@@ -746,7 +746,7 @@ fn display_modifiers(
             OperatingSystem::Mac => "⌘",
             OperatingSystem::Windows => "⊞",
             OperatingSystem::Linux | OperatingSystem::FreeBsd => "❖",
-            OperatingSystem::Ios | OperatingSystem::Android | OperatingSystem::Unknown => "cmd-",
+            OperatingSystem::Unknown => "cmd-",
         })?;
     }
     if modifiers.shift {
@@ -798,11 +798,10 @@ fn unparse(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
     if modifiers.platform {
         result.push_str(match os {
             OperatingSystem::Windows => "win-",
-            OperatingSystem::Linux
-            | OperatingSystem::FreeBsd
-            | OperatingSystem::Android
-            | OperatingSystem::Unknown => "super-",
-            OperatingSystem::Mac | OperatingSystem::Ios => "cmd-",
+            OperatingSystem::Linux | OperatingSystem::FreeBsd | OperatingSystem::Unknown => {
+                "super-"
+            }
+            OperatingSystem::Mac => "cmd-",
         });
     }
     if modifiers.shift {

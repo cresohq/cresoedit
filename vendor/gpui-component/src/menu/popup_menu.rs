@@ -2139,9 +2139,8 @@ mod tests {
     }
 
     /// A 230px wide menu at x 150 with "Settings" hovered, its submenu open,
-    /// in a room that ends `room_right`: past the window with GPUI Fast, at
-    /// the window's edge on the default backend. Only the frames the platform
-    /// would deliver are drawn, no other input.
+    /// in a room that ends `room_right`, past the window. Only the frames the
+    /// platform would deliver are drawn, no other input.
     fn open_submenu(
         cx: &mut gpui::TestAppContext,
         room_right: f32,
@@ -2172,18 +2171,13 @@ mod tests {
             }
         }
 
-        let window_width = if cfg!(feature = "gpui-fast") {
-            400.
-        } else {
-            room_right
-        };
         cx.update(crate::init);
         let window = cx.update(|cx| {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                         Point::default(),
-                        size(px(window_width), px(300.)),
+                        size(px(400.), px(300.)),
                     ))),
                     ..Default::default()
                 },
@@ -2204,7 +2198,6 @@ mod tests {
         let window = cx.foreground_executor().block_test(window).unwrap();
         let menu = window.read_with(cx, |host, _| host.menu.clone()).unwrap();
         let cx = gpui::VisualTestContext::from_window(window.into(), cx).into_mut();
-        #[cfg(feature = "gpui-fast")]
         cx.update(|window, _| {
             window.simulate_popup_room(Some(Bounds::from_corners(
                 point(px(0.), px(-500.)),

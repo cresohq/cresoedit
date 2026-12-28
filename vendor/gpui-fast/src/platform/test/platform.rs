@@ -1,10 +1,10 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    ActivityGuard, AnyWindowHandle, AppLifecyclePhase, ClipboardItem, CursorStyle,
-    DummyKeyboardMapper, ForegroundExecutor, Keymap, OwnedMenu, Platform, PlatformDisplay,
-    PlatformHeadlessRenderer, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
-    PromptButton, SharedString, SystemNotification, SystemNotificationResponse, Task, TestDisplay,
-    TestWindow, ThermalState, WindowAppearance, WindowParams,
+    ActivityGuard, AnyWindowHandle, ClipboardItem, CursorStyle, DummyKeyboardMapper,
+    ForegroundExecutor, Keymap, OwnedMenu, Platform, PlatformDisplay, PlatformHeadlessRenderer,
+    PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem, PromptButton, SharedString,
+    SystemNotification, SystemNotificationResponse, Task, TestDisplay, TestWindow, ThermalState,
+    WindowAppearance, WindowParams,
 };
 #[cfg(any(test, feature = "test-support"))]
 use crate::{DisplayId, NoopTextSystem, PathPromptOptions};
@@ -55,8 +55,6 @@ pub(crate) struct TestPlatform {
         Option<Box<dyn Fn() -> anyhow::Result<Option<Box<dyn PlatformHeadlessRenderer>>>>>,
     weak: Weak<Self>,
     menus: RefCell<Vec<OwnedMenu>>,
-    pub(crate) app_lifecycle_callback: RefCell<Option<Box<dyn FnMut(AppLifecyclePhase)>>>,
-    pub(crate) memory_warning_callback: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -177,25 +175,7 @@ impl TestPlatform {
                     target_os = "windows" => { crate::OperatingSystem::Windows }
                     target_os = "linux" => { crate::OperatingSystem::Linux }
                     target_os = "freebsd" => { crate::OperatingSystem::FreeBsd }
-                    target_os = "ios" => { crate::OperatingSystem::Ios }
-                    target_os = "android" => { crate::OperatingSystem::Android }
-                    target_family = "wasm" => {
-                        // Browser tests must supply the host OS with set_platform_info.
-                        crate::OperatingSystem::Unknown
-                    }
                     _ => { compile_error!("unsupported test platform operating system") }
-                },
-                target: std::cfg_select! {
-                    target_family = "wasm" => { crate::PlatformTarget::Web }
-                    any(
-                        target_os = "macos",
-                        target_os = "windows",
-                        target_os = "linux",
-                        target_os = "freebsd",
-                        target_os = "ios",
-                        target_os = "android"
-                    ) => { crate::PlatformTarget::Native }
-                    _ => { compile_error!("unsupported test platform target") }
                 },
             }),
             foreground_executor,
@@ -221,8 +201,6 @@ impl TestPlatform {
             text_system,
             headless_renderer_factory,
             menus: Default::default(),
-            app_lifecycle_callback: Default::default(),
-            memory_warning_callback: Default::default(),
         })
     }
 
@@ -638,14 +616,6 @@ impl Platform for TestPlatform {
     fn on_system_sleep(&self, _callback: Box<dyn FnMut()>) {}
 
     fn on_system_wake(&self, _callback: Box<dyn FnMut()>) {}
-
-    fn on_app_lifecycle(&self, callback: Box<dyn FnMut(AppLifecyclePhase)>) {
-        *self.app_lifecycle_callback.borrow_mut() = Some(callback);
-    }
-
-    fn on_memory_warning(&self, callback: Box<dyn FnMut()>) {
-        *self.memory_warning_callback.borrow_mut() = Some(callback);
-    }
 
     fn set_app_identity(&self, identifier: &str, name: &str) {
         self.system_notifications.borrow_mut().app_identity =

@@ -456,10 +456,7 @@ where
         // In one layer the candles share a draw order, so GPUI does not look
         // one up for each of their quads.
         window.with_content_mask(reveal, |window| {
-            #[cfg(feature = "gpui-fast")]
             window.paint_layer(bounds, candles);
-            #[cfg(not(feature = "gpui-fast"))]
-            window.paint_layer(candles);
         });
     }
 

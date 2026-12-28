@@ -1709,9 +1709,6 @@ impl DiffState {
                     );
                     (presentation, moved)
                 };
-                #[cfg(all(target_family = "wasm", feature = "tree-sitter"))]
-                let prepared = cx.foreground_executor().spawn(prepare);
-                #[cfg(not(all(target_family = "wasm", feature = "tree-sitter")))]
                 let prepared = cx.background_executor().spawn(prepare);
                 let (presentation, returned) = prepared.await;
                 highlighters = returned;

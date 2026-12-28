@@ -1,5 +1,4 @@
 use futures::Stream as _;
-#[cfg(not(target_family = "wasm"))]
 use std::time::Instant;
 use std::{
     ops::{Range, RangeInclusive},
@@ -9,8 +8,6 @@ use std::{
     task::Poll,
     time::Duration,
 };
-#[cfg(target_family = "wasm")]
-use web_time::Instant;
 
 use gpui::{
     App, AppContext as _, Bounds, Context, CursorStyle, EntityId, FocusHandle, IntoElement,
@@ -1866,7 +1863,6 @@ mod tests {
 
     /// A view reading a text view state, inside a view notified on every
     /// frame, counting its renders.
-    #[cfg(feature = "gpui-fast")]
     mod parse_ack {
         use std::{cell::Cell, rc::Rc};
 

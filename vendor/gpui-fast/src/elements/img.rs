@@ -1147,7 +1147,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_family = "wasm"))]
     mod remote {
         use super::*;
         use futures::{AsyncRead, executor::block_on};

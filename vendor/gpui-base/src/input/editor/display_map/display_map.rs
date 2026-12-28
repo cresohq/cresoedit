@@ -589,7 +589,7 @@ impl DisplayMap {
     pub(crate) fn wrap_stale_lines(
         &mut self,
         lines: Range<usize>,
-        deadline: Option<web_time::Instant>,
+        deadline: Option<std::time::Instant>,
         cx: &mut App,
     ) -> usize {
         let version = self.wrap_map.wrapper().version();

@@ -62,7 +62,7 @@ pub(crate) fn init(cx: &mut App) {
 /// same-value application choice cannot be detected. This function does not
 /// clear either override: use [`set_reduce_motion_preference`] with
 /// [`ReduceMotionPreference::System`].
-/// Where the platform cannot say (wasm, an unsupported desktop, a Linux
+/// Where the platform cannot say (an unsupported desktop, a Linux
 /// session without the portal) the flag is left as it is, and under GPUI's
 /// test scheduler the platform is not asked at all.
 pub fn apply_system_reduce_motion(cx: &mut App) {

@@ -354,8 +354,8 @@ fn title_bar_and_window_controls_are_observable(cx: &mut TestAppContext) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         assert!(window.find("title-bar").visible());
-        // Windows draws the caption buttons in the title bar. macOS and the web
-        // leave them to the system, and so does Linux under the server-side
+        // Windows draws the caption buttons in the title bar. macOS
+        // leaves them to the system, and so does Linux under the server-side
         // decorations of the test window.
         #[cfg(target_os = "windows")]
         {

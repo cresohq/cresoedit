@@ -508,7 +508,6 @@ impl Platform for MacPlatform {
     fn platform_info(&self) -> gpui::PlatformInfo {
         gpui::PlatformInfo {
             os: gpui::OperatingSystem::Mac,
-            target: gpui::PlatformTarget::Native,
         }
     }
 

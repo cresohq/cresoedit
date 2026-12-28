@@ -1,9 +1,6 @@
 // Modified by Longbridge for gpui-fast.
-#[cfg(not(target_family = "wasm"))]
 use crate::{WgpuRenderer, WgpuSurfaceConfig};
-#[cfg(not(target_family = "wasm"))]
 use anyhow::Context as _;
-#[cfg(not(target_family = "wasm"))]
 use gpui_util::ResultExt;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -19,7 +16,6 @@ pub struct WgpuContext {
     pub adapter: wgpu::Adapter,
     pub device: Arc<wgpu::Device>,
     pub queue: Arc<wgpu::Queue>,
-    backend: WgpuBackend,
     dual_source_blending: bool,
     color_texture_format: wgpu::TextureFormat,
     errors: Arc<DeviceErrorState>,
@@ -87,45 +83,6 @@ impl DeviceErrorState {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WgpuBackend {
-    BrowserWebGpu,
-    Gl,
-    Native(wgpu::Backend),
-}
-
-#[cfg(target_family = "wasm")]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum WebBackendPreference {
-    #[default]
-    Auto,
-    WebGpu,
-    WebGl,
-}
-
-#[cfg(target_family = "wasm")]
-pub struct PreparedWebGraphics {
-    pub context: WgpuContext,
-    pub surface: wgpu::Surface<'static>,
-}
-
-/// wgpu-core refuses to create a surface when neither the instance nor the surface
-/// target carries a display handle, and `SurfaceTarget::Canvas` always passes `None`.
-/// The WebGL2 backend never reads the handle (WebGPU bypasses wgpu-core entirely), so
-/// a unit web display handle on the instance satisfies the check.
-#[cfg(target_family = "wasm")]
-#[derive(Debug)]
-struct WebDisplaySource;
-
-#[cfg(target_family = "wasm")]
-impl raw_window_handle::HasDisplayHandle for WebDisplaySource {
-    fn display_handle(
-        &self,
-    ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
-        Ok(raw_window_handle::DisplayHandle::web())
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct CompositorGpuHint {
     pub vendor_id: u32,
@@ -133,7 +90,6 @@ pub struct CompositorGpuHint {
 }
 
 impl WgpuContext {
-    #[cfg(not(target_family = "wasm"))]
     pub fn new(
         instance: wgpu::Instance,
         surface: &wgpu::Surface<'_>,
@@ -143,7 +99,6 @@ impl WgpuContext {
         Self::new_with_options(instance, surface, config, compositor_gpu, false)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub fn new_rejecting_software(
         instance: wgpu::Instance,
         surface: &wgpu::Surface<'_>,
@@ -153,7 +108,6 @@ impl WgpuContext {
         Self::new_with_options(instance, surface, config, compositor_gpu, true)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn new_with_options(
         instance: wgpu::Instance,
         surface: &wgpu::Surface<'_>,
@@ -185,7 +139,7 @@ impl WgpuContext {
         ))
     }
 
-    #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+    #[cfg(any(test, feature = "headless-renderer"))]
     pub(crate) fn new_headless() -> anyhow::Result<(Self, wgpu::TextureFormat)> {
         // Creating a device takes tens of milliseconds, and benchmarks create a headless
         // renderer for every window they open, so the process shares one device until it
@@ -204,7 +158,7 @@ impl WgpuContext {
         Ok(created)
     }
 
-    #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+    #[cfg(any(test, feature = "headless-renderer"))]
     pub(crate) fn create_headless() -> anyhow::Result<(Self, wgpu::TextureFormat)> {
         let instance = crate::fast::rounded_clip::headless_instance();
         let device_id_filter = Self::device_id_filter();
@@ -267,7 +221,7 @@ impl WgpuContext {
         ))
     }
 
-    #[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+    #[cfg(any(test, feature = "headless-renderer"))]
     /// Both candidates are 8-bit RGBA-ordered or BGRA-ordered formats: headless readback
     /// copies rows as 4 bytes per pixel and only swizzles, so no other formats may be added
     /// here without updating it.
@@ -287,7 +241,6 @@ impl WgpuContext {
         })
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn from_native_adapter_and_device(
         instance: wgpu::Instance,
         adapter: wgpu::Adapter,
@@ -303,14 +256,12 @@ impl WgpuContext {
             adapter.get_info().name,
             adapter.get_info().backend
         );
-        let backend = WgpuBackend::Native(adapter.get_info().backend);
 
         Self {
             instance,
             adapter,
             device: Arc::new(device),
             queue: Arc::new(queue),
-            backend,
             dual_source_blending,
             color_texture_format,
             errors,
@@ -319,7 +270,6 @@ impl WgpuContext {
         }
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn device_id_filter() -> Option<u32> {
         match std::env::var("GPUI_DEVICE_ID") {
             Ok(value) => parse_pci_id(&value)
@@ -333,104 +283,6 @@ impl WgpuContext {
                 None
             }
         }
-    }
-
-    pub fn supports_transient_attachments(&self) -> bool {
-        #[cfg(target_family = "wasm")]
-        if self.backend == WgpuBackend::BrowserWebGpu {
-            // wgpu passes usage bits straight to the browser without knowing
-            // whether it recognizes this one.
-            return js_sys::Reflect::get(&js_sys::global(), &"GPUTextureUsage".into())
-                .and_then(|usage| js_sys::Reflect::has(&usage, &"TRANSIENT_ATTACHMENT".into()))
-                .unwrap_or(false);
-        }
-        true
-    }
-
-    #[cfg(target_family = "wasm")]
-    pub async fn new_web(
-        canvas: &web_sys::HtmlCanvasElement,
-        preference: WebBackendPreference,
-    ) -> anyhow::Result<PreparedWebGraphics> {
-        Self::new_web_with_backend(canvas, preference).await
-    }
-
-    #[cfg(target_family = "wasm")]
-    #[allow(clippy::arc_with_non_send_sync)]
-    async fn new_web_with_backend(
-        canvas: &web_sys::HtmlCanvasElement,
-        preference: WebBackendPreference,
-    ) -> anyhow::Result<PreparedWebGraphics> {
-        let backends = match preference {
-            WebBackendPreference::Auto => wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL,
-            WebBackendPreference::WebGpu => wgpu::Backends::BROWSER_WEBGPU,
-            WebBackendPreference::WebGl => wgpu::Backends::GL,
-        };
-        let descriptor = wgpu::InstanceDescriptor {
-            backends,
-            flags: wgpu::InstanceFlags::default(),
-            backend_options: wgpu::BackendOptions::default(),
-            memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
-            display: Some(Box::new(WebDisplaySource)),
-        };
-        let instance = if preference == WebBackendPreference::Auto {
-            wgpu::util::new_instance_with_webgpu_detection(descriptor).await
-        } else {
-            wgpu::Instance::new(descriptor)
-        };
-        let surface = instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(canvas.clone()))
-            .map_err(|error| {
-                anyhow::anyhow!("Failed to create browser graphics surface: {error}")
-            })?;
-
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-                apply_limit_buckets: false,
-            })
-            .await
-            .map_err(|error| {
-                anyhow::anyhow!(
-                    "Failed to request a {preference:?} adapter compatible with the canvas: {error}"
-                )
-            })?;
-        let adapter_info = adapter.get_info();
-        let backend = match adapter_info.backend {
-            wgpu::Backend::BrowserWebGpu => WgpuBackend::BrowserWebGpu,
-            wgpu::Backend::Gl => WgpuBackend::Gl,
-            backend => {
-                anyhow::bail!(
-                    "Browser graphics initialization selected unexpected backend {backend:?}"
-                )
-            }
-        };
-
-        let (device, queue, dual_source_blending, color_texture_format) =
-            Self::create_device(&adapter).await?;
-        let errors = DeviceErrorState::install(&device);
-        log::info!(
-            "Browser graphics initialized: requested={preference:?}, selected={backend:?}, \
-             adapter={:?}, limits={:?}, dual_source_blending={dual_source_blending}",
-            adapter_info.name,
-            device.limits(),
-        );
-
-        let context = Self {
-            instance,
-            adapter,
-            device: Arc::new(device),
-            queue: Arc::new(queue),
-            backend,
-            dual_source_blending,
-            color_texture_format,
-            errors,
-            fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore::default(),
-            fast_pipelines: Default::default(),
-        };
-        Ok(PreparedWebGraphics { context, surface })
     }
 
     pub(crate) async fn create_device(
@@ -489,12 +341,10 @@ impl WgpuContext {
         ))
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub fn instance(display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>) -> wgpu::Instance {
         Self::instance_with_backends(display, wgpu::Backends::VULKAN | wgpu::Backends::GL)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn instance_with_backends(
         display: Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>,
         backends: wgpu::Backends,
@@ -528,7 +378,6 @@ impl WgpuContext {
     /// Otherwise it drops that instance and creates the `VULKAN | GL` one. `create_surface`
     /// creates the window's surface on the instance it is given, since a surface can only be
     /// used with the instance that created it.
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn new_with_surface<W>(
         window: &W,
         create_surface: impl Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surface<'static>>,
@@ -575,7 +424,6 @@ impl WgpuContext {
     /// CresoEdit patch (split from [`Self::new_with_surface`]): the surface and context on a
     /// Vulkan-only instance, if the adapter chosen there is the final choice. Otherwise the
     /// instance is dropped, and with it the drivers it loaded.
-    #[cfg(not(target_family = "wasm"))]
     fn try_vulkan_instance(
         vulkan: wgpu::Instance,
         create_surface: impl Fn(&wgpu::Instance) -> anyhow::Result<wgpu::Surface<'static>>,
@@ -626,7 +474,6 @@ impl WgpuContext {
     /// adapters may report surface compatibility via get_capabilities() but fail when actually
     /// configuring (e.g., NVIDIA reporting Vulkan Wayland support but failing because the
     /// Wayland compositor runs on the Intel GPU).
-    #[cfg(not(target_family = "wasm"))]
     async fn select_adapter_and_device(
         instance: &wgpu::Instance,
         device_id_filter: Option<u32>,
@@ -718,7 +565,6 @@ impl WgpuContext {
     /// 3. Device type (Discrete > Integrated > Other > Virtual > Cpu).
     ///    "Other" ranks above "Virtual" because OpenGL seems to count as "Other".
     /// 4. Backend — prefer Vulkan/Metal/Dx12 over GL/etc.
-    #[cfg(not(target_family = "wasm"))]
     fn sort_adapters(
         adapters: &mut [wgpu::Adapter],
         device_id_filter: Option<u32>,
@@ -766,7 +612,6 @@ impl WgpuContext {
 
     /// Try to use an adapter with a surface by creating a device and testing configuration.
     /// Returns the device and queue if successful, allowing them to be reused.
-    #[cfg(not(target_family = "wasm"))]
     async fn try_adapter_with_surface(
         adapter: &wgpu::Adapter,
         surface: &wgpu::Surface<'_>,
@@ -811,12 +656,6 @@ impl WgpuContext {
         let required_usages = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
         let bgra_features = adapter.get_texture_format_features(wgpu::TextureFormat::Bgra8Unorm);
         let rgba_features = adapter.get_texture_format_features(wgpu::TextureFormat::Rgba8Unorm);
-        #[cfg(target_family = "wasm")]
-        if adapter.get_info().backend == wgpu::Backend::Gl
-            && rgba_features.allowed_usages.contains(required_usages)
-        {
-            return Ok(wgpu::TextureFormat::Rgba8Unorm);
-        }
         if bgra_features.allowed_usages.contains(required_usages) {
             return Ok(wgpu::TextureFormat::Bgra8Unorm);
         }
@@ -844,9 +683,6 @@ impl WgpuContext {
             bgra_features.allowed_usages,
             rgba_features.allowed_usages,
         ))
-    }
-    pub fn backend(&self) -> WgpuBackend {
-        self.backend
     }
 
     pub fn uses_texture_instance_data(&self) -> bool {
@@ -883,7 +719,6 @@ impl WgpuContext {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
     let mut id = id.trim();
 
@@ -902,7 +737,6 @@ fn parse_pci_id(id: &str) -> anyhow::Result<u32> {
 
 /// Whether `info`, the adapter chosen from a Vulkan-only instance, is also the one the
 /// selection in [`WgpuContext::sort_adapters`] would choose from a `VULKAN | GL` instance.
-#[cfg(not(target_family = "wasm"))]
 fn vulkan_choice_is_final(
     info: &wgpu::AdapterInfo,
     compositor_gpu: Option<&CompositorGpuHint>,

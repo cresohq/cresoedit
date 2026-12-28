@@ -11,7 +11,6 @@
 pub(crate) mod atlas;
 pub(crate) mod bind_groups;
 pub(crate) mod colr_v1;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod composition;
 pub(crate) mod dynamic_textures;
 pub(crate) mod frame;
@@ -23,13 +22,10 @@ pub(crate) mod pass_state;
 pub(crate) mod pipeline_cache;
 pub(crate) mod rounded_clip;
 pub(crate) mod surface_config;
-pub(crate) mod surface_format;
 pub(crate) mod synthetic_italic;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod vertex_storage_probe;
 #[cfg(target_os = "linux")]
 pub(crate) mod vulkan_drivers;
 #[cfg(target_os = "linux")]
 pub(crate) mod vulkan_instance;
-#[cfg(not(target_family = "wasm"))]
 pub(crate) mod wgpu_context;

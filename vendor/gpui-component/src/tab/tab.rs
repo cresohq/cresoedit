@@ -1350,24 +1350,19 @@ mod tests {
     /// bar, into a clip group of its own, whose quads
     /// `Window::painted_quads` does not list.
     fn painted_quads(window: &Window) -> Vec<gpui::Quad> {
-        #[cfg(feature = "gpui-fast")]
-        {
-            fn collect(scene: &gpui::Scene, quads: &mut Vec<gpui::Quad>) {
-                quads.extend_from_slice(&scene.quads);
-                // Clip groups have no tiles; tiled frames are scroll layers,
-                // painted in their own content space.
-                for frame in scene.layers.frames.iter().filter(|f| f.tile_size == 0) {
-                    if let Some(scene) = frame.content.scene() {
-                        collect(scene, quads);
-                    }
+        fn collect(scene: &gpui::Scene, quads: &mut Vec<gpui::Quad>) {
+            quads.extend_from_slice(&scene.quads);
+            // Clip groups have no tiles; tiled frames are scroll layers,
+            // painted in their own content space.
+            for frame in scene.layers.frames.iter().filter(|f| f.tile_size == 0) {
+                if let Some(scene) = frame.content.scene() {
+                    collect(scene, quads);
                 }
             }
-            let mut quads = Vec::new();
-            collect(window.painted_scene(), &mut quads);
-            quads
         }
-        #[cfg(not(feature = "gpui-fast"))]
-        window.painted_quads()
+        let mut quads = Vec::new();
+        collect(window.painted_scene(), &mut quads);
+        quads
     }
 
     /// The corners `.rounded(..)` sets on a selected tab reach the box that

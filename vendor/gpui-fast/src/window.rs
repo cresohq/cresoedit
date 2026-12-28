@@ -25,8 +25,8 @@ use crate::{
     TextInputConfiguration, TextInputStateChange, TextRenderingMode, TextStyle,
     TextStyleRefinement, ThermalState, TransformationMatrix, Underline, UnderlineStyle,
     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations,
-    WindowInsets, WindowOptions, WindowParams, WindowTextSystem, WindowVisibility, point,
-    prelude::*, px, rems, size, transparent_black,
+    WindowOptions, WindowParams, WindowTextSystem, WindowVisibility, point, prelude::*, px, rems,
+    size, transparent_black,
 };
 
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
@@ -42,9 +42,9 @@ use gpui_util::{
 };
 use itertools::FoldWhile::{Continue, Done};
 use itertools::Itertools;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 use objc2_core_foundation::CFRetained;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 use objc2_core_video::CVPixelBuffer;
 use parking_lot::{RwLock, RwLockUpgradableReadGuard};
 use raw_window_handle::{HandleError, HasDisplayHandle, HasWindowHandle};
@@ -79,7 +79,6 @@ use native_view::NativeViewState;
 pub use native_view::{NativeView, NativeViewId};
 
 use self::a11y::A11y;
-#[cfg(not(target_family = "wasm"))]
 use self::a11y::ROOT_NODE_ID;
 use crate::util::{
     atomic_incr_if_not_zero, ceil_to_device_pixel, floor_to_device_pixel, round_half_toward_zero,
@@ -2106,7 +2105,6 @@ impl Window {
         let a11y_active_flag = Arc::new(AtomicBool::new(false));
         let a11y_activations = crate::window::a11y::delta::Activations::default();
 
-        #[cfg(not(target_family = "wasm"))]
         if !accessibility_force_disabled {
             let mut initial_root_node = accesskit::Node::new(accesskit::Role::Window);
             if let Some(title) = &initial_window_title {
@@ -2502,31 +2500,6 @@ impl Window {
             }
         }));
         invalidator.set_platform_waker(platform_window.frame_waker());
-        platform_window.on_visual_viewport_changed(Box::new({
-            let mut cx = cx.to_async();
-            move || {
-                handle
-                    .update(&mut cx, |_, window, _| window.refresh())
-                    .with_context(|| {
-                        format!(
-                            "handling visual viewport change for window {:?}",
-                            handle.window_id()
-                        )
-                    })
-                    .log_err();
-            }
-        }));
-        platform_window.on_insets_changed(Box::new({
-            let mut cx = cx.to_async();
-            move |_| {
-                handle
-                    .update(&mut cx, |_, window, _| window.refresh())
-                    .with_context(|| {
-                        format!("handling insets change for window {:?}", handle.window_id())
-                    })
-                    .log_err();
-            }
-        }));
         platform_window.on_resize(Box::new({
             let mut cx = cx.to_async();
             move |_, _| {
@@ -2864,11 +2837,7 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::with_clock(handle.window_id(), clock)?,
             last_input_modality: InputModality::Mouse,
-            touch_gestures: TouchGestureRecognizer::new(
-                cx.platform
-                    .gestures()
-                    .map_or_else(GestureTuning::default, |gestures| gestures.tuning()),
-            ),
+            touch_gestures: TouchGestureRecognizer::new(GestureTuning::default()),
             touch_prediction_enabled: true,
             long_press_timer: None,
             long_press_capture: None,
@@ -3668,11 +3637,6 @@ impl Window {
         self.platform_window.bounds()
     }
 
-    /// Returns the regions of this window obscured by system UI and the keyboard.
-    pub fn insets(&self) -> WindowInsets {
-        self.platform_window.insets()
-    }
-
     /// Renders the current frame's scene to a texture and returns the pixel data as an RGBA image.
     /// This does not present the frame to screen - useful for visual testing where we want
     /// to capture what would be rendered without displaying it or requiring the window to be visible.
@@ -3743,33 +3707,6 @@ impl Window {
     /// Returns the size of the drawable area within the window.
     pub fn viewport_size(&self) -> Size<Pixels> {
         self.viewport_size
-    }
-
-    /// Returns the platform's visible viewport in window-local logical pixels.
-    ///
-    /// Unlike `viewport_size`, this can shrink or move when the keyboard opens.
-    /// During drawing this is a consistent frame snapshot. Outside drawing it
-    /// reflects the latest platform sample, not a synchronous geometry query.
-    pub fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
-        self.platform_window.visual_viewport_bounds()
-    }
-
-    /// Returns a conservative rectangle avoiding platform-known obscured content.
-    ///
-    /// Intersects the visual viewport with the full layout area inset by system
-    /// safe areas and keyboard occlusion. Unknown overlays cannot be excluded.
-    pub fn fully_visible_bounds(&self) -> Bounds<Pixels> {
-        let insets = self.platform_window.insets().effective();
-        let viewport = self.viewport_size();
-        let left = insets.left.max(Pixels::ZERO).min(viewport.width);
-        let top = insets.top.max(Pixels::ZERO).min(viewport.height);
-        let right = (viewport.width - insets.right.max(Pixels::ZERO)).max(left);
-        let bottom = (viewport.height - insets.bottom.max(Pixels::ZERO)).max(top);
-        let safe_bounds = Bounds::from_corners(point(left, top), point(right, bottom));
-        let mut visible = safe_bounds.intersect(&self.visual_viewport_bounds());
-        visible.size.width = visible.size.width.max(Pixels::ZERO);
-        visible.size.height = visible.size.height.max(Pixels::ZERO);
-        visible
     }
 
     /// Requests the virtual keyboard for the currently focused text input.
@@ -4369,9 +4306,6 @@ impl Window {
         // This ensures that multiple test Apps have isolated arenas.
         let arena_scope = ElementArenaScope::enter(&cx.element_arena);
 
-        if self.platform_window.prepare_frame() {
-            self.refresh();
-        }
         self.can_use_subpixel_rendering = can_use_subpixel_rendering(self.platform_window.as_ref());
         self.invalidate_entities();
         cx.entities.clear_accessed();
@@ -6298,7 +6232,7 @@ impl Window {
     /// Paint a surface into the scene for the next frame at the current z-index.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(target_os = "macos")]
     pub fn paint_surface(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -6909,7 +6843,6 @@ impl Window {
             | PlatformInput::Pinch(_)
             | PlatformInput::LongPress(_)
             | PlatformInput::TouchDrag(_)
-            | PlatformInput::BackGesture(_)
             | PlatformInput::FileDrop(FileDropEvent::Exited | FileDropEvent::Ended) => {
                 self.last_input_modality
             }
@@ -7032,10 +6965,6 @@ impl Window {
             PlatformInput::TouchDrag(touch_drag) => {
                 self.mouse_position = touch_drag.start_position;
                 PlatformInput::TouchDrag(touch_drag)
-            }
-            PlatformInput::BackGesture(back) => {
-                self.mouse_position = back.start_position;
-                PlatformInput::BackGesture(back)
             }
             PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) => event,
         };
@@ -7160,10 +7089,9 @@ impl Window {
             self.long_press_timer.take();
         }
         // The platform's touch-release handler may inspect the input handler
-        // as soon as this dispatch returns (the web platform decides virtual
-        // keyboard visibility there, inside the user gesture). Input handlers
-        // are registered during draw, so draw now to make them reflect any
-        // focus change the tap just caused.
+        // as soon as this dispatch returns. Input handlers are registered during
+        // draw, so draw now to make them reflect any focus change the tap just
+        // caused.
         if tapped && self.invalidator.is_dirty() {
             self.draw(cx).clear(cx);
         }
@@ -8377,7 +8305,6 @@ impl Window {
             .push((action, Box::new(listener)));
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub(crate) fn handle_a11y_action(&mut self, request: accesskit::ActionRequest, cx: &mut App) {
         // Take listeners out temporarily so the closures can borrow Window
         // mutably, then restore them afterward.
@@ -9224,17 +9151,17 @@ mod tests {
 
     use crate::executor::TaskExt as _;
     use crate::{
-        AnyWindowHandle, AppContext as _, AtlasKey, BackGestureEvent, BackGesturePhase, Bounds,
-        ContentMask, Context, Corners, CursorStyle, DevicePixels, DispatchPhase, DragMoveEvent,
-        Empty, Entity, ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent,
-        FocusHandle, FontId, GlyphId, InputEvent as _, InteractiveElement as _, IntoElement,
-        KeyDownEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-        MouseUpEvent, ParentElement, Pixels, PlatformAtlas as _, PlatformInput, Point, Render,
-        RenderGlyphParams, RenderImage, RenderSvgParams, RequestFrameOptions, ScaledPixels,
-        SharedString, StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState,
-        TouchDragEvent, TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window,
-        WindowAppearance, WindowBounds, WindowOptions, canvas, div, hsla, point,
-        prelude::FluentBuilder as _, px, size,
+        AnyWindowHandle, AppContext as _, AtlasKey, Bounds, ContentMask, Context, Corners,
+        CursorStyle, DevicePixels, DispatchPhase, DragMoveEvent, Empty, Entity,
+        ExternalDragPayload, ExternalPaths, FileDragPaths, FileDropEvent, FocusHandle, FontId,
+        GlyphId, InputEvent as _, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke,
+        LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+        Pixels, PlatformAtlas as _, PlatformInput, Point, Render, RenderGlyphParams, RenderImage,
+        RenderSvgParams, RequestFrameOptions, ScaledPixels, SharedString,
+        StatefulInteractiveElement as _, Styled, TestAppContext, ThermalState, TouchDragEvent,
+        TouchEvent, TouchId, TouchPhase, Underline, UnderlineStyle, Window, WindowAppearance,
+        WindowBounds, WindowOptions, canvas, div, hsla, point, prelude::FluentBuilder as _, px,
+        size,
     };
 
     #[gpui::test]
@@ -9813,56 +9740,14 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_fully_visible_bounds_preserve_layout_viewport(cx: &mut TestAppContext) {
+    fn virtual_keyboard_requests_keep_focus_and_viewport(cx: &mut TestAppContext) {
         let window = cx.add_window(|_, _| EmptyView);
         let mut platform_window = cx.test_window(window.into());
         platform_window.simulate_resize(size(px(400.), px(800.)));
         window
-            .update(cx, |_, window, _| {
-                assert_eq!(
-                    window.visual_viewport_bounds(),
-                    Bounds::new(Point::default(), size(px(400.), px(800.)))
-                );
-                assert_eq!(
-                    window.fully_visible_bounds(),
-                    window.visual_viewport_bounds()
-                );
-            })
-            .unwrap();
-
-        platform_window.simulate_frame_request(RequestFrameOptions::default());
-        let wakes = platform_window.frame_wake_count();
-        let visual_bounds = Bounds::new(point(px(10.), px(40.)), size(px(380.), px(460.)));
-        platform_window.simulate_visual_viewport_change(visual_bounds);
-        assert!(platform_window.frame_wake_count() > wakes);
-        platform_window.simulate_frame_request(RequestFrameOptions::default());
-        let wakes = platform_window.frame_wake_count();
-        let insets = crate::WindowInsets {
-            safe_area: crate::Edges {
-                top: px(60.),
-                right: px(20.),
-                bottom: px(30.),
-                left: px(-10.),
-            },
-            ime: crate::Edges {
-                bottom: px(350.),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        platform_window.simulate_insets_change(insets.clone());
-        assert!(platform_window.frame_wake_count() > wakes);
-        window
             .update(cx, |_, window, cx| {
                 let focus = cx.focus_handle();
                 window.focus(&focus, cx);
-                assert_eq!(window.insets(), insets);
-                assert_eq!(window.viewport_size(), size(px(400.), px(800.)));
-                assert_eq!(window.visual_viewport_bounds(), visual_bounds);
-                assert_eq!(
-                    window.fully_visible_bounds(),
-                    Bounds::new(point(px(10.), px(60.)), size(px(370.), px(390.)))
-                );
                 window.request_virtual_keyboard();
                 window.dismiss_virtual_keyboard();
                 assert!(focus.is_focused(window));
@@ -9871,33 +9756,6 @@ mod tests {
             .unwrap();
         assert_eq!(platform_window.virtual_keyboard_requests(), 1);
         assert_eq!(platform_window.virtual_keyboard_dismissals(), 1);
-
-        platform_window.simulate_insets_change(crate::WindowInsets {
-            safe_area: crate::Edges {
-                top: px(900.),
-                left: px(500.),
-                ..Default::default()
-            },
-            ..Default::default()
-        });
-        window
-            .update(cx, |_, window, _| {
-                assert_eq!(
-                    window.fully_visible_bounds().size,
-                    size(Pixels::ZERO, Pixels::ZERO)
-                );
-            })
-            .unwrap();
-
-        // Some backends update geometry snapshots without delivering inset callbacks.
-        use crate::PlatformWindow as _;
-        platform_window.on_insets_changed(Box::new(|_| {}));
-        platform_window.simulate_insets_change(crate::WindowInsets::default());
-        window
-            .update(cx, |_, window, _| {
-                assert_eq!(window.insets(), crate::WindowInsets::default());
-            })
-            .unwrap();
     }
 
     #[test]
@@ -10383,7 +10241,7 @@ mod tests {
         assert_eq!(window_state(cx), (false, resized_size, resized_size));
     }
 
-    /// Platforms that stop requesting frames for idle windows (currently web)
+    /// Platforms that stop requesting frames for idle windows
     /// rely on the frame waker firing whenever frame demand arises; a demand
     /// source that skips the waker shows up there as a window that silently
     /// stops repainting until unrelated activity wakes it.
@@ -11198,58 +11056,6 @@ mod tests {
                 (TouchPhase::Ended, px(40.)),
             ]
         );
-    }
-
-    #[gpui::test]
-    fn back_gesture_is_claimed_by_the_innermost_listener(cx: &mut TestAppContext) {
-        let claims = Rc::new(RefCell::new(Vec::new()));
-        let window = cx.add_window({
-            let claims = claims.clone();
-            move |_, _| BackListeners { claims }
-        });
-        let dispatch_back = |cx: &mut TestAppContext, x: f32| {
-            window
-                .update(cx, |_, window, cx| {
-                    window
-                        .dispatch_event(
-                            BackGestureEvent {
-                                phase: BackGesturePhase::Started,
-                                start_position: point(px(x), px(10.)),
-                                progress: 0.,
-                            }
-                            .to_platform_input(),
-                            cx,
-                        )
-                        .default_prevented
-                })
-                .unwrap()
-        };
-        assert!(dispatch_back(cx, 10.));
-        assert!(dispatch_back(cx, 80.));
-        assert!(!dispatch_back(cx, 150.));
-        assert_eq!(claims.borrow().as_slice(), ["inner", "outer"]);
-    }
-
-    struct BackListeners {
-        claims: Rc<RefCell<Vec<&'static str>>>,
-    }
-
-    impl Render for BackListeners {
-        fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-            let claim = |name: &'static str| {
-                let claims = self.claims.clone();
-                move |_: &BackGestureEvent, _: &mut Window, _: &mut crate::App| {
-                    claims.borrow_mut().push(name)
-                }
-            };
-            div().size_full().child(
-                div()
-                    .w(px(100.))
-                    .h_full()
-                    .on_back_gesture(claim("outer"))
-                    .child(div().w(px(50.)).h_full().on_back_gesture(claim("inner"))),
-            )
-        }
     }
 
     struct TouchDragListener {

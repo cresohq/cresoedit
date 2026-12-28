@@ -1,10 +1,7 @@
 mod selection_paint;
 
 use super::state::ParagraphRows;
-#[cfg(target_family = "wasm")]
-use async_channel::bounded;
 use gpui::Corners;
-#[cfg(not(target_family = "wasm"))]
 use smol::channel::bounded;
 use std::{
     cell::{Cell, RefCell},
@@ -509,23 +506,6 @@ struct RetainedLayout {
     scale_factor: f32,
 }
 
-/// Whether `Inline` hands its shaped text to the next frame at all.
-///
-/// Zed's GPUI (`gpui-pre`) carries a text element's measurement to the next
-/// frame by itself: a layout node measured from the same text, runs and style
-/// takes over the lines its previous frame's element measured, and Taffy keeps
-/// the node's cached sizes. That hand-over keeps the previous frame's
-/// `TextLayout` in the node, so a `StyledText` handed over by `Inline` as well
-/// is shared with it. Laid out in another node — `uniform_list` lays its first
-/// item out a second time to measure it — the other node's measurement (or a
-/// sizing probe's) is written into that shared layout, and the node that
-/// paints takes it over with sizes Taffy no longer measures again: the text
-/// is painted wrapped for another width (#4368). GPUI Fast carries a
-/// measurement over only to a node keyed by the element tree, never to one
-/// laid out during prepaint, where `uniform_list` lays out the items it
-/// paints; it still relies on this hand-over across frames.
-const HAND_OVER_SHAPED_TEXT: bool = cfg!(feature = "gpui-fast");
-
 thread_local! {
     static RETAINED_LAYOUTS: RefCell<HashMap<usize, RetainedLayout>> = RefCell::new(HashMap::new());
     /// [`DROPPED_STATES`] when this thread's table was last swept.
@@ -863,11 +843,7 @@ impl Inline {
     /// table holds one layout per state, and an element must never be left
     /// to paint without its shaped text.
     fn retain_styled_text(&mut self, cx: &App) {
-        if !HAND_OVER_SHAPED_TEXT
-            || self.handed_over
-            || self.retained_key.is_none()
-            || has_retained_layout(&self.state)
-        {
+        if self.handed_over || self.retained_key.is_none() || has_retained_layout(&self.state) {
             return;
         }
         let Some((runs, text_style, scale_factor)) = self.retained_key.take() else {
@@ -1485,13 +1461,6 @@ impl Element for Inline {
             None => text_runs(self.text.len(), &text_style, highlights),
         };
 
-        if !HAND_OVER_SHAPED_TEXT {
-            self.styled_text = StyledText::new(self.text.clone()).with_runs(runs);
-            let (layout_id, _) =
-                self.styled_text
-                    .request_layout(global_element_id, inspector_id, window, cx);
-            return (layout_id, ());
-        }
         // Reuse the previous frame's shaped text when it was shaped from the
         // same text, runs, style and scale factor; `StyledText` consumes its
         // runs on every layout, so they are handed over again either way.
@@ -3658,12 +3627,6 @@ mod retained_layout_tests {
     use super::RETAINED_LAYOUTS;
     use crate::text::{TextView, TextViewState};
 
-    /// `n` when `Inline` hands its shaped text over to the next frame, none
-    /// when the engine carries measurements over itself.
-    fn handed(n: usize) -> usize {
-        if super::HAND_OVER_SHAPED_TEXT { n } else { 0 }
-    }
-
     /// The same document shown twice in one window, as a preview beside the
     /// text: both `Inline`s share every `InlineState`.
     struct Twice {
@@ -3701,7 +3664,7 @@ mod retained_layout_tests {
         }
 
         let retained = RETAINED_LAYOUTS.with(|layouts| layouts.borrow().len());
-        assert_eq!(retained, handed(2), "one layout per paragraph state");
+        assert_eq!(retained, 2, "one layout per paragraph state");
     }
 
     fn hand_over(
@@ -3845,10 +3808,9 @@ mod retained_layout_tests {
                     .count(),
             )
         });
-        assert_eq!(retained, handed(3), "one layout per fragment");
+        assert_eq!(retained, 3, "one layout per fragment");
         assert_eq!(
-            alive,
-            handed(3),
+            alive, 3,
             "every retained layout belongs to a live fragment state"
         );
     }
@@ -3882,7 +3844,7 @@ mod retained_layout_tests {
                 .filter(|retained| retained.state.strong_count() > 0)
                 .count()
         });
-        assert_eq!(alive, handed(3), "one live layout per remaining fragment");
+        assert_eq!(alive, 3, "one live layout per remaining fragment");
     }
 
     /// A text view that is dropped (a closed document, a list row that is
@@ -3923,13 +3885,13 @@ mod retained_layout_tests {
             })
         };
         let mut frames = 0;
-        while frames < 3 && count() != (handed(1), handed(1)) {
+        while frames < 3 && count() != (1, 1) {
             cx.update(|window, cx| window.draw(cx).clear(cx));
             frames += 1;
         }
         assert_eq!(
             count(),
-            (handed(1), handed(1)),
+            (1, 1),
             "within {frames} frames only the new document's paragraph is left"
         );
     }
@@ -3960,10 +3922,7 @@ mod retained_layout_tests {
         for _ in 0..2 {
             cx.update(|window, cx| window.draw(cx).clear(cx));
         }
-        assert_eq!(
-            RETAINED_LAYOUTS.with(|layouts| layouts.borrow().len()),
-            handed(40)
-        );
+        assert_eq!(RETAINED_LAYOUTS.with(|layouts| layouts.borrow().len()), 40);
 
         view.update(cx, |view, cx| {
             view.state = None;

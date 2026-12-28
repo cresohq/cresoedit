@@ -157,8 +157,7 @@ pub fn default_context_menu(
         Box::new(gpui_base::input::Copy),
     )
     // Offered whenever the text can change, without peeking
-    // at the clipboard: the synchronous read is always empty
-    // on the web, and an empty clipboard pastes nothing.
+    // at the clipboard: an empty clipboard pastes nothing.
     .menu_with_disabled(
         t!("Input.Paste"),
         !editable,
@@ -533,12 +532,6 @@ impl Input {
     /// copied files (`ClipboardEntry::Image`, `ClipboardEntry::ExternalPaths`)
     /// belong in app-owned state beside the input (e.g. `Attachment`s), never
     /// inside it.
-    ///
-    /// Known limit: on web `read_from_clipboard()` is `None`, so the handler
-    /// is skipped there and the input inserts the plain text itself (a
-    /// keyboard paste arrives through the platform input handler, a menu
-    /// paste through the asynchronous clipboard read); image paste there
-    /// needs `read_from_clipboard_async` and permission, out of scope here.
     pub fn on_paste(
         mut self,
         handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
@@ -566,8 +559,7 @@ impl Input {
         let editable = capabilities.is_editable();
         let copyable = capabilities.is_copyable();
         // Offered whenever the text can change, without peeking at the
-        // clipboard: on iOS every read of it shows the system's paste banner,
-        // and an empty clipboard pastes nothing.
+        // clipboard: an empty clipboard pastes nothing.
         let pasteable = editable;
         let selectable = state.text(cx).len() > 0 && !state.is_all_selected(cx);
         let focus_handle = state.presentation(cx).focus_handle().clone();

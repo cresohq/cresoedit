@@ -20,61 +20,75 @@ dropped.
 ## Origin of every crate
 
 Every GPUI crate that `Cargo.lock` names is in this directory, for all platforms; none is
-downloaded. `./scripts/check.sh` fails when one comes from crates.io again. Each was copied from its
-crates.io archive, whose SHA-256 is below (`https://static.crates.io/crates/<name>/<name>-<version>.crate`).
+downloaded. A crate that no target of CresoEdit builds (Linux on x86_64 and aarch64, macOS,
+Windows, or the tests in `./scripts/check-vendor-tests.sh`) does not belong here. `./scripts/check.sh`
+fails when a GPUI crate comes from crates.io again. Each was copied from its crates.io archive, whose SHA-256 is below (`https://static.crates.io/crates/<name>/<name>-<version>.crate`).
 A crate with "no" under **Changed** equals its archive, apart from the four files named above. The
 licence text and the copyright notice are in each crate's `LICENSE` or `LICENSE-APACHE`.
 
 - `gpui-kit` and `gpui-kit-assets` were published without a licence text; their `LICENSE-APACHE` is
   the one of their repository at the same commit. The Lucide icons in `gpui-kit-assets` are under
   the licences in its `LICENSE-LUCIDE` (ISC, partly MIT).
-- The `gpui` 0.3.0 crates are the upstream engine, which `gpui-fast` replaces. CresoEdit builds only
-  `gpui_derive_refineable`, `gpui_http_client`, `gpui_refineable`, `gpui_shared_string`,
-  `gpui_sum_tree`, and `gpui_util` of them. The others are here because Cargo needs the manifest
-  of every optional dependency of the kit.
-- `zed-font-kit`, `zed-scap`, and the `zed-xim` crates are Zed's forks of general libraries, not
+- The 0.3.0 crates belong to the upstream engine `gpui`, which `gpui-fast` replaces. Only the small
+  ones `gpui-fast` builds on are here. `gpui_bench_metrics` is used by the benchmark of `gpui-base`
+  alone, through its dev-dependencies.
+- `zed-font-kit` and the `zed-xim` crates are Zed's forks of general libraries, not
   part of GPUI. They and `rust-i18n` still come from crates.io.
 
 | Crate | Version | Origin | Licence | SHA-256 of the archive | Changed |
 |---|---|---|---|---|---|
 | `gpui-fast` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `f7124dfc2d1ac20f672de5723b8bbe9d13e25e7c099854c80f9e8f9a86324c69` | yes |
-| `gpui-fast-apple` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `2b5d220867f350a7c9c2360efb2029d02e5e0db20dacd6a8581e2e839a74c63b` | no |
+| `gpui-fast-apple` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `2b5d220867f350a7c9c2360efb2029d02e5e0db20dacd6a8581e2e839a74c63b` | yes |
 | `gpui-fast-d3d11` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `aa510f3e9f7fab0440928a7e65b9e41547fc415a99ab2b195e1eb5161a9f5393` | no |
-| `gpui-fast-ios` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `97c61f80d2d65e07388e69cb8e3cd85cb8da92740f46523bdbd0c10616d37e26` | no |
 | `gpui-fast-linux` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `6cc51a31e5e6ced7a24010af692016d99c3748c5aaa00873e6f9179dd94e24ec` | yes |
-| `gpui-fast-macos` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `3e15462c66a6e085ed8456618f5f4d0d5747d436eb6ee7731dd1397af796b28d` | no |
+| `gpui-fast-macos` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `3e15462c66a6e085ed8456618f5f4d0d5747d436eb6ee7731dd1397af796b28d` | yes |
 | `gpui-fast-macros` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `7f2827bfd92abc7d10017522ed5cc37a687fc6cad7b35692cd0d222754c0cf3c` | no |
-| `gpui-fast-platform` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `6a53b139b48bb16be453ca55c592533226a985eaa88fcfed084dc37da3be7e63` | no |
-| `gpui-fast-scheduler` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `a973a9a7b4d5636358692691f50fb5026ef2660a2882cd929687bd50d30fad08` | no |
-| `gpui-fast-web` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `a553913edb933c7d371ff63894e5785b844b90d2280e5d27737241962bf482d2` | no |
+| `gpui-fast-platform` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `6a53b139b48bb16be453ca55c592533226a985eaa88fcfed084dc37da3be7e63` | yes |
+| `gpui-fast-scheduler` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `a973a9a7b4d5636358692691f50fb5026ef2660a2882cd929687bd50d30fad08` | yes |
 | `gpui-fast-wgpu` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `7df1e27a9689cb0d26b5107473baacd1210dae6ef12913b98f5f253a683731e9` | yes |
 | `gpui-fast-windows` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `43c0ec15494d9264a6e012b932775a330b58fa58b16bcd85e4c615f3b3037e6e` | yes |
 | `gpui-base` | 1.1.0 | `longbridge/gpui-kit`, release 1.1.0 | Apache-2.0 | `3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594` | yes |
 | `gpui-component` | 1.1.0 | `longbridge/gpui-kit`, release 1.1.0 | Apache-2.0 | `fc086c257e6fe82d2b71bcd895ed95fe45439878b3bc4978ed1f5498188c7920` | yes |
-| `gpui-component-macros` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/component-macros` | Apache-2.0 | `5cd9c46f9899409634509fe98af0d66f458fb0943fbf1224f5fdf08211b3056c` | no |
-| `gpui-kit` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/kit` | Apache-2.0 | `431e4389c1a6e6b03f0b0f594c23e414071e800cf7a4b0c5c9ae44de20ac2ce7` | licence text added |
-| `gpui-kit-assets` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/assets` | Apache-2.0 | `55fdd445b22974572102383c9d6ece249fb9344f78f90094412903b1aa06f984` | licence text added |
+| `gpui-component-macros` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/component-macros` | Apache-2.0 | `5cd9c46f9899409634509fe98af0d66f458fb0943fbf1224f5fdf08211b3056c` | yes |
+| `gpui-kit` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/kit` | Apache-2.0 | `431e4389c1a6e6b03f0b0f594c23e414071e800cf7a4b0c5c9ae44de20ac2ce7` | yes, licence text added |
+| `gpui-kit-assets` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/assets` | Apache-2.0 | `55fdd445b22974572102383c9d6ece249fb9344f78f90094412903b1aa06f984` | yes, licence text added |
 | `gpui-pre-macros` | 0.3.16 | `zed-industries/zed`, `344bcda0`, `crates/gpui_macros` (snapshot published as `gpui-pre`) | Apache-2.0 | `75d0e322cf805ccb7863004917281eb636dbf56d5645a3367cf384dd4f494f7c` | no |
-| `gpui` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui` | Apache-2.0 | `92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c` | no |
-| `gpui-macros` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_macros` | Apache-2.0 | `162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe` | no |
 | `gpui_bench_metrics` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/bench_metrics` | Apache-2.0 | `89df62468082126ca5285a4dfe8c4ede72be81cb344f64c78b2a8827d7273123` | no |
 | `gpui_derive_refineable` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/refineable/derive_refineable` | Apache-2.0 | `f0b133cb9d3240776386a31856e5d91c719bad71decc729a76a5ff71082aa902` | no |
 | `gpui_http_client` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/http_client` | Apache-2.0 | `2d2edae5a297bdf0a19a91d7d6ec370d85ae18cd966690c3aa004d5578b4c85b` | no |
-| `gpui_platform` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform` | Apache-2.0 | `7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1` | no |
-| `gpui_platform_apple` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_apple` | Apache-2.0 | `40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52` | no |
-| `gpui_platform_ios` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_ios` | Apache-2.0 | `68f752d40996a598e51779e512495de347f1e7320c496da2e203b7fc663e5bfd` | no |
-| `gpui_platform_linux` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_linux` | Apache-2.0 | `661f1ddbc3dd778f083f4bdffc931dfc13ad02c6d4c1b6b434c4b85dbcf12f51` | no |
-| `gpui_platform_macos` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_macos` | Apache-2.0 | `c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd` | no |
-| `gpui_platform_web` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_web` | Apache-2.0 | `2d7d976cfb355527f06b3b5733649b0f0403dbf4187b8fb4c28bd2ce835cf5fa` | no |
-| `gpui_platform_windows` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_windows` | Apache-2.0 | `95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700` | no |
 | `gpui_refineable` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/refineable` | Apache-2.0 | `924741e3deba138f55e8801224f068d6a9c9c5241f05b641d29e1a5589f9c40f` | no |
-| `gpui_renderer_d3d11` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_renderer_d3d11` | Apache-2.0 | `45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447` | no |
-| `gpui_renderer_wgpu` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_renderer_wgpu` | Apache-2.0 | `4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60` | no |
-| `gpui_scheduler` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_scheduler` | Apache-2.0 | `888a4074ecd3f9269c411edfa8b57a91cc2c3c10ea241c24d82dcf7ca06eb62d` | no |
 | `gpui_shared_string` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_shared_string` | Apache-2.0 | `4c978d41b4790e369ce7b8162a99d4a37eca58e289058caeef73f3d5fe1a2d4c` | no |
 | `gpui_sum_tree` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/sum_tree` | Apache-2.0 | `5cdf681a11f7069d6824434fc2a8e58fb24b3f65e69a1ffdc74142536e70d986` | no |
 | `gpui_util` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_util` | Apache-2.0 | `a095d367b36e56d5923ca5fbae008dc35a9b59d18469e00b5847a1a1ca5d90aa` | no |
 | `zbus` | 5.19.0 | `z-galaxy/zbus`, release 5.19.0 | MIT | `5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907` | yes |
+
+## One engine, desktop only (#734)
+
+Upstream, the kit chooses between the engines `gpui` (feature `gpui-pre`) and `gpui-fast` (feature
+`gpui-fast`), and both also run in a browser, on iOS, and on Android. CresoEdit needs one engine on
+three desktops, so this is cut from every GPUI crate marked "yes" under **Changed**. It is not
+marked in the code and not repeated in the tables below. *Local only.*
+
+| Where | What is gone |
+|---|---|
+| `gpui-kit`, `gpui-base`, `gpui-component`, `gpui-kit-assets` | The features `gpui-pre`, `gpui-fast`, and `web-threads`, and the code behind them. The dependency keys are `gpui` and `gpui_platform` (packages `gpui-fast` and `gpui-fast-platform`), so nothing renames an engine with `extern crate`. `gpui_kit::is_mobile` and `gpui_kit::GPUI_FAST`. |
+| All crates | Code and dependencies for `wasm32`, iOS, Android, and OpenHarmony; `std::time` instead of `web_time`. |
+| `gpui-fast` | What only a phone or a browser called: app lifecycle and memory warnings, safe areas and the visual viewport (`Window::insets`, `fully_visible_bounds`), the back gesture, the asynchronous clipboard read, native gesture recognizers, the Android fling, and `OperatingSystem::{Ios, Android}` with `PlatformTarget`. |
+| `gpui-fast-wgpu` | `WgpuBackend`, the canvas format choice, and the `wgpu` features for browsers. |
+| `gpui-fast-apple` | `MetalRenderer::from_layer` and the iOS targets in `build.rs`. |
+| `gpui-component` | `highlighter/wasm_stub.rs` is `highlighter/no_tree_sitter.rs`: it also serves desktop builds without tree-sitter. |
+
+Touch input stays, for Windows and Linux touch screens: taps, long presses, flings, pinches, and the
+calls for an on-screen keyboard. So do the shaders named `webgl`: they serve OpenGL ES drivers
+without storage buffers.
+
+**Upgrading:** commit the new release unmodified first, as below, then cut the same parts again:
+
+1. Remove the crates of the old engine, the web, and the phones, and their `[patch.crates-io]`
+   entries. `cargo tree --target <target> -e normal,build,dev` for each target names what is built.
+2. Rewrite the manifests of the four kit crates as in the table.
+3. `git diff <pristine-commit> <patched-commit> -- vendor/<crate>` of the previous upgrade is the
+   patch. In new code, search for `wasm`, `ios`, `android`, `ohos`, and `gpui-pre`.
 
 ## `gpui-base` 1.1.0 (`longbridge/gpui-kit`, Apache-2.0)
 
@@ -194,7 +208,7 @@ Files that differ from the published crate:
 | `src/menu/popup_menu.rs` (`render_item`, `DISABLED_ITEM_OPACITY`) | A disabled item (with its icon and key binding) is drawn at half opacity. Before, only its text took `muted_foreground`, which equals `foreground` in many themes (Creso One Dark), so disabled items in the drawn menus (the Linux context menus) looked enabled (#299, #300). *Not proposed upstream.* |
 | `src/menu/popup_menu.rs` (`PopupMenu::scroll_to_checked`) | Public builder (default on) for upstream's `pub(crate)` `set_opens_on_checked_item` (1.1.0), which decides whether a scrollable menu opens on its first checked item. The Git panel's More Actions menu turns it off: its checked rows are setting toggles, so it opened scrolled past Sync / Pull (#527). Pickers keep opening on their value. Test: `vendor_patch_tests::menu_scroll`. *Not proposed upstream.* |
 | `src/highlighter/highlighter.rs` (`SyntaxHighlighter::update_edits`) | Avoids calling `self.parser.parse("", None).unwrap()` when `self.tree` is `None` (passes `old_tree.as_ref()` directly while keeping upstream's `self.parser.reset()` and incremental injection invalidation). After a timed-out initial synchronous parse, `self.tree` is `None`; forcing a dummy parse before the real edit could panic or confuse WASM external scanners. Tests: `vendor_patch_tests::highlighter_timeout`, `language_addons::tests::wasm_grammar_recovers_after_timed_out_parse`. *Not proposed upstream.* |
-| `src/highlighter/registry.rs`, `src/highlighter/wasm_stub.rs` (`HighlightThemeStyle::syntax`) | `syntax` has a serde default, so a theme whose `highlight` has no `syntax` object loads with no token colors instead of being skipped (#598). Test: `theme::tests::highlight_without_syntax_loads`. *Not proposed upstream.* |
+| `src/highlighter/registry.rs`, `src/highlighter/no_tree_sitter.rs` (`HighlightThemeStyle::syntax`) | `syntax` has a serde default, so a theme whose `highlight` has no `syntax` object loads with no token colors instead of being skipped (#598). Test: `theme::tests::highlight_without_syntax_loads`. *Not proposed upstream.* |
 | `src/speech/state.rs` (`SpeechState::stop_tail`, `finish_capture`, `Session::in_tail`) | Optional tail (default none): after `stop` the microphone keeps recording for the tail before the recognizer finishes, and audio in that time still reaches it. The status is `Stopping` during the tail; `cancel` ends it at once. Local Whisper dictation uses 300 ms, so a word still fading out when the user stops is not cut off. Test: `vendor_patch_tests::speech_tail`. *Not proposed upstream.* |
 | `src/speech/level.rs` (`LEVEL_HISTORY`) | Keeps 1024 recent levels instead of 256. At the 7 px pitch of small bars, 256 levels end after about 1 800 px, so in a wide fullscreen chat the dictation waveform stopped growing before it reached the left edge. Only bars inside the bounds are drawn, so narrow waveforms draw no more than before. Test: `vendor_patch_tests::speech_levels`. *Not proposed upstream.* |
 | `src/speech/level.rs` (`MIN_PEAK`, `PEAK_DECAY`, `normalize`, `LevelMeter::peak`) | Levels are stored relative to the loudest recent level (decaying to half in about 11 s), scaled up by at most `1 / MIN_PEAK` (about -32 dBFS reaches full height). Upstream maps -50..0 dBFS straight to the bar height, so normal speech into a headset (-35 dBFS) only filled a third of the waveform and barely moved. Noise below the floor stays flat. Tests: `vendor_patch_tests::speech_levels`. *Not proposed upstream.* |
@@ -323,7 +337,7 @@ display handle in wgpu, so `create_surface` always passes the window's, and
 choice. By hand: `RUST_LOG=gpui_renderer_wgpu=info` logs "Loaded only the compositor card's Vulkan
 drivers", and `/proc/<pid>/maps` lists no library of another card.
 
-**macOS and Windows (#717):** `gpui-fast-apple` and `gpui-fast-d3d11` are unchanged copies. There
+**macOS and Windows (#717):** `gpui-fast-apple` and `gpui-fast-d3d11` have no patch for this. There
 the core drops the layers' content as on Linux, but the renderer keeps the tile textures (at most 64 MiB per window) until the window has drawn 120 more frames
 (`LAYER_KEEP_FRAMES` in their `src/fast/layers/tile_cache.rs`). Both have `TileCache::clear`; what
 is missing is a public method on `MetalRenderer` / `DirectXRenderer` that calls it, and

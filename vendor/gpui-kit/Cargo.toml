@@ -47,11 +47,9 @@ decimal = [
     "gpui-component/decimal",
 ]
 default = [
-    "gpui-pre",
     "component",
     "assets",
     "x11",
-    "web-threads",
 ]
 driver = [
     "test-support",
@@ -64,37 +62,13 @@ driver = [
     "dep:windows",
 ]
 driver-in-release = ["driver"]
-gpui-fast = [
-    "dep:gpui-fast",
-    "dep:gpui-fast-platform",
-    "dep:gpui-fast-web",
-    "gpui-base/gpui-fast",
-    "gpui-component?/gpui-fast",
-    "gpui-kit-assets?/gpui-fast",
-]
-gpui-pre = [
-    "dep:gpui",
-    "gpui-fast-platform?/windows-manifest-provided-by-host",
-    "dep:gpui_platform",
-    "dep:gpui_web",
-    "gpui-base/gpui-pre",
-    "gpui-component?/gpui-pre",
-    "gpui-kit-assets?/gpui-pre",
-]
-hot-reload = [
-    "gpui?/hot-reload",
-    "gpui-fast?/hot-reload",
-]
+hot-reload = ["gpui/hot-reload"]
 inspector = [
-    "gpui?/inspector",
+    "gpui/inspector",
     "gpui-base/inspector",
     "gpui-component?/inspector",
-    "gpui-fast?/inspector",
 ]
-profiler = [
-    "gpui?/profiler",
-    "gpui-fast?/profiler",
-]
+profiler = ["gpui/profiler"]
 speech = [
     "component",
     "gpui-component/speech",
@@ -104,12 +78,10 @@ syntect = [
     "gpui-component/syntect",
 ]
 test-support = [
-    "gpui?/test-support",
-    "gpui_platform?/test-support",
+    "gpui/test-support",
+    "gpui_platform/test-support",
     "gpui-base/test-support",
     "gpui-component?/test-support",
-    "gpui-fast?/test-support",
-    "gpui-fast-platform?/test-support",
 ]
 tree-sitter = [
     "component",
@@ -263,16 +235,7 @@ tree-sitter-zig = [
     "component",
     "gpui-component/tree-sitter-zig",
 ]
-web-threads = [
-    "gpui_platform?/multithreaded",
-    "gpui_web?/multithreaded",
-    "gpui-fast-platform?/multithreaded",
-    "gpui-fast-web?/multithreaded",
-]
-x11 = [
-    "gpui_platform?/x11",
-    "gpui-fast-platform?/x11",
-]
+x11 = ["gpui_platform/x11"]
 
 [lib]
 name = "gpui_kit"
@@ -346,10 +309,6 @@ required-features = [
 version = "1"
 optional = true
 
-[dependencies.gpui]
-version = "=0.3.0"
-optional = true
-
 [dependencies.gpui-base]
 version = "1.1.0"
 default-features = false
@@ -359,9 +318,8 @@ version = "1.1.0"
 optional = true
 default-features = false
 
-[dependencies.gpui-fast]
+[dependencies.gpui]
 version = "0.1.24"
-optional = true
 package = "gpui-fast"
 
 [dependencies.gpui-kit-assets]
@@ -372,6 +330,16 @@ default-features = false
 [dependencies.gpui_macros]
 version = "=0.3.16"
 package = "gpui-pre-macros"
+
+[dependencies.gpui_platform]
+version = "0.1.24"
+features = [
+    "font-kit",
+    "wayland",
+    "runtime_shaders",
+]
+default-features = false
+package = "gpui-fast-platform"
 
 [dependencies.image]
 version = "0.25"
@@ -388,10 +356,6 @@ version = "2"
 optional = true
 
 [dev-dependencies.gpui]
-version = "=0.3.0"
-features = ["test-support"]
-
-[dev-dependencies.gpui-fast]
 version = "0.1.24"
 features = ["test-support"]
 package = "gpui-fast"
@@ -405,40 +369,6 @@ features = ["proposed"]
 
 [dev-dependencies.serde_json]
 version = "1"
-
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies.gpui-fast-platform]
-version = "0.1.24"
-features = [
-    "font-kit",
-    "wayland",
-    "runtime_shaders",
-]
-optional = true
-default-features = false
-package = "gpui-fast-platform"
-
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies.gpui_platform]
-version = "=0.3.0"
-features = [
-    "font-kit",
-    "wayland",
-    "runtime_shaders",
-]
-optional = true
-default-features = false
-package = "gpui_platform"
-
-[target.'cfg(target_family = "wasm")'.dependencies.gpui-fast-web]
-version = "0.1.24"
-optional = true
-default-features = false
-package = "gpui-fast-web"
-
-[target.'cfg(target_family = "wasm")'.dependencies.gpui_web]
-version = "=0.3.0"
-optional = true
-default-features = false
-package = "gpui_platform_web"
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2]
 version = "0.6"

@@ -126,7 +126,7 @@ const TILE: u32 = 512;
 #[path = "../../../../gpui/src/fast/rounded_clip_fixtures.rs"]
 mod rounded_clip_tests;
 
-#[cfg(all(feature = "test-support", not(target_family = "wasm")))]
+#[cfg(feature = "test-support")]
 #[path = "rounded_clip_texture_tests.rs"]
 mod rounded_clip_texture_tests;
 

@@ -364,7 +364,7 @@ struct WindowControls {
 
 impl RenderOnce for WindowControls {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if cfg!(target_os = "macos") || cfg!(target_family = "wasm") {
+        if cfg!(target_os = "macos") {
             return div().id(self.id).test_support();
         }
 
@@ -444,7 +444,6 @@ impl Render for TitleBarState {
 impl RenderOnce for TitleBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let is_client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
-        let is_web = cfg!(target_family = "wasm");
         let is_linux = cfg!(target_os = "linux");
         let is_macos = cfg!(target_os = "macos");
 
@@ -585,29 +584,24 @@ impl RenderOnce for TitleBar {
                         .justify_between()
                         .flex_shrink_0()
                         .flex_1()
-                        .when(!is_web, |this| {
-                            this.window_control_area(WindowControlArea::Drag)
-                                .when(is_linux && window.is_fullscreen(), |this| {
-                                    // Linux lays the bar out physically, so the
-                                    // inset stays on the left in right-to-left.
-                                    this.pl(rems(0.75))
-                                })
-                                .when(is_linux && is_client_decorated, |this| {
-                                    this.child(
-                                        div()
-                                            .top_0()
-                                            .left_0()
-                                            .absolute()
-                                            .size_full()
-                                            .h_full()
-                                            .on_mouse_down(
-                                                MouseButton::Right,
-                                                move |ev, window, _| {
-                                                    window.show_window_menu(ev.position)
-                                                },
-                                            ),
-                                    )
-                                })
+                        .window_control_area(WindowControlArea::Drag)
+                        .when(is_linux && window.is_fullscreen(), |this| {
+                            // Linux lays the bar out physically, so the
+                            // inset stays on the left in right-to-left.
+                            this.pl(rems(0.75))
+                        })
+                        .when(is_linux && is_client_decorated, |this| {
+                            this.child(
+                                div()
+                                    .top_0()
+                                    .left_0()
+                                    .absolute()
+                                    .size_full()
+                                    .h_full()
+                                    .on_mouse_down(MouseButton::Right, move |ev, window, _| {
+                                        window.show_window_menu(ev.position)
+                                    }),
+                            )
                         })
                         .children(self.children),
                 )
@@ -818,7 +812,7 @@ mod tests {
     }
 
     #[cfg(feature = "test-support")]
-    #[cfg(not(any(target_os = "macos", target_family = "wasm")))]
+    #[cfg(not(target_os = "macos"))]
     #[gpui::test]
     fn window_controls_are_named_buttons(cx: &mut TestAppContext) {
         use gpui::{ElementId, Role};

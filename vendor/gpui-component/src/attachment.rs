@@ -9,10 +9,7 @@ use gpui::{
     canvas, div, img, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px,
     relative, rems, white,
 };
-use gpui_base::{
-    is_mobile,
-    motion::{Transition, transition},
-};
+use gpui_base::motion::{Transition, transition};
 use rust_i18n::t;
 
 use crate::{
@@ -513,10 +510,8 @@ impl RenderOnce for Attachment {
                     .absolute()
                     .top_0()
                     .inset_e(px(0.), cx)
-                    .when(!is_mobile(), |this| {
-                        this.invisible()
-                            .group_hover(REMOVE_GROUP, |this| this.visible())
-                    })
+                    .invisible()
+                    .group_hover(REMOVE_GROUP, |this| this.visible())
                     .child(remove_button(id, on_remove, cx)),
             )
             .into_any_element()

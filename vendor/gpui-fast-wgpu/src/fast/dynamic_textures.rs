@@ -9,8 +9,7 @@
 //!   `Queue::submit` drains `PendingWrites`.
 //! - GPU producers allocate owned render targets through
 //!   [`WgpuContext::create_dynamic_texture`]; no GPU object enters GPUI's
-//!   process-wide upload backend, so browser handles stay on their browser
-//!   thread too.
+//!   process-wide upload backend.
 //!
 //! Each `WgpuContext` owns its lookup table, cloned by every renderer sharing
 //! that device; a foreign context never resolves another device's sprite id.
@@ -19,46 +18,35 @@
 //! and lets device-loss recovery restore both paused textures and untouched
 //! regions outside a partial post-recovery update.
 
-#[cfg(not(target_family = "wasm"))]
 use std::sync::{
     OnceLock,
     atomic::{AtomicU64, Ordering},
 };
 use std::{collections::HashMap, sync::Arc};
 
-#[cfg(not(target_family = "wasm"))]
 use anyhow::Context as _;
 use anyhow::Result;
 use gpui::{Bounds, DevicePixels, DynamicTexture, DynamicTextureId, Pixels, Size, Window};
-#[cfg(not(target_family = "wasm"))]
 use gpui::{DynamicTexturePlatform, point, set_dynamic_texture_platform};
 use parking_lot::Mutex;
 
-#[cfg(not(target_family = "wasm"))]
 use crate::DeviceErrorState;
 use crate::WgpuContext;
 
 /// BGRA8, matching the scene's polychrome sprite format.
-#[cfg(not(target_family = "wasm"))]
 const BYTES_PER_PIXEL: u32 = 4;
 
 /// Maximum disjoint dirty rectangles tracked per texture between two rendered
 /// frames; additional updates merge the pair with minimal bounding-area waste.
-#[cfg(not(target_family = "wasm"))]
 const MAX_DIRTY_RECTS: usize = 8;
 
-#[cfg(not(target_family = "wasm"))]
 const MIN_STAGING_BYTES: u64 = 6 << 20;
-#[cfg(not(target_family = "wasm"))]
 const MIN_WARM_STAGING_BYTES: u64 = 256 << 10;
-#[cfg(not(target_family = "wasm"))]
 const MAX_STAGING_BYTES: u64 = 64 << 20;
-#[cfg(not(target_family = "wasm"))]
 const STAGING_IDLE_UPLOADS: u8 = 4;
 
 /// Monotonic generation of the process-wide CPU-upload table, checked lock-free
 /// in [`TextureStore::before_frame`].
-#[cfg(not(target_family = "wasm"))]
 static GLOBAL_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Default)]
@@ -67,15 +55,12 @@ pub(crate) struct TextureStore(Arc<TextureStoreInner>);
 #[derive(Default)]
 struct TextureStoreInner {
     views: Mutex<HashMap<DynamicTextureId, StoredTexture>>,
-    #[cfg(not(target_family = "wasm"))]
     synced_epoch: AtomicU64,
-    #[cfg(not(target_family = "wasm"))]
     upload_flush: Mutex<()>,
 }
 
 struct StoredTexture {
     view: wgpu::TextureView,
-    #[cfg(not(target_family = "wasm"))]
     uploaded: bool,
 }
 
@@ -85,19 +70,14 @@ impl TextureStore {
     }
 
     pub(crate) fn before_frame(&self) {
-        #[cfg(not(target_family = "wasm"))]
-        {
-            let target_epoch = GLOBAL_EPOCH.load(Ordering::Acquire);
-            if self.0.synced_epoch.load(Ordering::Acquire) == target_epoch {
-                return;
-            }
-            if let Some(platform) = PLATFORM.get() {
-                let _flush = self.0.upload_flush.lock();
-                if self.0.synced_epoch.load(Ordering::Acquire)
-                    != GLOBAL_EPOCH.load(Ordering::Acquire)
-                {
-                    platform.flush_store(self);
-                }
+        let target_epoch = GLOBAL_EPOCH.load(Ordering::Acquire);
+        if self.0.synced_epoch.load(Ordering::Acquire) == target_epoch {
+            return;
+        }
+        if let Some(platform) = PLATFORM.get() {
+            let _flush = self.0.upload_flush.lock();
+            if self.0.synced_epoch.load(Ordering::Acquire) != GLOBAL_EPOCH.load(Ordering::Acquire) {
+                platform.flush_store(self);
             }
         }
     }
@@ -107,7 +87,6 @@ impl TextureStore {
             id,
             StoredTexture {
                 view,
-                #[cfg(not(target_family = "wasm"))]
                 uploaded: false,
             },
         );
@@ -121,7 +100,6 @@ impl TextureStore {
         }
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn insert_uploaded(&self, id: DynamicTextureId, view: wgpu::TextureView) {
         self.0.views.lock().insert(
             id,
@@ -132,7 +110,6 @@ impl TextureStore {
         );
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn clear_uploaded(&self) {
         let mut views = self.0.views.lock();
         views.retain(|_, entry| !entry.uploaded);
@@ -142,7 +119,6 @@ impl TextureStore {
         self.0.synced_epoch.store(0, Ordering::Release);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn advance_synced_epoch(&self, expected_prev: u64, next: u64) {
         let _ = self.0.synced_epoch.compare_exchange(
             expected_prev,
@@ -153,7 +129,6 @@ impl TextureStore {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct GpuState {
     device: Arc<wgpu::Device>,
     queue: Arc<wgpu::Queue>,
@@ -165,7 +140,6 @@ struct GpuState {
     staging: TextureStaging,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl GpuState {
     fn from_context(context: &WgpuContext) -> Self {
         let limits = context.device.limits();
@@ -182,7 +156,6 @@ impl GpuState {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct StagingBuffers {
     ready: Vec<wgpu::Buffer>,
@@ -190,7 +163,6 @@ struct StagingBuffers {
     generation: u64,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl StagingBuffers {
     fn take(&mut self, bytes: u64) -> Option<wgpu::Buffer> {
         let (index, _) = self
@@ -228,7 +200,6 @@ impl StagingBuffers {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct TextureStaging {
     buffers: Arc<Mutex<StagingBuffers>>,
@@ -236,7 +207,6 @@ struct TextureStaging {
     uploads_until_release: u8,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl TextureStaging {
     fn upload(
         &mut self,
@@ -338,13 +308,11 @@ impl TextureStaging {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct DirtySet {
     rects: [Bounds<DevicePixels>; MAX_DIRTY_RECTS],
     len: usize,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl DirtySet {
     fn new() -> Self {
         let empty = Bounds {
@@ -446,7 +414,6 @@ impl DirtySet {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct CpuEntry {
     size: Size<DevicePixels>,
     /// Tightly packed BGRA8 texels (`width * height * 4` bytes). Allocated once
@@ -457,7 +424,6 @@ struct CpuEntry {
     dirty: DirtySet,
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct UploadState {
     /// `None` between [`release_lost_device`] and [`handle_device_lost`], so
     /// the dead `Arc<wgpu::Device>` and `Arc<wgpu::Queue>` are dropped before
@@ -470,12 +436,10 @@ struct UploadState {
     swizzle_scratch: Vec<u8>,
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct WgpuDynamicTextures {
     state: Mutex<UploadState>,
 }
 
-#[cfg(not(target_family = "wasm"))]
 static PLATFORM: OnceLock<Arc<WgpuDynamicTextures>> = OnceLock::new();
 
 /// Installs the dynamic texture upload backend for `context`.
@@ -485,7 +449,6 @@ static PLATFORM: OnceLock<Arc<WgpuDynamicTextures>> = OnceLock::new();
 /// while independent secondary contexts keep their own [`TextureStore`] and
 /// skip foreign sprites. If the installed context's device was lost or released
 /// for recovery, a healthy context adopts the backend.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn init(context: &WgpuContext) {
     let platform = PLATFORM.get_or_init(|| {
         let textures = Arc::new(WgpuDynamicTextures::new(context));
@@ -502,7 +465,6 @@ pub(crate) fn init(context: &WgpuContext) {
 ///
 /// CPU entries survive so [`handle_device_lost`] and the next rendered frame
 /// restore every live texture with its last pixels intact.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn release_lost_device() {
     if let Some(platform) = PLATFORM.get() {
         platform.release_device();
@@ -515,14 +477,12 @@ pub(crate) fn release_lost_device() {
 /// GPU uploads are flushed lazily in [`TextureStore::before_frame`] on the next
 /// draw; subsequent windows recovering onto the same replacement context are a
 /// no-op.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn handle_device_lost(context: &WgpuContext) {
     if let Some(platform) = PLATFORM.get() {
         platform.replace_context(context);
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl WgpuDynamicTextures {
     fn new(context: &WgpuContext) -> Self {
         let gpu = GpuState::from_context(context);
@@ -607,7 +567,6 @@ impl WgpuDynamicTextures {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl DynamicTexturePlatform for WgpuDynamicTextures {
     fn create_texture(
         &self,
@@ -721,7 +680,6 @@ impl DynamicTexturePlatform for WgpuDynamicTextures {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn bounds_union(a: Bounds<DevicePixels>, b: Bounds<DevicePixels>) -> Bounds<DevicePixels> {
     let left = a.origin.x.0.min(b.origin.x.0);
     let top = a.origin.y.0.min(b.origin.y.0);
@@ -736,12 +694,10 @@ fn bounds_union(a: Bounds<DevicePixels>, b: Bounds<DevicePixels>) -> Bounds<Devi
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn bounds_area(bounds: Bounds<DevicePixels>) -> u64 {
     (bounds.size.width.0.max(0) as u64) * (bounds.size.height.0.max(0) as u64)
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn sync_store_locked(
     gpu: &mut GpuState,
     entries: &mut HashMap<DynamicTextureId, CpuEntry>,
@@ -798,7 +754,6 @@ fn sync_store_locked(
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 struct CheckedRegion {
     origin_x: u32,
     origin_y: u32,
@@ -808,7 +763,6 @@ struct CheckedRegion {
     byte_len: usize,
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn update_cpu_pixels(
     pixels: &mut [u8],
     size: Size<DevicePixels>,
@@ -837,7 +791,6 @@ fn update_cpu_pixels(
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn ensure_within_device_limit(size: Size<DevicePixels>, limit: u32) -> Result<()> {
     anyhow::ensure!(
         size.width.0 > 0
@@ -849,7 +802,6 @@ fn ensure_within_device_limit(size: Size<DevicePixels>, limit: u32) -> Result<()
     Ok(())
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn create_upload_texture(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
@@ -872,7 +824,6 @@ fn create_upload_texture(
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn check_upload_region(
     size: Size<DevicePixels>,
     bounds: Bounds<DevicePixels>,
@@ -914,7 +865,6 @@ fn check_upload_region(
     })
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn write_cpu_subregion(
     gpu: &mut GpuState,
     format: wgpu::TextureFormat,
@@ -991,7 +941,6 @@ fn write_cpu_subregion(
     );
 }
 
-#[cfg(not(target_family = "wasm"))]
 fn swizzle_subregion_bgra_to_rgba<'a>(
     cpu_pixels: &[u8],
     tex_row_bytes: usize,
@@ -1125,5 +1074,5 @@ impl Drop for WgpuDynamicTexture {
     }
 }
 
-#[cfg(all(test, feature = "test-support", not(target_family = "wasm")))]
+#[cfg(all(test, feature = "test-support"))]
 mod tests;

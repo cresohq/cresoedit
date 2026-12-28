@@ -350,17 +350,14 @@ impl Element for BlockRun {
     }
 }
 
-#[cfg(feature = "gpui-fast")]
 fn list_row_width(window: &Window) -> Option<Pixels> {
     window.list_row_width()
 }
 
-#[cfg(feature = "gpui-fast")]
 fn request_unretained_layout(style: Style, window: &mut Window, cx: &mut App) -> LayoutId {
     window.request_unretained_layout(style, cx)
 }
 
-#[cfg(feature = "gpui-fast")]
 fn layout_as_keyed_root(
     element: &mut AnyElement,
     index: usize,
@@ -369,26 +366,4 @@ fn layout_as_keyed_root(
     cx: &mut App,
 ) -> gpui::Size<Pixels> {
     window.layout_as_keyed_root(element, index, available, cx)
-}
-
-// GPUI without the retained renderer does not tell a row its width, so every block is drawn.
-#[cfg(not(feature = "gpui-fast"))]
-fn list_row_width(_: &Window) -> Option<Pixels> {
-    None
-}
-
-#[cfg(not(feature = "gpui-fast"))]
-fn request_unretained_layout(style: Style, window: &mut Window, cx: &mut App) -> LayoutId {
-    window.request_layout(style, [], cx)
-}
-
-#[cfg(not(feature = "gpui-fast"))]
-fn layout_as_keyed_root(
-    element: &mut AnyElement,
-    _: usize,
-    available: gpui::Size<AvailableSpace>,
-    window: &mut Window,
-    cx: &mut App,
-) -> gpui::Size<Pixels> {
-    element.layout_as_root(available, window, cx)
 }

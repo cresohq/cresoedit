@@ -52,11 +52,8 @@ features to skip the styled layers:
 
 ```toml
 [dependencies]
-gpui-kit = { version = "1", default-features = false, features = ["gpui-pre"] }
+gpui-kit = { version = "1", default-features = false }
 ```
-
-With default features off, enable one GPUI engine: `gpui-pre` (upstream GPUI)
-or `gpui-fast`.
 
 If Cargo reports incompatible GPUI types, check whether your application pulls
 GPUI in from somewhere other than `gpui-kit`.
@@ -311,7 +308,6 @@ Platform support follows GPUI and GPUI Component:
 - macOS on Apple Silicon and Intel
 - Linux on x86_64
 - Windows on x86_64
-- WebAssembly support depends on the APIs in use and the GPUI Web runtime
 
 ## Development and Verification
 

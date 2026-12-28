@@ -1,5 +1,5 @@
 // Modified by Longbridge for gpui-fast.
-#![cfg(any(target_os = "macos", target_os = "ios"))]
+#![cfg(target_os = "macos")]
 //! Shared Apple rendering, task dispatch, and system services for GPUI.
 //!
 //! This crate renders GPUI scenes directly with Metal on Apple platforms. It

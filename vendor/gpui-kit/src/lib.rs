@@ -1,21 +1,18 @@
 //! GPUI Kit: one dependency for building desktop applications with GPUI.
 //!
-//! GPUI itself is published as a family of `gpui-pre-*` crates that move
-//! together. This crate depends on the matching set for you, so an
-//! application lists `gpui-kit` alone. `use gpui_kit::*;` is GPUI, and each
-//! layer is reachable by name:
+//! GPUI itself is a family of crates that move together. This crate depends on
+//! the matching set for you, so an application lists `gpui-kit` alone.
+//! `use gpui_kit::*;` is GPUI, and each layer is reachable by name:
 //!
 //! | Path            | Crate             | Feature          |
 //! | --------------- | ----------------- | ---------------- |
 //! | `gpui_kit::*`   | `gpui`            | always           |
-//! | `platform`      | `gpui_platform`   | desktop / web    |
+//! | `platform`      | `gpui_platform`   | always           |
 //! | [`base`]        | `gpui-base`       | always           |
 //! | [`component`]   | `gpui-component`  | `component` (on) |
 //! | [`assets`]      | `gpui-kit-assets` | `assets` (on)    |
 //!
-//! On desktop and web, `application` opens the platform. Mobile applications
-//! supply their backend to `Application::with_platform`. [`init`] initializes the enabled
-//! layers:
+//! `application` opens the platform. [`init`] initializes the enabled layers:
 //!
 //! ```no_run
 //! use gpui_kit::{component::label::Label, *};
@@ -41,9 +38,6 @@
 //!         });
 //! }
 //! ```
-//!
-//! Enable `gpui-fast` to select GPUI Fast for the core, platform, and enabled
-//! layers without changing imports. Upstream remains the default backend.
 //!
 //! See [`component`] for the same program with the styled component library.
 
@@ -88,27 +82,21 @@ macro_rules! actions {
 // import gpui-kit without needing to know which GPUI crates implement it.
 // Keep GPUI APIs available through the Kit root and preserve the published
 // #[gpui_kit::test] macro. Do not replace it with Rust's built-in #[test].
-// A future switch to official GPUI crates is an internal dependency migration,
-// not a reason to steer Kit users toward gpui:: paths or require import changes.
 // Keep the existing gpui namespace re-export hidden for source compatibility;
 // it is not the recommended application API. It names this crate rather than
 // the GPUI crate: `gpui_kit::gpui::Window` is still GPUI's `Window` through the
 // glob below, and applications can alias the Kit as `gpui`
 // (`extern crate gpui_kit as gpui;`) so GPUI macro output resolves through the
-// Kit whichever GPUI it is built on. Pointing this at the GPUI crate would make
+// Kit. Pointing this at the GPUI crate would make
 // that alias ambiguous (E0659) wherever `gpui_kit::*` is glob-imported.
 //
 // With test-support, the glob below includes GPUI's test macro. Test modules
 // should import their Kit types explicitly to avoid shadowing Rust's #[test].
-#[cfg(not(feature = "gpui-fast"))]
 pub use ::gpui::*;
-#[cfg(feature = "gpui-fast")]
-pub use ::gpui_fast::*;
 
-// Kit-only consumers must keep facade-aware macro paths on either backend.
-// `gpui_macros` is the `gpui-pre-macros` snapshot, whose expansion names GPUI
-// through this crate; official `gpui-macros` emits `::gpui::`, which binds to
-// the official crate even when the Kit is built on GPUI Fast.
+// Kit-only consumers must keep facade-aware macro paths. `gpui_macros` is the
+// `gpui-pre-macros` snapshot, whose expansion names GPUI through this crate;
+// GPUI's own `gpui-fast-macros` emits `::gpui::`.
 #[cfg(any(feature = "inspector", debug_assertions))]
 pub use gpui_macros::derive_inspector_reflection;
 pub use gpui_macros::{
@@ -129,18 +117,10 @@ pub use crate as gpui;
 /// `#[derive(IntoElement)]` after `use gpui_kit::prelude::*;` uses the Kit's
 /// facade-aware macro while the traits stay GPUI's.
 pub mod prelude {
-    #[cfg(not(feature = "gpui-fast"))]
     pub use ::gpui::prelude::*;
-    #[cfg(feature = "gpui-fast")]
-    pub use ::gpui_fast::prelude::*;
 
     pub use crate::{IntoElement, Render, VisualContext};
 }
-
-/// Whether this build selected GPUI Fast. Crates layered on the Kit that keep
-/// a backend feature of their own check it at compile time to stay in step.
-#[doc(hidden)]
-pub const GPUI_FAST: bool = cfg!(feature = "gpui-fast");
 
 /// UI integration testing: render real components in headless windows, dispatch
 /// pointer and keyboard events, and assert state, focus, layout and callbacks.
@@ -148,25 +128,11 @@ pub const GPUI_FAST: bool = cfg!(feature = "gpui-fast");
 #[cfg(feature = "test-support")]
 pub mod test;
 
-#[cfg(all(feature = "driver", not(target_family = "wasm")))]
+#[cfg(feature = "driver")]
 pub mod driver;
 
 pub use ::gpui_base as base;
-#[cfg(all(
-    not(any(target_os = "ios", target_os = "android")),
-    feature = "gpui-fast"
-))]
-pub use ::gpui_fast_platform as platform;
-#[cfg(all(target_family = "wasm", feature = "gpui-fast"))]
-pub use ::gpui_fast_web as web;
-#[cfg(all(
-    not(any(target_os = "ios", target_os = "android")),
-    not(feature = "gpui-fast")
-))]
 pub use ::gpui_platform as platform;
-#[cfg(all(target_family = "wasm", not(feature = "gpui-fast")))]
-pub use ::gpui_web as web;
-pub use gpui_base::is_mobile;
 
 /// The styled component library.
 ///
@@ -213,13 +179,13 @@ pub fn open_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
-    #[cfg(all(feature = "driver", not(target_family = "wasm")))]
+    #[cfg(feature = "driver")]
     let options = driver::prepare_window(options, cx);
     let built = std::rc::Rc::new(std::cell::RefCell::new(None));
     let window = cx.open_window(options, {
         let built = built.clone();
         move |window, cx| {
-            #[cfg(all(feature = "driver", not(target_family = "wasm")))]
+            #[cfg(feature = "driver")]
             driver::window_opened(window);
             let view = build(window, cx);
             *built.borrow_mut() = Some(view.clone());
@@ -236,8 +202,6 @@ pub fn open_window<V: Render>(
     })
 }
 
-// Mobile applications provide their platform with `Application::with_platform`.
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub use platform::application;
 
 /// Initializes every enabled layer. Call it once, before using anything else.

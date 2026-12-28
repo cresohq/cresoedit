@@ -146,10 +146,10 @@ impl Kbd {
     /// Return the OS-specific keybinding string for `key` using the runtime
     /// [`OperatingSystem`] (e.g. `cx.platform_info().os`).
     ///
-    /// macOS/iOS: https://support.apple.com/en-us/HT201236
+    /// macOS: https://support.apple.com/en-us/HT201236
     /// Windows/Linux: https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
     pub(crate) fn format_for_os(key: &Keystroke, os: OperatingSystem) -> String {
-        let is_apple = matches!(os, OperatingSystem::Mac | OperatingSystem::Ios);
+        let is_apple = os == OperatingSystem::Mac;
         let separator = if is_apple { "" } else { "+" };
 
         let mut parts = vec![];
@@ -368,88 +368,116 @@ mod tests {
             "⇧⌘E"
         );
 
-        for apple in [OperatingSystem::Mac, OperatingSystem::Ios] {
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-a").unwrap(), apple),
-                "⌘A"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd--").unwrap(), apple),
-                "⌘-"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-+").unwrap(), apple),
-                "⌘+"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-enter").unwrap(), apple),
-                "⌘⏎"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-f12").unwrap(), apple),
-                "⌘F12"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("shift-pagedown").unwrap(), apple),
-                "⇧Page Down"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("shift-pageup").unwrap(), apple),
-                "⇧Page Up"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("shift-space").unwrap(), apple),
-                "⇧Space"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-ctrl-a").unwrap(), apple),
-                "⌃⌘A"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-alt-backspace").unwrap(), apple),
-                "⌥⌘⌫"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("shift-delete").unwrap(), apple),
-                "⇧⌫"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-ctrl-shift-a").unwrap(), apple),
-                "⌃⇧⌘A"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("cmd-ctrl-shift-alt-a").unwrap(), apple),
-                "⌃⌥⇧⌘A"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("fn-a").unwrap(), apple),
-                "fnA"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("fn-ctrl-a").unwrap(), apple),
-                "fn⌃A"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("escape").unwrap(), apple),
-                "⎋"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("left").unwrap(), apple),
-                "←"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("right").unwrap(), apple),
-                "→"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("up").unwrap(), apple),
-                "↑"
-            );
-            assert_eq!(
-                Kbd::format_for_os(&Keystroke::parse("down").unwrap(), apple),
-                "↓"
-            );
-        }
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("cmd-a").unwrap(), OperatingSystem::Mac),
+            "⌘A"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("cmd--").unwrap(), OperatingSystem::Mac),
+            "⌘-"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("cmd-+").unwrap(), OperatingSystem::Mac),
+            "⌘+"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("cmd-enter").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⌘⏎"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("cmd-f12").unwrap(), OperatingSystem::Mac),
+            "⌘F12"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("shift-pagedown").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⇧Page Down"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("shift-pageup").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⇧Page Up"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("shift-space").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⇧Space"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("cmd-ctrl-a").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⌃⌘A"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("cmd-alt-backspace").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⌥⌘⌫"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("shift-delete").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⇧⌫"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("cmd-ctrl-shift-a").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⌃⇧⌘A"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("cmd-ctrl-shift-alt-a").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "⌃⌥⇧⌘A"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("fn-a").unwrap(), OperatingSystem::Mac),
+            "fnA"
+        );
+        assert_eq!(
+            Kbd::format_for_os(
+                &Keystroke::parse("fn-ctrl-a").unwrap(),
+                OperatingSystem::Mac
+            ),
+            "fn⌃A"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("escape").unwrap(), OperatingSystem::Mac),
+            "⎋"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("left").unwrap(), OperatingSystem::Mac),
+            "←"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("right").unwrap(), OperatingSystem::Mac),
+            "→"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("up").unwrap(), OperatingSystem::Mac),
+            "↑"
+        );
+        assert_eq!(
+            Kbd::format_for_os(&Keystroke::parse("down").unwrap(), OperatingSystem::Mac),
+            "↓"
+        );
 
         for non_apple in [OperatingSystem::Windows, OperatingSystem::Linux] {
             assert_eq!(

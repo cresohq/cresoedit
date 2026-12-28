@@ -75,9 +75,7 @@ creso-ui-pilot = { path = "crates/creso-ui-pilot" }
 creso-ui-shared = { path = "crates/creso-ui-shared" }
 creso-ui-terminal = { path = "crates/creso-ui-terminal" }
 
-# Without default features: the defaults also enable `gpui-pre` (pulling in the unused upstream
-# `gpui` engine alongside `gpui-fast`). `web-threads` (also a default) only matters for wasm.
-gpui-kit = { version = "1.1", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "speech", "tree-sitter"] }
+gpui-kit = { version = "1.1", default-features = false, features = ["component", "assets", "x11", "speech", "tree-sitter"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
@@ -183,40 +181,26 @@ strip = "symbols"
 # Every GPUI crate comes from vendor/, for all platforms, and so do other crates we patch. See
 # vendor/README.md for their origin and our changes.
 [patch.crates-io]
-gpui = { path = "vendor/gpui" }
 gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
 gpui-component-macros = { path = "vendor/gpui-component-macros" }
 gpui-fast = { path = "vendor/gpui-fast" }
 gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
 gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
-gpui-fast-ios = { path = "vendor/gpui-fast-ios" }
 gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
 gpui-fast-macos = { path = "vendor/gpui-fast-macos" }
 gpui-fast-macros = { path = "vendor/gpui-fast-macros" }
 gpui-fast-platform = { path = "vendor/gpui-fast-platform" }
 gpui-fast-scheduler = { path = "vendor/gpui-fast-scheduler" }
-gpui-fast-web = { path = "vendor/gpui-fast-web" }
 gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
 gpui-kit = { path = "vendor/gpui-kit" }
 gpui-kit-assets = { path = "vendor/gpui-kit-assets" }
-gpui-macros = { path = "vendor/gpui-macros" }
 gpui-pre-macros = { path = "vendor/gpui-pre-macros" }
 gpui_bench_metrics = { path = "vendor/gpui_bench_metrics" }
 gpui_derive_refineable = { path = "vendor/gpui_derive_refineable" }
 gpui_http_client = { path = "vendor/gpui_http_client" }
-gpui_platform = { path = "vendor/gpui_platform" }
-gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
-gpui_platform_ios = { path = "vendor/gpui_platform_ios" }
-gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
-gpui_platform_macos = { path = "vendor/gpui_platform_macos" }
-gpui_platform_web = { path = "vendor/gpui_platform_web" }
-gpui_platform_windows = { path = "vendor/gpui_platform_windows" }
 gpui_refineable = { path = "vendor/gpui_refineable" }
-gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
-gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
-gpui_scheduler = { path = "vendor/gpui_scheduler" }
 gpui_shared_string = { path = "vendor/gpui_shared_string" }
 gpui_sum_tree = { path = "vendor/gpui_sum_tree" }
 gpui_util = { path = "vendor/gpui_util" }

@@ -10,9 +10,6 @@
 //! cargo test --release -p gpui-component --test command_bench -- --ignored --nocapture --test-threads=1
 //! ```
 
-#[cfg(feature = "gpui-fast")]
-extern crate gpui_fast as gpui;
-
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     sync::atomic::{AtomicU64, Ordering},

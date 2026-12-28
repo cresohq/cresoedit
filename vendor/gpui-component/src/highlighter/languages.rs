@@ -8,15 +8,15 @@ pub enum Language {
     Plain,
     #[cfg(feature = "tree-sitter-astro")]
     Astro,
-    #[cfg(all(feature = "tree-sitter-bash", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-bash")]
     Bash,
-    #[cfg(all(feature = "tree-sitter-c", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-c")]
     C,
-    #[cfg(all(feature = "tree-sitter-cmake", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-cmake")]
     CMake,
-    #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-csharp")]
     CSharp,
-    #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-cpp")]
     Cpp,
     #[cfg(feature = "tree-sitter-css")]
     Css,
@@ -42,7 +42,7 @@ pub enum Language {
     JsDoc,
     #[cfg(feature = "tree-sitter-kotlin")]
     Kotlin,
-    #[cfg(all(feature = "tree-sitter-lua", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-lua")]
     Lua,
     #[cfg(feature = "tree-sitter-make")]
     Make,
@@ -62,11 +62,11 @@ pub enum Language {
     Rust,
     #[cfg(feature = "tree-sitter-scala")]
     Scala,
-    #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-sql")]
     Sql,
     #[cfg(feature = "tree-sitter-svelte")]
     Svelte,
-    #[cfg(all(feature = "tree-sitter-swift", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-swift")]
     Swift,
     #[cfg(feature = "tree-sitter-toml")]
     Toml,
@@ -97,7 +97,7 @@ impl From<Language> for SharedString {
 /// query, which runs against the C++ grammar unchanged. Zed and Neovim
 /// chain the two under C++, C first so the C++-specific rules win where
 /// they overlap; the same chain is built here, once.
-#[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+#[cfg(feature = "tree-sitter-cpp")]
 fn cpp_highlights_query() -> &'static str {
     use std::sync::OnceLock;
 
@@ -142,15 +142,15 @@ impl Language {
             Self::Plain => "text",
             #[cfg(feature = "tree-sitter-astro")]
             Self::Astro => "astro",
-            #[cfg(all(feature = "tree-sitter-bash", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-bash")]
             Self::Bash => "bash",
-            #[cfg(all(feature = "tree-sitter-c", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-c")]
             Self::C => "c",
-            #[cfg(all(feature = "tree-sitter-cmake", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cmake")]
             Self::CMake => "cmake",
-            #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-csharp")]
             Self::CSharp => "csharp",
-            #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cpp")]
             Self::Cpp => "cpp",
             #[cfg(feature = "tree-sitter-css")]
             Self::Css => "css",
@@ -176,7 +176,7 @@ impl Language {
             Self::JsDoc => "jsdoc",
             #[cfg(feature = "tree-sitter-kotlin")]
             Self::Kotlin => "kotlin",
-            #[cfg(all(feature = "tree-sitter-lua", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-lua")]
             Self::Lua => "lua",
             #[cfg(feature = "tree-sitter-make")]
             Self::Make => "make",
@@ -196,11 +196,11 @@ impl Language {
             Self::Rust => "rust",
             #[cfg(feature = "tree-sitter-scala")]
             Self::Scala => "scala",
-            #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-sql")]
             Self::Sql => "sql",
             #[cfg(feature = "tree-sitter-svelte")]
             Self::Svelte => "svelte",
-            #[cfg(all(feature = "tree-sitter-swift", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-swift")]
             Self::Swift => "swift",
             #[cfg(feature = "tree-sitter-toml")]
             Self::Toml => "toml",
@@ -226,15 +226,15 @@ impl Language {
             "json" | "jsonc" => Some(Self::Json),
             #[cfg(feature = "tree-sitter-astro")]
             "astro" => Some(Self::Astro),
-            #[cfg(all(feature = "tree-sitter-bash", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-bash")]
             "bash" | "sh" => Some(Self::Bash),
-            #[cfg(all(feature = "tree-sitter-c", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-c")]
             "c" => Some(Self::C),
-            #[cfg(all(feature = "tree-sitter-cmake", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cmake")]
             "cmake" => Some(Self::CMake),
-            #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cpp")]
             "cpp" | "c++" => Some(Self::Cpp),
-            #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-csharp")]
             "csharp" | "cs" => Some(Self::CSharp),
             #[cfg(feature = "tree-sitter-css")]
             "css" | "scss" => Some(Self::Css),
@@ -260,7 +260,7 @@ impl Language {
             "jsdoc" => Some(Self::JsDoc),
             #[cfg(feature = "tree-sitter-kotlin")]
             "kt" | "kts" | "ktm" | "kotlin" => Some(Self::Kotlin),
-            #[cfg(all(feature = "tree-sitter-lua", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-lua")]
             "lua" => Some(Self::Lua),
             #[cfg(feature = "tree-sitter-make")]
             "make" | "makefile" => Some(Self::Make),
@@ -280,11 +280,11 @@ impl Language {
             "rust" | "rs" => Some(Self::Rust),
             #[cfg(feature = "tree-sitter-scala")]
             "scala" => Some(Self::Scala),
-            #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-sql")]
             "sql" => Some(Self::Sql),
             #[cfg(feature = "tree-sitter-svelte")]
             "svelte" => Some(Self::Svelte),
-            #[cfg(all(feature = "tree-sitter-swift", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-swift")]
             "swift" => Some(Self::Swift),
             #[cfg(feature = "tree-sitter-toml")]
             "toml" => Some(Self::Toml),
@@ -335,7 +335,7 @@ impl Language {
                 languages.push("css");
                 #[cfg(feature = "tree-sitter-html")]
                 languages.push("html");
-                #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+                #[cfg(feature = "tree-sitter-sql")]
                 languages.push("sql");
                 #[cfg(feature = "tree-sitter-typescript")]
                 languages.push("typescript");
@@ -356,7 +356,7 @@ impl Language {
                 languages.push("css");
                 #[cfg(feature = "tree-sitter-html")]
                 languages.push("html");
-                #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+                #[cfg(feature = "tree-sitter-sql")]
                 languages.push("sql");
                 languages.push("typescript");
                 #[cfg(feature = "tree-sitter-javascript")]
@@ -464,14 +464,14 @@ impl Language {
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-c", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-c")]
             Self::C => (
                 tree_sitter_c::LANGUAGE,
                 tree_sitter_c::HIGHLIGHT_QUERY,
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cpp")]
             Self::Cpp => (tree_sitter_cpp::LANGUAGE, cpp_highlights_query(), "", ""),
             #[cfg(feature = "tree-sitter-javascript")]
             Self::JavaScript => (
@@ -515,7 +515,7 @@ impl Language {
                 "",
                 tree_sitter_ruby::LOCALS_QUERY,
             ),
-            #[cfg(all(feature = "tree-sitter-bash", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-bash")]
             Self::Bash => (
                 tree_sitter_bash::LANGUAGE,
                 tree_sitter_bash::HIGHLIGHT_QUERY,
@@ -536,7 +536,7 @@ impl Language {
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-swift", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-swift")]
             Self::Swift => (
                 tree_sitter_swift::LANGUAGE,
                 tree_sitter_swift::HIGHLIGHTS_QUERY,
@@ -550,14 +550,14 @@ impl Language {
                 "",
                 tree_sitter_scala::LOCALS_QUERY,
             ),
-            #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-sql")]
             Self::Sql => (
                 tree_sitter_sequel::LANGUAGE,
                 tree_sitter_sequel::HIGHLIGHTS_QUERY,
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-csharp")]
             Self::CSharp => (
                 tree_sitter_c_sharp::LANGUAGE,
                 tree_sitter_c_sharp::HIGHLIGHTS_QUERY,
@@ -580,7 +580,7 @@ impl Language {
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-cmake", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cmake")]
             Self::CMake => (
                 tree_sitter_cmake::LANGUAGE,
                 tree_sitter_cmake::HIGHLIGHTS_QUERY,
@@ -650,7 +650,7 @@ impl Language {
                 "",
                 "",
             ),
-            #[cfg(all(feature = "tree-sitter-lua", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-lua")]
             Self::Lua => (
                 tree_sitter_lua::LANGUAGE,
                 include_str!("languages/lua/highlights.scm"),
@@ -700,17 +700,17 @@ mod tests {
         assert_eq!(Language::Rust.name(), "rust");
         #[cfg(feature = "tree-sitter-go")]
         assert_eq!(Language::Go.name(), "go");
-        #[cfg(all(feature = "tree-sitter-c", not(target_family = "wasm")))]
+        #[cfg(feature = "tree-sitter-c")]
         assert_eq!(Language::C.name(), "c");
-        #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+        #[cfg(feature = "tree-sitter-cpp")]
         assert_eq!(Language::Cpp.name(), "cpp");
-        #[cfg(all(feature = "tree-sitter-sql", not(target_family = "wasm")))]
+        #[cfg(feature = "tree-sitter-sql")]
         assert_eq!(Language::Sql.name(), "sql");
         #[cfg(feature = "tree-sitter-javascript")]
         assert_eq!(Language::JavaScript.name(), "javascript");
         #[cfg(feature = "tree-sitter-zig")]
         assert_eq!(Language::Zig.name(), "zig");
-        #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+        #[cfg(feature = "tree-sitter-csharp")]
         assert_eq!(Language::CSharp.name(), "csharp");
         #[cfg(feature = "tree-sitter-typescript")]
         assert_eq!(Language::TypeScript.name(), "typescript");
@@ -733,7 +733,7 @@ mod tests {
     /// opens unhighlighted, because tree-sitter-cpp's own query covers
     /// only the C++-specific nodes.
     #[test]
-    #[cfg(all(feature = "tree-sitter-cpp", not(target_family = "wasm")))]
+    #[cfg(feature = "tree-sitter-cpp")]
     fn test_cpp_highlights_query_chains_the_c_query() {
         let highlights = Language::Cpp.config().highlights;
         let c_query = tree_sitter_c::HIGHLIGHT_QUERY;
@@ -789,13 +789,13 @@ mod tests {
     #[test]
     fn test_highlights_compile_for_grammars_that_had_none() {
         let languages = [
-            #[cfg(all(feature = "tree-sitter-swift", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-swift")]
             Language::Swift,
-            #[cfg(all(feature = "tree-sitter-csharp", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-csharp")]
             Language::CSharp,
             #[cfg(feature = "tree-sitter-proto")]
             Language::Proto,
-            #[cfg(all(feature = "tree-sitter-cmake", not(target_family = "wasm")))]
+            #[cfg(feature = "tree-sitter-cmake")]
             Language::CMake,
         ];
         for language in languages {

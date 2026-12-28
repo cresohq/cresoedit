@@ -158,8 +158,7 @@ impl Textarea {
     ///
     /// `true` consumes the paste so nothing is inserted, `false` falls through
     /// to `clipboard.text()`. Copied files arrive as `ExternalPaths` through
-    /// the same hook. On web the clipboard reads `None`; image paste needs
-    /// async clipboard access and is out of scope.
+    /// the same hook.
     pub fn on_paste(
         mut self,
         handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,

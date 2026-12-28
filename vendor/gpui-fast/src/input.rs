@@ -18,11 +18,6 @@ use std::ops::Range;
 /// [`Window::notify_text_input_changed`] or [`Window::notify_text_selection_changed`]
 /// so native text services can invalidate their state.
 ///
-/// UIKit text input also needs `text_length_utf16` (or a bounded
-/// `text_input_editable_range`) and native selection updates through
-/// `set_selected_text_range`. Supply `selection_bounds_for_range` for native
-/// selection rectangles; it should return line/run fragments in one batch.
-///
 /// See [`InputHandler`] for details on how to implement each method.
 pub trait EntityInputHandler: 'static + Sized {
     /// See [`InputHandler::text_for_range`] for details

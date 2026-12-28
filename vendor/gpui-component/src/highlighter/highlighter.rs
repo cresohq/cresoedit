@@ -13,12 +13,12 @@ use std::ops::{ControlFlow, Range};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
 use std::time::Duration;
+use std::time::Instant;
 use sum_tree::Bias;
 use tree_sitter::{
     InputEdit, ParseOptions, Parser, Point, Query, QueryCursor, QueryCursorOptions,
     QueryCursorState, StreamingIterator, Tree,
 };
-use web_time::Instant;
 
 const MAX_INJECTION_RANGES: usize = 4096;
 const MAX_INJECTION_BYTES: usize = 512 * 1024;
@@ -4043,14 +4043,12 @@ mod tests {
     #[cfg(feature = "tree-sitter-languages")]
     fn test_shipped_queries_highlight_swift_csharp_proto_and_cmake() {
         let samples = [
-            #[cfg(not(target_family = "wasm"))]
             (
                 "swift",
                 "// a comment\nlet s = \"hi\"\n",
                 "// a comment",
                 "hi",
             ),
-            #[cfg(not(target_family = "wasm"))]
             (
                 "csharp",
                 "// a comment\nvar s = \"hi\";\n",
@@ -4063,7 +4061,6 @@ mod tests {
                 "// a comment",
                 "other.proto",
             ),
-            #[cfg(not(target_family = "wasm"))]
             (
                 "cmake",
                 // Not on the first line: the grammar's shebang rule there depends on a

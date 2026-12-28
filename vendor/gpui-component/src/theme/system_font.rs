@@ -22,10 +22,7 @@
 //! has one, and kept only when none of them is installed.
 //!
 //! GPUI panics when neither `.SystemUIFont` nor any family of its fallback
-//! stack is installed. On the web the text system starts with no fonts at
-//! all and only sees the ones the application adds, usually after `init`, so
-//! the probe does nothing while no font is installed: there would be nothing
-//! to name anyway.
+//! stack is installed.
 //!
 //! One caveat of asking by resolution: a stub text system (the headless
 //! tests') resolves every family to the same font, whose name is whichever
@@ -36,8 +33,6 @@
 //! `init` overwrites it, as applications that set their own UI font do.
 
 use gpui::{App, SharedString, font};
-
-use super::mono_font::no_fonts_installed;
 
 /// The virtual family GPUI resolves on every platform.
 const SYSTEM_UI_FONT: &str = ".SystemUIFont";
@@ -50,9 +45,6 @@ const BOLD_ALTERNATES: &[&str] = &["Noto Sans", "DejaVu Sans", "Liberation Sans"
 /// resolves it to, when that differs. Any other family is left alone.
 pub(super) fn resolve_default_font(cx: &mut App) {
     if cx.global::<super::Theme>().font_family != SYSTEM_UI_FONT {
-        return;
-    }
-    if no_fonts_installed(cx) {
         return;
     }
     let text_system = cx.text_system();

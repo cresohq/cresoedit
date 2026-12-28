@@ -1,7 +1,7 @@
 use parking_lot::Mutex;
 use std::time::Duration;
 
-pub use web_time::{Instant, SystemTime};
+pub use std::time::{Instant, SystemTime};
 
 pub trait Clock {
     fn utc_now(&self) -> SystemTime;

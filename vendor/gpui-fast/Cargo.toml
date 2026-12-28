@@ -81,7 +81,6 @@ test-support = [
     "dep:env_logger",
     "dep:futures-concurrency",
     "dep:postage",
-    "dep:web-time",
 ]
 wayland = []
 x11 = []
@@ -96,6 +95,11 @@ features = ["enumn"]
 
 [dependencies.anyhow]
 version = "1.0.86"
+
+[dependencies.async-channel]
+version = "2.5"
+features = ["std"]
+default-features = false
 
 [dependencies.async-task]
 version = "4.8.0"
@@ -232,6 +236,9 @@ version = "0.12.1"
 
 [dependencies.pin-project]
 version = "1.1.10"
+
+[dependencies.pollster]
+version = "1.0.3"
 
 [dependencies.postage]
 version = "0.5"
@@ -373,22 +380,14 @@ features = [
 [dependencies.waker-fn]
 version = "1.2.0"
 
-[dependencies.web-time]
-version = "1.1.0"
-optional = true
-
-[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies.async-channel]
-version = "2.5"
-default-features = false
-
-[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies.libc]
+[target.'cfg(target_os = "linux")'.dependencies.libc]
 version = "0.2"
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-foundation]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-foundation]
 version = "0.3.2"
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.objc2-core-video]
+[target.'cfg(target_os = "macos")'.dependencies.objc2-core-video]
 version = "0.3.2"
 features = [
     "CVBuffer",
@@ -397,48 +396,25 @@ features = [
 ]
 default-features = false
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies.async-io]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies.async-io]
 version = "2.6"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies.async-tungstenite]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies.async-tungstenite]
 version = "0.33"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies.dioxus-cli-config]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies.dioxus-cli-config]
 version = "0.7.10"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies.dioxus-devtools-types]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies.dioxus-devtools-types]
 version = "0.7.10"
 optional = true
 
-[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies.subsecond]
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies.subsecond]
 version = "0.7.10"
 optional = true
-
-[target.'cfg(not(all(target_arch = "wasm32", target_os = "unknown")))'.dependencies.async-channel]
-version = "2.5"
-features = ["std"]
-default-features = false
-
-[target.'cfg(not(target_family = "wasm"))'.dependencies.pollster]
-version = "1.0.3"
-
-[target.'cfg(target_family = "wasm")'.dependencies.getrandom]
-version = "0.3.4"
-features = ["wasm_js"]
-
-[target.'cfg(target_family = "wasm")'.dependencies.jiff]
-version = "1"
-features = ["js"]
-
-[target.'cfg(target_family = "wasm")'.dependencies.uuid]
-version = "1.1"
-features = [
-    "serde",
-    "js",
-]
 
 [target.'cfg(target_os = "macos")'.dependencies.log]
 version = "0.4"

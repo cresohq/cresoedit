@@ -64,7 +64,7 @@ impl FrameState {
     }
 }
 
-#[cfg(all(not(target_family = "wasm"), any(test, feature = "headless-renderer")))]
+#[cfg(any(test, feature = "headless-renderer"))]
 pub(crate) fn check_headless_device(
     context: &crate::WgpuContext,
     state: &mut FrameState,
@@ -258,8 +258,6 @@ pub(crate) fn record_frame(
     size: gpui::Size<gpui::DevicePixels>,
     clear_color: wgpu::Color,
 ) -> Result<bool> {
-    // `Queue::submit` returns `None` on Browser WebGPU (wgpu 31), so callers
-    // must not treat `Option<SubmissionIndex>::None` as declining the frame.
     record_into(renderer, scene, frame_view, size, clear_color)?;
     Ok(true)
 }
@@ -1060,5 +1058,5 @@ fn draw_batch(
     );
 }
 
-#[cfg(all(test, feature = "test-support", not(target_family = "wasm")))]
+#[cfg(all(test, feature = "test-support"))]
 mod tests;

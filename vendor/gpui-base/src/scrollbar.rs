@@ -1,7 +1,7 @@
 use std::{cell::Cell, ops::Deref, panic::Location, rc::Rc};
 
 use std::time::Duration;
-use web_time::Instant;
+use std::time::Instant;
 
 use crate::{
     AxisExt,
@@ -1748,10 +1748,7 @@ impl Element for Scrollbar {
                         );
                     };
                     // GPUI Fast keeps the layer bounds to record scroll layers.
-                    #[cfg(feature = "gpui-fast")]
                     window.paint_layer(hitbox_bounds, paint);
-                    #[cfg(not(feature = "gpui-fast"))]
-                    window.paint_layer(paint);
 
                     window.on_mouse_event({
                         let state = scrollbar_state.clone();

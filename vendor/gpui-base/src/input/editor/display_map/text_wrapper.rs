@@ -10,7 +10,7 @@ use monospace::{MonospaceWidths, is_printable_ascii};
 use std::borrow::Cow;
 use std::ops::Range;
 use std::rc::Rc;
-use web_time::Instant;
+use std::time::Instant;
 use wrap_width::{MeasuredWrap, WidthRange};
 
 use gpui::{
@@ -3367,7 +3367,7 @@ mod tests {
         cx: &mut App,
     ) -> std::time::Duration {
         let start = std::time::Instant::now();
-        let deadline = web_time::Instant::now() + std::time::Duration::from_millis(4);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(4);
         wrapper.begin_wrap_width(Some(width), cx);
         if wrapper.has_stale_rows() {
             let line_count = wrapper.lines_count();

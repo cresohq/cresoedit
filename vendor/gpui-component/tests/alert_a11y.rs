@@ -3,9 +3,6 @@
 //! The title and a plain-string message are drawn as bare text, which GPUI
 //! keeps out of the accessibility tree, so `Alert` has to name them itself.
 
-#[cfg(feature = "gpui-fast")]
-extern crate gpui_fast as gpui;
-
 use gpui::{
     Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, px, size,
 };

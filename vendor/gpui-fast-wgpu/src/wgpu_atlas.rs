@@ -8,7 +8,6 @@ use gpui::{
 use gpui_util::collections::FxHashMap;
 use parking_lot::Mutex;
 use std::{borrow::Cow, ops, sync::Arc};
-#[cfg(not(target_family = "wasm"))]
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -39,7 +38,6 @@ fn etagere_point_to_device(point: etagere::Point) -> Point<DevicePixels> {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 #[derive(Default)]
 struct ReclaimPollState {
     running: bool,
@@ -52,7 +50,6 @@ pub struct WgpuAtlas {
     glyphs_invalidated: AtlasInvalidationFlag,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl Drop for WgpuAtlas {
     fn drop(&mut self) {
         self.state.lock().backend.reclaim_poll.lock().stopped = true;
@@ -74,7 +71,6 @@ struct WgpuAtlasTextures {
     next_texture_generation: u64,
     dropped_textures: bool,
     dropped_texture_count: u64,
-    #[cfg(not(target_family = "wasm"))]
     reclaim_poll: Arc<Mutex<ReclaimPollState>>,
 }
 
@@ -101,7 +97,6 @@ impl WgpuAtlas {
             next_texture_generation: 0,
             dropped_textures: false,
             dropped_texture_count: 0,
-            #[cfg(not(target_family = "wasm"))]
             reclaim_poll: Arc::new(Mutex::new(ReclaimPollState::default())),
         });
         let glyphs_invalidated = state.glyphs_invalidated_flag();
@@ -127,7 +122,6 @@ impl WgpuAtlas {
         std::mem::take(&mut self.state.lock().backend.dropped_textures)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     pub fn schedule_reclaim_poll(&self) {
         let (device, queue, reclaim_poll) = {
             let lock = self.state.lock();
@@ -140,7 +134,6 @@ impl WgpuAtlas {
         Self::schedule_reclaim_poll_with(device, queue, reclaim_poll);
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn schedule_reclaim_poll_with(
         device: Arc<wgpu::Device>,
         queue: Arc<wgpu::Queue>,
@@ -264,11 +257,8 @@ impl WgpuAtlas {
             textures.storage = WgpuAtlasStorage::default();
             textures.pending_uploads.clear();
             textures.dropped_textures = false;
-            #[cfg(not(target_family = "wasm"))]
-            {
-                textures.reclaim_poll.lock().stopped = true;
-                textures.reclaim_poll = Arc::new(Mutex::new(ReclaimPollState::default()));
-            }
+            textures.reclaim_poll.lock().stopped = true;
+            textures.reclaim_poll = Arc::new(Mutex::new(ReclaimPollState::default()));
         });
     }
 }
@@ -283,7 +273,6 @@ impl PlatformAtlas for WgpuAtlas {
     }
 
     fn remove(&self, key: &AtlasKey) {
-        #[cfg(not(target_family = "wasm"))]
         let reclaim_targets = {
             let mut lock = self.state.lock();
             let dropped_before = lock.backend.dropped_texture_count;
@@ -296,9 +285,6 @@ impl PlatformAtlas for WgpuAtlas {
                 )
             })
         };
-        #[cfg(target_family = "wasm")]
-        self.state.lock().remove(key);
-        #[cfg(not(target_family = "wasm"))]
         if let Some((device, queue, reclaim_poll)) = reclaim_targets {
             match device.poll(wgpu::PollType::Poll) {
                 Ok(wgpu::PollStatus::QueueEmpty) => {}
@@ -309,7 +295,6 @@ impl PlatformAtlas for WgpuAtlas {
     }
 
     fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
-        #[cfg(not(target_family = "wasm"))]
         let reclaim_targets = {
             let mut lock = self.state.lock();
             let dropped_before = lock.backend.dropped_texture_count;
@@ -322,9 +307,6 @@ impl PlatformAtlas for WgpuAtlas {
                 )
             })
         };
-        #[cfg(target_family = "wasm")]
-        self.state.lock().remove_where(predicate);
-        #[cfg(not(target_family = "wasm"))]
         if let Some((device, queue, reclaim_poll)) = reclaim_targets {
             match device.poll(wgpu::PollType::Poll) {
                 Ok(wgpu::PollStatus::QueueEmpty) => {}
@@ -672,7 +654,7 @@ fn swizzle_upload_data<'a>(bytes: &'a [u8], format: wgpu::TextureFormat) -> Cow<
     }
 }
 
-#[cfg(all(test, not(target_family = "wasm")))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use gpui::block_on;

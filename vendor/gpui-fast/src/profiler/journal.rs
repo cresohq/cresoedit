@@ -903,7 +903,7 @@ pub(crate) fn observe_power(cx: &App) {
 /// memory the kernel maps into the process, without a syscall.
 fn system_suspended_time() -> Option<Duration> {
     cfg_select! {
-        any(target_os = "linux", target_os = "android") => {
+        target_os = "linux" => {
             // CLOCK_BOOTTIME is CLOCK_MONOTONIC plus time spent suspended:
             // https://man7.org/linux/man-pages/man2/clock_gettime.2.html
             let awake = read_clock(libc::CLOCK_MONOTONIC)?;
@@ -966,7 +966,7 @@ fn system_suspended_time() -> Option<Duration> {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "android"))]
+#[cfg(target_os = "linux")]
 fn read_clock(clock: libc::clockid_t) -> Option<Duration> {
     let mut time = libc::timespec {
         tv_sec: 0,

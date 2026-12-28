@@ -1,7 +1,7 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    BackGestureEvent, Bounds, Capslock, Context, Empty, Instant, IntoElement, Keystroke,
-    LongPressEvent, Modifiers, Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
+    Bounds, Capslock, Context, Empty, Instant, IntoElement, Keystroke, LongPressEvent, Modifiers,
+    Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,
 };
 use smallvec::SmallVec;
 use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
@@ -424,7 +424,7 @@ impl ClickEvent {
     ///
     /// `Keyboard`: false, keyboard clicks only work if an element is already focused
     /// `Mouse`: Whether this was the first focusing click
-    /// `Touch`: false, mobile windows are already active when tappable
+    /// `Touch`: false
     pub fn first_focus(&self) -> bool {
         match self {
             ClickEvent::Keyboard(_) => false,
@@ -844,8 +844,6 @@ pub enum PlatformInput {
     LongPress(LongPressEvent),
     /// A direct touch drag claimed by an element.
     TouchDrag(TouchDragEvent),
-    /// A back-navigation gesture recognized by the platform.
-    BackGesture(BackGestureEvent),
     /// Files were dragged and dropped onto the window.
     FileDrop(FileDropEvent),
     /// A raw touch event on a touch screen.
@@ -867,7 +865,6 @@ impl PlatformInput {
             PlatformInput::Pinch(event) => Some(event),
             PlatformInput::LongPress(event) => Some(event),
             PlatformInput::TouchDrag(event) => Some(event),
-            PlatformInput::BackGesture(event) => Some(event),
             PlatformInput::FileDrop(event) => Some(event),
             PlatformInput::Touch(_) => None,
         }
@@ -887,7 +884,6 @@ impl PlatformInput {
             PlatformInput::Pinch(_) => None,
             PlatformInput::LongPress(_) => None,
             PlatformInput::TouchDrag(_) => None,
-            PlatformInput::BackGesture(_) => None,
             PlatformInput::FileDrop(_) => None,
             PlatformInput::Touch(_) => None,
         }
@@ -909,7 +905,6 @@ impl PlatformInput {
             PlatformInput::Pinch(_) => "pinch",
             PlatformInput::LongPress(_) => "long_press",
             PlatformInput::TouchDrag(_) => "touch_drag",
-            PlatformInput::BackGesture(_) => "back_gesture",
             PlatformInput::FileDrop(_) => "file_drop",
             PlatformInput::Touch(_) => "touch",
         }
@@ -931,7 +926,6 @@ impl PlatformInput {
             | PlatformInput::Pinch(_)
             | PlatformInput::LongPress(_)
             | PlatformInput::TouchDrag(_)
-            | PlatformInput::BackGesture(_)
             | PlatformInput::FileDrop(_) => None,
         }
     }

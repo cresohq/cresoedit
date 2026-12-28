@@ -50,13 +50,9 @@ fn installed_default_mono_font_family(cx: &App) -> SharedString {
     RESOLVED
         .get_or_init(|| {
             let default = default_mono_font_family();
-            let family = if no_fonts_installed(cx) {
-                SYSTEM_UI_FONT.into()
-            } else {
-                first_installed(&default, MONO_FONT_ALTERNATES, |family| {
-                    family_is_installed(cx, family)
-                })
-            };
+            let family = first_installed(&default, MONO_FONT_ALTERNATES, |family| {
+                family_is_installed(cx, family)
+            });
             if family != default {
                 tracing::warn!(
                     "Monospace font {default:?} is not installed, using {family:?} instead."
@@ -83,9 +79,6 @@ fn installed_default_mono_font_family(cx: &App) -> SharedString {
 /// macOS, for instance), which is the missing family's resolution too —
 /// and the probes only ask about the platform's monospace defaults, none
 /// of which is a fallback-stack family.
-///
-/// Resolving panics where no font at all is installed (the web, before the
-/// application adds its own), so the caller guards for that first.
 pub(super) fn family_is_installed(cx: &App, family: &str) -> bool {
     let text_system = cx.text_system();
     let installed = text_system.resolve_font(&font(family));
@@ -96,26 +89,6 @@ pub(super) fn family_is_installed(cx: &App, family: &str) -> bool {
 /// A family nothing installs, so what it resolves to is the text system's
 /// fallback for a missing family.
 const MISSING_FONT_FAMILY: &str = "gpui-kit-font-that-is-not-installed";
-
-/// Whether the text system has no fonts at all: the web, before the
-/// application adds its own, where resolving would panic and there is
-/// nothing to pick anyway. Enumerating the families is cheap there (they
-/// are the application's own embedded fonts); on the desktop it would be
-/// the full system scan the probes exist to avoid, so it is never asked.
-pub(super) fn no_fonts_installed(cx: &App) -> bool {
-    cfg!(target_family = "wasm") && installed_font_names(cx).is_empty()
-}
-
-/// The families installed on the machine, listed once per process.
-///
-/// Enumerating fonts costs around a hundred milliseconds on macOS, so the
-/// desktop probes resolve single families instead
-/// ([`family_is_installed`]); this list is only read where the web
-/// start-up needs to know whether any font exists at all.
-pub(super) fn installed_font_names(cx: &App) -> &'static [String] {
-    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    NAMES.get_or_init(|| cx.text_system().all_font_names())
-}
 
 /// `default` when it is installed, else the first installed alternate, else
 /// `.SystemUIFont`.
@@ -168,16 +141,6 @@ mod tests {
     /// the main thread — the constraint `shaping_test_context` in gpui-base
     /// documents — so there the text system is constructed directly, the
     /// same `AppleTextSystem` `MacPlatform::new` builds.
-    ///
-    /// Not compiled under `gpui-fast`: component aliases only `gpui` to the
-    /// fast engine there, whose `TestAppContext` takes the fast platform's
-    /// text system and the pre platform's is another trait. The probe logic
-    /// under test is engine-independent; the stub test above covers that
-    /// build.
-    #[cfg(all(
-        any(target_os = "macos", target_os = "linux", target_os = "windows"),
-        not(feature = "gpui-fast")
-    ))]
     #[test]
     fn real_families_answer_through_their_resolutions() {
         #[cfg(target_os = "macos")]

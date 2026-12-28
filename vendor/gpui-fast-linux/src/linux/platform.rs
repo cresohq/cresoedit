@@ -566,7 +566,6 @@ impl Platform for LinuxPlatform {
             } else {
                 gpui::OperatingSystem::Linux
             },
-            target: gpui::PlatformTarget::Native,
         }
     }
 

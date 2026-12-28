@@ -96,8 +96,8 @@ where
         self
     }
 
-    /// Bounce at the vertical boundaries. On by default on iOS, Android and
-    /// macOS, off elsewhere; horizontal-only areas do not bounce.
+    /// Bounce at the vertical boundaries. On by default on macOS,
+    /// off elsewhere; horizontal-only areas do not bounce.
     pub fn scroll_bounce(mut self, enabled: bool) -> Self {
         self.scroll_bounce = Some(enabled);
         self

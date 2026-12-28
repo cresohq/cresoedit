@@ -8,22 +8,18 @@ use gpui::{
     OngoingScroll, Pixels, Point, ScrollDelta, ScrollEvent, TouchPhase, Window, WindowId, point,
     px,
 };
-#[cfg(not(target_family = "wasm"))]
 use std::time::Instant;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
     time::Duration,
 };
-#[cfg(target_family = "wasm")]
-use web_time::Instant;
 
 /// Motion tokens for [`ScrollBounce`]: how far a drag stretches the viewport
 /// past an edge, and how quickly a released edge returns.
 ///
 /// Base plays the stretch and the return; the feel belongs to the caller.
-/// The default is tuned to feel like a `UIScrollView` bounce on iOS and
-/// Android, and like an `NSScrollView` bounce elsewhere.
+/// The default is tuned to feel like an `NSScrollView` bounce.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollBounceMotion {
     tracking: f32,
@@ -32,28 +28,18 @@ pub struct ScrollBounceMotion {
 }
 
 impl Default for ScrollBounceMotion {
-    /// Tuned to feel like a `UIScrollView` bounce on touch platforms; these
-    /// are not UIKit constants. Elsewhere the input is a trackpad, whose
-    /// accelerated deltas run far past a finger's travel, so the default is
-    /// fitted to an `NSScrollView` measured on macOS: the stretch follows
-    /// about 0.075 of the travel, the return decays at 12.5 per second, and
-    /// the edge stops 36 px out. AppKit stretches by the unaccelerated
-    /// travel, which GPUI does not report; the limit keeps a hard swipe as
-    /// short as Finder's.
+    /// The input is a trackpad, whose accelerated deltas run far past a
+    /// finger's travel, so the default is fitted to an `NSScrollView`
+    /// measured on macOS: the stretch follows about 0.075 of the travel, the
+    /// return decays at 12.5 per second, and the edge stops 36 px out. AppKit
+    /// stretches by the unaccelerated travel, which GPUI does not report; the
+    /// limit keeps a hard swipe as short as Finder's.
     fn default() -> Self {
-        if cfg!(any(target_os = "ios", target_os = "android")) {
-            Self {
-                tracking: 0.55,
-                response: Duration::from_millis(524),
-                max_stretch: None,
-            }
-        } else {
-            Self {
-                tracking: 0.075,
-                // 2π / 12.5
-                response: Duration::from_micros(502_655),
-                max_stretch: Some(36.),
-            }
+        Self {
+            tracking: 0.075,
+            // 2π / 12.5
+            response: Duration::from_micros(502_655),
+            max_stretch: Some(36.),
         }
     }
 }
@@ -135,10 +121,9 @@ impl ScrollBounceMotion {
 /// The stable `id` owns gesture and spring state. Change it when replacing the
 /// document. Put fixed chrome (scrollbars, toolbars) outside this wrapper.
 ///
-/// Enabled by default where the platform's own scroll views bounce: iOS,
-/// Android and macOS. Reduced motion disables displacement. Keyboard and
-/// focus remain owned by the child. No colors, padding, or dimensions are
-/// imposed.
+/// Enabled by default where the platform's own scroll views bounce: macOS.
+/// Reduced motion disables displacement. Keyboard and focus remain owned by
+/// the child. No colors, padding, or dimensions are imposed.
 ///
 /// A fresh gesture goes to the innermost area that can scroll in its
 /// direction. At an edge it can reach an area around it. Once a bouncing
@@ -180,13 +165,9 @@ impl ScrollBounce {
     }
 
     /// Whether scroll areas bounce on this platform unless told otherwise:
-    /// on iOS, Android and macOS, whose own scroll views do.
+    /// on macOS, whose own scroll views do.
     pub const fn enabled_by_default() -> bool {
-        cfg!(any(
-            target_os = "ios",
-            target_os = "android",
-            target_os = "macos"
-        ))
+        cfg!(target_os = "macos")
     }
 
     /// Turn the bounce on or off. Defaults to [`Self::enabled_by_default`].
@@ -1485,7 +1466,6 @@ mod tests {
         assert_eq!(areas.outer.offset().y, px(-50.));
     }
 
-    #[cfg(feature = "gpui-fast")]
     #[gpui::test]
     fn page_wheel_uses_the_viewport_of_each_nested_scroll_owner(cx: &mut TestAppContext) {
         let (areas, cx) = nested(cx, true);
@@ -1697,7 +1677,7 @@ mod tests {
         scroll(cx, 0., TouchPhase::Ended);
         draw(cx);
         let released = handle.bounds().origin.y;
-        // The iOS backend emits Moved packets for momentum after finger-up.
+        // Some backends emit Moved packets for momentum after finger-up.
         // Even a large inward packet must not move the logical list while
         // the returning edge owns this gesture.
         scroll(cx, -400., TouchPhase::Moved);

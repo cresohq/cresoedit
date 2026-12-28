@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use web_time::Instant;
+use std::time::Instant;
 
 use gpui::{
     App, Axis, BorderStyle, Bounds, ContentMask, Edges, Element, ElementId, GlobalElementId,
@@ -513,7 +513,6 @@ impl<H: ScrollbarHandle + Clone> Element for ScrollableMask<H> {
                     if vertical_wheel {
                         let (steps, unit) = match event.delta {
                             ScrollDelta::Lines(lines) => (lines, line_height),
-                            #[cfg(feature = "gpui-fast")]
                             ScrollDelta::Pages(pages) => (pages, viewport.width),
                             ScrollDelta::Pixels(_) => return,
                         };
@@ -1441,7 +1440,6 @@ mod tests {
         assert_eq!(strip.offset().x, px(-200.));
     }
 
-    #[cfg(feature = "gpui-fast")]
     #[gpui::test]
     fn page_wheel_uses_the_strip_width_before_chaining_to_the_parent(cx: &mut TestAppContext) {
         let (cx, strip, page) = vertical_wheel_test(cx);

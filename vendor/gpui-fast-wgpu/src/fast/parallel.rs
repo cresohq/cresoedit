@@ -7,7 +7,6 @@
 
 /// Calls `f` for every item, each on a scoped thread of its own, and returns the results in
 /// the order of `items`. Runs an item on the calling thread when no thread can be started.
-#[cfg(not(target_family = "wasm"))]
 pub(crate) fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let Some((first, rest)) = items.split_first() else {
         return Vec::new();
@@ -39,12 +38,6 @@ pub(crate) fn map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> 
     })
 }
 
-/// The web has no threads to spare (and wgpu's objects are not `Send` there): one by one.
-#[cfg(target_family = "wasm")]
-pub(crate) fn map<T, R>(items: &[T], f: impl Fn(&T) -> R) -> Vec<R> {
-    items.iter().map(f).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::map;
@@ -62,7 +55,6 @@ mod tests {
         assert!(map(&items, |item| *item).is_empty());
     }
 
-    #[cfg(not(target_family = "wasm"))]
     #[test]
     fn items_run_on_threads_of_their_own() {
         let caller = std::thread::current().id();

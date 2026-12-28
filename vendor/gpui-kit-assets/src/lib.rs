@@ -7,11 +7,6 @@
 //! `Assets`, `AllAssets` and `icon_assets!` need the `bundled` feature, on
 //! by default. Without it, the crate provides only the icon names.
 
-#[cfg(feature = "gpui-fast")]
-extern crate gpui_fast as gpui;
-#[cfg(all(feature = "gpui-fast", test))]
-extern crate gpui_fast_platform as gpui_platform;
-
 mod icon;
 pub use icon::{IconName, IconNamed};
 
@@ -27,28 +22,12 @@ pub use icon::{IconName, IconNamed};
 /// let app = gpui_platform::application().with_assets(Assets);
 /// ```
 ///
-/// ## Platform Differences
-///
-/// - **Native (Desktop)**: Icons are embedded in the binary using RustEmbed
-/// - **WASM (Web)**: Icons are downloaded from CDN using web_sys::Request
-///   - This significantly reduces WASM bundle size
-///   - Icons are downloaded on-demand when first used
-///   - Downloaded icons are cached in memory
-#[cfg(all(feature = "bundled", not(target_family = "wasm")))]
+/// The icons are embedded in the binary using RustEmbed.
+#[cfg(feature = "bundled")]
 mod native_assets;
 
-#[cfg(all(feature = "bundled", target_family = "wasm"))]
-mod wasm_assets;
-
-#[cfg(all(feature = "bundled", not(target_family = "wasm")))]
+#[cfg(feature = "bundled")]
 pub use native_assets::{AllAssets, Assets};
-
-#[cfg(all(feature = "bundled", target_family = "wasm"))]
-pub use wasm_assets::Assets;
-
-/// On WASM, the complete catalog uses the same on-demand CDN source.
-#[cfg(all(feature = "bundled", target_family = "wasm"))]
-pub use wasm_assets::Assets as AllAssets;
 
 // Public only so exported macros can resolve dependencies in downstream crates,
 // including applications that depend solely on the gpui-kit umbrella crate.
@@ -59,7 +38,7 @@ pub mod __private {
     pub use gpui::{AssetSource, Result, SharedString};
 }
 
-/// Embed only the selected icons in a native or WebAssembly application.
+/// Embed only the selected icons in an application.
 ///
 /// ```ignore
 /// use gpui_kit::assets::{icon_assets, IconName};

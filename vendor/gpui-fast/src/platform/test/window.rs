@@ -5,7 +5,7 @@ use crate::{
     PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
     PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
     TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
-    WindowBounds, WindowControlArea, WindowInsets, WindowParams, WindowVisibility,
+    WindowBounds, WindowControlArea, WindowParams, WindowVisibility,
 };
 use gpui_util::ResultExt as _;
 #[cfg(any(test, feature = "test-support"))]
@@ -47,10 +47,6 @@ pub(crate) struct TestWindowState {
     visibility_callback: Option<Box<dyn FnMut(WindowVisibility)>>,
     hover_status_change_callback: Option<Box<dyn FnMut(bool)>>,
     resize_callback: Option<Box<dyn FnMut(Size<Pixels>, f32)>>,
-    visual_viewport: Option<Bounds<Pixels>>,
-    visual_viewport_callback: Option<Box<dyn FnMut()>>,
-    insets: WindowInsets,
-    insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
     virtual_keyboard_requests: usize,
     virtual_keyboard_dismissals: usize,
     moved_callback: Option<Box<dyn FnMut()>>,
@@ -149,10 +145,6 @@ impl TestWindow {
             visibility_callback: None,
             hover_status_change_callback: None,
             resize_callback: None,
-            visual_viewport: None,
-            visual_viewport_callback: None,
-            insets: WindowInsets::default(),
-            insets_callback: None,
             virtual_keyboard_requests: 0,
             virtual_keyboard_dismissals: 0,
             moved_callback: None,
@@ -232,30 +224,6 @@ impl TestWindow {
         if let Some(mut callback) = callback {
             callback();
             self.0.lock().display_changed_callback = Some(callback);
-        }
-    }
-
-    pub fn simulate_visual_viewport_change(&self, bounds: Bounds<Pixels>) {
-        let callback = {
-            let mut state = self.0.lock();
-            state.visual_viewport = Some(bounds);
-            state.visual_viewport_callback.take()
-        };
-        if let Some(mut callback) = callback {
-            callback();
-            self.0.lock().visual_viewport_callback = Some(callback);
-        }
-    }
-
-    pub fn simulate_insets_change(&self, insets: WindowInsets) {
-        let callback = {
-            let mut state = self.0.lock();
-            state.insets = insets.clone();
-            state.insets_callback.take()
-        };
-        if let Some(mut callback) = callback {
-            callback(insets);
-            self.0.lock().insets_callback = Some(callback);
         }
     }
 
@@ -416,25 +384,6 @@ impl PlatformWindow for TestWindow {
 
     fn a11y_tree_update(&self, tree_update: accesskit::TreeUpdate) {
         self.0.lock().a11y_updates.push(tree_update);
-    }
-
-    fn visual_viewport_bounds(&self) -> Bounds<Pixels> {
-        let state = self.0.lock();
-        state
-            .visual_viewport
-            .unwrap_or_else(|| Bounds::new(Point::default(), state.bounds.size))
-    }
-
-    fn on_visual_viewport_changed(&self, callback: Box<dyn FnMut()>) {
-        self.0.lock().visual_viewport_callback = Some(callback);
-    }
-
-    fn insets(&self) -> WindowInsets {
-        self.0.lock().insets.clone()
-    }
-
-    fn on_insets_changed(&self, callback: Box<dyn FnMut(WindowInsets)>) {
-        self.0.lock().insets_callback = Some(callback);
     }
 
     fn show_soft_keyboard(&self) {

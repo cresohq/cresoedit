@@ -1,7 +1,7 @@
 // Modified by Longbridge for gpui-fast.
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 #[path = "src/fast/rounded_clip_shader.rs"]
 mod fast_rounded_clip_shader;
 
@@ -14,7 +14,7 @@ fn main() {
         return;
     }
 
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(target_os = "macos")]
     apple_build::run();
 }
 
@@ -27,7 +27,7 @@ fn write_placeholder_shaders() {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 mod apple_build {
     #[cfg(not(feature = "runtime_shaders"))]
     use std::ffi::OsString;
@@ -163,29 +163,14 @@ mod apple_build {
         println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
 
         // Build scripts run on the host, so the target platform must come from
-        // Cargo's environment rather than `cfg!`. The target environment, not the
-        // target name, identifies simulators: `x86_64-apple-ios` has no `-sim` suffix.
+        // Cargo's environment rather than `cfg!`.
         let target_os = env::var("CARGO_CFG_TARGET_OS")
             .expect("Cargo sets CARGO_CFG_TARGET_OS for build scripts");
-        let target_env = env::var("CARGO_CFG_TARGET_ENV")
-            .expect("Cargo sets CARGO_CFG_TARGET_ENV for build scripts");
-        let (sdk, minimum_version_argument) = match (target_os.as_str(), target_env.as_str()) {
-            ("macos", _) => ("macosx", "-mmacosx-version-min=12.0"),
-            ("ios", "sim") => ("iphonesimulator", "-mios-simulator-version-min=15.0"),
-            ("ios", "") => ("iphoneos", "-mios-version-min=15.0"),
-            _ => {
-                println!(
-                    "cargo::error=unsupported Metal shader target: target_os={target_os}, target_env={target_env}"
-                );
-                process::exit(1);
-            }
-        };
-
-        let sdk = if target_os == "macos" {
-            env::var_os("SDKROOT").unwrap_or_else(|| OsString::from(sdk))
-        } else {
-            OsString::from(sdk)
-        };
+        if target_os != "macos" {
+            println!("cargo::error=unsupported Metal shader target: target_os={target_os}");
+            process::exit(1);
+        }
+        let sdk = env::var_os("SDKROOT").unwrap_or_else(|| OsString::from("macosx"));
 
         let shader_path = "./src/shaders.metal";
         let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -210,7 +195,7 @@ mod apple_build {
             .args([
                 "metal",
                 "-gline-tables-only",
-                minimum_version_argument,
+                "-mmacosx-version-min=12.0",
                 "-MO",
                 "-c",
             ])

@@ -36,8 +36,6 @@ impl KeyContext {
                 crate::OperatingSystem::Mac => "macos",
                 crate::OperatingSystem::Linux | crate::OperatingSystem::FreeBsd => "linux",
                 crate::OperatingSystem::Windows => "windows",
-                crate::OperatingSystem::Ios => "ios",
-                crate::OperatingSystem::Android => "android",
                 crate::OperatingSystem::Unknown => "unknown",
             },
         );

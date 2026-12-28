@@ -42,7 +42,7 @@ for dir in vendor/*/; do
 done
 
 suite=(--manifest-path "${crate}/Cargo.toml" --no-default-features
-    --features gpui-fast,test-support --lib --tests --no-fail-fast)
+    --features test-support --lib --tests --no-fail-fast)
 
 echo "==> Running the vendored gpui-base tests"
 if cargo nextest --version >/dev/null 2>&1; then

@@ -1,5 +1,5 @@
 use std::time::Duration;
-use web_time::Instant;
+use std::time::Instant;
 
 /// A history of grouped undo transactions.
 #[derive(Debug)]

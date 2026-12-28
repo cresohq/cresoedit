@@ -387,15 +387,6 @@ impl ColumnarPoint {
     }
 }
 
-/// The document and selections a paste was asked to replace, taken when the
-/// `Paste` action ran so a clipboard read that resolves later can tell
-/// whether it still applies. See [`InputBaseState::paste_target`].
-#[derive(Debug, PartialEq)]
-struct PasteTarget {
-    document_revision: u64,
-    selections: Vec<CursorSelection>,
-}
-
 /// Caret positioning geometry from the input's latest prepaint.
 ///
 /// Stashed during prepaint so caret-anchored popups can position themselves
@@ -1696,8 +1687,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Set true to clear the input by pressing Escape key.
-    ///
-    /// Not on Android, where Escape is also the back button.
     pub fn clean_on_escape(mut self) -> Self {
         self.clean_on_escape = true;
         self
@@ -2871,9 +2860,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             self.unmark_text(window, cx);
         }
 
-        // Android delivers its back button as escape, and back leaves a field's
-        // text alone: it closes what is open or navigates.
-        if self.clean_on_escape && !cfg!(target_os = "android") && self.text.len() > 0 {
+        if self.clean_on_escape && self.text.len() > 0 {
             return self.clean(window, cx);
         }
 
@@ -3812,45 +3799,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
         if let Some(clipboard) = cx.read_from_clipboard() {
             self.insert_clipboard(clipboard, window, cx);
-            return;
-        }
-        // The synchronous read is empty on platforms whose clipboard is
-        // asynchronous and permission-gated (the web), so fall back to the
-        // real read. It has to start here, still inside the user activation
-        // that dispatched `Paste`, or the browser refuses the read.
-        let read = cx.read_from_clipboard_async();
-        let target = self.paste_target();
-        cx.spawn_in(window, async move |this, cx| match read.await {
-            Ok(Some(clipboard)) => {
-                crate::input::update_in_task_window(&this, cx, |this, window, cx| {
-                    // The read can sit behind a permission prompt for as
-                    // long as the user likes. If they edited, moved the
-                    // caret or left the input meanwhile, the paste would
-                    // land where they no longer mean it to; drop it, as the
-                    // browser's own paste event only reaches the focused
-                    // input too.
-                    if this.is_editable()
-                        && this.focus_handle.is_focused(window)
-                        && this.paste_target() == target
-                    {
-                        this.insert_clipboard(clipboard, window, cx);
-                    }
-                })
-                .ok();
-            }
-            Ok(None) => {}
-            Err(error) => tracing::warn!("failed to read the clipboard for paste: {error}"),
-        })
-        .detach();
-    }
-
-    /// Where a paste would go right now: the document as edited so far and
-    /// the selections it would replace. Two equal targets mean an edit made
-    /// for one still applies to the other.
-    fn paste_target(&self) -> PasteTarget {
-        PasteTarget {
-            document_revision: self.document_revision,
-            selections: self.selections.iter().copied().collect(),
         }
     }
 
@@ -5770,9 +5718,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
 
     /// The whole document's length in UTF-16 units.
     ///
-    /// Platforms use this to learn that the handler has a document at all:
-    /// the iOS backend only makes the view first responder, and so only shows
-    /// the on-screen keyboard, when it can tell the document's range.
+    /// Platforms use this to learn that the handler has a document at all.
     fn text_length_utf16(
         &mut self,
         _window: &mut Window,
@@ -5831,7 +5777,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
             self.undo_manager.commit_transaction();
         }
         // Unmarking keeps the preedit as committed text, which marked edits
-        // never reported. Android keyboards compose every word and often end
+        // never reported. On-screen keyboards compose every word and often end
         // with only this call (hiding the keyboard, moving the caret).
         if self.ime_original_text.as_ref() == Some(&self.text) {
             self.ime_original_text = None;
@@ -16631,46 +16577,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_paste_target_tracks_edits_and_selections(cx: &mut TestAppContext) {
-        let view = multi_line(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        let input = view.input;
-
-        setup_cursors(&mut cx, &input, "ab|c");
-        let target = input.read_with(&cx, |state, _| state.paste_target());
-        // Nothing happened: a paste asked for then still applies.
-        assert_eq!(
-            input.read_with(&cx, |state, _| state.paste_target()),
-            target
-        );
-
-        // Moving the caret changes where the paste would go.
-        cx.update(|_, cx| {
-            input.update(cx, |state, cx| {
-                let id = state.selections.generate_id();
-                state
-                    .selections
-                    .replace_all(vec![CursorSelection::new(id, 1, 1)]);
-                cx.notify();
-            });
-        });
-        let moved = input.read_with(&cx, |state, _| state.paste_target());
-        assert_ne!(moved, target);
-
-        // Editing the text changes it too, even with the caret put back.
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range_silent(None, "x", window, cx);
-                let id = state.selections.generate_id();
-                state
-                    .selections
-                    .replace_all(vec![CursorSelection::new(id, 1, 1)]);
-            });
-        });
-        assert_ne!(input.read_with(&cx, |state, _| state.paste_target()), moved);
-    }
-
-    #[gpui::test]
     fn character_index_for_point_finds_each_letter_where_it_is_drawn(cx: &mut TestAppContext) {
         // With a gutter and without, on the first line and on the lines after it.
         for line_number in [true, false] {
@@ -16835,8 +16741,6 @@ mod tests {
         });
     }
 
-    // Android maps Back to Escape and deliberately keeps the input text.
-    #[cfg(not(target_os = "android"))]
     #[gpui::test]
     fn escape_propagates_to_dialog_when_input_is_empty(cx: &mut TestAppContext) {
         use crate::{
@@ -17337,7 +17241,7 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
     /// bottom and springs back when precise trackpad or Magic Mouse scrolling
     /// or its momentum runs into an end. Ordinary line-wheel scrolling does
     /// not bounce. The default follows
-    /// [`crate::ScrollBounce::enabled_by_default`]: on on iOS, Android and
+    /// [`crate::ScrollBounce::enabled_by_default`]: on for
     /// macOS, off elsewhere. Under reduced motion the text stops at its ends
     /// without stretching.
     pub fn scroll_bounce(mut self, scroll_bounce: bool) -> Self {

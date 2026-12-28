@@ -32,8 +32,6 @@
 > copy/cache; actual rendering still allocates for parsing, rasterization and
 > render caches. Runtime shared-name lookup can retain a name/path table, and
 > Cargo's downloaded package/build artifacts still contain the complete catalog.
-> On WASM, `Assets::new(endpoint)` and `AllAssets::new(endpoint)` use the existing
-> on-demand CDN loader instead of embedding the complete bundle.
 
 The shared icon names and assets for [GPUI Kit](https://gpui-kit.com), exposed as
 `gpui_kit::assets`. The crate depends on GPUI, not GPUI Component, so Base and
@@ -61,7 +59,7 @@ use gpui_kit::assets::Assets;
 let app = gpui_kit::application().with_assets(Assets);
 ```
 
-On native platforms, this embeds only the original component icons listed in
+This embeds only the original component icons listed in
 `default-icons.txt`. Existing `Assets::get`, `Assets::iter`, `Assets::new` and
 `AssetSource` behavior remain available. Applications can embed additional SVGs
 with their own asset source and fall back to `Assets` for component paths, as
@@ -78,17 +76,14 @@ icon_assets!(ExtraIcons, [Accessibility, AlarmClock]);
 
 Compose `ExtraIcons` with `Assets` in your application's `AssetSource`; it does
 not replace the default component bundle automatically. Only the selected SVGs
-are referenced on native and WASM, unlisted paths return `Ok(None)`, and loads
+are referenced, unlisted paths return `Ok(None)`, and loads
 borrow static bytes. Selection is explicit at compile time. Optional visibility
 is supported (`icon_assets!(pub ExtraIcons, [...])`). Applications without
 Component can register a selected source alone.
 
 ## Explicit complete bundle
 
-Register `AllAssets` if you intentionally want every bundled icon available on
-native platforms. On WASM, `Assets::new(endpoint)` and `AllAssets::new(endpoint)`
-use the same existing on-demand CDN loader. Deploy `assets/icons` under
-`{endpoint}/assets/icons/`. The selected macro source needs no CDN.
+Register `AllAssets` if you intentionally want every bundled icon available.
 
 ## Icon names without icon data
 
@@ -99,7 +94,7 @@ on by default and enabled by the `assets` feature of `gpui-kit`. With
 application registers its own `AssetSource`.
 
 ```toml
-gpui-kit-assets = { version = "1", default-features = false, features = ["gpui-pre", "bundled"] }
+gpui-kit-assets = { version = "1", default-features = false, features = ["bundled"] }
 ```
 
 ## Updating Lucide

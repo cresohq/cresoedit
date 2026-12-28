@@ -14,8 +14,8 @@ GPUI Kit is a comprehensive Rust desktop application framework. It combines a
 production-ready UI system with application-grade data, layout, and editing
 capabilities, all built on a reusable foundation of behavior, state, and
 infrastructure. GPUI Kit ships 75+ documented components and primitives,
-WebAssembly support, AccessKit accessibility, UI integration testing, and an
-optional JavaScript extension runtime.
+AccessKit accessibility, UI integration testing, and an optional JavaScript
+extension runtime.
 
 Documentation: <https://gpui-kit.com>
 
@@ -35,7 +35,6 @@ See the [executable application recipe and AI-assisted development acceptance ch
 
 - **75+ Components and Primitives**: Forms, navigation, overlays, data display, editing, feedback, and layout, with polished interactions and productive defaults.
 - **Production Ready**: Used to build Longbridge Pro from day one and continuously refined in a publicly shipped commercial desktop application.
-- **WebAssembly**: Run applications and the same component showcases on the web with `wasm32-unknown-unknown`.
 - **Accessibility**: AccessKit roles, names, states, relationships, and actions are built into the interaction layer and covered by tests.
 - **UI Integration Testing**: Render real components in headless windows, drive pointer and keyboard input, and assert state, focus, layout, and accessibility.
 - **Native Feel**: Modern controls inspired by macOS and Windows, backed by semantic themes and multiple sizes.
@@ -123,34 +122,10 @@ gpui-kit = "1"
 ```
 
 `gpui-kit` always brings in GPUI and `gpui-base`; `gpui-component` and the
-default icon set are on by default. To turn default features off, select a
-backend (`gpui-pre` or `gpui-fast`) and the layers you use. The `gpui-component` features (`inspector`, `decimal`,
+default icon set are on by default. To turn default features off, select
+the layers you use. The `gpui-component` features (`inspector`, `decimal`,
 `tree-sitter`, and each `tree-sitter-<language>`) are available under the same
 names.
-
-### GPUI Fast
-
-Enable the optional `gpui-fast` feature to select [GPUI Fast](https://github.com/longbridge/gpui-fast)
-for the core, native platforms, WebAssembly, and every enabled Kit layer:
-
-```toml
-[dependencies]
-gpui-kit = { version = "1", features = ["gpui-fast"] }
-```
-
-Keep the same imports, initialization, and test macros; no application `[patch]`
-or crate alias is needed. The default backend uses the pinned [standalone GPUI](https://github.com/zed-industries/gpui) release.
-The `gpui-pre` feature keeps its existing name for compatibility. To build on Fast alone and
-skip compiling upstream GPUI, turn default features off and list the ones you use:
-
-```toml
-[dependencies]
-gpui-kit = { version = "1", default-features = false, features = ["gpui-fast", "component", "assets", "x11"] }
-```
-
-Upstream GPUI still compiles if any crate in your graph enables `gpui-pre`, for
-example by depending on a Kit crate with default features. See [Getting Started](https://gpui-kit.com/docs/getting-started)
-for feature combinations and comparison commands.
 
 ### Basic Example
 
@@ -283,7 +258,7 @@ Software source and documentation code examples: [Apache-2.0](LICENSE-APACHE).
 
 Documentation prose and original illustrations in the Docs, Base, Component, and Shell sections (including Chinese translations) for which GPUI Kit holds licensing rights are also offered under [CC BY 4.0](LICENSE-DOCS.md). When copying or adapting that material, credit **GPUI Kit**, link to the source page and [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/), and indicate changes. Existing Apache-2.0 permissions remain; earlier revisions retain their prior terms, and third-party contributions keep their own licenses unless separately authorized. Using facts or ideas without copying protected expression does not require attribution under CC BY 4.0.
 
-- Built on [GPUI](https://github.com/zed-industries/gpui), the UI framework from Zed Industries, also Apache-2.0. The `gpui-pre-*` crates are snapshots of it, published with Zed's license and notices intact.
+- Built on [GPUI](https://github.com/zed-industries/gpui), the UI framework from Zed Industries, also Apache-2.0.
 - UI design based on [shadcn/ui](https://ui.shadcn.com), some from [Reui](https://reui.io).
 - Icons from [Lucide](https://lucide.dev).
 

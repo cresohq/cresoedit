@@ -17,12 +17,7 @@ pub extern crate proptest;
 /// Subsecond entry points for hot-patching callbacks outside GPUI's render boundaries.
 #[cfg(all(
     feature = "hot-reload",
-    any(
-        target_os = "macos",
-        target_os = "linux",
-        target_os = "windows",
-        target_os = "ios"
-    )
+    any(target_os = "macos", target_os = "linux", target_os = "windows")
 ))]
 pub extern crate subsecond;
 
@@ -170,7 +165,6 @@ pub use util::{FutureExt, Timeout};
 pub use view::*;
 pub use window::*;
 
-#[cfg(not(target_family = "wasm"))]
 pub use pollster::block_on;
 
 pub(crate) use arena::*;

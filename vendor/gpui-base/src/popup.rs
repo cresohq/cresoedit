@@ -514,7 +514,6 @@ mod tests {
 
     /// Where the platform can show it beyond the window, a popup that does
     /// not fit below its trigger in the window opens there anyway.
-    #[cfg(feature = "gpui-fast")]
     #[gpui::test]
     fn a_popup_extends_past_its_window_where_the_platform_can_show_it(
         cx: &mut gpui::TestAppContext,
@@ -559,7 +558,6 @@ mod tests {
     /// An application that keeps its popups in their windows gets them there
     /// even where the platform could show them beyond, and can turn it back on
     /// while one is open.
-    #[cfg(feature = "gpui-fast")]
     #[gpui::test]
     fn a_popup_stays_in_its_window_when_the_application_turns_extending_off(
         cx: &mut gpui::TestAppContext,

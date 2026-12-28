@@ -42,8 +42,7 @@ impl DisplayLinkTarget {
     }
 }
 
-/// A main-run-loop `CADisplayLink` shared across Apple platforms (macOS 14+ and
-/// iOS/iPadOS).
+/// A main-run-loop `CADisplayLink` (macOS 14+).
 ///
 /// Unlike `CAMetalDisplayLink`, `CADisplayLink` only paces frames: the renderer
 /// acquires drawables from `CAMetalLayer` and presents them immediately instead
@@ -114,19 +113,6 @@ impl DisplayLink {
         let paused = self.is_paused();
         self.link.invalidate();
         self.link = Self::attach(&self.target, paused, create);
-    }
-
-    /// Starts delivering vsync ticks for the main display on iOS/iPadOS.
-    #[cfg(target_os = "ios")]
-    pub fn for_main_display(main_thread: MainThreadMarker, callback: impl Fn() + 'static) -> Self {
-        Self::new(
-            main_thread,
-            |target, selector| {
-                // SAFETY: `DisplayLink::new` supplies a target implementing `selector`.
-                unsafe { CADisplayLink::displayLinkWithTarget_selector(target, selector) }
-            },
-            callback,
-        )
     }
 
     pub fn set_paused(&self, paused: bool) {
