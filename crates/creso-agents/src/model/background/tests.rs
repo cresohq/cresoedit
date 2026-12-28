@@ -285,6 +285,7 @@ fn telling_the_agent_keeps_stopping_a_wakeup_its_cli_can_still_fire() {
         work,
         BackgroundWork {
             tasks: work.tasks.clone(),
+            subagents: Vec::new(),
             wakeup: None,
             cancelled: None,
         }
@@ -300,4 +301,35 @@ fn a_restored_note_is_told_but_stops_nothing() {
     assert!(!work.cancelled_wakeup_fired(&AutonomousTurnCause::ScheduledWakeup, epoch(600)));
     work.forget_cancelled_note();
     assert_eq!(work, BackgroundWork::default());
+}
+
+#[test]
+fn a_reported_subagent_keeps_the_process_until_it_ends() {
+    let launch = |state, agent: Option<&str>| ToolCallInfo {
+        call_id: String::from("launch"),
+        subagent: Some(crate::SubagentInfo {
+            state,
+            agent: agent.map(str::to_owned),
+            ..crate::SubagentInfo::default()
+        }),
+        ..ToolCallInfo::default()
+    };
+    let running = Some(SubagentState::Running);
+    let mut work = BackgroundWork::default();
+    // A foreground launch, and a run CresoEdit tracks itself.
+    work.observe_subagent(&launch(None, None));
+    work.observe_subagent(&launch(running, Some("codex")));
+    assert!(!work.is_running());
+
+    work.observe_subagent(&launch(running, None));
+    work.observe_subagent(&launch(running, None));
+    // An update that says nothing about the state.
+    work.observe_subagent(&launch(None, None));
+    assert!(work.keeps_alive(epoch(0)));
+    work.observe_subagent(&launch(Some(SubagentState::Completed), None));
+    assert!(!work.keeps_alive(epoch(0)));
+
+    work.observe_subagent(&launch(running, None));
+    assert!(work.clear());
+    assert!(!work.is_running());
 }

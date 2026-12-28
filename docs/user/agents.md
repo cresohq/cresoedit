@@ -4,7 +4,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 ## Dock and AI workspace
 
-- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
+- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its top row has a **+** button per provider that starts a chat, and on the right Creso Pilot, the archive, the full-window view, the provider settings, and **×** to hide the dock. In a narrow dock, the **+** buttons move below that row. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
 - **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → AI workspace**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button at the top left: your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
 - **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
@@ -116,7 +116,7 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 ## Background work and wake-ups
 
-When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work. Subagents that go on in the background count as well.
 
 While only such work is left, the chat's status is **Background** instead of Ready or Idle, also in the Remote Companion. The status bar then shows how many chats work in the background, for example `✦ AI (1 background)`, unless another chat is working or needs an approval.
 
@@ -125,9 +125,9 @@ While only such work is left, the chat's status is **Background** instead of Rea
 Each subagent has a card in the chat with its role, task, status, tool calls and answer. To let a chat delegate to other providers, accounts or models, open **Settings → AI → Delegation**. Delegation starts off.
 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
-2. In a chat, click **Delegation off** in the header to switch it on.
+2. In a chat, click the delegation icon in the header (two linked boxes) to switch it on. The icon is filled while delegation is on; its tooltip names the state, **Delegation off** or **Delegation on**.
 
-If delegation is on in Settings but no allowed agent is usable (none added, all switched off, or their provider or account is gone), the switch reads **Delegation: no agents** and opens **Settings → AI → Delegation**.
+If delegation is on in Settings but no allowed agent is usable (none added, all switched off, or their provider or account is gone), the icon has a small dot, its tooltip starts with **Delegation: no agents**, and a click opens **Settings → AI → Delegation**.
 
 **How the agent is told.** With delegation on and at least one usable agent, CresoEdit tells the chat's agent to use its `delegate_task` tool instead of its own subagent tool (such as Claude Code's Agent tool) and to use the `review` role for reviews. It also lists the roles your agents have, with their descriptions and whether they are read-only. Claude Code and Codex get this once in their system prompt; other providers get it with the first message. Every later message carries a one-line reminder, so the agent keeps using delegation in long chats and after compaction. If you turn delegation on in a running chat, the next message brings the full guidance. Neither the guidance nor the reminder appears in the chat, in the saved chat, or in the Remote Companion. Without a usable agent, nothing is sent and the agent works as usual.
 
@@ -146,6 +146,8 @@ Ask a follow-up within ten minutes of a successful run to reuse that subagent’
 All subagents share the project folder. Give parallel editors separate files and check their results. The chat receives a warning if concurrent runs report edits to the same file. Writable agents follow the chat’s approval mode and ask for permission in the chat. Subagents cannot delegate further. Stop one with **■** on its card or stop the chat’s turn to cancel its active tasks.
 
 A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider), or **Skipped**. **Skipped** means no agent could run the task, for example because every agent with that role is in its usage limit. The card shows the reason (such as "No agent ready for `review`: Codex · Work (Usage limit, resets at 14:30)"). The chat's agent then does the task itself, with its own subagent if it wants, and tells you the cross-provider review was skipped. The Remote Companion shows the same status.
+
+**Background subagents of the provider itself.** Claude, for example, can start a subagent and go on without waiting for it. The subagent stays in the strip above the message box, and its card shows **Running**, until it is done, also between its tool calls and after the main answer has ended. Then the card shows **Done**, **Failed**, or **Stopped**. If the agent gives it more work, its card shows **Running** again. When the agent's process ends, for example because you close CresoEdit, subagents that were still working show **Stopped**. Antigravity, Cursor, and OpenCode do not report when a background subagent ends, so CresoEdit shows it as **Running** until the agent's turn ends.
 
 ## MCP servers
 

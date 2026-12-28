@@ -359,3 +359,59 @@ fn active_subagents_lists_running_and_waiting_ones_across_messages() {
     assert_eq!(active, [(2, "bg"), (3, "queued"), (3, "live")]);
     assert_eq!(active_subagents(messages.get(..1).unwrap_or(&[])).len(), 0);
 }
+
+#[test]
+fn orphaned_subagents_stop_and_everything_else_stays() {
+    let reported = |id: &str, state| ToolCallInfo {
+        subagent: Some(SubagentInfo {
+            state: Some(state),
+            ..SubagentInfo::default()
+        }),
+        ..call(id, ToolCallStatus::Completed)
+    };
+    let mut own_run = reported("own", SubagentState::Running);
+    if let Some(info) = own_run.subagent.as_mut() {
+        info.agent = Some(String::from("codex"));
+    }
+    let mut messages = vec![
+        message(1, vec![reported("done", SubagentState::Completed), own_run]),
+        message(
+            2,
+            vec![
+                reported("bg", SubagentState::Running),
+                child("bg-read", "bg", ToolCallStatus::Completed),
+                child("bg-bash", "bg", ToolCallStatus::Running),
+                launch("plain", ToolCallStatus::Running),
+            ],
+        ),
+    ];
+    let untouched = messages.first().cloned();
+    stop_orphaned_subagents(&mut messages);
+    assert_eq!(messages.first(), untouched.as_ref());
+    let calls: Vec<_> = messages
+        .iter()
+        .skip(1)
+        .flat_map(|message| &message.tool_calls)
+        .map(|call| {
+            let state = call.subagent.as_ref().and_then(|info| info.state);
+            (call.call_id.as_str(), call.status, state)
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            (
+                "bg",
+                ToolCallStatus::Completed,
+                Some(SubagentState::Stopped)
+            ),
+            ("bg-read", ToolCallStatus::Completed, None),
+            ("bg-bash", ToolCallStatus::Failed, None),
+            (
+                "plain",
+                ToolCallStatus::Failed,
+                Some(SubagentState::Stopped)
+            ),
+        ]
+    );
+}

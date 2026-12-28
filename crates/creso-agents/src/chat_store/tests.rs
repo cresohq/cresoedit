@@ -634,3 +634,29 @@ fn delegation_switch_is_saved_only_when_on() -> Result<(), Box<dyn std::error::E
     assert!(loaded.delegation.is_on());
     Ok(())
 }
+
+#[test]
+fn a_chat_archived_while_a_subagent_worked_shows_it_as_stopped()
+-> Result<(), Box<dyn std::error::Error>> {
+    let root = tempfile::tempdir()?;
+    let mut chat = sample_chat("a", "chat", root.path(), false);
+    let launch = crate::ToolCallInfo {
+        call_id: String::from("launch"),
+        subagent: Some(crate::SubagentInfo {
+            state: Some(crate::SubagentState::Running),
+            ..crate::SubagentInfo::default()
+        }),
+        ..crate::ToolCallInfo::default()
+    };
+    let message = chat.messages.first_mut().ok_or("no message")?;
+    Arc::make_mut(message).tool_calls.push(launch);
+
+    let mut store = WorkspaceChatStore::load_from(root.path(), root.path());
+    store.upsert(chat);
+    assert!(store.archive("a"));
+    store.save_to(root.path(), root.path())?;
+    let entry = store.archived_chat("a").ok_or("missing archive")?;
+    let loaded = entry.load_from(root.path(), root.path())?;
+    assert_eq!(crate::active_subagents(&loaded.messages).len(), 0);
+    Ok(())
+}

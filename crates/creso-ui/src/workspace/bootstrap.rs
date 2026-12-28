@@ -5,6 +5,7 @@ use super::{
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{explorer, extensions, search};
+use crate::agent_panel::AgentPanelMount;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
@@ -107,8 +108,10 @@ impl CresoWorkspace {
         let mut window_subscriptions = Self::build_window_subscriptions(window, cx);
         let terminal = Self::create_terminal_view(&mut window_subscriptions, window, cx);
         let window_frame = WindowFrame::create(&metadata.window_title(None), window, cx);
+        let agent_mount = AgentPanelMount::default();
         let agent_panel = Self::create_agent_panel(
             &config,
+            &agent_mount,
             &window_frame,
             &mut window_subscriptions,
             window,
@@ -133,7 +136,7 @@ impl CresoWorkspace {
             icon_packs: std::sync::Arc::new(IconPackRegistry::builtin(BUILTIN)),
             _window_subscriptions: window_subscriptions,
             agent_fullscreen_open: false,
-            agent_layout: None,
+            agent_mount,
             agent_panel,
             config,
             focus_handle,

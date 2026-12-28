@@ -4,7 +4,7 @@
 //! `app_owns_titlebar_drag: true`. `AppKit` therefore never moves the window from the
 //! titlebar region — the UI must call [`creso_kit::Window::start_window_move`] on
 //! dedicated drag hit-targets (empty tab-bar space, the slot of the top-left corner, the top
-//! strip of a side panel).
+//! strip of the sidebar, the top row of the agent dock).
 //!
 //! The bar that reaches the top-left corner starts with [`left_corner`]: room for the traffic
 //! lights on macOS, the app menu button elsewhere. The bar that reaches the top-right corner
@@ -23,7 +23,7 @@ use creso_kit::{
     prelude::FluentBuilder as _, px, relative, rems,
 };
 
-use crate::window_frame::{ButtonGroup, WindowFrame};
+use crate::window_frame::{ButtonGroup, FrameState, WindowFrame};
 use crate::workspace::CresoWorkspace;
 use drag::drag_area;
 
@@ -52,7 +52,7 @@ pub(crate) fn base_window_options() -> WindowOptions {
 /// Horizontal inset reserved for macOS traffic lights in the editor tab bar.
 pub(crate) const TRAFFIC_LIGHT_INSET: f32 = 76.0;
 
-/// Height of the strip above a side panel that holds an upper window corner. The traffic lights
+/// Height of the strip above the sidebar when it holds an upper window corner. The traffic lights
 /// keep their size at any interface zoom, the menu button and the window buttons grow with it.
 pub(crate) fn panel_strip_height() -> AbsoluteLength {
     if has_traffic_lights() {
@@ -68,6 +68,30 @@ const WINDOW_BUTTON_WIDTH: f32 = 34.0;
 /// Space before the window buttons that always moves the window, also when the tabs of a full
 /// tab bar leave no other empty space.
 const BUTTON_DRAG_GAP: f32 = 24.0;
+
+/// Width of the slot around the app menu button: its icon, padding, and margins.
+const MENU_SLOT_REMS: f32 = 1.875;
+
+/// Width in pixels of what [`left_corner`] or [`right_corner`] draws for a bar that holds the
+/// corner on `side`, at `rem` pixels per rem.
+pub(crate) fn corner_width(side: SidebarPosition, frame: FrameState, rem: f32) -> f32 {
+    let buttons = |group: ButtonGroup| {
+        group
+            .iter()
+            .flatten()
+            .map(|_| WINDOW_BUTTON_WIDTH)
+            .sum::<f32>()
+    };
+    match side {
+        SidebarPosition::Left if has_traffic_lights() => TRAFFIC_LIGHT_INSET,
+        SidebarPosition::Left => MENU_SLOT_REMS.mul_add(rem, buttons(frame.left)),
+        SidebarPosition::Right if has_traffic_lights() => 0.0,
+        SidebarPosition::Right => match buttons(frame.right) {
+            0.0 => 0.0,
+            width => width + BUTTON_DRAG_GAP,
+        },
+    }
+}
 
 /// Empty flex stretch used inside tab / top bars as a window-drag hit-target.
 pub(crate) fn window_drag_flex_fill(id: impl Into<creso_kit::ElementId>) -> impl IntoElement {
@@ -191,7 +215,7 @@ pub(crate) fn buttons_above_modal(
     )
 }
 
-/// The strip above the side panel on `side` when its top corner holds something: the traffic
+/// The strip above the sidebar on `side` when its top corner holds something: the traffic
 /// lights or the menu button on the left, the window buttons on the right. Its empty space moves
 /// the window.
 pub(crate) fn panel_strip(

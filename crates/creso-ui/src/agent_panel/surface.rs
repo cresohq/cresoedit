@@ -1,6 +1,8 @@
 //! GPUI view for the docked and fullscreen agent panel.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use crate::workspace::workspace_listener;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
@@ -29,6 +31,15 @@ pub(crate) enum AgentPanelLayout {
     Fullscreen { corners: HeldCorners },
 }
 
+/// Where the workspace shows the panel, or `None` while it is hidden.
+#[derive(Default)]
+pub(crate) struct AgentPanelMount {
+    layout: Option<AgentPanelLayout>,
+    /// Width of the dock in pixels, shared with the panel. It needs no notification: a panel whose
+    /// size changes is drawn again anyway.
+    dock_width: Rc<Cell<f32>>,
+}
+
 pub(super) enum AgentPanelEvent {
     OpenFile(PathBuf),
     OpenGitDiff(PathBuf),
@@ -42,6 +53,8 @@ pub(crate) struct AgentPanelView {
     pub(super) workspace: WeakEntity<CresoWorkspace>,
     pub(super) window_frame: Entity<WindowFrame>,
     layout: Option<AgentPanelLayout>,
+    /// See [`AgentPanelMount::dock_width`].
+    pub(super) dock_width: Rc<Cell<f32>>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
     /// The archive is open in the fullscreen chat sidebar; closed, it is one row that costs
@@ -107,6 +120,7 @@ impl AgentPanelView {
         state: AgentPanelState,
         workspace: WeakEntity<CresoWorkspace>,
         window_frame: Entity<WindowFrame>,
+        dock_width: Rc<Cell<f32>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -178,6 +192,7 @@ impl AgentPanelView {
             workspace,
             window_frame,
             layout: None,
+            dock_width,
             rail_peek: false,
             rail_archive_open: false,
             rail_scroll: super::fullscreen_rail::RailScroll::default(),
@@ -375,7 +390,7 @@ impl Render for AgentPanelView {
         render_span!("AgentPanelView");
         match self.layout {
             Some(AgentPanelLayout::Dock { window_fullscreen }) => self
-                .render_agent_dock(window_fullscreen, cx)
+                .render_agent_dock(window_fullscreen, window.rem_size(), cx)
                 .into_any_element(),
             Some(AgentPanelLayout::Fullscreen { corners }) => self
                 .render_agent_fullscreen_view(corners, window.rem_size(), cx)
@@ -411,6 +426,7 @@ impl CresoWorkspace {
 
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
+        mount: &AgentPanelMount,
         window_frame: &Entity<WindowFrame>,
         subscriptions: &mut Vec<creso_kit::Subscription>,
         window: &mut Window,
@@ -418,8 +434,10 @@ impl CresoWorkspace {
     ) -> Entity<AgentPanelView> {
         let state = AgentPanelState::new(config, window, cx);
         let workspace = cx.weak_entity();
-        let panel =
-            cx.new(|cx| AgentPanelView::new(state, workspace, window_frame.clone(), window, cx));
+        let dock_width = mount.dock_width.clone();
+        let window_frame = window_frame.clone();
+        let panel = cx
+            .new(|cx| AgentPanelView::new(state, workspace, window_frame, dock_width, window, cx));
         subscriptions.push(cx.subscribe_in(
             &panel,
             window,
@@ -442,13 +460,16 @@ impl CresoWorkspace {
         panel
     }
 
+    /// `dock_width` is the width the dock gets in this frame, in pixels.
     pub(crate) fn mount_agent_panel(
         &mut self,
         layout: Option<AgentPanelLayout>,
+        dock_width: f32,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.agent_layout != layout {
-            self.agent_layout = layout;
+        self.agent_mount.dock_width.set(dock_width);
+        if self.agent_mount.layout != layout {
+            self.agent_mount.layout = layout;
             let panel = self.agent_panel.clone();
             cx.defer(move |cx| {
                 if layout.is_some() {

@@ -21,6 +21,8 @@ announcement start with these bullets.
 
 ### Changes
 
+- **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
+- **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.
 - The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
 
 ### Performance
@@ -35,6 +37,7 @@ announcement start with these bullets.
 ### Fixes
 
 - **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.
+- **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
   - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.
   - The Git panel says when it is out of date because Git could not read the repository, and keeps the branches, commits, and stashes it had. An open diff says when it could not be refreshed. A picture that cannot be read no longer looks deleted.
@@ -44,6 +47,7 @@ announcement start with these bullets.
   - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
   - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
+- **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0

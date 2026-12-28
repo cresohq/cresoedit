@@ -83,6 +83,26 @@ fn background_work_changes_the_fingerprint_only_when_it_changes() {
 }
 
 #[test]
+fn remote_chat_counts_a_working_subagent_as_background_work() {
+    let mut session = session();
+    let idle = fingerprint(&session);
+    session
+        .background
+        .observe_subagent(&creso_agents::ToolCallInfo {
+            call_id: String::from("launch"),
+            subagent: Some(creso_agents::SubagentInfo {
+                state: Some(creso_agents::SubagentState::Running),
+                ..creso_agents::SubagentInfo::default()
+            }),
+            ..creso_agents::ToolCallInfo::default()
+        });
+    assert_ne!(fingerprint(&session), idle);
+    let detail = session_to_chat_detail("workspace", &session, 0, None);
+    assert_eq!(detail.summary.background_task_count, 1);
+    assert_eq!(detail.background_tasks, []);
+}
+
+#[test]
 fn remote_chat_reports_background_work_like_the_desktop() {
     let mut session = session();
     let detail = session_to_chat_detail("workspace", &session, 0, None);

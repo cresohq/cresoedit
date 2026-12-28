@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use crate::creso_mcp::CRESOEDIT_MCP_SERVER_KEY;
 use crate::creso_mcp::delegation::{DelegationOutcome, DelegationStatus, TOOL_DELEGATE_TASK};
-use crate::{ChatMessage, SubagentInfo, SubagentState, ToolCallInfo, ToolCallStatus};
+use crate::{
+    ChatMessage, SubagentInfo, SubagentState, ToolCallInfo, ToolCallStatus, stop_orphaned_subagents,
+};
 
 /// Launch ids CresoEdit makes when the delegating agent's own tool call is not in the chat.
 pub(super) const LAUNCH_PREFIX: &str = "creso-delegate-";
@@ -224,8 +226,8 @@ pub(super) fn retarget_launch(
     }
 }
 
-/// Ends the blocks of delegated runs that were going on when the chat was saved: their runs
-/// ended with the app, and nothing else would end the blocks.
+/// Ends the subagents that were working when the chat was saved: they ended with the app, and
+/// nothing else would end their blocks.
 #[must_use]
 pub fn settle_interrupted_runs(mut messages: Vec<Arc<ChatMessage>>) -> Vec<Arc<ChatMessage>> {
     for message in &mut messages {
@@ -247,6 +249,7 @@ pub fn settle_interrupted_runs(mut messages: Vec<Arc<ChatMessage>>) -> Vec<Arc<C
             finish_launch(std::slice::from_mut(message), &launch_call_id, &outcome);
         }
     }
+    stop_orphaned_subagents(&mut messages);
     messages
 }
 

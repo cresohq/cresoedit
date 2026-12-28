@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use super::{SubagentState, ToolCallInfo};
+
 /// Claude Code clamps a `ScheduleWakeup` delay to this range (seconds).
 const WAKEUP_DELAY_RANGE: (u64, u64) = (60, 3_600);
 
@@ -211,6 +213,8 @@ struct CancelledWakeup {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BackgroundWork {
     tasks: Vec<BackgroundTask>,
+    /// Launch call IDs of the agent's own subagents that it reports as working.
+    subagents: Vec<String>,
     wakeup: Option<ScheduledWakeup>,
     /// Kept until the agent is told (next prompt) and the CLI can no longer fire it, or until
     /// the agent sets or cancels a wake-up itself.
@@ -230,11 +234,23 @@ impl BackgroundWork {
         self.wakeup.as_ref().filter(|wakeup| wakeup.is_pending(now))
     }
 
-    /// Whether the agent still has work that needs its process: a running task or a pending
-    /// wake-up.
+    /// How many tasks and subagents of the agent work.
+    #[must_use]
+    pub const fn running_count(&self) -> usize {
+        self.tasks.len().saturating_add(self.subagents.len())
+    }
+
+    /// Whether a task or a subagent of the agent works.
+    #[must_use]
+    pub const fn is_running(&self) -> bool {
+        self.running_count() > 0
+    }
+
+    /// Whether the agent still has work that needs its process: a running task or subagent, or
+    /// a pending wake-up.
     #[must_use]
     pub fn keeps_alive(&self, now: SystemTime) -> bool {
-        !self.tasks.is_empty() || self.wakeup(now).is_some()
+        self.is_running() || self.wakeup(now).is_some()
     }
 
     /// Whether there is nothing to show (an expired wake-up is still listed until cleared).
@@ -261,6 +277,22 @@ impl BackgroundWork {
             (None, false) => {
                 self.tasks.push(task);
                 true
+            }
+        }
+    }
+
+    /// Notes from an update of a subagent's launch whether the subagent works. Runs CresoEdit
+    /// started itself are left out: they are tracked on their own.
+    pub fn observe_subagent(&mut self, call: &ToolCallInfo) {
+        let Some(info) = call.subagent.as_ref().filter(|info| info.agent.is_none()) else {
+            return;
+        };
+        let known = self.subagents.iter().position(|id| *id == call.call_id);
+        match (info.state, known) {
+            (Some(SubagentState::Running), None) => self.subagents.push(call.call_id.clone()),
+            (Some(SubagentState::Running), Some(_)) | (None, _) | (_, None) => {}
+            (Some(_), Some(index)) => {
+                self.subagents.remove(index);
             }
         }
     }
@@ -397,8 +429,9 @@ impl BackgroundWork {
             cancelled.fired = true;
         }
         self.drop_settled_cancel();
-        let changed = !self.is_empty();
+        let changed = !self.is_empty() || self.is_running();
         self.tasks.clear();
+        self.subagents.clear();
         self.wakeup = None;
         changed
     }

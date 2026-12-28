@@ -3,6 +3,10 @@
 //! Uses crisp Lucide vector icons (`Inbox` for Archive), clean hairline separators, and supports
 //! dragging files/tabs directly onto the dock to attach them as prompt context.
 
+use crate::agent_panel::AGENT_BAR_REMS;
+use crate::agent_panel::dock_row::{
+    ACTION_WIDTH_REMS, DockRow, DockRowContent, EDGE_REMS, GRAB_REMS,
+};
 use crate::agent_panel::provider_icon::{new_chat_button_content, new_chat_button_size_rems};
 use crate::agent_panel::settings_view::DETECTING_LABEL;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
@@ -12,33 +16,30 @@ use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
 use creso_kit::{
-    Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
+    Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
 
 use crate::agent_panel::tab_strip::ChatTabStripView;
 use crate::agent_registry::SharedCliState;
 use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
-use crate::window_chrome::panel_strip;
+use crate::window_chrome::{
+    corner_width, has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
+};
+
+/// Width in pixels of the line between the dock and the editor.
+const DOCK_BORDER: f32 = 1.0;
 
 impl AgentPanelView {
-    /// Renders the collapsible AI Agent Dock opposite the primary sidebar, leaving
-    /// room for what the window has in its corner.
+    /// Renders the collapsible AI Agent Dock opposite the primary sidebar.
     pub(crate) fn render_agent_dock(
         &self,
-        is_fullscreen: bool,
+        window_fullscreen: bool,
+        rem: Pixels,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let dock_side = self.state.config.dock_side;
-
-        let strip = panel_strip(
-            "agent-dock-window-drag-strip",
-            dock_side,
-            is_fullscreen,
-            &self.window_frame,
-            cx,
-        );
 
         let mut container = div()
             .id("agent-dock-panel")
@@ -53,7 +54,6 @@ impl AgentPanelView {
             .border_color(theme.border)
             .px_2p5()
             .pb_2p5()
-            .pt(if strip.is_some() { px(0.0) } else { px(8.0) })
             .gap_2()
             .on_drop::<DraggedSidebarFiles>(self.workspace_listener(
                 |this, drag: &DraggedSidebarFiles, window, cx| {
@@ -76,7 +76,7 @@ impl AgentPanelView {
             SidebarPosition::Right => container.border_l_1(),
         };
 
-        container = container.children(strip).child(self.render_dock_header(cx));
+        container = container.child(self.render_dock_header(window_fullscreen, rem, cx));
         let visible_sessions = self.visible_agent_sessions(cx);
         if !visible_sessions.is_empty() {
             container = container.child(self.render_dock_session_tabs(cx));
@@ -102,55 +102,98 @@ impl AgentPanelView {
         }
     }
 
-    /// Title and new-chat buttons on the left, actions on the right. In a narrow dock the
-    /// actions wrap onto their own line (still right-aligned) instead of covering the providers.
-    fn render_dock_header(&self, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
-        let fg = theme.foreground;
-
-        div()
+    /// The top row of the dock, up to its edges: what the window has in its corner, the new-chat
+    /// buttons, space that moves the window, and the actions. Buttons that do not fit go below.
+    fn render_dock_header(
+        &self,
+        window_fullscreen: bool,
+        rem: Pixels,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let side = self.state.config.dock_side;
+        // macOS hides the traffic lights of a fullscreen window.
+        let held = !(has_traffic_lights() && window_fullscreen);
+        let corner = match side {
+            SidebarPosition::Left => left_corner(held, &self.window_frame, cx),
+            SidebarPosition::Right => right_corner(held, &self.window_frame, cx),
+        };
+        let corner_width = if corner.is_some() {
+            corner_width(side, self.window_frame.read(cx).state(), rem.into())
+        } else {
+            0.0
+        };
+        let fitting = DockRow::fitting(DockRowContent {
+            width: self.dock_width.get() - DOCK_BORDER,
+            rem: rem.into(),
+            corner: corner_width,
+            new_chats: self.state.profiles.enabled_providers().count(),
+            actions: self.dock_action_count(),
+        });
+        let (left, right) = match side {
+            SidebarPosition::Left => (corner, None),
+            SidebarPosition::Right => (None, corner),
+        };
+        let row = div()
+            .debug_selector(|| "agent-dock-row".into())
             .flex()
             .flex_row()
-            .flex_wrap()
+            .flex_shrink_0()
             .items_center()
-            .justify_between()
-            .gap_1()
+            .h(rems(AGENT_BAR_REMS))
+            // The traffic lights keep their size at any interface zoom.
+            .when(has_traffic_lights(), |row| row.min_h(px(30.0)))
+            .mx_neg_2p5()
+            .when(left.is_none(), |row| row.pl(rems(EDGE_REMS)))
+            .when(right.is_none(), |row| row.pr(rems(EDGE_REMS)))
+            .children(left)
+            .when(fitting == DockRow::Everything, |row| {
+                row.child(
+                    self.render_new_agent_buttons(cx)
+                        .gap_0()
+                        .flex_nowrap()
+                        .flex_shrink_0(),
+                )
+            })
             .child(
+                div()
+                    .debug_selector(|| "agent-dock-grab".into())
+                    .flex()
+                    .flex_1()
+                    .min_w(rems(GRAB_REMS))
+                    .h_full()
+                    .child(window_drag_flex_fill("agent-dock-window-drag-strip")),
+            )
+            .when(fitting != DockRow::Corner, |row| {
+                row.child(self.render_dock_header_actions(cx))
+            })
+            .children(right);
+
+        let header = div().flex().flex_col().flex_shrink_0().child(row);
+        match fitting {
+            DockRow::Everything => header,
+            DockRow::Actions => header.child(self.render_new_agent_buttons(cx).gap_0()),
+            DockRow::Corner => header.child(
                 div()
                     .flex()
                     .flex_row()
                     .flex_wrap()
                     .items_center()
-                    .gap_1p5()
-                    .min_w_0()
-                    .child(
-                        Icon::new(LucideIcon::Bot)
-                            .xsmall()
-                            .text_color(theme.primary),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                            .text_color(fg)
-                            .child(tr!("agents.dock.agents")),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(format!("{}", self.visible_agent_sessions(cx).len())),
-                    )
-                    .child(self.render_new_agent_buttons(cx)),
-            )
-            .child(self.render_dock_header_actions(cx))
+                    .child(self.render_new_agent_buttons(cx).gap_0())
+                    .child(self.render_dock_header_actions(cx).ml_auto()),
+            ),
+        }
     }
 
     /// One small button per provider that starts a chat with it (dock and AI workspace).
     pub(super) fn render_new_agent_buttons(&self, cx: &Context<'_, Self>) -> Div {
         let theme = cx.theme();
-        let mut row = div().flex().flex_row().flex_wrap().items_center().gap_0p5();
+        let mut row = div()
+            .debug_selector(|| "new-chat-buttons".into())
+            .flex()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_0p5();
         let (width, height) = new_chat_button_size_rems();
 
         for provider in self.state.profiles.enabled_providers() {
@@ -178,6 +221,11 @@ impl AgentPanelView {
         row
     }
 
+    /// The number of buttons [`Self::render_dock_header_actions`] draws.
+    const fn dock_action_count(&self) -> usize {
+        if self.state.config.areas.pilot { 5 } else { 4 }
+    }
+
     fn render_dock_header_actions(&self, cx: &Context<'_, Self>) -> Div {
         let archived_count = self.visible_archived_chats(cx).len();
         let archive_tooltip = if archived_count > 0 {
@@ -190,9 +238,8 @@ impl AgentPanelView {
             .flex()
             .flex_row()
             .flex_shrink_0()
-            .ml_auto()
             .items_center()
-            .gap_0p5()
+            .debug_selector(|| "agent-dock-actions".into())
             .when(self.state.config.areas.pilot, |actions| {
                 actions.child(
                     Button::new("agent-dock-pilot-btn")
@@ -251,6 +298,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .label("×")
+                    .w(rems(ACTION_WIDTH_REMS))
                     .tooltip(crate::actions::shortcut_text(tr_template!(
                         "agents.dock.hide_agent_dock"
                     )))

@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 use crate::ProviderId;
+#[cfg(unix)]
+use crate::SteerOutcome;
 use crate::test_fixtures::{launch_spec, no_quota_probe};
 
 // These tests run fake agents as /bin/sh scripts.
@@ -375,6 +377,54 @@ IFS= read -r next"#;
                 prompt_id: 6,
                 outcome: SteerOutcome::Requeue
             }]
+        ));
+        Ok(())
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn steers_into_a_turn_the_agent_started_with_a_prompt() -> Result<(), Box<dyn std::error::Error>> {
+    // Fake agent: starts a turn of its own, takes a normal prompt into it, and ends its own turn
+    // before it answers the prompt, like the Claude adapter.
+    let script = r#"update() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":%s}}\n' "$1"; }
+update '{"sessionUpdate":"async_task_spawned","asyncTaskId":"t1","taskType":"turn","description":"Build finished"}'
+IFS= read -r steer || exit 1
+for part in '"session/prompt"' 'Use v2'; do
+  case "$steer" in *"$part"*) ;; *) exit 3 ;; esac
+done
+update '{"sessionUpdate":"async_task_state_update","asyncTaskId":"t1","state":"completed"}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"max_tokens"}}'
+IFS= read -r next"#;
+    let session = AcpSession {
+        supports_steering: true,
+        ..open_session()
+    };
+    run_on_fake_agent(script, ProviderId::Claude, session, |cmd_tx, events| {
+        collect_until(events, |event| {
+            matches!(event, AgentEvent::AutonomousTurnStarted { .. })
+        })?;
+        cmd_tx.send_blocking(SessionCommand::SteerPrompt {
+            prompt_id: 5,
+            prompt: String::from("Use v2"),
+            attachments: Vec::new(),
+        })?;
+        let seen = collect_until(events, |event| {
+            matches!(event, AgentEvent::TurnCompleted { .. })
+        })?;
+        assert!(seen.iter().any(|event| matches!(
+            event,
+            AgentEvent::SteerFinished {
+                prompt_id: 5,
+                outcome: SteerOutcome::Injected,
+                ..
+            }
+        )));
+        // The turn ends once, with the prompt's response and not with the agent's own turn.
+        assert!(matches!(
+            seen.last(),
+            Some(AgentEvent::TurnCompleted { stop_reason: Some(reason), .. })
+                if reason == "max_tokens"
         ));
         Ok(())
     })

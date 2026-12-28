@@ -19,8 +19,10 @@ pub(crate) type ButtonGroup = [Option<WindowButton>; MAX_BUTTONS_PER_SIDE];
 /// The top row that reaches an upper corner of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TopRow {
-    /// The sidebar or the agent dock.
-    Panel,
+    /// The strip above the sidebar.
+    Sidebar,
+    /// The row of the agent dock.
+    Dock,
     /// The bar above the center area: the editor tabs, the diff header, or the agent bar.
     Center,
 }
@@ -47,8 +49,10 @@ impl CornerRows {
         let dock =
             (config.agent_dock_visible && !agent_fullscreen).then(|| config.agent_dock_position());
         let row = |side: SidebarPosition| {
-            if sidebar == Some(side) || dock == Some(side) {
-                TopRow::Panel
+            if sidebar == Some(side) {
+                TopRow::Sidebar
+            } else if dock == Some(side) {
+                TopRow::Dock
             } else {
                 TopRow::Center
             }
@@ -193,6 +197,19 @@ impl WindowFrame {
             self.state = state;
             cx.notify();
         }
+    }
+
+    /// Puts window buttons where the desktop of the test does not.
+    #[cfg(test)]
+    pub(crate) fn set_buttons_for_test(
+        &mut self,
+        left: ButtonGroup,
+        right: ButtonGroup,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.state.left = left;
+        self.state.right = right;
+        cx.notify();
     }
 
     pub(crate) const fn state(&self) -> FrameState {

@@ -18,7 +18,6 @@ no_api_key_is_stored_set = "No API key is stored. Set one in Settings → Provid
 the_stored_api_key_could_not = "The stored API key could not be read."
 
 [agent_panel]
-ai_workspace = "AI Workspace"
 ask_the_agent_type_for_commands = "Ask the agent… Type / for commands and skills"
 back_to_code_editor = "Back to code editor ({toggle_agent_fullscreen})"
 clis_accounts = "CLIs & Accounts"
@@ -227,7 +226,6 @@ stop_and_transcribe = "Stop and transcribe"
 transcribing = "Transcribing…"
 
 [dock]
-agents = "Agents"
 archive = "Archive"
 archive_2 = "Archive ({archived_count})"
 archive_chat = "Archive chat"

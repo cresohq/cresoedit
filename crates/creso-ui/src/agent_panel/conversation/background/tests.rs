@@ -67,6 +67,19 @@ fn status_replaces_ready_while_work_is_pending() {
         background_status_label(&work, now, &TimeZone::UTC).as_deref(),
         Some("Background · 2 tasks")
     );
+
+    let mut work = BackgroundWork::default();
+    work.observe_subagent(&creso_agents::ToolCallInfo {
+        subagent: Some(creso_agents::SubagentInfo {
+            state: Some(creso_agents::SubagentState::Running),
+            ..creso_agents::SubagentInfo::default()
+        }),
+        ..creso_agents::ToolCallInfo::default()
+    });
+    assert_eq!(
+        background_status_label(&work, now, &TimeZone::UTC).as_deref(),
+        Some("Background · 1 task")
+    );
 }
 
 #[test]

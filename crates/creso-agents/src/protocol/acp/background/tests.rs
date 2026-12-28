@@ -44,6 +44,17 @@ fn declares_async_tasks_only_to_claude() {
 }
 
 #[test]
+fn subscribes_to_copilots_subagent_events() {
+    let copilot = acp_client_capabilities(ProviderId::Copilot);
+    assert_eq!(
+        copilot.get("_meta"),
+        Some(&json!({ "github.com/copilot": {
+            "events": ["subagent.started", "subagent.completed", "subagent.failed"],
+        } }))
+    );
+}
+
+#[test]
 fn background_shell_task_lifecycle() -> Result<(), Box<dyn std::error::Error>> {
     let mut tracker = AsyncTaskTracker::default();
     let spawned = tracker.apply(&json!({
@@ -319,7 +330,14 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
         json!({
             "cwd": "/repo",
             "mcpServers": [],
-            "_meta": { "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } },
+            "_meta": {
+                "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION },
+                "claudeCode": { "emitRawSDKMessages": [
+                    { "type": "system", "subtype": "task_started" },
+                    { "type": "system", "subtype": "task_updated" },
+                    { "type": "system", "subtype": "task_notification" },
+                ] },
+            },
         })
     );
     let load = acp_session_params(ProviderId::Claude, "/repo", Some("abc"), false, &[]);
@@ -327,6 +345,10 @@ fn claude_sessions_append_the_wakeup_fallback_instruction() {
     assert_eq!(
         load.pointer("/_meta/systemPrompt/append"),
         Some(&json!(WAKEUP_FALLBACK_INSTRUCTION))
+    );
+    assert_eq!(
+        load.pointer("/_meta/claudeCode"),
+        new.pointer("/_meta/claudeCode")
     );
 }
 

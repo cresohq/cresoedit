@@ -126,6 +126,26 @@ fn turn_end_waits_while_the_agent_has_background_work() {
 }
 
 #[test]
+fn turn_end_waits_for_a_background_subagent() {
+    let now = SystemTime::now();
+    let launch = |state| creso_agents::ToolCallInfo {
+        call_id: String::from("launch"),
+        subagent: Some(creso_agents::SubagentInfo {
+            state: Some(state),
+            ..creso_agents::SubagentInfo::default()
+        }),
+        ..creso_agents::ToolCallInfo::default()
+    };
+    let mut session = idle_session();
+    let running = launch(creso_agents::SubagentState::Running);
+    session.background.observe_subagent(&running);
+    assert!(turn_end_of(&session, None, false, false, now).is_none());
+    let done = launch(creso_agents::SubagentState::Completed);
+    session.background.observe_subagent(&done);
+    assert!(turn_end_of(&session, None, false, false, now).is_some());
+}
+
+#[test]
 fn turn_end_waits_for_a_pending_wakeup_until_it_stops_counting() {
     let now = SystemTime::now();
     let mut session = idle_session();

@@ -279,6 +279,52 @@ pub fn active_subagents(messages: &[Arc<ChatMessage>]) -> Vec<ActiveSubagent<'_>
     active
 }
 
+/// Ends the subagents that can no longer work because their agent's process is gone.
+///
+/// Nothing else would, as the process reported their state. They show as stopped, and calls
+/// they left open as failed. Runs CresoEdit started itself ([`SubagentInfo::agent`]) have an end
+/// of their own.
+pub fn stop_orphaned_subagents(messages: &mut [Arc<ChatMessage>]) {
+    for message in messages {
+        let mut orphaned = Vec::new();
+        let mut launches = Vec::new();
+        for block in split_tool_calls(&message.tool_calls).subagents {
+            let own_run = block
+                .launch
+                .subagent
+                .as_ref()
+                .is_some_and(|info| info.agent.is_some());
+            if !own_run && block.is_active() {
+                launches.push(block.index);
+                orphaned.push(block.index);
+                orphaned.extend(block.children.iter().map(|(index, _)| *index));
+            }
+        }
+        if orphaned.is_empty() {
+            continue;
+        }
+        let calls = &mut Arc::make_mut(message).tool_calls;
+        for index in orphaned {
+            let Some(call) = calls.get_mut(index) else {
+                continue;
+            };
+            let open = matches!(
+                call.status,
+                ToolCallStatus::Pending | ToolCallStatus::Running
+            );
+            if open {
+                call.status = ToolCallStatus::Failed;
+            }
+            // A subagent inside the block may have ended on its own.
+            if let Some(info) = call.subagent.as_mut()
+                && (open || launches.contains(&index) || info.state == Some(SubagentState::Running))
+            {
+                info.state = Some(SubagentState::Stopped);
+            }
+        }
+    }
+}
+
 /// Puts an update that belongs to a subagent into the message that holds its launch.
 ///
 /// A subagent can keep working after the turn that launched it (background subagents, or a

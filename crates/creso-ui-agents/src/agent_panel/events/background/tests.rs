@@ -4,7 +4,8 @@ use std::time::{Duration, Instant, SystemTime};
 use creso_agents::{
     AgentEvent, AgentRunState, ApprovalMode, AutonomousTurnCause, BackgroundTask,
     BackgroundTaskState, ChatMessageRole, LocalSessionId, ProviderId, ScheduledWakeup,
-    WakeupChange,
+    SubagentInfo, SubagentState, SubagentStatus, ToolCallInfo, ToolCallStatus, WakeupChange,
+    active_subagents, split_tool_calls,
 };
 
 use crate::agent_panel::events::{Effect, reduce_agent_event};
@@ -305,4 +306,69 @@ fn cancel_note_is_saved_with_the_chat_until_told() {
     assert!(restored.background.cancelled_note().is_some());
     restored.background.forget_cancelled_note();
     assert_eq!(restored.to_stored_chat(false).cancelled_wakeup_secs, None);
+}
+
+fn subagent(state: SubagentState) -> AgentEvent {
+    AgentEvent::ToolCallUpdated {
+        local_id: SESSION_ID,
+        tool_call: ToolCallInfo {
+            call_id: "launch".into(),
+            status: ToolCallStatus::Completed,
+            subagent: Some(SubagentInfo {
+                state: Some(state),
+                ..SubagentInfo::default()
+            }),
+            ..ToolCallInfo::default()
+        },
+    }
+}
+
+/// An idle chat whose agent has a subagent working in the background.
+fn session_with_subagent() -> AgentSessionState {
+    let mut session = connected_session();
+    session.hub_connected = true;
+    apply(&mut session, subagent(SubagentState::Running));
+    session.run_state = AgentRunState::Idle;
+    session
+}
+
+fn subagent_statuses(session: &AgentSessionState) -> Vec<SubagentStatus> {
+    session
+        .messages
+        .iter()
+        .flat_map(|message| split_tool_calls(&message.tool_calls).subagents)
+        .map(|block| block.status())
+        .collect()
+}
+
+#[test]
+fn a_working_subagent_keeps_an_idle_chats_process_until_it_ends() {
+    let mut session = session_with_subagent();
+    assert!(session.has_background_work());
+    assert!(!session.can_park_subprocess());
+    assert_eq!(active_subagents(&session.messages).len(), 1);
+
+    apply(&mut session, subagent(SubagentState::Completed));
+    assert!(!session.has_background_work());
+    assert!(session.can_park_subprocess());
+    assert_eq!(subagent_statuses(&session), [SubagentStatus::Completed]);
+}
+
+#[test]
+fn a_subagent_stops_with_its_process() {
+    let mut exited = session_with_subagent();
+    apply(
+        &mut exited,
+        AgentEvent::Exited {
+            local_id: SESSION_ID,
+            exit_code: Some(1),
+        },
+    );
+    let mut parked = session_with_subagent();
+    parked.mark_parked();
+    for session in [exited, parked] {
+        assert_eq!(subagent_statuses(&session), [SubagentStatus::Stopped]);
+        assert!(!session.has_background_work());
+        assert_eq!(active_subagents(&session.messages).len(), 0);
+    }
 }

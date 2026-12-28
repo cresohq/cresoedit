@@ -19,18 +19,18 @@ fn rows(sidebar: Option<SidebarPosition>, dock: bool, agent_fullscreen: bool) ->
 #[test]
 fn panels_hold_the_corner_on_their_side() {
     use SidebarPosition::{Left, Right};
-    use TopRow::{Center, Panel};
+    use TopRow::{Center, Dock, Sidebar};
     let cases = [
         (rows(None, false, false), Center, Center),
-        (rows(Some(Left), false, false), Panel, Center),
-        (rows(Some(Right), false, false), Center, Panel),
+        (rows(Some(Left), false, false), Sidebar, Center),
+        (rows(Some(Right), false, false), Center, Sidebar),
         // The dock is always opposite the sidebar, also while the sidebar is hidden.
-        (rows(Some(Left), true, false), Panel, Panel),
-        (rows(Some(Right), true, false), Panel, Panel),
-        (rows(None, true, false), Center, Panel),
+        (rows(Some(Left), true, false), Sidebar, Dock),
+        (rows(Some(Right), true, false), Dock, Sidebar),
+        (rows(None, true, false), Center, Dock),
         // The agent panel in the center area replaces the dock.
-        (rows(Some(Left), true, true), Panel, Center),
-        (rows(Some(Right), true, true), Center, Panel),
+        (rows(Some(Left), true, true), Sidebar, Center),
+        (rows(Some(Right), true, true), Center, Sidebar),
         (rows(None, true, true), Center, Center),
     ];
     for (index, (rows, left, right)) in cases.into_iter().enumerate() {

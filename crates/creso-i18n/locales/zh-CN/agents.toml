@@ -18,7 +18,6 @@ no_api_key_is_stored_set = "未存储 API 密钥。可在“设置 → 提供商
 the_stored_api_key_could_not = "无法读取已存储的 API 密钥。"
 
 [agent_panel]
-ai_workspace = "AI 工作区"
 ask_the_agent_type_for_commands = "询问智能体… 输入 / 使用命令和技能"
 back_to_code_editor = "返回代码编辑器（{toggle_agent_fullscreen}）"
 clis_accounts = "CLI 与账号"
@@ -227,7 +226,6 @@ stop_and_transcribe = "停止并转写"
 transcribing = "正在转写…"
 
 [dock]
-agents = "智能体"
 archive = "归档"
 archive_2 = "归档（{archived_count}）"
 archive_chat = "归档对话"

@@ -74,7 +74,8 @@ impl CresoWorkspace {
         }
         let rows = CornerRows::of(&self.config, self.agent_fullscreen_open);
         let height = |row| match row {
-            TopRow::Panel => panel_strip_height(),
+            TopRow::Sidebar => panel_strip_height(),
+            TopRow::Dock => rems(AGENT_BAR_REMS).into(),
             TopRow::Center if self.dirty_guard_shown() => rems(TAB_BAR_REMS).into(),
             TopRow::Center if self.agent_fullscreen_open => rems(AGENT_BAR_REMS).into(),
             TopRow::Center if self.git.active_diff.is_some() => px(DIFF_HEADER_HEIGHT).into(),
@@ -178,7 +179,8 @@ impl CresoWorkspace {
         } else {
             None
         };
-        self.mount_agent_panel(agent_layout, cx);
+        let agent_dock_width = self.config.agent_dock_width * self.config.ui_scale;
+        self.mount_agent_panel(agent_layout, agent_dock_width, cx);
         let center_column = self.render_center_column(corners, cx);
 
         let mut main_row = Self::render_workspace_row();
@@ -190,7 +192,7 @@ impl CresoWorkspace {
         let agent_dock = || {
             self.agent_panel.clone().cached(
                 StyleRefinement::default()
-                    .w(px(self.config.agent_dock_width * self.config.ui_scale))
+                    .w(px(agent_dock_width))
                     .h_full()
                     .flex_shrink_0(),
             )
