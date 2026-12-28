@@ -15,13 +15,12 @@ use creso_remote::{
     ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
     RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
 };
-use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, Global, Task, WeakEntity};
+use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::{info, warn};
 
 use crate::agent_registry::AgentRegistry;
-use crate::app_state::AppState;
+use crate::app_state::{notify_open_windows, open_windows};
 use crate::keep_awake::KeepAwake;
-use crate::workspace::CresoWorkspace;
 use lifecycle::{ServerLifecycleCmd, ServerLifecycleEvent, spawn_lifecycle_worker};
 
 /// Snapshot sync cadence while remote server is running and at least one client is connected.
@@ -148,7 +147,7 @@ impl RemoteService {
             Self::start_or_stop_server(&normalized, prev_enabled, cx);
         } else if pins_changed {
             sync_all_workspaces_now(cx);
-            Self::notify_all_windows(cx);
+            notify_open_windows(cx);
         }
     }
 
@@ -158,7 +157,7 @@ impl RemoteService {
             if prev_enabled {
                 info!("Remote companion disabled by user settings");
             }
-            Self::notify_all_windows(cx);
+            notify_open_windows(cx);
             return;
         }
 
@@ -181,7 +180,7 @@ impl RemoteService {
         {
             warn!("Remote lifecycle worker stopped");
         }
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     fn ensure_lifecycle_worker(cx: &mut App) -> async_channel::Sender<ServerLifecycleCmd> {
@@ -225,7 +224,7 @@ impl RemoteService {
         KeepAwake::set_companion_serving(true, cx);
         sync_all_workspaces_if_needed(true, cx);
         Self::sync_themes(cx);
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     /// Notifies the windows of a standby or failed start and schedules the retry it asks for.
@@ -244,7 +243,7 @@ impl RemoteService {
         cx.update_global::<Self, _>(|svc, _| {
             svc.retry_task = retry;
         });
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     /// The process serving the port released it: try to take it over right away.
@@ -319,7 +318,7 @@ impl RemoteService {
         let pairing_url = build_pairing_url(&access_url, &pairing.code);
         let qr = QrMatrix::encode(&pairing_url).map_err(|err| err.to_string())?;
         sync_all_workspaces_if_needed(true, cx);
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
         Ok((pairing, pairing_url, qr))
     }
 
@@ -344,7 +343,7 @@ impl RemoteService {
             return;
         }
         cx.global::<Self>().bridge.cancel_pairing();
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     /// Revokes one paired device by ID.
@@ -354,7 +353,7 @@ impl RemoteService {
             return;
         }
         cx.global::<Self>().bridge.revoke_device(device_id);
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     /// Revokes all paired devices.
@@ -364,7 +363,7 @@ impl RemoteService {
             return;
         }
         cx.global::<Self>().bridge.revoke_all_devices();
-        Self::notify_all_windows(cx);
+        notify_open_windows(cx);
     }
 
     fn begin_transition(cx: &mut App) -> u64 {
@@ -398,25 +397,6 @@ impl RemoteService {
             return false;
         };
         tx.try_send(ServerLifecycleCmd::Stop { done_tx }).is_ok()
-    }
-
-    fn notify_all_windows(cx: &mut App) {
-        if !cx.has_global::<AppState>() {
-            return;
-        }
-        let windows: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-            .collect();
-        for (handle, weak_ws) in windows {
-            let _ = handle.update(cx, |_, _, cx| {
-                if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |_, cx| cx.notify());
-                }
-            });
-        }
     }
 }
 
@@ -534,7 +514,7 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                 }
                 sync_all_workspaces_if_needed(false, cx);
                 if has_pairing {
-                    RemoteService::notify_all_windows(cx);
+                    notify_open_windows(cx);
                 }
                 if clients > 0 || has_pairing {
                     Some(ACTIVE_SYNC_INTERVAL)
@@ -568,33 +548,15 @@ fn sync_all_workspaces_now(cx: &mut App) {
 }
 
 fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, Arc<creso_git::RepoSummary>> {
-    let mut open_window_git: HashMap<PathBuf, Arc<creso_git::RepoSummary>> = HashMap::new();
-    if cx.has_global::<AppState>() {
-        let tracked: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .map(|w| (w.handle, w.workspace.clone()))
-            .collect();
-        for (handle, weak_ws) in tracked {
-            let entry = handle
-                .update(cx, |_, _, cx| {
-                    weak_ws.upgrade().and_then(|entity| {
-                        let ws = entity.read(cx);
-                        ws.git
-                            .summary
-                            .as_ref()
-                            .map(|summary| (ws.bound_agent_cwd(cx), summary.clone()))
-                    })
-                })
-                .ok()
-                .flatten();
-            if let Some((cwd, summary)) = entry {
-                open_window_git.insert(cwd, summary);
-            }
-        }
-    }
-    open_window_git
+    open_windows(cx)
+        .into_iter()
+        .filter_map(|window| {
+            window.update(cx, |ws, _, cx| {
+                let summary = ws.git.summary.clone()?;
+                Some((ws.bound_agent_cwd(cx), summary))
+            })?
+        })
+        .collect()
 }
 
 pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {

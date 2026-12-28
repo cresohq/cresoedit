@@ -11,12 +11,10 @@ use std::path::{Path, PathBuf};
 use creso_core::{CoreError, Document, DocumentId, ReloadSpec};
 use creso_git::{GitError, GitRepo};
 use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{
-    AnyWindowHandle, App, BorrowAppContext, Context, EntityId, WeakEntity, Window, point, px,
-};
+use gpui_kit::{App, BorrowAppContext, Context, EntityId, Window, point, px};
 
 use super::CresoWorkspace;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, OpenWindow, open_windows_where};
 use crate::git_panel::GitOperationStatus;
 use buffers::{Reload, affected_path, protected_buffer, reconcile_reload, save_block};
 use stale_docs::StaleDocs;
@@ -73,23 +71,6 @@ pub(super) enum DirtyBufferPolicy {
 
 type OpenFiles = Vec<(DocumentId, PathBuf, ReloadSpec)>;
 type ReloadedFiles = Vec<(DocumentId, PathBuf, Result<Document, CoreError>)>;
-
-struct WorktreeWindow {
-    handle: AnyWindowHandle,
-    workspace: WeakEntity<CresoWorkspace>,
-}
-
-impl WorktreeWindow {
-    fn update(
-        &self,
-        cx: &mut App,
-        apply: impl FnOnce(&mut CresoWorkspace, &mut Window, &mut Context<'_, CresoWorkspace>),
-    ) {
-        let _ = self.handle.update(cx, |_, window, cx| {
-            let _ = self.workspace.update(cx, |ws, cx| apply(ws, window, cx));
-        });
-    }
-}
 
 fn load_worktree_files(files: OpenFiles) -> ReloadedFiles {
     files
@@ -267,7 +248,7 @@ impl CresoWorkspace {
         }
         self.preview_request = self.preview_request.wrapping_add(1);
         cx.notify();
-        let origin = WorktreeWindow {
+        let origin = OpenWindow {
             handle: window.window_handle(),
             workspace: cx.weak_entity(),
         };
@@ -358,21 +339,11 @@ impl CresoWorkspace {
         paths: Option<&[String]>,
         dirty_policy: DirtyBufferPolicy,
         cx: &mut Context<'_, Self>,
-    ) -> Result<(Vec<WorktreeWindow>, Vec<OpenFiles>), String> {
+    ) -> Result<(Vec<OpenWindow>, Vec<OpenFiles>), String> {
         let origin_files = self.worktree_open_files(root, paths, dirty_policy, cx)?;
         let mut files = Vec::new();
         let mut peers = Vec::new();
-        let windows = cx
-            .global::<AppState>()
-            .windows
-            .iter()
-            .filter(|tracked| tracked.window_id != self.window_id)
-            .map(|tracked| WorktreeWindow {
-                handle: tracked.handle,
-                workspace: tracked.workspace.clone(),
-            })
-            .collect::<Vec<_>>();
-        for peer in windows {
+        for peer in open_windows_where(cx, |tracked| tracked.window_id != self.window_id) {
             if let Ok(open) = peer.workspace.update(cx, |ws, cx| {
                 let open = ws.worktree_open_files(root, paths, dirty_policy, cx)?;
                 if !open.is_empty() || ws.has_git_repo(root) {

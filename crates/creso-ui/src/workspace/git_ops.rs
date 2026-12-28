@@ -22,6 +22,7 @@ pub(super) use self::reading::apply_bound_profile;
 use self::reading::{GitReading, report_problem};
 use super::CresoWorkspace;
 use super::git_queue::{GitRefreshScope, GitUserJobKind};
+use super::git_selection::optimistic::{optimistically_stage_all, optimistically_unstage_all};
 use crate::git_panel::SidebarTab;
 
 /// Queued user-initiated Git action awaiting execution in [`super::git_queue::GitOpQueue`].
@@ -304,7 +305,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let rollback = self.apply_optimistic_stage_all(&repo_root, cx);
+        let rollback = self.change_git_summary_early(&repo_root, optimistically_stage_all, cx);
         self.run_git_mutation(
             repo_root,
             String::from(tr!("git.git_ops.staged_all_changes")),
@@ -322,7 +323,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let rollback = self.apply_optimistic_unstage_all(&repo_root, cx);
+        let rollback = self.change_git_summary_early(&repo_root, optimistically_unstage_all, cx);
         self.run_git_mutation(
             repo_root,
             String::from(tr!("git.git_ops.unstaged_all_changes")),

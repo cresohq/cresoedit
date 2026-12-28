@@ -3,10 +3,13 @@ use std::path::PathBuf;
 
 use creso_git::{FileChangeKind, RepoSummary, StatusEntry};
 
+use super::optimistic::{
+    optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
+    optimistically_unstage_paths,
+};
 use super::{
-    git_key_absolute_paths, optimistically_stage_all, optimistically_stage_paths,
-    optimistically_unstage_all, optimistically_unstage_paths, ordered_git_keys,
-    resolve_git_row_action_targets, resolve_git_unstage_row_paths, select_git_key_range,
+    git_key_absolute_paths, ordered_git_keys, resolve_git_row_action_targets,
+    resolve_git_unstage_row_paths, select_git_key_range,
 };
 use crate::git_panel::{ChangeBucket, GitChangeKey};
 

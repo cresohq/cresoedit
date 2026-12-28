@@ -13,12 +13,11 @@ use std::time::Duration;
 
 use creso_core::{AppConfig, ConfigChange, ConfigFileSync, ConfigNotice, DiskCheck, WriteOutcome};
 use creso_ui_shared::coalesced_writer::CoalescedWriter;
-use gpui_kit::{AnyWindowHandle, App, AsyncApp, BorrowAppContext, WeakEntity};
+use gpui_kit::{App, AsyncApp, BorrowAppContext};
 use notify::{EventKind, RecursiveMode, Watcher as _};
 use tracing::{debug, info, warn};
 
-use super::AppState;
-use crate::workspace::CresoWorkspace;
+use super::{AppState, open_windows};
 
 /// Lets editors that write a file in several steps finish before it is read.
 const SETTLE_DELAY: Duration = Duration::from_millis(150);
@@ -174,14 +173,6 @@ fn touches(event: &notify::Event, name: &OsString) -> bool {
         .any(|path| path.file_name() == Some(name.as_os_str()))
 }
 
-fn tracked_windows(state: &AppState) -> Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> {
-    state
-        .windows
-        .iter()
-        .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-        .collect()
-}
-
 /// Merges settings that changed on disk into the shared config and every window, without
 /// writing the file back. When the app changed settings since `change.previous` (a save still
 /// on its way), the merged config is saved so the file holds both.
@@ -191,7 +182,7 @@ fn apply_config_change(change: ConfigChange, cx: &mut App) {
     }
     let ConfigChange { previous, loaded } = change;
     let theirs = loaded.config;
-    let (changed, windows) = cx.update_global::<AppState, _>(|state, _| {
+    let changed = cx.update_global::<AppState, _>(|state, _| {
         let ours = state.config.normalized();
         let merged = creso_core::merge_three_way(&previous, &ours, &theirs);
         if merged != theirs
@@ -204,7 +195,7 @@ fn apply_config_change(change: ConfigChange, cx: &mut App) {
             info!("Applying config.toml changed outside the app");
         }
         state.config = merged;
-        (changed, tracked_windows(state))
+        changed
     });
     if changed {
         let config = cx.global::<AppState>().config.clone();
@@ -214,31 +205,19 @@ fn apply_config_change(change: ConfigChange, cx: &mut App) {
     if !changed && notice.is_none() {
         return;
     }
-    for (handle, weak_ws) in windows {
-        let _ = handle.update(cx, |_, window, cx| {
-            if let Some(entity) = weak_ws.upgrade() {
-                entity.update(cx, |ws, cx| {
-                    ws.apply_external_config(&previous, &theirs, notice.as_ref(), window, cx);
-                });
-            }
+    for target in open_windows(cx) {
+        target.update(cx, |ws, window, cx| {
+            ws.apply_external_config(&previous, &theirs, notice.as_ref(), window, cx);
         });
     }
 }
 
 /// Shows that an external edit left `config.toml` unusable; the settings stay as they are.
 fn show_notice(notice: &ConfigNotice, cx: &mut App) {
-    if !cx.has_global::<AppState>() {
-        return;
-    }
-    let windows = tracked_windows(cx.global::<AppState>());
-    for (handle, weak_ws) in windows {
-        let _ = handle.update(cx, |_, _, cx| {
-            if let Some(entity) = weak_ws.upgrade() {
-                entity.update(cx, |ws, cx| {
-                    ws.set_error(notice.message());
-                    cx.notify();
-                });
-            }
+    for target in open_windows(cx) {
+        target.update(cx, |ws, _, cx| {
+            ws.set_error(notice.message());
+            cx.notify();
         });
     }
 }

@@ -4,6 +4,7 @@
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
 mod config_sync;
+mod open_windows;
 mod placement;
 mod quit;
 mod session;
@@ -26,6 +27,9 @@ use gpui_kit::{
 };
 use tracing::{error, info, warn};
 
+pub(crate) use open_windows::{
+    OpenWindow, notify_open_windows, open_windows, open_windows_where, open_windows_with_ids,
+};
 pub(crate) use placement::capture_window_geometry;
 use placement::resolve_window_options;
 use quit::QuitPhase;

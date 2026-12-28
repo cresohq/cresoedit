@@ -62,24 +62,17 @@ impl CresoWorkspace {
 
     /// Subjects from the already-loaded git history panel for `repo_root` (newest first).
     fn git_log_subjects_for_root(&self, repo_root: &Path) -> Vec<String> {
-        let nodes: &[creso_git::CommitNode] = if self.is_root_git_repo(repo_root) {
-            self.git.history.as_slice()
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == repo_root)
-        {
-            sub.history.as_slice()
-        } else {
-            &[]
-        };
-        nodes
-            .iter()
-            .map(|node| node.subject.trim())
-            .filter(|subject| !subject.is_empty())
-            .map(ToOwned::to_owned)
-            .collect()
+        self.git_state_for_root(
+            repo_root,
+            |git| git.history.as_slice(),
+            |sub| sub.history.as_slice(),
+        )
+        .unwrap_or_default()
+        .iter()
+        .map(|node| node.subject.trim())
+        .filter(|subject| !subject.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
     }
 
     /// Empties the commit box after `sent` was committed. A message typed while the commit ran

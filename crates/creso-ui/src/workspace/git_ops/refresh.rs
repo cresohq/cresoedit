@@ -99,22 +99,15 @@ impl CresoWorkspace {
                         .2
                         .inspect_err(|err| tracing::warn!(%err, "Could not list the branches"))
                         .ok();
-                    if ws.is_root_git_repo(&repo_root) {
-                        if let Some(branches) = branches
-                            && ws.git.branches != branches
-                        {
-                            ws.git.branches = branches;
-                            changed = true;
-                        }
-                    } else if let Some(sub) = ws
-                        .git
-                        .submodules
-                        .iter_mut()
-                        .find(|sub| sub.repo.root() == repo_root)
-                        && let Some(branches) = branches
-                        && sub.branches != branches
+                    if let Some(branches) = branches
+                        && let Some(shown) = ws.git_state_mut_for_root(
+                            &repo_root,
+                            |git| &mut git.branches,
+                            |sub| &mut sub.branches,
+                        )
+                        && *shown != branches
                     {
-                        sub.branches = branches;
+                        *shown = branches;
                         changed = true;
                     }
                     if changed {

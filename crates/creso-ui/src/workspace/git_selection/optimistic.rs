@@ -61,7 +61,7 @@ pub(super) fn optimistically_unstage_paths(summary: &mut RepoSummary, paths: &[S
 }
 
 /// Stages every currently unstaged/untracked entry in the in-memory summary.
-pub(super) fn optimistically_stage_all(summary: &mut RepoSummary) {
+pub(in crate::workspace) fn optimistically_stage_all(summary: &mut RepoSummary) {
     let paths: Vec<String> = summary
         .unstaged
         .iter()
@@ -72,7 +72,7 @@ pub(super) fn optimistically_stage_all(summary: &mut RepoSummary) {
 }
 
 /// Unstages every currently staged entry in the in-memory summary.
-pub(super) fn optimistically_unstage_all(summary: &mut RepoSummary) {
+pub(in crate::workspace) fn optimistically_unstage_all(summary: &mut RepoSummary) {
     let paths: Vec<String> = summary
         .staged
         .iter()

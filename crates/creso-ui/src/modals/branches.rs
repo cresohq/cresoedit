@@ -32,10 +32,7 @@ pub(crate) struct BranchCreation {
 
 impl CresoWorkspace {
     fn branch_modal_repo_label(&self, repo_root: &Path) -> Option<String> {
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == repo_root)
+        self.submodule_for_root(repo_root)
             .map(|sub| sub.rel_path.clone())
     }
 

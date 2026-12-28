@@ -1,18 +1,15 @@
 //! Git Changes list selection, range select, and context-menu actions.
 
-mod optimistic;
+pub(super) mod optimistic;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use creso_git::{RepoSummary, StatusEntry};
+use creso_git::{GitError, GitRepo, RepoSummary, StatusEntry};
 use gpui_kit::component::native_menu::NativeMenu;
 use gpui_kit::{ClickEvent, Context, Pixels, Point, Window};
 
-use self::optimistic::{
-    optimistically_stage_all, optimistically_stage_paths, optimistically_unstage_all,
-    optimistically_unstage_paths,
-};
+use self::optimistic::{optimistically_stage_paths, optimistically_unstage_paths};
 use super::CresoWorkspace;
 use super::git_ops::GitMutationKind;
 use crate::actions::{
@@ -164,6 +161,9 @@ pub(super) fn resolve_git_unstage_row_paths(
     );
     (display_paths, restore_paths)
 }
+
+/// Changes that are not staged yet: they can be staged or discarded.
+const DISCARDABLE: &[ChangeBucket] = &[ChangeBucket::Unstaged, ChangeBucket::Untracked];
 
 impl CresoWorkspace {
     pub(crate) fn handle_git_entry_click(
@@ -371,16 +371,8 @@ impl CresoWorkspace {
     ) {
         let empty = HashSet::new();
         let selected = self.git_selected_for_root(repo_root).unwrap_or(&empty);
-        let items: Vec<(String, bool)> = resolve_git_row_action_targets(clicked, selected)
-            .into_iter()
-            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
-            .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
-            .collect();
-        if items.is_empty() {
-            return;
-        }
-        self.set_pending_discard_for_root(repo_root, Some(PendingDiscard { items }));
-        cx.notify();
+        let keys = resolve_git_row_action_targets(clicked, selected);
+        self.ask_to_discard(repo_root, keys, cx);
     }
 
     pub(crate) fn git_stage_paths_async(
@@ -398,10 +390,12 @@ impl CresoWorkspace {
         } else {
             tr!("git.git_selection.staged_files", count = paths.len())
         };
-        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
-            selected.clear();
-        }
-        let rollback = self.apply_optimistic_stage(&repo_root, &paths, cx);
+        self.clear_git_selection(&repo_root);
+        let rollback = self.change_git_summary_early(
+            &repo_root,
+            |summary| optimistically_stage_paths(summary, &paths),
+            cx,
+        );
         self.run_git_mutation(
             repo_root,
             msg,
@@ -446,10 +440,12 @@ impl CresoWorkspace {
                 count = display_paths.len()
             )
         };
-        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
-            selected.clear();
-        }
-        let rollback = self.apply_optimistic_unstage(&repo_root, display_paths, cx);
+        self.clear_git_selection(&repo_root);
+        let rollback = self.change_git_summary_early(
+            &repo_root,
+            |summary| optimistically_unstage_paths(summary, display_paths),
+            cx,
+        );
         self.run_git_mutation(
             repo_root,
             msg,
@@ -461,58 +457,79 @@ impl CresoWorkspace {
         );
     }
 
-    /// Applies an in-memory stage move and returns the prior summary for rollback on failure.
-    pub(super) fn apply_optimistic_stage(
+    /// Applies `change` to the summary in memory, before Git ran, and returns the prior summary
+    /// for a rollback on failure.
+    pub(super) fn change_git_summary_early(
         &mut self,
         repo_root: &Path,
-        paths: &[String],
+        change: impl FnOnce(&mut RepoSummary),
         cx: &mut Context<'_, Self>,
     ) -> Option<RepoSummary> {
         let summary = self.git_summary_mut_for_root(repo_root)?;
         let rollback = summary.clone();
-        optimistically_stage_paths(summary, paths);
+        change(summary);
         cx.notify();
         Some(rollback)
     }
 
-    /// Applies an in-memory unstage move and returns the prior summary for rollback on failure.
-    pub(super) fn apply_optimistic_unstage(
-        &mut self,
-        repo_root: &Path,
-        paths: &[String],
-        cx: &mut Context<'_, Self>,
-    ) -> Option<RepoSummary> {
-        let summary = self.git_summary_mut_for_root(repo_root)?;
-        let rollback = summary.clone();
-        optimistically_unstage_paths(summary, paths);
-        cx.notify();
-        Some(rollback)
+    /// The repository of the context menu and the selected paths in `buckets`.
+    fn selected_git_keys(&self, buckets: &[ChangeBucket]) -> Option<(PathBuf, Vec<GitChangeKey>)> {
+        let repo_root = self.context_menu_repo_root()?;
+        let keys = self
+            .collect_git_selection_for_root(&repo_root)
+            .into_iter()
+            .filter(|key| buckets.contains(&key.bucket))
+            .collect();
+        Some((repo_root, keys))
     }
 
-    /// Stages every unstaged/untracked entry in-memory; returns prior summary for rollback.
-    pub(super) fn apply_optimistic_stage_all(
-        &mut self,
-        repo_root: &Path,
-        cx: &mut Context<'_, Self>,
-    ) -> Option<RepoSummary> {
-        let summary = self.git_summary_mut_for_root(repo_root)?;
-        let rollback = summary.clone();
-        optimistically_stage_all(summary);
-        cx.notify();
-        Some(rollback)
+    fn clear_git_selection(&mut self, repo_root: &Path) {
+        if let Some(selected) = self.git_selected_mut_for_root(repo_root) {
+            selected.clear();
+        }
     }
 
-    /// Unstages every staged entry in-memory; returns prior summary for rollback.
-    pub(super) fn apply_optimistic_unstage_all(
+    /// Asks before the changes of the `keys` that can be discarded are thrown away.
+    fn ask_to_discard(
         &mut self,
         repo_root: &Path,
+        keys: Vec<GitChangeKey>,
         cx: &mut Context<'_, Self>,
-    ) -> Option<RepoSummary> {
-        let summary = self.git_summary_mut_for_root(repo_root)?;
-        let rollback = summary.clone();
-        optimistically_unstage_all(summary);
+    ) {
+        let items: Vec<(String, bool)> = keys
+            .into_iter()
+            .filter(|key| DISCARDABLE.contains(&key.bucket))
+            .map(|key| (key.path, key.bucket == ChangeBucket::Untracked))
+            .collect();
+        if items.is_empty() {
+            return;
+        }
+        self.set_pending_discard_for_root(repo_root, Some(PendingDiscard { items }));
         cx.notify();
-        Some(rollback)
+    }
+
+    /// Resolves the selected conflicts with one side of the merge.
+    fn take_side_of_selected(
+        &mut self,
+        success: fn(usize) -> String,
+        checkout: fn(&GitRepo, &str) -> Result<(), GitError>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some((repo_root, keys)) = self.selected_git_keys(&[ChangeBucket::Conflicted]) else {
+            return;
+        };
+        if keys.is_empty() {
+            return;
+        }
+        self.clear_git_selection(&repo_root);
+        self.run_git_file_operation(
+            repo_root,
+            success(keys.len()),
+            move |repo| keys.iter().try_for_each(|key| checkout(&repo, &key.path)),
+            window,
+            cx,
+        );
     }
 
     pub(super) fn on_git_stage_selected(
@@ -521,16 +538,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo_root) = self.context_menu_repo_root() else {
-            return;
-        };
-        let paths: Vec<String> = self
-            .collect_git_selection_for_root(&repo_root)
-            .into_iter()
-            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
-            .map(|k| k.path)
-            .collect();
-        self.git_stage_paths_async(repo_root, paths, window, cx);
+        if let Some((repo_root, keys)) = self.selected_git_keys(DISCARDABLE) {
+            let paths = keys.into_iter().map(|key| key.path).collect();
+            self.git_stage_paths_async(repo_root, paths, window, cx);
+        }
     }
     pub(super) fn on_git_unstage_selected(
         &mut self,
@@ -538,16 +549,10 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo_root) = self.context_menu_repo_root() else {
-            return;
-        };
-        let paths: Vec<String> = self
-            .collect_git_selection_for_root(&repo_root)
-            .into_iter()
-            .filter(|k| k.bucket == ChangeBucket::Staged)
-            .map(|k| k.path)
-            .collect();
-        self.git_unstage_paths_async(repo_root, &paths, window, cx);
+        if let Some((repo_root, keys)) = self.selected_git_keys(&[ChangeBucket::Staged]) {
+            let paths: Vec<String> = keys.into_iter().map(|key| key.path).collect();
+            self.git_unstage_paths_async(repo_root, &paths, window, cx);
+        }
     }
     pub(super) fn on_git_discard_selected(
         &mut self,
@@ -555,20 +560,9 @@ impl CresoWorkspace {
         _window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo_root) = self.context_menu_repo_root() else {
-            return;
-        };
-        let items: Vec<(String, bool)> = self
-            .collect_git_selection_for_root(&repo_root)
-            .into_iter()
-            .filter(|k| matches!(k.bucket, ChangeBucket::Unstaged | ChangeBucket::Untracked))
-            .map(|k| (k.path, k.bucket == ChangeBucket::Untracked))
-            .collect();
-        if items.is_empty() {
-            return;
+        if let Some((repo_root, keys)) = self.selected_git_keys(DISCARDABLE) {
+            self.ask_to_discard(&repo_root, keys, cx);
         }
-        self.set_pending_discard_for_root(&repo_root, Some(PendingDiscard { items }));
-        cx.notify();
     }
     pub(super) fn on_git_ours_selected(
         &mut self,
@@ -576,31 +570,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo_root) = self.context_menu_repo_root() else {
-            return;
-        };
-        let paths: Vec<String> = self
-            .collect_git_selection_for_root(&repo_root)
-            .into_iter()
-            .filter(|k| k.bucket == ChangeBucket::Conflicted)
-            .map(|k| k.path)
-            .collect();
-        if paths.is_empty() {
-            return;
-        }
-        let count = paths.len();
-        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
-            selected.clear();
-        }
-        self.run_git_file_operation(
-            repo_root,
-            tr!("git.git_selection.took_ours_for_file_s", count),
-            move |repo| {
-                for path in &paths {
-                    repo.checkout_ours(path)?;
-                }
-                Ok(())
-            },
+        self.take_side_of_selected(
+            |count| tr!("git.git_selection.took_ours_for_file_s", count),
+            GitRepo::checkout_ours,
             window,
             cx,
         );
@@ -611,31 +583,9 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(repo_root) = self.context_menu_repo_root() else {
-            return;
-        };
-        let paths: Vec<String> = self
-            .collect_git_selection_for_root(&repo_root)
-            .into_iter()
-            .filter(|k| k.bucket == ChangeBucket::Conflicted)
-            .map(|k| k.path)
-            .collect();
-        if paths.is_empty() {
-            return;
-        }
-        let count = paths.len();
-        if let Some(selected) = self.git_selected_mut_for_root(&repo_root) {
-            selected.clear();
-        }
-        self.run_git_file_operation(
-            repo_root,
-            tr!("git.git_selection.took_theirs_for_file_s", count),
-            move |repo| {
-                for path in &paths {
-                    repo.checkout_theirs(path)?;
-                }
-                Ok(())
-            },
+        self.take_side_of_selected(
+            |count| tr!("git.git_selection.took_theirs_for_file_s", count),
+            GitRepo::checkout_theirs,
             window,
             cx,
         );

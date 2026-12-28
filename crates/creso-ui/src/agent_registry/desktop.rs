@@ -6,7 +6,7 @@ use gpui_kit::App;
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentPanelView;
-use crate::app_state::AppState;
+use crate::app_state::{AppState, open_windows_with_ids};
 
 pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
     let (Some(registry), Some(app)) = (
@@ -110,29 +110,16 @@ pub(crate) fn reconcile_window_selections(
     visible_chat_ids: Vec<String>,
     cx: &mut App,
 ) {
-    let Some(app) = cx.try_global::<AppState>() else {
-        return;
-    };
-    let targets: Vec<_> = app
-        .windows
-        .iter()
-        .filter(|w| attached.contains(&w.window_id.as_u64()))
-        .map(|w| (w.handle, w.workspace.clone()))
-        .collect();
+    let targets = open_windows_with_ids(cx, attached);
     let cwd = cwd.to_path_buf();
     // Same deferral as the desktop notification callback: avoid nested
     // `CresoWorkspace` updates if this runs during an existing lease.
     cx.defer(move |cx| {
-        for (handle, weak_ws) in targets {
-            let visible = visible_chat_ids.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(ws) = weak_ws.upgrade() {
-                    ws.update(cx, |this, cx| {
-                        this.reconcile_active_chat_selection(&visible, window, cx);
-                        // A search started while the store loaded saw none of its chats.
-                        this.refresh_chat_search_if_attached(&cwd, cx);
-                    });
-                }
+        for target in targets {
+            target.update(cx, |ws, window, cx| {
+                ws.reconcile_active_chat_selection(&visible_chat_ids, window, cx);
+                // A search started while the store loaded saw none of its chats.
+                ws.refresh_chat_search_if_attached(&cwd, cx);
             });
         }
     });
