@@ -450,18 +450,6 @@ impl PlatformWindow for TestWindow {
 
     fn set_background_appearance(&self, _background: WindowBackgroundAppearance) {}
 
-    fn can_preview_files(&self) -> bool {
-        true
-    }
-
-    fn preview_file(
-        &self,
-        path: &std::path::Path,
-        dismiss_keystrokes: Vec<crate::KeybindingKeystroke>,
-    ) {
-        self.0.lock().previewed_file = Some((path.to_path_buf(), dismiss_keystrokes));
-    }
-
     fn show_character_palette(&self) {
         unimplemented!()
     }

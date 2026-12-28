@@ -4071,7 +4071,7 @@ impl ChildBounds {
                     return None;
                 }
                 let mut bounds = children.first;
-                bounds.origin.y += bounds.size.height * children.flip_index(index);
+                bounds.origin.y += bounds.size.height * index;
                 Some(bounds)
             }
         }
@@ -4113,7 +4113,7 @@ impl ScrollHandleState {
                 };
                 let y = boundary as f64 * children.first.size.height.to_f64() + offset.to_f64();
                 let distance = children.first.top() - viewport + Pixels::from(y);
-                (children.flip_index(row), distance)
+                (row, distance)
             }
         }
     }

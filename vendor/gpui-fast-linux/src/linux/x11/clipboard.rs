@@ -237,7 +237,6 @@ impl Inner {
         &self,
         data: Vec<ClipboardData>,
         selection: ClipboardKind,
-        wait: WaitConfig,
     ) -> Result<()> {
         if self.serve_stopped.load(Ordering::Relaxed) {
             return Err(Error::unknown(
@@ -264,23 +263,11 @@ impl Inner {
         // Lock the mutex to both ensure that no wakers of `data_changed` can wake us between
         // dropping the `data_guard` and calling `wait[_for]` and that we don't we wake other
         // threads in that position.
-        let mut guard = selection.mutex.lock();
+        let _guard = selection.mutex.lock();
 
         // Notify any existing waiting threads that we have changed the data in the selection.
         // It is important that the mutex is locked to prevent this notification getting lost.
         selection.data_changed.notify_all();
-
-        match wait {
-            WaitConfig::None => {}
-            WaitConfig::Forever => {
-                drop(data_guard);
-                selection.data_changed.wait(&mut guard);
-            }
-            WaitConfig::Until(deadline) => {
-                drop(data_guard);
-                selection.data_changed.wait_until(&mut guard, deadline);
-            }
-        }
 
         Ok(())
     }
@@ -1012,7 +999,6 @@ impl Clipboard {
         message: Cow<'_, str>,
         item: &ClipboardItem,
         selection: ClipboardKind,
-        wait: WaitConfig,
     ) -> Result<()> {
         let mut data = vec![ClipboardData {
             bytes: message.into_owned().into_bytes(),
@@ -1024,7 +1010,7 @@ impl Clipboard {
                 data.push(ClipboardData { bytes, format });
             }
         }
-        self.inner.write(data, selection, wait)
+        self.inner.write(data, selection)
     }
 
     fn image_format_atom(&self, format: ImageFormat) -> Atom {
@@ -1218,28 +1204,6 @@ pub(crate) enum ClipboardKind {
 
     /// The secondary clipboard is rarely used but theoretically available on X11.
     Secondary,
-}
-
-/// Configuration on how long to wait for a new X11 copy event is emitted.
-#[derive(Default)]
-pub(crate) enum WaitConfig {
-    /// Waits until the given [`Instant`] has reached.
-    #[allow(
-        unused,
-        reason = "Right now we don't wait for clipboard contents to sync on app close, but we may in the future"
-    )]
-    Until(Instant),
-
-    /// Waits forever until a new event is reached.
-    #[allow(
-        unused,
-        reason = "Right now we don't wait for clipboard contents to sync on app close, but we may in the future"
-    )]
-    Forever,
-
-    /// It shouldn't wait.
-    #[default]
-    None,
 }
 
 #[non_exhaustive]

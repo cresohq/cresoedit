@@ -887,7 +887,7 @@ pub(crate) fn snap_item_offset(window: &Window, scroll_offset: Point<Pixels>) ->
 /// sets up rendering and prepainting them. The list's rows are
 /// `item_height` tall, `item_count` of them from the top of
 /// `padded_bounds`, scrolled by `scroll_offset`; it shows the rows
-/// `visible`. A list flipped vertically keeps today's path.
+/// `visible`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn begin_uniform_list(
     window: &mut Window,
@@ -898,9 +898,8 @@ pub(crate) fn begin_uniform_list(
     item_height: Pixels,
     item_count: usize,
     visible: &Range<usize>,
-    y_flipped: bool,
 ) -> Rows {
-    if !COMPILED || !LIST_LAYERS || y_flipped || item_height <= Pixels::ZERO {
+    if !COMPILED || !LIST_LAYERS || item_height <= Pixels::ZERO {
         return Rows(None);
     }
     let Some(id) = id else {

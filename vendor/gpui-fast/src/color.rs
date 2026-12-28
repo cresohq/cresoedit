@@ -704,7 +704,6 @@ pub(crate) enum BackgroundTag {
     Solid = 0,
     LinearGradient = 1,
     PatternSlash = 2,
-    Checkerboard = 3,
 }
 
 /// A color space for color interpolation.
@@ -756,11 +755,6 @@ impl std::fmt::Debug for Background {
             BackgroundTag::PatternSlash => write!(
                 f,
                 "PatternSlash({:?}, {})",
-                self.solid, self.gradient_angle_or_pattern_height
-            ),
-            BackgroundTag::Checkerboard => write!(
-                f,
-                "Checkerboard({:?}, {})",
                 self.solid, self.gradient_angle_or_pattern_height
             ),
         }
@@ -876,7 +870,6 @@ impl Background {
             BackgroundTag::Solid => self.solid.is_transparent(),
             BackgroundTag::LinearGradient => self.colors.iter().all(|c| c.color.is_transparent()),
             BackgroundTag::PatternSlash => self.solid.is_transparent(),
-            BackgroundTag::Checkerboard => self.solid.is_transparent(),
         }
     }
 }

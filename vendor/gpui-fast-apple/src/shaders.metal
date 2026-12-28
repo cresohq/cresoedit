@@ -1276,15 +1276,6 @@ float4 background_color(PreparedBackground prepared, Background background,
       color.a *= saturate(0.5 - distance);
       break;
     }
-    case 3: {
-      // checkerboard
-      float cell_size = background.gradient_angle_or_pattern_height;
-      float2 relative_position = position - origin;
-      float x_index = floor(relative_position.x / cell_size);
-      float y_index = floor(relative_position.y / cell_size);
-      color.a *= saturate(fmod(x_index + y_index, 2.0));
-      break;
-    }
   }
 
   return color;

@@ -167,11 +167,6 @@ impl ActivityGuard {
             _release: gpui_util::defer(Box::new(release)),
         }
     }
-
-    /// A guard for platforms without a corresponding activity.
-    pub fn noop() -> Self {
-        Self::new(|| {})
-    }
 }
 
 cfg_select! {
@@ -499,7 +494,6 @@ pub trait Platform: 'static {
         None
     }
     fn app_path(&self) -> Result<PathBuf>;
-    fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf>;
 
     fn set_cursor_style(&self, style: CursorStyle);
 
@@ -1119,10 +1113,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn tab_bar_visible(&self) -> bool {
         false
     }
-    fn can_preview_files(&self) -> bool {
-        false
-    }
-    fn preview_file(&self, _path: &Path, _dismiss_keystrokes: Vec<KeybindingKeystroke>) {}
     fn show_character_palette(&self) {}
     fn on_move_tab_to_new_window(&self, _callback: Box<dyn FnMut()>) {}
     fn on_merge_all_windows(&self, _callback: Box<dyn FnMut()>) {}
@@ -1224,12 +1214,6 @@ pub type RunnableVariant = Runnable<RunnableMeta>;
 
 #[doc(hidden)]
 pub type TimerResolutionGuard = gpui_util::Deferred<Box<dyn FnOnce() + Send>>;
-
-#[doc(hidden)]
-pub enum TasksIncluded {
-    OnlyCompleted,
-    CompletedAndRunning,
-}
 
 /// This type is public so that our test macro can generate and use it, but it should not
 /// be considered part of our public API.
@@ -2260,10 +2244,6 @@ pub enum Autocapitalize {
     None,
     /// Capitalize the first letter of each word.
     Words,
-    /// Capitalize the first letter of each sentence.
-    Sentences,
-    /// Capitalize every letter.
-    Characters,
 }
 
 /// The action a software keyboard advertises on its confirm ("enter") key.
@@ -2283,12 +2263,6 @@ pub enum TextInputAction {
     Enter,
     /// Committing the field's value.
     Done,
-    /// Navigating to the typed target.
-    Go,
-    /// Moving to the next field.
-    Next,
-    /// Moving to the previous field.
-    Previous,
     /// Executing a search.
     Search,
     /// Sending a message.
@@ -2568,10 +2542,6 @@ pub enum WindowBackgroundAppearance {
     ///
     /// Not always supported.
     Blurred,
-    /// The Mica backdrop material, supported on Windows 11.
-    MicaBackdrop,
-    /// The Mica Alt backdrop material, supported on Windows 11.
-    MicaAltBackdrop,
 }
 
 /// The text rendering mode to use for drawing glyphs.

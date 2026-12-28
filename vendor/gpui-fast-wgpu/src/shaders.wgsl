@@ -149,7 +149,6 @@ struct Background {
     // 0u is Solid
     // 1u is LinearGradient
     // 2u is PatternSlash
-    // 3u is Checkerboard
     tag: u32,
     // 0u is sRGB color
     // 1u is Oklab color
@@ -504,14 +503,6 @@ fn background_color(prepared: PreparedBackground, background: Background, bounds
             let pattern = dot(position - bounds.origin, stripe_direction) % pattern_period;
             let distance = min(pattern, pattern_period - pattern) - threshold;
             color.a *= saturate(0.5 - distance);
-        }
-        case 3u: {
-            // checkerboard
-            let cell_size = background.gradient_angle_or_pattern_height;
-            let relative_position = position - bounds.origin;
-            let x_index = floor(relative_position.x / cell_size);
-            let y_index = floor(relative_position.y / cell_size);
-            color.a *= saturate((x_index + y_index) % 2.0);
         }
         default: {}
     }

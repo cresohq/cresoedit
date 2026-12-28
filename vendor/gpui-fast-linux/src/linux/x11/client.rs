@@ -1821,7 +1821,6 @@ impl X11Client {
                 std::borrow::Cow::Owned(item.text().unwrap_or_default()),
                 &item,
                 clipboard::ClipboardKind::Clipboard,
-                clipboard::WaitConfig::None,
             )
             .context("X11: Failed to write to clipboard (clipboard)")
             .log_with_level(log::Level::Debug);

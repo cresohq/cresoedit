@@ -10,8 +10,7 @@ use std::{
 use crate::{
     App, Asset, Bounds, Element, GlobalElementId, Hitbox, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Pixels, Point, Radians, SharedString, Size, SpriteAnimation,
-    StyleRefinement, Styled, TransformationMatrix, Window, ease_in_out, ease_out_quint, heartbeat,
-    linear, point, px, quadratic, radians, size,
+    StyleRefinement, Styled, TransformationMatrix, Window, point, px, radians, size,
 };
 use gpui_util::ResultExt;
 
@@ -310,51 +309,13 @@ impl Transformation {
     }
 }
 
-/// How a value's rate of change varies over one pass of a [`TimedTransformation`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Easing {
-    /// A constant rate.
-    #[default]
-    Linear,
-    /// Starts slowly and accelerates.
-    Quadratic,
-    /// Starts and ends slowly, and speeds up in the middle.
-    EaseInOut,
-    /// Starts quickly and decelerates to a stop.
-    EaseOutQuint,
-    /// Two quick beats, a strong one then a weaker one, followed by a rest.
-    /// Unlike the other easings it ends where it started, so the value
-    /// reaches `to` at the first beat and is back at `from` by the end.
-    Heartbeat,
-}
-
-impl Easing {
-    fn apply(self, delta: f32) -> f32 {
-        match self {
-            Easing::Linear => linear(delta),
-            Easing::Quadratic => quadratic(delta),
-            Easing::EaseInOut => ease_in_out(delta),
-            Easing::EaseOutQuint => ease_out_quint()(delta),
-            Easing::Heartbeat => heartbeat(delta),
-        }
-    }
-}
-
 /// A [`Transformation`] that repeatedly moves from one pose to another over a
 /// period, for [`Svg::with_timed_transformation`].
-///
-/// Each value of the transformation has its own [`Easing`], so for example an
-/// SVG can grow quickly at first while fading at a constant rate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimedTransformation {
     period: Duration,
     from: Transformation,
     to: Transformation,
-    scale_easing: Easing,
-    translation_easing: Easing,
-    rotation_easing: Easing,
-    alpha_easing: Easing,
-    alternate: bool,
     min_frame_interval: Option<Duration>,
 }
 
@@ -366,11 +327,6 @@ impl TimedTransformation {
             period,
             from: Transformation::default(),
             to: Transformation::default(),
-            scale_easing: Easing::Linear,
-            translation_easing: Easing::Linear,
-            rotation_easing: Easing::Linear,
-            alpha_easing: Easing::Linear,
-            alternate: false,
             min_frame_interval: None,
         }
     }
@@ -399,12 +355,6 @@ impl TimedTransformation {
         self
     }
 
-    /// Set the easing of the scale.
-    pub fn with_scale_easing(mut self, easing: Easing) -> Self {
-        self.scale_easing = easing;
-        self
-    }
-
     /// Present at most `max_fps` frames per second while nothing but timed
     /// transformations needs a frame. The least restrictive limit in a window
     /// wins. Values that are not finite and positive are ignored.
@@ -425,39 +375,22 @@ impl TimedTransformation {
         if period_nanos == 0 {
             return self.from;
         }
-        let mut delta = Duration::from_nanos((elapsed.as_nanos() % period_nanos) as u64)
-            .as_secs_f32()
+        let delta = Duration::from_nanos((elapsed.as_nanos() % period_nanos) as u64).as_secs_f32()
             / self.period.as_secs_f32();
-        if self.alternate {
-            delta = 1.0 - (2.0 * delta - 1.0).abs();
-        }
 
-        let interpolate =
-            |from: f32, to: f32, easing: Easing| from + (to - from) * easing.apply(delta);
+        let interpolate = |from: f32, to: f32| from + (to - from) * delta;
         let (from, to) = (self.from, self.to);
         Transformation {
             scale: size(
-                interpolate(from.scale.width, to.scale.width, self.scale_easing),
-                interpolate(from.scale.height, to.scale.height, self.scale_easing),
+                interpolate(from.scale.width, to.scale.width),
+                interpolate(from.scale.height, to.scale.height),
             ),
             translate: point(
-                px(interpolate(
-                    from.translate.x.0,
-                    to.translate.x.0,
-                    self.translation_easing,
-                )),
-                px(interpolate(
-                    from.translate.y.0,
-                    to.translate.y.0,
-                    self.translation_easing,
-                )),
+                px(interpolate(from.translate.x.0, to.translate.x.0)),
+                px(interpolate(from.translate.y.0, to.translate.y.0)),
             ),
-            rotate: radians(interpolate(
-                from.rotate.0,
-                to.rotate.0,
-                self.rotation_easing,
-            )),
-            alpha: interpolate(from.alpha, to.alpha, self.alpha_easing),
+            rotate: radians(interpolate(from.rotate.0, to.rotate.0)),
+            alpha: interpolate(from.alpha, to.alpha),
         }
     }
 }
@@ -494,7 +427,7 @@ mod tests {
     use std::{cell::Cell, f32::consts::FRAC_PI_2, rc::Rc, time::Duration};
 
     use crate::{
-        Context, Easing, IntoElement, Render, SpriteAnimationId, Styled, TestAppContext,
+        Context, IntoElement, Render, SpriteAnimationId, Styled, TestAppContext,
         TimedTransformation, Transformation, VisualTestContext, Window, div, prelude::*, px, red,
         size, svg,
     };
@@ -601,12 +534,11 @@ mod tests {
     }
 
     #[crate::test]
-    fn test_timed_transformation_eases_each_value_separately(cx: &mut TestAppContext) {
+    fn test_timed_transformation_moves_every_value_at_a_constant_rate(cx: &mut TestAppContext) {
         let (mut pose_after, renders) = animate(
             TimedTransformation::new(Duration::from_secs(1))
                 .from(Transformation::alpha(0.4))
-                .to(Transformation::scale(size(1.5, 1.5)).with_alpha(0.))
-                .with_scale_easing(Easing::EaseOutQuint),
+                .to(Transformation::scale(size(1.5, 1.5)).with_alpha(0.)),
             cx,
         );
         let renders_before_frames = renders.get();
@@ -615,29 +547,10 @@ mod tests {
         assert!((pose.rotation_scale[0][0] - 1.).abs() < 1e-5);
         assert!((pose.alpha - 0.4).abs() < 1e-5);
 
-        // Halfway through, the scale has eased most of the way out while the
-        // alpha has faded exactly half.
         let pose = pose_after(Duration::from_millis(500));
-        assert!((pose.rotation_scale[0][0] - (1. + 0.5 * (1. - 0.5f32.powi(5)))).abs() < 1e-5);
+        assert!((pose.rotation_scale[0][0] - 1.25).abs() < 1e-5);
         assert!((pose.alpha - 0.2).abs() < 1e-5);
         assert_eq!(renders.get(), renders_before_frames);
-    }
-
-    #[crate::test]
-    fn test_heartbeat_returns_to_its_start(cx: &mut TestAppContext) {
-        let (mut pose_after, _) = animate(
-            TimedTransformation::new(Duration::from_secs(1))
-                .to(Transformation::scale(size(1.12, 1.12)))
-                .with_scale_easing(Easing::Heartbeat),
-            cx,
-        );
-
-        assert!((pose_after(Duration::ZERO).rotation_scale[0][0] - 1.).abs() < 1e-3);
-        assert!((pose_after(Duration::from_millis(200)).rotation_scale[0][0] - 1.12).abs() < 1e-3);
-        // Each call advances the clock further, to 400ms and then 999ms.
-        let second_beat = pose_after(Duration::from_millis(200)).rotation_scale[0][0];
-        assert!(second_beat > 1.05 && second_beat < 1.09);
-        assert!((pose_after(Duration::from_millis(599)).rotation_scale[0][0] - 1.).abs() < 1e-3);
     }
 
     #[crate::test]

@@ -51,9 +51,9 @@ impl Clock for SystemClock {
     }
 }
 
+use crate::SharedString;
 #[cfg(feature = "profiler")]
 use crate::{Action, App, WindowId};
-use crate::{SharedString, TasksIncluded};
 
 #[doc(hidden)]
 #[derive(Debug, Copy, Clone)]
@@ -140,19 +140,6 @@ impl From<&core::panic::Location<'static>> for SerializedLocation {
         }
     }
 }
-
-/// Serializable variant of [`TaskTiming`]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SerializedTaskTiming {
-    /// Location of the timing
-    pub location: SerializedLocation,
-    /// Time at which the measurement was reported in nanoseconds
-    pub start: u128,
-    /// Duration of the measurement in nanoseconds
-    pub duration: u128,
-}
-
-impl SerializedTaskTiming {}
 
 // Allow 16MiB of task timing entries.
 // VecDeque grows by doubling its capacity when full, so keep this a power of 2 to avoid wasting
@@ -384,32 +371,6 @@ impl ThreadTimings {
     }
     #[cfg(not(feature = "profiler"))]
     pub fn save_task_timing(&mut self, _: YieldTime) {}
-
-    // Running tasks are included in the reliability trace, which is written
-    // whenever the foreground executor makes no progress for > n seconds
-    pub fn get_thread_task_timings(&self, includes: TasksIncluded) -> ThreadTaskTimings {
-        ThreadTaskTimings {
-            thread_name: self.thread_name.clone(),
-            thread_id: self.thread_id,
-            timings: self
-                .timings
-                .iter()
-                .cloned()
-                .chain(
-                    self.running
-                        .filter(|_| matches!(includes, TasksIncluded::CompletedAndRunning))
-                        .map(|running| TaskTiming {
-                            spawned: running.spawned,
-                            location: running.location,
-                            start: running.start,
-                            end: YieldTime(Instant::now()),
-                        }),
-                )
-                .collect(),
-            stats: self.stats.clone(),
-            total_pushed: self.total_pushed,
-        }
-    }
 }
 
 impl Drop for ThreadTimings {

@@ -14,8 +14,6 @@ use crate::{
 use smallvec::SmallVec;
 use std::{cell::RefCell, cmp, ops::Range, rc::Rc};
 
-use super::ListHorizontalSizingBehavior;
-
 /// uniform_list provides lazy rendering for a set of items that are of uniform height.
 /// When rendered into a container with overflow-y: hidden and a fixed (or max) height,
 /// uniform_list will only render the visible subset of items.
@@ -51,7 +49,6 @@ where
         },
         scroll_handle: None,
         sizing_behavior: ListSizingBehavior::default(),
-        horizontal_sizing_behavior: ListHorizontalSizingBehavior::default(),
     }
 }
 
@@ -66,7 +63,6 @@ pub struct UniformList {
     interactivity: Interactivity,
     scroll_handle: Option<UniformListScrollHandle>,
     sizing_behavior: ListSizingBehavior,
-    horizontal_sizing_behavior: ListHorizontalSizingBehavior,
 }
 
 /// Frame state used by the [UniformList].
@@ -88,7 +84,6 @@ pub(super) struct UniformChildBounds {
     pub(super) count: usize,
     padding_top: Pixels,
     viewport_height: Pixels,
-    flipped: bool,
 }
 
 impl UniformChildBounds {
@@ -101,14 +96,6 @@ impl UniformChildBounds {
         let start = ((top - self.padding_top.to_f64()) / height).floor() as usize;
         let end = ((top + self.viewport_height.to_f64()) / height).ceil() as usize;
         start..end.min(self.count)
-    }
-
-    pub(super) fn flip_index(self, index: usize) -> usize {
-        if self.flipped {
-            self.count - 1 - index
-        } else {
-            index
-        }
     }
 }
 
@@ -150,8 +137,6 @@ pub struct UniformListScrollState {
     pub deferred_scroll_to_item: Option<DeferredScrollToItem>,
     /// Size of the item, captured during last layout.
     pub last_item_size: Option<ItemSize>,
-    /// Whether the list was vertically flipped during last layout.
-    pub y_flipped: bool,
 }
 
 #[derive(Copy, Clone, Debug, Default)]
@@ -171,7 +156,6 @@ impl UniformListScrollHandle {
             base_handle: ScrollHandle::new(),
             deferred_scroll_to_item: None,
             last_item_size: None,
-            y_flipped: false,
         })))
     }
 
@@ -247,11 +231,6 @@ impl UniformListScrollHandle {
             offset,
             scroll_strict: true,
         });
-    }
-
-    /// Check if the list is flipped vertically.
-    pub fn y_flipped(&self) -> bool {
-        self.0.borrow().y_flipped
     }
 
     /// Get the pending scroll target, or the topmost visible item's index
@@ -390,37 +369,25 @@ impl Element for UniformList {
                 - point(border.right + padding.right, border.bottom + padding.bottom),
         );
 
-        let can_scroll_horizontally = matches!(
-            self.horizontal_sizing_behavior,
-            ListHorizontalSizingBehavior::Unconstrained
-        );
-
         let longest_item_size =
             crate::fast::layers::lists::measure_item(window, cx, global_id, |window, cx| {
                 self.measure_item(None, window, cx)
             });
-        let content_width = if can_scroll_horizontally {
-            padded_bounds.size.width.max(longest_item_size.width)
-        } else {
-            padded_bounds.size.width
-        };
         let content_size = Size {
-            width: content_width,
+            width: padded_bounds.size.width,
             height: longest_item_size.height * self.item_count,
         };
 
         let shared_scroll_offset = self.interactivity.scroll_offset.clone().unwrap();
         let item_height = longest_item_size.height;
-        let y_flipped = self
-            .scroll_handle
-            .as_ref()
-            .is_some_and(UniformListScrollHandle::y_flipped);
         let children = UniformChildBounds {
-            first: Bounds::new(padded_bounds.origin, size(content_width, item_height)),
+            first: Bounds::new(
+                padded_bounds.origin,
+                size(padded_bounds.size.width, item_height),
+            ),
             count: self.item_count,
             padding_top: padding.top,
             viewport_height: padded_bounds.size.height,
-            flipped: y_flipped,
         };
         let shared_scroll_to_item = self.scroll_handle.as_mut().and_then(|handle| {
             let mut handle = handle.0.borrow_mut();
@@ -451,14 +418,6 @@ impl Element for UniformList {
                         scroll_offset.y = max_scroll_offset;
                     }
 
-                    let content_width = content_size.width + padding.left + padding.right;
-                    let is_scrolled_horizontally =
-                        can_scroll_horizontally && !scroll_offset.x.is_zero();
-                    if is_scrolled_horizontally && content_width <= padded_bounds.size.width {
-                        shared_scroll_offset.borrow_mut().x = Pixels::ZERO;
-                        scroll_offset.x = Pixels::ZERO;
-                    }
-
                     if let Some(DeferredScrollToItem {
                         mut item_index,
                         mut strategy,
@@ -468,8 +427,6 @@ impl Element for UniformList {
                     {
                         if item_index == SCROLL_TO_BOTTOM {
                             item_index = self.item_count - 1;
-                        } else if y_flipped {
-                            item_index = (self.item_count - 1).saturating_sub(item_index);
                         }
                         let list_height = padded_bounds.size.height;
                         let mut updated_scroll_offset = shared_scroll_offset.borrow_mut();
@@ -537,24 +494,15 @@ impl Element for UniformList {
                         item_height,
                         self.item_count,
                         &visible_range,
-                        y_flipped,
                     );
 
-                    let items = if y_flipped {
-                        let flipped_range = self.item_count.saturating_sub(visible_range.end)
-                            ..self.item_count.saturating_sub(visible_range.start);
-                        let mut items = (self.render_items)(flipped_range, window, cx);
-                        items.reverse();
-                        items
-                    } else {
-                        crate::fast::layers::lists::render_rows(
-                            &mut fast_rows,
-                            visible_range.clone(),
-                            window,
-                            cx,
-                            |range, window, cx| (self.render_items)(range, window, cx),
-                        )
-                    };
+                    let items = crate::fast::layers::lists::render_rows(
+                        &mut fast_rows,
+                        visible_range.clone(),
+                        window,
+                        cx,
+                        |range, window, cx| (self.render_items)(range, window, cx),
+                    );
 
                     let fast_indices =
                         crate::fast::layers::lists::row_indices(&fast_rows, visible_range.clone());
@@ -565,13 +513,8 @@ impl Element for UniformList {
                             let item_origin = padded_bounds.origin
                                 + point(scroll_offset.x, Pixels::from(item_top));
 
-                            let available_width = if can_scroll_horizontally {
-                                padded_bounds.size.width + scroll_offset.x.abs()
-                            } else {
-                                padded_bounds.size.width
-                            };
                             let available_space = size(
-                                AvailableSpace::Definite(available_width),
+                                AvailableSpace::Definite(padded_bounds.size.width),
                                 AvailableSpace::Definite(item_height),
                             );
                             crate::fast::layout_key::layout_as_list_item(
@@ -731,30 +674,6 @@ impl UniformList {
         self.scroll_handle = Some(handle.clone());
         self
     }
-
-    /// Sets whether the list is flipped vertically, such that item 0 appears at the bottom.
-    pub fn y_flipped(self, y_flipped: bool) -> Self {
-        if let Some(ref scroll_handle) = self.scroll_handle {
-            let mut scroll_state = scroll_handle.0.borrow_mut();
-            let base_handle = &scroll_state.base_handle;
-            let offset = base_handle.offset();
-            match scroll_state.last_item_size {
-                Some(last_size) if scroll_state.y_flipped != y_flipped => {
-                    let new_y_offset =
-                        -(offset.y + last_size.contents.height - last_size.item.height);
-                    base_handle.set_offset(point(offset.x, new_y_offset));
-                    scroll_state.y_flipped = y_flipped;
-                }
-                // Handle case where list is initially flipped.
-                None if y_flipped => {
-                    base_handle.set_offset(point(offset.x, Pixels::MIN));
-                    scroll_state.y_flipped = y_flipped;
-                }
-                _ => {}
-            }
-        }
-        self
-    }
 }
 
 impl InteractiveElement for UniformList {
@@ -776,7 +695,6 @@ mod test {
         count: usize,
         row: Pixels,
         padding: Pixels,
-        flipped: bool,
         rows: Rc<RefCell<Vec<(usize, Pixels)>>>,
     }
 
@@ -798,7 +716,6 @@ mod test {
                     .collect()
             })
             .track_scroll(&self.handle)
-            .y_flipped(self.flipped)
             .py(self.padding)
             .size_full()
         }
@@ -810,7 +727,6 @@ mod test {
         count: usize,
         height: Pixels,
         row: Pixels,
-        flipped: bool,
     ) -> Vec<(usize, Pixels)> {
         let rows = Rc::new(RefCell::new(Vec::new()));
         cx.draw(point(px(0.), px(0.)), size(px(100.), height), |_, cx| {
@@ -819,7 +735,6 @@ mod test {
                 count,
                 row,
                 padding: px(0.),
-                flipped,
                 rows: rows.clone(),
             })
             .into_any_element()
@@ -851,7 +766,6 @@ mod test {
                 count: 100,
                 row: px(20.),
                 padding: px(10.),
-                flipped: false,
                 rows: Rc::default(),
             })
             .into_any_element()
@@ -869,30 +783,25 @@ mod test {
     #[gpui::test]
     fn base_handle_scrolls_to_unrendered_rows(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        for flipped in [false, true] {
-            let handle = UniformListScrollHandle::new();
-            let base = handle.0.borrow().base_handle.clone();
-            let draw = |cx: &mut VisualTestContext| {
-                draw_list(cx, &handle, 100, px(50.), px(12.5), flipped)
-            };
-            draw(cx);
-            let target = if flipped { 59 } else { 40 };
-            assert_eq!(base.bounds_for_item(target).unwrap().top(), px(500.));
-            base.scroll_to_top_of_item(target);
-            assert_eq!(draw(cx)[0], (target, px(0.)));
-            base.set_offset(point(px(0.), px(-502.5)));
-            assert_eq!(draw(cx)[0], (target, px(-2.5)));
-            base.scroll_to_item(target);
-            assert_eq!(draw(cx)[0], (target, px(0.)));
-        }
+        let handle = UniformListScrollHandle::new();
+        let base = handle.0.borrow().base_handle.clone();
+        let draw = |cx: &mut VisualTestContext| draw_list(cx, &handle, 100, px(50.), px(12.5));
+        draw(cx);
+        let target = 40;
+        assert_eq!(base.bounds_for_item(target).unwrap().top(), px(500.));
+        base.scroll_to_top_of_item(target);
+        assert_eq!(draw(cx)[0], (target, px(0.)));
+        base.set_offset(point(px(0.), px(-502.5)));
+        assert_eq!(draw(cx)[0], (target, px(-2.5)));
+        base.scroll_to_item(target);
+        assert_eq!(draw(cx)[0], (target, px(0.)));
     }
 
     #[gpui::test]
     fn bottom_offset_reserves_rows_below_the_target(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let handle = UniformListScrollHandle::new();
-        let draw =
-            |cx: &mut VisualTestContext| draw_list(cx, &handle, 100, px(100.), px(20.), false);
+        let draw = |cx: &mut VisualTestContext| draw_list(cx, &handle, 100, px(100.), px(20.));
 
         handle.scroll_to_item(10, ScrollStrategy::Bottom);
         assert_eq!(draw(cx)[0], (6, px(0.)));
@@ -930,56 +839,39 @@ mod test {
         use ScrollStrategy::{Bottom, Center, Nearest, Top};
 
         let cx = cx.add_empty_window();
-        for flipped in [false, true] {
-            for row in [px(20.), px(12.5)] {
-                let handle = UniformListScrollHandle::new();
-                let draw =
-                    |cx: &mut VisualTestContext| draw_list(cx, &handle, 15, row * 5, row, flipped);
-                draw(cx);
-                let index_at = |i| if flipped { 14 - i } else { i };
-                let base = handle.0.borrow().base_handle.clone();
-                for strategy in [Top, Center, Bottom, Nearest] {
-                    for (strict, offset) in [(false, 0), (true, 0), (false, 2), (true, 2)] {
-                        for target in 0..15 {
-                            let index = index_at(target);
-                            base.set_offset(point(px(0.), -(row * 5)));
-                            match (strict, offset) {
-                                (false, 0) => handle.scroll_to_item(index, strategy),
-                                (true, 0) => handle.scroll_to_item_strict(index, strategy),
-                                (false, _) => {
-                                    handle.scroll_to_item_with_offset(index, strategy, offset)
-                                }
-                                (true, _) => handle
-                                    .scroll_to_item_strict_with_offset(index, strategy, offset),
+        for row in [px(20.), px(12.5)] {
+            let handle = UniformListScrollHandle::new();
+            let draw = |cx: &mut VisualTestContext| draw_list(cx, &handle, 15, row * 5, row);
+            draw(cx);
+            let base = handle.0.borrow().base_handle.clone();
+            for strategy in [Top, Center, Bottom, Nearest] {
+                for (strict, offset) in [(false, 0), (true, 0), (false, 2), (true, 2)] {
+                    for target in 0..15 {
+                        base.set_offset(point(px(0.), -(row * 5)));
+                        match (strict, offset) {
+                            (false, 0) => handle.scroll_to_item(target, strategy),
+                            (true, 0) => handle.scroll_to_item_strict(target, strategy),
+                            (false, _) => {
+                                handle.scroll_to_item_with_offset(target, strategy, offset)
                             }
-                            assert_eq!(handle.logical_scroll_top_index(), index);
-                            let first = expected_first_row(strategy, strict, offset, target);
-                            let expected = (0..5)
-                                .map(|slot| (index_at(first + slot), row * slot))
-                                .collect::<Vec<_>>();
-                            assert_eq!(
-                                draw(cx),
-                                expected,
-                                "{strategy:?} strict={strict} offset={offset} target={target} flipped={flipped} {row:?}"
-                            );
+                            (true, _) => {
+                                handle.scroll_to_item_strict_with_offset(target, strategy, offset)
+                            }
                         }
+                        assert_eq!(handle.logical_scroll_top_index(), target);
+                        let first = expected_first_row(strategy, strict, offset, target);
+                        let expected = (0..5)
+                            .map(|slot| (first + slot, row * slot))
+                            .collect::<Vec<_>>();
+                        assert_eq!(
+                            draw(cx),
+                            expected,
+                            "{strategy:?} strict={strict} offset={offset} target={target} {row:?}"
+                        );
                     }
                 }
             }
         }
-    }
-
-    #[gpui::test]
-    fn scroll_to_bottom_in_flipped_list(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let handle = UniformListScrollHandle::new();
-        let draw =
-            |cx: &mut VisualTestContext| draw_list(cx, &handle, 100, px(100.), px(20.), true);
-        handle.scroll_to_item(99, ScrollStrategy::Top);
-        assert_eq!(draw(cx)[0], (99, px(0.)));
-        handle.scroll_to_bottom();
-        assert_eq!(draw(cx)[4], (0, px(80.)));
-        assert_eq!(handle.is_scrolled_to_end(), Some(true));
     }
 
     #[gpui::test]
@@ -995,7 +887,7 @@ mod test {
             (0, 200., None, None),
             (100, 100., Some(0), Some(false)),
         ] {
-            let rows = draw_list(cx, &handle, count, px(height), px(20.), false);
+            let rows = draw_list(cx, &handle, count, px(height), px(20.));
             assert_eq!(rows.first().map(|row| row.0), first);
             assert_eq!(handle.is_scrollable(), end.is_some());
             assert_eq!(handle.is_scrolled_to_end(), end);
@@ -1151,7 +1043,7 @@ mod test {
             .borrow()
             .base_handle
             .set_offset(point(px(0.0), px(-216_000_064.0)));
-        let item_tops = draw_list(cx, &handle, 10_000_000, px(200.), px(24.), false);
+        let item_tops = draw_list(cx, &handle, 10_000_000, px(200.), px(24.));
         let expected_tops = (9_000_002..9_000_011)
             .map(|ix| (ix, px(-16.0 + 24.0 * (ix - 9_000_002) as f32)))
             .collect::<Vec<_>>();

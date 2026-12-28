@@ -38,8 +38,8 @@ use parking_lot::Mutex;
 use semver::Version;
 use std::{
     cell::Cell,
-    ffi::{CStr, OsStr, c_void},
-    os::{raw::c_char, unix::ffi::OsStrExt},
+    ffi::{CStr, c_void},
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     ptr,
     rc::Rc,
@@ -1113,17 +1113,6 @@ impl Platform for MacPlatform {
         }
     }
 
-    fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf> {
-        unsafe {
-            let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
-            anyhow::ensure!(!bundle.is_null(), "app is not running inside a bundle");
-            let name = ns_string(name);
-            let url: *mut AnyObject = msg_send![bundle, URLForAuxiliaryExecutable: name];
-            anyhow::ensure!(!url.is_null(), "resource not found");
-            ns_url_to_path(url)
-        }
-    }
-
     /// Match cursor style to one of the styles available
     /// in macOS's [NSCursor](https://developer.apple.com/documentation/appkit/nscursor).
     fn set_cursor_style(&self, style: CursorStyle) {
@@ -1418,23 +1407,6 @@ extern "C-unwind" fn handle_dock_menu(
             Retained::as_ptr(menu).cast_mut().cast::<AnyObject>()
         })
     }
-}
-
-unsafe fn ns_url_to_path(url: *mut AnyObject) -> Result<PathBuf> {
-    let path: *const c_char = unsafe { msg_send![url, fileSystemRepresentation] };
-    anyhow::ensure!(!path.is_null(), "url is not a file path: {}", unsafe {
-        let string: *mut NSString = msg_send![url, absoluteString];
-        let string = string.as_ref().map_or(c"".as_ptr(), NSString::UTF8String);
-        let string = if string.is_null() {
-            c""
-        } else {
-            CStr::from_ptr(string)
-        };
-        string.to_string_lossy()
-    });
-    Ok(PathBuf::from(OsStr::from_bytes(unsafe {
-        CStr::from_ptr(path).to_bytes()
-    })))
 }
 
 #[link(name = "Carbon", kind = "framework")]

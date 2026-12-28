@@ -703,9 +703,7 @@ impl Style {
         if background_color.is_some_and(|color| !color.is_transparent()) {
             let mut border_color = match background_color {
                 Some(color) => match color.tag {
-                    BackgroundTag::Solid
-                    | BackgroundTag::PatternSlash
-                    | BackgroundTag::Checkerboard => color.solid,
+                    BackgroundTag::Solid | BackgroundTag::PatternSlash => color.solid,
 
                     BackgroundTag::LinearGradient => color
                         .colors

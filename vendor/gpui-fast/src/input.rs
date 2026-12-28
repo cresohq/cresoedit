@@ -82,17 +82,6 @@ pub trait EntityInputHandler: 'static + Sized {
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>>;
 
-    /// See [`InputHandler::selection_bounds_for_range`] for details.
-    fn selection_bounds_for_range(
-        &mut self,
-        _range_utf16: Range<usize>,
-        _element_bounds: Bounds<Pixels>,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) -> Vec<Bounds<Pixels>> {
-        Vec::new()
-    }
-
     /// See [`InputHandler::character_index_for_point`] for details
     fn character_index_for_point(
         &mut self,
@@ -131,15 +120,6 @@ pub trait EntityInputHandler: 'static + Sized {
         _cx: &mut Context<Self>,
     ) -> TextInputConfiguration {
         TextInputConfiguration::default()
-    }
-
-    /// See [`InputHandler::text_input_editable_range`] for details
-    fn text_input_editable_range(
-        &mut self,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) -> Option<Range<usize>> {
-        None
     }
 }
 
