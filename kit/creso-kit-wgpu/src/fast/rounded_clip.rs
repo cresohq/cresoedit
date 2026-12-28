@@ -386,17 +386,6 @@ pub(crate) fn pipeline_layouts<'a>(
     layouts.push(Some(&all.fast_rounded_clip.layout));
 }
 
-pub(crate) fn bind_unmasked(
-    pass: &mut wgpu::RenderPass<'_>,
-    resources: &crate::wgpu_renderer::WgpuResources,
-) {
-    pass.set_bind_group(
-        3,
-        &resources.bind_group_layouts.fast_rounded_clip.unmasked,
-        &[0],
-    );
-}
-
 pub(crate) fn shader_source(source: &str) -> wgpu::ShaderSource<'static> {
     wgpu::ShaderSource::Wgsl(shader(source).into())
 }

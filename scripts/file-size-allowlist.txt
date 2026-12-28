@@ -128,11 +128,11 @@ kit/creso-kit-sum-tree/src/cursor.rs 845
 kit/creso-kit-sum-tree/src/sum_tree.rs 1914
 kit/creso-kit-wgpu/src/cosmic_text_system.rs 1995
 kit/creso-kit-wgpu/src/fast/dynamic_textures.rs 1079
-kit/creso-kit-wgpu/src/fast/frame.rs 1058
+kit/creso-kit-wgpu/src/fast/frame.rs 1043
 kit/creso-kit-wgpu/src/fast/layers/tests.rs 1135
 kit/creso-kit-wgpu/src/wgpu_atlas.rs 945
 kit/creso-kit-wgpu/src/wgpu_context.rs 840
-kit/creso-kit-wgpu/src/wgpu_renderer.rs 2405
+kit/creso-kit-wgpu/src/wgpu_renderer.rs 1688
 kit/creso-kit-windows/src/direct_write.rs 2585
 kit/creso-kit-windows/src/events.rs 2018
 kit/creso-kit-windows/src/fast/frame_schedule.rs 1286

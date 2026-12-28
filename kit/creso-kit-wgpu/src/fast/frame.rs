@@ -248,21 +248,6 @@ fn plan_scene<'a>(
     index
 }
 
-/// Forwarded to by `WgpuRendererCore::record_frame`, which draws both the
-/// windows' frames and the headless renderer's. Records and submits the
-/// frame. The storage-buffer and WebGL instance-texture transports share the
-/// scene graph, including rounded clip scopes.
-pub(crate) fn record_frame(
-    renderer: &mut WgpuRendererCore,
-    scene: &Scene,
-    frame_view: &wgpu::TextureView,
-    size: gpui::Size<gpui::DevicePixels>,
-    clear_color: wgpu::Color,
-) -> Result<bool> {
-    record_into(renderer, scene, frame_view, size, clear_color)?;
-    Ok(true)
-}
-
 /// Records `scene` into `frame_view`, of `size`, cleared to `clear` first, and
 /// submits it.
 pub(crate) fn record_into(
@@ -594,7 +579,7 @@ fn common_multiple(left: u64, right: u64) -> u64 {
     left / a * right
 }
 
-unsafe fn bytes_of<T>(instances: &[T]) -> &[u8] {
+pub(crate) unsafe fn bytes_of<T>(instances: &[T]) -> &[u8] {
     unsafe {
         std::slice::from_raw_parts(
             instances.as_ptr() as *const u8,
