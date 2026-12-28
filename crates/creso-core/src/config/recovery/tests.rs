@@ -285,3 +285,29 @@ fn only_a_missing_file_is_a_first_start() -> Result<(), Box<dyn Error>> {
     assert!(!AppConfig::load_or_default(&path).first_start);
     Ok(())
 }
+
+/// The notice must not name a copy that does not exist.
+#[cfg(unix)]
+#[test]
+fn a_reset_without_a_backup_says_so_and_leaves_the_file() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempdir()?;
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "not toml [")?;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o500))?;
+    let blocked = fs::write(dir.path().join("probe"), "").is_err();
+    let loaded = AppConfig::load_or_default(&path);
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
+    if !blocked {
+        return Ok(()); // Root writes everywhere.
+    }
+    assert_eq!(loaded.config, AppConfig::default());
+    assert!(matches!(
+        loaded.notice,
+        Some(ConfigNotice::Reset { backup: None, .. })
+    ));
+    assert_eq!(backups(dir.path())?, Vec::<PathBuf>::new());
+    assert_eq!(fs::read_to_string(&path)?, "not toml [");
+    Ok(())
+}

@@ -130,6 +130,6 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn the_last_resort_is_not_the_macos_system_font() {
-        assert_eq!(SYSTEM, "monospace");
+        assert_eq!(resolve_mono_font("", &[]), "monospace");
     }
 }

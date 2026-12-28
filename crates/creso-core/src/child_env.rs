@@ -82,7 +82,17 @@ mod tests {
     use std::ffi::OsStr;
     use std::process::Command;
 
-    use super::{APPIMAGE_VARS, LAUNCH_TOKEN_VARS, sanitize, sanitize_with};
+    use super::{APPIMAGE_VARS, LAUNCH_TOKEN_VARS, is_valid_name, sanitize, sanitize_with};
+
+    #[test]
+    fn env_key_validation() {
+        for key in ["A", "_x", "_A1", "RUST_LOG", "a1"] {
+            assert!(is_valid_name(key), "{key}");
+        }
+        for key in ["", "1A", "A-B", "A B", "Ä", "A=B"] {
+            assert!(!is_valid_name(key), "{key}");
+        }
+    }
 
     #[test]
     fn sanitize_with_visits_all_appimage_vars_and_launch_tokens() {

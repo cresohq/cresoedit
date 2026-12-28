@@ -302,6 +302,9 @@ fn write_all_best_effort(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+mod naming_tests;
+
+#[cfg(test)]
 mod tests {
     use std::fs;
 

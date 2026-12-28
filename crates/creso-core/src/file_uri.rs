@@ -113,4 +113,18 @@ mod tests {
             assert_eq!(file_uri_path(uri), None, "{uri}");
         }
     }
+
+    #[test]
+    fn decoded_bytes_may_be_any_bytes_and_stray_percent_signs_stay() {
+        for (text, bytes) in [
+            ("a%FF%00b", &b"a\xFF\0b"[..]),
+            ("%%41", b"%A"),
+            ("%4", b"%4"),
+            ("%", b"%"),
+            ("%4%41", b"%4A"),
+            ("%\u{e4}1", "%\u{e4}1".as_bytes()),
+        ] {
+            assert_eq!(percent_decode_bytes(text), bytes, "{text}");
+        }
+    }
 }

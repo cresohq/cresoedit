@@ -444,3 +444,69 @@ fn backups_follow_a_renamed_project_folder() -> TestResult {
     assert_eq!(buffer.text, "edited\n");
     Ok(())
 }
+
+#[test]
+fn a_missing_or_damaged_text_costs_only_its_own_buffer() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let buffers = ["one", "two", "three"].map(|text| {
+        let doc = untitled(text, LanguageId::PlainText, text);
+        BufferBackup::of(&doc, format!("d-{text}"), true)
+    });
+    store.write_slot(&slot, None, &buffers)?;
+    let slot_dir = store.root().join(slot.as_str());
+    fs::remove_file(slot_dir.join("d-one.txt"))?;
+    fs::write(slot_dir.join("d-two.txt"), b"\xFF\xFE")?;
+
+    let restored = store.read_slot(&slot)?;
+    let texts: Vec<_> = restored.iter().map(|b| b.text.as_str()).collect();
+    assert_eq!(texts, ["three"]);
+    Ok(())
+}
+
+/// A damaged list, or one of a newer version, is reported and stays on disk with its texts.
+#[test]
+fn a_slot_that_cannot_be_read_is_kept_and_does_not_hide_the_others() -> TestResult {
+    for manifest in ["not toml [", "version = 99\n"] {
+        let dir = tempfile::tempdir()?;
+        let store = store(dir.path());
+        let doc = untitled("Untitled-1", LanguageId::PlainText, "text");
+        let (damaged, good) = (SlotId::generate(), SlotId::generate());
+        for slot in [&damaged, &good] {
+            store.write_slot(slot, None, &[BufferBackup::of(&doc, "d1".into(), true)])?;
+        }
+        let damaged_dir = store.root().join(damaged.as_str());
+        fs::write(damaged_dir.join("tabs.toml"), manifest)?;
+
+        let slots = store.scan(MAX_SLOT_AGE, SystemTime::now())?;
+        let ids: Vec<_> = slots.iter().map(|slot| &slot.id).collect();
+        assert_eq!(ids, [&good], "{manifest}");
+        assert!(store.read_slot(&damaged).is_err(), "{manifest}");
+        assert_eq!(fs::read_to_string(damaged_dir.join("d1.txt"))?, "text");
+    }
+    Ok(())
+}
+
+/// The file became something that is not text: the unsaved text is still there, and saving it
+/// first asks about the change on disk.
+#[test]
+fn unsaved_text_survives_a_file_that_can_no_longer_be_opened() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("notes.md");
+    // Empty like the document of a file that did not open: only the failed read tells them apart.
+    fs::write(&file, "")?;
+    let store = store(dir.path());
+    let slot = SlotId::generate();
+    let backup = BufferBackup::of(&edited_file(&file, "mine\n")?, "d1".into(), true);
+    store.write_slot(&slot, None, &[backup])?;
+
+    fs::write(&file, b"\0\x01\x02\0")?;
+    let buffer = store.read_slot(&slot)?.pop().ok_or("missing buffer")?;
+    let restored = buffer.into_document(DocumentId::new(1));
+    assert!(restored.changed_on_disk);
+    assert_eq!(restored.document.path(), Some(file.as_path()));
+    assert_eq!(restored.document.text(), "mine\n");
+    assert!(restored.document.is_dirty());
+    Ok(())
+}

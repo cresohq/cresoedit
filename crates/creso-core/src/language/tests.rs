@@ -26,6 +26,8 @@ fn detects_supported_file_types() {
         ("functions/prompt.zsh", LanguageId::Shell),
         (".config/fish/config.fish", LanguageId::Fish),
         ("migrations/001.SQL", LanguageId::Sql),
+        ("INDEX.PHP", LanguageId::Php),
+        ("MAIN.RS", LanguageId::Rust),
         ("package.json", LanguageId::Json),
         ("tsconfig.jsonc", LanguageId::Json),
         ("Cargo.toml", LanguageId::Toml),
@@ -87,18 +89,6 @@ fn detects_supported_file_types() {
             "path={path}"
         );
     }
-}
-
-#[test]
-fn handles_uppercase_extensions() {
-    assert_eq!(
-        LanguageId::from_path(Path::new("INDEX.PHP")),
-        LanguageId::Php
-    );
-    assert_eq!(
-        LanguageId::from_path(Path::new("MAIN.RS")),
-        LanguageId::Rust
-    );
 }
 
 #[test]

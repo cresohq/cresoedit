@@ -52,20 +52,75 @@ fn defaults_match_expected_layout_and_scale_values() {
     assert!(!cfg.onboarding_completed);
 }
 
+/// Every switch keeps its default when the file does not name it (fresh installs, configs written
+/// before the setting existed), and keeps the user's other choice.
 #[test]
-fn onboarding_completed_defaults_false_and_round_trips() -> Result<(), Box<dyn Error>> {
+fn switches_keep_their_default_and_an_explicit_choice() -> Result<(), Box<dyn Error>> {
+    type Field = fn(&mut AppConfig) -> &mut bool;
+    // Key in the file, default, whether "Share settings" includes it, field.
+    let switches: [(&str, bool, bool, Field); 12] = [
+        ("onboarding_completed", false, false, |c| {
+            &mut c.onboarding_completed
+        }),
+        ("agent_chat_tabs_compact", false, true, |c| {
+            &mut c.agent_chat_tabs_compact
+        }),
+        ("outline_sidebar", true, true, |c| &mut c.outline_sidebar),
+        ("indent_guides", true, true, |c| &mut c.indent_guides),
+        ("explorer_respect_gitignore", true, true, |c| {
+            &mut c.explorer_respect_gitignore
+        }),
+        ("explorer_animate_drags", true, true, |c| {
+            &mut c.explorer_animate_drags
+        }),
+        ("show_tab_close_button", true, true, |c| {
+            &mut c.show_tab_close_button
+        }),
+        ("show_whitespace", false, true, |c| &mut c.show_whitespace),
+        ("cresoedit_mcp_server", true, true, |c| {
+            &mut c.cresoedit_mcp_server
+        }),
+        ("handoff_changed_files", true, true, |c| {
+            &mut c.handoff_changed_files
+        }),
+        ("read_aloud", false, true, |c| &mut c.read_aloud),
+        ("agent_message_times", true, true, |c| {
+            &mut c.agent_message_times
+        }),
+    ];
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
+    let old_file = format!("schema_version = {SCHEMA_VERSION}\n");
+    for (key, default, shared, field) in switches {
+        assert_eq!(*field(&mut AppConfig::default()), default, "{key}");
+        assert_eq!(*field(&mut toml::from_str("")?), default, "{key}: empty");
+        fs::write(&path, &old_file)?;
+        assert_eq!(
+            *field(&mut AppConfig::load(&path)?),
+            default,
+            "{key}: old file"
+        );
 
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(!AppConfig::load(&path)?.onboarding_completed);
+        let line = format!("{key} = {}", !default);
+        fs::write(&path, format!("{old_file}{line}\n"))?;
+        assert_eq!(
+            *field(&mut AppConfig::load(&path)?),
+            !default,
+            "{key}: set by hand"
+        );
 
-    let cfg = AppConfig {
-        onboarding_completed: true,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(AppConfig::load(&path)?.onboarding_completed);
+        let mut cfg = AppConfig::default();
+        *field(&mut cfg) = !default;
+        cfg.save_to(&path)?;
+        assert!(fs::read_to_string(&path)?.contains(&line), "{key}: written");
+        assert_eq!(
+            *field(&mut AppConfig::load(&path)?),
+            !default,
+            "{key}: reloaded"
+        );
+        let shareable = cfg.render_shareable_toml()?;
+        assert_eq!(shareable.contains(&line), shared, "{key}: shared");
+    }
     Ok(())
 }
 
@@ -163,46 +218,6 @@ fn capture_desktop_shortcuts_is_off_by_default_local_and_only_written_when_on()
 }
 
 #[test]
-fn compact_chat_tabs_default_off_and_round_trip_as_a_shared_preference()
--> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(!AppConfig::load(&path)?.agent_chat_tabs_compact);
-
-    let cfg = AppConfig {
-        agent_chat_tabs_compact: true,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(AppConfig::load(&path)?.agent_chat_tabs_compact);
-    let shareable = cfg.render_shareable_toml()?;
-    assert!(shareable.contains("agent_chat_tabs_compact = true"));
-    Ok(())
-}
-
-#[test]
-fn outline_sidebar_defaults_on_and_round_trips_as_a_shared_preference() -> Result<(), Box<dyn Error>>
-{
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(AppConfig::load(&path)?.outline_sidebar);
-
-    let cfg = AppConfig {
-        outline_sidebar: false,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(!AppConfig::load(&path)?.outline_sidebar);
-    let shareable = cfg.render_shareable_toml()?;
-    assert!(shareable.contains("outline_sidebar = false"));
-    Ok(())
-}
-
-#[test]
 fn clock_format_and_tooltip_length_default_round_trip_and_clamp() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
@@ -265,23 +280,6 @@ fn file_display_loads_legacy_git_file_display_alias() -> Result<(), Box<dyn Erro
 }
 
 #[test]
-fn indent_guides_default_on_and_round_trip() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    let mut cfg = AppConfig::default();
-    assert!(cfg.indent_guides);
-    cfg.indent_guides = false;
-    cfg.save_to(&path)?;
-    assert!(!AppConfig::load(&path)?.indent_guides);
-
-    // Configs written before the setting existed keep the guides on.
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(AppConfig::load(&path)?.indent_guides);
-    Ok(())
-}
-
-#[test]
 fn agent_dock_width_keeps_saved_widths_and_clamps_to_its_limits() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("config.toml");
@@ -306,64 +304,6 @@ fn agent_dock_width_keeps_saved_widths_and_clamps_to_its_limits() -> Result<(), 
     assert!((cfg.set_agent_dock_width(5000.0) - MAX_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
     assert!((cfg.set_agent_dock_width(10.0) - MIN_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
     assert!((cfg.set_agent_dock_width(f32::NAN) - DEFAULT_AGENT_DOCK_WIDTH).abs() < f32::EPSILON);
-    Ok(())
-}
-
-#[test]
-fn tab_close_button_defaults_on_and_keeps_an_explicit_off() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    // Configs without the key (fresh installs, older files) show the button.
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(AppConfig::load(&path)?.show_tab_close_button);
-
-    // An explicit choice to hide it survives loading.
-    fs::write(
-        &path,
-        format!("schema_version = {SCHEMA_VERSION}\nshow_tab_close_button = false\n"),
-    )?;
-    assert!(!AppConfig::load(&path)?.show_tab_close_button);
-
-    let cfg = AppConfig {
-        show_tab_close_button: false,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(fs::read_to_string(&path)?.contains("show_tab_close_button = false"));
-    assert!(!AppConfig::load(&path)?.show_tab_close_button);
-    Ok(())
-}
-
-#[test]
-fn explorer_respect_gitignore_round_trips_and_defaults() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    let mut cfg = AppConfig::default();
-    assert!(cfg.explorer_respect_gitignore);
-    cfg.explorer_respect_gitignore = false;
-    cfg.save_to(&path)?;
-    assert!(!AppConfig::load(&path)?.explorer_respect_gitignore);
-
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(AppConfig::load(&path)?.explorer_respect_gitignore);
-    Ok(())
-}
-
-#[test]
-fn explorer_animate_drags_round_trips_and_defaults_on() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-
-    let mut cfg = AppConfig::default();
-    assert!(cfg.explorer_animate_drags);
-    cfg.explorer_animate_drags = false;
-    cfg.save_to(&path)?;
-    assert!(!AppConfig::load(&path)?.explorer_animate_drags);
-
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(AppConfig::load(&path)?.explorer_animate_drags);
     Ok(())
 }
 
@@ -625,23 +565,6 @@ fn schema_v1_config_round_trips_and_rejects_unsupported_versions() -> Result<(),
         })
         .count();
     assert_eq!(backups, 1);
-    Ok(())
-}
-
-#[test]
-fn show_whitespace_round_trips_and_defaults_off_for_old_configs() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("config.toml");
-    let cfg = AppConfig {
-        show_whitespace: true,
-        ..AppConfig::default()
-    };
-    cfg.save_to(&path)?;
-    assert!(fs::read_to_string(&path)?.contains("show_whitespace = true"));
-    assert!(AppConfig::load(&path)?.show_whitespace);
-
-    fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
-    assert!(!AppConfig::load(&path)?.show_whitespace);
     Ok(())
 }
 

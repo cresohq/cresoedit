@@ -103,3 +103,23 @@ fn workspace_git_panel_state_persists_collapse_flags_and_custom_order()
     assert!(!state.is_repo_collapsed("packages/ui"));
     Ok(())
 }
+
+#[test]
+fn moving_a_repository_by_steps_stops_at_the_ends() {
+    let visible = ["a", "b", "c"].map(String::from);
+    for (key, delta, order) in [
+        ("a", 1, Some(["b", "a", "c"])),
+        ("c", -1, Some(["a", "c", "b"])),
+        ("a", 2, Some(["b", "c", "a"])),
+        ("a", -1, None),
+        ("c", 1, None),
+        ("b", 0, None),
+        ("gone", 1, None),
+    ] {
+        let mut state = WorkspaceGitPanelState::default();
+        let moved = state.move_repo_by_delta(&visible, key, delta);
+        assert_eq!(moved, order.is_some(), "{key} by {delta}");
+        let expected: Vec<&str> = order.into_iter().flatten().collect();
+        assert_eq!(state.repo_order, expected, "{key} by {delta}");
+    }
+}

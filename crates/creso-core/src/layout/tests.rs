@@ -303,3 +303,33 @@ fn next_pane_cycles_through_the_panes_and_needs_a_split() {
     assert_eq!(visited.last(), Some(&start));
     assert!(order.contains(&third));
 }
+
+#[test]
+fn closing_a_pane_in_nested_splits_keeps_every_other_pane() {
+    for closed in 0..4 {
+        let mut tree = SplitTree::new();
+        let root = tree.focused_pane();
+        let docs = [1, 2, 3, 4].map(DocumentId::new);
+        let [top_left, bottom_left, top_right, bottom_right] = docs;
+        tree.open_in_focused(top_right);
+        let left = tree.drop_document(root, top_left, DropZone::Left, None);
+        tree.drop_document(left, bottom_left, DropZone::Bottom, None);
+        tree.drop_document(root, bottom_right, DropZone::Bottom, None);
+        let tabs = |tree: &SplitTree| -> Vec<Vec<DocumentId>> {
+            let panes = tree.all_pane_ids().into_iter();
+            panes
+                .filter_map(|id| tree.pane(id).map(|pane| pane.tabs.clone()))
+                .collect()
+        };
+        let mut expected: Vec<_> = docs.iter().map(|doc| vec![*doc]).collect();
+        assert_eq!(tabs(&tree), expected);
+
+        let pane = tree.all_pane_ids().get(closed).copied();
+        assert!(pane.is_some_and(|pane| tree.close_pane(pane)), "{closed}");
+        expected.remove(closed);
+        assert_eq!(tabs(&tree), expected, "{closed}");
+        assert!(tree.pane(tree.focused_pane()).is_some(), "{closed}");
+        assert!(!tree.close_pane(PaneId::new(99)), "{closed}");
+        assert_eq!(tabs(&tree), expected, "{closed}");
+    }
+}
