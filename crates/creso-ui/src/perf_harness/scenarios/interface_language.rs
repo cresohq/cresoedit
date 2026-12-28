@@ -15,7 +15,7 @@ fn menu_names(cx: &TestAppContext) -> Vec<String> {
 /// The placeholder of the chat's message box, which lives as long as its window.
 fn message_placeholder(harness: &Harness, cx: &TestAppContext) -> String {
     harness.read_workspace(cx, |workspace, cx| {
-        let input = workspace.agent_state(cx).prompt_input.read(cx);
+        let input = workspace.chat().agent_state(cx).prompt_input.read(cx);
         input.presentation().placeholder().to_string()
     })
 }

@@ -259,7 +259,7 @@ fn context(target: &Target, caller: &CallerIdentity, disk: DiskState, cx: &App) 
         installed: installed(ws),
         extension_mcp_keys: extension_mcp_keys(ws),
         mcp_refusal: mcp_refusal(caller, &config),
-        profiles: ws.agent_state(cx).profiles.clone(),
+        profiles: ws.chat().agent_state(cx).profiles.clone(),
         live_pilot: PilotHub::get(project, cx).and_then(|pilot| pilot.read(cx).settings().cloned()),
         live_routines: live_routines(project, cx),
         disk,

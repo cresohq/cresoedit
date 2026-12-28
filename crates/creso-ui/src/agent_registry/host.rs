@@ -4,14 +4,18 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
-use creso_kit::App;
+use creso_kit::{App, Context};
 use creso_ui_agents::host::{AgentHost, QueueEdit};
 
-use super::{AgentRegistry, EphemeralResult, desktop};
+use super::{
+    AgentRegistry, EphemeralFailure, EphemeralResult, desktop, sanitize_ai_commit_message,
+};
 use crate::agent_panel::SessionViewUi;
 use crate::app_state::{
     AppState, OpenWindow, notify_open_windows, open_windows, open_windows_with_ids,
 };
+use crate::git_panel::AiCommitGenState;
+use crate::workspace::CresoWorkspace;
 
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(AgentHost {
@@ -73,9 +77,49 @@ fn notify_window_commit_result(
 ) {
     if let Some(window) = open_windows_with_ids(cx, &HashSet::from([owner_window_id])).first() {
         window.update(cx, |ws, _, cx| {
-            ws.handle_ephemeral_result(local_id, result, cx);
+            handle_ephemeral_result(ws, local_id, result, cx);
         });
     }
+}
+
+/// Receives the completed or failed result of a window-owned ephemeral turn: an inline edit,
+/// a proposal for a merge conflict, or an AI commit message.
+fn handle_ephemeral_result(
+    ws: &mut CresoWorkspace,
+    local_id: LocalSessionId,
+    result: EphemeralResult,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    let Some(result) = crate::inline_edit::handle_result(ws, local_id, result, cx) else {
+        return;
+    };
+    let Some(result) = crate::workspace::merge_conflicts::handle_result(ws, local_id, result, cx)
+    else {
+        return;
+    };
+    if ws.git.ai_commit_gen.session_id() != Some(local_id) {
+        return;
+    }
+    ws.git.ai_commit_gen = AiCommitGenState::Idle;
+    let target_repo = ws.git.ai_commit_gen_repo.take();
+    match result.map(|text| text.map(|text| sanitize_ai_commit_message(&text))) {
+        Ok(Some(message)) if !message.is_empty() => {
+            ws.git.pending_ai_commit_text = Some((target_repo, message));
+            ws.set_info(tr!("agents.event_ui.ai_commit_message_ready"));
+        }
+        Ok(_) => {
+            ws.set_error(tr!(
+                "agents.event_ui.agent_returned_an_empty_commit_message"
+            ));
+        }
+        Err(EphemeralFailure::Error(err)) => {
+            ws.set_error(tr!("agents.event_ui.commit_message_agent_failed", err));
+        }
+        Err(EphemeralFailure::Exited) => {
+            ws.set_error(tr!("agents.event_ui.commit_message_agent_exited_before"));
+        }
+    }
+    cx.notify();
 }
 
 /// The open windows that show the project at `canonical_cwd`.
@@ -95,7 +139,7 @@ fn update_chat_ui_in_windows(
     for window in attached_windows(canonical_cwd, cx) {
         any |= window
             .update(cx, |ws, _, cx| {
-                ws.update_agent_state(cx, |agents| {
+                ws.chat().update_agent_state(cx, |agents| {
                     agents.ui_by_chat.get_mut(chat_id).is_some_and(&mut f)
                 })
             })
@@ -129,7 +173,7 @@ fn refresh_git_in_open_window(canonical_cwd: &Path, cx: &mut App) -> bool {
 fn select_chat_in_attached_windows(canonical_cwd: &Path, chat_id: &str, cx: &mut App) {
     for window in attached_windows(canonical_cwd, cx) {
         window.update(cx, |ws, _, cx| {
-            ws.update_agent_state(cx, |agents| {
+            ws.chat().update_agent_state(cx, |agents| {
                 agents.active_chat_id = Some(chat_id.to_owned());
                 agents.show_archive_drawer = false;
             });
@@ -145,9 +189,27 @@ fn select_chat_in_attached_windows(canonical_cwd: &Path, chat_id: &str, cx: &mut
 fn pin_windows_timeline_to_bottom(canonical_cwd: &Path, chat_id: &str, cx: &mut App) {
     for window in attached_windows(canonical_cwd, cx) {
         window.update(cx, |ws, _, cx| {
-            if let Some(ui) = ws.agent_state(cx).ui_by_chat.get(chat_id) {
+            if let Some(ui) = ws.chat().agent_state(cx).ui_by_chat.get(chat_id) {
                 ui.pin_timeline_to_bottom();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::agent_registry::sanitize_ai_commit_message;
+
+    #[test]
+    fn trims_commit_message_and_removes_a_markdown_fence() {
+        assert_eq!(
+            sanitize_ai_commit_message("  Keep chat state\n"),
+            "Keep chat state"
+        );
+        assert_eq!(
+            sanitize_ai_commit_message("```text\nKeep chat state\n\nExplain the transition\n```"),
+            "Keep chat state\n\nExplain the transition"
+        );
+        assert_eq!(sanitize_ai_commit_message("```\n```"), "");
     }
 }

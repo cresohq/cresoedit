@@ -200,7 +200,9 @@ impl CresoWorkspace {
                     let _ = ws.apply_submodule_snapshots(reading.submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
-                    ws.bump_chat_changed_files_stats(window, cx);
+                    ws.with_chat(cx, |chat, cx| {
+                        chat.bump_chat_changed_files_stats(window, cx);
+                    });
                 }
                 super::merge_conflicts::sync_listed(ws, window, cx);
                 cx.notify();

@@ -2,7 +2,7 @@ mod mcp;
 
 use creso_agents::{AgentPlan, SubagentBlock, ToolCallInfo, ToolCallStatus};
 
-pub(super) use self::mcp::{describe_mcp_call, mcp_arguments_display, shared_mcp_tool};
+pub(super) use self::mcp::{chat_label, describe_mcp_call, mcp_arguments_display, shared_mcp_tool};
 
 /// Label for the agent-chat account chip: prefer a set profile name over the email hint.
 pub(super) use creso_ui_agents::agent_panel::account_menu::profile_chip_label as chat_profile_chip_label;

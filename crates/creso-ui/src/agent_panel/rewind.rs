@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{ChatMessage, ContextAttachment, LocalSessionId, RewindPlan, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
 use creso_kit::component::input::TextareaState;
-use creso_kit::{
-    App, AppContext, AsyncApp, AsyncWindowContext, Context, Entity, Focusable, WeakEntity, Window,
-};
+use creso_kit::{App, AppContext, AsyncApp, AsyncWindowContext, Entity, Focusable, Window};
 use creso_ui_shared::text::describe_conflicts;
 
 use super::SessionViewUi;
@@ -16,8 +14,8 @@ use super::file_picker::FileMenuView;
 use super::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
+use crate::agent_panel::{Chat, ChatContext, ChatHandle};
 use crate::agent_registry::AgentRegistry;
-use crate::workspace::CresoWorkspace;
 
 pub(super) struct RewindEdit {
     pub(super) id: u64,
@@ -27,13 +25,13 @@ pub(super) struct RewindEdit {
     pub(in crate::agent_panel) file_menu: Entity<FileMenuView>,
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(super) fn edit_sent_prompt(
         &self,
         local_id: LocalSessionId,
         msg_id: u64,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some((index, text, chips)) = self.agent_session_ref(local_id, cx).and_then(|session| {
             if session.state.rewinding
@@ -66,8 +64,8 @@ impl CresoWorkspace {
             state.focus(window, cx);
         });
         let focus = input.focus_handle(cx);
-        let panel = self.agent_panel.downgrade();
-        let workspace = cx.weak_entity();
+        let panel = self.panel().downgrade();
+        let workspace = cx.handle();
         let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
         self.update_agent_ui(local_id, cx, |ui| {
             ui.timeline.set_edit_focus(index, Some(focus));
@@ -86,7 +84,7 @@ impl CresoWorkspace {
         &self,
         local_id: LocalSessionId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self
             .agent_session(local_id, cx)
@@ -116,7 +114,7 @@ impl CresoWorkspace {
         msg_id: u64,
         edit: bool,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let local_id = self.ensure_agent_session_connected(local_id, cx);
         let Some((rewinding, is_busy, hub_connected, cwd)) =
@@ -191,7 +189,7 @@ impl CresoWorkspace {
         AgentRegistry::with_session_mut(&bound_cwd, local_id, true, cx, |s| {
             s.rewinding = true;
         });
-        let protected = self.rewind_protected_paths();
+        let protected = self.unsaved_paths();
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let executor = cx.background_executor().clone();
@@ -232,7 +230,7 @@ impl CresoWorkspace {
         end: RewindEnd,
         remaining: usize,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         cx.notify();
         let RewindEnd {
@@ -250,8 +248,7 @@ impl CresoWorkspace {
         };
         self.update_agent_ui(local_id, cx, |ui| show_rewound_chat(ui, remaining));
         if !result.restored.is_empty() {
-            self.refresh_git_async(window, cx);
-            self.refresh_active_project(window, cx);
+            self.refresh_project(window, cx);
         }
         if result.late_conflicts.is_empty() {
             self.set_info(rewind_status(&result));
@@ -270,7 +267,7 @@ impl CresoWorkspace {
             self.set_error(tr!("agents.rewind.chat_rewound_with_new_file_conflicts"));
             // A notice only: nothing waits for the answer.
             drop(
-                crate::modals::ConfirmDialog::new(
+                creso_ui_shared::confirm_dialog::ConfirmDialog::new(
                     "rewind-late-conflicts",
                     tr!("agents.rewind.some_files_changed_during_rewind"),
                 )
@@ -336,7 +333,7 @@ struct RewindEnd {
 /// meanwhile: the chat is updated and unlocked first, then the window shows the result if it
 /// still shows that project.
 fn end_rewind(
-    this: &WeakEntity<CresoWorkspace>,
+    this: &ChatHandle,
     cx: &mut AsyncWindowContext,
     cwd: &Path,
     local_id: LocalSessionId,
@@ -359,7 +356,7 @@ fn end_rewind(
         let _ = this.update_in(cx, |ws, window, cx| {
             // Restored files are on disk even when the chat is gone: open tabs must show them.
             for (id, path, result) in reloaded {
-                ws.reload_worktree_document(id, &path, result, window, cx);
+                ws.reload_document(id, &path, result, window, cx);
             }
             if let Some(remaining) = remaining {
                 ws.finish_rewind(cwd, local_id, end, remaining, window, cx);
@@ -415,7 +412,7 @@ fn confirm_rewind(
     plan: &RewindPlan,
     edit: bool,
     window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) -> impl Future<Output = bool> + use<> {
     let mut detail = tr!(
         "agents.rewind.this_removes_the_selected_prompt_and",
@@ -433,7 +430,7 @@ fn confirm_rewind(
         ));
     }
     let action = rewind_action(plan.file_count(), !plan.conflicts().is_empty(), edit);
-    let answer = crate::modals::ConfirmDialog::new(
+    let answer = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
         "rewind-confirm",
         tr!("agents.rewind.rewind_to_before_this_message"),
     )
@@ -472,7 +469,7 @@ fn rewind_status(result: &RewindResult) -> String {
     reason = "The future borrows GPUI's non-Send AsyncWindowContext across prompt and rewind replies on the window thread"
 )]
 async fn confirm_and_rewind(
-    this: &WeakEntity<CresoWorkspace>,
+    this: &ChatHandle,
     cx: &mut AsyncWindowContext,
     cwd: &Path,
     local_id: LocalSessionId,
@@ -494,7 +491,7 @@ async fn confirm_and_rewind(
         let Ok(Some(protected)) = this.update_in(cx, |ws, _, cx| {
             ws.agent_session(local_id, cx)
                 .filter(|session| session.rewinding && ws.shows_agent_project(cwd, cx))
-                .map(|_| ws.rewind_protected_paths())
+                .map(|_| ws.unsaved_paths())
         }) else {
             return Ok(None);
         };
@@ -523,8 +520,7 @@ async fn confirm_and_rewind(
             .map_err(|err| err.to_string())?;
         let protected = this
             .update_in(cx, |ws, _, cx| {
-                ws.shows_agent_project(cwd, cx)
-                    .then(|| ws.rewind_protected_paths())
+                ws.shows_agent_project(cwd, cx).then(|| ws.unsaved_paths())
             })
             .ok()
             .flatten()
@@ -540,7 +536,7 @@ async fn confirm_and_rewind(
 type ReloadedDocument = (DocumentId, PathBuf, Result<Document, CoreError>);
 
 fn load_restored_documents(
-    this: &WeakEntity<CresoWorkspace>,
+    this: &ChatHandle,
     cx: &mut AsyncWindowContext,
     cwd: &Path,
     restored: Vec<PathBuf>,
@@ -550,8 +546,7 @@ fn load_restored_documents(
             if !ws.shows_agent_project(cwd, cx) {
                 return Vec::new();
             }
-            ws.tabs
-                .documents()
+            ws.documents()
                 .iter()
                 .filter_map(|doc| Some((doc.id(), doc.path()?.to_path_buf(), doc.reload_spec())))
                 .collect::<Vec<_>>()

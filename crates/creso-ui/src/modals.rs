@@ -274,7 +274,9 @@ impl CresoWorkspace {
                         .label(tr!("common.rename"))
                         .disabled(!can_submit)
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.submit_rename_agent_chat(window, cx);
+                            this.with_chat(cx, |chat, cx| {
+                                chat.submit_rename_agent_chat(window, cx);
+                            });
                         })),
                 ),
         )

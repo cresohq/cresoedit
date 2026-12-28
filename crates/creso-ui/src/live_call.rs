@@ -4,14 +4,13 @@
 //! Unused means free: nothing exists here until a phone opens the first call.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use creso_agents::{
     ALL_PROVIDERS, ApprovalMode, ProviderId, SessionAccess, SessionLaunchSpec,
     oneshot_low_effort_config,
 };
-use creso_kit::{App, Global};
-use creso_live::{CallSetup, LiveCalls, ProjectPolicy, SpeechModel, refuse};
+use creso_kit::App;
+use creso_live::{CallSetup, ProjectPolicy, SpeechModel, refuse};
 use creso_remote::{
     LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
     workspace_id_for_path,
@@ -20,49 +19,9 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::agent_registry::SharedCliState;
 use crate::app_state;
+use crate::live_voice::calls;
 use crate::speech_models::{DictationModel, SpeechModels};
 use crate::whisper_recognizer::WhisperDictation;
-
-struct LiveCallService(Arc<LiveCalls>);
-
-impl Global for LiveCallService {}
-
-/// The calls and the voice, made when somebody needs them first.
-pub(crate) fn calls(cx: &mut App) -> Arc<LiveCalls> {
-    if !cx.has_global::<LiveCallService>() {
-        let calls = LiveCalls::default();
-        calls.set_voice_speed(app_state::config(cx).voice_speed);
-        cx.set_global(LiveCallService(Arc::new(calls)));
-    }
-    Arc::clone(&cx.global::<LiveCallService>().0)
-}
-
-/// Applies the speaking speed to a voice that is in use. A later one starts with it.
-pub(crate) fn set_voice_speed(percent: u16, cx: &App) {
-    if let Some(service) = cx.try_global::<LiveCallService>() {
-        service.0.set_voice_speed(percent);
-    }
-}
-
-/// Ends the running call. A reply that is read aloud here goes on.
-pub(crate) fn end_call(cx: &App) {
-    stop_with(LiveCalls::end_call, cx);
-}
-
-/// Ends the running call and reading aloud, and frees the voice.
-pub(crate) fn free_voice(cx: &App) {
-    stop_with(LiveCalls::stop, cx);
-}
-
-fn stop_with(stop: fn(&LiveCalls), cx: &App) {
-    if let Some(service) = cx.try_global::<LiveCallService>() {
-        let calls = Arc::clone(&service.0);
-        // Waits for the voice program to end.
-        cx.background_executor()
-            .spawn(async move { stop(&calls) })
-            .detach();
-    }
-}
 
 /// Starts or resumes the call a phone asks for.
 pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {

@@ -19,8 +19,8 @@ use super::chat_search::ChatSearchTarget;
 use super::conversation::TimelineView;
 use super::state::ARCHIVE_PREVIEW_ID;
 use super::{AgentPanelView, AgentSessionState};
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::AgentRegistry;
-use crate::workspace::CresoWorkspace;
 
 /// An archived chat loaded for reading.
 pub(crate) struct ArchivePreview {
@@ -179,10 +179,10 @@ impl AgentPanelView {
 /// Opens a search result: selects an active chat at the match, or shows an archived one
 /// read-only.
 pub(crate) fn open_chat_search_hit(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     target: &ChatSearchTarget,
     window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     if target.archived {
         open_archived_chat_preview(ws, &target.chat_id, target.message_index, cx);
@@ -208,14 +208,14 @@ pub(crate) fn open_chat_search_hit(
 }
 
 fn open_archived_chat_preview(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     chat_id: &str,
     message_index: Option<usize>,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     let cwd = ws.bound_agent_cwd(cx);
     let Some(entry) = ws
-        .agent_panel
+        .panel()
         .read(cx)
         .visible_archived_chats(cx)
         .into_iter()
@@ -226,7 +226,7 @@ fn open_archived_chat_preview(
         cx.notify();
         return;
     };
-    let request = ws.agent_panel.update(cx, |panel, _| {
+    let request = ws.panel().update(cx, |panel, _| {
         panel.archive_preview_request = panel.archive_preview_request.wrapping_add(1);
         panel.archive_preview_request
     });
@@ -244,15 +244,15 @@ fn open_archived_chat_preview(
 }
 
 fn show_archive_preview(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     cwd: &Path,
     request: u64,
     entry: ArchivedChat,
     loaded: Result<StoredChat, AgentError>,
     message_index: Option<usize>,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
-    if ws.bound_agent_cwd(cx) != cwd || ws.agent_panel.read(cx).archive_preview_request != request {
+    if ws.bound_agent_cwd(cx) != cwd || ws.panel().read(cx).archive_preview_request != request {
         return;
     }
     let stored = match loaded {
@@ -268,7 +268,7 @@ fn show_archive_preview(
     };
     let session = AgentSessionState::from_stored(ARCHIVE_PREVIEW_ID, stored, false);
     let message_count = session.messages.len();
-    ws.agent_panel.update(cx, |panel, cx| {
+    ws.panel().update(cx, |panel, cx| {
         let ui = panel.state.ui_for_chat_mut(&entry.id);
         match message_index {
             Some(index) => ui.timeline.reveal_message(index, message_count),

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::ChatHandle;
 use creso_core::percent_decode_bytes;
-use creso_kit::{App, WeakEntity, Window};
+use creso_kit::{App, Window};
 pub(crate) use creso_ui_shared::markdown_urls::linkify_markdown_urls;
 
 /// Local file target extracted from an agent Markdown link (`path`, optional 1-based line/column).
@@ -15,7 +15,7 @@ struct AgentFileLink {
 
 /// Opens a web URL or follows a linked local path from agent Markdown.
 pub(crate) fn open_agent_markdown_link(
-    ws: &WeakEntity<CresoWorkspace>,
+    ws: &ChatHandle,
     raw_url: &str,
     window: &Window,
     cx: &mut App,

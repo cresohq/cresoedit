@@ -5,23 +5,18 @@ use std::path::PathBuf;
 use creso_agents::{
     AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
 };
-use creso_kit::{BorrowAppContext, Context, Window};
+use creso_kit::{BorrowAppContext, Window};
 
 use super::events::pick_auto_approve_option;
+use super::{Chat, ChatContext};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::account_switch::AccountSwitchOutcome;
-use crate::{
-    app_state::SharedAgentProfiles, git_panel::AiCommitGenState, workspace::CresoWorkspace,
-};
+use crate::app_state::SharedAgentProfiles;
 
-impl CresoWorkspace {
+impl Chat {
     /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)
     /// and persists it.
-    pub(crate) fn set_agent_approval_mode(
-        &mut self,
-        mode: ApprovalMode,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn set_agent_approval_mode(&mut self, mode: ApprovalMode, cx: &mut ChatContext<'_>) {
         let workspace_cwd = self.active_agent_cwd();
         self.update_agent_state(cx, |agents| {
             agents
@@ -64,7 +59,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         mode: ApprovalMode,
         leave_plan: bool,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         self.set_agent_approval_mode(mode, cx);
         if leave_plan {
@@ -77,7 +72,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         plan: bool,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         let result = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, cx);
@@ -85,7 +80,7 @@ impl CresoWorkspace {
     }
 
     /// Enables or disables outbound network for Codex workspace-write sandboxes.
-    pub(crate) fn set_codex_network_access(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
+    pub(crate) fn set_codex_network_access(&mut self, enabled: bool, cx: &mut ChatContext<'_>) {
         self.update_agent_state(cx, |agents| agents.profiles.codex_network_access = enabled);
         AgentRegistry::set_codex_network_access_all(enabled, cx);
         self.persist_agent_profiles_async(cx);
@@ -102,7 +97,7 @@ impl CresoWorkspace {
         &mut self,
         provider: ProviderId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let label = self
             .agent_state(cx)
@@ -132,7 +127,7 @@ impl CresoWorkspace {
                 ));
             }
             Err(err) => {
-                self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+                self.report_error(&err);
             }
         }
         cx.notify();
@@ -143,12 +138,12 @@ impl CresoWorkspace {
         &mut self,
         provider: ProviderId,
         profile_id: &str,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if let Err(err) = self.update_agent_state(cx, |agents| {
             agents.profiles.set_active_profile(provider, profile_id)
         }) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+            self.report_error(&err);
             cx.notify();
             return;
         }
@@ -174,7 +169,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         profile_id: &str,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::switch_chat_account(&cwd, local_id, profile_id, cx) {
@@ -201,9 +196,7 @@ impl CresoWorkspace {
     }
 
     pub(super) fn remap_session_id_refs(&mut self, old_id: LocalSessionId, new_id: LocalSessionId) {
-        if self.git.ai_commit_gen.session_id() == Some(old_id) {
-            self.git.ai_commit_gen = AiCommitGenState::Running(new_id);
-        }
+        self.session_replaced(old_id, new_id);
     }
 
     /// Turns the stored API key on or off for an account profile and saves `agents.json`.
@@ -211,7 +204,7 @@ impl CresoWorkspace {
         &mut self,
         profile_id: &str,
         enabled: bool,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         match self.update_agent_state(cx, |agents| {
             agents
@@ -232,7 +225,7 @@ impl CresoWorkspace {
                     self.set_info(tr!("agents.profiles.new_chats_on_this_account_use"));
                 }
             }
-            Err(err) => self.report_error(crate::user_error::ErrorDomain::Agent, &err),
+            Err(err) => self.report_error(&err),
         }
         cx.notify();
     }
@@ -243,7 +236,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         use_api_key: bool,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         if !use_api_key || super::api_key_choice::StoredApiKeyStatus::get(cx) == Some(true) {
@@ -252,7 +245,7 @@ impl CresoWorkspace {
             return;
         }
         // The store is read off the UI thread; the answer arrives after this update ended.
-        let this = cx.weak_entity();
+        let this = cx.handle();
         AgentRegistry::choose_chat_api_key(&cwd, local_id, use_api_key, cx, move |result, cx| {
             let _ = this.update(cx, |ws, cx| ws.report_chat_api_key(use_api_key, result, cx));
         });
@@ -262,7 +255,7 @@ impl CresoWorkspace {
         &mut self,
         use_api_key: bool,
         result: Result<bool, String>,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         match result {
             Ok(true) => self.set_info(if use_api_key {
@@ -277,18 +270,18 @@ impl CresoWorkspace {
     }
 
     /// Removes a non-default account profile.
-    pub(crate) fn delete_agent_profile(&mut self, profile_id: &str, cx: &mut Context<'_, Self>) {
+    pub(crate) fn delete_agent_profile(&mut self, profile_id: &str, cx: &mut ChatContext<'_>) {
         match self.update_agent_state(cx, |agents| agents.profiles.remove_profile(profile_id)) {
             Ok(_) => {
                 self.persist_agent_profiles_async(cx);
                 self.set_info(tr!("agents.profiles.removed_account_profile"));
             }
-            Err(err) => self.report_error(crate::user_error::ErrorDomain::Agent, &err),
+            Err(err) => self.report_error(&err),
         }
         cx.notify();
     }
 
-    pub(crate) fn persist_agent_profiles_async(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn persist_agent_profiles_async(&self, cx: &mut ChatContext<'_>) {
         let config = self.agent_state(cx).profiles.clone();
         cx.update_global::<SharedAgentProfiles, _>(|profiles, _| profiles.persist(config));
     }
@@ -297,7 +290,7 @@ impl CresoWorkspace {
         &mut self,
         provider: ProviderId,
         enabled: bool,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self.update_agent_state(cx, |agents| {
             agents.profiles.set_provider_enabled(provider, enabled)
@@ -313,7 +306,7 @@ impl CresoWorkspace {
     pub(crate) fn toggle_onboarding_agent(
         &mut self,
         provider: ProviderId,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let changed = self.update_agent_state(cx, |agents| {
             let profiles = &mut agents.profiles;
@@ -344,7 +337,7 @@ impl CresoWorkspace {
     pub(crate) fn select_only_agent_provider(
         &mut self,
         provider: ProviderId,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let changed = self.update_agent_state(cx, |agents| {
             let profiles = &mut agents.profiles;
@@ -362,7 +355,7 @@ impl CresoWorkspace {
         }
     }
 
-    pub(crate) fn sync_shared_agent_profiles(&mut self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn sync_shared_agent_profiles(&mut self, cx: &mut ChatContext<'_>) {
         let profiles = cx.global::<SharedAgentProfiles>().config.clone();
         let visibility_changed = self
             .agent_state(cx)
@@ -373,11 +366,11 @@ impl CresoWorkspace {
         if visibility_changed {
             self.reconcile_agent_visibility(cx);
         }
-        self.status.badge = self.agent_panel.read(cx).status_badge(cx);
+        self.set_status_badge(self.panel().read(cx).status_badge(cx));
         cx.notify();
     }
 
-    fn reconcile_agent_visibility(&mut self, cx: &mut Context<'_, Self>) {
+    fn reconcile_agent_visibility(&mut self, cx: &mut ChatContext<'_>) {
         if self
             .agent_state(cx)
             .archive_filter
@@ -400,7 +393,7 @@ impl CresoWorkspace {
                         })
                 });
         if active_is_hidden {
-            self.modal.agent_option_picker = None;
+            self.chat_window_mut().option_picker = None;
         }
         if active_is_hidden || self.agent_state(cx).active_chat_id.is_none() {
             let last_visible = self

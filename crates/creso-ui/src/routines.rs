@@ -2,7 +2,7 @@
 
 use creso_kit::App;
 
-pub(crate) use creso_ui_pilot::routines::{RoutinesHub, RoutinesView};
+pub(crate) use creso_ui_pilot::routines::RoutinesHub;
 
 pub(crate) fn twelve_hour(cx: &App) -> bool {
     cx.try_global::<crate::app_state::AppState>()

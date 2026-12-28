@@ -105,12 +105,15 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
 
         if step == OnboardingStep::Agents {
             harness.update_workspace(cx, |ws, _, cx| {
-                ws.toggle_onboarding_agent(ProviderId::Claude, cx);
-                // Deselecting the initial default moves the default to the remaining agent.
-                ws.toggle_onboarding_agent(ProviderId::Antigravity, cx);
+                ws.with_chat(cx, |chat, cx| {
+                    chat.toggle_onboarding_agent(ProviderId::Claude, cx);
+                    // Deselecting the initial default moves the default to the remaining agent.
+                    chat.toggle_onboarding_agent(ProviderId::Antigravity, cx);
+                });
             });
             let enabled = harness.read_workspace(cx, |ws, cx| {
-                ws.agent_state(cx)
+                ws.chat()
+                    .agent_state(cx)
                     .profiles
                     .is_provider_enabled(ProviderId::Claude)
             });
@@ -139,7 +142,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
         (
             rerun,
             ws.config.git_profiles.len(),
-            ws.agent_state(cx).profiles.default_provider,
+            ws.chat().agent_state(cx).profiles.default_provider,
         )
     });
     assert!(is_rerun);

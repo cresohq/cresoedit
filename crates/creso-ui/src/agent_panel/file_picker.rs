@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
 
 use creso_agents::ContextAttachment;
 use creso_kit::assets::IconName as LucideIcon;
@@ -27,7 +26,7 @@ use super::AgentPanelView;
 use super::file_mention::{MentionQuery, mention_attachment};
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
 use crate::actions::DismissModal;
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::ChatHandle;
 
 /// Most entries the menu lists; it scrolls past the first few.
 const FILE_MENU_LIMIT: usize = 50;
@@ -36,7 +35,7 @@ const FILE_MENU_LIMIT: usize = 50;
 pub(super) struct FileMenuView {
     input: WeakEntity<TextareaState>,
     panel: WeakEntity<AgentPanelView>,
-    workspace: WeakEntity<CresoWorkspace>,
+    workspace: ChatHandle,
     query: Option<MentionQuery>,
     /// Start of the `@word` closed with Escape: that word stays plain text until its `@` goes.
     dismissed_at: Option<usize>,
@@ -49,22 +48,6 @@ pub(super) struct FileMenuView {
     scroll: ScrollHandle,
     _input_changes: Subscription,
     _input_blur: Subscription,
-}
-
-/// Open files (most recently used first), then recently closed ones.
-fn recent_paths(workspace: &CresoWorkspace) -> Vec<PathBuf> {
-    workspace
-        .tabs
-        .recent_documents()
-        .into_iter()
-        .filter_map(|doc| doc.path().map(Path::to_path_buf))
-        .chain(
-            workspace
-                .tabs
-                .recently_closed_paths()
-                .map(Path::to_path_buf),
-        )
-        .collect()
 }
 
 /// The byte range of the `@word` at the caret, found without copying the draft.
@@ -80,7 +63,7 @@ impl FileMenuView {
     pub(super) fn new(
         input: &Entity<TextareaState>,
         panel: WeakEntity<AgentPanelView>,
-        workspace: WeakEntity<CresoWorkspace>,
+        workspace: ChatHandle,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -160,24 +143,25 @@ impl FileMenuView {
         self.matches = if self.dismissed_at.is_some() {
             Vec::new()
         } else {
-            let Some(workspace) = self.workspace.upgrade() else {
+            let workspace = self.workspace.clone();
+            let Ok(matches) = workspace.read(cx, |chat| {
+                let files = chat.project_files();
+                let index = (files.as_ptr().addr(), files.len());
+                if self.query.is_none() || self.folders_from != index {
+                    self.folders = project_folders(files);
+                    self.folders_from = index;
+                }
+                let sources = MentionSources {
+                    root: chat.project_root(),
+                    files,
+                    folders: &self.folders,
+                    recent: &chat.recent_paths(),
+                };
+                rank_mentions(&sources, &query.text, FILE_MENU_LIMIT)
+            }) else {
                 return;
             };
-            let workspace = workspace.read(cx);
-            let files = &workspace.explorer.quick_open_files;
-            let index = (files.as_ptr().addr(), files.len());
-            if self.query.is_none() || self.folders_from != index {
-                self.folders = project_folders(files);
-                self.folders_from = index;
-            }
-            let recent = recent_paths(workspace);
-            let sources = MentionSources {
-                root: workspace.explorer.root_path(),
-                files,
-                folders: &self.folders,
-                recent: &recent,
-            };
-            rank_mentions(&sources, &query.text, FILE_MENU_LIMIT)
+            matches
         };
         self.query = Some(query);
         self.selected = 0;

@@ -69,7 +69,7 @@ impl CresoWorkspace {
         &self,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        if self.modal.active.is_none() && self.modal.agent_option_picker.is_none() {
+        if self.modal.active.is_none() && self.chat_wiring.state.option_picker.is_none() {
             return None;
         }
         let rows = CornerRows::of(&self.config, self.agent_fullscreen_open);
@@ -180,7 +180,9 @@ impl CresoWorkspace {
             None
         };
         let agent_dock_width = self.config.agent_dock_width * self.config.ui_scale;
-        self.mount_agent_panel(agent_layout, agent_dock_width, cx);
+        self.with_chat(cx, |chat, cx| {
+            chat.mount_agent_panel(agent_layout, agent_dock_width, cx);
+        });
         let center_column = self.render_center_column(corners, cx);
 
         let mut main_row = Self::render_workspace_row();

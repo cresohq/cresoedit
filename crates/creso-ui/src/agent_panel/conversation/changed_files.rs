@@ -19,7 +19,7 @@ use creso_kit::{
 };
 
 use crate::agent_panel::AgentSessionRef;
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext};
 
 /// Cached Git line-delta stats for one chat's edited files.
 #[derive(Default)]
@@ -446,13 +446,9 @@ impl AgentPanelView {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Marks all chat changed-file Git stats stale and refreshes the currently visible chat.
-    pub(crate) fn bump_chat_changed_files_stats(
-        &self,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn bump_chat_changed_files_stats(&self, window: &Window, cx: &mut ChatContext<'_>) {
         self.update_agent_state(cx, |agents| {
             agents.git_stats_epoch = agents.git_stats_epoch.saturating_add(1);
         });
@@ -464,7 +460,7 @@ impl CresoWorkspace {
         &self,
         force: bool,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some(local_id) = self.active_agent_session_id(cx) else {
             return;
@@ -495,7 +491,7 @@ impl CresoWorkspace {
             } else {
                 canonical_cwd.join(chat_path)
             };
-            if let Some(repo) = self.git_repo_for_file_path(&abs)
+            if let Some(repo) = self.repository_of(&abs)
                 && let Some(rel) = repo.relative_path(&abs)
             {
                 let root = repo.root().to_path_buf();
@@ -519,7 +515,7 @@ impl CresoWorkspace {
         }
 
         let jobs: Vec<(GitRepo, Vec<(PathBuf, String)>)> = by_repo.into_values().collect();
-        let panel = self.agent_panel.downgrade();
+        let panel = self.panel().downgrade();
         cx.spawn_in(window, async move |_, cx| {
             let computed = cx
                 .background_executor()
@@ -577,11 +573,11 @@ impl CresoWorkspace {
         &mut self,
         path: PathBuf,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        if self.agent_fullscreen_open {
-            self.agent_fullscreen_open = false;
-            self.config.agent_dock_visible = true;
+        if self.is_chat_fullscreen() {
+            self.set_chat_fullscreen(false);
+            self.config_mut().agent_dock_visible = true;
             cx.notify();
         }
 
@@ -591,7 +587,7 @@ impl CresoWorkspace {
         } else {
             canonical_cwd.join(&path)
         };
-        let Some(repo) = self.git_repo_for_file_path(&abs_path) else {
+        let Some(repo) = self.repository_of(&abs_path) else {
             self.open_agent_linked_path(path, None, window, cx);
             return;
         };
@@ -633,20 +629,7 @@ impl CresoWorkspace {
                 }
 
                 match stat.map(diff_open_mode_for_stat) {
-                    Some(ChatDiffOpenMode::Conflict) => {
-                        crate::workspace::merge_conflicts::open_conflict(
-                            ws, &repo_root, &rel_path, window, cx,
-                        );
-                    }
-                    Some(ChatDiffOpenMode::Untracked) => {
-                        ws.git_open_diff_async(repo_root, rel_path, false, true, window, cx);
-                    }
-                    Some(ChatDiffOpenMode::Unstaged) => {
-                        ws.git_open_diff_async(repo_root, rel_path, false, false, window, cx);
-                    }
-                    Some(ChatDiffOpenMode::Staged) => {
-                        ws.git_open_diff_async(repo_root, rel_path, true, false, window, cx);
-                    }
+                    Some(mode) => ws.open_file_diff(repo_root, rel_path, mode, window, cx),
                     None => {
                         ws.open_agent_linked_path(path, None, window, cx);
                     }
@@ -662,11 +645,11 @@ impl CresoWorkspace {
         &mut self,
         path: PathBuf,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        if self.agent_fullscreen_open {
-            self.agent_fullscreen_open = false;
-            self.config.agent_dock_visible = true;
+        if self.is_chat_fullscreen() {
+            self.set_chat_fullscreen(false);
+            self.config_mut().agent_dock_visible = true;
             cx.notify();
         }
         self.open_agent_linked_path(path, None, window, cx);

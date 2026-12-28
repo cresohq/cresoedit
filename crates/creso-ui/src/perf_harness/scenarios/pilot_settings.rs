@@ -14,7 +14,6 @@ use super::super::fixture::{Harness, OpenFile};
 use crate::modals::ActiveModal;
 use crate::pilot::{PilotHub, PilotSettingsPage};
 use crate::settings_modal::SettingsCategory;
-use crate::workspace::CresoWorkspace;
 
 /// Whether Settings shows the Pilot page with its editor.
 fn page_open(harness: &Harness, cx: &TestAppContext) -> bool {
@@ -28,7 +27,7 @@ fn page_open(harness: &Harness, cx: &TestAppContext) -> bool {
 #[ignore = "run through scripts/perf-check.sh"]
 fn pilot_settings_open_in_the_settings_window(cx: &mut TestAppContext) {
     let harness = Harness::boot("pilot_settings", OpenFile::Main, cx);
-    let project = harness.read_workspace(cx, CresoWorkspace::bound_agent_cwd);
+    let project = harness.read_workspace(cx, |ws, cx| ws.chat().bound_agent_cwd(cx));
     assert!(cx.read(|cx| PilotHub::get(&project, cx).is_none()));
 
     // Other pages do not create the project's runner.

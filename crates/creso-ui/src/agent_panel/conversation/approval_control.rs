@@ -9,10 +9,10 @@ use creso_kit::component::{
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use creso_kit::{AnyElement, IntoElement, WeakEntity};
+use creso_kit::{AnyElement, IntoElement};
 
+use crate::agent_panel::ChatHandle;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
-use crate::workspace::CresoWorkspace;
 
 const PLAN_TOOLTIP: creso_i18n::Key =
     tr_key!("agents.approval_control.plan_claude_plans_before_it_changes");
@@ -58,7 +58,7 @@ fn approval_item(
     mode: ApprovalMode,
     current: ApprovalMode,
     plan_active: bool,
-    (workspace, local_id): (WeakEntity<CresoWorkspace>, LocalSessionId),
+    (workspace, local_id): (ChatHandle, LocalSessionId),
 ) -> PopupMenuItem {
     PopupMenuItem::new(label)
         .checked(current == mode)

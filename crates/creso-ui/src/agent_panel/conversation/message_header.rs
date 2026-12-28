@@ -113,7 +113,7 @@ impl AgentPanelView {
             .accessibility_label(label)
             .disabled(running || !history_on)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                this.undo_agent_turn_changes(local_id, msg_id, window, cx);
+                this.undo_turn_changes(local_id, msg_id, window, cx);
             }))
     }
 

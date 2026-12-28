@@ -39,7 +39,9 @@ pub const fn has_traffic_lights() -> bool {
 }
 
 /// The options every editor window starts from: no system title bar, the app moves the window
-/// itself. Linux additionally asks for client-side decorations; a desktop that cannot provide
+/// itself.
+///
+/// Linux additionally asks for client-side decorations; a desktop that cannot provide
 /// them answers with its own title bar, which the app then leaves alone.
 pub fn base_window_options() -> WindowOptions {
     let mut options = TitleBar::window_options();
@@ -172,8 +174,10 @@ pub fn right_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> Option
     )
 }
 
-/// The window buttons again, for the layer above a modal: its backdrop covers the top rows, and the
-/// window can still be moved, minimized, maximized, and closed. `heights` are those of the rows at
+/// The window buttons again, for the layer above a modal.
+///
+/// Its backdrop covers the top rows, and the window can still be moved, minimized, maximized, and
+/// closed. `heights` are those of the rows at
 /// the left and the right corner. `None` without buttons of the app.
 pub fn buttons_above_modal(
     heights: (AbsoluteLength, AbsoluteLength),

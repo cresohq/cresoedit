@@ -145,7 +145,7 @@ impl CresoWorkspace {
         self.cancel_theme_preview(window, cx);
         let prefill = prefill::OnboardingPrefill::from_state(
             &self.config,
-            &self.agent_state(cx).profiles,
+            &self.chat().agent_state(cx).profiles,
             crate::workspace::extensions::addon_store::installed_addon_ids(self),
             self.explorer.root_path(),
             true,

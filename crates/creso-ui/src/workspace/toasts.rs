@@ -9,7 +9,8 @@ impl CresoWorkspace {
     /// Stacks app / CLI / extension update and language pack toasts in the bottom-right corner.
     pub(super) fn render_corner_toasts(&self, cx: &Context<'_, Self>) -> Option<impl IntoElement> {
         let app_toast = crate::updater::render_toast_card(cx);
-        let cli_toast = self.render_cli_update_toast(cx);
+        let chat_cx = self.chat_render_cx(cx);
+        let cli_toast = self.chat().render_cli_update_toast(&chat_cx);
         let updates_toast = super::extensions::render_extension_update_toast(self, cx);
         let language_toast = super::language_prompt::render_toast(self, cx);
         let extension_toast = self

@@ -120,7 +120,7 @@ impl CresoWorkspace {
                     }))
                     .capture_action(cx.listener(
                         move |this, _: &creso_kit::component::input::Copy, _, cx| {
-                            this.capture_editor_copy(doc_id, cx);
+                            this.with_chat(cx, |chat, cx| chat.capture_editor_copy(doc_id, cx));
                         },
                     ))
                     .capture_action(cx.listener(

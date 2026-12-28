@@ -16,7 +16,7 @@ use jiff::tz::TimeZone;
 use crate::agent_panel::session_tab::one_line_capped;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_registry::AgentRegistry;
-use crate::terminal_panel::FollowedTask;
+use creso_ui_terminal::FollowedTask;
 
 impl AgentPanelView {
     /// Renders the strip, or `None` when the agent has no pending work.

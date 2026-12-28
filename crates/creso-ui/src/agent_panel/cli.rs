@@ -6,15 +6,15 @@ use creso_agents::{
     ALL_PROVIDERS, AccountLogin, AgentRunState, CliStatus, LocalSessionId, ProviderId,
     install_preview, trust_workspace,
 };
-use creso_kit::{App, Context, Window};
+use creso_kit::{App, Window};
 
 use super::account_login::AccountCodeForm;
 use super::mark_exited;
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
-use crate::workspace::CresoWorkspace;
 
-impl CresoWorkspace {
+impl Chat {
     pub(crate) fn is_cli_installed(&self, provider: ProviderId, cx: &App) -> bool {
         let _ = self;
         cx.try_global::<SharedCliState>()
@@ -27,7 +27,7 @@ impl CresoWorkspace {
     }
 
     /// Probes all agent CLI binaries and cached account hints off the UI thread.
-    pub(crate) fn refresh_cli_statuses_async(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn refresh_cli_statuses_async(&self, cx: &mut ChatContext<'_>) {
         SharedCliState::recheck_all(Some(self.active_agent_cwd()), cx);
     }
 
@@ -37,7 +37,7 @@ impl CresoWorkspace {
         &mut self,
         provider: ProviderId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let running = cx
             .try_global::<SharedCliState>()
@@ -54,7 +54,7 @@ impl CresoWorkspace {
                 return;
             }
         };
-        let answer = crate::modals::ConfirmDialog::new(
+        let answer = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
             "install-agent-cli",
             tr!("agents.cli.install", product_name = provider.product_name()),
         )
@@ -86,7 +86,7 @@ impl CresoWorkspace {
     }
 
     /// Runs the CLI updater for `provider` asynchronously.
-    pub(crate) fn update_agent_cli(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
+    pub(crate) fn update_agent_cli(&mut self, provider: ProviderId, cx: &mut ChatContext<'_>) {
         if SharedCliState::update_cli(provider, cx) {
             self.set_info(tr!(
                 "agents.cli.updating_cli",
@@ -97,7 +97,7 @@ impl CresoWorkspace {
     }
 
     /// Updates installed CLIs in parallel, preferring ones with a known newer version.
-    pub(crate) fn update_all_installed_clis(&mut self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn update_all_installed_clis(&mut self, cx: &mut ChatContext<'_>) {
         let outdated = self.outdated_updatable_clis(cx);
         let targets = if outdated.is_empty() {
             ALL_PROVIDERS
@@ -134,8 +134,8 @@ impl CresoWorkspace {
     }
 
     /// Updates every outdated in-app CLI and hides the corner toast.
-    pub(crate) fn update_outdated_clis_from_toast(&mut self, cx: &mut Context<'_, Self>) {
-        self.modal.cli_update_toast_dismissed = true;
+    pub(crate) fn update_outdated_clis_from_toast(&mut self, cx: &mut ChatContext<'_>) {
+        self.chat_window_mut().cli_update_toast_dismissed = true;
         let outdated = self.outdated_updatable_clis(cx);
         if outdated.is_empty() {
             cx.notify();
@@ -152,7 +152,7 @@ impl CresoWorkspace {
         provider: ProviderId,
         profile_id: Option<&str>,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         match SharedCliState::trigger_account_login(provider, profile_id, cx) {
             Ok(Some(AccountLogin::Browser)) => {
@@ -162,12 +162,12 @@ impl CresoWorkspace {
                 ));
             }
             Ok(Some(AccountLogin::Code(sender))) => {
-                if self.modal.settings_mut().is_none() {
+                if self.provider_settings_mut().is_none() {
                     self.open_provider_settings(window, cx);
                     self.expand_provider(provider, window, cx);
                 }
                 let form = AccountCodeForm::new(sender, window, cx);
-                if let Some(settings) = self.modal.settings_mut() {
+                if let Some(settings) = self.provider_settings_mut() {
                     settings.account_code_form = Some(form);
                 }
             }
@@ -192,7 +192,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         session_cwd: PathBuf,
-        cx: &Context<'_, Self>,
+        cx: &ChatContext<'_>,
     ) {
         let Some(binary) = self.resolve_provider_binary(ProviderId::Cursor, cx) else {
             self.set_error(tr!("agents.cli.the_cursor_cli_is_not_installed"));

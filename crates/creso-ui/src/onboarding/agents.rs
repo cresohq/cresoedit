@@ -113,8 +113,8 @@ pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWork
         return;
     }
     state.agents_initialized = true;
-    let keep = ws.agent_state(cx).profiles.default_provider;
-    ws.select_only_agent_provider(keep, cx);
+    let keep = ws.chat().agent_state(cx).profiles.default_provider;
+    ws.with_chat(cx, |chat, cx| chat.select_only_agent_provider(keep, cx));
 }
 
 /// Renders the interactive Agents step: provider picker + CLI install actions + built-in MCP
@@ -126,7 +126,7 @@ pub(super) fn render_step(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
-    let profiles = &ws.agent_state(cx).profiles;
+    let profiles = &ws.chat().agent_state(cx).profiles;
     let cli = cx.try_global::<SharedCliState>();
 
     let mut list = div()
@@ -276,7 +276,7 @@ fn render_provider_row(
         .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.toggle_onboarding_agent(provider, cx);
+            this.with_chat(cx, |chat, cx| chat.toggle_onboarding_agent(provider, cx));
         }))
         .child(
             div()
@@ -301,7 +301,9 @@ fn render_provider_row(
                                     })
                                     .disabled(installing)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.install_agent_cli(provider, window, cx);
+                                        this.with_chat(cx, |chat, cx| {
+                                            chat.install_agent_cli(provider, window, cx);
+                                        });
                                     })),
                             ),
                     )

@@ -68,9 +68,11 @@ fn state(window: &mut VisualTestContext) -> (usize, u64) {
 fn archiving_a_scrolled_chat_drops_its_scroll_layer(cx: &mut TestAppContext) {
     let (harness, mut window) = boot_and_scroll("archiving_a_scrolled_chat", cx);
     harness.update_workspace(cx, |workspace, _, cx| {
-        let shown = workspace.active_agent_session_id(cx);
+        let shown = workspace.chat().active_agent_session_id(cx);
         assert!(shown.is_some(), "no chat is shown");
-        workspace.archive_agent_session(shown.unwrap_or_default(), cx);
+        workspace.with_chat(cx, |chat, cx| {
+            chat.archive_agent_session(shown.unwrap_or_default(), cx);
+        });
     });
     window.run_until_parked();
     // The clock did not advance, so this is not the drop of an idle window.
@@ -120,9 +122,11 @@ fn a_long_chat_holds_few_messages_and_none_once_archived(cx: &mut TestAppContext
     // Both chats, so no other one takes the place of the last.
     for _ in 0..2 {
         harness.update_workspace(cx, |workspace, _, cx| {
-            let shown = workspace.active_agent_session_id(cx);
+            let shown = workspace.chat().active_agent_session_id(cx);
             assert!(shown.is_some(), "no chat is shown");
-            workspace.archive_agent_session(shown.unwrap_or_default(), cx);
+            workspace.with_chat(cx, |chat, cx| {
+                chat.archive_agent_session(shown.unwrap_or_default(), cx);
+            });
         });
         window.run_until_parked();
         seen.extend(held_markdown(&harness, &window));

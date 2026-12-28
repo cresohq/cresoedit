@@ -64,7 +64,6 @@ pub(crate) use remote::{
 };
 pub(crate) use remote_projects::SavedProjectFolders;
 use remote_projects::{refresh_saved_project_folders, saved_projects_section_visible};
-pub(crate) use section::setting_row_layout;
 use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
 
@@ -106,9 +105,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) speech_vocabulary_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
-    pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
-    /// Settings → Providers API key form, created on expanding Claude Code.
-    pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
+    pub(crate) providers: crate::agent_panel::ProviderSettings,
     /// Settings → Providers Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
     /// Settings → Providers custom servers: their status and the editor.
@@ -118,7 +115,6 @@ pub(crate) struct SettingsModalState {
     pub(crate) mcp_servers: McpServerSettings,
     /// Created only while editing a custom delegation role.
     pub(crate) role_editor: Option<delegation::RoleEditor>,
-    pub(crate) expanded_providers: std::collections::HashSet<creso_agents::ProviderId>,
     pub(crate) shortcut_lookup: ShortcutLookup,
     pub(crate) search_scope: Option<SettingsCategory>,
     pub(crate) show_icon_choices: bool,
@@ -236,7 +232,9 @@ fn prepare_search(
         creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
     }
     if crate::agent_panel::claude_settings_visible(&query) {
-        crate::agent_panel::open_api_key_settings(ws, window, cx);
+        ws.with_chat(cx, |chat, cx| {
+            crate::agent_panel::open_api_key_settings(chat, window, cx);
+        });
     }
     if ollama::section_visible(&query) {
         ollama::open_settings_page(ws, window, cx);
@@ -421,7 +419,18 @@ impl CresoWorkspace {
             SettingsCategory::Environments => {
                 environments::render_settings_environments(self, settings, query, cx)
             }
-            SettingsCategory::Providers => self.render_settings_providers(query, cx),
+            SettingsCategory::Providers => {
+                let cx_chat = self.chat_render_cx(cx);
+                section::settings_page([
+                    self.chat().render_settings_providers(
+                        query,
+                        |label| self.render_codex_network_setting_row(label, cx),
+                        &cx_chat,
+                    ),
+                    render_ollama_section(self, query, cx),
+                    render_custom_servers_section(self, query, cx),
+                ])
+            }
             SettingsCategory::Terminal => terminal::render_settings_terminal(self, query, cx),
             SettingsCategory::Git => git::render_settings_git(self, query, cx),
             SettingsCategory::Agents => section::settings_page([

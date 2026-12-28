@@ -20,7 +20,7 @@ use creso_kit::{
 use super::attachments::{attachment_icon, gpui_image_from_attachment};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::chip_preview::{ChipPreview, chip_preview, has_preview_content};
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatHandle};
 
 /// Height of one text row in the preview, in rems, so rows grow with the window's interface zoom
 /// together with the `text_xs` font instead of clipping it.
@@ -72,7 +72,7 @@ pub(super) fn open_chip_preview(chip: &ContextAttachment, window: &mut Window, c
 
 /// Wires a click on an inline token of the composer's own queue/rewind editors.
 pub(super) fn token_click_listener(
-    workspace: creso_kit::WeakEntity<CresoWorkspace>,
+    workspace: ChatHandle,
     local_id: LocalSessionId,
     source: impl Fn(String) -> ChipSource + 'static,
 ) -> impl Fn(&InlineTokenClickEvent, &mut Window, &mut App) + 'static {
@@ -87,7 +87,7 @@ pub(super) fn token_click_listener(
 
 /// Opens the preview for the chip `source` names in chat `local_id`, if it still exists.
 pub(super) fn open_chip_preview_from(
-    workspace: &CresoWorkspace,
+    workspace: &Chat,
     local_id: LocalSessionId,
     source: &ChipSource,
     window: &mut Window,

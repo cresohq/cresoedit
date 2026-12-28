@@ -19,6 +19,7 @@ mod cli;
 mod cli_toast;
 mod command_menu;
 mod config;
+mod context;
 mod conversation;
 mod dictation_text;
 mod dictation_waveform;
@@ -29,6 +30,7 @@ mod events;
 mod file_mention;
 mod file_picker;
 mod fullscreen_rail;
+mod host;
 mod inline_attachments;
 mod input;
 mod linked_paths;
@@ -40,6 +42,7 @@ mod provider_icon;
 mod rail_selection;
 mod rewind;
 mod schedule;
+mod selectable_markdown;
 mod session_tab;
 mod sessions;
 mod settings_view;
@@ -62,11 +65,12 @@ use creso_agents::{
 };
 use creso_kit::component::input::{InputState, TextareaState};
 use creso_kit::component::speech::SpeechState;
-use creso_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Window};
+use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
+use creso_ui_agents::host::AgentHost;
+use creso_ui_shared::clock_format::is_12_hour;
 
 use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
 use crate::app_state::SharedAgentProfiles;
-use crate::workspace::CresoWorkspace;
 
 pub(crate) use account_login::AccountCodeForm;
 pub(crate) use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings};
@@ -75,19 +79,22 @@ pub(crate) use archive_preview::open_chat_search_hit;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use chat_search::ChatSearchTarget;
 pub(crate) use cli_toast::CliUpdateLater;
-pub(crate) use conversation::open_agent_markdown_link;
+pub(crate) use context::{ChatContext, ChatHandle, ChatRenderContext};
+pub(crate) use conversation::ChatDiffOpenMode;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use conversation::show_chat_tip;
 pub(crate) use events::mark_exited;
+pub(crate) use host::{Chat, ChatHost, ChatSettingsPage, TargetDiff};
 use input::CapturedEditorCopy;
-pub(crate) use option_picker::ActiveOptionPicker;
 pub(crate) use provider_icon::provider_icon;
 pub(crate) use schedule::ScheduleTimePicker;
 pub(crate) use settings_view::{
-    agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
+    ProviderSettings, agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
 };
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
-pub(crate) use surface::{AgentPanelLayout, AgentPanelMount, AgentPanelView, AgentStatusBadge};
+pub(crate) use surface::{
+    AgentPanelLayout, AgentPanelView, AgentStatusBadge, ChatServices, ChatWindowState,
+};
 pub(crate) use view::{AGENT_BAR_REMS, AgentSessionRef, SessionViewUi};
 
 use state::SpeechCancelMode;
@@ -137,7 +144,7 @@ impl AgentPanelState {
     pub(crate) fn new(
         config: &creso_core::AppConfig,
         window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut ChatContext<'_>,
     ) -> Self {
         let prompt_input = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -222,9 +229,9 @@ impl AgentPanelState {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(crate) fn agent_state<'a>(&self, cx: &'a App) -> &'a AgentPanelState {
-        &self.agent_panel.read(cx).state
+        &self.panel().read(cx).state
     }
 
     pub(crate) fn update_agent_state<R>(
@@ -232,7 +239,7 @@ impl CresoWorkspace {
         cx: &mut App,
         update: impl FnOnce(&mut AgentPanelState) -> R,
     ) -> R {
-        self.agent_panel.update(cx, |panel, cx| {
+        self.panel().update(cx, |panel, cx| {
             let result = update(&mut panel.state);
             cx.notify();
             result
@@ -240,7 +247,7 @@ impl CresoWorkspace {
     }
 
     /// Attaches this window's active workspace to the global [`AgentRegistry`].
-    pub(crate) fn init_agents_background(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn init_agents_background(&mut self, window: &Window, cx: &mut ChatContext<'_>) {
         self.sync_workspace_chat_store(window, cx);
     }
 
@@ -248,7 +255,7 @@ impl CresoWorkspace {
     /// pinned remote workspaces or other windows' active turns.
     pub(crate) fn detach_workspace_agents(&self, cx: &mut App) {
         if let Some(cwd) = self.update_agent_state(cx, |agents| agents.attached_cwd.take()) {
-            AgentRegistry::detach_window(&cwd, self.window_id, cx);
+            AgentRegistry::detach_window(&cwd, self.window_id(), cx);
         }
     }
 
@@ -335,11 +342,11 @@ impl CresoWorkspace {
         cx: &'a App,
     ) -> Option<&'a AgentSessionState> {
         self.agent_session(local_id, cx)
-            .or_else(|| self.agent_panel.read(cx).preview_session(local_id))
+            .or_else(|| self.panel().read(cx).preview_session(local_id))
     }
 
     pub(crate) fn ensure_agent_ui_entries(&self, cx: &mut App) {
-        self.agent_panel
+        self.panel()
             .update(cx, |panel, cx| panel.reconcile_visible_chats(cx));
     }
 
@@ -348,7 +355,7 @@ impl CresoWorkspace {
         &self,
         visible_chat_ids: &[String],
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         self.update_agent_state(cx, |agents| {
             agents.reconcile_chats(
@@ -358,8 +365,18 @@ impl CresoWorkspace {
                     .collect::<Vec<_>>(),
             );
         });
-        if self.config.agent_dock_visible || self.agent_fullscreen_open {
+        if self.config().agent_dock_visible || self.is_chat_fullscreen() {
             self.focus_agent_prompt_if_visible(window, cx);
         }
     }
+}
+
+/// The saved settings, for code that has no workspace at hand.
+pub(crate) fn config(cx: &App) -> Option<&creso_core::AppConfig> {
+    AgentHost::get(cx).and_then(|host| (host.config)(cx))
+}
+
+/// Whether times are shown with twelve hours.
+fn twelve_hour(cx: &App) -> bool {
+    config(cx).is_some_and(|config| is_12_hour(config.clock_format))
 }

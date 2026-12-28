@@ -22,10 +22,10 @@ use creso_kit::{
 
 use crate::agent_panel::tab_strip::ChatTabStripView;
 use crate::agent_registry::SharedCliState;
-use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
 use crate::window_chrome::{
     corner_width, has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
 };
+use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
 
 /// Width in pixels of the line between the dock and the editor.
 const DOCK_BORDER: f32 = 1.0;
@@ -248,7 +248,7 @@ impl AgentPanelView {
                         .icon(Icon::new(LucideIcon::Play).xsmall())
                         .tooltip(tr!("agents.dock.open_creso_pilot"))
                         .on_click(self.workspace_listener(|this, _, window, cx| {
-                            crate::workspace::pull_requests::open_pilot_view(this, window, cx);
+                            this.open_pilot_view(window, cx);
                         })),
                 )
             })

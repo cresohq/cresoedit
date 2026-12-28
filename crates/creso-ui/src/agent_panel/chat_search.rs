@@ -31,9 +31,9 @@ use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
 use crate::actions::DismissModal;
+use crate::agent_panel::ChatHandle;
 use crate::agent_registry::open_order::newest_first;
 use crate::clock_format::day_and_time_label;
-use crate::workspace::CresoWorkspace;
 
 /// Pause after a keystroke before searching, so fast typing starts one search.
 const DEBOUNCE: Duration = Duration::from_millis(150);
@@ -110,7 +110,7 @@ struct SearchSources {
 /// The result list. Notifies only itself while results come in.
 pub(super) struct ChatSearchView {
     panel: WeakEntity<AgentPanelView>,
-    workspace: WeakEntity<CresoWorkspace>,
+    workspace: ChatHandle,
     field: Entity<ChatSearchFieldView>,
     /// The trimmed text of the field the results belong to.
     query: String,
@@ -126,7 +126,7 @@ impl EventEmitter<SearchActiveChanged> for ChatSearchView {}
 impl ChatSearchView {
     pub(super) fn new(
         panel: WeakEntity<AgentPanelView>,
-        workspace: WeakEntity<CresoWorkspace>,
+        workspace: ChatHandle,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {

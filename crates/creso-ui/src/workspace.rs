@@ -96,7 +96,8 @@ use creso_kit::{
 };
 use creso_projects::FsSnapshot;
 
-use crate::agent_panel::{AgentPanelMount, AgentPanelView};
+use crate::agent_panel::AgentPanelView;
+use crate::chat_host::ChatWiring;
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::terminal_panel::TerminalView;
@@ -175,7 +176,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) config: AppConfig,
     pub(crate) icon_packs: std::sync::Arc<IconPackRegistry>,
     _window_subscriptions: Vec<Subscription>,
-    focus_handle: FocusHandle,
+    pub(crate) focus_handle: FocusHandle,
     pub(crate) tabs: TabManager,
     pub(crate) editors: HashMap<DocumentId, EditorSlot>,
     pub(crate) image_viewers: HashMap<DocumentId, ImageViewerState>,
@@ -190,7 +191,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) terminal_open: bool,
     pub(crate) terminal: Entity<TerminalView>,
     pub(crate) agent_fullscreen_open: bool,
-    pub(crate) agent_mount: AgentPanelMount,
+    pub(crate) chat_wiring: ChatWiring,
     pub(crate) agent_panel: Entity<AgentPanelView>,
     pub(crate) status: status_bar::WorkspaceStatus,
     pub(crate) modal: ModalWorkspaceState,
@@ -259,9 +260,10 @@ impl Render for CresoWorkspace {
             root = root.child(modal);
         }
 
-        if let Some(picker) = &self.modal.agent_option_picker {
-            root = root.child(self.render_agent_option_picker_overlay(picker, cx));
-        }
+        root = root.children(
+            self.chat()
+                .render_agent_option_picker_overlay(&self.chat_render_cx(cx)),
+        );
 
         root = root.children(self.render_buttons_above_modal(cx));
 

@@ -124,6 +124,7 @@ pub(crate) fn open(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Worksp
         return;
     }
     let agent = ws
+        .chat()
         .resolve_oneshot_provider(&ws.config.inline_edit_agent, cx)
         .map_or_else(SharedString::default, |p| p.display_name().into());
     let fallback_line_height = ws.config.font_size * ws.config.ui_scale * 1.5;
@@ -424,7 +425,9 @@ pub(crate) fn provider_and_model(
     ws: &CresoWorkspace,
     cx: &App,
 ) -> Option<(ProviderId, Option<String>)> {
-    let provider = ws.resolve_oneshot_provider(&ws.config.inline_edit_agent, cx)?;
+    let provider = ws
+        .chat()
+        .resolve_oneshot_provider(&ws.config.inline_edit_agent, cx)?;
     let model = (ProviderId::parse(&ws.config.inline_edit_agent) == Some(provider))
         .then(|| ws.config.inline_edit_model.trim().to_owned())
         .filter(|model| !model.is_empty());

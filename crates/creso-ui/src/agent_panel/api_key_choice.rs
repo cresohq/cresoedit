@@ -2,12 +2,12 @@
 //! chat's account menu (shared rules in `creso_ui_agents::agent_panel::account_menu`).
 
 use creso_agents::{AgentError, LocalSessionId};
+use creso_kit::App;
 use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
-use creso_kit::{App, WeakEntity};
 use creso_ui_agents::agent_panel::account_menu::ApiKeyMenu;
 pub(crate) use creso_ui_agents::agent_panel::account_menu::StoredApiKeyStatus;
 
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::ChatHandle;
 
 /// What the chat's account chip shows after the profile name.
 pub(super) fn chip_mode_suffix(uses_api_key: bool) -> &'static str {
@@ -23,7 +23,7 @@ pub(super) fn add_menu_items(
     mut menu: PopupMenu,
     uses_api_key: bool,
     local_id: LocalSessionId,
-    workspace: &WeakEntity<CresoWorkspace>,
+    workspace: &ChatHandle,
     cx: &App,
 ) -> PopupMenu {
     let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(cx));

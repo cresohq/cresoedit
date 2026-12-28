@@ -7,12 +7,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::Sender;
 use creso_agents::LocalSessionId;
-use creso_kit::{App, Context, Window};
+use creso_kit::{App, Window};
 use creso_live::{Listener, LiveCalls, ReadingEnd, SAMPLE_RATE};
 use creso_media::{PcmOutput, Silencer};
 use creso_remote::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};
 
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext};
 
 /// The reply of a chat that is read in this window. Dropping it makes it silent, so nothing goes
 /// on talking after its chat, preview, or window closed.
@@ -154,7 +154,7 @@ fn start(calls: &LiveCalls, text: &str, listener: Box<dyn Listener>) -> Result<(
 
 /// Reads a reply on a phone that asked for it.
 pub(crate) fn on_phone(caller: ReadAloudCaller, cx: &mut App) {
-    let calls: Arc<LiveCalls> = crate::live_call::calls(cx);
+    let calls: Arc<LiveCalls> = crate::live_voice::calls(cx);
     cx.background_executor()
         .spawn(async move {
             let phone = caller.outgoing.clone();
@@ -176,24 +176,23 @@ fn is_outdated<'a>(message: &str, mut readings: impl Iterator<Item = &'a Option<
 }
 
 /// Takes back the notice that a reply is read, once none is. Another notice stays.
-fn clear_notice(workspace: &mut CresoWorkspace, cx: &App) {
+fn clear_notice(workspace: &mut Chat, cx: &App) {
     let chats = &workspace.agent_state(cx).ui_by_chat;
     let outdated = workspace
-        .status
-        .message()
+        .notice()
         .is_some_and(|message| is_outdated(message, chats.values().map(|chat| &chat.reading)));
     if outdated {
-        workspace.clear_info_notice();
+        workspace.clear_info();
     }
 }
 
 /// Reads a reply aloud, or stops when it is being read.
 pub(crate) fn toggle(
-    workspace: &mut CresoWorkspace,
+    workspace: &mut Chat,
     local_id: LocalSessionId,
     msg_id: u64,
     window: &Window,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     let Some((chat_id, text)) =
         workspace
@@ -221,7 +220,7 @@ pub(crate) fn toggle(
         return;
     }
     workspace.set_info(tr!("agents.read_aloud.reading_the_reply_aloud"));
-    let calls = crate::live_call::calls(cx);
+    let calls = crate::live_voice::calls(cx);
     cx.spawn_in(window, async move |this, cx| {
         let (ended, end) = async_channel::bounded(1);
         let speakers = Box::new(Speakers {

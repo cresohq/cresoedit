@@ -60,8 +60,8 @@ fn apply(harness: &Harness, case: Case, cx: &TestAppContext) {
         workspace.config.set_agent_dock_width(case.width);
         let zoom = case.zoom - workspace.config.ui_scale;
         workspace.adjust_ui_scale(zoom, window, cx);
-        workspace.sync_agent_panel_config(cx);
-        workspace.update_agent_state(cx, |agents| {
+        workspace.with_chat(cx, |chat, cx| chat.sync_agent_panel_config(cx));
+        workspace.chat().update_agent_state(cx, |agents| {
             for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
                 (agents.profiles).set_provider_enabled(provider, index < case.providers);
             }
@@ -230,8 +230,8 @@ fn the_delegation_icon_toggles_the_chat(cx: &TestAppContext) {
     assert!(added, "the agent dock has no project or provider");
     let enabled = |cx: &TestAppContext| {
         harness.read_workspace(cx, |workspace, cx| {
-            (workspace.active_agent_session_id(cx))
-                .and_then(|id| workspace.agent_session(id, cx))
+            (workspace.chat().active_agent_session_id(cx))
+                .and_then(|id| workspace.chat().agent_session(id, cx))
                 .map(|session| session.delegation.enabled)
         })
     };

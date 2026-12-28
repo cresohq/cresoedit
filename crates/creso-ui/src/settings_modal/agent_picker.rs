@@ -74,8 +74,12 @@ pub(super) fn agent_pills(
                 .child(tr!("settings.agent_picker.auto")),
         );
     for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
-        if !ws.agent_state(cx).profiles.is_provider_enabled(provider)
-            || !ws.is_cli_installed(provider, cx)
+        if !ws
+            .chat()
+            .agent_state(cx)
+            .profiles
+            .is_provider_enabled(provider)
+            || !ws.chat().is_cli_installed(provider, cx)
         {
             continue;
         }

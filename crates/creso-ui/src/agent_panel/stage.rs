@@ -13,12 +13,12 @@ use creso_kit::{
     prelude::FluentBuilder as _, px,
 };
 
-use super::AgentPanelView;
 use super::config::RoutinesEntry;
-use crate::github_actions::ActionsView;
-use crate::pilot::{Follow, PilotHub, PilotView};
-use crate::pull_requests::{PullRequestsView, WorkspaceGitHubHost};
-use crate::routines::{RoutinesHub, RoutinesView};
+use super::{AgentPanelView, Chat, ChatContext};
+use creso_ui_git::github_actions::ActionsView;
+use creso_ui_git::pull_requests::PullRequestsView;
+use creso_ui_pilot::pilot::{Follow, PilotHub, PilotView};
+use creso_ui_pilot::routines::{RoutinesHub, RoutinesView};
 
 /// Content of the fullscreen stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -133,7 +133,7 @@ impl AgentPanelView {
             view.update(cx, |view, cx| view.set_project(&project, cx));
             view.clone()
         } else {
-            let host = std::rc::Rc::new(WorkspaceGitHubHost(self.workspace.clone()));
+            let host = self.services.github.clone();
             let view = cx.new(|cx| PullRequestsView::new(project, host, window, cx));
             self.stage_views.pull_requests = Some(view.clone());
             view
@@ -151,7 +151,7 @@ impl AgentPanelView {
             view.update(cx, |view, cx| view.set_project(&project, cx));
             view.clone()
         } else {
-            let host = std::rc::Rc::new(WorkspaceGitHubHost(self.workspace.clone()));
+            let host = self.services.github.clone();
             let view = cx.new(|cx| ActionsView::new(project, host, cx));
             self.stage_views.actions = Some(view.clone());
             view
@@ -229,9 +229,8 @@ impl AgentPanelView {
             .filter(|view| view.read(cx).pilot() == &pilot)
             .cloned();
         let view = reuse.unwrap_or_else(|| {
-            let workspace = self.workspace.clone();
-            let markdown = crate::selectable_markdown::markdown_actions(&workspace);
-            let host = crate::pilot::window_actions(workspace);
+            let markdown = super::selectable_markdown::markdown_actions(&self.workspace);
+            let host = self.services.window_actions.clone();
             let view = cx.new(|cx| PilotView::new(pilot.clone(), host, markdown, cx));
             self.stage_views.pilot = Some(view.clone());
             view
@@ -241,7 +240,7 @@ impl AgentPanelView {
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
             let _ = workspace.update(cx, |ws, cx| {
-                crate::workspace::pull_requests::attach_pilot_indicator(ws, pilot, cx);
+                ws.attach_pilot_indicator(pilot, cx);
             });
         });
         self.stage_views.stage = AiStage::Pilot;
@@ -263,13 +262,12 @@ impl AgentPanelView {
             .filter(|view| view.read(cx).project() == &runner)
             .cloned();
         let view = reuse.unwrap_or_else(|| {
-            let workspace = self.workspace.clone();
-            let host = crate::pilot::window_actions(workspace);
+            let host = self.services.window_actions.clone();
             let view = cx.new(|cx| RoutinesView::new(runner, host, cx));
             self.stage_views.routines = Some(view.clone());
             view
         });
-        let twelve_hour = crate::routines::twelve_hour(cx);
+        let twelve_hour = super::twelve_hour(cx);
         view.update(cx, |view, cx| view.opened(twelve_hour, cx));
         self.stage_views.stage = AiStage::Routines;
         cx.notify();
@@ -438,6 +436,48 @@ impl AgentPanelView {
             .pilot
             .as_ref()
             .map(|view| view.read(cx).pilot().clone())
+    }
+}
+
+/// The AI workspace's areas, opened from the rest of the window.
+impl Chat {
+    /// Opens the fullscreen AI workspace and one of its views in it with `show`.
+    fn show_stage(
+        &mut self,
+        show: fn(&mut AgentPanelView, &mut Context<'_, AgentPanelView>),
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        if !self.is_chat_fullscreen() {
+            self.toggle_agent_fullscreen(window, cx);
+        }
+        self.panel().update(cx, show);
+    }
+
+    /// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click), or says where
+    /// to turn it on.
+    pub(crate) fn open_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if !self.config().ai_workspace.pilot {
+            self.set_info(tr!("pilot.project.turned_off"));
+            cx.notify();
+            return;
+        }
+        self.show_stage(AgentPanelView::open_pilot, window, cx);
+    }
+
+    /// Opens the fullscreen AI workspace on Routines (only while Routines is on).
+    pub(crate) fn open_routines_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.show_stage(AgentPanelView::open_routines, window, cx);
+    }
+
+    /// The Open Creso Pilot shortcut: opens Creso Pilot like [`Self::open_pilot_view`], or closes
+    /// the fullscreen AI workspace when it already shows Pilot (like ⌘I).
+    pub(crate) fn toggle_pilot_view(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if self.is_chat_fullscreen() && self.panel().read(cx).shows_pilot() {
+            self.toggle_agent_fullscreen(window, cx);
+        } else {
+            self.open_pilot_view(window, cx);
+        }
     }
 }
 

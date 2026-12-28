@@ -149,10 +149,13 @@ fn supported_buttons(group: ButtonGroup, supported: WindowControls) -> ButtonGro
     std::array::from_fn(|_| kept.next())
 }
 
+/// Something the window does when it is asked to.
+type WindowCallback = Box<dyn Fn(&mut Window, &mut App)>;
+
 /// What the buttons in the upper corners do that only the app knows.
 pub struct FrameActions {
     /// Closes the window as File → Close Window does.
-    pub close: Box<dyn Fn(&mut Window, &mut App)>,
+    pub close: WindowCallback,
     /// Opens the app menus at a position.
     pub show_menu: fn(Point<Pixels>, &mut Window, &mut App),
 }

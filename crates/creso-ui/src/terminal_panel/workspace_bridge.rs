@@ -149,7 +149,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         if self.agent_fullscreen_open {
-            self.toggle_agent_fullscreen(window, cx);
+            self.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
         }
         let props = self.terminal_layout_props();
         self.terminal_open = true;

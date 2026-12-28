@@ -14,8 +14,8 @@ use creso_kit::{
 };
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::ChatStart;
-use crate::workspace::CresoWorkspace;
 
 /// The tip this window shows, and the new chat it belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +78,7 @@ impl AgentPanelView {
                                 .icon(Icon::new(LucideIcon::X).xsmall())
                                 .tooltip(tr!("agents.chat_tip.turn_off_tips_in_new_chats"))
                                 .on_click(self.workspace_listener(|ws, _, window, cx| {
-                                    crate::settings_modal::set_chat_tips(ws, false, cx);
+                                    ws.turn_off_chat_tips(cx);
                                     ws.focus_agent_prompt_input(window, cx);
                                 })),
                         ),
@@ -89,10 +89,10 @@ impl AgentPanelView {
 
 /// Starts a chat the user asked for with nothing to put into it yet, so it may show a tip.
 pub(in crate::agent_panel) fn start_empty_chat(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     provider: ProviderId,
     window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     let previous = ws.agent_state(cx).active_chat_id.clone();
     // An unused chat is replaced by the new one, which then takes over its tip.
@@ -119,11 +119,11 @@ pub(in crate::agent_panel) fn start_empty_chat(
 
 /// Shows `carried`, or else today's tip, in the new chat `chat_id`.
 pub(crate) fn show_chat_tip(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     chat_id: String,
     provider: ProviderId,
     carried: Option<SharedString>,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     let Some(prompt) = carried.or_else(|| take_chat_tip(ws, provider, cx)) else {
         return;
@@ -135,26 +135,21 @@ pub(crate) fn show_chat_tip(
 
 /// Takes today's tip from the settings and saves that it was shown.
 fn take_chat_tip(
-    ws: &mut CresoWorkspace,
+    ws: &mut Chat,
     provider: ProviderId,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) -> Option<SharedString> {
     let today = jiff::ZonedDateTime::now().date().to_string();
-    if !ws.config.chat_tip_due(&today) {
+    if !ws.config().chat_tip_due(&today) {
         return None;
     }
-    let missing_language = main_language(
-        ws.explorer
-            .quick_open_files
-            .iter()
-            .map(|file| file.language),
-    )
-    .filter(|language| {
-        AddonSpec::for_language(*language).is_some() && !ws.language_installed(*language)
-    })
-    .map(creso_core::LanguageId::display_name);
+    let missing_language = main_language(ws.project_files().iter().map(|file| file.language))
+        .filter(|language| {
+            AddonSpec::for_language(*language).is_some() && !ws.language_installed(*language)
+        })
+        .map(creso_core::LanguageId::display_name);
     let reviewer = ws
-        .config
+        .config()
         .agent_delegation
         .targets
         .iter()
@@ -162,13 +157,13 @@ fn take_chat_tip(
         .filter_map(|target| ProviderId::parse(&target.provider))
         .find(|target| *target != provider)
         .map(ProviderId::display_name);
-    let tip = ws.config.take_chat_tip(
+    let tip = ws.config_mut().take_chat_tip(
         &today,
         &TipContext {
             missing_language,
             reviewer,
         },
     )?;
-    ws.persist_config_async(cx);
+    ws.save_config(cx);
     Some(tip.into())
 }

@@ -4,15 +4,15 @@ use std::collections::HashMap;
 
 use creso_agents::ContextAttachment;
 use creso_kit::component::input::TextareaState;
-use creso_kit::{AppContext, Context, Entity, Window};
+use creso_kit::{AppContext, Entity, Window};
 
 use crate::agent_panel::file_picker::FileMenuView;
 use crate::agent_panel::inline_attachments::{
     build_input_content_from_attachments, extract_prompt_with_inline_attachments,
 };
 use crate::agent_panel::view::SessionViewUi;
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::AgentRegistry;
-use crate::workspace::CresoWorkspace;
 
 pub(crate) struct QueuedPromptEdit {
     pub(crate) id: u64,
@@ -33,13 +33,13 @@ impl SessionViewUi {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(in crate::agent_panel) fn edit_queued_prompt(
         &self,
         local_id: u64,
         id: u64,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some(item) = self.agent_session_ref(local_id, cx).and_then(|session| {
             if session.ui.queue_edit.is_some() || session.state.send_now == Some(id) {
@@ -67,8 +67,8 @@ impl CresoWorkspace {
             state.set_value(content, window, cx);
             state.focus(window, cx);
         });
-        let panel = self.agent_panel.downgrade();
-        let workspace = cx.weak_entity();
+        let panel = self.panel().downgrade();
+        let workspace = cx.handle();
         let file_menu = cx.new(|cx| FileMenuView::new(&input, panel, workspace, window, cx));
         self.update_agent_ui(local_id, cx, |ui| {
             ui.queue_edit = Some(QueuedPromptEdit {
@@ -89,7 +89,7 @@ impl CresoWorkspace {
         id: u64,
         save: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let extracted = self.agent_session_ref(local_id, cx).and_then(|session| {
             let edit = session
@@ -139,7 +139,7 @@ impl CresoWorkspace {
         local_id: u64,
         id: u64,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
@@ -160,7 +160,7 @@ impl CresoWorkspace {
         local_id: u64,
         connecting_prompt_id: Option<u64>,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
@@ -182,7 +182,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: u64,
         id: u64,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self.agent_session_ref(local_id, cx).is_some_and(|session| {
             session
@@ -195,7 +195,7 @@ impl CresoWorkspace {
         }
         let cwd = self.bound_agent_cwd(cx);
         if let Err(err) = AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+            self.report_error(&err);
         }
         cx.notify();
     }
@@ -205,7 +205,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: u64,
         id: u64,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self
             .agent_session_ref(local_id, cx)
@@ -215,7 +215,7 @@ impl CresoWorkspace {
         }
         let cwd = self.bound_agent_cwd(cx);
         if let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+            self.report_error(&err);
         }
         cx.notify();
     }
@@ -225,7 +225,7 @@ impl CresoWorkspace {
     pub(in crate::agent_panel) fn steer_last_queued_prompt(
         &mut self,
         local_id: u64,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let last = self
             .agent_session_ref(local_id, cx)
@@ -234,7 +234,7 @@ impl CresoWorkspace {
         if let Some(id) = last
             && let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx)
         {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+            self.report_error(&err);
         }
     }
 }

@@ -1,8 +1,8 @@
 use creso_agents::ProviderId;
-use creso_kit::{Context, IntoElement, StatefulInteractiveElement};
+use creso_kit::{IntoElement, StatefulInteractiveElement};
 
+use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
 use crate::agent_registry::SharedCliState;
-use crate::workspace::CresoWorkspace;
 use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 mod later;
@@ -23,9 +23,9 @@ fn offered_versions<'a>(
     })
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Hides the toast until a CLI offers a newer version or another CLI becomes outdated.
-    pub(crate) fn postpone_cli_updates(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn postpone_cli_updates(&self, cx: &mut ChatContext<'_>) {
         let outdated = self.outdated_updatable_clis(cx);
         let offered = offered_versions(&outdated, cx.try_global::<SharedCliState>())
             .map(|(provider, version)| OfferedCli::new(provider, version))
@@ -35,7 +35,7 @@ impl CresoWorkspace {
     }
 
     /// Corner toast when installed agent CLIs have known newer versions.
-    fn cli_update_toast_detail(outdated: &[ProviderId], cx: &Context<'_, Self>) -> String {
+    fn cli_update_toast_detail(outdated: &[ProviderId], cx: &ChatRenderContext<'_>) -> String {
         if let (Some(provider), 1) = (outdated.first(), outdated.len()) {
             let status = cx
                 .try_global::<SharedCliState>()
@@ -66,9 +66,9 @@ impl CresoWorkspace {
 
     pub(crate) fn render_cli_update_toast(
         &self,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Option<impl IntoElement> {
-        if self.modal.cli_update_toast_dismissed
+        if self.chat_window().cli_update_toast_dismissed
             || cx
                 .try_global::<SharedCliState>()
                 .is_some_and(SharedCliState::detecting)

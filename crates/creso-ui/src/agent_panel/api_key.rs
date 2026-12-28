@@ -12,15 +12,15 @@ use creso_kit::component::{
     switch::Switch,
 };
 use creso_kit::{
-    AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
-    div, prelude::FluentBuilder as _, px,
+    AppContext as _, Div, Entity, ParentElement as _, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 mod key_state;
 
 use self::key_state::{KeyState, KeyTone, REMOVE_DETAIL};
-use crate::settings_modal::setting_row_layout;
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
+use creso_ui_shared::settings_section::setting_row_layout;
 
 /// The provider whose API key the Claude Code card manages.
 const PROVIDER: ProviderId = ProviderId::Claude;
@@ -36,14 +36,9 @@ pub(crate) struct ApiKeyForm {
 }
 
 /// Creates the form when the Claude Code card opens and reads whether a key is stored.
-pub(crate) fn open_settings_page(
-    ws: &mut CresoWorkspace,
-    window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
+pub(crate) fn open_settings_page(ws: &mut Chat, window: &mut Window, cx: &mut ChatContext<'_>) {
     if ws
-        .modal
-        .settings_mut()
+        .provider_settings_mut()
         .is_none_or(|settings| settings.api_key_form.is_some())
     {
         return;
@@ -58,7 +53,7 @@ pub(crate) fn open_settings_page(
             set_api_key(ws, window, cx);
         }
     });
-    if let Some(settings) = ws.modal.settings_mut() {
+    if let Some(settings) = ws.provider_settings_mut() {
         settings.api_key_form = Some(ApiKeyForm {
             input,
             state: KeyState::Missing,
@@ -70,11 +65,11 @@ pub(crate) fn open_settings_page(
     run_in_background(window, cx, |store| store.is_set(PROVIDER));
 }
 
-fn form_mut(ws: &mut CresoWorkspace) -> Option<&mut ApiKeyForm> {
-    ws.modal.settings_mut()?.api_key_form.as_mut()
+fn form_mut(ws: &mut Chat) -> Option<&mut ApiKeyForm> {
+    ws.provider_settings_mut()?.api_key_form.as_mut()
 }
 
-fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
+fn set_api_key(ws: &mut Chat, window: &mut Window, cx: &mut ChatContext<'_>) {
     let Some(form) = form_mut(ws).filter(|form| !form.busy) else {
         return;
     };
@@ -97,15 +92,11 @@ fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_
 }
 
 /// Asks for confirmation, then deletes the stored key.
-fn remove_api_key(
-    ws: &mut CresoWorkspace,
-    window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
+fn remove_api_key(ws: &mut Chat, window: &mut Window, cx: &mut ChatContext<'_>) {
     if !form_mut(ws).is_some_and(|form| !form.busy && form.state.can_remove()) {
         return;
     }
-    let answer = crate::modals::ConfirmDialog::new(
+    let answer = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
         "remove-claude-api-key",
         tr!("agents.api_key.remove_the_api_key"),
     )
@@ -134,7 +125,7 @@ fn remove_api_key(
 /// Runs `job` on the credential store off the UI thread and shows whether a key is stored after.
 fn run_in_background(
     window: &Window,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatContext<'_>,
     job: impl FnOnce(&CredentialStore) -> Result<bool, AgentError> + Send + 'static,
 ) {
     cx.spawn_in(window, async move |this, cx| {
@@ -176,14 +167,14 @@ fn run_in_background(
 
 /// The API key row of the Claude Code card while the Claude Code card is open.
 pub(super) fn render_api_key_block(
-    ws: &CresoWorkspace,
+    ws: &Chat,
     provider: ProviderId,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> Option<Div> {
     if provider != PROVIDER {
         return None;
     }
-    let settings = ws.modal.settings()?;
+    let settings = ws.provider_settings()?;
     let form = settings.api_key_form.as_ref()?;
     let theme = cx.theme();
     let muted = theme.muted_foreground;
@@ -251,7 +242,7 @@ pub(super) fn render_api_key_block(
 
 /// The status line under the heading: a fixed-height row, so "Checking…" does not move the
 /// rows below it.
-fn render_status(state: KeyState, busy: bool, cx: &Context<'_, CresoWorkspace>) -> Div {
+fn render_status(state: KeyState, busy: bool, cx: &ChatRenderContext<'_>) -> Div {
     let theme = cx.theme();
     let tone = state.tone(busy);
     let (icon, color) = match tone {
@@ -278,7 +269,7 @@ fn render_status(state: KeyState, busy: bool, cx: &Context<'_, CresoWorkspace>) 
 pub(super) fn use_api_key_switch(
     idx: usize,
     profile: &AccountProfile,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> Option<Switch> {
     profile
         .provider

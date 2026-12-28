@@ -8,13 +8,12 @@ use creso_kit::component::{
     input::{Input, InputEvent, InputState},
 };
 use creso_kit::{
-    AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
-    div,
+    AppContext as _, Div, Entity, ParentElement as _, Styled as _, Subscription, Window, div,
 };
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
-use crate::settings_modal::setting_row_layout;
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
+use creso_ui_shared::settings_section::setting_row_layout;
 
 pub(crate) struct AccountCodeForm {
     sender: Sender<String>,
@@ -26,7 +25,7 @@ impl AccountCodeForm {
     pub(super) fn new(
         sender: Sender<String>,
         window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut ChatContext<'_>,
     ) -> Self {
         let input = cx.new(|cx| {
             InputState::new(window, cx)
@@ -50,8 +49,8 @@ impl AccountCodeForm {
     }
 }
 
-fn submit_account_code(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(settings) = ws.modal.settings_mut() else {
+fn submit_account_code(ws: &mut Chat, cx: &mut ChatContext<'_>) {
+    let Some(settings) = ws.provider_settings_mut() else {
         return;
     };
     let Some(form) = &settings.account_code_form else {
@@ -68,14 +67,14 @@ fn submit_account_code(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorksp
 }
 
 pub(super) fn render_account_code_form(
-    ws: &CresoWorkspace,
+    ws: &Chat,
     provider: ProviderId,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> Option<Div> {
     if provider != ProviderId::Antigravity {
         return None;
     }
-    let settings = ws.modal.settings()?;
+    let settings = ws.provider_settings()?;
     let form = settings
         .account_code_form
         .as_ref()
@@ -99,7 +98,7 @@ pub(super) fn render_account_code_form(
                         .small()
                         .label(tr!("common.cancel"))
                         .on_click(cx.listener(|ws, _, _, cx| {
-                            if let Some(settings) = ws.modal.settings_mut() {
+                            if let Some(settings) = ws.provider_settings_mut() {
                                 settings.account_code_form = None;
                                 cx.notify();
                             }

@@ -3,17 +3,17 @@ use creso_agents::{CliStatus, ProviderId};
 use creso_kit::assets::IconName;
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
 use creso_kit::{
-    App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
+    App, Div, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
+    Styled, div, prelude::FluentBuilder as _, px, rems,
 };
 
 use super::DETECTING_LABEL;
 use super::search::CODEX_NETWORK_LABEL;
 use super::status_badge::{cli_command_preview, format_cli_status_badge};
+use crate::agent_panel::{Chat, ChatRenderContext};
 use crate::agent_panel::{CliTaskProgress, account_login, api_key, provider_icon};
 use crate::agent_registry::SharedCliState;
-use crate::settings_modal::setting_row_layout;
-use crate::workspace::CresoWorkspace;
+use creso_ui_shared::settings_section::setting_row_layout;
 
 /// Status line and dot color of a provider card.
 fn provider_card_status(
@@ -50,7 +50,7 @@ fn provider_summary(
     show_match: bool,
     status: Option<&CliStatus>,
     task: Option<&CliTaskProgress>,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> impl IntoElement + Styled + use<> {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
@@ -68,7 +68,7 @@ fn provider_summary(
                 .hover(move |style| style.bg(hover))
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if expanded {
-                        if let Some(settings) = ws.modal.settings_mut() {
+                        if let Some(settings) = ws.provider_settings_mut() {
                             settings.expanded_providers.remove(&provider);
                             cx.notify();
                         }
@@ -150,15 +150,15 @@ const fn show_task_log(task: &CliTaskProgress, expanded: bool) -> bool {
 }
 
 pub(super) fn render_provider_settings_card(
-    ws: &CresoWorkspace,
+    ws: &Chat,
     provider: ProviderId,
     show_match: bool,
-    cx: &Context<'_, CresoWorkspace>,
+    codex_network_row: &dyn Fn(&'static str) -> Div,
+    cx: &ChatRenderContext<'_>,
 ) -> Div {
     let expanded = show_match
         || ws
-            .modal
-            .settings()
+            .provider_settings()
             .is_some_and(|settings| settings.expanded_providers.contains(&provider));
     let theme = cx.theme();
     let muted = theme.muted_foreground;
@@ -196,7 +196,7 @@ pub(super) fn render_provider_settings_card(
             .children(api_key::render_api_key_block(ws, provider, cx))
             .child(ws.render_provider_accounts_block(provider, can_sign_in, cx));
         if provider == ProviderId::Codex {
-            card = card.child(ws.render_codex_network_setting_row(CODEX_NETWORK_LABEL.text(), cx));
+            card = card.child(codex_network_row(CODEX_NETWORK_LABEL.text()));
         }
         card = card.child(
             div()
@@ -216,7 +216,7 @@ pub(super) fn render_provider_settings_card(
 
     // Keep sign-in prompts and ongoing work visible even when the user collapses a card.
     if let Some(t) = task.filter(|t| show_task_log(t, expanded)) {
-        card = card.child(CresoWorkspace::render_provider_task_log(provider, t, cx));
+        card = card.child(Chat::render_provider_task_log(provider, t, cx));
     }
     card.children(account_login::render_account_code_form(ws, provider, cx))
 }

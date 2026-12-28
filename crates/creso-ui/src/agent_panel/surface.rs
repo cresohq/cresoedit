@@ -4,26 +4,28 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::workspace::workspace_listener;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use creso_kit::{
     App, AppContext as _, Context, Entity, EntityId, EventEmitter, FocusHandle, IntoElement,
-    Render, Subscription, WeakEntity, Window,
+    Render, Subscription, Window,
 };
 
-use creso_kit::component::input::InputEvent;
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_ui_git::pull_requests::PullRequestHost;
+use creso_ui_pilot::WindowActions;
 
 use super::archive_preview::ArchivePreview;
 use super::chat_search::{ChatSearchFieldView, ChatSearchView, SearchActiveChanged};
 use super::conversation::TimelineView;
 use super::dictation_waveform::{DictationWaveformView, SpeechUiSnapshot, speech_ui_after_notify};
 use super::file_picker::FileMenuView;
+use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
+use crate::agent_panel::{Chat, ChatContext, ChatHandle};
 use crate::agent_registry::{AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime};
 use crate::window_frame::{HeldCorners, WindowFrame};
-use crate::workspace::CresoWorkspace;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgentPanelLayout {
@@ -31,13 +33,48 @@ pub(crate) enum AgentPanelLayout {
     Fullscreen { corners: HeldCorners },
 }
 
-/// Where the workspace shows the panel, or `None` while it is hidden.
-#[derive(Default)]
-pub(crate) struct AgentPanelMount {
+/// What the workspace keeps for the chat besides the panel.
+pub(crate) struct ChatWindowState {
+    /// The handle of this workspace.
+    pub(super) handle: ChatHandle,
+    /// Where the workspace shows the panel, or `None` while it is hidden.
     layout: Option<AgentPanelLayout>,
     /// Width of the dock in pixels, shared with the panel. It needs no notification: a panel whose
     /// size changes is drawn again anyway.
     dock_width: Rc<Cell<f32>>,
+    /// The open list of a long chat option, such as the models.
+    pub(crate) option_picker: Option<ActiveOptionPicker>,
+    pub(crate) option_picker_input: Entity<InputState>,
+    _option_picker_sub: Subscription,
+    /// The CLI update toast was closed with **Update** in this window for this run.
+    pub(super) cli_update_toast_dismissed: bool,
+}
+
+impl ChatWindowState {
+    pub(crate) fn new(window: &mut Window, cx: &mut ChatContext<'_>) -> Self {
+        let (option_picker_input, option_picker_sub) =
+            Chat::new_agent_option_picker_input(window, cx);
+        Self {
+            handle: cx.handle(),
+            layout: None,
+            dock_width: Rc::default(),
+            option_picker: None,
+            option_picker_input,
+            _option_picker_sub: option_picker_sub,
+            cli_update_toast_dismissed: false,
+        }
+    }
+
+    /// The handle of the workspace.
+    pub(crate) const fn handle(&self) -> &ChatHandle {
+        &self.handle
+    }
+}
+
+/// Views and actions of the window that the areas of the AI workspace use.
+pub(crate) struct ChatServices {
+    pub(crate) github: Rc<dyn PullRequestHost>,
+    pub(crate) window_actions: WindowActions,
 }
 
 pub(super) enum AgentPanelEvent {
@@ -50,10 +87,11 @@ pub(super) enum AgentPanelEvent {
 
 pub(crate) struct AgentPanelView {
     pub(super) state: AgentPanelState,
-    pub(super) workspace: WeakEntity<CresoWorkspace>,
+    pub(super) workspace: ChatHandle,
     pub(super) window_frame: Entity<WindowFrame>,
+    pub(super) services: ChatServices,
     layout: Option<AgentPanelLayout>,
-    /// See [`AgentPanelMount::dock_width`].
+    /// See [`ChatWindowState::dock_width`].
     pub(super) dock_width: Rc<Cell<f32>>,
     /// The collapsed fullscreen chat sidebar is peeking out as a hover overlay.
     pub(super) rail_peek: bool,
@@ -118,8 +156,9 @@ impl Render for ElapsedClock {
 impl AgentPanelView {
     fn new(
         state: AgentPanelState,
-        workspace: WeakEntity<CresoWorkspace>,
+        workspace: ChatHandle,
         window_frame: Entity<WindowFrame>,
+        services: ChatServices,
         dock_width: Rc<Cell<f32>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -191,6 +230,7 @@ impl AgentPanelView {
             state,
             workspace,
             window_frame,
+            services,
             layout: None,
             dock_width,
             rail_peek: false,
@@ -312,10 +352,9 @@ impl AgentPanelView {
 
     pub(super) fn workspace_listener<E: ?Sized>(
         &self,
-        listener: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
-        + 'static,
+        listener: impl Fn(&mut Chat, &E, &mut Window, &mut ChatContext<'_>) + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        workspace_listener(&self.workspace, listener)
+        self.workspace.listener(listener)
     }
 
     pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
@@ -400,10 +439,10 @@ impl Render for AgentPanelView {
     }
 }
 
-impl CresoWorkspace {
-    pub(crate) fn sync_agent_panel_config(&self, cx: &mut Context<'_, Self>) {
-        let next = (&self.config).into();
-        self.agent_panel.update(cx, |panel, cx| {
+impl Chat {
+    pub(crate) fn sync_agent_panel_config(&self, cx: &mut ChatContext<'_>) {
+        let next = self.config().into();
+        self.panel().update(cx, |panel, cx| {
             if panel.state.config != next {
                 let close_menus = !next.file_mentions.opens_menu();
                 let new_width = panel.state.config.areas.chat_width != next.areas.chat_width;
@@ -426,18 +465,28 @@ impl CresoWorkspace {
 
     pub(crate) fn create_agent_panel(
         config: &AppConfig,
-        mount: &AgentPanelMount,
+        chat_window: &ChatWindowState,
         window_frame: &Entity<WindowFrame>,
+        services: ChatServices,
         subscriptions: &mut Vec<creso_kit::Subscription>,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> Entity<AgentPanelView> {
         let state = AgentPanelState::new(config, window, cx);
-        let workspace = cx.weak_entity();
-        let dock_width = mount.dock_width.clone();
+        let workspace = cx.handle();
+        let dock_width = chat_window.dock_width.clone();
         let window_frame = window_frame.clone();
-        let panel = cx
-            .new(|cx| AgentPanelView::new(state, workspace, window_frame, dock_width, window, cx));
+        let panel = cx.new(|cx| {
+            AgentPanelView::new(
+                state,
+                workspace,
+                window_frame,
+                services,
+                dock_width,
+                window,
+                cx,
+            )
+        });
         subscriptions.push(cx.subscribe_in(
             &panel,
             window,
@@ -465,12 +514,12 @@ impl CresoWorkspace {
         &mut self,
         layout: Option<AgentPanelLayout>,
         dock_width: f32,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        self.agent_mount.dock_width.set(dock_width);
-        if self.agent_mount.layout != layout {
-            self.agent_mount.layout = layout;
-            let panel = self.agent_panel.clone();
+        self.chat_window().dock_width.set(dock_width);
+        if self.chat_window().layout != layout {
+            self.chat_window_mut().layout = layout;
+            let panel = self.panel().clone();
             cx.defer(move |cx| {
                 if layout.is_some() {
                     // The panel lists providers and their install state.

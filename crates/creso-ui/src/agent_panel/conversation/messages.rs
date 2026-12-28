@@ -8,13 +8,15 @@ use super::timeline::MarkdownPart;
 use super::user_markdown::{UserBodyDisplay, user_body_display};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
+use crate::agent_panel::ChatHandle;
 use crate::agent_panel::chip_preview::has_preview_content;
 use crate::agent_panel::file_picker::with_file_menu;
 use crate::agent_panel::inline_attachments::{
     MessageBlock, MessageInlinePart, layout_message_with_inline_attachments,
 };
-use crate::selectable_markdown::{selectable_markdown_state_view, selectable_markdown_view};
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::selectable_markdown::{
+    selectable_markdown_state_view, selectable_markdown_view,
+};
 use creso_agents::{
     ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt, split_tool_calls,
 };
@@ -27,7 +29,7 @@ use creso_kit::component::{
 };
 use creso_kit::{
     AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, WeakEntity, div, px,
+    StatefulInteractiveElement, Styled, div, px,
 };
 
 /// The chips a message (or an unsent prompt) owns, so a click can name the chip it hit.
@@ -519,7 +521,7 @@ fn markdown_block(
     key: u64,
     md: &str,
     is_user: bool,
-    ws: &WeakEntity<CresoWorkspace>,
+    ws: &ChatHandle,
     held: Option<&Entity<TextViewState>>,
 ) -> AnyElement {
     if let Some(state) = held {

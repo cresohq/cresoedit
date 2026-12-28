@@ -272,7 +272,9 @@ impl CresoWorkspace {
             self.refresh_all_editor_blames(window, cx);
         }
         if summary_changed || sub_changed {
-            self.bump_chat_changed_files_stats(window, cx);
+            self.with_chat(cx, |chat, cx| {
+                chat.bump_chat_changed_files_stats(window, cx);
+            });
         }
         if told || summary_changed || meta_changed || sub_changed {
             merge_conflicts::sync_listed(self, window, cx);
@@ -413,7 +415,9 @@ impl CresoWorkspace {
                     }
                     if changed {
                         merge_conflicts::sync_listed(ws, window, cx);
-                        ws.bump_chat_changed_files_stats(window, cx);
+                        ws.with_chat(cx, |chat, cx| {
+                            chat.bump_chat_changed_files_stats(window, cx);
+                        });
                         cx.notify();
                     }
                 } else {

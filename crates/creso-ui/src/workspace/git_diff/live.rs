@@ -1,22 +1,13 @@
 //! Live diff pane helpers without UI state: content fingerprints, refresh decisions, and how
 //! diff bytes are decoded for files that are not UTF-8.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 use creso_core::{DecodeError, DecodedText, TextEncoding};
 use creso_git::{DiffHunk, GitError, GitErrorCode, GitRepo, HunkApplyMode, ImageDiffBytes};
 
 use super::super::git_image_diff::image_diff_content_fingerprint;
-use crate::git_panel::ActiveDiffView;
-
-/// Fingerprint of the patch shown in the live diff pane.
-pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    content.hash(&mut hasher);
-    hasher.finish()
-}
+use crate::git_panel::{ActiveDiffView, live_diff_content_fingerprint};
 
 /// Recomputed working-tree / index content for an open live diff.
 #[derive(Debug, Clone, PartialEq, Eq)]

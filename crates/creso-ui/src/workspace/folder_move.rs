@@ -39,7 +39,7 @@ pub(crate) fn is_busy(ws: &CresoWorkspace, folder: &Path, cx: &App) -> bool {
 pub(crate) fn suspend_project(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     ws.sync_editors_for_backup(cx);
     ws.save_active_project_session(cx);
-    ws.detach_workspace_agents(cx);
+    ws.chat().detach_workspace_agents(cx);
     ws.explorer.watcher = None;
     drop(ws.explorer.watcher_task.take());
     ws.explorer.history_recording = None;

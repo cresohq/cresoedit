@@ -7,8 +7,8 @@ use creso_kit::component::{
 use creso_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::AgentRegistry;
-use crate::workspace::CresoWorkspace;
 
 impl AgentPanelView {
     pub(super) fn render_session_provider_control(
@@ -66,13 +66,13 @@ impl AgentPanelView {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     fn switch_agent_provider(
         &mut self,
         local_id: LocalSessionId,
         provider: ProviderId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         match AgentRegistry::switch_session_provider(&cwd, local_id, provider, cx) {

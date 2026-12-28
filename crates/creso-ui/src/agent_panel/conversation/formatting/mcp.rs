@@ -100,3 +100,21 @@ pub(in crate::agent_panel::conversation) fn shared_mcp_tool<'a>(
         })
         .then_some(first)
 }
+
+/// What a chat says about its MCP servers: the attached ones, and that new chats get other ones
+/// after a change. `None` when there is nothing to say.
+pub(crate) fn chat_label(labels: &[String], changed: bool) -> Option<String> {
+    let attached = (!labels.is_empty())
+        .then(|| tr!("extensions.extension_mcp.mcp", labels = labels.join(", ")));
+    match (attached, changed) {
+        (None, false) => None,
+        (Some(attached), false) => Some(attached),
+        (Some(attached), true) => Some(tr!(
+            "extensions.extension_mcp.mcp_servers_changed_new_chats_use_2",
+            attached
+        )),
+        (None, true) => Some(String::from(tr!(
+            "extensions.extension_mcp.mcp_servers_changed_new_chats_use"
+        ))),
+    }
+}

@@ -1,7 +1,8 @@
 use creso_agents::{McpCall, ToolCallInfo};
 
 use super::super::mcp::{
-    describe_mcp_call, mcp_arguments_display, mcp_server_label, mcp_tool_label, shared_mcp_tool,
+    chat_label, describe_mcp_call, mcp_arguments_display, mcp_server_label, mcp_tool_label,
+    shared_mcp_tool,
 };
 
 #[test]
@@ -84,4 +85,19 @@ fn group_names_the_tool_only_when_all_calls_share_it() {
     let with_builtin = [call("get_issue"), ToolCallInfo::default()];
     assert!(shared_mcp_tool(&with_builtin).is_none());
     assert!(shared_mcp_tool(&Vec::<ToolCallInfo>::new()).is_none());
+}
+
+#[test]
+fn chats_name_their_servers_and_say_when_they_changed() {
+    let labels = [String::from("Notes"), String::from("Stars")];
+    assert_eq!(chat_label(&[], false), None);
+    assert_eq!(
+        chat_label(&labels, false).as_deref(),
+        Some("MCP: Notes, Stars")
+    );
+    assert!(
+        chat_label(&labels, true)
+            .is_some_and(|text| text.starts_with("MCP: Notes, Stars") && text.contains("changed"))
+    );
+    assert!(chat_label(&[], true).is_some_and(|text| text.contains("changed")));
 }

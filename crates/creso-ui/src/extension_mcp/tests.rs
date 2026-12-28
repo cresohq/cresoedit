@@ -8,8 +8,8 @@ use creso_extensions::addons::settings::{SettingContribution, StoredValues};
 use serde_json::json;
 
 use super::model::{
-    Offered, PreparedServer, Secrets, chat_label, enabled_servers, fingerprint,
-    fingerprint_with_builtin, launches,
+    Offered, PreparedServer, Secrets, enabled_servers, fingerprint, fingerprint_with_builtin,
+    launches,
 };
 
 fn server(id: &str, env: &[(&str, EnvSource)]) -> McpServerContribution {
@@ -152,19 +152,4 @@ fn keys_stay_unique_and_no_servers_means_no_fingerprint() {
         fingerprint_with_builtin(&launches(&servers, "/p"), false),
         fingerprint_with_builtin(&launches(&servers, "/p"), true)
     );
-}
-
-#[test]
-fn chats_name_their_servers_and_say_when_they_changed() {
-    let labels = [String::from("Notes"), String::from("Stars")];
-    assert_eq!(chat_label(&[], false), None);
-    assert_eq!(
-        chat_label(&labels, false).as_deref(),
-        Some("MCP: Notes, Stars")
-    );
-    assert!(
-        chat_label(&labels, true)
-            .is_some_and(|text| text.starts_with("MCP: Notes, Stars") && text.contains("changed"))
-    );
-    assert!(chat_label(&[], true).is_some_and(|text| text.contains("changed")));
 }

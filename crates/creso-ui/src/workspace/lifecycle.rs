@@ -297,7 +297,7 @@ impl CresoWorkspace {
     /// Detaches this window's agents and stops the project watcher and PTY sessions so no
     /// window-local child processes outlive the window.
     pub(crate) fn shutdown_runtime_resources(&mut self, cx: &mut Context<'_, Self>) {
-        self.detach_workspace_agents(cx);
+        self.chat().detach_workspace_agents(cx);
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
         drop(self.explorer.projectless_probe_task.take());

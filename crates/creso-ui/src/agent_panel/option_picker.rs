@@ -5,16 +5,16 @@ use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::input::{Input, InputEvent, InputState};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
 use creso_kit::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
+    App, AppContext, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
+use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
 use crate::agent_registry::AgentRegistry;
-use crate::modals::modal_backdrop;
 use crate::pilot::ModelCatalog;
-use crate::workspace::CresoWorkspace;
+use creso_ui_shared::view_helpers::modal_backdrop;
 
 /// Currently open searchable option picker target.
 #[derive(Debug, Clone)]
@@ -24,82 +24,87 @@ pub(crate) struct ActiveOptionPicker {
     pub(crate) label: String,
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Renders the floating searchable & scrollable model/option picker above the workspace.
     pub(crate) fn render_agent_option_picker_overlay(
         &self,
-        picker: &ActiveOptionPicker,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
+        cx: &ChatRenderContext<'_>,
+    ) -> Option<impl IntoElement> {
+        let picker = self.chat_window().option_picker.as_ref()?;
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
         let hover_bg = theme.secondary_hover;
         let list = self.render_option_picker_list(picker, cx);
 
-        modal_backdrop(
-            "agent-option-picker-backdrop",
-            cx.listener(|this, _, window, cx| {
-                this.modal.agent_option_picker = None;
-                this.focus_agent_prompt_input(window, cx);
-                cx.notify();
-            }),
-        )
-        .child(
-            div()
-                .id("agent-option-picker-card")
-                .flex()
-                .flex_col()
-                .w(rems(26.0))
-                .max_w(relative(0.9))
-                .bg(theme.popover)
-                .text_color(theme.popover_foreground)
-                .border_1()
-                .border_color(theme.border)
-                .rounded_lg()
-                .p_3()
-                .gap_2()
-                .shadow_lg()
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                                .text_color(fg)
-                                .child(tr!("agents.option_picker.select", picker = picker.label)),
-                        )
-                        .child(
-                            div()
-                                .id("agent-option-picker-close")
-                                .px_1()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(muted)
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(hover_bg).text_color(fg))
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.modal.agent_option_picker = None;
-                                    this.focus_agent_prompt_input(window, cx);
-                                    cx.notify();
-                                }))
-                                .child(tr!("agents.option_picker.esc")),
-                        ),
-                )
-                .child(Input::new(&self.modal.agent_option_picker_input))
-                .child(list),
+        Some(
+            modal_backdrop(
+                "agent-option-picker-backdrop",
+                cx.listener(|this, _, window, cx| {
+                    this.chat_window_mut().option_picker = None;
+                    this.focus_agent_prompt_input(window, cx);
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .id("agent-option-picker-card")
+                    .flex()
+                    .flex_col()
+                    .w(rems(26.0))
+                    .max_w(relative(0.9))
+                    .bg(theme.popover)
+                    .text_color(theme.popover_foreground)
+                    .border_1()
+                    .border_color(theme.border)
+                    .rounded_lg()
+                    .p_3()
+                    .gap_2()
+                    .shadow_lg()
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
+                                    .text_color(fg)
+                                    .child(tr!(
+                                        "agents.option_picker.select",
+                                        picker = picker.label
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .id("agent-option-picker-close")
+                                    .px_1()
+                                    .rounded_sm()
+                                    .text_xs()
+                                    .text_color(muted)
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(hover_bg).text_color(fg))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.chat_window_mut().option_picker = None;
+                                        this.focus_agent_prompt_input(window, cx);
+                                        cx.notify();
+                                    }))
+                                    .child(tr!("agents.option_picker.esc")),
+                            ),
+                    )
+                    .child(Input::new(&self.chat_window().option_picker_input))
+                    .child(list),
+            ),
         )
     }
 
     fn resolve_option_picker_choices(
         &self,
         picker: &ActiveOptionPicker,
-        cx: &Context<'_, Self>,
+        cx: &App,
     ) -> PickerChoices {
         let Some(session) = self.agent_session(picker.local_id, cx) else {
             return PickerChoices {
@@ -142,11 +147,11 @@ impl CresoWorkspace {
     fn render_option_picker_list(
         &self,
         picker: &ActiveOptionPicker,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
 
-        let query = self.modal.agent_option_picker_input.read(cx).value();
+        let query = self.chat_window().option_picker_input.read(cx).value();
         let resolved = self.resolve_option_picker_choices(picker, cx);
         let current_value = resolved.current_value;
         let filtered: Vec<(String, String)> = matching_choices(&resolved.choices, query.as_ref())
@@ -196,7 +201,7 @@ impl CresoWorkspace {
         val: String,
         label: String,
         selected: bool,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> impl IntoElement {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -225,7 +230,7 @@ impl CresoWorkspace {
             .hover(move |s| s.bg(hover_bg))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.set_agent_config_option(local_id, opt_id.clone(), val_select.clone(), cx);
-                this.modal.agent_option_picker = None;
+                this.chat_window_mut().option_picker = None;
                 this.focus_agent_prompt_input(window, cx);
                 cx.notify();
             }))
@@ -262,10 +267,10 @@ impl CresoWorkspace {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(crate) fn new_agent_option_picker_input(
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> (Entity<InputState>, Subscription) {
         let option_picker_input = cx.new(|cx| {
             InputState::new(window, cx).localized_placeholder(
@@ -289,7 +294,7 @@ impl CresoWorkspace {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Opens the searchable & scrollable option picker overlay (for large model lists).
     pub(crate) fn open_agent_option_picker(
         &mut self,
@@ -297,7 +302,7 @@ impl CresoWorkspace {
         option_id: String,
         label: String,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let session_info = self.agent_session(local_id, cx).map(|session| {
             let opt = session
@@ -327,7 +332,7 @@ impl CresoWorkspace {
                 if run_state != AgentRunState::Connecting
                     && ModelCatalog::menu(provider, cx).choices.is_empty()
                 {
-                    let weak_ws = cx.weak_entity();
+                    let weak_ws = cx.handle();
                     let cwd = self.bound_agent_cwd(cx);
                     ModelCatalog::when_settled(provider, cx, move |cx| {
                         let _ = weak_ws.update(cx, |_, cx| cx.notify());
@@ -339,16 +344,16 @@ impl CresoWorkspace {
             Some((_, false, _, _, false)) => self.ensure_agent_session_connected(local_id, cx),
             _ => local_id,
         };
-        self.modal
-            .agent_option_picker_input
+        self.chat_window()
+            .option_picker_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         let focus = self
-            .modal
-            .agent_option_picker_input
+            .chat_window()
+            .option_picker_input
             .read(cx)
             .focus_handle(cx);
         focus.focus(window, cx);
-        self.modal.agent_option_picker = Some(ActiveOptionPicker {
+        self.chat_window_mut().option_picker = Some(ActiveOptionPicker {
             local_id,
             option_id,
             label,
@@ -359,12 +364,12 @@ impl CresoWorkspace {
     fn select_first_filtered_picker_option(
         &mut self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        let Some(picker) = self.modal.agent_option_picker.clone() else {
+        let Some(picker) = self.chat_window().option_picker.clone() else {
             return;
         };
-        let query = self.modal.agent_option_picker_input.read(cx).value();
+        let query = self.chat_window().option_picker_input.read(cx).value();
         let resolved = self.resolve_option_picker_choices(&picker, cx);
         let chosen = matching_choices(&resolved.choices, query.as_ref())
             .next()
@@ -372,7 +377,7 @@ impl CresoWorkspace {
         if let Some(val) = chosen {
             self.set_agent_config_option(picker.local_id, picker.option_id, val, cx);
         }
-        self.modal.agent_option_picker = None;
+        self.chat_window_mut().option_picker = None;
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
     }
@@ -385,14 +390,14 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         option_id: String,
         value: String,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         if !AgentRegistry::choose_option_while_dormant(&cwd, local_id, &option_id, &value, cx) {
             let live_id = AgentRegistry::ensure_session_connected(&cwd, local_id, cx);
             if let Err(err) = AgentRegistry::set_config_option(&cwd, live_id, option_id, value, cx)
             {
-                self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+                self.report_error(&err);
             }
         }
         self.sync_shared_agent_profiles(cx);

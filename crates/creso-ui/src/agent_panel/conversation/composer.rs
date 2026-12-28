@@ -6,7 +6,7 @@ use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatHandle, ChatRenderContext};
 use creso_agents::claude_mode::is_claude_mode_option;
 use creso_agents::{AgentRunState, ConfigOption, LocalSessionId};
 use creso_kit::assets::IconName as LucideIcon;
@@ -18,7 +18,7 @@ use creso_kit::component::{
 };
 use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, WeakEntity, div, px, rems,
+    StatefulInteractiveElement, Styled, div, px, rems,
 };
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -509,17 +509,17 @@ impl AgentPanelView {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(crate) fn render_dictation_language_menu(
         &self,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> impl IntoElement {
-        dictation_language_menu(cx.weak_entity(), self.agent_state(cx).speech_locale)
+        dictation_language_menu(cx.handle(), self.agent_state(cx).speech_locale)
     }
 }
 
 fn dictation_language_menu(
-    workspace: WeakEntity<CresoWorkspace>,
+    workspace: ChatHandle,
     current: Option<&'static str>,
 ) -> impl IntoElement {
     const LANGUAGES: [(Option<&str>, creso_i18n::Key); 3] = [

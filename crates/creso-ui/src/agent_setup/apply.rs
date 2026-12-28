@@ -52,7 +52,7 @@ pub(super) fn apply(
     };
     let mut config = ws.config.clone();
     let mut config_changed = false;
-    let mut profiles = ws.agent_state(cx).profiles.clone();
+    let mut profiles = ws.chat().agent_state(cx).profiles.clone();
     let mut profiles_changed = false;
     let mut pilot = Vec::new();
     let mut routines = Vec::new();
@@ -95,8 +95,9 @@ pub(super) fn apply(
         ws.apply_config_live(config, window, cx);
     }
     if profiles_changed {
-        ws.update_agent_state(cx, |agents| agents.profiles = profiles);
-        ws.persist_agent_profiles_async(cx);
+        ws.chat()
+            .update_agent_state(cx, |agents| agents.profiles = profiles);
+        ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
     }
     let project = disk.project_root.clone();
     disk.pilot = apply_pilot_live(&project, pilot, &mut results, cx);

@@ -4,12 +4,12 @@ use std::time::SystemTime;
 
 use creso_agents::LocalSessionId;
 use creso_kit::component::input::InputState;
-use creso_kit::{AppContext, Context, Window};
+use creso_kit::{AppContext, Window};
 use jiff::ZonedDateTime;
 
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_panel::{ScheduleTimePicker, schedule};
 use crate::agent_registry::AgentRegistry;
-use crate::workspace::CresoWorkspace;
 
 pub(super) fn validate_schedule<T>(
     open: bool,
@@ -29,14 +29,14 @@ fn invalid_schedule_stops_before_plan_resolution() {
     assert_eq!(validate_schedule(true, || Some(1)), Ok(Some(1)));
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Opens or closes the HH:MM schedule picker above the composer.
     pub(crate) fn toggle_agent_schedule_picker(
         &self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        if !self.config.planned_messages_enabled {
+        if !self.config().planned_messages_enabled {
             return;
         }
         if self.agent_state(cx).schedule_picker.is_some() {
@@ -63,7 +63,7 @@ impl CresoWorkspace {
     }
 
     /// Clears the schedule picker so the next Enter sends immediately.
-    pub(crate) fn clear_agent_schedule_picker(&self, cx: &mut Context<'_, Self>) {
+    pub(crate) fn clear_agent_schedule_picker(&self, cx: &mut ChatContext<'_>) {
         self.update_agent_state(cx, |agents| agents.schedule_picker = None);
         cx.notify();
     }
@@ -74,7 +74,7 @@ impl CresoWorkspace {
         is_hour: bool,
         delta: i8,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some(picker) = self.agent_state(cx).schedule_picker.clone() else {
             return;
@@ -98,7 +98,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    pub(super) fn agent_schedule_send_at(&self, cx: &Context<'_, Self>) -> Option<SystemTime> {
+    pub(super) fn agent_schedule_send_at(&self, cx: &ChatContext<'_>) -> Option<SystemTime> {
         let picker = self.agent_state(cx).schedule_picker.as_ref()?;
         let hour = schedule::parse_hour(&picker.hour_input.read(cx).value())?;
         let minute = schedule::parse_minute(&picker.minute_input.read(cx).value())?;
@@ -109,7 +109,7 @@ impl CresoWorkspace {
         &self,
         local_id: LocalSessionId,
         id: u64,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::cancel_scheduled(&cwd, local_id, Some(id), cx);
@@ -119,7 +119,7 @@ impl CresoWorkspace {
     pub(in crate::agent_panel) fn clear_scheduled_prompts(
         &self,
         local_id: LocalSessionId,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::cancel_scheduled(&cwd, local_id, None, cx);
@@ -131,7 +131,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         id: u64,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
         if AgentRegistry::send_scheduled_prompt_now(&cwd, local_id, id, cx) {

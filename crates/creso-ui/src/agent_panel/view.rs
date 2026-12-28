@@ -10,8 +10,8 @@ use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
 use creso_kit::{
-    ClipboardItem, Context, Div, Focusable as _, InteractiveElement, IntoElement, ParentElement,
-    Styled, Window, div, px, rems,
+    ClipboardItem, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, Window,
+    div, px, rems,
 };
 
 use super::{
@@ -20,11 +20,11 @@ use super::{
     rewind::RewindEdit,
     state::AgentSessionState,
 };
+use crate::agent_panel::{Chat, ChatContext, ChatSettingsPage};
 use crate::agent_registry::AgentRegistry;
 use crate::read_aloud::Reading;
 use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
 use crate::window_frame::HeldCorners;
-use crate::workspace::CresoWorkspace;
 
 /// Window-local GPUI state for one chat tab (scroll timeline, expanded cards, inline edits).
 pub(crate) struct SessionViewUi {
@@ -227,20 +227,20 @@ impl AgentPanelView {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     /// Focuses the agent prompt composer when a chat is visible and no modal/overlay is open.
     pub(crate) fn focus_agent_prompt_if_visible(
         &self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        let chat_visible = (self.config.agent_dock_visible
+        let chat_visible = (self.config().agent_dock_visible
             && !self.agent_state(cx).show_archive_drawer)
-            || self.agent_fullscreen_open;
+            || self.is_chat_fullscreen();
         if chat_visible
             && self.active_agent_session_id(cx).is_some()
-            && self.modal.active.is_none()
-            && self.modal.agent_option_picker.is_none()
+            && !self.has_dialog()
+            && self.chat_window().option_picker.is_none()
         {
             self.focus_agent_prompt_input(window, cx);
         }
@@ -251,7 +251,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         msg_id: u64,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some((chat_id, text)) = self.agent_session_or_preview(local_id, cx).and_then(|s| {
             s.message_text(msg_id)
@@ -290,14 +290,14 @@ impl CresoWorkspace {
     }
 
     /// Toggles the Agent Dock or returns from fullscreen to the dock (`⌘L`).
-    pub(crate) fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.config.agent_dock_visible = dock_visibility_after_toggle(
-            self.config.agent_dock_visible,
-            self.agent_fullscreen_open,
+    pub(crate) fn toggle_agent_dock(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.config_mut().agent_dock_visible = dock_visibility_after_toggle(
+            self.config().agent_dock_visible,
+            self.is_chat_fullscreen(),
         );
-        self.agent_fullscreen_open = false;
+        self.set_chat_fullscreen(false);
         self.sync_workspace_chat_store(window, cx);
-        if self.config.agent_dock_visible {
+        if self.config().agent_dock_visible {
             self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
             AgentRegistry::park_idle_subprocesses(None, cx);
             if self.active_agent_session_id(cx).is_some() {
@@ -305,9 +305,9 @@ impl CresoWorkspace {
             }
         } else {
             AgentRegistry::park_idle_subprocesses(None, cx);
-            self.focus_active_editor(window, cx);
+            self.focus_editor(window, cx);
         }
-        self.persist_config_async(cx);
+        self.save_config(cx);
         cx.notify();
     }
 
@@ -315,33 +315,28 @@ impl CresoWorkspace {
     pub(crate) fn toggle_agent_fullscreen(
         &mut self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        self.agent_fullscreen_open = !self.agent_fullscreen_open;
-        if self.agent_fullscreen_open {
+        self.set_chat_fullscreen(!self.is_chat_fullscreen());
+        if self.is_chat_fullscreen() {
             self.sync_workspace_chat_store(window, cx);
-            self.agent_panel
-                .update(cx, AgentPanelView::resume_github_stage);
+            self.panel().update(cx, AgentPanelView::resume_github_stage);
         }
         AgentRegistry::park_idle_subprocesses(None, cx);
 
-        if self.agent_fullscreen_open {
+        if self.is_chat_fullscreen() {
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             } else {
-                self.focus_handle(cx).focus(window, cx);
+                self.focus_handle().focus(window, cx);
             }
-        } else if self.config.agent_dock_visible
+        } else if self.config().agent_dock_visible
             && !self.agent_state(cx).show_archive_drawer
             && self.active_agent_session_id(cx).is_some()
         {
             self.focus_agent_prompt_input(window, cx);
-        } else if let Some(diff) = &self.git.active_diff
-            && let Some(state) = &diff.state
-        {
-            state.read(cx).focus_handle(cx).focus(window, cx);
         } else {
-            self.focus_active_editor(window, cx);
+            self.focus_center(window, cx);
         }
         cx.notify();
     }
@@ -350,47 +345,34 @@ impl CresoWorkspace {
     pub(crate) fn toggle_agent_rail_collapsed(
         &mut self,
         _window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        self.config.agent_rail_collapsed = !self.config.agent_rail_collapsed;
-        self.agent_panel
-            .update(cx, |panel, _| panel.rail_peek = false);
-        self.persist_config_async(cx);
+        self.config_mut().agent_rail_collapsed = !self.config().agent_rail_collapsed;
+        self.panel().update(cx, |panel, _| panel.rail_peek = false);
+        self.save_config(cx);
         cx.notify();
     }
 
     /// Switches the dock's chat tabs between Compact and Expanded view and saves the choice.
     ///
     /// The panel is notified through the config sync; the workspace itself does not change.
-    pub(crate) fn toggle_agent_chat_tabs_compact(&mut self, cx: &mut Context<'_, Self>) {
-        self.config.agent_chat_tabs_compact = !self.config.agent_chat_tabs_compact;
-        self.persist_config_async(cx);
+    pub(crate) fn toggle_agent_chat_tabs_compact(&mut self, cx: &mut ChatContext<'_>) {
+        self.config_mut().agent_chat_tabs_compact = !self.config().agent_chat_tabs_compact;
+        self.save_config(cx);
     }
 
     /// Opens `Settings → AI → Delegation`, where the agents chats may delegate to are set up.
     pub(crate) fn open_delegation_settings(
         &mut self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        self.open_settings_at(
-            crate::settings_modal::SettingsCategory::Delegation,
-            window,
-            cx,
-        );
+        self.open_settings_page(ChatSettingsPage::Delegation, window, cx);
     }
 
     /// Opens `Settings → Providers` directly so users can install/update CLIs or manage accounts.
-    pub(crate) fn open_provider_settings(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.open_settings_at(
-            crate::settings_modal::SettingsCategory::Providers,
-            window,
-            cx,
-        );
+    pub(crate) fn open_provider_settings(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.open_settings_page(ChatSettingsPage::Providers, window, cx);
     }
 
     /// Opens or focuses the rendered Markdown preview for an agent plan.
@@ -399,7 +381,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         request_id: &str,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         // A chat that is being restored shows its plan request in the archive.
         let session = self.agent_session(local_id, cx).or_else(|| {
@@ -419,17 +401,17 @@ impl CresoWorkspace {
             .ui_by_chat
             .get(&chat_id)
             .and_then(|ui| ui.opened_plan_docs.get(request_id).copied())
-            .filter(|id| self.tabs.document(*id).is_some())
+            .filter(|id| self.document(*id).is_some())
         {
-            self.agent_fullscreen_open = false;
-            self.activate_open_tab(doc_id, window, cx);
+            self.set_chat_fullscreen(false);
+            self.show_document(doc_id, window, cx);
             return;
         }
 
         let tab_name = agent_plan_tab_name(&plan);
         let content = format_agent_plan_markdown(&plan);
-        self.agent_fullscreen_open = false;
-        let doc_id = self.open_markdown_preview(tab_name, &content, window, cx);
+        self.set_chat_fullscreen(false);
+        let doc_id = self.open_markdown(tab_name, &content, window, cx);
         self.update_agent_state(cx, |agents| {
             agents
                 .ui_for_chat_mut(&chat_id)

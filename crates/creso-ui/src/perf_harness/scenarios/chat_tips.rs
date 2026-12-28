@@ -28,7 +28,7 @@ fn a_click_on_the_tip_fills_the_message_field(cx: &TestAppContext) {
 fn writing_a_message_removes_the_tip(cx: &mut TestAppContext) {
     let harness = boot_with_tip("writing_removes_the_tip", cx);
     harness.update_workspace(cx, |ws, window, cx| {
-        ws.focus_agent_prompt_input(window, cx);
+        ws.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
     });
     cx.simulate_input(harness.window, "h");
     cx.run_until_parked();
@@ -59,15 +59,22 @@ fn boot_with_tip(scenario: &str, cx: &TestAppContext) -> Harness {
 
 fn show_tip(harness: &Harness, cx: &TestAppContext) {
     harness.update_workspace(cx, |ws, _, cx| {
-        let chat = ws.agent_state(cx).active_chat_id.clone();
+        let chat = ws.chat().agent_state(cx).active_chat_id.clone();
         assert!(chat.is_some(), "no chat is open");
-        show_chat_tip(ws, chat.unwrap_or_default(), ProviderId::Claude, None, cx);
+        ws.with_chat(cx, |ws, cx| {
+            show_chat_tip(ws, chat.unwrap_or_default(), ProviderId::Claude, None, cx);
+        });
     });
 }
 
 fn draft(harness: &Harness, cx: &TestAppContext) -> String {
     harness.read_workspace(cx, |ws, cx| {
-        ws.agent_state(cx).prompt_input.read(cx).value().to_string()
+        ws.chat()
+            .agent_state(cx)
+            .prompt_input
+            .read(cx)
+            .value()
+            .to_string()
     })
 }
 

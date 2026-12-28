@@ -30,6 +30,7 @@ mod usage_menu;
 mod user_markdown;
 
 pub(super) use background::background_accent;
+pub(crate) use changed_files::ChatDiffOpenMode;
 pub(super) use changed_files::ChatFileStatsCache;
 #[cfg(all(test, not(target_os = "linux")))]
 pub(crate) use chat_tip::show_chat_tip;
@@ -41,9 +42,9 @@ pub(super) use timeline::{Timeline, TimelineView};
 use self::formatting::chat_profile_chip_label;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::chat_column::in_column;
+use crate::agent_panel::selectable_markdown::selectable_markdown_view;
 use crate::agent_panel::session_tab::session_status_color;
-use crate::selectable_markdown::selectable_markdown_view;
-use crate::split_view::{DraggedEditorTab, DraggedSidebarFiles};
+use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
 use std::time::SystemTime;
 
 use creso_agents::{AgentRunState, ProviderId, is_workspace_trust_error};
@@ -234,7 +235,7 @@ impl AgentPanelView {
                     .child(self.render_session_provider_control(session, cx))
                     .child(div().text_xs().text_color(muted).child(state_label))
                     .children(
-                        crate::extension_mcp::chat_label(
+                        self::formatting::chat_label(
                             &session.state.mcp.labels,
                             session.state.mcp_changed,
                         )

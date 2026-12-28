@@ -5,20 +5,20 @@ use creso_agents::{AccountProfile, ProviderId};
 use creso_core::clock::unix_secs;
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
-    Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
-    Window, div,
+    Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window,
+    div,
 };
 use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
 use jiff::tz::TimeZone;
 
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{ChatContext, ChatRenderContext};
 
 /// "2 resets available · first expires …" and the result of the last redemption, under the
 /// account's name. Nothing for accounts without credits or other providers.
 pub(super) fn credits_lines(
     provider: ProviderId,
     profile: &AccountProfile,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> Option<Div> {
     if provider != ProviderId::Codex {
         return None;
@@ -56,7 +56,7 @@ pub(super) fn reset_button(
     provider: ProviderId,
     idx: usize,
     profile: &AccountProfile,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &ChatRenderContext<'_>,
 ) -> Option<Stateful<Div>> {
     if provider != ProviderId::Codex {
         return None;
@@ -102,7 +102,7 @@ pub(super) fn reset_button(
 
 /// Asks before redeeming one credit of `profile_id`'s account, naming the account, the credit,
 /// and its expiry.
-fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
+fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
     let Some(profile) = cx
         .try_global::<creso_ui_shared::agent_profiles::SharedAgentProfiles>()
         .and_then(|shared| shared.config.profile_by_id(profile_id).cloned())
@@ -117,7 +117,7 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut Context<'_, Cre
         |hint| format!("{} ({hint})", profile.label),
     );
     let detail = confirm_detail(&account_name, credit.as_ref(), &TimeZone::system());
-    let answer = crate::modals::ConfirmDialog::new(
+    let answer = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
         "codex-reset-limit",
         tr!("agents.reset_credits.reset_usage_limit"),
     )

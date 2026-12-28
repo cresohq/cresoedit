@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use creso_agents::{AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES};
 use creso_core::{DocumentId, copy_line};
 use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
-use creso_kit::{ClipboardEntry, ClipboardItem, Context, Window};
+use creso_kit::{ClipboardEntry, ClipboardItem, Window};
 
 use super::file_mention::mention_attachment;
 use super::inline_attachments::{
@@ -15,10 +15,10 @@ use super::inline_attachments::{
     large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
 };
 use super::text_handoff::named_text_attachment;
+use crate::agent_panel::{Chat, ChatContext};
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::image_paste::ImagePasteOutcome;
 use crate::clipboard::{clipboard_paths, read_clipboard};
-use crate::workspace::CresoWorkspace;
 
 use scheduled::validate_schedule;
 
@@ -34,9 +34,9 @@ mod scheduled;
 
 pub(crate) use queue::QueuedPromptEdit;
 
-impl CresoWorkspace {
+impl Chat {
     /// Focuses the agent prompt composer immediately so the user can type without an extra click.
-    pub(crate) fn focus_agent_prompt_input(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn focus_agent_prompt_input(&self, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.agent_state(cx)
             .prompt_input
             .clone()
@@ -48,7 +48,7 @@ impl CresoWorkspace {
         &mut self,
         paths: Vec<PathBuf>,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if paths.is_empty() {
             return;
@@ -84,9 +84,9 @@ impl CresoWorkspace {
         &mut self,
         doc_id: DocumentId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        let Some(doc) = self.tabs.document(doc_id) else {
+        let Some(doc) = self.document(doc_id) else {
             return;
         };
         let path = doc
@@ -104,12 +104,12 @@ impl CresoWorkspace {
     /// When nothing is selected, copies the entire active line onto the clipboard (matching
     /// empty-selection `⌘X`) and stops propagation so `InputState::copy` does not overwrite
     /// the clipboard with an empty string.
-    pub(crate) fn capture_editor_copy(&self, doc_id: DocumentId, cx: &mut Context<'_, Self>) {
-        let Some(slot) = self.editors.get(&doc_id) else {
+    pub(crate) fn capture_editor_copy(&self, doc_id: DocumentId, cx: &mut ChatContext<'_>) {
+        let Some(editor) = self.document_editor(doc_id) else {
             cx.propagate();
             return;
         };
-        if !slot.state.read(cx).selected_range().is_empty() {
+        if !editor.read(cx).selected_range().is_empty() {
             cx.propagate();
             let last_editor_copy = self.extract_multiline_editor_copy(doc_id, cx);
             self.update_agent_state(cx, |agents| agents.last_editor_copy = last_editor_copy);
@@ -117,7 +117,7 @@ impl CresoWorkspace {
         }
 
         let copied = {
-            let editor = slot.state.read(cx);
+            let editor = editor.read(cx);
             let cursor = editor.selected_range().start;
             copy_line(editor.value().as_ref(), cursor)
         };
@@ -131,11 +131,10 @@ impl CresoWorkspace {
     fn extract_multiline_editor_copy(
         &self,
         doc_id: DocumentId,
-        cx: &Context<'_, Self>,
+        cx: &ChatContext<'_>,
     ) -> Option<CapturedEditorCopy> {
-        let doc = self.tabs.document(doc_id)?;
-        let slot = self.editors.get(&doc_id)?;
-        let state = slot.state.read(cx);
+        let doc = self.document(doc_id)?;
+        let state = self.document_editor(doc_id)?.read(cx);
         let text = state.value();
         let (line_range, excerpt) = selected_lines(text.as_ref(), state.selected_range())?;
         let excerpt = excerpt.filter(|text| text.contains('\n'))?;
@@ -162,7 +161,7 @@ impl CresoWorkspace {
         &mut self,
         local_id: LocalSessionId,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         // The textarea handles plain text, including ⌘⇧V and Ctrl+⇧V, as a normal paste.
         if !prefers_plain_text_paste(window.modifiers().shift)
@@ -178,7 +177,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         item: &ClipboardItem,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let paths = clipboard_paths(item).cloned().collect::<Vec<_>>();
         if !paths.is_empty() {
@@ -224,7 +223,7 @@ impl CresoWorkspace {
             let outcome = cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, cx));
             if let ImagePasteOutcome::Failed(err) = outcome {
                 let _ = workspace.update(cx, |this, _| {
-                    this.report_error(crate::user_error::ErrorDomain::Agent, &err);
+                    this.report_error(&err);
                 });
             }
         })
@@ -243,7 +242,7 @@ impl CresoWorkspace {
         &mut self,
         item: &ClipboardItem,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let Some(pasted) = item.text() else {
             return false;
@@ -282,7 +281,7 @@ impl CresoWorkspace {
         &mut self,
         item: &ClipboardItem,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let Some(pasted) = item.text() else {
             return false;
@@ -303,7 +302,7 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         steer: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self
             .agent_session(local_id, cx)
@@ -331,8 +330,8 @@ impl CresoWorkspace {
             return;
         };
 
-        let schedule_open =
-            self.config.planned_messages_enabled && self.agent_state(cx).schedule_picker.is_some();
+        let schedule_open = self.config().planned_messages_enabled
+            && self.agent_state(cx).schedule_picker.is_some();
         let Ok(scheduled_for) =
             validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
         else {
@@ -415,18 +414,14 @@ impl CresoWorkspace {
         local_id: LocalSessionId,
         prompt: &str,
         attachments: &[ContextAttachment],
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let cwd = self.bound_agent_cwd(cx);
         AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, cx)
     }
 
     /// Cancels an active agent turn.
-    pub(crate) fn cancel_agent_turn(
-        &mut self,
-        local_id: LocalSessionId,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(crate) fn cancel_agent_turn(&mut self, local_id: LocalSessionId, cx: &mut ChatContext<'_>) {
         let cwd = self.bound_agent_cwd(cx);
         let result = AgentRegistry::cancel_turn(&cwd, local_id, cx);
         self.finish_agent_request(result, cx);
@@ -437,13 +432,13 @@ impl CresoWorkspace {
     pub(crate) fn attach_active_editor_context_to_agent(
         &mut self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self.attach_terminal_selection_to_agent(window, cx) {
             return;
         }
 
-        let Some(doc) = self.active_focused_document() else {
+        let Some(doc) = self.active_document() else {
             self.set_info(tr!("agents.input.open_a_file_first_to_attach"));
             cx.notify();
             return;
@@ -455,10 +450,9 @@ impl CresoWorkspace {
         let display = doc.display_name();
 
         let (line_range, snippet) = self
-            .editors
-            .get(&doc_id)
-            .and_then(|slot| {
-                let state = slot.state.read(cx);
+            .document_editor(doc_id)
+            .and_then(|editor| {
+                let state = editor.read(cx);
                 selected_lines(state.value().as_ref(), state.selected_range())
                     .map(|(range, excerpt)| (Some(range), excerpt.map(ToOwned::to_owned)))
             })
@@ -485,12 +479,9 @@ impl CresoWorkspace {
     fn attach_terminal_selection_to_agent(
         &mut self,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
-        let Some(text) = (self.terminal_open && self.terminal.read(cx).is_focused(window))
-            .then(|| self.terminal.read(cx).selected_text())
-            .flatten()
-        else {
+        let Some(text) = self.terminal_selection(window, cx) else {
             return false;
         };
         let line_count = text.lines().count().max(1);
@@ -508,10 +499,10 @@ impl CresoWorkspace {
         true
     }
 
-    fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if !self.config.agent_dock_visible && !self.agent_fullscreen_open {
-            self.config.agent_dock_visible = true;
-            self.persist_config_async(cx);
+    fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if !self.config().agent_dock_visible && !self.is_chat_fullscreen() {
+            self.config_mut().agent_dock_visible = true;
+            self.save_config(cx);
         }
         if self.active_agent_session_id(cx).is_none()
             && let Some(provider) = self.default_chat_provider(cx)
@@ -532,7 +523,7 @@ impl CresoWorkspace {
         name: &str,
         text: &str,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         let Some(chip) = named_text_attachment(name, text) else {
             return;
@@ -565,7 +556,7 @@ impl CresoWorkspace {
         &mut self,
         chip: ContextAttachment,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         self.ensure_agent_composer_ready(window, cx);
         let token_id = self.update_agent_state(cx, |agents| {
@@ -617,12 +608,12 @@ impl CresoWorkspace {
         &mut self,
         chip: ContextAttachment,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         self.ensure_agent_composer_ready(window, cx);
         if let Some(active_id) = self.active_agent_session_id(cx) {
             let cwd = self.bound_agent_cwd(cx);
-            // Already inside a `CresoWorkspace` update (e.g. ⌘V paste); skip the
+            // Already inside a `Chat` update (e.g. ⌘V paste); skip the
             // registry window notify and refresh via `cx.notify` below.
             AgentRegistry::with_session_mut(&cwd, active_id, false, cx, |s| {
                 s.attachments.push(chip);

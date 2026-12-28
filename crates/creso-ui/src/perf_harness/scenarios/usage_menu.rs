@@ -18,8 +18,8 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
     harness.update_workspace(cx, |ws, window, cx| {
         ws.agent_panel
             .update(cx, |panel, cx| panel.add_idle_chats_for_perf(1, cx));
-        let cwd = ws.bound_agent_cwd(cx);
-        let chat = ws.active_agent_session_id(cx);
+        let cwd = ws.chat().bound_agent_cwd(cx);
+        let chat = ws.chat().active_agent_session_id(cx);
         assert!(chat.is_some(), "no chat is open");
         AgentRegistry::with_session_mut(&cwd, chat.unwrap_or_default(), false, cx, |session| {
             session.usage.quota_windows = vec![UsageWindow {
@@ -28,7 +28,7 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
                 reset_at: None,
             }];
         });
-        ws.focus_agent_prompt_input(window, cx);
+        ws.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
         cx.notify();
     });
 
@@ -76,7 +76,12 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
     window.simulate_input("h");
     window.run_until_parked();
     let draft = harness.read_workspace(cx, |ws, cx| {
-        ws.agent_state(cx).prompt_input.read(cx).value().to_string()
+        ws.chat()
+            .agent_state(cx)
+            .prompt_input
+            .read(cx)
+            .value()
+            .to_string()
     });
     assert_eq!(draft, "h");
 }

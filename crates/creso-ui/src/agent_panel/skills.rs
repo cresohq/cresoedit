@@ -11,7 +11,7 @@ use creso_kit::{
 
 use super::command_menu::{MenuChoice, MenuQuery, MenuRow, PickedChoice, runs_command_now};
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext};
 
 #[derive(Default)]
 pub(super) struct SkillPicker {
@@ -33,7 +33,7 @@ impl SkillPicker {
     }
 }
 
-impl CresoWorkspace {
+impl Chat {
     fn active_agent_commands<'a>(&self, cx: &'a App) -> &'a [AgentCommand] {
         let runtime = self.agent_runtime(cx);
         self.active_agent_session_id(cx)
@@ -41,7 +41,7 @@ impl CresoWorkspace {
             .map_or(&[], |(session, runtime)| runtime.session_commands(session))
     }
 
-    fn expanded_skill_draft_is_current(&self, draft: &str, cx: &Context<'_, Self>) -> bool {
+    fn expanded_skill_draft_is_current(&self, draft: &str, cx: &ChatContext<'_>) -> bool {
         let active_id = self.active_agent_session_id(cx);
         self.agent_state(cx)
             .expanded_skill_draft
@@ -53,7 +53,7 @@ impl CresoWorkspace {
         &mut self,
         plain: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         if self.accept_skill_choice(
             self.agent_state(cx).skill_picker.selected,
@@ -93,12 +93,12 @@ impl CresoWorkspace {
         index: usize,
         plain: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let Some((query, choices)) = self
             .agent_state(cx)
             .skill_picker
-            .options(self.active_agent_commands(cx), &self.config.prompt_skills)
+            .options(self.active_agent_commands(cx), &self.config().prompt_skills)
         else {
             return false;
         };
@@ -131,7 +131,7 @@ impl CresoWorkspace {
         invocation: String,
         send: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let Some(local_id) = self.active_agent_session_id(cx) else {
             return false;
@@ -160,7 +160,7 @@ impl CresoWorkspace {
         command: PromptSkillCommand<'_>,
         plain: bool,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let Some(local_id) = self.active_agent_session_id(cx) else {
             return false;
@@ -175,7 +175,7 @@ impl CresoWorkspace {
         let text = match command {
             PromptSkillCommand::Create(_) => String::new(),
             PromptSkillCommand::Insert(name) => {
-                let Some(text) = self.config.prompt_skills.get(name) else {
+                let Some(text) = self.config().prompt_skills.get(name) else {
                     self.update_agent_state(cx, |agents| {
                         agents.skill_command_error =
                             Some(tr!("agents.skills.skill_was_not_found", name));
@@ -232,7 +232,7 @@ impl CresoWorkspace {
         }
         self.update_agent_state(cx, |agents| agents.skill_picker = SkillPicker::default());
         match command {
-            PromptSkillCommand::Create(name) => self.create_skill_from_chat(name, window, cx),
+            PromptSkillCommand::Create(name) => self.create_skill(name, window, cx),
             PromptSkillCommand::Insert(_) => self.focus_agent_prompt_input(window, cx),
         }
         cx.notify();

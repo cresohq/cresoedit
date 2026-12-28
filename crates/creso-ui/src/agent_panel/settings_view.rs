@@ -1,18 +1,20 @@
 //! `Settings → Providers` tab: CLI status detection, 1-click install & update, live logs,
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
+use std::collections::HashSet;
+
 use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId};
 use creso_kit::component::ActiveTheme;
 use creso_kit::component::{Sizable, input::Input, switch::Switch};
 use creso_kit::{
-    Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
+    Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::agent_panel::{CliTaskProgress, api_key};
+use crate::agent_panel::{AccountCodeForm, ApiKeyForm, CliTaskProgress, api_key};
+use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
 use crate::agent_registry::SharedCliState;
-use crate::settings_modal::section::{SettingsSection, settings_page};
-use crate::settings_modal::setting_row_layout;
-use crate::workspace::CresoWorkspace;
+use creso_ui_shared::settings_section::SettingsSection;
+use creso_ui_shared::settings_section::setting_row_layout;
 
 mod account_hint;
 mod card;
@@ -27,15 +29,24 @@ pub(crate) use search::{
 pub(crate) use status_badge::DETECTING_LABEL;
 use status_badge::install_button_label;
 
-impl CresoWorkspace {
+/// What Settings → Providers shows while the settings are open.
+#[derive(Default)]
+pub(crate) struct ProviderSettings {
+    pub(crate) account_code_form: Option<AccountCodeForm>,
+    /// The API key form, created on expanding Claude Code.
+    pub(crate) api_key_form: Option<ApiKeyForm>,
+    pub(crate) expanded_providers: HashSet<ProviderId>,
+}
+
+impl Chat {
     /// A link from a chat and a disclosure click both open the same provider details.
     pub(in crate::agent_panel) fn expand_provider(
         &mut self,
         provider: ProviderId,
         window: &mut creso_kit::Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        let Some(settings) = self.modal.settings_mut() else {
+        let Some(settings) = self.provider_settings_mut() else {
             return;
         };
         settings.expanded_providers.insert(provider);
@@ -48,11 +59,13 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// Renders the `Settings → Providers` management section.
+    /// Renders the providers of `Settings → Providers`. `codex_network_row` draws the setting for
+    /// network access of Codex with a label.
     pub(crate) fn render_settings_providers(
         &self,
         query: &str,
-        cx: &Context<'_, Self>,
+        codex_network_row: impl Fn(&'static str) -> Div,
+        cx: &ChatRenderContext<'_>,
     ) -> Option<Div> {
         let mut providers = SettingsSection::new(
             tr_key!("agents.settings_view.providers"),
@@ -69,19 +82,16 @@ impl CresoWorkspace {
                     self,
                     provider,
                     !provider_query.is_empty(),
+                    &codex_network_row,
                     cx,
                 ));
             }
         }
 
-        settings_page([
-            providers.finish(cx.theme().muted_foreground),
-            crate::settings_modal::render_ollama_section(self, query, cx),
-            crate::settings_modal::render_custom_servers_section(self, query, cx),
-        ])
+        providers.finish(cx.theme().muted_foreground)
     }
 
-    fn render_agent_cli_management(&self, cx: &Context<'_, Self>) -> Div {
+    fn render_agent_cli_management(&self, cx: &ChatRenderContext<'_>) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
@@ -170,7 +180,7 @@ impl CresoWorkspace {
         provider: ProviderId,
         status: Option<&CliStatus>,
         running: bool,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Div {
         let theme = cx.theme();
         let hover_bg = theme.secondary_hover;
@@ -250,7 +260,7 @@ impl CresoWorkspace {
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.modal.active = None;
+                            this.drop_dialog();
                             this.spawn_agent_session(provider, window, cx);
                         }))
                         .child(tr!("agents.settings_view.new_chat"))
@@ -279,7 +289,7 @@ impl CresoWorkspace {
     fn render_provider_task_log(
         provider: ProviderId,
         task: &CliTaskProgress,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Div {
         let theme = cx.theme();
         let tail: String = task
@@ -318,7 +328,7 @@ impl CresoWorkspace {
             );
         }
         if !tail.is_empty() {
-            let ws = cx.weak_entity();
+            let ws = cx.handle();
             log_box = log_box.child(
                 div().text_xs().text_color(theme.muted_foreground).child(
                     creso_kit::component::text::TextView::markdown(
@@ -344,7 +354,7 @@ impl CresoWorkspace {
         &self,
         provider: ProviderId,
         installed: bool,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -431,7 +441,7 @@ impl CresoWorkspace {
         profile: &AccountProfile,
         is_active: bool,
         installed: bool,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;
@@ -489,7 +499,7 @@ impl CresoWorkspace {
         profile: &AccountProfile,
         is_active: bool,
         installed: bool,
-        cx: &Context<'_, Self>,
+        cx: &ChatRenderContext<'_>,
     ) -> Div {
         let theme = cx.theme();
         let fg = theme.foreground;

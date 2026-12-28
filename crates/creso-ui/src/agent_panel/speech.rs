@@ -2,23 +2,23 @@
 
 use creso_agents::LocalSessionId;
 use creso_kit::component::speech::{SpeechEvent, SpeechState};
-use creso_kit::{AppContext, Context, Entity, Subscription, Window};
+use creso_kit::{AppContext, Entity, Subscription, Window};
 use creso_speech::{SpeechLanguage, SpeechModelSpec, model_path, model_spec};
 
 use super::dictation_text::insert_transcript;
 use super::{AgentPanelState, SpeechCancelMode};
+use crate::agent_panel::{Chat, ChatContext, ChatSettingsPage};
 use crate::speech_models::{DictationModel, SpeechModels};
 use crate::whisper_recognizer::{
     WHISPER_STOP_TAIL, WHISPER_STOP_TIMEOUT, WhisperDictation, WhisperRecognizer,
 };
-use crate::workspace::CresoWorkspace;
 
 impl AgentPanelState {
     /// Rebuilds the dictation pipeline for the workspace's current speech settings.
     fn rebuild_speech_state(
         config: &creso_core::AppConfig,
         window: &Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut ChatContext<'_>,
     ) -> (Entity<SpeechState>, Subscription) {
         let locale = persisted_speech_locale(config.speech_locale.as_deref());
         Self::new_speech_state(&config.speech_model, locale, window, cx)
@@ -28,7 +28,7 @@ impl AgentPanelState {
         model_id: &str,
         locale: Option<&'static str>,
         window: &Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut ChatContext<'_>,
     ) -> (Entity<SpeechState>, Subscription) {
         let model_id = model_id.to_owned();
         let state = cx.new(|cx| {
@@ -49,10 +49,10 @@ impl AgentPanelState {
     }
 }
 
-impl CresoWorkspace {
-    fn rebuild_agent_speech_state(&self, window: &Window, cx: &mut Context<'_, Self>) {
-        let speech = AgentPanelState::rebuild_speech_state(&self.config, window, cx);
-        self.agent_panel.update(cx, |panel, cx| {
+impl Chat {
+    fn rebuild_agent_speech_state(&self, window: &Window, cx: &mut ChatContext<'_>) {
+        let speech = AgentPanelState::rebuild_speech_state(self.config(), window, cx);
+        self.panel().update(cx, |panel, cx| {
             (panel.state.speech_state, panel.state.speech_sub) = speech;
             panel.rebind_speech_ui(cx);
             cx.notify();
@@ -63,7 +63,7 @@ impl CresoWorkspace {
         &mut self,
         locale: Option<&'static str>,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if self.agent_state(cx).speech_locale != locale
             && !self
@@ -73,8 +73,8 @@ impl CresoWorkspace {
                 .status()
                 .is_active()
         {
-            self.config.speech_locale = locale.map(str::to_owned);
-            self.persist_config_async(cx);
+            self.config_mut().speech_locale = locale.map(str::to_owned);
+            self.save_config(cx);
             self.update_agent_state(cx, |agents| agents.speech_locale = locale);
             self.rebuild_agent_speech_state(window, cx);
             cx.notify();
@@ -86,9 +86,9 @@ impl CresoWorkspace {
         &mut self,
         model_id: &str,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        if self.config.speech_model == model_id
+        if self.config().speech_model == model_id
             || self
                 .agent_state(cx)
                 .speech_state
@@ -98,8 +98,8 @@ impl CresoWorkspace {
         {
             return;
         }
-        model_id.clone_into(&mut self.config.speech_model);
-        self.persist_config_async(cx);
+        model_id.clone_into(&mut self.config_mut().speech_model);
+        self.save_config(cx);
         self.rebuild_agent_speech_state(window, cx);
         cx.notify();
     }
@@ -109,11 +109,11 @@ impl CresoWorkspace {
         &mut self,
         spec: &'static SpeechModelSpec,
         window: &Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         if cx
             .global::<SpeechModels>()
-            .download_selects(&self.config.speech_model)
+            .download_selects(&self.config().speech_model)
         {
             self.set_speech_model(spec.id, window, cx);
         }
@@ -124,25 +124,25 @@ impl CresoWorkspace {
     pub(crate) fn set_speech_vocabulary(
         &mut self,
         vocabulary: Vec<String>,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
-        if self.config.speech_vocabulary == vocabulary {
+        if self.config().speech_vocabulary == vocabulary {
             return;
         }
         WhisperDictation::set_vocabulary(&vocabulary, cx);
-        self.config.speech_vocabulary = vocabulary;
-        self.persist_config_async(cx);
+        self.config_mut().speech_vocabulary = vocabulary;
+        self.save_config(cx);
     }
 
     /// Starts or stops dictation, or sends the user to Settings when no Whisper model is
     /// downloaded. Checks the disk first when needed.
-    pub(crate) fn toggle_dictation(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(crate) fn toggle_dictation(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
         let speech = self.agent_state(cx).speech_state.clone();
         if speech.read(cx).status().is_active() {
             speech.update(cx, SpeechState::toggle);
             return;
         }
-        let model = self.config.speech_model.clone();
+        let model = self.config().speech_model.clone();
         match cx.global::<SpeechModels>().dictation_model(&model) {
             DictationModel::Ready(id) => {
                 self.set_speech_model(id, window, cx);
@@ -174,15 +174,15 @@ impl CresoWorkspace {
     }
 
     /// Opens Settings → Speech (used when no Whisper model is installed yet).
-    pub(crate) fn open_speech_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.open_settings_at(crate::settings_modal::SettingsCategory::Speech, window, cx);
+    pub(crate) fn open_speech_settings(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.open_settings_page(ChatSettingsPage::Speech, window, cx);
     }
 
     fn handle_agent_speech_event(
         &mut self,
         event: &SpeechEvent,
         window: &mut Window,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) {
         match event {
             SpeechEvent::Started => {
@@ -215,12 +215,7 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    fn apply_dictation_text(
-        &mut self,
-        text: &str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn apply_dictation_text(&mut self, text: &str, window: &mut Window, cx: &mut ChatContext<'_>) {
         self.agent_state(cx)
             .prompt_input
             .clone()
@@ -232,7 +227,7 @@ impl CresoWorkspace {
     ///
     /// Send/queue already captured the dictated text; leaving the mic open would
     /// keep recording into a cleared input.
-    pub(super) fn stop_agent_dictation_for_send(&self, cx: &mut Context<'_, Self>) {
+    pub(super) fn stop_agent_dictation_for_send(&self, cx: &mut ChatContext<'_>) {
         if !self
             .agent_state(cx)
             .speech_state
@@ -255,7 +250,7 @@ impl CresoWorkspace {
     pub(super) fn defer_send_until_local_transcript(
         &mut self,
         local_id: LocalSessionId,
-        cx: &mut Context<'_, Self>,
+        cx: &mut ChatContext<'_>,
     ) -> bool {
         let status = self.agent_state(cx).speech_state.read(cx).status();
         if !status.is_active() {

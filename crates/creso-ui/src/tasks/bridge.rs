@@ -95,7 +95,7 @@ pub(crate) fn run_command_in_terminal(
         environment: Vec::new(),
     };
     if ws.agent_fullscreen_open {
-        ws.toggle_agent_fullscreen(window, cx);
+        ws.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
     }
     run_task(ws, run, window, cx);
 }

@@ -104,7 +104,7 @@ impl CresoWorkspace {
 
     /// Hands this window's config to the agent panel, Local History, and extensions.
     fn apply_config_services(&self, cx: &mut Context<'_, Self>) {
-        self.sync_agent_panel_config(cx);
+        self.chat().sync_agent_panel_config(&mut self.chat_cx(cx));
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
         crate::whisper_recognizer::WhisperDictation::set_vocabulary(
             &self.config.speech_vocabulary,
@@ -234,7 +234,7 @@ impl CresoWorkspace {
         // preferences (theme, fonts, keybindings, …) from a sibling's config persist.
         next.preserve_window_layout(&self.config);
         let changes = self.adopt_config(next, window, cx);
-        self.sync_agent_panel_config(cx);
+        self.chat().sync_agent_panel_config(&mut self.chat_cx(cx));
         self.apply_window_ui_scale(window, cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {

@@ -1,37 +1,46 @@
 //! Target selection and explicit review actions shared by the dock and fullscreen chat.
-use super::{AgentPanelView, AgentSessionState};
+use super::host::TargetDiff;
+use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
 use crate::agent_registry::{
     AgentRegistry, ChatStart,
     targets::{Offer, ReviewError, Target},
-};
-use crate::workspace::{
-    CresoWorkspace,
-    pull_requests::{parse_target_diff, show_parsed_diff},
 };
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_extension_api::targets::{Phase, Status};
 use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
+    diff::DiffFile,
 };
-use creso_kit::{BorrowAppContext, Context, Div, ParentElement, Styled, Window, div};
+use creso_kit::{BorrowAppContext, Div, ParentElement, Styled, Window, div};
+use creso_ui_git::git_panel::live_diff_content_fingerprint;
 use std::sync::Arc;
 
+fn parse_target_diff(patch: &str) -> Result<(Vec<DiffFile>, u64), String> {
+    let files = DiffFile::parse(patch).map_err(|e| e.to_string())?;
+    if files.is_empty() && !patch.is_empty() {
+        return Err(tr!("git.pull_requests.cannot_display_this_patch").into());
+    }
+    Ok((files, live_diff_content_fingerprint(patch)))
+}
+
 pub(super) fn pick_target(
-    ws: &CresoWorkspace,
+    ws: &Chat,
     provider: ProviderId,
     offers: Vec<Offer>,
     window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
+    cx: &mut ChatContext<'_>,
 ) {
     let cwd = ws.bound_agent_cwd(cx);
-    let mut dialog =
-        crate::modals::ConfirmDialog::new("run-in-target", tr!("agents.targets.run_in"))
-            .detail(tr!("agents.targets.only_committed_files_transfer_to"))
-            .option(
-                tr!("agents.targets.this_project"),
-                tr!("agents.targets.run_the_chat_in_this_checkout"),
-            );
+    let mut dialog = creso_ui_shared::confirm_dialog::ConfirmDialog::new(
+        "run-in-target",
+        tr!("agents.targets.run_in"),
+    )
+    .detail(tr!("agents.targets.only_committed_files_transfer_to"))
+    .option(
+        tr!("agents.targets.this_project"),
+        tr!("agents.targets.run_the_chat_in_this_checkout"),
+    );
     for offer in &offers {
         dialog = dialog.option(offer.target.name.clone(), offer.target.description.clone());
     }
@@ -91,7 +100,7 @@ pub(super) fn pick_target(
     .detach();
 }
 
-fn review_target(ws: &CresoWorkspace, id: LocalSessionId, cx: &Context<'_, CresoWorkspace>) {
+fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
     let cwd = ws.bound_agent_cwd(cx);
     let Some(s) = ws.agent_session(id, cx) else {
         return;
@@ -144,13 +153,14 @@ fn review_target(ws: &CresoWorkspace, id: LocalSessionId, cx: &Context<'_, Creso
                     if empty {
                         ws.set_info(tr!("agents.targets.no_target_changes"));
                     } else {
-                        show_parsed_diff(
-                            ws,
-                            cwd,
-                            tr!("agents.targets.target", chat),
-                            review.commit().into(),
-                            files,
-                            fingerprint,
+                        ws.show_target_diff(
+                            TargetDiff {
+                                project: cwd,
+                                title: tr!("agents.targets.target", chat),
+                                revision: review.commit().into(),
+                                files,
+                                fingerprint,
+                            },
                             cx,
                         );
                     }
@@ -164,12 +174,7 @@ fn review_target(ws: &CresoWorkspace, id: LocalSessionId, cx: &Context<'_, Creso
     .detach();
 }
 
-fn finish_target_review(
-    ws: &CresoWorkspace,
-    id: LocalSessionId,
-    action: Action,
-    cx: &Context<'_, CresoWorkspace>,
-) {
+fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &ChatContext<'_>) {
     let cwd = ws.bound_agent_cwd(cx);
     let Some(s) = ws.agent_session(id, cx) else {
         return;

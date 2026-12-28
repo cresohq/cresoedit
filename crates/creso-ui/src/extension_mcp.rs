@@ -25,7 +25,6 @@ use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
 use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues};
 use creso_kit::{App, BorrowAppContext as _, Global};
 
-pub(crate) use self::model::chat_label;
 use self::model::{
     Offered, PreparedServer, Secrets, enabled_servers, fingerprint_with_builtin, launches,
 };

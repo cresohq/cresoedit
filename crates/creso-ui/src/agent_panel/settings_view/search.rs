@@ -2,7 +2,7 @@
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 
-use crate::settings_modal::section::{
+use creso_ui_shared::settings_section::{
     SettingsSection, settings_names_match, settings_query_matches,
 };
 

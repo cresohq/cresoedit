@@ -1,9 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use creso_kit::{Context, Window};
+use creso_kit::Window;
 
-use crate::workspace::CresoWorkspace;
+use crate::agent_panel::{Chat, ChatContext};
 
 #[derive(Debug, PartialEq, Eq)]
 enum LinkedPath {
@@ -11,13 +11,13 @@ enum LinkedPath {
     FileManager(PathBuf),
 }
 
-impl CresoWorkspace {
+impl Chat {
     pub(crate) fn open_agent_linked_path(
         &self,
         path: PathBuf,
         position: Option<(usize, usize)>,
         window: &Window,
-        cx: &Context<'_, Self>,
+        cx: &ChatContext<'_>,
     ) {
         let cwd = self.active_agent_cwd();
         let target = self
@@ -25,11 +25,7 @@ impl CresoWorkspace {
             .and_then(|id| self.agent_session(id, cx))
             .and_then(|s| s.target.as_ref())
             .map(|t| t.path_root().to_owned());
-        let root = self
-            .explorer
-            .tree
-            .as_ref()
-            .map(|tree| tree.root_path.clone());
+        let root = self.project_root().map(Path::to_path_buf);
         cx.spawn_in(window, async move |this, cx| {
             let (path, target, root) = cx
                 .background_executor()
@@ -40,17 +36,12 @@ impl CresoWorkspace {
                 })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                if ws.explorer.tree.as_ref().map(|tree| &tree.root_path) != root.as_ref() {
+                if ws.project_root() != root.as_deref() {
                     return;
                 }
                 match target {
                     Some(LinkedPath::Editor(path)) => {
-                        if let Some((line, column)) = position {
-                            ws.open_file_at_location(path, line, column, window, cx);
-                        } else {
-                            crate::workspace::navigation::record_jump_origin(ws, cx);
-                            ws.preview_file(path, true, None, window, cx);
-                        }
+                        ws.open_file(path, position, window, cx);
                     }
                     Some(LinkedPath::FileManager(path)) => cx.reveal_path(&path),
                     None => {

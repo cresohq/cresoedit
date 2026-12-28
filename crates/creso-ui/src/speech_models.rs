@@ -194,7 +194,7 @@ impl SpeechModels {
 
     pub(crate) fn remove_live_voice(cx: &mut App) {
         // A running voice still holds the files.
-        crate::live_call::free_voice(cx);
+        crate::live_voice::free_voice(cx);
         Self::start_removal(LIVE_VOICE, remove_voice_model, cx);
     }
 

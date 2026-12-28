@@ -124,10 +124,10 @@ fn render_switch_row(
 
 /// "Add agent" menu: one entry per profile of each enabled, installed provider.
 fn add_menu(ws: &CresoWorkspace, cx: &Context<'_, CresoWorkspace>) -> AnyElement {
-    let profiles = &ws.agent_state(cx).profiles;
+    let profiles = &ws.chat().agent_state(cx).profiles;
     let mut choices: Vec<(ProviderId, String, String)> = Vec::new();
     for provider in ALL_PROVIDERS {
-        if !profiles.is_provider_enabled(provider) || !ws.is_cli_installed(provider, cx) {
+        if !profiles.is_provider_enabled(provider) || !ws.chat().is_cli_installed(provider, cx) {
             continue;
         }
         for profile in profiles.profiles_for(provider) {
@@ -175,7 +175,7 @@ fn render_target(
 ) -> Div {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
-    let profiles = &ws.agent_state(cx).profiles;
+    let profiles = &ws.chat().agent_state(cx).profiles;
     let provider = ProviderId::from_stored_key(&target.provider);
     let profile = target
         .profile
