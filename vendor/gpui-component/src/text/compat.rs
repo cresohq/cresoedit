@@ -1,34 +1,11 @@
 use gpui::{
-    AnyElement, AnyView, App, Bounds, ClickEvent, Element, ElementId, Entity, GlobalElementId,
+    AnyElement, App, Bounds, ClickEvent, Element, ElementId, Entity, GlobalElementId,
     HighlightStyle, InspectorElementId, IntoElement, LayoutId, Pixels, Refineable as _, RenderOnce,
     SharedString, StyleRefinement, Styled, Window,
 };
 
-use std::time::Duration;
-
-use super::{
-    MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin, SelectionFormat,
-    TableData, TaskToggleEvent, TextViewMotion, TextViewState, TextViewStyle,
-};
-use gpui_base::{Easing, text::CodeBlock};
-
-/// How long a word of streamed text takes to reach full color, and how much later each further
-/// word of the same chunk starts. Measured frame by frame from claude.ai: a chunk lands as
-/// ~6 words every ~100 ms and goes from transparent to solid in ~250-300 ms, its words lighting
-/// up a few milliseconds apart rather than all at once.
-///
-/// The two pull in opposite directions and both matter.
-///
-/// `stagger × words` is how long a chunk takes to light up end to end, and it has to stay well
-/// under the interval between chunks: let it reach that and chunks overlap into one continuous
-/// drip of single words, which is what staggering was meant to avoid. At 10 ms a 6-word chunk
-/// lights up in 60 ms -- one gesture, with a visible gradient inside it.
-///
-/// The fade has to outlast that interval instead. How many words are visibly mid-fade at any
-/// moment is the reveal rate times the fade, so a short fade leaves a couple of grey glyphs on
-/// the tail and no gradient to speak of.
-const STREAM_FADE: Duration = Duration::from_millis(280);
-const STREAM_FADE_STAGGER: Duration = Duration::from_millis(10);
+use super::{TextViewState, TextViewStyle};
+use gpui_base::text::CodeBlock;
 
 /// The component-level rich text element.
 ///
@@ -43,10 +20,6 @@ pub struct TextView {
     // render can then link without the rich view's element implementation.
     erase_element: fn(TextView) -> AnyElement,
     text_style: Option<TextViewStyle>,
-    motion: Option<TextViewMotion>,
-    /// `None` leaves the state's own policy alone; `Some(false)` turns a
-    /// fade off that an earlier frame turned on.
-    stream_fade: Option<bool>,
 }
 
 impl Styled for TextView {
@@ -74,21 +47,7 @@ impl TextView {
             inner,
             erase_element: Self::into_any_element,
             text_style: None,
-            motion: None,
-            stream_fade: None,
         }
-    }
-    /// Overrides the source of every document image, including embedded data URLs.
-    ///
-    /// Used for both rendering and intrinsic-size measurement. The returned source
-    /// is authoritative: pending or failed loads never fall back to the document URL.
-    /// Without this override, images use Base's default URI and data URL handling.
-    pub fn image_source<F>(mut self, resolver: F) -> Self
-    where
-        F: Fn(&gpui::SharedUri) -> gpui::ImageSource + Send + Sync + 'static,
-    {
-        self.inner = self.inner.image_source(resolver);
-        self
     }
     /// Sets the style, folded onto the one derived from the active theme.
     pub fn style(mut self, style: TextViewStyle) -> Self {
@@ -98,47 +57,6 @@ impl TextView {
     /// Sets whether the text can be selected with the mouse.
     pub fn selectable(mut self, value: bool) -> Self {
         self.inner = self.inner.selectable(value);
-        self
-    }
-    /// Refines inline code typography, background, border, radius, and padding
-    /// over the resolved theme or explicit style. Other layout properties are
-    /// ignored. Unspecified properties are inherited.
-    pub fn inline_code_style(mut self, style: StyleRefinement) -> Self {
-        self.inner = self.inner.inline_code_style(style);
-        self
-    }
-    /// Refines bullet and number list markers over the resolved theme or
-    /// explicit style. The text color also outlines unchecked task-list
-    /// checkboxes. Unspecified properties are inherited.
-    pub fn list_style(mut self, style: StyleRefinement) -> Self {
-        self.inner = self.inner.list_style(style);
-        self
-    }
-    /// Refines the blockquote container, including its left border, over the
-    /// resolved theme or explicit style. Unspecified properties are inherited.
-    pub fn blockquote_style(mut self, style: StyleRefinement) -> Self {
-        self.inner = self.inner.blockquote_style(style);
-        self
-    }
-    /// Sets whether a copied selection carries Markdown source or plain text.
-    pub fn selection_format(mut self, value: SelectionFormat) -> Self {
-        self.inner = self.inner.selection_format(value);
-        self
-    }
-    /// Sets whether the view scrolls its own content.
-    pub fn scrollable(mut self, value: bool) -> Self {
-        self.inner = self.inner.scrollable(value);
-        self
-    }
-    /// Sets the motion policy explicitly, overriding [`Self::stream_fade`]'s
-    /// theme timing.
-    pub fn motion(mut self, motion: TextViewMotion) -> Self {
-        self.motion = Some(motion);
-        self
-    }
-    /// Clamps the rendered content to `value` lines.
-    pub fn max_lines(mut self, value: usize) -> Self {
-        self.inner = self.inner.max_lines(value);
         self
     }
 
@@ -157,15 +75,6 @@ impl TextView {
         self.inner = self.inner.code_block_actions(f);
         self
     }
-    /// Renders an element in the corner of every table.
-    pub fn table_actions<F, E>(mut self, f: F) -> Self
-    where
-        F: Fn(&TableData, &mut Window, &mut App) -> E + Send + Sync + 'static,
-        E: IntoElement,
-    {
-        self.inner = self.inner.table_actions(f);
-        self
-    }
     /// Handles link clicks instead of opening the URL.
     pub fn on_link_click<F>(mut self, f: F) -> Self
     where
@@ -173,92 +82,6 @@ impl TextView {
     {
         self.inner = self.inner.on_link_click(f);
         self
-    }
-    /// Replaces each link before it is drawn; `None` draws it as plain text.
-    /// See [`gpui_base::text::TextView::link`].
-    pub fn link<F>(mut self, f: F) -> Self
-    where
-        F: Fn(&gpui_base::text::Link, &App) -> Option<gpui_base::text::Link>
-            + Send
-            + Sync
-            + 'static,
-    {
-        self.inner = self.inner.link(f);
-        self
-    }
-    /// Shows an application-supplied tooltip beside the pointer over a link.
-    /// The tooltip is cached until a different destination is shown.
-    pub fn link_tooltip<F>(mut self, builder: F) -> Self
-    where
-        F: Fn(&SharedString, &mut Window, &mut App) -> AnyView + Send + Sync + 'static,
-    {
-        self.inner = self.inner.link_tooltip(builder);
-        self
-    }
-    /// Calls `f` with a link's URL when the pointer moves onto it, and with
-    /// `None` when it leaves, or when the link scrolls out or the view is
-    /// removed, for a browser-style status line.
-    pub fn on_link_hover<F>(mut self, f: F) -> Self
-    where
-        F: Fn(Option<&SharedString>, &mut Window, &mut App) + Send + Sync + 'static,
-    {
-        self.inner = self.inner.on_link_hover(f);
-        self
-    }
-    /// Makes Markdown task list checkboxes clickable, reporting the clicked
-    /// item's new checked state and where it and its marker are in the source.
-    pub fn on_task_toggle<F>(mut self, f: F) -> Self
-    where
-        F: Fn(&TaskToggleEvent, &mut Window, &mut App) + Send + Sync + 'static,
-    {
-        self.inner = self.inner.on_task_toggle(f);
-        self
-    }
-    /// Scrolls a container that ignores scroll requests to the line of
-    /// `TextViewState::reveal_range`, with the line's window bounds.
-    pub fn on_reveal<F>(mut self, f: F) -> Self
-    where
-        F: Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static,
-    {
-        self.inner = self.inner.on_reveal(f);
-        self
-    }
-    /// Sets which Markdown extensions the parser accepts.
-    pub fn markdown_extensions(mut self, value: MarkdownExtensions) -> Self {
-        self.inner = self.inner.markdown_extensions(value);
-        self
-    }
-
-    /// Parses custom block nodes out of the Markdown AST.
-    pub fn markdown_block_parser<F>(mut self, parser: F) -> Self
-    where
-        F: for<'a> Fn(&markdown::mdast::Node, &MarkdownParseContext<'a>) -> Option<MarkdownNode>
-            + Send
-            + Sync
-            + 'static,
-    {
-        self.inner = self.inner.markdown_block_parser(parser);
-        self
-    }
-    /// Renders the custom block nodes named `name`.
-    pub fn markdown_block_renderer<F, E>(
-        mut self,
-        name: impl Into<SharedString>,
-        renderer: F,
-    ) -> Self
-    where
-        F: Fn(&MarkdownNode, &mut Window, &mut App) -> E + Send + Sync + 'static,
-        E: IntoElement,
-    {
-        self.inner = self.inner.markdown_block_renderer(name, renderer);
-        self
-    }
-    /// Applies a plugin, which may install any of the hooks above.
-    pub fn plugin<P>(self, plugin: P) -> Self
-    where
-        P: TextViewPlugin,
-    {
-        plugin.setup(self)
     }
 }
 
@@ -307,20 +130,6 @@ impl Element for TextView {
                 crate::ActiveTheme::theme(cx),
                 style,
             ));
-        }
-        let motion = self.motion.clone().or_else(|| {
-            self.stream_fade.map(|fade| {
-                if !fade {
-                    return TextViewMotion::default();
-                }
-                TextViewMotion::default()
-                    .with_stream_fade(STREAM_FADE)
-                    .with_stream_fade_stagger(STREAM_FADE_STAGGER)
-                    .with_stream_fade_easing(Easing::EaseOut)
-            })
-        });
-        if let Some(motion) = motion {
-            inner = inner.motion(motion);
         }
         let mut element = inner.into_any_element();
         let layout_id = element.request_layout(window, cx);
@@ -442,21 +251,6 @@ fn refine_highlight_style(style: &mut HighlightStyle, refinement: HighlightStyle
     }
 }
 
-/// A bundle of [`TextView`] configuration that can be applied in one call.
-pub trait TextViewPlugin {
-    /// Applies this plugin's configuration to `text_view`.
-    fn setup(self, text_view: TextView) -> TextView;
-}
-impl<P> TextViewPlugin for P
-where
-    P: MarkdownPlugin,
-{
-    fn setup(self, mut text_view: TextView) -> TextView {
-        text_view.inner = text_view.inner.plugin(self);
-        text_view
-    }
-}
-
 /// Either a plain string or a rich [`TextView`].
 #[derive(IntoElement, Clone)]
 pub enum Text {
@@ -484,13 +278,6 @@ impl From<TextView> for Text {
     }
 }
 impl Text {
-    /// Sets the style for the [`TextView`]. Does nothing for a plain string.
-    pub fn style(self, style: TextViewStyle) -> Self {
-        match self {
-            Self::String(value) => Self::String(value),
-            Self::TextView(view) => Self::TextView(Box::new(view.style(style))),
-        }
-    }
     pub(crate) fn get_text(&self, cx: &App) -> SharedString {
         match self {
             Self::String(value) => value.clone(),
@@ -542,10 +329,9 @@ mod tests {
     impl Render for StatelessMarkdown {
         fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
             self.renders.fetch_add(1, Ordering::Relaxed);
-            div().child(
-                super::markdown(include_str!("../../../../examples/fixtures/test.md"))
-                    .markdown_block_parser(|_, _| None),
-            )
+            div().child(super::markdown(include_str!(
+                "../../../../examples/fixtures/test.md"
+            )))
         }
     }
 

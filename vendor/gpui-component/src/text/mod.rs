@@ -3,15 +3,8 @@
 mod compat;
 mod style;
 
-pub use compat::{
-    Text, TextView, TextViewLayoutState, TextViewPlugin, TextViewPrepaintState, html, markdown,
-};
-pub use gpui_base::text::{
-    CaretAffinity, InlineElement, InlineRenderContext, MarkdownBlockParserFn,
-    MarkdownBlockRenderFn, MarkdownExtensions, MarkdownNode, MarkdownParseContext, MarkdownPlugin,
-    RangeHighlight, RangeHighlightError, RenderedText, SelectionFormat, SourceHit, TableData,
-    TaskToggleEvent, TextViewMotion, TextViewState, markdown_ast,
-};
+pub use compat::{Text, TextView, TextViewLayoutState, TextViewPrepaintState, html, markdown};
+pub use gpui_base::text::{RangeHighlightError, RenderedText, TextViewState};
 pub use style::TextViewStyle;
 
 use std::cell::RefCell;
@@ -207,7 +200,6 @@ mod tests {
                 &LanguageConfig::new(
                     lang.clone(),
                     tree_sitter_json::LANGUAGE.into(),
-                    vec![],
                     "(number) @number",
                     "",
                     "",
@@ -337,15 +329,6 @@ mod tests {
         assert_eq!(style.table().corner_radii.bottom_right, square);
     }
 
-    #[gpui::test]
-    fn component_initialization_installs_default_code_highlighting(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-
-        cx.update(|cx| {
-            assert!(gpui_base::TextViewDefaults::global(cx).has_code_block_highlighter());
-        });
-    }
-
     #[test]
     fn test_text_view_builder() {
         let mut style = super::TextViewStyle::default();
@@ -353,10 +336,7 @@ mod tests {
 
         let _: super::TextView = super::markdown("# compatible")
             .style(style)
-            .selectable(true)
-            .scrollable(true)
-            .image_source(|uri| gpui::ImageSource::from(std::path::PathBuf::from(uri.as_ref())))
-            .on_task_toggle(|_event, _, _| {});
+            .selectable(true);
     }
 
     #[test]
@@ -404,39 +384,6 @@ mod tests {
         assert_eq!(style.table().corner_radii.bottom_left, radius);
         assert_eq!(style.table().corner_radii.bottom_right, radius);
         assert_eq!(style.table().overflow.x, Some(gpui::Overflow::Scroll));
-    }
-
-    #[test]
-    fn legacy_partial_styles_refine_component_theme_defaults() {
-        let theme = Theme::default();
-        let mut table_head = gpui::StyleRefinement::default();
-        table_head.text.font_weight = Some(gpui::FontWeight::BOLD);
-        let inline_code = gpui::HighlightStyle {
-            font_style: Some(gpui::FontStyle::Italic),
-            ..Default::default()
-        };
-
-        let style = super::compat::resolve_component_style(
-            &theme,
-            super::TextViewStyle::default()
-                .table_head(table_head)
-                .inline_code(inline_code),
-        );
-
-        assert_eq!(style.table_head().background, Some(theme.table_head.into()));
-        assert_eq!(
-            style.table_head().text.color,
-            Some(theme.table_head_foreground)
-        );
-        assert_eq!(
-            style.table_head().text.font_weight,
-            Some(gpui::FontWeight::BOLD)
-        );
-        assert_eq!(style.inline_code().background_color, Some(theme.accent));
-        assert_eq!(
-            style.inline_code().font_style,
-            Some(gpui::FontStyle::Italic)
-        );
     }
 
     #[test]

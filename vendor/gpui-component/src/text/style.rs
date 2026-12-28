@@ -120,32 +120,22 @@ impl TextViewStyle {
         self.code_block = style;
         self
     }
-    /// Set style for inline code spans.
-    pub fn inline_code(mut self, style: HighlightStyle) -> Self {
-        self.inline_code = style;
-        self
-    }
+
     /// Set extra style for the table container.
     ///
     /// Set `overflow_x: scroll` on the refinement for adaptive layout: cells
     /// wrap as the frame narrows, and once columns reach their minimum width
     /// the table scrolls horizontally instead of shrinking further.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn table(mut self, style: StyleRefinement) -> Self {
         self.table = style;
         self
     }
+
     /// Set extra style for the table header row.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn table_head(mut self, style: StyleRefinement) -> Self {
         self.table_head = style;
-        self
-    }
-    /// Set extra style for each table cell.
-    ///
-    /// With the scroll table layout, `white_space: nowrap` here keeps cells
-    /// on a single line and the table scrolls whenever the content is wider
-    /// than the frame.
-    pub fn table_cell(mut self, style: StyleRefinement) -> Self {
-        self.table_cell = style;
         self
     }
 }
