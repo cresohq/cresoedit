@@ -14,7 +14,8 @@
 //! stopped. `overdue_tasks` covers tasks that a busy macOS run loop leaves waiting while a window
 //! animates. `offscreen_blocks` covers the long chat answers
 //! of which only the blocks in view are laid out, and `a11y_updates` the accessibility tree
-//! updates that hold only what changed.
+//! updates that hold only what changed. `scroll_layers` covers the memory of scrolled content that
+//! an idle window gives back.
 #![expect(
     clippy::panic,
     reason = "a test fails when its window or elements are missing"
@@ -30,6 +31,7 @@ mod native_menu_pointer;
 mod offscreen_blocks;
 mod overdue_tasks;
 mod overscroll_return;
+mod scroll_layers;
 mod scroll_state;
 mod speech_levels;
 mod speech_tail;

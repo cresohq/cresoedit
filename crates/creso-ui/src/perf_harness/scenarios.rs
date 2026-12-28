@@ -10,6 +10,8 @@
 // Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
 #[cfg(not(target_os = "linux"))]
 mod chat_mark;
+// The memory of a scrolled chat; checks state, not render counts.
+mod chat_memory;
 #[cfg(not(target_os = "linux"))]
 mod chat_search;
 // Uses the chat hooks of `chat_tabs`; a layout check without render counts.

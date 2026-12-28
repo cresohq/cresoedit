@@ -1181,6 +1181,21 @@ impl WgpuRenderer {
         self.max_texture_size
     }
 
+    /// CresoEdit patch: releases the scroll layer tiles the core no longer
+    /// composites, and the bind groups that keep their textures alive.
+    pub fn release_scroll_layers(&mut self) {
+        let Some(core) = self.core_mut() else {
+            return;
+        };
+        crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
+        core.fast_frame.bind_groups = Default::default();
+        // wgpu frees what finished frames used when it is polled or gets the
+        // next frame, which an idle window does not draw.
+        if let Err(error) = core.resources.device.poll(wgpu::PollType::Poll) {
+            log::warn!("Could not free the scroll layer tiles yet: {error}");
+        }
+    }
+
     pub fn draw(&mut self, scene: &Scene) -> bool {
         #[cfg(target_family = "wasm")]
         if self.device_lost() {

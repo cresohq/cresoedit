@@ -8,6 +8,8 @@
 
 pub(crate) mod background;
 pub(crate) mod hover_freeze;
+// CresoEdit patch
+pub(crate) mod idle_drop;
 pub(crate) mod input;
 pub(crate) mod invalidate;
 pub(crate) mod lists;
@@ -65,6 +67,8 @@ pub(crate) struct WindowLayers {
     pub(crate) wheel: wheel::WheelDispatch,
     /// When the last wheel event came, for hover to be held still a while.
     pub(crate) hover_freeze: hover_freeze::HoverFreeze,
+    /// CresoEdit patch: drops the layers a while after the last scroll.
+    pub(crate) idle_drop: idle_drop::IdleDrop,
 }
 
 impl Default for WindowLayers {
@@ -83,6 +87,7 @@ impl Default for WindowLayers {
             window_size: None,
             wheel: wheel::WheelDispatch::default(),
             hover_freeze: hover_freeze::HoverFreeze::default(),
+            idle_drop: idle_drop::IdleDrop::default(),
         }
     }
 }
@@ -142,6 +147,8 @@ pub(crate) fn active(window: &Window, cx: &App) -> bool {
 pub(crate) fn finish_frame(window: &mut Window) {
     scroll_to_bottom::drop_quiet_scrolls_to_bottom();
     policy::drop_layers_on_resize(window);
+    // CresoEdit patch
+    idle_drop::finish_frame(window);
     let layers = &mut window.fast_layers;
     let frame = layers.frame;
     policy::finish_frame(layers);

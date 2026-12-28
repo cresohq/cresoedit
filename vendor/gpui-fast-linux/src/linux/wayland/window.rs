@@ -2170,6 +2170,13 @@ impl PlatformWindow for WaylandWindow {
         crate::fast::composition::wayland::draw_composed(self, scene)
     }
 
+    // CresoEdit patch
+    fn release_scroll_layers(&self) {
+        if let Some(renderer) = &mut self.borrow_mut().renderer {
+            renderer.release_scroll_layers();
+        }
+    }
+
     fn enable_window_composition(&self) -> anyhow::Result<()> {
         crate::fast::composition::wayland::enable_window_composition(self)
     }

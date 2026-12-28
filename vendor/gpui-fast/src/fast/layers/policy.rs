@@ -440,6 +440,10 @@ pub(crate) fn decide(
         }
         Decision::Bypass => {}
     }
+    // CresoEdit patch
+    if decision != Decision::Bypass {
+        super::idle_drop::note_layer(window, cx, scrolled);
+    }
     decision
 }
 

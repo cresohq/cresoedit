@@ -32,6 +32,8 @@ mod inline_attachments;
 mod input;
 mod linked_paths;
 mod option_picker;
+#[cfg(test)]
+mod perf_support;
 mod profiles;
 mod provider_icon;
 mod rail_selection;

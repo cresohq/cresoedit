@@ -1336,6 +1336,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn draw_composed(&self, scene: crate::fast::composition::ComposedScene<'_>) {
         crate::fast::composition::draw_uncomposed(self, scene)
     }
+    /// CresoEdit patch: releases the tiles of the window's scroll layers, which
+    /// the core dropped. A renderer without it keeps them until it has drawn
+    /// enough frames without them.
+    fn release_scroll_layers(&self) {}
     fn enable_window_composition(&self) -> Result<()> {
         crate::fast::composition::unsupported("window composition")
     }

@@ -1840,6 +1840,13 @@ impl PlatformWindow for X11Window {
         crate::fast::composition::x11::draw_composed(self, scene)
     }
 
+    // CresoEdit patch
+    fn release_scroll_layers(&self) {
+        if let Some(renderer) = &mut self.0.state.borrow_mut().renderer {
+            renderer.release_scroll_layers();
+        }
+    }
+
     fn enable_window_composition(&self) -> anyhow::Result<()> {
         crate::fast::composition::x11::enable_window_composition(self)
     }

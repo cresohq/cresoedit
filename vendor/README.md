@@ -91,6 +91,7 @@ GPUI with the retained (`gpui-fast`) renderer. Files that differ from the publis
 | `src/window.rs` (`set_dirty` callers) | Two callers pass the time the `profiler` feature asks for, so the crate builds with that feature, which `gpui-base`'s own tests turn on. |
 | `src/window.rs` (`Window::sync_mouse_position`) | Public method that re-reads the pointer position from the platform window. The macOS native menu (`vendor/gpui-component`) calls it when its AppKit tracking loop returns, because that loop takes the mouse moves and the window kept hit testing at the right-click position. Test: `vendor_patch_tests::native_menu_pointer`. *Not proposed upstream.* |
 | `src/fast/layout_key.rs` (`Window::list_row_width`, `Window::request_unretained_layout`, `Window::layout_as_keyed_root`) | What `TextView::skip_offscreen_blocks` (patch in `vendor/gpui-base`) needs: the width of the `list` row being laid out, a layout node that keeps the view around it from being laid out again from its last frame's nodes, and layout keys for elements laid out during prepaint. Tests: `vendor_patch_tests::offscreen_blocks`. *Not proposed upstream.* |
+| `src/fast/layers/idle_drop.rs` (new), `src/fast/layers/mod.rs`, `src/fast/layers/policy.rs` (`decide`), `src/platform.rs` (`PlatformWindow::release_scroll_layers`) | A window drops its scroll layers and their tiles 3 s after the last scroll. Upstream drops them after 120 frames without use, and an idle window draws none, so a scrolled chat stayed in memory. The first scroll with a layer starts one timer that ends with the drop. If the last frame was drawn from layers, the window is drawn once more; after a wheel, `hover_freeze` has already drawn that frame. `Window::drop_scroll_layers` does the same at once (archiving a chat). `held_scroll_layers` and `drawn_frames` are for tests (#717). Tests: `vendor_patch_tests::scroll_layers`, scenario `chat_memory`. *Not proposed upstream.* |
 
 **Dropped in 0.1.24 (now upstream):** the splice offset-read and gap state patches in
 `src/fast/splice.rs` / `src/fast/layers/invalidate.rs` (upstream #274 declines a splice only when a
@@ -173,6 +174,7 @@ The Linux platform layer of GPUI (Wayland and X11; library crate name `gpui_plat
 | `src/linux/wayland.rs`, `src/linux.rs`, `src/gpui_platform_linux.rs` | Module registration and the `external_activation` / `keyboard_shortcuts_inhibit` exports. |
 | `src/linux/wayland/early_modifiers.rs` (new), `src/linux/wayland/client.rs` (`wl_keyboard` `Keymap`, `Modifiers`, `Key`; `apply_modifier_mask`), `src/linux/wayland.rs` | Keyboard events before the first keymap no longer unwrap the missing `keymap_state` and crash. A `Modifiers` event keeps its mask (`EarlyModifiers`) and the `Keymap` event applies it, so modifiers and Caps Lock are right at once and the focused window gets a `ModifiersChanged`; a `Key` event is dropped. Seen on headless sway after `wtype` created virtual keyboards (#610). Tests: `early_modifiers.rs`, `client::tests::early_modifiers_apply_to_the_keymap_that_arrives` (real xkb state). *Not proposed upstream.* |
 | `src/linux/wayland/window.rs`, `src/linux/x11/window.rs` (`a11y_tree_update_with`) | The accessibility update is made inside `update_if_active`, while the adapter cannot be activated by its own thread; see `window/a11y/delta.rs` in `vendor/gpui-fast`. *Not proposed upstream.* |
+| `src/linux/wayland/window.rs`, `src/linux/x11/window.rs` (`release_scroll_layers`) | Passes the drop of the scroll layers on to the window's renderer (#717). The renderers of composition surfaces and popups, which CresoEdit does not scroll in, keep upstream's count of 120 frames. *Not proposed upstream.* |
 | `src/linux/power.rs` | Disables the upstream `mod tests` (`#[cfg(any())]`) because upstream 0.1.23 and 0.1.24 were published without the `async-io` dev-dependency that `monitors_profiles_and_service_restarts` imports, which otherwise prevents `cargo test --locked -p gpui-fast-linux --lib` from compiling. |
 
 **Why (clipboard):** upstream reads only text and images from the clipboard. A file manager offers
@@ -231,6 +233,7 @@ crate:
 | `Cargo.toml` (`gpui`) | `gpui-fast` is required as `=0.1.24` instead of `^0.1.24`, like the siblings (#261). |
 | `src/fast/parallel.rs` (new), `src/wgpu_renderer.rs` (`create_shader_modules`, `create_pipelines_with_modules`) | The two shader modules and the nine render pipelines are created on scoped threads of their own (`fast::parallel::map`) instead of one after another. The driver compiles a pipeline while `create_render_pipeline` runs; with a cold shader cache (first start, driver update, and every launch of the editor bench, which uses a fresh `XDG_CACHE_HOME`) that took ~180 ms before the first frame on Intel/Mesa and now takes ~50 ms, the time of the slowest pipeline (#627). *Not proposed upstream.* |
 | `src/fast/pipeline_cache.rs` (new), `src/wgpu_context.rs` (`fast_pipelines`), `src/wgpu_renderer.rs` (`shared_pipelines`, `WgpuResources::pipelines` is an `Arc`), `src/fast/layers/rounded_clip_texture_tests.rs` | Shader modules and pipelines are built once per device and key (surface format, alpha mode, dual-source blending, texture instance data) and shared by every renderer of the context: the window, its composition surfaces, popups, and the window again after its alpha mode changes (Wayland windows start transparent and turn opaque once the compositor draws the decorations, which translated the shaders again before the first frame). wgpu deduplicates bind group layouts with the same entries, so one renderer's pipelines accept another's bind groups. A recovered device gets a new context and so an empty cache (#627). *Not proposed upstream.* |
+| `src/wgpu_renderer.rs` (`WgpuRenderer::release_scroll_layers`) | Clears the tile cache and the bind groups that keep its textures alive, and polls the device, because wgpu otherwise frees textures only with the next frame (#717). See the note below for the other renderers. *Not proposed upstream.* |
 
 **Testing:** the crate's own suite needs files from its upstream repository and does not build
 here. `fast::parallel` and `fast::pipeline_cache` have unit tests that need no GPU
@@ -238,6 +241,14 @@ here. `fast::parallel` and `fast::pipeline_cache` have unit tests that need no G
 start a release build on Linux with `RUST_LOG=gpui_renderer_wgpu=debug` and a fresh
 `XDG_CACHE_HOME`: "Building GPU objects" appears once per alpha mode, not once per window or menu,
 and the window appears ~130 ms sooner than with the published crate.
+
+**macOS and Windows (#717):** `gpui-fast-apple` and `gpui-fast-d3d11` come from crates.io and are
+not patched. There the core drops the layers' content as on Linux, but the renderer keeps the tile
+textures (at most 64 MiB per window) until the window has drawn 120 more frames
+(`LAYER_KEEP_FRAMES` in their `src/fast/layers/tile_cache.rs`). Both have `TileCache::clear`; what
+is missing is a public method on `MetalRenderer` / `DirectXRenderer` that calls it, and
+`release_scroll_layers` in the `PlatformWindow` of `gpui-fast-macos` / `gpui-fast-windows` that
+calls that method.
 
 **Upgrading:** the vendored copy must have exactly the version `gpui-fast-linux` asks for
 (`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
