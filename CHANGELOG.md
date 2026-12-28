@@ -15,6 +15,7 @@ announcement start with these bullets.
 - **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
 - **Less memory while reading long chats:** a chat now keeps only the long answers near the visible ones ready to draw, not every one you scrolled past. After scrolling over 180 messages with long answers on Linux, CresoEdit needs about 30 MB less memory, and scrolling on hardly adds any more. Answers you scroll back to look the same and stay in the same place.
 - **Less memory with a project open:** the list of symbols behind **Go to Symbol**, **Go to Definition**, and the completion menu is stored more compactly. With CresoEdit's own source code open (about 69,000 symbols), CresoEdit needs about 10 MB less memory on Linux. The results are the same.
+- **Smaller app:** CresoEdit no longer contains two versions of its WebAssembly engine, or code for image formats it never opened. On Linux, the program is about 9 MB smaller and needs about 10 MB less memory. Your extensions, language packs, and image formats work as before.
 
 ### Fixes
 

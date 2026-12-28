@@ -36,18 +36,11 @@ gpui_scheduler = { path = "../creso-kit-scheduler", package = "creso-kit-schedul
 gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
 image = { version = "0.25.1", default-features = false, features = [
     "bmp",
-    "dds",
-    "exr",
-    "ff",
     "gif",
-    "hdr",
     "ico",
     "jpeg",
     "png",
     "pnm",
-    "qoi",
-    "rayon",
-    "tga",
     "tiff",
     "webp",
 ] }

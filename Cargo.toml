@@ -126,12 +126,13 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter = { version = "0.27.2", features = ["wasm"] }
 ureq = "3.5"
-rodio = "0.20"
+# Plays our own PCM only: no file decoders.
+rodio = { version = "0.20", default-features = false }
 vt100 = "0.18"
 tempfile = "3"
 wait-timeout = "0.2"
 xattr = "1"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Legacy .xls workbooks (read-only); .xlsx is read and written by creso-workbook itself.
 calamine = "0.40"
 # Builds legacy .xls fixtures in tests.

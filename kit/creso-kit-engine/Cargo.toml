@@ -52,18 +52,11 @@ icu_properties = { version = "2.4.0", features = ["compiled_data"], default-feat
 icu_segmenter = { version = "2.3.0", features = ["compiled_data"], default-features = false }
 image = { version = "0.25.1", default-features = false, features = [
     "bmp",
-    "dds",
-    "exr",
-    "ff",
     "gif",
-    "hdr",
     "ico",
     "jpeg",
     "png",
     "pnm",
-    "qoi",
-    "rayon",
-    "tga",
     "tiff",
     "webp",
 ] }
@@ -97,7 +90,7 @@ serde = { version = "1.0", features = ["rc", "derive"] }
 serde_json = { version = "1.0.144", features = ["preserve_order", "raw_value"] }
 slotmap = "1.0.6"
 smallvec = { version = "1.6", features = ["union", "const_new"] }
-spin = { version = "0.10", default-features = false, features = [
+spin = { version = "0.9", default-features = false, features = [
     "mutex",
     "spin_mutex",
     "lock_api",

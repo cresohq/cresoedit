@@ -273,9 +273,9 @@ check_dependencies() {
         echo "ERROR: Install cargo-deny with: cargo install --locked cargo-deny --version 0.22.2" >&2
         return 1
     fi
-    # Duplicate versions are reported by the CI dependency job. Here, show
-    # policy errors and the check summary alongside the compiler checks.
-    cargo deny --locked --log-level error check --show-stats
+    # A second version of a package fails unless `skip` in deny.toml gives the reason, and so does an
+    # entry there that is no longer needed.
+    cargo deny --locked --log-level error check --show-stats -D unmatched-skip -D unnecessary-skip
 }
 
 # Quick check while working on a change: the source checks, then Clippy, rustdoc, and tests only

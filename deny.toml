@@ -2,11 +2,12 @@
 # Docs: https://embarkstudios.github.io/cargo-deny/
 
 [graph]
-# CresoEdit ships for macOS and Linux; ignore platform-specific crates for other targets.
+# The platforms CresoEdit ships for; ignore platform-specific crates for other targets.
 targets = [
     "aarch64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
 ]
 all-features = false
 
@@ -54,11 +55,83 @@ confidence-threshold = 0.9
 ignore = true
 
 [bans]
-# The UI kit pulls in many duplicate versions we cannot control; report, don't fail.
-multiple-versions = "warn"
+# Every version of a package beyond one needs an entry here, so a new duplicate fails the check. Before
+# you add one, try to get rid of it: update our manifests, or `cargo update -p <package>`. The entry
+# names the older version and what holds it back. check.sh rejects entries that are no longer needed.
+multiple-versions = "deny"
+multiple-versions-include-dev = true
 wildcards = "deny"
 allow-wildcard-paths = true
 highlight = "all"
+skip = [
+    # Audio: cpal 0.15, which rodio 0.20 and the kit's microphone use. Newer versions change the API.
+    { crate = "bitflags@1", reason = "coreaudio-rs of cpal 0.15, lsp-types, rust-i18n, portable-pty" },
+    { crate = "mach2@0.4", reason = "cpal 0.15" },
+    { crate = "windows@0.54", reason = "cpal 0.15" },
+    { crate = "windows-core@0.54", reason = "windows 0.54 of cpal" },
+    { crate = "windows-result@0.1", reason = "windows 0.54 of cpal" },
+    # Wasmtime 48, which tree-sitter 0.27 prescribes.
+    { crate = "gimli@0.33", reason = "wasmtime 48; backtrace has 0.34" },
+    { crate = "object@0.39", reason = "wasmtime 48; backtrace has 0.40" },
+    { crate = "mach2@0.6", reason = "wasmtime 48; starship-battery and the kit have 0.7" },
+    { crate = "hashbrown@0.16", reason = "gimli 0.33 of wasmtime 48, gpu-allocator" },
+    { crate = "sha2@0.10", reason = "wasmtime 48 and cranelift; rust-embed has 0.11" },
+    { crate = "digest@0.10", reason = "sha2 0.10" },
+    { crate = "block-buffer@0.10", reason = "sha2 0.10" },
+    { crate = "crypto-common@0.1", reason = "sha2 0.10" },
+    { crate = "cpufeatures@0.2", reason = "sha2 0.10" },
+    # Fonts and drawing: cosmic-text 0.19 (newest) is behind usvg 0.49.
+    { crate = "fontdb@0.23", reason = "cosmic-text 0.19" },
+    { crate = "harfrust@0.5", reason = "cosmic-text 0.19" },
+    { crate = "skrifa@0.40", reason = "cosmic-text 0.19; the kit follows it" },
+    { crate = "read-fonts@0.37", reason = "skrifa 0.40" },
+    { crate = "font-types@0.11", reason = "skrifa 0.40" },
+    { crate = "dirs@5", reason = "zed-font-kit 0.14" },
+    { crate = "dirs-sys@0.4", reason = "dirs 5" },
+    { crate = "windows-sys@0.48", reason = "dirs 5" },
+    { crate = "windows-targets@0.48", reason = "windows-sys 0.48 of dirs 5; windows 0.54 has 0.52" },
+    { crate = "windows_x86_64_gnu@0.48", reason = "windows-targets 0.48" },
+    { crate = "windows_x86_64_msvc@0.48", reason = "windows-targets 0.48" },
+    { crate = "rustc-hash@1", reason = "naga and wgpu-core 31" },
+    { crate = "miniz_oxide@0.8", reason = "png 0.18" },
+    { crate = "quick-error@1", reason = "rusty-fork of proptest; image has 2.0" },
+    # Linux desktop.
+    { crate = "zbus@5", reason = "accesskit_unix, atspi and keepawake; creso-core uses the same, see vendor/README.md" },
+    { crate = "zbus_macros@5", reason = "zbus 5" },
+    { crate = "hashbrown@0.14", reason = "zed-xim 0.3" },
+    { crate = "quick-xml@0.41", reason = "wayland-scanner 0.31" },
+    # macOS: accesskit_macos 0.27.
+    { crate = "objc2@0.5", reason = "accesskit_macos 0.27" },
+    { crate = "objc2-app-kit@0.2", reason = "accesskit_macos 0.27" },
+    { crate = "objc2-foundation@0.2", reason = "accesskit_macos 0.27" },
+    # Terminal: portable-pty 0.9 (newest).
+    { crate = "nix@0.28", reason = "portable-pty 0.9; starship-battery has 0.31" },
+    { crate = "cfg_aliases@0.1", reason = "nix 0.28" },
+    { crate = "winreg@0.10", reason = "portable-pty 0.9" },
+    { crate = "thiserror@1", reason = "filedescriptor of portable-pty, win32job" },
+    { crate = "thiserror-impl@1", reason = "thiserror 1" },
+    # Network and random numbers.
+    { crate = "base64@0.22", reason = "axum 0.8; our crates use the same" },
+    { crate = "getrandom@0.2", reason = "ring 0.17" },
+    { crate = "getrandom@0.3", reason = "rand 0.9" },
+    { crate = "rand@0.9", reason = "tungstenite 0.29 of axum, the kit; only proptest has 0.10" },
+    { crate = "rand_core@0.9", reason = "rand 0.9" },
+    { crate = "windows-sys@0.61", reason = "nearly everything; only zbus 6 has 0.101" },
+    { crate = "windows-link@0.2", reason = "nearly everything; only windows-sys 0.101 of zbus 6 has 0.101" },
+    # Build tools and macros: not in the program, or only in its build.
+    { crate = "itertools@0.11", reason = "rust-i18n 4.2" },
+    { crate = "toml@0.8", reason = "rust-i18n 4.2; our crates use the same" },
+    { crate = "toml_edit@0.22", reason = "toml 0.8" },
+    { crate = "toml_datetime@0.6", reason = "toml 0.8" },
+    { crate = "serde_spanned@0.6", reason = "toml 0.8" },
+    { crate = "winnow@0.7", reason = "toml 0.8, and toml 0.9 of cbindgen" },
+    { crate = "toml@0.9", reason = "cbindgen 0.29, macOS builds" },
+    { crate = "toml_datetime@0.7", reason = "toml 0.9 of cbindgen" },
+    { crate = "itertools@0.13", reason = "bindgen 0.72" },
+    { crate = "shlex@1", reason = "bindgen 0.72" },
+    { crate = "syn@2", reason = "many macro crates have not moved to 3 yet" },
+    { crate = "convert_case@0.10", reason = "derive_more 2.1; proptest has 0.11" },
+]
 
 [sources]
 unknown-registry = "deny"

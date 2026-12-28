@@ -35,11 +35,11 @@ anyhow = "1"
 data-url = "0.3"
 futures = "0.3"
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine" }
-html5ever = "0.27"
+html5ever = "0.40"
 image = { version = "0.25", optional = true, default-features = false }
 lsp-types = { version = "0.97.0", features = ["proposed"] }
 markdown = { version = "1.0.0", features = ["serde"] }
-markup5ever_rcdom = "0.3.0"
+markup5ever_rcdom = "0.40"
 regex = "1"
 ropey = { version = "=2.0.0-beta.1", features = [
     "metric_chars",
@@ -66,7 +66,7 @@ gpui_platform = { path = "../creso-kit-platform", package = "creso-kit-platform"
     "wayland",
     "x11",
 ] }
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["png"] }
 indoc = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -74,14 +74,22 @@ ashpd = { version = "0.14", features = ["async-io", "settings"], default-feature
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = [
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
     "NSAccessibility",
     "NSEvent",
+    "NSResponder",
     "NSView",
     "NSWindow",
     "NSWorkspace",
+    "objc2-core-foundation",
 ] }
-objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSGeometry",
+    "NSString",
+    "objc2-core-foundation",
+] }
 raw-window-handle = "0.6.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]

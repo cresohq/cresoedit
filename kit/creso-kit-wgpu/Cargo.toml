@@ -27,23 +27,7 @@ etagere = "0.3"
 font-kit = { version = "0.14.1-zed", optional = true, default-features = false, package = "zed-font-kit" }
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
 gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
-image = { version = "0.25.1", optional = true, default-features = false, features = [
-    "bmp",
-    "dds",
-    "exr",
-    "ff",
-    "gif",
-    "hdr",
-    "ico",
-    "jpeg",
-    "png",
-    "pnm",
-    "qoi",
-    "rayon",
-    "tga",
-    "tiff",
-    "webp",
-] }
+image = { version = "0.25.1", optional = true, default-features = false }
 itertools = "0.14.0"
 log = { version = "0.4", features = ["std"], default-features = false }
 parking_lot = "0.12.1"
@@ -57,7 +41,6 @@ unicode-bidi = { version = "0.3.18", features = ["hardcoded-data"], default-feat
 unicode-segmentation = "1.10"
 wgpu = { version = "31.0.1", default-features = false, features = [
     "std",
-    "metal",
     "gles",
     "vulkan",
     "wgsl",
@@ -70,7 +53,7 @@ serde_json = "1"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
-image = "0.25.1"
+image = { version = "0.25.1", default-features = false, features = ["png"] }
 naga = { version = "31", features = ["wgsl-in"] }
 
 # The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.

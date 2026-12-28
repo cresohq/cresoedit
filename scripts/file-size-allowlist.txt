@@ -28,7 +28,7 @@ kit/creso-kit-base/src/scrollbar.rs 3438
 kit/creso-kit-base/src/slider.rs 1547
 kit/creso-kit-base/src/test_support.rs 835
 kit/creso-kit-base/src/text/format/html.rs 1508
-kit/creso-kit-base/src/text/format/html5minify/mod.rs 936
+kit/creso-kit-base/src/text/format/html5minify/mod.rs 934
 kit/creso-kit-base/src/text/format/markdown.rs 3507
 kit/creso-kit-base/src/text/inline.rs 3324
 kit/creso-kit-base/src/text/inline_flow.rs 3973

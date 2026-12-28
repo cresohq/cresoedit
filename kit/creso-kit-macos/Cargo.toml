@@ -35,23 +35,7 @@ futures = "0.3.34"
 gpui_platform_apple = { path = "../creso-kit-apple", package = "creso-kit-apple" }
 gpui_scheduler = { path = "../creso-kit-scheduler", package = "creso-kit-scheduler" }
 gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
-image = { version = "0.25.1", default-features = false, features = [
-    "bmp",
-    "dds",
-    "exr",
-    "ff",
-    "gif",
-    "hdr",
-    "ico",
-    "jpeg",
-    "png",
-    "pnm",
-    "qoi",
-    "rayon",
-    "tga",
-    "tiff",
-    "webp",
-] }
+image = { version = "0.25.1", default-features = false }
 itertools = "0.14.0"
 log = { version = "0.4", features = ["std"], default-features = false }
 objc2 = "0.6"

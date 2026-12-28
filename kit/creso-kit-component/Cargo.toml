@@ -97,7 +97,15 @@ tree-sitter-rust = "0.24.0"
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "0.6", optional = true }
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSMenu", "NSMenuItem", "NSView"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSCell",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "NSView",
+    "objc2-core-foundation",
+] }
 objc2-av-foundation = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "AVCaptureDevice",
@@ -109,7 +117,13 @@ objc2-avf-audio = { version = "0.3", optional = true, default-features = false, 
     "AVAudioFormat",
     "AVAudioTypes",
 ] }
-objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSGeometry"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSData",
+    "NSGeometry",
+    "NSString",
+    "objc2-core-foundation",
+] }
 objc2-speech = { version = "0.3", optional = true, default-features = false, features = [
     "std",
     "block2",

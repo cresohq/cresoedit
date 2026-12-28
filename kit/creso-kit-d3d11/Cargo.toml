@@ -22,23 +22,7 @@ anyhow = "1.0.86"
 etagere = "0.3"
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
 gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
-image = { version = "0.25.1", optional = true, default-features = false, features = [
-    "bmp",
-    "dds",
-    "exr",
-    "ff",
-    "gif",
-    "hdr",
-    "ico",
-    "jpeg",
-    "png",
-    "pnm",
-    "qoi",
-    "rayon",
-    "tga",
-    "tiff",
-    "webp",
-] }
+image = { version = "0.25.1", optional = true, default-features = false }
 itertools = "0.14.0"
 log = { version = "0.4", features = ["std"], default-features = false }
 parking_lot = "0.12.1"
@@ -62,7 +46,7 @@ find-msvc-tools = "0.1.11"
 
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
-image = "0.25.1"
+image = { version = "0.25.1", default-features = false, features = ["png"] }
 
 # The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
 [lints.rust]
