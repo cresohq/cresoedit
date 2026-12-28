@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::{Format, LookToggle, Session, Workbook};
+use crate::{Format, LookToggle, Session, Workbook, WorkbookError};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -51,4 +51,13 @@ fn rejects_broken_legacy_files() {
         None,
     );
     assert!(broken.is_err());
+}
+
+#[test]
+fn a_sheet_that_cannot_be_read_is_an_error() {
+    let bytes = Arc::from(super::fixture::xls_bytes());
+    assert!(matches!(
+        crate::xls::load_sheet(bytes, "Missing", None),
+        Err(WorkbookError::Legacy(_))
+    ));
 }

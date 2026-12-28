@@ -81,7 +81,9 @@ pub(crate) fn load_sheet(
     let range = workbook
         .worksheet_range(name)
         .map_err(|error| WorkbookError::Legacy(error.to_string()))?;
-    let formulas = workbook.worksheet_formula(name).ok();
+    let formulas = workbook
+        .worksheet_formula(name)
+        .map_err(|error| WorkbookError::Legacy(error.to_string()))?;
     let mut rows: BTreeMap<u32, Row> = BTreeMap::new();
     let mut columns = 0;
     let (top, left) = range.start().unwrap_or((0, 0));
@@ -99,24 +101,22 @@ pub(crate) fn load_sheet(
             .cells
             .insert(column, cell(value, None, style));
     }
-    if let Some(formulas) = formulas {
-        let (top, left) = formulas.start().unwrap_or((0, 0));
-        for (row, column, text) in formulas.used_cells() {
-            if text.is_empty() {
-                continue;
-            }
-            let (row, column) = (top + to_u32(row), left + to_u32(column));
-            columns = columns.max(column + 1);
-            let formula = Formula {
-                text: Arc::from(text.as_str()),
-                kind: FormulaKind::Normal,
-            };
-            let cells = &mut rows.entry(row).or_default().cells;
-            match cells.get_mut(&column) {
-                Some(existing) => existing.formula = Some(formula),
-                None => {
-                    cells.insert(column, cell(Value::Empty, Some(formula), 0));
-                }
+    let (top, left) = formulas.start().unwrap_or((0, 0));
+    for (row, column, text) in formulas.used_cells() {
+        if text.is_empty() {
+            continue;
+        }
+        let (row, column) = (top + to_u32(row), left + to_u32(column));
+        columns = columns.max(column + 1);
+        let formula = Formula {
+            text: Arc::from(text.as_str()),
+            kind: FormulaKind::Normal,
+        };
+        let cells = &mut rows.entry(row).or_default().cells;
+        match cells.get_mut(&column) {
+            Some(existing) => existing.formula = Some(formula),
+            None => {
+                cells.insert(column, cell(Value::Empty, Some(formula), 0));
             }
         }
     }
