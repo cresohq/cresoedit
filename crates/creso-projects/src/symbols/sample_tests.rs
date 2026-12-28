@@ -19,8 +19,10 @@ const EXPECTED: &str = include_str!("fixtures/expected.txt");
 
 /// The files of the sample, which starts each one with a `=== <path>` line.
 fn sample_files() -> impl Iterator<Item = (&'static str, &'static str)> {
+    // JavaScript compares with `===` in the middle of a line.
     SAMPLE
-        .split("=== ")
+        .trim_start_matches("=== ")
+        .split("\n=== ")
         .filter_map(|section| section.split_once('\n'))
 }
 

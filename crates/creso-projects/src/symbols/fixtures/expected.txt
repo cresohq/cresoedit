@@ -68,6 +68,7 @@ search "" 18446744073709551615
   complete_symbols Method Rust src/symbols/completion.rs:48:12 None Some("SymbolIndex") `pub fn complete_symbols(`
   affects_composer Method Rust src/symbols/incremental.rs:110:8 None Some("SymbolIndex") `fn affects_composer(&self, path: &Path) -> bool {`
   is_composer_file Function Rust src/symbols/incremental.rs:118:4 None None `fn is_composer_file(path: &Path) -> bool {`
+  buildThemePicker Function JavaScript web/theme_picker.js:32:17 None None `export function buildThemePicker(themes, { chosenId, desktopId, onPick }) {`
   symbol_completion Function Rust src/symbols/completion.rs:101:12 None None `pub fn symbol_completion(&self, name: &str, language: LanguageId) -> Option<SymbolCompletion> {`
   COMPOSER_FILE_NAMES Const Rust src/symbols/incremental.rs:18:7 None None `const COMPOSER_FILE_NAMES: [&str; 3] = [`
   MAX_SYMBOL_COMPLETION_SCAN Const Rust src/symbols/completion.rs:17:11 None None `pub const MAX_SYMBOL_COMPLETION_SCAN: usize = 65_536;`
@@ -224,11 +225,7 @@ definitions in phone/Composer.kt
   18 Some("edit") -> phone/Composer.kt:42:9 edit Function 640 `fun edit(typed: String, now: Instant) {`
 definitions in web/clipboard.js
   712 Some("legacyCopy") -> web/clipboard.js:27:17 legacyCopy Function 640 `export function legacyCopy(text, doc) {`
-definitions in true;
 definitions in web/theme_picker.js
-definitions in chosenId ? " active" : ""}`);
-definitions in desktopId) row.append(el("span", "theme-row-tag", "Desktop"));
-definitions in null) {
 definitions in scripts/prune.py
   33 Some("outdated") -> scripts/prune.py:31:5 outdated Function 640 `def outdated(tree: Path, before: float) -> list[Path]:`
 definitions in composer.json

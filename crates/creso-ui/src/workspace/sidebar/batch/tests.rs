@@ -4,10 +4,7 @@ use std::path::{Path, PathBuf};
 
 use creso_projects::delete_entries_with_snapshots;
 
-use super::{
-    CopyAction, SidebarCopyOutcome, delete_entries_batch, duplicate_entries_batch,
-    import_entries_batch,
-};
+use super::{CopyAction, SidebarCopyOutcome, duplicate_entries_batch, import_entries_batch};
 
 fn entry_names(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let mut names = fs::read_dir(dir)?
@@ -151,7 +148,7 @@ fn a_deleted_file_without_a_snapshot_is_still_reported() -> Result<(), Box<dyn E
         return Ok(());
     }
 
-    let outcome = delete_entries_batch(vec![locked.clone(), readable.clone()], &root);
+    let outcome = super::delete_entries_batch(vec![locked.clone(), readable.clone()], &root);
     assert!(outcome.error.is_none());
     assert_eq!(outcome.deleted_paths, [locked, readable]);
     assert_eq!(outcome.snapshots.len(), 1);
