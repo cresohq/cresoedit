@@ -112,12 +112,15 @@ pub(crate) fn probe_detached(
         return;
     }
     let thread_name = format!("creso-quota-{}-{local_id}", spec.provider.as_str());
-    let _ = thread::Builder::new().name(thread_name).spawn(move || {
+    let spawned = thread::Builder::new().name(thread_name).spawn(move || {
         if let Some(report) = probe_provider_quota(&spec, force) {
             let usage = Mutex::new(base_usage);
             apply_report_and_emit(local_id, report, &usage, &event_tx, force);
         }
     });
+    if let Err(err) = spawned {
+        tracing::warn!(local_id, %err, "Could not read an account's usage");
+    }
 }
 
 /// Per-session handle for non-blocking ACP quota refreshes.
@@ -185,7 +188,8 @@ impl AcpQuotaRefresher {
             }
         });
 
-        if spawned.is_err() {
+        if let Err(err) = spawned {
+            tracing::warn!(local_id, %err, "Could not refresh an account's usage");
             self.in_flight.store(false, Ordering::Release);
         }
     }

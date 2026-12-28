@@ -154,15 +154,14 @@ fn accept_loop(
                 let guard = ActiveConnectionGuard(Arc::clone(&active));
                 let worker_tokens = Arc::clone(tokens);
                 let worker_handler = Arc::clone(handler);
-                if thread::Builder::new()
+                if let Err(err) = thread::Builder::new()
                     .name(String::from("creso-mcp-conn"))
                     .spawn(move || {
                         let _guard = guard;
                         handle_connection(stream, &worker_tokens, &worker_handler);
                     })
-                    .is_err()
                 {
-                    warn!("Could not spawn CresoEdit MCP connection worker");
+                    warn!(%err, "Could not spawn CresoEdit MCP connection worker");
                 }
             }
             Err(err) => {

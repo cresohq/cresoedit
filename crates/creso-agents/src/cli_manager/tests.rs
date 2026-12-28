@@ -240,3 +240,19 @@ fn cli_manager_commands_strip_appimage_vars() {
         );
     }
 }
+
+#[test]
+fn a_task_that_does_not_start_ends_with_the_reason() -> Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = async_channel::unbounded();
+    let err = std::io::Error::other("no threads left");
+    super::task_runner::report_not_started(ProviderId::Claude, "Could not install", &err, &tx);
+    let CliTaskEvent::Finished {
+        success, message, ..
+    } = rx.try_recv()?
+    else {
+        return Err("expected the end of the task".into());
+    };
+    assert!(!success);
+    assert_eq!(message, "Could not install: no threads left");
+    Ok(())
+}

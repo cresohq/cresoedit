@@ -1,3 +1,4 @@
+mod account;
 mod commands;
 mod policy;
 mod rewind;
@@ -6,7 +7,7 @@ mod terminals;
 mod title;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
@@ -16,20 +17,21 @@ use tracing::warn;
 use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
     ELICITATION_METHOD, apply_codex_token_usage, approval_response, map_elicitation_request,
-    map_notification, map_permission_request, name_field, parse_codex_account, parse_codex_models,
-    thread_name,
+    map_notification, map_permission_request, name_field, parse_codex_models, thread_name,
 };
 use super::models::{build_codex_config_options, initial_codex_model};
 use super::rate_limits::CodexUsage;
 use super::subagents::CodexSubagents;
-use super::transport::{initialize_codex_client, initialize_codex_rpc, spawn, spawn_chat};
+use super::transport::{initialize_codex_client, spawn_chat};
 use crate::custom_server::codex_server_error;
 use crate::hub::{SessionAccess, SessionCommand, SessionLaunchSpec};
 use crate::protocol::jsonrpc::{IncomingRpc, JsonRpcProcess};
 use crate::protocol::owner::{ProcessOwner, launch_owned};
 use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::server_chat::ServerChat;
-use crate::{AccountProfile, AgentError, AgentEvent, LocalSessionId, ModelInfo, UsageSnapshot};
+use crate::{AgentError, AgentEvent, LocalSessionId, ModelInfo};
+use account::refresh_codex_account;
+pub(crate) use account::{probe_codex_account_once, probe_codex_sign_in};
 use policy::{
     codex_approval_policy, codex_config_read_params, codex_sandbox_policy,
     codex_thread_start_params,
@@ -271,7 +273,7 @@ fn initialize_codex_session(
             let label = refresh_codex_account(local_id, rpc, &mut usage, None, event_tx);
             let models = rpc
                 .call("model/list", &json!({}), Duration::from_secs(8))
-                .ok()
+                .inspect_err(|err| warn!(local_id, %err, "Codex did not list its models"))
                 .map_or_default(|v| parse_codex_models(&v));
             let selected = initial_codex_model(spec, &models);
             (label, models, selected)
@@ -433,78 +435,6 @@ fn open_or_resume_codex_thread(
     )
 }
 
-fn refresh_codex_account(
-    local_id: LocalSessionId,
-    rpc: &JsonRpcProcess,
-    usage: &mut CodexUsage,
-    quota_notification: Option<&Value>,
-    event_tx: &Sender<AgentEvent>,
-) -> Option<String> {
-    let account = rpc
-        .call("account/read", &json!({}), Duration::from_secs(6))
-        .ok()?;
-    let account_label = parse_codex_account(&account, &mut usage.snapshot);
-    if let Some(update) = quota_notification {
-        // A notification names one bucket: merge it so other buckets keep their windows. It
-        // has no reset credits; resending the last read's would undo a newer read elsewhere.
-        usage.rate_limits.apply_update(update);
-        usage.snapshot.reset_credits = None;
-    } else {
-        // Reset credits mark a fresh read: a failed one must not pass on the last read's.
-        let limits = rpc.call(
-            "account/rateLimits/read",
-            &json!({}),
-            Duration::from_secs(6),
-        );
-        if let Ok(limits) = &limits {
-            usage.rate_limits.replace_all(limits);
-        }
-        usage.snapshot.reset_credits = limits
-            .ok()
-            .and_then(|limits| crate::ResetCredits::parse(&limits));
-    }
-    usage.snapshot.quota_windows = usage.rate_limits.windows();
-    let _ = event_tx.send_blocking(AgentEvent::AccountUpdated {
-        local_id,
-        account_label: account_label.clone(),
-        usage: usage.snapshot.clone(),
-    });
-    account_label
-}
-
-pub(crate) fn probe_codex_account_once(
-    binary: &Path,
-    profile: &AccountProfile,
-    cwd: &Path,
-) -> Result<Option<String>, AgentError> {
-    let account = read_account(binary, Some(profile), cwd)?;
-    Ok(parse_codex_account(&account, &mut UsageSnapshot::default()))
-}
-
-/// CLI API-key accounts may have no email or plan label. Check the actual account
-/// instead of using the human-readable label as a proxy for authentication.
-pub(crate) fn probe_codex_sign_in(
-    binary: &Path,
-    profile: Option<&AccountProfile>,
-    cwd: &Path,
-) -> Result<bool, AgentError> {
-    let reply = read_account(binary, profile, cwd)?;
-    Ok(reply.get("account").is_some_and(Value::is_object)
-        || reply.get("requiresOpenaiAuth").and_then(Value::as_bool) == Some(false))
-}
-
-fn read_account(
-    binary: &Path,
-    profile: Option<&AccountProfile>,
-    cwd: &Path,
-) -> Result<Value, AgentError> {
-    let (rpc, _rx) = spawn(binary, cwd, profile, &[])?;
-    let account = initialize_codex_rpc(&rpc, Duration::from_secs(6))
-        .and_then(|()| rpc.call("account/read", &json!({}), Duration::from_secs(6)));
-    rpc.shutdown();
-    account
-}
-
 fn handle_codex_command(
     local_id: LocalSessionId,
     spec: &SessionLaunchSpec,
@@ -578,7 +508,10 @@ fn handle_codex_command(
             if let (Some(obj), Some(turn_id)) = (params.as_object_mut(), &state.active_turn_id) {
                 obj.insert(String::from("turnId"), Value::String(turn_id.clone()));
             }
-            let _ = rpc.call("turn/interrupt", &params, Duration::from_secs(5));
+            if let Err(err) = rpc.call("turn/interrupt", &params, Duration::from_secs(5)) {
+                // Also when the turn ended by itself a moment ago.
+                warn!(local_id, %err, "Codex did not stop the turn");
+            }
         }
         SessionCommand::Rewind { plan, result } => {
             let _ = result.try_send(rewind::rewind(rpc, state, plan));

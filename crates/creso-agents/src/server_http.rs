@@ -18,7 +18,7 @@ pub(crate) fn get(url: &str, bearer: Option<&str>) -> Option<Answer> {
     if let Some(token) = bearer {
         request = request.header("Authorization", format!("Bearer {token}"));
     }
-    answer(request.call().ok()?)
+    answer(url, request.call())
 }
 
 /// `POST url` with a JSON `body` and `bearer` as its token. `None` when the server does not
@@ -31,7 +31,7 @@ pub(crate) fn post_json(url: &str, bearer: Option<&str>, body: &str) -> Option<A
     if let Some(token) = bearer {
         request = request.header("Authorization", format!("Bearer {token}"));
     }
-    answer(request.send(body).ok()?)
+    answer(url, request.send(body))
 }
 
 fn agent() -> ureq::Agent {
@@ -42,14 +42,22 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn answer(response: ureq::http::Response<ureq::Body>) -> Option<Answer> {
-    let status = response.status().as_u16();
-    let mut body = String::new();
-    response
-        .into_body()
-        .into_reader()
-        .take(MAX_BODY_BYTES)
-        .read_to_string(&mut body)
-        .ok()?;
-    Some((status, body))
+/// The status and body of a reply. The caller tells the user that the server did not answer; the
+/// cause goes to the log.
+fn answer(
+    url: &str,
+    reply: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Option<Answer> {
+    let read = reply.and_then(|response| {
+        let status = response.status().as_u16();
+        let mut body = String::new();
+        response
+            .into_body()
+            .into_reader()
+            .take(MAX_BODY_BYTES)
+            .read_to_string(&mut body)?;
+        Ok((status, body))
+    });
+    read.inspect_err(|err| tracing::debug!(url, %err, "A model server did not answer"))
+        .ok()
 }

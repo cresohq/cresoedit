@@ -100,8 +100,16 @@ fn retry_on_next_target<H: DelegationHost>(host: &mut H, run_id: u64) -> Result<
         .filter(|settings| AgentDelegationSettings::is_active(settings))
         .cloned()
         .ok_or_else(skip)?;
+    let failed_with = |err: &dyn std::fmt::Debug| {
+        info!(
+            run_id,
+            ?err,
+            "Could not retry a delegated task with another agent"
+        );
+        skip()
+    };
     let limit = Duration::from_secs(settings.timeout_secs());
-    let parent = delegating_parent(host, &project, &chat_id).map_err(|_| skip())?;
+    let parent = delegating_parent(host, &project, &chat_id).map_err(|err| failed_with(&err))?;
     let targets = targets(host, &settings);
     let known = |target: &ResolvedTarget| problems.of(target);
     let context = SelectionContext {
@@ -110,14 +118,15 @@ fn retry_on_next_target<H: DelegationHost>(host: &mut H, run_id: u64) -> Result<
         problem: &known,
         tried: &tried,
     };
-    let selection = select_target(&targets, &request, &context).map_err(|_| skip())?;
+    let selection = select_target(&targets, &request, &context).map_err(|err| failed_with(&err))?;
     let next = selection.target.clone();
     let mut note = retry_note(&failed, &problem, &next);
     if let Some(extra) = selection.note {
         note.push(' ');
         note.push_str(&extra);
     }
-    let spec = launch_spec(host, &project, &parent, &next, &request).map_err(|_| skip())?;
+    let spec =
+        launch_spec(host, &project, &parent, &next, &request).map_err(|err| failed_with(&err))?;
     let new_run = NewRun {
         project: &project,
         chat_id: &chat_id,
@@ -127,7 +136,7 @@ fn retry_on_next_target<H: DelegationHost>(host: &mut H, run_id: u64) -> Result<
         parent,
         card: Some(&launch_call_id),
     };
-    let (child, _) = spawn_run(host, spec, new_run).map_err(|_| skip())?;
+    let (child, _) = spawn_run(host, spec, new_run).map_err(|err| failed_with(&err))?;
     let agent = next.label();
     info!(run_id, child, agent = %agent, "Retrying delegated task after a usage limit");
     tried.push(next.id.clone());

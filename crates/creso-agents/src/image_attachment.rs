@@ -62,6 +62,7 @@ impl<'de> Deserialize<'de> for AttachedImage {
         let wire = Wire::deserialize(deserializer)?;
         let bytes = STANDARD
             .decode(wire.data.as_ref())
+            .inspect_err(|err| tracing::warn!(%err, "A saved image attachment is damaged"))
             .map_or_else(|_| Arc::from([]), Arc::<[u8]>::from);
         Ok(Self {
             mime_type: wire.mime_type,

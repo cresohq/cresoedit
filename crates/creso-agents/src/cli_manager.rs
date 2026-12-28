@@ -455,10 +455,13 @@ pub(crate) fn probe_cursor_models(
     profile: Option<&AccountProfile>,
 ) -> Vec<ModelInfo> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
-    let Ok(output) = run_probe_command(binary_path, &["models"], &env_overrides) else {
-        return Vec::new();
-    };
-    parse_models_table(&output)
+    match run_probe_command(binary_path, &["models"], &env_overrides) {
+        Ok(output) => parse_models_table(&output),
+        Err(err) => {
+            tracing::warn!(%err, "Cursor did not list its models");
+            Vec::new()
+        }
+    }
 }
 
 fn build_cli_command(
