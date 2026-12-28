@@ -56,6 +56,9 @@ of `creso-kit` that need a graphics driver and a desktop. Alone:
 cargo nextest run -p 'creso-kit*'
 ```
 
+On Windows the tests of `creso-kit-windows` open real windows, so `.config/nextest.toml` runs them one
+at a time.
+
 [creso-kit/TESTING.md](creso-kit/TESTING.md) explains tests that click and type in a window without a
 screen, and how to run those two.
 

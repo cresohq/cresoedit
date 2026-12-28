@@ -76,7 +76,7 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(result["PERF"], "0")
 
     def test_workspace_files_check_everything(self):
-        for name in ("Cargo.lock", "Cargo.toml", "clippy.toml", "vendor/zbus/src/a.rs", "kit/clippy.toml"):
+        for name in ("Cargo.lock", "Cargo.toml", "clippy.toml", "vendor/zbus/src/a.rs", "kit/clippy.toml", ".config/nextest.toml"):
             result = self.scope(name)
             self.assertEqual(result["FULL"], "1", name)
             self.assertEqual(len(result["PACKAGES"].split()), 8, name)

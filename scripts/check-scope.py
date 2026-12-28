@@ -36,7 +36,7 @@ WORKSPACE_FILES = {
     "rust-toolchain.toml",
     "kit/clippy.toml",
 }
-WORKSPACE_DIRS = (".cargo/", "vendor/", "kit/test-fonts/")
+WORKSPACE_DIRS = (".cargo/", ".config/", "vendor/", "kit/test-fonts/")
 DENY_FILES = {"Cargo.lock", "deny.toml"}
 PERF_PACKAGE = "creso-ui"
 JS_PREFIX = "crates/creso-remote/"
