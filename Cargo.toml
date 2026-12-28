@@ -183,7 +183,6 @@ strip = "symbols"
 [patch.crates-io]
 gpui-base = { path = "vendor/gpui-base" }
 gpui-component = { path = "vendor/gpui-component" }
-gpui-component-macros = { path = "vendor/gpui-component-macros" }
 gpui-fast = { path = "vendor/gpui-fast" }
 gpui-fast-apple = { path = "vendor/gpui-fast-apple" }
 gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }

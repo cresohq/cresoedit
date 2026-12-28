@@ -14,7 +14,6 @@ edition = "2024"
 name = "gpui-kit-assets"
 version = "1.1.0"
 build = "build.rs"
-links = "gpui-kit-default-icons"
 publish = true
 autolib = false
 autobins = false

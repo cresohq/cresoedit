@@ -2,23 +2,23 @@
 //!
 //! Native accessibility properties are read automatically. Applications register
 //! identified GPUI elements with `.test_support()`, without supplying test-only state.
-use gpui::{
-    App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox,
-    InspectorElementId, InteractiveElement, LayoutId, Pixels, SharedString, Visibility, Window, px,
-};
 #[cfg(test)]
 use gpui::ImageSource;
+use gpui::{
+    App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox, InspectorElementId,
+    InteractiveElement, LayoutId, Pixels, SharedString, Visibility, Window, px,
+};
 #[cfg(test)]
 use image::{Frame, RgbaImage};
 use smallvec::SmallVec;
+#[cfg(test)]
+use std::sync::Arc;
 use std::{
     cell::RefCell,
     collections::HashMap,
     fmt,
     rc::{Rc, Weak},
 };
-#[cfg(test)]
-use std::sync::Arc;
 
 /// Owned facts from the last paint of an observed element.
 ///
@@ -163,7 +163,6 @@ pub struct TextSnapshot {
     text: SharedString,
     bounds: Bounds<Pixels>,
     visible: bool,
-    alternative: bool,
 }
 impl TextSnapshot {
     /// The GPUI path of the identified elements that contain the text.
@@ -276,12 +275,7 @@ pub fn begin_frame(window: &Window) {
 }
 
 /// Records text painted at `bounds`. Call it while painting the element.
-pub(crate) fn record_text(
-    text: SharedString,
-    alternative: bool,
-    bounds: Bounds<Pixels>,
-    window: &mut Window,
-) {
+pub(crate) fn record_text(text: SharedString, bounds: Bounds<Pixels>, window: &mut Window) {
     // The path of the enclosing identified elements, without a probe id.
     let path = window.with_global_id(ElementId::Name("text".into()), |id, _| {
         id[..id.len() - 1].to_vec()
@@ -294,7 +288,6 @@ pub(crate) fn record_text(
         text,
         bounds,
         visible: clipped.size.width > px(0.) && clipped.size.height > px(0.),
-        alternative,
     };
     TEXTS.with(|texts| {
         texts
@@ -662,15 +655,10 @@ impl<E: Element<PrepaintState = Option<Hitbox>> + gpui::StatefulInteractiveEleme
 pub struct ObservedText<E> {
     inner: E,
     text: SharedString,
-    alternative: bool,
 }
 impl<E: Element> ObservedText<E> {
-    pub(crate) fn new(inner: E, text: SharedString, alternative: bool) -> Self {
-        Self {
-            inner,
-            text,
-            alternative,
-        }
+    pub(crate) fn new(inner: E, text: SharedString) -> Self {
+        Self { inner, text }
     }
 
     /// Assign an identity to the wrapped element while preserving observation.
@@ -678,7 +666,7 @@ impl<E: Element> ObservedText<E> {
     where
         E: InteractiveElement,
     {
-        ObservedText::new(self.inner.id(id), self.text, self.alternative)
+        ObservedText::new(self.inner.id(id), self.text)
     }
 }
 impl<E: Element> Element for ObservedText<E> {
@@ -721,7 +709,7 @@ impl<E: Element> Element for ObservedText<E> {
         window: &mut Window,
         cx: &mut App,
     ) {
-        record_text(self.text.clone(), self.alternative, bounds, window);
+        record_text(self.text.clone(), bounds, window);
         self.inner
             .paint(id, inspector, bounds, layout, prepaint, window, cx);
     }

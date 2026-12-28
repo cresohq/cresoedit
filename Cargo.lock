@@ -3524,7 +3524,6 @@ dependencies = [
  "cpal",
  "enum-iterator",
  "gpui-base",
- "gpui-component-macros",
  "gpui-fast",
  "gpui-kit-assets",
  "gpui-pre-macros",
@@ -3566,15 +3565,6 @@ dependencies = [
  "windows 0.62.2",
  "windows-collections",
  "windows-future",
-]
-
-[[package]]
-name = "gpui-component-macros"
-version = "1.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]

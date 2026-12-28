@@ -53,7 +53,7 @@ pub trait TestTextExt: IntoElement + Sized {
     fn test_text(self, text: impl Into<SharedString>) -> ObservedTextElement<Self::Element> {
         #[cfg(feature = "test-support")]
         {
-            crate::test_support::ObservedText::new(self.into_element(), text.into(), false)
+            crate::test_support::ObservedText::new(self.into_element(), text.into())
         }
         #[cfg(not(feature = "test-support"))]
         {

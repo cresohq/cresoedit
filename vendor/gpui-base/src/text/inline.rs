@@ -1100,7 +1100,7 @@ impl Element for Inline {
     ) {
         let bounds = Bounds::new(self.paint_origin.unwrap_or(bounds.origin), bounds.size);
         #[cfg(feature = "test-support")]
-        crate::test_support::record_text(self.text.clone(), false, bounds, window);
+        crate::test_support::record_text(self.text.clone(), bounds, window);
         let current_view = window.current_view();
         let (hitbox, text_hitboxes) = prepaint;
         if !self.reclaim_styled_text() {

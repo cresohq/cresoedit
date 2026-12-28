@@ -8,7 +8,7 @@ fn assets_are_usable_through_kit_without_component() {
     assert!(AppAssets.load(&IconName::Search.path()).unwrap().is_some());
     assert!(
         AppAssets
-            .load(&IconName::Accessibility.path())
+            .load(&IconName::Bookmark.path())
             .unwrap()
             .is_none()
     );

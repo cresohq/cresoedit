@@ -1,10 +1,10 @@
 //! Bundled Lucide icons shared by GPUI Kit presentation and behavior layers.
 //!
 //! [`IconName`] and [`IconNamed`] do not depend on GPUI Component. Register
-//! `Assets` for the default component bundle, or `AllAssets` for the full
-//! catalog. Applications can provide their own source for additional icons.
+//! `Assets` for the default component bundle. Applications add further icons
+//! with `icon_assets!` or their own source.
 //!
-//! `Assets`, `AllAssets` and `icon_assets!` need the `bundled` feature, on
+//! `Assets` and `icon_assets!` need the `bundled` feature, on
 //! by default. Without it, the crate provides only the icon names.
 
 mod icon;
@@ -27,7 +27,7 @@ pub use icon::{IconName, IconNamed};
 mod native_assets;
 
 #[cfg(feature = "bundled")]
-pub use native_assets::{AllAssets, Assets};
+pub use native_assets::Assets;
 
 // Public only so exported macros can resolve dependencies in downstream crates,
 // including applications that depend solely on the gpui-kit umbrella crate.

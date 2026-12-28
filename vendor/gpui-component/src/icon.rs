@@ -13,7 +13,7 @@ pub use gpui_kit_assets::IconNamed;
 macro_rules! component_icon_names {
     ($($name:ident => $path:literal,)*) => {
         /// Default component icon names, retained for source compatibility.
-        /// For the complete Lucide catalog, use `gpui_kit_assets::IconName`.
+        /// For every bundled icon, use `gpui_kit_assets::IconName`.
         #[derive(Clone, IntoElement)]
         #[non_exhaustive]
         pub enum IconName {
@@ -37,8 +37,6 @@ macro_rules! component_icon_names {
 }
 
 gpui_kit_assets::__component_icon_names!(component_icon_names);
-
-impl IconName {}
 
 impl From<IconName> for AnyElement {
     fn from(name: IconName) -> Self {

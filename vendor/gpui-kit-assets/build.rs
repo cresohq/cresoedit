@@ -7,12 +7,6 @@ use std::{
 };
 
 fn main() {
-    let manifest_dir =
-        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
-    println!(
-        "cargo:icons-dir={}",
-        manifest_dir.join("assets/icons").display()
-    );
     println!("cargo:rerun-if-changed=assets/icons");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=default-icons.txt");
@@ -51,7 +45,7 @@ fn main() {
     }
     assert!(!icons.is_empty(), "bundled icons must not be empty");
     let mut code = String::from(
-        "/// Names of all bundled Lucide and GPUI Kit icons.\n#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, gpui::IntoElement)]\npub enum IconName {\n",
+        "/// Names of all bundled icons.\n#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, gpui::IntoElement)]\npub enum IconName {\n",
     );
     for variant in icons.keys() {
         writeln!(code, "    {variant},").unwrap();
