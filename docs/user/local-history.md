@@ -5,7 +5,7 @@ Local History records every version of your project files that CresoEdit sees on
 ## Restoring an earlier version
 
 1. Right-click a file in the Explorer or its editor tab and choose **Local History…** (**Local History (Turned Off)** while recording is off).
-2. The list shows the recorded versions with their time and source (saved or changed on disk, or the agent turn that changed it).
+2. The list shows the recorded versions with their time and source (saved or changed on disk, or the agent turn that changed it). **changes unknown** means that a recorded version is damaged or cannot be read, so its changed lines cannot be counted.
 3. Select a version to compare it with the current file, then **Restore This Version**.
 
 A restore writes the file like a normal save and keeps its attributes, owner, and hard links. Restoring is recorded as a new version, so you can go back again.

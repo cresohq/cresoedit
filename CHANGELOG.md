@@ -12,6 +12,19 @@ announcement start with these bullets.
 
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
 
+### Fixes
+
+- **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
+  - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.
+  - The Git panel says when it is out of date because Git could not read the repository, and keeps the branches, commits, and stashes it had. An open diff says when it could not be refreshed. A picture that cannot be read no longer looks deleted.
+  - A pull request says when its changes or the comments on its code could not be loaded.
+  - Local History shows **changes unknown** for versions it cannot read, instead of 0 changed lines.
+  - Creso Pilot says when its results, manual tests, or `workflow.md` cannot be read, when a merged issue could not be closed, and when it could not check an agent's commits, instead of "No changes were committed".
+  - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
+  - `creso` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
+- **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
+- **More causes in the log:** many errors that left no trace before are now in the log with their cause.
+
 ## 4.6.0
 
 ### Highlights

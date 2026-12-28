@@ -29,7 +29,7 @@ The first-run setup opens in the language of your system when CresoEdit has it (
 
 - **Editor** in the middle, with tabs and an optional split view (`⌘\`).
 - **App menu:** in the menu bar on macOS. On Linux and Windows, the menu button in the top-left corner of the window opens it (**File**, **Edit**, **View**, **Window**, **Help**, and **Settings…**). There is no separate title bar: drag the window by the empty space next to the tabs or above a side panel, and double-click there to maximize or restore it. The buttons to minimize, maximize, and close are in the top-right corner. Tiling window managers and desktops that draw their own title bar get none.
-- **Sidebar** (`⌘B`) with the Explorer, Git (`⌘⇧G`), Outline (`⌘⇧E`), Extensions, and project search (`⌘⇧F`). It docks right by default; the agent dock sits on the other side.
+- **Sidebar** (`⌘B`) with the Explorer, Git (`⌘⇧G`), Outline (`⌘⇧E`), Extensions, and project search (`⌘⇧F`). It docks right by default; the agent dock sits on the other side. Project search says below the search fields how many files or folders it could not read, and Replace All lists every file it could not change with the reason, for example a file that is read-only or not UTF-8 text.
 - **Agent dock** (`⌘L`) with your agent chats next to the code, or the **full-window AI workspace** (`⌘I`) with chats, Creso Pilot, Routines, Pull requests, and Actions (see the `agents` topic).
 - **Terminal panel** (`⌘Y`, `Ctrl+J` on Linux) with tabs and saved tasks (`⌘⌥R`).
 - **Status bar** with the Git branch, commit identity, environment, and optional items. Right-click it to choose items.

@@ -17,6 +17,7 @@ Open it with `⌘⇧G` or the Git tab of the sidebar.
 - **Sync** pulls and pushes the current branch; **Publish** pushes a new branch. The status bar has the same button next to the branch (`git.enable_status_bar_sync`).
 - **More Actions** (`···`) has pull, push, fetch, stashes, and the panel's options (rebase on sync, auto stash, tags, force push, and others; see **Git panel options** in the `settings` topic). Force push is only offered with **Allow Force Push** on.
 - **Stashes** and **submodules** have their own drawers in the panel.
+- When Git cannot read the repository, for example because the connection to its host is down, a message in the status bar says so once. The panel then keeps showing what it read last. An open diff that cannot be refreshed says so too.
 - Git error dialogs have **Copy** (the whole error with the command output) and **Ask Agent** (opens a new chat with the error attached).
 
 CresoEdit fetches the upstream branch in the background: every five minutes while the Git panel is hidden, every minute while it is visible, and every 20 seconds while it is focused.
@@ -72,6 +73,8 @@ Open the AI workspace (`⌘I`) → **Pull requests**. (**Pull requests** and **A
 - **Check out** its branch (`gh pr checkout`),
 - **Comment**, **Request changes**, or **Approve**,
 - **Merge** with squash, merge commit, or rebase, optionally deleting the branch. The method is remembered per repository.
+
+When the changes of the files or the comments on the code cannot be loaded, the pull request still opens and names the reason in their place. Open it again to retry.
 
 **Review with agent ▾** starts a chat "Review PR #N" in which an agent reviews the pull request without changing anything. When its turn ends, the findings are posted to the pull request as one review comment starting with "🤖 Agent review" (turn off with **Post agent reviews to GitHub**, `github_post_agent_reviews`).
 
