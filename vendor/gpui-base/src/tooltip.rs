@@ -58,50 +58,30 @@ impl RenderOnce for Tooltip {
 pub struct TooltipDefaults {
     show_delay: Duration,
     grace_period: Duration,
-    move_transition: bool,
 }
 
 impl Global for TooltipDefaults {}
 
 impl TooltipDefaults {
-    /// Creates the Base defaults: a 500 ms show delay, a 300 ms grace period
-    /// and the move transition on.
+    /// Creates the Base defaults: a 500 ms show delay and a 300 ms grace
+    /// period.
     pub fn new() -> Self {
         Self {
             show_delay: Duration::from_millis(500),
             grace_period: Duration::from_millis(300),
-            move_transition: true,
         }
-    }
-
-    /// Sets how long the pointer must rest on a trigger before its tooltip shows.
-    pub fn with_show_delay(mut self, delay: Duration) -> Self {
-        self.show_delay = delay;
-        self
-    }
-
-    /// Sets whether a tooltip that takes over from another one moves and
-    /// resizes from it, or shows in its own place at once.
-    ///
-    /// A tooltip that shows on its own still plays its enter animation.
-    pub fn with_move_transition(mut self, enabled: bool) -> Self {
-        self.move_transition = enabled;
-        self
-    }
-
-    /// Whether a tooltip that takes over from another one moves from it.
-    pub fn move_transition(&self) -> bool {
-        self.move_transition
-    }
-
-    /// Installs these defaults for the whole application.
-    pub fn install(self, cx: &mut App) {
-        cx.set_global(self);
     }
 
     /// Returns the installed defaults, or the Base ones when none were.
     pub fn global(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or_default()
+    }
+
+    /// Sets how long the pointer must rest on a trigger before its tooltip shows.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_show_delay(mut self, delay: Duration) -> Self {
+        self.show_delay = delay;
+        self
     }
 }
 
@@ -136,25 +116,23 @@ impl TooltipRequest {
     }
 
     /// Prefers a side for the tooltip, falling back when it does not fit.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_placement(mut self, placement: Placement) -> Self {
         self.preferred_placement = Some(placement);
         self
     }
 
-    #[deprecated(note = "use `with_placement`")]
-    pub fn placement(self, placement: Placement) -> Self {
-        self.with_placement(placement)
-    }
-
-    /// Sets the gap between the trigger and tooltip. Defaults to zero.
-    pub fn with_offset(mut self, offset: Pixels) -> Self {
-        self.offset = offset;
+    /// Overrides [`TooltipDefaults::show_delay`] for this trigger.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_show_delay(mut self, delay: Duration) -> Self {
+        self.show_delay = Some(delay);
         self
     }
 
-    /// Overrides [`TooltipDefaults::show_delay`] for this trigger.
-    pub fn with_show_delay(mut self, delay: Duration) -> Self {
-        self.show_delay = Some(delay);
+    /// Sets the gap between the trigger and tooltip. Defaults to zero.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_offset(mut self, offset: Pixels) -> Self {
+        self.offset = offset;
         self
     }
 }
@@ -529,9 +507,7 @@ mod tests {
     #[gpui::test]
     fn show_delay_follows_defaults_and_request_override(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
-            TooltipDefaults::new()
-                .with_show_delay(Duration::from_millis(100))
-                .install(cx)
+            cx.set_global(TooltipDefaults::new().with_show_delay(Duration::from_millis(100)))
         });
         // The delayed show updates the overlay in the window it was drawn in.
         let (state, cx) = cx.add_window_view(|_, _| TooltipOverlay::new());

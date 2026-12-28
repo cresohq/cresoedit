@@ -49,7 +49,6 @@ pub(crate) fn horizontal_scroll_area(
             bottom_right: style.corner_radii.bottom_right,
         },
         backdrop: None,
-        frame_border: px(0.),
     };
 
     div()
@@ -85,16 +84,6 @@ pub(crate) fn horizontal_scroll_area(
 pub struct RoundedFrameCover {
     corner_radii: Corners<Option<gpui::AbsoluteLength>>,
     backdrop: Option<Hsla>,
-    frame_border: Pixels,
-}
-
-impl RoundedFrameCover {
-    /// The color behind the frame, used to fill the corner notches.
-    /// Defaults to the theme background.
-    pub fn backdrop(mut self, color: Hsla) -> Self {
-        self.backdrop = Some(color);
-        self
-    }
 }
 
 impl Element for RoundedFrameCover {
@@ -158,13 +147,7 @@ impl Element for RoundedFrameCover {
     ) {
         use crate::theme::ActiveTheme as _;
 
-        let mut bounds = *cover_bounds;
-        if !self.frame_border.is_zero() {
-            bounds.origin.x -= self.frame_border;
-            bounds.origin.y -= self.frame_border;
-            bounds.size.width += self.frame_border * 2.;
-            bounds.size.height += self.frame_border * 2.;
-        }
+        let bounds = *cover_bounds;
         let rem_size = window.rem_size();
         let resolve = |corner: Option<gpui::AbsoluteLength>| {
             corner
@@ -313,13 +296,6 @@ impl<H: ScrollbarHandle + Clone> ScrollableMask<H> {
     /// which would otherwise share their gesture axis lock.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = id.into();
-        self
-    }
-
-    /// Enable the debug border, to show the mask bounds.
-    #[allow(dead_code)]
-    pub fn debug(mut self) -> Self {
-        self.debug = Some(gpui::yellow());
         self
     }
 }

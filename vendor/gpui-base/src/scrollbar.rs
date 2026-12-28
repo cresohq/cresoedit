@@ -19,7 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The width of the scrollbar (THUMB_ACTIVE_INSET * 2 + THUMB_ACTIVE_WIDTH)
-const WIDTH: Pixels = px(4. * 2. + 8.);
+pub(crate) const WIDTH: Pixels = px(4. * 2. + 8.);
 const MIN_THUMB_SIZE: Pixels = px(48.);
 
 const THUMB_WIDTH: Pixels = px(6.);
@@ -361,20 +361,22 @@ impl ScrollbarMotion {
         self.expand
     }
 
-    pub fn entrance(&self) -> ScrollbarEntrance {
-        self.entrance
-    }
-
-    pub fn thumb_hover_entrance(&self) -> ScrollbarEntrance {
-        self.thumb_hover_entrance
-    }
-
     fn entrance_for(&self, mode: ScrollbarMode, thumb_hovered: bool) -> ScrollbarEntrance {
         if mode.is_hover() && thumb_hovered {
             self.thumb_hover_entrance
         } else {
             self.entrance
         }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn entrance(&self) -> ScrollbarEntrance {
+        self.entrance
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn thumb_hover_entrance(&self) -> ScrollbarEntrance {
+        self.thumb_hover_entrance
     }
 }
 
@@ -696,6 +698,7 @@ impl ScrollbarTrackStyle {
         self
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn width(mut self, width: impl Into<Pixels>) -> Self {
         self.width = Some(width.into());
         self
@@ -720,21 +723,24 @@ impl ScrollbarThumbStyle {
         self
     }
 
-    pub fn width(mut self, width: impl Into<Pixels>) -> Self {
-        self.width = Some(width.into());
-        self
-    }
-
-    pub fn inset(mut self, inset: impl Into<Pixels>) -> Self {
-        self.inset = Some(inset.into());
-        self
-    }
-
     pub fn radius(mut self, radius: impl Into<Pixels>) -> Self {
         self.radius = Some(radius.into());
         self
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn width(mut self, width: impl Into<Pixels>) -> Self {
+        self.width = Some(width.into());
+        self
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn inset(mut self, inset: impl Into<Pixels>) -> Self {
+        self.inset = Some(inset.into());
+        self
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
     pub fn min_length(mut self, min_length: impl Into<Pixels>) -> Self {
         self.min_length = Some(min_length.into());
         self
@@ -810,18 +816,6 @@ impl From<Axis> for ScrollbarAxis {
 }
 
 impl ScrollbarAxis {
-    /// Return true if the scrollbar axis is vertical.
-    #[inline]
-    pub fn is_vertical(&self) -> bool {
-        matches!(self, Self::Vertical)
-    }
-
-    /// Return true if the scrollbar axis is horizontal.
-    #[inline]
-    pub fn is_horizontal(&self) -> bool {
-        matches!(self, Self::Horizontal)
-    }
-
     /// Return true if the scrollbar has vertical axis.
     #[inline]
     pub fn has_vertical(&self) -> bool {
@@ -851,7 +845,6 @@ pub struct Scrollbar {
     pub(crate) id: ElementId,
     axis: ScrollbarAxis,
     placement: ScrollbarPlacement,
-    mode: Option<ScrollbarMode>,
     scroll_handle: Rc<dyn ScrollbarHandle>,
     scroll_size: Option<Size<Pixels>>,
     viewport_bounds: Option<Bounds<Pixels>>,
@@ -878,8 +871,7 @@ impl Scrollbar {
             id: ElementId::CodeLocation(*caller),
             axis: ScrollbarAxis::Both,
             placement: ScrollbarPlacement::default(),
-            mode: None,
-            scroll_handle: Rc::new(scroll_handle.clone()),
+scroll_handle: Rc::new(scroll_handle.clone()),
             max_fps: 120,
             scroll_size: None,
             viewport_bounds: None,
@@ -914,14 +906,6 @@ impl Scrollbar {
     /// vertical track stays at the outside edge of the full viewport.
     pub(crate) fn horizontal_viewport_bounds(mut self, bounds: Bounds<Pixels>) -> Self {
         self.horizontal_viewport_bounds = Some(bounds);
-        self
-    }
-
-    /// Set the scrollbar show mode [`ScrollbarMode`].
-    ///
-    /// If unset, the current application theme projection is used.
-    pub fn mode(mut self, mode: ScrollbarMode) -> Self {
-        self.mode = Some(mode);
         self
     }
 
@@ -982,22 +966,6 @@ impl Scrollbar {
     pub fn placement(mut self, placement: ScrollbarPlacement) -> Self {
         self.placement = placement;
         self
-    }
-
-    pub fn styles(mut self, build: impl FnOnce(ScrollbarStyles) -> ScrollbarStyles) -> Self {
-        self.styles = build(self.styles);
-        self
-    }
-
-    // Get the width of the scrollbar.
-    #[doc(hidden)]
-    pub const fn width() -> Pixels {
-        WIDTH
-    }
-
-    /// The width of a track this theme gives scrollbars without styles of their own.
-    pub(crate) fn themed_track_width(cx: &App) -> Pixels {
-        cx.theme().scrollbar.styles().track.width.unwrap_or(WIDTH)
     }
 
     fn track_width(&self, cx: &App) -> Pixels {
@@ -1222,6 +1190,12 @@ impl Scrollbar {
         );
         (thumb, track, border, width, inset, radius, min_length)
     }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn styles(mut self, build: impl FnOnce(ScrollbarStyles) -> ScrollbarStyles) -> Self {
+        self.styles = build(self.styles);
+        self
+    }
 }
 
 #[doc(hidden)]
@@ -1364,7 +1338,7 @@ impl Element for Scrollbar {
 
         let now = Instant::now();
         let base_theme = cx.theme();
-        let mode = self.mode.unwrap_or(base_theme.scrollbar.mode());
+        let mode = base_theme.scrollbar.mode();
         let motion = base_theme.scrollbar.motion();
         // Always-visible scrollbars skip visibility motion but still animate
         // their activity width. Reduced motion snaps every channel.
@@ -1663,7 +1637,7 @@ impl Element for Scrollbar {
     ) {
         let scrollbar_state = &prepaint.scrollbar_state;
         let theme = cx.theme();
-        let mode = self.mode.unwrap_or(theme.scrollbar.mode());
+        let mode = theme.scrollbar.mode();
         let view_id = window.current_view();
         let hitbox_bounds = prepaint.hitbox.bounds;
         let is_hover_to_show = mode.is_hover();
@@ -2376,11 +2350,17 @@ mod tests {
         }
     }
 
+    fn set_mode(mode: ScrollbarMode, cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let theme = crate::Theme::global_mut(cx);
+            theme.scrollbar = theme.scrollbar.clone().with_mode(mode);
+        });
+    }
+
     struct ScrollbarHarness {
         handle: TestHandle,
         axis: ScrollbarAxis,
         placement: ScrollbarPlacement,
-        mode: ScrollbarMode,
         scroll_viewport_size: Option<Size<Pixels>>,
     }
 
@@ -2388,8 +2368,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
             let mut scrollbar = Scrollbar::new(&self.handle)
                 .axis(self.axis)
-                .placement(self.placement)
-                .mode(self.mode);
+                .placement(self.placement);
             if let Some(size) = self.scroll_viewport_size {
                 scrollbar = scrollbar.scroll_viewport_size(size);
             }
@@ -2414,6 +2393,7 @@ mod tests {
         mode: ScrollbarMode,
         content_size: Size<Pixels>,
     ) -> (&mut VisualTestContext, TestHandle) {
+        set_mode(mode, cx);
         let handle = TestHandle::new(content_size);
         let (_, cx) = cx.add_window_view({
             let handle = handle.clone();
@@ -2421,7 +2401,6 @@ mod tests {
                 handle,
                 axis,
                 placement,
-                mode,
                 scroll_viewport_size: None,
             }
         });
@@ -2431,6 +2410,7 @@ mod tests {
 
     #[gpui::test]
     fn thumb_drag_reaches_content_end_when_track_includes_padding(cx: &mut TestAppContext) {
+        set_mode(ScrollbarMode::Always, cx);
         let handle = TestHandle::new(size(px(100.), px(160.)));
         let (_, cx) = cx.add_window_view({
             let handle = handle.clone();
@@ -2438,7 +2418,6 @@ mod tests {
                 handle,
                 axis: ScrollbarAxis::Vertical,
                 placement: ScrollbarPlacement::default(),
-                mode: ScrollbarMode::Always,
                 scroll_viewport_size: Some(size(px(100.), px(80.))),
             }
         });
@@ -2594,7 +2573,7 @@ mod tests {
     fn the_full_width_is_the_track_or_an_active_thumb_reaching_further(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let scrollbar = Scrollbar::vertical(&TestHandle::new(Size::default()));
-            assert_eq!(scrollbar.full_width(cx), Scrollbar::width());
+            assert_eq!(scrollbar.full_width(cx), WIDTH);
 
             crate::Theme::global_mut(cx).scrollbar = crate::ScrollbarTheme::new()
                 .with_styles(ScrollbarStyles::default().track(|style| style.width(px(24.))));
@@ -2609,31 +2588,30 @@ mod tests {
 
     #[gpui::test]
     fn auto_hide_modes_use_a_six_pixel_resting_thumb(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            let handle = TestHandle::new(Size::default());
-            let scrolling = Scrollbar::new(&handle).mode(ScrollbarMode::Scrolling);
-            let always = Scrollbar::new(&handle).mode(ScrollbarMode::Always);
-
-            assert_eq!(scrolling.style_for_normal(cx).3, px(6.));
-            assert_eq!(always.style_for_normal(cx).3, px(6.));
-        });
+        for mode in [ScrollbarMode::Scrolling, ScrollbarMode::Always] {
+            set_mode(mode, cx);
+            cx.update(|cx| {
+                let scrollbar = Scrollbar::new(&TestHandle::new(Size::default()));
+                assert_eq!(scrollbar.style_for_normal(cx).3, px(6.));
+            });
+        }
     }
 
     #[gpui::test]
     fn every_mode_expands_only_for_thumb_hover(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            let handle = TestHandle::new(Size::default());
-            for mode in [
-                ScrollbarMode::Scrolling,
-                ScrollbarMode::Hover,
-                ScrollbarMode::Always,
-            ] {
-                let scrollbar = Scrollbar::new(&handle).mode(mode);
+        for mode in [
+            ScrollbarMode::Scrolling,
+            ScrollbarMode::Hover,
+            ScrollbarMode::Always,
+        ] {
+            set_mode(mode, cx);
+            cx.update(|cx| {
+                let scrollbar = Scrollbar::new(&TestHandle::new(Size::default()));
                 assert_eq!(scrollbar.style_for_normal(cx).3, px(6.));
                 assert_eq!(scrollbar.style_for_hovered_bar(cx).3, px(6.));
                 assert_eq!(scrollbar.style_for_hovered_thumb(cx).3, px(8.));
-            }
-        });
+            });
+        }
     }
 
     #[gpui::test]
@@ -2653,12 +2631,12 @@ mod tests {
     fn horizontal_viewport_excludes_fixed_content_without_changing_scroll_extent(
         cx: &mut TestAppContext,
     ) {
+        set_mode(ScrollbarMode::Always, cx);
         struct FixedGutterHarness(TestHandle);
         impl Render for FixedGutterHarness {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
                 div().relative().size(px(100.)).child(
                     Scrollbar::new(&self.0)
-                        .mode(ScrollbarMode::Always)
                         .placement(ScrollbarPlacement::BottomLeft)
                         .horizontal_viewport_bounds(Bounds::new(
                             Point::default(),
@@ -2889,7 +2867,6 @@ mod tests {
     /// menu or dialog would be.
     struct CoveredHarness {
         handle: TestHandle,
-        mode: ScrollbarMode,
         cover: Bounds<Pixels>,
     }
 
@@ -2900,8 +2877,7 @@ mod tests {
                 .size(px(100.))
                 .child(
                     Scrollbar::new(&self.handle)
-                        .axis(ScrollbarAxis::Vertical)
-                        .mode(self.mode),
+                        .axis(ScrollbarAxis::Vertical),
                 )
                 .child(
                     div()
@@ -2920,12 +2896,12 @@ mod tests {
         mode: ScrollbarMode,
         cover: Bounds<Pixels>,
     ) -> (&mut VisualTestContext, TestHandle) {
+        set_mode(mode, cx);
         let handle = TestHandle::new(size(px(100.), px(500.)));
         let (_, cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| CoveredHarness {
                 handle,
-                mode,
                 cover,
             }
         });
@@ -2982,7 +2958,6 @@ mod tests {
                 handle,
                 axis: ScrollbarAxis::Vertical,
                 placement: ScrollbarPlacement::default(),
-                mode: ScrollbarMode::Always,
                 scroll_viewport_size: None,
             }
         });
@@ -3085,6 +3060,7 @@ mod tests {
 
     #[gpui::test]
     fn repeated_touch_and_mouse_drags_keep_the_painted_grab_point(cx: &mut TestAppContext) {
+        set_mode(ScrollbarMode::Always, cx);
         struct Probe {
             scrollbar: Scrollbar,
             painted: Rc<Cell<Bounds<Pixels>>>,
@@ -3147,7 +3123,6 @@ mod tests {
                 div().size(px(400.)).child(Probe {
                     scrollbar: Scrollbar::new(&self.handle)
                         .axis(self.axis)
-                        .mode(ScrollbarMode::Always)
                         .viewport_bounds(self.viewport)
                         .styles(|style| {
                             style
@@ -3386,6 +3361,7 @@ mod tests {
 
     #[gpui::test]
     fn horizontal_only_overflow_uses_the_full_track(cx: &mut TestAppContext) {
+        set_mode(ScrollbarMode::Always, cx);
         struct Probe {
             scrollbar: Scrollbar,
             thumb: Rc<Cell<Bounds<Pixels>>>,
@@ -3445,8 +3421,7 @@ mod tests {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
                 div().size(px(100.)).child(Probe {
                     scrollbar: Scrollbar::new(&self.handle)
-                        .axis(ScrollbarAxis::Both)
-                        .mode(ScrollbarMode::Always),
+                        .axis(ScrollbarAxis::Both),
                     thumb: self.thumb.clone(),
                 })
             }

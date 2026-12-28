@@ -1,8 +1,5 @@
 use crate::TestSupportExt as _;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     AnyElement, App, ClickEvent, FocusHandle, InteractiveElement as _, IntoElement, KeyBinding,
@@ -19,76 +16,6 @@ const CONTEXT: &str = "Dialog";
 type Decision = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool>;
 type Closed = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type CloseRequest = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-type OpenChange = Rc<dyn Fn(bool, DialogChangeReason, &mut Window, &mut App)>;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DialogChangeReason {
-    TriggerPress,
-    BackdropPress,
-    Cancel,
-    Confirm,
-    Imperative,
-}
-
-/// Shared imperative handle for reading and changing a [`Dialog`]'s open state.
-#[derive(Clone)]
-pub struct DialogHandle {
-    open: Rc<Cell<bool>>,
-    on_open_change: Rc<RefCell<Option<OpenChange>>>,
-}
-
-impl DialogHandle {
-    pub fn new(open: bool) -> Self {
-        Self {
-            open: Rc::new(Cell::new(open)),
-            on_open_change: Rc::new(RefCell::new(None)),
-        }
-    }
-    pub fn is_open(&self) -> bool {
-        self.open.get()
-    }
-    /// Open the dialog. If its state changes, the registered
-    /// [`Dialog::on_open_change`] callback runs synchronously.
-    pub fn open(&self, window: &mut Window, cx: &mut App) {
-        self.set_open(true, DialogChangeReason::Imperative, window, cx);
-    }
-    /// Close the dialog. If its state changes, the registered
-    /// [`Dialog::on_open_change`] callback runs synchronously.
-    pub fn close(&self, window: &mut Window, cx: &mut App) {
-        self.set_open(false, DialogChangeReason::Imperative, window, cx);
-    }
-    pub(crate) fn set_open(
-        &self,
-        open: bool,
-        reason: DialogChangeReason,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if self.open.replace(open) == open {
-            return;
-        }
-        let callback = self.on_open_change.borrow().clone();
-        if let Some(callback) = callback {
-            callback(open, reason, window, cx);
-        }
-        window.refresh();
-    }
-}
-
-fn request_open_change(
-    handle: &Option<DialogHandle>,
-    callback: &Option<OpenChange>,
-    open: bool,
-    reason: DialogChangeReason,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if let Some(handle) = handle {
-        handle.set_open(open, reason, window, cx);
-    } else if let Some(callback) = callback {
-        callback(open, reason, window, cx);
-    }
-}
 
 /// Confirms on an Enter that reached the host with no binding or control acting on it.
 ///
@@ -156,8 +83,6 @@ pub struct Dialog {
     focus: FocusHandle,
     role: Role,
     accessibility_label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    accessibility_description: Option<SharedString>,
     layer_id: usize,
     layer: usize,
     keyboard: bool,
@@ -171,9 +96,6 @@ pub struct Dialog {
     on_cancel: Decision,
     on_close: Closed,
     request_close: CloseRequest,
-    handle: Option<DialogHandle>,
-    open: bool,
-    on_open_change: Option<OpenChange>,
 }
 
 macro_rules! dialog_part {
@@ -378,8 +300,6 @@ impl Dialog {
             focus: cx.focus_handle(),
             role: Role::Dialog,
             accessibility_label: None,
-            accessibility_id: None,
-            accessibility_description: None,
             layer_id: 0,
             layer: 0,
             keyboard: true,
@@ -393,59 +313,7 @@ impl Dialog {
             on_cancel: Rc::new(|_, _, _| true),
             on_close: Rc::new(|_, _, _| {}),
             request_close: Rc::new(|_, _, _| {}),
-            handle: None,
-            open: true,
-            on_open_change: None,
         }
-    }
-    pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
-        self
-    }
-    pub fn handle(mut self, handle: DialogHandle) -> Self {
-        if let Some(callback) = self.on_open_change.as_ref() {
-            *handle.on_open_change.borrow_mut() = Some(callback.clone());
-        }
-        self.handle = Some(handle);
-        self
-    }
-    /// Register a callback for the dialog's open and close actions.
-    ///
-    /// [`DialogHandle::open`] and [`DialogHandle::close`] call this
-    /// synchronously when the state changes. Updating the same entity from
-    /// both the caller and the callback can panic. Use [`Window::defer`] when
-    /// the callback needs to update the entity already being updated:
-    ///
-    /// ```ignore
-    /// let view = cx.entity().downgrade();
-    /// Dialog::new(cx)
-    ///     .handle(self.dialog.clone())
-    ///     .on_open_change(move |open, _reason, window, cx| {
-    ///         let view = view.clone();
-    ///         window.defer(cx, move |_, cx| {
-    ///             let _ = view.update(cx, |this, cx| {
-    ///                 this.dialog_open = open;
-    ///                 cx.notify();
-    ///             });
-    ///         });
-    ///     })
-    /// ```
-    pub fn on_open_change(
-        mut self,
-        handler: impl Fn(bool, DialogChangeReason, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        let handler: OpenChange = Rc::new(handler);
-        if let Some(handle) = self.handle.as_ref() {
-            *handle.on_open_change.borrow_mut() = Some(handler.clone());
-        }
-        self.on_open_change = Some(handler);
-        self
-    }
-
-    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
     }
 
     pub fn backdrop(mut self, element: impl IntoElement) -> Self {
@@ -472,10 +340,6 @@ impl Dialog {
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
         self
-    }
-    #[doc(hidden)]
-    pub fn layer(self, index: usize, topmost: bool) -> Self {
-        self.stacked_layer(index, index, topmost)
     }
     #[doc(hidden)]
     pub fn stacked_layer(mut self, id: usize, index: usize, topmost: bool) -> Self {
@@ -512,25 +376,12 @@ impl ParentElement for Dialog {
 
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
-        let open = self
-            .handle
-            .as_ref()
-            .map_or(self.open, DialogHandle::is_open);
-        if !open {
-            return div().into_any_element();
-        }
         let request_close = self.request_close;
         let cancel = self.on_cancel.clone();
         let confirm = self.on_ok.clone();
         let closed = self.on_close.clone();
         let overlay_closable = self.overlay_closable && self.topmost;
         let dismiss_below_y = self.dismiss_below_y;
-        let escape_handle = self.handle.clone();
-        let confirm_handle = self.handle.clone();
-        let backdrop_handle = self.handle.clone();
-        let escape_change = self.on_open_change.clone();
-        let confirm_change = self.on_open_change.clone();
-        let backdrop_change = self.on_open_change.clone();
         let viewport = window.viewport_size();
         let layer_base = crate::popup::dialog_layer_base(self.layer);
 
@@ -556,12 +407,6 @@ impl RenderOnce for Dialog {
                         .when_some(self.accessibility_label.clone(), |this, label| {
                             this.aria_label(label)
                         })
-                        .when_some(self.accessibility_id.clone(), |this, id| {
-                            this.accessibility_id(id)
-                        })
-                        .when_some(self.accessibility_description.clone(), |this, text| {
-                            this.aria_description(text)
-                        })
                         // GPUI has no `aria_modal` setter. Modal tells assistive
                         // technology that content outside the dialog is inert; only
                         // the topmost dialog is, so a stacked alert also leaves the
@@ -584,14 +429,6 @@ impl RenderOnce for Dialog {
                             this.on_action(move |_: &Cancel, window, cx| {
                                 let event = ClickEvent::default();
                                 if cancel(&event, window, cx) {
-                                    request_open_change(
-                                        &escape_handle,
-                                        &escape_change,
-                                        false,
-                                        DialogChangeReason::Cancel,
-                                        window,
-                                        cx,
-                                    );
                                     request_cancel(false, window, cx);
                                     closed_cancel(&event, window, cx);
                                 }
@@ -600,14 +437,6 @@ impl RenderOnce for Dialog {
                                 move |_: &Confirm, window, cx| {
                                     let event = ClickEvent::default();
                                     if confirm(&event, window, cx) {
-                                        request_open_change(
-                                            &confirm_handle,
-                                            &confirm_change,
-                                            false,
-                                            DialogChangeReason::Confirm,
-                                            window,
-                                            cx,
-                                        );
                                         request_confirm(true, window, cx);
                                         closed(&event, window, cx);
                                     }
@@ -635,14 +464,6 @@ impl RenderOnce for Dialog {
                                             && overlay_closable
                                             && cancel(&event, window, cx)
                                         {
-                                            request_open_change(
-                                                &backdrop_handle,
-                                                &backdrop_change,
-                                                false,
-                                                DialogChangeReason::BackdropPress,
-                                                window,
-                                                cx,
-                                            );
                                             request_close(false, window, cx);
                                             closed(&event, window, cx);
                                         }
@@ -664,13 +485,47 @@ impl RenderOnce for Dialog {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gpui::{Context, Render, point};
-    use std::{cell::RefCell, rc::Rc};
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    /// Whether a dialog is shown, kept by the application as the window's
+    /// root does.
+    #[derive(Clone)]
+    pub(crate) struct Shown(Rc<Cell<bool>>);
+
+    impl Shown {
+        pub(crate) fn new(shown: bool) -> Self {
+            Self(Rc::new(Cell::new(shown)))
+        }
+
+        pub(crate) fn is_open(&self) -> bool {
+            self.0.get()
+        }
+
+        pub(crate) fn open(&self, window: &mut Window) {
+            self.0.set(true);
+            window.refresh();
+        }
+
+        /// `dialog` while it is shown, hidden once it asks to close.
+        pub(crate) fn show(&self, dialog: Dialog) -> Option<Dialog> {
+            let shown = self.0.clone();
+            self.is_open().then(|| {
+                dialog.request_close(move |_, window, _| {
+                    shown.set(false);
+                    window.refresh();
+                })
+            })
+        }
+    }
 
     struct LayeredPopovers {
-        dialog: DialogHandle,
+        dialog: Shown,
         background_clicks: Rc<Cell<usize>>,
         inner_clicks: Rc<Cell<usize>>,
     }
@@ -711,9 +566,8 @@ mod tests {
                     gpui::red(),
                     self.background_clicks.clone(),
                 ))
-                .child(
+                .children(self.dialog.show(
                     Dialog::new(cx)
-                        .handle(self.dialog.clone())
                         .backdrop(
                             div()
                                 .debug_selector(|| "backdrop".into())
@@ -728,7 +582,7 @@ mod tests {
                             gpui::green(),
                             self.inner_clicks.clone(),
                         ))),
-                )
+                ))
         }
     }
 
@@ -743,7 +597,7 @@ mod tests {
     #[gpui::test]
     fn modal_dialog_covers_a_popover_opened_before_it(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
-        let dialog = DialogHandle::new(false);
+        let dialog = Shown::new(false);
         let background_clicks = Rc::new(Cell::new(0));
         let inner_clicks = Rc::new(Cell::new(0));
         let (_, cx) = cx.add_window_view({
@@ -764,7 +618,7 @@ mod tests {
             .debug_bounds("background-popover")
             .expect("the background popover opens");
 
-        cx.update(|window, cx| dialog.open(window, cx));
+        cx.update(|window, cx| dialog.open(window));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(dialog.is_open());
         let backdrop = cx.debug_bounds("backdrop").unwrap();
@@ -796,7 +650,6 @@ mod tests {
                 div().child(
                     Dialog::new(cx)
                         .accessibility_label("Discard draft?")
-                        .accessibility_id("draft.discard")
                         .popup(div().size(px(10.))),
                 )
             }
@@ -811,7 +664,6 @@ mod tests {
                 .expect("a dialog node")
         });
         assert_eq!(dialog.label(), Some("Discard draft?"));
-        assert_eq!(dialog.author_id(), Some("draft.discard"));
     }
 
     #[gpui::test]
@@ -855,15 +707,14 @@ mod tests {
         struct Harness {
             focus: FocusHandle,
             button_focus: FocusHandle,
-            handle: DialogHandle,
+            handle: Shown,
             attempts: Rc<Cell<usize>>,
         }
         impl Render for Harness {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
                 let attempts = self.attempts.clone();
                 let button_focus = self.button_focus.clone();
-                Dialog::new(cx)
-                    .handle(self.handle.clone())
+                div().children(self.handle.show(Dialog::new(cx)
                     .focus_handle(self.focus.clone())
                     .on_cancel(move |_, _, _| {
                         attempts.set(attempts.get() + 1);
@@ -873,12 +724,12 @@ mod tests {
                         DialogClose::new().trigger(move |button| {
                             button.size(px(100.)).track_focus(&button_focus)
                         }),
-                    )
+                    )))
             }
         }
 
         cx.update(crate::init);
-        let handle = DialogHandle::new(true);
+        let handle = Shown::new(true);
         let attempts = Rc::new(Cell::new(0));
         let (view, cx) = cx.add_window_view({
             let handle = handle.clone();
@@ -933,7 +784,6 @@ mod tests {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
                 let bounds = self.bounds.clone();
                 Dialog::new(cx)
-                    .open(true)
                     .focus_handle(self.focus.clone())
                     .backdrop(
                         canvas(
@@ -973,18 +823,19 @@ mod tests {
     /// reach it and dismiss the dialog.
     #[gpui::test]
     fn pressing_the_popup_does_not_dismiss(cx: &mut gpui::TestAppContext) {
-        struct Harness(DialogHandle);
+        struct Harness(Shown);
         impl Render for Harness {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-                Dialog::new(cx)
-                    .handle(self.0.clone())
-                    .backdrop(div().absolute().size_full())
-                    .popup(DialogPopup::new().size(px(100.)))
+                div().children(self.0.show(
+                    Dialog::new(cx)
+                        .backdrop(div().absolute().size_full())
+                        .popup(DialogPopup::new().size(px(100.))),
+                ))
             }
         }
 
         cx.update(crate::init);
-        let handle = DialogHandle::new(true);
+        let handle = Shown::new(true);
         let (_, cx) = cx.add_window_view({
             let handle = handle.clone();
             move |_, _| Harness(handle)

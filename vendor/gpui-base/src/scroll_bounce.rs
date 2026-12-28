@@ -45,68 +45,6 @@ impl Default for ScrollBounceMotion {
 }
 
 impl ScrollBounceMotion {
-    /// Fraction of finger travel the stretched edge follows at first.
-    ///
-    /// The edge follows less and less as it approaches the viewport height,
-    /// which it never reaches. Tracking is independent of the return, so
-    /// slowing the return does not change how the finger feels.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `tracking` is not finite or not positive.
-    pub fn with_tracking(mut self, tracking: f32) -> Self {
-        assert!(
-            tracking.is_finite() && tracking > 0.,
-            "scroll bounce tracking must be finite and positive"
-        );
-        self.tracking = tracking;
-        self
-    }
-
-    /// Time scale of the return once the finger lifts.
-    ///
-    /// Read the way [`crate::Spring::new`] reads its response: the period one
-    /// full oscillation would take without damping, which is the scale the
-    /// return is felt at rather than the moment it stops. The return is
-    /// critically damped, so it never crosses the edge. A zero response snaps
-    /// the edge back on the spot.
-    pub fn with_response(mut self, response: Duration) -> Self {
-        self.response = response;
-        self
-    }
-
-    /// The farthest the edge goes past its end, in pixels, whether stretched
-    /// or thrown by a fling. The stretch eases into it rather than stopping
-    /// at it.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `max_stretch` is not finite or not positive.
-    pub fn with_max_stretch(mut self, max_stretch: f32) -> Self {
-        assert!(
-            max_stretch.is_finite() && max_stretch > 0.,
-            "scroll bounce max stretch must be finite and positive"
-        );
-        self.max_stretch = Some(max_stretch);
-        self
-    }
-
-    /// Fraction of finger travel the stretched edge follows at first.
-    pub fn tracking(&self) -> f32 {
-        self.tracking
-    }
-
-    /// Time scale of the return once the finger lifts.
-    pub fn response(&self) -> Duration {
-        self.response
-    }
-
-    /// The farthest the edge goes past its end, or `None` when only the
-    /// viewport height bounds it.
-    pub fn max_stretch(&self) -> Option<f32> {
-        self.max_stretch
-    }
-
     /// Undamped angular frequency of the return, or `None` when it snaps.
     fn omega(&self) -> Option<f32> {
         let seconds = self.response.as_secs_f32();
@@ -138,9 +76,7 @@ pub struct ScrollBounce {
     key: Option<ScrollKey>,
     child: AnyElement,
     enabled: bool,
-    scroll_wheel: bool,
     motion: ScrollBounceMotion,
-    on_scroll: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
 }
 
 impl ScrollBounce {
@@ -158,9 +94,7 @@ impl ScrollBounce {
             key,
             child: child.into_any_element(),
             enabled: Self::enabled_by_default(),
-            scroll_wheel: true,
             motion: ScrollBounceMotion::default(),
-            on_scroll: None,
         }
     }
 
@@ -175,45 +109,12 @@ impl ScrollBounce {
         self.enabled = enabled;
         self
     }
-
-    /// Own vertical scrolling using the shared input overscroll engine.
-    /// Precise pixel input can bounce; discrete wheel input only scrolls and
-    /// cancels any existing displacement. Keep fixed chrome outside it.
-    ///
-    /// On by default. Turned off, the child scrolls itself and only its
-    /// unused deltas stretch the edge; that needs input that emits `Ended`
-    /// at finger release, before momentum, as touch does.
-    pub fn scroll_wheel(mut self, enabled: bool) -> Self {
-        self.scroll_wheel = enabled;
-        self
-    }
-
-    /// Set how far a drag stretches past an edge and how the edge returns.
-    pub fn motion(mut self, motion: ScrollBounceMotion) -> Self {
-        self.motion = motion;
-        self
-    }
-
-    /// Observe a logical scroll performed when a reverse drag leaves the stretched
-    /// region. Runs after the handle update, with no internal state borrowed.
-    /// Ordinary child scrolling continues to use the child's own notifications.
-    pub fn on_scroll(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_scroll = Some(Rc::new(handler));
-        self
-    }
 }
 
 #[derive(Default)]
 struct State {
-    physics: Physics,
     overscroll: Overscroll,
-    sampled_at: Option<Instant>,
     ongoing_scroll: OngoingScroll,
-    short_drag_distance: Option<f32>,
-    last_wheel_at: Option<Instant>,
-    /// Sign of the stream being suppressed, when it is known to be momentum
-    /// that cannot reverse. `None` suppresses both directions.
-    suppressed_direction: Option<f32>,
     wheel_hold: WheelHold,
 }
 
@@ -232,22 +133,7 @@ impl State {
             false
         }
     }
-
-    /// Release the edge. A stretch made outside a gesture is momentum (or a
-    /// phaseless wheel) hitting the edge; that stream only pushes outward,
-    /// so an inward packet is a new scroll and ends the suppression. After a
-    /// gesture's own release the suppressed momentum may point either way.
-    fn release(&mut self, from_rest: bool) {
-        self.physics.release();
-        self.suppressed_direction =
-            (from_rest && self.physics.suppress_momentum).then(|| self.physics.offset().signum());
-    }
 }
-
-// GPUI starts a normal touch pan only after its 8 px touch slop, but a touch
-// catching a fling starts at zero displacement. A short catch should stop the
-// old fling rather than turn a few fast pixels into a new one.
-const CATCH_DRAG_SLOP: f32 = 8.;
 
 // Momentum arrives once per frame until it stops, so a longer silence means
 // the suppressed stream has ended. Smooth-scrolling mouse drivers on macOS
@@ -655,32 +541,19 @@ impl Element for ScrollBounce {
             if !self.enabled || cx.reduce_motion() {
                 *state = State::default();
             }
-            if self.scroll_wheel {
-                let interrupted = state.wheel_hold.take_interruption();
-                state.finish_wheel_end(bounds.size.height.as_f32());
-                if let Some(at) = interrupted {
-                    state.overscroll.interrupt_drag(at);
-                }
-                state.overscroll.set_motion(self.motion);
-                if max_scroll_extent(self.handle.as_ref()) <= px(0.) {
-                    state.overscroll.reset();
-                }
-                if state.overscroll.step(cx.background_executor().now()) {
-                    window.request_animation_frame();
-                }
-                state.overscroll.offset()
-            } else {
-                state.physics.motion = self.motion;
-                let now = Instant::now();
-                let elapsed = state
-                    .sampled_at
-                    .replace(now)
-                    .map_or(0., |at| now.duration_since(at).as_secs_f32());
-                if state.physics.step(elapsed) {
-                    window.request_animation_frame();
-                }
-                state.physics.offset()
+            let interrupted = state.wheel_hold.take_interruption();
+            state.finish_wheel_end(bounds.size.height.as_f32());
+            if let Some(at) = interrupted {
+                state.overscroll.interrupt_drag(at);
             }
+            state.overscroll.set_motion(self.motion);
+            if max_scroll_extent(self.handle.as_ref()) <= px(0.) {
+                state.overscroll.reset();
+            }
+            if state.overscroll.step(cx.background_executor().now()) {
+                window.request_animation_frame();
+            }
+            state.overscroll.offset()
         };
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -690,7 +563,7 @@ impl Element for ScrollBounce {
         });
         // The child's fresh metrics can remove overflow during a drag.
         // Reset against those metrics as well, and repaint any displaced frame.
-        if self.scroll_wheel && max_scroll_extent(self.handle.as_ref()) <= px(0.) {
+        if max_scroll_extent(self.handle.as_ref()) <= px(0.) {
             let mut state = state.borrow_mut();
             let displaced = state.overscroll.offset() != 0.;
             state.overscroll.reset();
@@ -711,213 +584,62 @@ impl Element for ScrollBounce {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if self.scroll_wheel {
-            let state = prepaint.state.clone();
-            let hitbox = prepaint.hitbox.id;
-            let handle = self.handle.clone();
-            let key = self.key;
-            let bounces = self.enabled && !cx.reduce_motion();
-            let view = window.current_view();
-            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                observe_scroll(event, phase, window, cx);
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let released = {
-                    let mut state = state.borrow_mut();
-                    let interrupted = state.wheel_hold.take_interruption();
-                    let terminal =
-                        matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
-                    let mut changed = false;
-                    if !terminal || interrupted.is_some() {
-                        changed |= state.finish_wheel_end(bounds.size.height.as_f32());
-                    }
-                    state.wheel_hold.begin(event);
-                    if let Some(at) = interrupted.or_else(|| {
-                        (event.touch_phase == TouchPhase::Started)
-                            .then(|| cx.background_executor().now())
-                    }) {
-                        changed |= state.overscroll.interrupt_drag(at);
-                    }
-                    changed
-                };
-                if released {
-                    cx.notify(view);
-                }
-                if !hitbox.should_handle_scroll(window) {
-                    return;
-                }
-                let claimed_around = claimed_around(hitbox, window, cx);
-                let state = state.borrow();
-                let takes = takes_wheel(
-                    &state,
-                    event,
-                    crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size),
-                    handle.offset().y,
-                    max_scroll_extent(handle.as_ref()),
-                    bounces && !claimed_around,
-                    cx.background_executor().now(),
-                );
-                let held = event.touch_phase != TouchPhase::Started
-                    && ((state.wheel_hold.is_current() && state.overscroll.is_dragging())
-                        || state
-                            .wheel_hold
-                            .holds(event, cx.background_executor().now()));
-                drop(state);
-                if takes {
-                    claim_scroll(hitbox, key, held, event, window, cx);
-                }
-            });
-        }
-        if self.enabled && !self.scroll_wheel && !cx.reduce_motion() {
-            let state = prepaint.state.clone();
-            let hitbox = prepaint.hitbox.id;
-            let handle = self.handle.clone();
-            let view = window.current_view();
-            let on_scroll = self.on_scroll.clone();
-            let mut before = 0.;
-            let mut allow_end_bounce = false;
-            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                let ScrollDelta::Pixels(mut delta) = event.delta else {
-                    if phase == DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
-                        let mut state = state.borrow_mut();
-                        let displaced = state.physics.offset() != 0.;
-                        *state = State::default();
-                        drop(state);
-                        if displaced {
-                            cx.notify(view);
-                        }
-                    }
-                    return;
-                };
-                if !hitbox.should_handle_scroll(window) {
-                    return;
-                }
+        let state = prepaint.state.clone();
+        let hitbox = prepaint.hitbox.id;
+        let handle = self.handle.clone();
+        let key = self.key;
+        let bounces = self.enabled && !cx.reduce_motion();
+        let view = window.current_view();
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+            observe_scroll(event, phase, window, cx);
+            if phase != DispatchPhase::Capture {
+                return;
+            }
+            let released = {
                 let mut state = state.borrow_mut();
-                // Lock the gesture to the axis it started on, so a diagonal
-                // swipe cannot wobble out of the stretch from one packet to
-                // the next. Both dispatch phases see the same packet, and the
-                // lock gives both the same answer.
-                state
-                    .ongoing_scroll
-                    .lock_axis(&mut delta, event.touch_phase);
-                if delta.x.abs() > delta.y.abs() {
-                    return;
-                }
-                let ended = matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
-                let mut scrolled = false;
+                let interrupted = state.wheel_hold.take_interruption();
+                let terminal =
+                    matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled);
                 let mut changed = false;
-                if phase == DispatchPhase::Capture {
-                    before = handle.offset().y.as_f32();
-                    if event.touch_phase == TouchPhase::Started {
-                        state.short_drag_distance = (delta.y == px(0.)).then_some(0.);
-                        state.physics.begin(bounds.size.height.as_f32());
-                    } else if let Some(distance) = state.short_drag_distance.as_mut() {
-                        *distance += delta.y.as_f32().abs();
-                        if *distance > CATCH_DRAG_SLOP {
-                            state.short_drag_distance = None;
-                        }
-                    }
-                    let suppress_short_drag_momentum = if ended {
-                        state.short_drag_distance.take().is_some()
-                            && event.touch_phase == TouchPhase::Ended
-                    } else {
-                        false
-                    };
-                    // The current Ended packet may still cross an edge; only
-                    // momentum packets after it should be suppressed.
-                    allow_end_bounce = suppress_short_drag_momentum;
-                    let now = cx.background_executor().now();
-                    let paused = state
-                        .last_wheel_at
-                        .replace(now)
-                        .is_some_and(|at| now.saturating_duration_since(at) >= MOMENTUM_GAP);
-                    let reversed = state.suppressed_direction.is_some_and(|direction| {
-                        delta.y != px(0.) && delta.y.as_f32().signum() != direction
-                    });
-                    if paused || reversed {
-                        state.physics.suppress_momentum = false;
-                    }
-                    if state.physics.suppress_momentum {
-                        cx.stop_propagation();
-                        return;
-                    }
-                    if state.physics.offset() != 0. {
-                        // Outside a gesture (a phaseless wheel once suppression
-                        // lifts) a packet grabs the returning edge and lets it
-                        // go again, as it would at rest.
-                        let from_rest = !state.physics.dragging;
-                        if from_rest {
-                            state.physics.begin(bounds.size.height.as_f32());
-                        }
-                        let remainder = state.physics.pull(delta.y.as_f32());
-                        if remainder != 0. {
-                            let max = max_scroll_extent(handle.as_ref());
-                            let mut offset = handle.offset();
-                            offset.y = px(before + remainder).clamp(-max, px(0.));
-                            handle.set_offset(offset);
-                            scrolled = true;
-                        }
-                        if ended || from_rest {
-                            state.release(from_rest);
-                        }
-                        changed = true;
-                        cx.stop_propagation();
-                    } else if ended {
-                        state.physics.release();
-                    }
-                    if suppress_short_drag_momentum {
-                        state.physics.suppress_momentum = true;
-                        state.suppressed_direction = None;
-                    }
-                } else {
-                    // Div applies deltas immediately but clamps during its next
-                    // prepaint. Clamp here so that boundary deltas are not
-                    // mistaken for consumed scrolling (ListState clamps eagerly).
-                    let mut offset = handle.offset();
-                    let max = max_scroll_extent(handle.as_ref());
-                    let clamped = offset.y.clamp(-max, px(0.));
-                    if clamped != offset.y {
-                        offset.y = clamped;
-                        handle.set_offset(offset);
-                    }
-                    let after = offset.y.as_f32();
-                    let requested = delta.y.as_f32();
-                    // A List can coalesce several packets against one painted
-                    // scroll position. Their offset difference alone does not
-                    // prove overscroll, especially after direction changes or
-                    // a zero-delta Ended packet from a trackpad.
-                    let at_outward_edge = (requested > 0. && offset.y == px(0.))
-                        || (requested < 0. && offset.y == -max);
-                    let residual =
-                        (requested - (after - before)).clamp(requested.min(0.), requested.max(0.));
-                    if at_outward_edge
-                        && residual.abs() > 0.01
-                        && (!state.physics.suppress_momentum || allow_end_bounce)
-                    {
-                        let dragging = state.physics.dragging;
-                        if !dragging {
-                            state.physics.begin(bounds.size.height.as_f32());
-                        }
-                        state.physics.pull(residual);
-                        if !dragging || ended {
-                            state.release(!dragging);
-                        }
-                        changed = true;
-                    }
+                if !terminal || interrupted.is_some() {
+                    changed |= state.finish_wheel_end(bounds.size.height.as_f32());
                 }
-                if changed {
-                    state.sampled_at = Some(Instant::now());
+                state.wheel_hold.begin(event);
+                if let Some(at) = interrupted.or_else(|| {
+                    (event.touch_phase == TouchPhase::Started)
+                        .then(|| cx.background_executor().now())
+                }) {
+                    changed |= state.overscroll.interrupt_drag(at);
                 }
-                drop(state);
-                if changed {
-                    cx.notify(view);
-                }
-                if scrolled && let Some(handler) = &on_scroll {
-                    handler(window, cx);
-                }
-            });
-        }
+                changed
+            };
+            if released {
+                cx.notify(view);
+            }
+            if !hitbox.should_handle_scroll(window) {
+                return;
+            }
+            let claimed_around = claimed_around(hitbox, window, cx);
+            let state = state.borrow();
+            let takes = takes_wheel(
+                &state,
+                event,
+                crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size),
+                handle.offset().y,
+                max_scroll_extent(handle.as_ref()),
+                bounces && !claimed_around,
+                cx.background_executor().now(),
+            );
+            let held = event.touch_phase != TouchPhase::Started
+                && ((state.wheel_hold.is_current() && state.overscroll.is_dragging())
+                    || state
+                        .wheel_hold
+                        .holds(event, cx.background_executor().now()));
+            drop(state);
+            if takes {
+                claim_scroll(hitbox, key, held, event, window, cx);
+            }
+        });
         if let Some(axis) = crate::reveal_tab_focus::scroll_axes(&mut self.child) {
             crate::reveal_tab_focus::viewport(window, self.handle.clone(), axis);
         }
@@ -925,115 +647,109 @@ impl Element for ScrollBounce {
             self.child.paint(window, cx)
         });
         // After the children, so that the areas inside act first.
-        if self.scroll_wheel {
-            let bounces = self.enabled && !cx.reduce_motion();
-            let state = prepaint.state.clone();
-            let hitbox = prepaint.hitbox.id;
-            let handle = self.handle.clone();
-            let view = window.current_view();
-            let on_scroll = self.on_scroll.clone();
-            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
-                    return;
-                }
-                let Some(start) = take_scroll(hitbox, event, cx) else {
-                    return;
-                };
-                let mut delta =
-                    crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size);
-                let precise = event.delta.precise();
-                let mut state = state.borrow_mut();
-                // This selected consumer applies the original phase and delta.
-                let _ = state.wheel_hold.take_end();
-                // Page steps are independent of any preceding trackpad gesture.
-                if precise || matches!(event.delta, ScrollDelta::Lines(_)) {
-                    if start {
-                        state
-                            .ongoing_scroll
-                            .lock_axis(&mut delta, TouchPhase::Started);
-                    }
+        let bounces = self.enabled && !cx.reduce_motion();
+        let state = prepaint.state.clone();
+        let hitbox = prepaint.hitbox.id;
+        let handle = self.handle.clone();
+        let view = window.current_view();
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+            if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                return;
+            }
+            let Some(start) = take_scroll(hitbox, event, cx) else {
+                return;
+            };
+            let mut delta =
+                crate::event::wheel_pixels(event.delta, window.line_height(), bounds.size);
+            let precise = event.delta.precise();
+            let mut state = state.borrow_mut();
+            // This selected consumer applies the original phase and delta.
+            let _ = state.wheel_hold.take_end();
+            // Page steps are independent of any preceding trackpad gesture.
+            if precise || matches!(event.delta, ScrollDelta::Lines(_)) {
+                if start {
                     state
                         .ongoing_scroll
-                        .lock_axis(&mut delta, event.touch_phase);
+                        .lock_axis(&mut delta, TouchPhase::Started);
                 }
-                let max = max_scroll_extent(handle.as_ref());
-                if max <= px(0.) {
-                    state.overscroll.reset();
-                    return;
-                }
-                // A terminal can drift sideways after the axis lock clears.
-                // Its final vertical delta and release still belong here.
-                if delta.x.abs() > delta.y.abs()
-                    && !matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled)
-                {
-                    state
-                        .overscroll
-                        .touch_phase(event.touch_phase, cx.background_executor().now());
-                    return;
-                }
-                let now = cx.background_executor().now();
-                let before = handle.offset();
-                let changed = if !bounces || !precise {
-                    let displaced = state.overscroll.offset() != 0.;
-                    state.overscroll.reset();
-                    let mut offset = before;
-                    offset.y = (before.y + delta.y).clamp(-max, px(0.));
-                    handle.set_offset(offset);
-                    displaced
-                } else if event.touch_phase == TouchPhase::Started
-                    && delta.y == px(0.)
-                    && state.overscroll.offset() == 0.
-                {
-                    // Merely observing a touch does not acquire its movement.
-                    // The eventual owner receives Started when it takes it.
-                    state.overscroll.reset();
-                    false
-                } else {
-                    if start {
-                        state.overscroll.packet(
-                            0.,
-                            TouchPhase::Started,
-                            bounds.size.height.as_f32(),
-                            now,
-                            |_| 0.,
-                        );
-                    }
+                state
+                    .ongoing_scroll
+                    .lock_axis(&mut delta, event.touch_phase);
+            }
+            let max = max_scroll_extent(handle.as_ref());
+            if max <= px(0.) {
+                state.overscroll.reset();
+                return;
+            }
+            // A terminal can drift sideways after the axis lock clears.
+            // Its final vertical delta and release still belong here.
+            if delta.x.abs() > delta.y.abs()
+                && !matches!(event.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled)
+            {
+                state
+                    .overscroll
+                    .touch_phase(event.touch_phase, cx.background_executor().now());
+                return;
+            }
+            let now = cx.background_executor().now();
+            let before = handle.offset();
+            let changed = if !bounces || !precise {
+                let displaced = state.overscroll.offset() != 0.;
+                state.overscroll.reset();
+                let mut offset = before;
+                offset.y = (before.y + delta.y).clamp(-max, px(0.));
+                handle.set_offset(offset);
+                displaced
+            } else if event.touch_phase == TouchPhase::Started
+                && delta.y == px(0.)
+                && state.overscroll.offset() == 0.
+            {
+                // Merely observing a touch does not acquire its movement.
+                // The eventual owner receives Started when it takes it.
+                state.overscroll.reset();
+                false
+            } else {
+                if start {
                     state.overscroll.packet(
-                        delta.y.as_f32(),
-                        event.touch_phase,
+                        0.,
+                        TouchPhase::Started,
                         bounds.size.height.as_f32(),
                         now,
-                        |dy| {
-                            let before = handle.offset();
-                            let mut offset = before;
-                            let requested = before.y + px(dy);
-                            offset.y = requested.clamp(-max, px(0.));
-                            handle.set_offset(offset);
-                            // Only clamping leaves unused input; subtraction
-                            // can leave a rounding residue inside the list.
-                            if offset.y == requested {
-                                dy
-                            } else {
-                                (offset.y - before.y).as_f32()
-                            }
-                        },
-                    )
-                };
-                let acquired = delta.y != px(0.) || state.overscroll.is_dragging();
-                state
-                    .wheel_hold
-                    .hold(bounces && precise, acquired, now, window, view, cx);
-                let scrolled = handle.offset() != before;
-                drop(state);
-                cx.stop_propagation();
-                if changed || scrolled {
-                    cx.notify(view);
+                        |_| 0.,
+                    );
                 }
-                if scrolled && let Some(handler) = &on_scroll {
-                    handler(window, cx);
-                }
-            });
-        }
+                state.overscroll.packet(
+                    delta.y.as_f32(),
+                    event.touch_phase,
+                    bounds.size.height.as_f32(),
+                    now,
+                    |dy| {
+                        let before = handle.offset();
+                        let mut offset = before;
+                        let requested = before.y + px(dy);
+                        offset.y = requested.clamp(-max, px(0.));
+                        handle.set_offset(offset);
+                        // Only clamping leaves unused input; subtraction
+                        // can leave a rounding residue inside the list.
+                        if offset.y == requested {
+                            dy
+                        } else {
+                            (offset.y - before.y).as_f32()
+                        }
+                    },
+                )
+            };
+            let acquired = delta.y != px(0.) || state.overscroll.is_dragging();
+            state
+                .wheel_hold
+                .hold(bounces && precise, acquired, now, window, view, cx);
+            let scrolled = handle.offset() != before;
+            drop(state);
+            cx.stop_propagation();
+            if changed || scrolled {
+                cx.notify(view);
+            }
+        });
     }
 }
 
@@ -1078,7 +794,6 @@ pub(crate) struct Physics {
     position: f32,
     velocity: f32,
     dragging: bool,
-    suppress_momentum: bool,
     extent: f32,
     motion: ScrollBounceMotion,
 }
@@ -1131,7 +846,6 @@ impl Physics {
         self.position = self.travel_for(offset);
         self.velocity = 0.;
         self.dragging = true;
-        self.suppress_momentum = false;
     }
 
     /// The finger travel that stretches the edge to `offset` while dragging:
@@ -1170,14 +884,6 @@ impl Physics {
             let cap = self.saturated_travel().max(previous.abs());
             self.position = next.clamp(-cap, cap);
             0.
-        }
-    }
-
-    pub(crate) fn release(&mut self) {
-        self.position = self.offset();
-        self.dragging = false;
-        if self.position != 0. {
-            self.suppress_momentum = true;
         }
     }
 
@@ -1258,8 +964,7 @@ mod tests {
                         .track_scroll(&self.handle)
                         .child(div().h(px(600.)).w_full()),
                 )
-                .enabled(self.enabled)
-                .scroll_wheel(false),
+                .enabled(self.enabled),
             )
         }
     }
@@ -1293,7 +998,6 @@ mod tests {
                     .child(div().h(self.1).w_full()),
             )
             .enabled(true)
-            .scroll_wheel(true)
         }
     }
 
@@ -1530,7 +1234,6 @@ mod tests {
                 .h(px(200.)),
             )
             .enabled(true)
-            .scroll_wheel(false)
         }
     }
 
@@ -1660,132 +1363,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn touch_release_ignores_momentum_until_a_new_touch_takes_over(cx: &mut TestAppContext) {
-        let handle = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
-            let handle = handle.clone();
-            move |_, _| ScrollTest {
-                handle,
-                enabled: true,
-            }
-        });
-        draw(cx);
-        let origin = handle.bounds().origin.y;
-        scroll(cx, 100., TouchPhase::Started);
-        draw(cx);
-        assert!(handle.bounds().origin.y > origin);
-        scroll(cx, 0., TouchPhase::Ended);
-        draw(cx);
-        let released = handle.bounds().origin.y;
-        // Some backends emit Moved packets for momentum after finger-up.
-        // Even a large inward packet must not move the logical list while
-        // the returning edge owns this gesture.
-        scroll(cx, -400., TouchPhase::Moved);
-        draw(cx);
-        assert_eq!(handle.offset().y, px(0.));
-        assert!(handle.bounds().origin.y <= released);
-        // A new finger-down must end suppression and take over immediately.
-        scroll(cx, 0., TouchPhase::Started);
-        scroll(cx, -250., TouchPhase::Moved);
-        draw(cx);
-        assert!(handle.offset().y < px(0.));
-        assert_eq!(handle.bounds().origin.y, origin);
-    }
-
-    #[gpui::test]
-    fn phaseless_wheel_scrolls_back_right_after_bouncing(cx: &mut TestAppContext) {
-        let handle = gpui::ListState::new(30, gpui::ListAlignment::Top, px(0.)).measure_all();
-        let (view, cx) = cx.add_window_view({
-            let handle = handle.clone();
-            move |_, _| ListTest(handle)
-        });
-        draw(cx);
-        set_list_offset(&view, &handle, -1000., cx);
-        draw(cx);
-        let origin = handle.viewport_bounds().origin.y;
-        // Smooth-scrolling mouse drivers on macOS: precise deltas, no phase.
-        scroll(cx, -50., TouchPhase::Moved);
-        draw(cx);
-        assert!(handle.viewport_bounds().origin.y < origin);
-        scroll(cx, 200., TouchPhase::Moved);
-        draw(cx);
-        assert!(handle.offset().y > px(-1000.));
-        assert_eq!(handle.viewport_bounds().origin.y, origin);
-    }
-
-    #[gpui::test]
-    fn phaseless_wheel_bounces_again_only_after_a_pause(cx: &mut TestAppContext) {
-        let handle = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
-            let handle = handle.clone();
-            move |_, _| ScrollTest {
-                handle,
-                enabled: true,
-            }
-        });
-        draw(cx);
-        scroll(cx, 50., TouchPhase::Moved);
-        draw(cx);
-        let bounced = handle.bounds().origin.y;
-        // Momentum after an edge hit keeps pushing outward; it must not
-        // stretch further.
-        scroll(cx, 50., TouchPhase::Moved);
-        draw(cx);
-        assert!(handle.bounds().origin.y <= bounced);
-        cx.executor().advance_clock(MOMENTUM_GAP);
-        scroll(cx, 50., TouchPhase::Moved);
-        draw(cx);
-        assert!(handle.bounds().origin.y > bounced);
-        assert_eq!(handle.offset().y, px(0.));
-    }
-
-    #[gpui::test]
-    fn tiny_drag_catching_momentum_does_not_start_a_reverse_fling(cx: &mut TestAppContext) {
-        let handle = ScrollHandle::new();
-        let (_, cx) = cx.add_window_view({
-            let handle = handle.clone();
-            move |_, _| ScrollTest {
-                handle,
-                enabled: true,
-            }
-        });
-        draw(cx);
-        handle.set_offset(point(px(0.), px(-200.)));
-        draw(cx);
-
-        // GPUI ends the old momentum stream, then starts a drag at zero
-        // displacement when a finger catches the moving content.
-        scroll(cx, -60., TouchPhase::Started);
-        scroll(cx, 0., TouchPhase::Ended);
-        draw(cx);
-        scroll(cx, -100., TouchPhase::Moved);
-        draw(cx);
-        scroll(cx, 0., TouchPhase::Ended);
-        draw(cx);
-        let before_catch = handle.offset().y;
-        assert!(before_catch < px(0.));
-        scroll(cx, 0., TouchPhase::Started);
-        scroll(cx, 8., TouchPhase::Moved);
-        scroll(cx, 0., TouchPhase::Ended);
-        draw(cx);
-        let stopped = handle.offset().y;
-        assert_eq!(stopped, before_catch + px(8.));
-
-        // The recognizer can synthesize a large reverse momentum packet from
-        // that 8 px movement. It must not move the logical viewport.
-        scroll(cx, 100., TouchPhase::Moved);
-        draw(cx);
-        assert_eq!(handle.offset().y, stopped);
-
-        // A fresh gesture restores ordinary scrolling and momentum.
-        scroll(cx, -20., TouchPhase::Started);
-        scroll(cx, 0., TouchPhase::Ended);
-        scroll(cx, -10., TouchPhase::Moved);
-        draw(cx);
-        assert_eq!(handle.offset().y, stopped - px(30.));
-    }
-
-    #[gpui::test]
     fn deliberate_drag_after_catching_momentum_can_fling(cx: &mut TestAppContext) {
         let handle = ScrollHandle::new();
         let (_, cx) = cx.add_window_view({
@@ -1872,7 +1449,7 @@ mod tests {
             assert_eq!(scroll.pull(-100.), 0.);
         }
         let full = scroll.offset();
-        let limit = -scroll.motion.max_stretch().unwrap_or(600.);
+        let limit = -scroll.motion.max_stretch.unwrap_or(600.);
         assert!((full - limit).abs() <= SATURATED_STRETCH + 0.01, "{full}");
         // Pulling back moves the edge at once and reaches the text long
         // before the 100 000 px the finger pushed.
@@ -1928,55 +1505,11 @@ mod tests {
     }
 
     #[test]
-    fn motion_builder_configures_tracking_and_response() {
-        let motion = ScrollBounceMotion::default()
-            .with_tracking(0.4)
-            .with_response(Duration::from_millis(300))
-            .with_max_stretch(24.);
-        assert_eq!(motion.tracking(), 0.4);
-        assert_eq!(motion.response(), Duration::from_millis(300));
-        assert_eq!(motion.max_stretch(), Some(24.));
-    }
-
-    #[test]
-    fn tracking_scales_the_first_stretch() {
-        let stretch = |tracking: f32| {
-            let mut scroll = Physics {
-                motion: ScrollBounceMotion::default().with_tracking(tracking),
-                ..Physics::default()
-            };
-            scroll.begin(600.);
-            scroll.pull(100.);
-            scroll.offset()
-        };
-        assert!(stretch(0.3) < stretch(0.55));
-        assert!(stretch(0.55) < stretch(0.8));
-    }
-
-    #[test]
-    fn response_scales_the_return_and_zero_snaps() {
-        let remaining = |response: Duration| {
-            let mut scroll = Physics {
-                motion: ScrollBounceMotion::default().with_response(response),
-                ..Physics::default()
-            };
-            scroll.begin(600.);
-            scroll.pull(180.);
-            scroll.release();
-            scroll.step(0.25);
-            scroll.offset()
-        };
-        assert!(remaining(Duration::from_secs(1)) > remaining(Duration::from_millis(524)));
-        assert!(remaining(Duration::from_millis(524)) > remaining(Duration::from_millis(200)));
-        assert_eq!(remaining(Duration::ZERO), 0.);
-    }
-
-    #[test]
     fn regrabbing_a_displaced_edge_keeps_its_extent() {
         let mut scroll = Physics::default();
         scroll.begin(600.);
         scroll.pull(-150.);
-        scroll.release();
+        scroll.let_go(0.);
         scroll.step(0.08);
         let before = scroll.offset();
         // The viewport shrank below the displacement while the edge was
@@ -2004,7 +1537,7 @@ mod tests {
         let mut scroll = Physics::default();
         scroll.begin(600.);
         scroll.pull(-150.);
-        scroll.release();
+        scroll.let_go(0.);
         scroll.step(0.08);
         let before = scroll.offset();
         scroll.begin(600.);
@@ -2020,7 +1553,7 @@ mod tests {
             let mut scroll = Physics::default();
             scroll.begin(600.);
             scroll.pull(180.);
-            scroll.release();
+            scroll.let_go(0.);
             for _ in 0..hz / 4 {
                 scroll.step(1. / hz as f32);
             }
@@ -2047,7 +1580,7 @@ mod tests {
         let mut scroll = Physics::default();
         scroll.begin(600.);
         scroll.pull(-200.);
-        scroll.release();
+        scroll.let_go(0.);
         let mut previous = scroll.offset();
         for _ in 0..120 {
             scroll.step(1. / 120.);
@@ -2055,9 +1588,6 @@ mod tests {
             previous = scroll.offset();
         }
         assert_eq!(scroll.offset(), 0.);
-        assert!(scroll.suppress_momentum);
-        scroll.begin(600.);
-        assert!(!scroll.suppress_momentum);
     }
 
     mod wheel_lifecycle {

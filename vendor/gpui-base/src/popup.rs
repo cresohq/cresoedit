@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use crate::{
-    LayoutDirection, Positioner, ResolvedPosition, StyledExt as _,
+    LayoutDirection, Positioner, StyledExt as _,
 };
 
 /// Distance kept between a popup and the window edge.
@@ -139,7 +139,6 @@ pub struct Popup {
     anchor: Anchor,
     offset: Pixels,
     boundary: Option<Bounds<Pixels>>,
-    on_position: Option<Box<dyn Fn(ResolvedPosition, Bounds<Pixels>)>>,
     trigger: AnyElement,
     content: Option<AnyElement>,
 }
@@ -154,7 +153,6 @@ impl Popup {
             anchor: Anchor::TopLeft,
             offset: px(0.),
             boundary: None,
-            on_position: None,
             trigger: trigger.into_any_element(),
             content: None,
         }
@@ -178,20 +176,12 @@ impl Popup {
         self
     }
 
-    /// Observe resolved popup and trigger bounds before content prepaint.
-    pub fn on_position(
-        mut self,
-        callback: impl Fn(ResolvedPosition, Bounds<Pixels>) + 'static,
-    ) -> Self {
-        self.on_position = Some(Box::new(callback));
-        self
-    }
-
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn resolved_corner(anchor: Anchor, trigger_bounds: Bounds<Pixels>) -> Point<Pixels> {
         match anchor {
             Anchor::TopLeft => trigger_bounds.origin,
@@ -322,11 +312,6 @@ impl RenderOnce for Popup {
         let positioner = match self.boundary {
             Some(boundary) => positioner.boundary(boundary),
             None => positioner,
-        };
-        let positioner = if let Some(callback) = self.on_position {
-            positioner.on_position(move |position| callback(position, trigger_bounds.get()))
-        } else {
-            positioner
         };
         root.child(
             deferred(

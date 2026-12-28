@@ -172,13 +172,8 @@ pub struct ColorPickerState {
     focus_handle: FocusHandle,
     value: Option<Hsla>,
     preview: Option<Hsla>,
-    open: bool,
-    active_tab: usize,
     hex_input: Entity<InputState>,
     sliders: HslaSliders,
-    /// A builder-supplied value cannot reach the sliders without a `Window`,
-    /// so the first render flushes it through [`Self::sync_pending_value`].
-    needs_slider_sync: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -228,12 +223,9 @@ impl ColorPickerState {
             focus_handle: cx.focus_handle(),
             value: None,
             preview: None,
-            open: false,
-            active_tab: 0,
-            hex_input,
+hex_input,
             sliders,
-            needs_slider_sync: false,
-            _subscriptions: subscriptions,
+_subscriptions: subscriptions,
         }
     }
 
@@ -242,18 +234,12 @@ impl ColorPickerState {
         let value = value.into();
         self.value = Some(value);
         self.preview = Some(value);
-        self.needs_slider_sync = true;
         self
     }
 
     /// Returns the committed color.
     pub fn value(&self) -> Option<Hsla> {
         self.value
-    }
-
-    /// Returns the color currently being previewed.
-    pub fn preview(&self) -> Option<Hsla> {
-        self.preview
     }
 
     /// Returns the previewed color, falling back to the committed color.
@@ -279,31 +265,6 @@ impl ColorPickerState {
         cx: &mut Context<Self>,
     ) {
         self.update_value(Some(value.into()), false, window, cx);
-    }
-
-    /// Applies a value supplied to [`Self::default_value`] to the hex field and
-    /// sliders. Call this from render; it is a no-op once nothing is pending.
-    pub fn sync_pending_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.needs_slider_sync {
-            self.update_value(self.value, false, window, cx);
-        }
-    }
-
-    /// Updates the transient preview color and the hex field that shows it.
-    pub fn preview_color(&mut self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) {
-        self.preview = Some(value);
-        self.write_hex_input(Some(value), window, cx);
-        cx.notify();
-    }
-
-    /// Drops the transient preview, restoring the committed color.
-    pub fn clear_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.preview == self.value {
-            return;
-        }
-        self.preview = self.value;
-        self.write_hex_input(self.value, window, cx);
-        cx.notify();
     }
 
     /// Parses a hex color into the transient preview.
@@ -333,47 +294,12 @@ impl ColorPickerState {
 
     /// Commits a color and closes the picker, as a palette selection does.
     pub fn select_color(&mut self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) {
-        self.open = false;
         self.update_value(Some(value), true, window, cx);
     }
 
     /// Commits a color without changing the open state, as a slider drag does.
     pub fn update_color(&mut self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) {
         self.update_value(Some(value), true, window, cx);
-    }
-
-    /// Sets whether the picker popup is open.
-    pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        if self.open == open {
-            return;
-        }
-        self.open = open;
-        cx.notify();
-    }
-
-    /// Toggles the picker popup.
-    pub fn toggle_open(&mut self, cx: &mut Context<Self>) {
-        self.open = !self.open;
-        cx.notify();
-    }
-
-    /// Returns whether the picker popup is open.
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    /// Selects the application-defined picker panel.
-    pub fn set_active_tab(&mut self, tab: usize, cx: &mut Context<Self>) {
-        if self.active_tab == tab {
-            return;
-        }
-        self.active_tab = tab;
-        cx.notify();
-    }
-
-    /// Returns the selected application-defined picker panel.
-    pub fn active_tab(&self) -> usize {
-        self.active_tab
     }
 
     fn update_value(
@@ -383,7 +309,6 @@ impl ColorPickerState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.needs_slider_sync = false;
         self.value = value;
         self.preview = value;
         self.write_hex_input(value, window, cx);
@@ -404,7 +329,6 @@ impl ColorPickerState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.needs_slider_sync = false;
         self.value = Some(value);
         self.preview = Some(value);
         // Write the hex field, but leave the sliders alone: they are the source
@@ -474,43 +398,23 @@ mod tests {
     }
 
     #[gpui::test]
-    fn default_value_reaches_the_hex_field_and_sliders(cx: &mut TestAppContext) {
-        let (state, cx) = cx.add_window_view(|window, cx| {
-            ColorPickerState::new(window, cx).default_value(hsla(0., 1., 0.5, 1.))
-        });
-        cx.update(|window, cx| {
-            state.update(cx, |state, cx| state.sync_pending_value(window, cx));
-        });
-
-        state.read_with(cx, |state, cx| {
-            assert_eq!(state.hex_input().read(cx).value().as_str(), "#FF0000");
-            assert_eq!(state.sliders().lightness().read(cx).value().start(), 0.5);
-        });
-    }
-
-    #[gpui::test]
     fn preview_does_not_change_the_committed_value(cx: &mut TestAppContext) {
         let (state, cx) = state(cx);
         let committed = hsla(0.1, 0.2, 0.3, 1.);
-        let previewed = hsla(0.6, 0.7, 0.8, 1.);
 
         cx.update(|window, cx| {
             state.update(cx, |state, cx| {
                 state.set_value(committed, window, cx);
-                state.preview_color(previewed, window, cx);
+                assert!(state.preview_hex("#00FF00", window, cx));
             });
         });
 
         state.read_with(cx, |state, _| {
             assert_eq!(state.value(), Some(committed));
-            assert_eq!(state.displayed_color(), Some(previewed));
-        });
-
-        cx.update(|window, cx| {
-            state.update(cx, |state, cx| state.clear_preview(window, cx));
-        });
-        state.read_with(cx, |state, _| {
-            assert_eq!(state.displayed_color(), Some(committed));
+            assert_eq!(
+                state.displayed_color().map(hex_string).as_deref(),
+                Some("#00FF00")
+            );
         });
     }
 
@@ -530,7 +434,7 @@ mod tests {
         });
 
         state.read_with(cx, |state, _| {
-            assert_eq!(state.preview().map(hex_string).as_deref(), Some("#00FF00"));
+            assert_eq!(state.displayed_color().map(hex_string).as_deref(), Some("#00FF00"));
         });
     }
 
@@ -548,13 +452,13 @@ mod tests {
         });
 
         state.read_with(cx, |state, _| {
-            assert_eq!(state.preview(), Some(color));
+            assert_eq!(state.displayed_color(), Some(color));
             assert_eq!(state.value(), Some(color));
         });
     }
 
     #[gpui::test]
-    fn palette_selection_closes_but_a_slider_update_stays_open(cx: &mut TestAppContext) {
+    fn palette_and_slider_choices_report_one_change_each(cx: &mut TestAppContext) {
         let (state, cx) = state(cx);
         let changes = Rc::new(RefCell::new(Vec::new()));
         let _subscription = cx.update(|_, cx| {
@@ -567,53 +471,32 @@ mod tests {
 
         cx.update(|window, cx| {
             state.update(cx, |state, cx| {
-                state.set_open(true, cx);
                 state.update_color(hsla(0.2, 0.3, 0.4, 1.), window, cx);
             });
         });
-        assert!(state.read_with(cx, |state, _| state.is_open()));
 
         cx.update(|window, cx| {
             state.update(cx, |state, cx| {
                 state.select_color(hsla(0.5, 0.6, 0.7, 1.), window, cx);
             });
         });
-        assert!(!state.read_with(cx, |state, _| state.is_open()));
         assert_eq!(changes.borrow().len(), 2);
     }
 
     #[gpui::test]
-    fn committing_hex_updates_the_value_and_closes(cx: &mut TestAppContext) {
+    fn committing_hex_updates_the_value(cx: &mut TestAppContext) {
         let (state, cx) = state(cx);
 
         let committed = cx.update(|window, cx| {
             state.update(cx, |state, cx| {
-                state.set_open(true, cx);
                 state.commit_hex("#ff0000", window, cx)
             })
         });
 
         state.read_with(cx, |state, _| {
             assert_eq!(state.value(), committed);
-            assert_eq!(state.preview(), committed);
-            assert!(!state.is_open());
+            assert_eq!(state.displayed_color(), committed);
         });
     }
 
-    #[gpui::test]
-    fn open_and_active_panel_are_controlled(cx: &mut TestAppContext) {
-        let (state, cx) = state(cx);
-
-        cx.update(|_, cx| {
-            state.update(cx, |state, cx| {
-                state.toggle_open(cx);
-                state.set_active_tab(1, cx);
-            });
-        });
-
-        state.read_with(cx, |state, _| {
-            assert!(state.is_open());
-            assert_eq!(state.active_tab(), 1);
-        });
-    }
 }

@@ -2,7 +2,7 @@
 use crate::input::Copy;
 use crate::{StyledExt, TextSelectionLayer};
 use gpui::{
-    Action, AnyElement, AnyView, App, AppContext, ClipboardItem, Context, Div, Entity, Global,
+    Action, AnyElement, AnyView, App, AppContext, ClipboardItem, Context, Div, Global,
     InteractiveElement, IntoElement, KeyBinding, ParentElement, Render, Stateful, StyleRefinement,
     Styled, Subscription, Window, actions, div,
 };
@@ -222,34 +222,18 @@ impl Root {
     }
 
     /// The original application content entity.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn view(&self) -> &AnyView {
         &self.view
     }
 
-    /// Find a presentation plugin owned by this window.
-    pub fn plugin<V: RootPlugin>(&self) -> Option<Entity<V>> {
-        self.plugins
-            .iter()
-            .find_map(|entry| entry.view.clone().downcast::<V>().ok())
-    }
-
+    #[cfg(any(test, feature = "test-support"))]
     pub fn read<'a>(window: &'a Window, cx: &'a App) -> &'a Self {
         window
             .root::<Self>()
             .flatten()
             .expect("window must have a Base Root")
             .read(cx)
-    }
-    pub fn update<R>(
-        window: &mut Window,
-        cx: &mut App,
-        f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> R,
-    ) -> R {
-        let root = window
-            .root::<Self>()
-            .flatten()
-            .expect("window must have a Base Root");
-        root.update(cx, |root, cx| f(root, window, cx))
     }
     fn on_action_tab(&mut self, _: &Tab, window: &mut Window, cx: &mut Context<Self>) {
         advance_focus(window, cx, Window::focus_next);
@@ -520,129 +504,6 @@ mod tests {
         assert_eq!(background_focuses.get(), 3);
     }
 
-    struct Content;
-    impl Render for Content {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-        }
-    }
-    struct Layer;
-    impl Render for Layer {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-        }
-    }
-    impl RootPlugin for Layer {}
-    fn layer(_: &mut Window, _: &mut Context<Layer>) -> Layer {
-        Layer
-    }
-
-    #[gpui::test]
-    fn plugin_registration_is_idempotent_and_state_is_per_window(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            crate::init(cx);
-            Root::register_plugin(cx, layer);
-            Root::register_plugin(cx, layer);
-        });
-        let mut ids = Vec::new();
-        for _ in 0..2 {
-            let (root, _) = cx.add_window_view(|window, cx| {
-                let content = cx.new(|_| Content);
-                Root::new(content, window, cx)
-            });
-            let id = root.read_with(cx, |root, _| {
-                assert_eq!(root.plugins.len(), 1);
-                root.plugin::<Layer>().unwrap().entity_id()
-            });
-            ids.push(id);
-        }
-        assert_ne!(ids[0], ids[1]);
-    }
-
-    mod nested_traps {
-        use super::*;
-
-        struct NestedTraps {
-            containers: Vec<FocusHandle>,
-            controls: Vec<[FocusHandle; 2]>,
-            depth: usize,
-        }
-
-        impl Render for NestedTraps {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let mut child = div().into_any_element();
-                for index in (0..self.depth).rev() {
-                    let control = |side: usize| {
-                        div()
-                            .id(("nested-control", index * 2 + side))
-                            .track_focus(&self.controls[index][side])
-                            .tab_index(0)
-                            .size(px(10.))
-                    };
-                    child = div()
-                        .tab_stop(false)
-                        .child(control(0))
-                        .child(child)
-                        .child(control(1))
-                        .focus_trap(("nested-trap", index), &self.containers[index])
-                        .into_any_element();
-                }
-                div().tab_group().size_full().child(child)
-            }
-        }
-
-        #[gpui::test]
-        fn nested_traps_keep_the_innermost_scope_across_close_and_reopen(cx: &mut TestAppContext) {
-            cx.update(crate::init);
-            let (containers, controls) = cx.update(|cx| {
-                (
-                    (0..6).map(|_| cx.focus_handle()).collect::<Vec<_>>(),
-                    (0..6)
-                        .map(|_| {
-                            [
-                                cx.focus_handle().tab_stop(true),
-                                cx.focus_handle().tab_stop(true),
-                            ]
-                        })
-                        .collect::<Vec<_>>(),
-                )
-            });
-            let (root, cx) = cx.add_window_view({
-                let containers = containers.clone();
-                let controls = controls.clone();
-                move |window, cx| {
-                    let view = cx.new(|_| NestedTraps {
-                        containers,
-                        controls,
-                        depth: 6,
-                    });
-                    Root::new(view, window, cx)
-                }
-            });
-            let view = root.read_with(cx, |root, _| {
-                root.view.clone().downcast::<NestedTraps>().unwrap()
-            });
-
-            // Retain every container handle while inner scopes disappear and
-            // return. Rendered containment, not registration order or ownership
-            // lifetime, must decide which remaining scope handles Tab.
-            for depth in [6, 5, 4, 3, 2, 1, 2, 3, 4, 5, 6] {
-                view.update(cx, |view, cx| {
-                    view.depth = depth;
-                    cx.notify();
-                });
-                let index = depth - 1;
-                cx.update(|window, cx| {
-                    controls[index][1].focus(window, cx);
-                    window.draw(cx).clear(cx);
-                });
-                cx.dispatch_action(Tab);
-                assert_trapped_focus(cx, &containers[index], &controls[index][0]);
-                cx.dispatch_action(TabPrev);
-                assert_trapped_focus(cx, &containers[index], &controls[index][1]);
-            }
-        }
-    }
     struct BottomBarDemo {
         bar: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     }

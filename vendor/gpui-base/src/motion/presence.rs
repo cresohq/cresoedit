@@ -16,7 +16,6 @@ pub enum PresencePhase {
 pub struct PresenceSample {
     pub phase: PresencePhase,
     pub progress: f32,
-    pub status: MotionStatus,
 }
 
 impl PresenceSample {
@@ -111,7 +110,7 @@ impl Presence {
             (sampled, status)
         };
 
-        if matches!(status, MotionStatus::Delayed | MotionStatus::Running) {
+        if status == MotionStatus::Running {
             window.request_animation_frame();
         }
 
@@ -125,7 +124,6 @@ impl Presence {
                     PresencePhase::Exiting
                 },
                 progress,
-                status,
             }
         }
     }
@@ -148,7 +146,6 @@ fn stable_sample(present: bool) -> PresenceSample {
             PresencePhase::Absent
         },
         progress: if present { 1.0 } else { 0.0 },
-        status: MotionStatus::Finished,
     }
 }
 

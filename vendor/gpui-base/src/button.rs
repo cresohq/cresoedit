@@ -36,9 +36,7 @@ pub struct Button {
     accessibility_label: Option<SharedString>,
     role: RoleOverride,
     provided_focus_handle: Option<FocusHandle>,
-    tab_index: isize,
     tab_stop: bool,
-    focusable: bool,
 }
 
 impl Button {
@@ -60,9 +58,7 @@ impl Button {
             accessibility_label: None,
             role: RoleOverride::Implicit,
             provided_focus_handle: None,
-            tab_index: 0,
             tab_stop: true,
-            focusable: true,
         }
     }
 
@@ -80,6 +76,7 @@ impl Button {
     }
 
     /// Whether the button is disabled.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_disabled(&self) -> bool {
         self.disabled
     }
@@ -125,12 +122,6 @@ impl Button {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Rc::new(handler));
-        self
-    }
-
-    /// Sets the focus traversal index. The default is `0`.
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.tab_index = tab_index;
         self
     }
 
@@ -281,11 +272,11 @@ impl RenderOnce for Button {
             // Keep the current focus in the dispatch tree when activation
             // disables this button, so Tab can still leave it in either direction.
             .when(
-                self.focusable && (!disabled || focus_handle.is_focused(window)),
+                !disabled || focus_handle.is_focused(window),
                 |this| {
                     this.track_focus(
                         &focus_handle
-                            .tab_index(self.tab_index)
+                            .tab_index(0)
                             .tab_stop(self.tab_stop && !disabled),
                     )
                 },

@@ -28,13 +28,9 @@ use smallvec::SmallVec;
 use crate::{AxisExt, InteractiveElementExt as _};
 
 struct VirtualListScrollHandleState {
-    axis: Axis,
-    items_count: usize,
     /// Content bounds size (excluding padding and border) from the last frame.
     last_content_size: Option<Size<Pixels>>,
     pub deferred_scroll_to_item: Option<DeferredScrollToItem>,
-    /// Set by `scroll_to_bottom`, resolved against the item count of the next prepaint.
-    deferred_scroll_to_bottom: bool,
 }
 
 /// A scroll handle for [`VirtualList`].
@@ -97,19 +93,11 @@ impl VirtualListScrollHandle {
     pub fn new() -> Self {
         VirtualListScrollHandle {
             state: Rc::new(RefCell::new(VirtualListScrollHandleState {
-                axis: Axis::Vertical,
-                items_count: 0,
-                last_content_size: None,
+last_content_size: None,
                 deferred_scroll_to_item: None,
-                deferred_scroll_to_bottom: false,
             })),
             base_handle: ScrollHandle::default(),
-        }
-    }
-
-    /// Get the base scroll handle.
-    pub fn base_handle(&self) -> &ScrollHandle {
-        &self.base_handle
+}
     }
 
     /// Scroll to the item at the given index.
@@ -121,24 +109,12 @@ impl VirtualListScrollHandle {
     fn scroll_to_item_with_offset(&self, ix: usize, strategy: ScrollStrategy, offset: usize) {
         self.base_handle.note_scroll_request();
         let mut state = self.state.borrow_mut();
-        state.deferred_scroll_to_bottom = false;
         state.deferred_scroll_to_item = Some(DeferredScrollToItem {
             item_index: ix,
             strategy,
             offset,
             scroll_strict: false,
         });
-    }
-
-    /// Scrolls to the bottom of the list.
-    ///
-    /// The last item is resolved when the list is next drawn, so calling this right
-    /// after appending items (or before the first frame) lands on the new last item.
-    pub fn scroll_to_bottom(&self) {
-        self.base_handle.note_scroll_request();
-        let mut state = self.state.borrow_mut();
-        state.deferred_scroll_to_item = None;
-        state.deferred_scroll_to_bottom = true;
     }
 }
 
@@ -206,7 +182,6 @@ where
         render_items: Box::new(render_range),
         sizing_behavior: ListSizingBehavior::default(),
         item_to_measure_index: 0,
-        measure_cross_axis: true,
     }
 }
 
@@ -223,9 +198,6 @@ pub struct VirtualList {
     >,
     sizing_behavior: ListSizingBehavior,
     item_to_measure_index: usize,
-    /// Whether to render and lay out an item each frame to infer the
-    /// cross-axis content size.
-    measure_cross_axis: bool,
 }
 
 impl Styled for VirtualList {
@@ -309,7 +281,7 @@ impl VirtualList {
         window: &mut Window,
         cx: &mut App,
     ) -> Size<Pixels> {
-        if self.items_count == 0 || !self.measure_cross_axis {
+        if self.items_count == 0 {
             return Size::default();
         }
 
@@ -350,7 +322,6 @@ pub struct ItemSizeLayout {
     /// The snapped gap between items, included in every `sizes` entry but
     /// the last.
     gap: Pixels,
-    last_layout_bounds: Bounds<Pixels>,
 }
 
 impl ItemSizeLayout {
@@ -610,8 +581,6 @@ impl Element for VirtualList {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        layout.size_layout.last_layout_bounds = bounds;
-
         let style = self
             .base
             .interactivity()
@@ -637,21 +606,8 @@ impl Element for VirtualList {
                 ),
         );
 
-        let axis = self.axis;
-
         let mut scroll_state = self.scroll_handle.state.borrow_mut();
-        scroll_state.axis = axis;
-        scroll_state.items_count = self.items_count;
         scroll_state.last_content_size = Some(content_bounds.size);
-
-        if std::mem::take(&mut scroll_state.deferred_scroll_to_bottom) && self.items_count > 0 {
-            scroll_state.deferred_scroll_to_item = Some(DeferredScrollToItem {
-                item_index: self.items_count - 1,
-                strategy: ScrollStrategy::Top,
-                offset: 0,
-                scroll_strict: false,
-            });
-        }
 
         let mut scroll_offset = self.scroll_handle.offset();
         if let Some(scroll_to_item) = scroll_state.deferred_scroll_to_item.take() {
@@ -962,43 +918,6 @@ mod tests {
     #[gpui::test]
     fn vertical_visible_range_and_deferred_scroll_are_preserved(cx: &mut TestAppContext) {
         exercise_axis(cx, Axis::Vertical);
-    }
-
-    #[gpui::test]
-    fn scroll_to_bottom_lands_on_the_last_item_drawn_next(cx: &mut TestAppContext) {
-        let visible_ranges = Rc::new(RefCell::new(Vec::new()));
-        let scroll_handle = VirtualListScrollHandle::new();
-        // Before the first frame the handle has not seen any items yet.
-        scroll_handle.scroll_to_bottom();
-        let (view, cx) = cx.add_window_view({
-            let visible_ranges = visible_ranges.clone();
-            let scroll_handle = scroll_handle.clone();
-            move |_, _| VirtualListHarness {
-                axis: Axis::Vertical,
-                item_sizes: Rc::new(vec![size(px(10.), px(20.)); 20]),
-                scroll_handle,
-                visible_ranges,
-            }
-        });
-
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let range = visible_ranges.borrow().last().cloned().unwrap();
-        assert!(range.contains(&19), "last item visible, got {range:?}");
-
-        // Append items and scroll before they are drawn.
-        cx.update(|window, cx| {
-            view.update(cx, |harness, cx| {
-                harness.item_sizes = Rc::new(vec![size(px(10.), px(20.)); 30]);
-                harness.scroll_handle.scroll_to_bottom();
-                cx.notify();
-            });
-            window.draw(cx).clear(cx);
-        });
-        let range = visible_ranges.borrow().last().cloned().unwrap();
-        assert!(
-            range.contains(&29),
-            "appended last item visible, got {range:?}"
-        );
     }
 
     #[gpui::test]

@@ -2,18 +2,15 @@ use crate::TestSupportExt as _;
 use std::ops::Range;
 
 use gpui::{
-    AccessibleAction, Along, AnyElement, App, AppContext as _, Axis, Bounds, Context, Div,
-    DragMoveEvent, Empty, Entity, EntityId, EventEmitter, FocusHandle, HitboxBehavior,
-    InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent,
-    Orientation, ParentElement, Pixels, Point, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, TouchDragEvent, TouchPhase, Window,
-    accesskit::ActionData, div, prelude::FluentBuilder as _, px,
+    AccessibleAction, AnyElement, App, AppContext as _, Bounds, Context, Div, DragMoveEvent, Empty,
+    Entity, EntityId, EventEmitter, FocusHandle, HitboxBehavior, InteractiveElement, IntoElement,
+    KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, Orientation, ParentElement, Pixels,
+    Point, Render, RenderOnce, Role, StatefulInteractiveElement, StyleRefinement, Styled,
+    TouchDragEvent, TouchPhase, Window, accesskit::ActionData, div, prelude::FluentBuilder as _,
+    px,
 };
 
-use crate::{
-    LayoutDirection, a11y_disabled::A11yDisabledExt as _, element_ext::ElementExt,
-    geometry::AxisExt,
-};
+use crate::{LayoutDirection, element_ext::ElementExt};
 
 /// Events emitted by the [`SliderState`].
 pub enum SliderEvent {
@@ -71,6 +68,7 @@ impl Default for SliderValue {
 
 impl SliderValue {
     /// Clamp the value to the given range.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn clamp(self, min: f32, max: f32) -> Self {
         match self {
             SliderValue::Single(value) => SliderValue::Single(value.clamp(min, max)),
@@ -78,12 +76,6 @@ impl SliderValue {
                 SliderValue::Range(start.clamp(min, max), end.clamp(min, max))
             }
         }
-    }
-
-    /// Check if the value is a single value.
-    #[inline]
-    pub fn is_single(&self) -> bool {
-        matches!(self, SliderValue::Single(_))
     }
 
     /// Check if the value is a range of values.
@@ -213,33 +205,6 @@ impl SliderState {
         cx.notify();
     }
 
-    /// Update the minimum value after construction, such as when the length
-    /// of a media file becomes known after its seek bar is made. See
-    /// [`Self::min`].
-    ///
-    /// The thumb moves to its value's place in the new range. A value outside
-    /// the range stays as it is and its thumb stands at the nearer end, as
-    /// with [`Self::set_value`]. Emits no event.
-    pub fn set_min(&mut self, min: f32, _: &mut Window, cx: &mut Context<Self>) {
-        self.put_min(min);
-        cx.notify();
-    }
-
-    /// Update the maximum value after construction. See [`Self::max`] and
-    /// [`Self::set_min`].
-    pub fn set_max(&mut self, max: f32, _: &mut Window, cx: &mut Context<Self>) {
-        self.put_max(max);
-        cx.notify();
-    }
-
-    /// Update the step value after construction. See [`Self::step`].
-    ///
-    /// The value stays as it is; the next drag or key lands on the new step.
-    pub fn set_step(&mut self, step: f32, _: &mut Window, cx: &mut Context<Self>) {
-        self.step = step;
-        cx.notify();
-    }
-
     /// Get the value of the slider.
     pub fn value(&self) -> SliderValue {
         self.value
@@ -302,7 +267,6 @@ impl SliderState {
     #[doc(hidden)]
     pub fn update_value_by_position(
         &mut self,
-        axis: Axis,
         position: Point<Pixels>,
         is_start: bool,
         _: &mut Window,
@@ -312,8 +276,8 @@ impl SliderState {
         let bounds = self.bounds;
         let step = self.step;
 
-        let inner_pos = self.offset_along(axis, position, cx);
-        let total_size = bounds.size.along(axis);
+        let inner_pos = self.offset_from_start(position, cx);
+        let total_size = bounds.size.width;
         let percentage = inner_pos.clamp(px(0.), total_size) / total_size;
 
         let percentage = if is_start {
@@ -395,20 +359,18 @@ impl SliderState {
     }
 
     /// Whether `position` is closer to the range start thumb than to the end thumb.
-    fn is_nearer_start(&self, axis: Axis, position: Point<Pixels>, cx: &App) -> bool {
-        let size = self.bounds.size.along(axis);
-        let along = self.offset_along(axis, position, cx);
+    fn is_nearer_start(&self, position: Point<Pixels>, cx: &App) -> bool {
+        let size = self.bounds.size.width;
+        let along = self.offset_from_start(position, cx);
         let center =
             ((self.percentage.end - self.percentage.start) / 2. + self.percentage.start) * size;
         along < center
     }
 
-    /// How far `position` is from the minimum end: the start edge of a
-    /// horizontal slider (the right in RTL) or the bottom of a vertical one.
-    fn offset_along(&self, axis: Axis, position: Point<Pixels>, cx: &App) -> Pixels {
-        if axis.is_vertical() {
-            self.bounds.bottom() - position.y
-        } else if LayoutDirection::global(cx).is_rtl() {
+    /// How far `position` is from the minimum end: the start edge
+    /// (the right in RTL).
+    fn offset_from_start(&self, position: Point<Pixels>, cx: &App) -> Pixels {
+        if LayoutDirection::global(cx).is_rtl() {
             self.bounds.right() - position.x
         } else {
             position.x - self.bounds.left()
@@ -425,6 +387,42 @@ impl SliderState {
         self.dragging = false;
         cx.emit(SliderEvent::Release(self.value));
     }
+
+    /// Update the maximum value after construction. See [`Self::max`] and
+    /// [`Self::set_min`].
+    ///
+    /// Under a logarithmic mapping this asserts as [`Self::max`] does: to move
+    /// the range below its current `min`, call [`Self::set_min`] first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_max(&mut self, max: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.put_max(max);
+        cx.notify();
+    }
+
+    /// Update the minimum value after construction, such as when the length
+    /// of a media file becomes known after its seek bar is made. See
+    /// [`Self::min`].
+    ///
+    /// The thumb moves to its value's place in the new range. A value outside
+    /// the range stays as it is and its thumb stands at the nearer end, as
+    /// with [`Self::set_value`]. Emits no event.
+    ///
+    /// Under a logarithmic mapping this asserts as [`Self::min`] does: to move
+    /// the range above its current `max`, call [`Self::set_max`] first.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_min(&mut self, min: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.put_min(min);
+        cx.notify();
+    }
+
+    /// Update the step value after construction. See [`Self::step`].
+    ///
+    /// The value stays as it is; the next drag or key lands on the new step.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_step(&mut self, step: f32, _: &mut Window, cx: &mut Context<Self>) {
+        self.step = step;
+        cx.notify();
+    }
 }
 
 /// Steps Page Up and Page Down move the thumb.
@@ -432,16 +430,12 @@ const PAGE_STEPS: f32 = 10.;
 
 /// How far a key moves the thumb: an arrow `step`, Page Up and Page Down ten of them, Home
 /// and End the whole `range`. `None` for any other key and for a key held with a modifier.
-fn key_delta(keystroke: &Keystroke, axis: Axis, rtl: bool, step: f32, range: f32) -> Option<f32> {
+fn key_delta(keystroke: &Keystroke, rtl: bool, step: f32, range: f32) -> Option<f32> {
     if keystroke.modifiers.modified() {
         return None;
     }
-    // A horizontal slider grows to the left in a right-to-left layout.
-    let toward_end = if axis.is_horizontal() && rtl {
-        -step
-    } else {
-        step
-    };
+    // A slider grows to the left in a right-to-left layout.
+    let toward_end = if rtl { -step } else { step };
     match keystroke.key.as_str() {
         "right" => Some(toward_end),
         "left" => Some(-toward_end),
@@ -547,10 +541,6 @@ impl Render for DragSlider {
 #[derive(IntoElement)]
 pub struct Slider {
     state: Entity<SliderState>,
-    axis: Axis,
-    disabled: bool,
-    accessibility_label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
     focus: Option<FocusHandle>,
     base: Div,
     children: Vec<AnyElement>,
@@ -560,41 +550,10 @@ impl Slider {
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
             state: state.clone(),
-            axis: Axis::Horizontal,
-            disabled: false,
-            accessibility_label: None,
-            accessibility_id: None,
             focus: None,
             base: div(),
             children: Vec::new(),
         }
-    }
-
-    pub fn horizontal(mut self) -> Self {
-        self.axis = Axis::Horizontal;
-        self
-    }
-
-    pub fn axis(mut self, axis: Axis) -> Self {
-        self.axis = axis;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    /// Sets the label exposed to accessibility clients.
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessibility_label = Some(label.into());
-        self
     }
 
     /// Makes the slider's accessibility node itself focusable with `focus`,
@@ -621,7 +580,6 @@ impl Styled for Slider {
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let axis = self.axis;
         let entity_id = self.state.entity_id();
         let state = self.state.read(cx);
         let slider_state = self.state.clone();
@@ -631,23 +589,12 @@ impl RenderOnce for Slider {
             .test_support()
             .when_some(self.focus, |this, focus| this.track_focus(&focus))
             .role(Role::Slider)
-            .when_some(self.accessibility_label, |this, label| {
-                this.aria_label(label)
-            })
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .aria_numeric_value(state.value().end() as f64)
             .aria_min_numeric_value(state.min_value() as f64)
             .aria_max_numeric_value(state.max_value() as f64)
             .aria_numeric_value_step(state.accessibility_step() as f64)
-            .aria_orientation(if axis.is_vertical() {
-                Orientation::Vertical
-            } else {
-                Orientation::Horizontal
-            })
-            // A disabled slider takes no value, from the pointer or from
-            // assistive technology.
-            .when(!self.disabled, |this| {
-                this.on_a11y_action(AccessibleAction::Increment, {
+            .aria_orientation(Orientation::Horizontal)
+            .on_a11y_action(AccessibleAction::Increment, {
                     let state = slider_state.clone();
                     move |_, window, cx| {
                         state.update(cx, |state, cx| {
@@ -679,7 +626,7 @@ impl RenderOnce for Slider {
                         state.update(cx, |state, cx| {
                             let step = state.accessibility_step();
                             let range = state.max - state.min;
-                            let Some(delta) = key_delta(&event.keystroke, axis, rtl, step, range)
+                            let Some(delta) = key_delta(&event.keystroke, rtl, step, range)
                             else {
                                 return;
                             };
@@ -696,9 +643,7 @@ impl RenderOnce for Slider {
                     MouseButton::Left,
                     window.listener_for(&self.state, |state, _, _, cx| state.handle_release(cx)),
                 )
-            })
             .children(self.children)
-            .a11y_disabled(self.disabled)
     }
 }
 
@@ -706,8 +651,6 @@ impl RenderOnce for Slider {
 #[derive(IntoElement)]
 pub struct SliderTrack {
     state: Entity<SliderState>,
-    axis: Axis,
-    disabled: bool,
     base: Div,
     children: Vec<AnyElement>,
 }
@@ -716,20 +659,9 @@ impl SliderTrack {
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
             state: state.clone(),
-            axis: Axis::Horizontal,
-            disabled: false,
             base: div(),
             children: Vec::new(),
         }
-    }
-
-    pub fn axis(mut self, axis: Axis) -> Self {
-        self.axis = axis;
-        self
-    }
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
     }
 }
 
@@ -753,14 +685,13 @@ impl InteractiveElement for SliderTrack {
 
 impl RenderOnce for SliderTrack {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let axis = self.axis;
         let entity_id = self.state.entity_id();
         let state = self.state.read(cx);
         let is_range = state.value().is_range();
         // Touch: GPUI routes a finger drag to `TouchDragEvent` (claimed with
         // `prevent_default`) or to scrolling; `on_drag` below is mouse-only. Claim
         // drags that start on the track, as the scrollbar thumb does.
-        let touch_layer = (!self.disabled).then(|| {
+        let touch_layer = {
             let slider_state = self.state.clone();
             gpui::canvas(
                 |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -773,7 +704,7 @@ impl RenderOnce for SliderTrack {
                         slider_state.update(cx, |state, cx| {
                             if event.phase == TouchPhase::Started {
                                 // A drag whose end never arrived (the slider was
-                                // disabled or not painted) ends when another begins.
+                                // not painted) ends when another begins.
                                 if state.touch_drag.take().is_some() {
                                     state.handle_release(cx);
                                 }
@@ -783,8 +714,8 @@ impl RenderOnce for SliderTrack {
                                     return;
                                 }
                                 window.prevent_default();
-                                let is_start = is_range
-                                    && state.is_nearer_start(axis, event.start_position, cx);
+                                let is_start =
+                                    is_range && state.is_nearer_start(event.start_position, cx);
                                 state.touch_drag = Some(TouchDrag {
                                     start_position: event.start_position,
                                     is_start,
@@ -800,7 +731,6 @@ impl RenderOnce for SliderTrack {
                             match event.phase {
                                 TouchPhase::Started | TouchPhase::Moved => {
                                     state.update_value_by_position(
-                                        axis,
                                         event.position,
                                         drag.is_start,
                                         window,
@@ -818,51 +748,36 @@ impl RenderOnce for SliderTrack {
             )
             .absolute()
             .size_full()
-        });
+        };
         self.base
             .id("slider-bar-container")
             .test_support()
             .children(self.children)
-            .children(touch_layer)
-            .when(!self.disabled, |this| {
-                this.on_mouse_down(
-                    MouseButton::Left,
-                    window.listener_for(
-                        &self.state,
-                        move |state, event: &MouseDownEvent, window, cx| {
-                            let is_start =
-                                is_range && state.is_nearer_start(axis, event.position, cx);
-                            state.update_value_by_position(
-                                axis,
-                                event.position,
-                                is_start,
-                                window,
-                                cx,
-                            );
-                        },
-                    ),
-                )
-                .when(!is_range, |this| {
-                    this.on_drag(DragSlider(entity_id), |drag, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.new(|_| drag.clone())
-                    })
-                    .on_drag_move(window.listener_for(
-                        &self.state,
-                        move |state, event: &DragMoveEvent<DragSlider>, window, cx| {
-                            let DragSlider(id) = event.drag(cx);
-                            if *id == entity_id {
-                                state.update_value_by_position(
-                                    axis,
-                                    event.event.position,
-                                    false,
-                                    window,
-                                    cx,
-                                );
-                            }
-                        },
-                    ))
+            .child(touch_layer)
+            .on_mouse_down(
+                MouseButton::Left,
+                window.listener_for(
+                    &self.state,
+                    move |state, event: &MouseDownEvent, window, cx| {
+                        let is_start = is_range && state.is_nearer_start(event.position, cx);
+                        state.update_value_by_position(event.position, is_start, window, cx);
+                    },
+                ),
+            )
+            .when(!is_range, |this| {
+                this.on_drag(DragSlider(entity_id), |drag, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.new(|_| drag.clone())
                 })
+                .on_drag_move(window.listener_for(
+                    &self.state,
+                    move |state, event: &DragMoveEvent<DragSlider>, window, cx| {
+                        let DragSlider(id) = event.drag(cx);
+                        if *id == entity_id {
+                            state.update_value_by_position(event.event.position, false, window, cx);
+                        }
+                    },
+                ))
             })
     }
 }
@@ -928,9 +843,7 @@ impl RenderOnce for SliderIndicator {
 #[derive(IntoElement)]
 pub struct SliderThumb {
     state: Entity<SliderState>,
-    axis: Axis,
     start: bool,
-    disabled: bool,
     base: Div,
     children: Vec<AnyElement>,
 }
@@ -939,24 +852,14 @@ impl SliderThumb {
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
             state: state.clone(),
-            axis: Axis::Horizontal,
             start: false,
-            disabled: false,
             base: div(),
             children: Vec::new(),
         }
     }
 
-    pub fn axis(mut self, axis: Axis) -> Self {
-        self.axis = axis;
-        self
-    }
     pub fn start(mut self, start: bool) -> Self {
         self.start = start;
-        self
-    }
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
         self
     }
 }
@@ -984,36 +887,25 @@ impl StatefulInteractiveElement for SliderThumb {}
 impl RenderOnce for SliderThumb {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let entity_id = self.state.entity_id();
-        let axis = self.axis;
         let start = self.start;
         self.base
             .id(("slider-thumb", start as u32))
             .test_support()
             .children(self.children)
-            .when(!self.disabled, |this| {
-                this.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_drag(DragThumb((entity_id, start)), |drag, _, _, cx| {
-                        cx.stop_propagation();
-                        cx.new(|_| drag.clone())
-                    })
-                    .on_drag_move(window.listener_for(
-                        &self.state,
-                        move |state, event: &DragMoveEvent<DragThumb>, window, cx| {
-                            let DragThumb((id, start)) = event.drag(cx);
-                            if *id == entity_id {
-                                state.update_value_by_position(
-                                    axis,
-                                    event.event.position,
-                                    *start,
-                                    window,
-                                    cx,
-                                );
-                            }
-                        },
-                    ))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_drag(DragThumb((entity_id, start)), |drag, _, _, cx| {
+                cx.stop_propagation();
+                cx.new(|_| drag.clone())
             })
-            // A caller can give a thumb a role of its own, as for a range's thumbs.
-            .a11y_disabled(self.disabled)
+            .on_drag_move(window.listener_for(
+                &self.state,
+                move |state, event: &DragMoveEvent<DragThumb>, window, cx| {
+                    let DragThumb((id, start)) = event.drag(cx);
+                    if *id == entity_id {
+                        state.update_value_by_position(event.event.position, *start, window, cx);
+                    }
+                },
+            ))
     }
 }
 
@@ -1023,11 +915,6 @@ impl SliderState {
     #[doc(hidden)]
     pub fn percentage(&self) -> Range<f32> {
         self.percentage.clone()
-    }
-
-    #[doc(hidden)]
-    pub fn bounds(&self) -> Bounds<Pixels> {
-        self.bounds
     }
 
     #[doc(hidden)]
@@ -1062,37 +949,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_disabled_thumb_marks_its_node_disabled(cx: &mut gpui::TestAppContext) {
-        struct Thumb {
-            state: Entity<SliderState>,
-            disabled: bool,
-        }
-
-        impl Render for Thumb {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                SliderThumb::new(&self.state)
-                    .role(Role::Slider)
-                    .disabled(self.disabled)
-            }
-        }
-
-        for disabled in [false, true] {
-            let (_, cx) = cx.add_window_view(|_, cx| Thumb {
-                state: cx.new(|_| SliderState::new()),
-                disabled,
-            });
-            cx.update(|window, cx| {
-                window.draw(cx).clear(cx);
-                let thumb = crate::test_support::snapshots(window)
-                    .into_iter()
-                    .find(|node| node.role() == Some(Role::Slider))
-                    .expect("a thumb node");
-                assert_eq!(thumb.disabled(), disabled.then_some(true));
-            });
-        }
-    }
-
-    #[gpui::test]
     fn a_slider_takes_focus_on_its_own_node(cx: &mut gpui::TestAppContext) {
         struct Focusable {
             state: Entity<SliderState>,
@@ -1101,9 +957,7 @@ mod tests {
 
         impl Render for Focusable {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Slider::new(&self.state)
-                    .track_focus(&self.focus)
-                    .accessibility_id("player.volume")
+                Slider::new(&self.state).track_focus(&self.focus)
             }
         }
 
@@ -1120,7 +974,6 @@ mod tests {
                 .find(|node| node.role() == Some(Role::Slider))
                 .expect("a slider node");
             assert_eq!(slider.focused(), Some(true));
-            assert_eq!(slider.author_id(), Some("player.volume"));
         });
     }
 
@@ -1152,27 +1005,23 @@ mod tests {
 
     #[test]
     fn keys_map_to_steps() {
-        let key = |key: &'static str, axis, rtl| {
-            key_delta(&Keystroke::parse(key).unwrap(), axis, rtl, 5., 100.)
-        };
-        for axis in [Axis::Horizontal, Axis::Vertical] {
-            assert_eq!(key("right", axis, false), Some(5.));
-            assert_eq!(key("left", axis, false), Some(-5.));
-            assert_eq!(key("up", axis, false), Some(5.));
-            assert_eq!(key("down", axis, false), Some(-5.));
-            assert_eq!(key("pageup", axis, false), Some(50.));
-            assert_eq!(key("pagedown", axis, false), Some(-50.));
-            assert_eq!(key("home", axis, false), Some(-100.));
-            assert_eq!(key("end", axis, false), Some(100.));
-            assert_eq!(key("a", axis, false), None);
-            assert_eq!(key("ctrl-right", axis, false), None);
-            assert_eq!(key("shift-home", axis, false), None);
-        }
-        // Right to left turns only a horizontal slider's left and right.
-        assert_eq!(key("right", Axis::Horizontal, true), Some(-5.));
-        assert_eq!(key("left", Axis::Horizontal, true), Some(5.));
-        assert_eq!(key("up", Axis::Horizontal, true), Some(5.));
-        assert_eq!(key("right", Axis::Vertical, true), Some(5.));
+        let key =
+            |key: &'static str, rtl| key_delta(&Keystroke::parse(key).unwrap(), rtl, 5., 100.);
+        assert_eq!(key("right", false), Some(5.));
+        assert_eq!(key("left", false), Some(-5.));
+        assert_eq!(key("up", false), Some(5.));
+        assert_eq!(key("down", false), Some(-5.));
+        assert_eq!(key("pageup", false), Some(50.));
+        assert_eq!(key("pagedown", false), Some(-50.));
+        assert_eq!(key("home", false), Some(-100.));
+        assert_eq!(key("end", false), Some(100.));
+        assert_eq!(key("a", false), None);
+        assert_eq!(key("ctrl-right", false), None);
+        assert_eq!(key("shift-home", false), None);
+        // Right to left turns only left and right.
+        assert_eq!(key("right", true), Some(-5.));
+        assert_eq!(key("left", true), Some(5.));
+        assert_eq!(key("up", true), Some(5.));
     }
 
     #[gpui::test]
@@ -1180,21 +1029,17 @@ mod tests {
         struct Focusable {
             state: Entity<SliderState>,
             focus: FocusHandle,
-            disabled: bool,
         }
 
         impl Render for Focusable {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Slider::new(&self.state)
-                    .track_focus(&self.focus)
-                    .disabled(self.disabled)
+                Slider::new(&self.state).track_focus(&self.focus)
             }
         }
 
         let (view, cx) = cx.add_window_view(|_, cx| Focusable {
             state: cx.new(|_| SliderState::new().step(5.).default_value(50.)),
             focus: cx.focus_handle(),
-            disabled: false,
         });
         let state = view.read_with(cx, |view, _| view.state.clone());
         let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -1228,13 +1073,8 @@ mod tests {
                 "{key}"
             );
         }
-        // At its end, with a modifier, or disabled, a key reports nothing.
+        // At its end or with a modifier, a key reports nothing.
         cx.simulate_keystrokes("end ctrl-left");
-        view.update(cx, |view, cx| {
-            view.disabled = true;
-            cx.notify();
-        });
-        cx.simulate_keystrokes("home");
         assert!(events.borrow().is_empty());
         assert_eq!(state.read_with(cx, |state, _| state.value().end()), 100.);
     }
@@ -1376,7 +1216,7 @@ mod tests {
     fn drag(state: &Entity<SliderState>, x: f32, start: bool, cx: &mut gpui::VisualTestContext) {
         state.update_in(cx, |state, window, cx| {
             let position = gpui::point(px(x), px(0.));
-            state.update_value_by_position(Axis::Horizontal, position, start, window, cx);
+            state.update_value_by_position(position, start, window, cx);
         })
     }
 
@@ -1407,7 +1247,7 @@ mod tests {
         });
         // The start thumb now sits on the right: a pointer near it moves it.
         let nearer_start = state.read_with(cx, |state, cx| {
-            state.is_nearer_start(Axis::Horizontal, gpui::point(px(80.), px(0.)), cx)
+            state.is_nearer_start(gpui::point(px(80.), px(0.)), cx)
         });
         assert!(nearer_start);
     }

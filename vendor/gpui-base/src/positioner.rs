@@ -62,9 +62,6 @@ impl Align {
 pub struct ResolvedPosition {
     /// Final popup bounds in window coordinates.
     pub bounds: Bounds<Pixels>,
-    /// The side the popup was placed on. `None` for corner positioning, which
-    /// has no notion of a side.
-    pub placement: Option<Placement>,
 }
 
 /// An unstyled element that positions its children as an anchored popup.
@@ -75,7 +72,6 @@ pub struct ResolvedPosition {
 pub struct Positioner {
     strategy: Strategy,
     corner_position: Option<Rc<Cell<Point<Pixels>>>>,
-    on_position: Option<Box<dyn Fn(ResolvedPosition)>>,
     margin: Pixels,
     boundary: Option<Bounds<Pixels>>,
     occlude: bool,
@@ -98,7 +94,6 @@ impl Positioner {
                 offset: px(0.),
             },
             corner_position: None,
-            on_position: None,
             margin: px(4.),
             boundary: None,
             occlude: false,
@@ -115,7 +110,6 @@ impl Positioner {
         Self {
             strategy: Strategy::Corner { anchor, position },
             corner_position: None,
-            on_position: None,
             margin: px(4.),
             boundary: None,
             occlude: false,
@@ -148,15 +142,6 @@ impl Positioner {
         self
     }
 
-    /// Sets the alignment along the chosen side. Only meaningful for
-    /// [`Positioner::side`].
-    pub fn align(mut self, align: Align) -> Self {
-        if let Strategy::Side { align: slot, .. } = &mut self.strategy {
-            *slot = align;
-        }
-        self
-    }
-
     /// Sets the gap between the trigger and the popup. Only meaningful for
     /// [`Positioner::side`].
     pub fn offset(mut self, offset: Pixels) -> Self {
@@ -169,12 +154,6 @@ impl Positioner {
     // Read after trigger prepaint so an open popup follows a moving trigger.
     pub(crate) fn tracked_corner_position(mut self, position: Rc<Cell<Point<Pixels>>>) -> Self {
         self.corner_position = Some(position);
-        self
-    }
-
-    /// Observe resolved geometry before children prepaint.
-    pub fn on_position(mut self, callback: impl Fn(ResolvedPosition) + 'static) -> Self {
-        self.on_position = Some(Box::new(callback));
         self
     }
 
@@ -294,7 +273,6 @@ fn resolve_in(
                 viewport_size,
                 margin,
             ),
-            placement: None,
         },
         Strategy::Side {
             trigger_bounds,
@@ -314,7 +292,6 @@ fn resolve_in(
             );
             ResolvedPosition {
                 bounds: clamp(Bounds::new(origin, popup_size), viewport_size, margin),
-                placement: Some(placement),
             }
         }
     }
@@ -499,9 +476,6 @@ impl Element for Positioner {
             },
             LayoutDirection::global(cx),
         );
-        if let Some(callback) = &self.on_position {
-            callback(position);
-        }
         // Ahead of the children so it blocks what is behind the popup without
         // blocking the popup's own content.
         if self.occlude {
@@ -577,7 +551,6 @@ mod tests {
             Size::new(px(80.), px(30.)),
         );
 
-        assert_eq!(position.placement, Some(Placement::Top));
         assert_eq!(position.bounds.bottom(), px(200.));
     }
 
@@ -604,7 +577,6 @@ mod tests {
         };
 
         let position = below(80.);
-        assert_eq!(position.placement, Some(Placement::Bottom));
         assert_eq!(position.bounds.origin, point(px(-30.), px(400.)));
         assert_eq!(below(200.).bounds.left(), area.left() + MARGIN);
     }
@@ -618,7 +590,6 @@ mod tests {
             Size::new(px(80.), px(60.)),
         );
 
-        assert_eq!(position.placement, Some(Placement::Bottom));
         assert_eq!(position.bounds.top(), px(30.));
     }
 
@@ -631,7 +602,7 @@ mod tests {
             Size::new(px(120.), px(30.)),
         );
 
-        assert_eq!(position.placement, Some(Placement::Bottom));
+        assert_eq!(position.bounds.top(), px(220.));
         assert_eq!(position.bounds.right(), viewport().width - MARGIN);
     }
 
@@ -696,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn corner_positioning_places_the_named_corner_and_never_reports_a_side() {
+    fn corner_positioning_places_the_named_corner() {
         let position = resolve(
             Strategy::Corner {
                 anchor: Anchor::TopLeft,
@@ -707,7 +678,6 @@ mod tests {
             Edges::all(MARGIN),
         );
 
-        assert_eq!(position.placement, None);
         assert_eq!(position.bounds.origin, point(px(100.), px(100.)));
     }
 
@@ -723,7 +693,6 @@ mod tests {
             Edges::all(MARGIN),
         );
 
-        assert_eq!(position.placement, None);
         assert_eq!(position.bounds.right(), viewport().width - MARGIN);
         assert_eq!(position.bounds.bottom(), viewport().height - MARGIN);
     }
@@ -757,8 +726,7 @@ mod tests {
             viewport(),
             margin,
         );
-        assert_eq!(side.placement, Some(Placement::Left));
-        assert!(side.bounds.right() <= px(400.));
+        assert!(side.bounds.right() <= px(360.));
     }
 
     #[test]
@@ -875,7 +843,14 @@ mod tests {
             viewport,
             Edges::all(margin),
         );
-        (resolved.bounds, resolved.placement.unwrap())
+        let side = resolve_placement(
+            trigger_bounds,
+            popup,
+            viewport,
+            Edges::all(margin),
+            placement,
+        );
+        (resolved.bounds, side)
     }
 
     fn bounds(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
