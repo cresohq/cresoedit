@@ -7,26 +7,21 @@ use std::{
 };
 
 use gpui::{
-    App, Context, ElementId, EventEmitter, FocusHandle, Focusable, HighlightStyle, ListAlignment,
-    ListOffset, ListState, Pixels, ScrollHandle, SharedString, Size, Subscription, Task, Window,
-    WindowId, point, px,
+    App, Context, FocusHandle, Focusable, ListAlignment, ListOffset, ListState, Pixels,
+    ScrollHandle, SharedString, Size, Subscription, Task, Window, WindowId, point, px,
 };
 use gpui_base::{TextSelection, TextSelectionContentKey, TextSelectionEvent, TextSelectionHandle};
 
 use super::{
-    DiffAnnotation, DiffConflictResolution, DiffFile, DiffFileStatus, DiffInlineUnit,
-    DiffLinePosition, DiffLineRange, DiffMode, DiffSide,
-    conflict::ConflictPart,
-    presentation::{
-        DiffSyntaxHighlighter, FilePresentation, PresentationOptions, SyntaxHighlighters,
-    },
+    DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffMode, DiffSide,
+    presentation::{FilePresentation, SyntaxHighlighters},
     selection::SelectionGeometry,
 };
 
 /// One virtualized row. Every row belongs to exactly one file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum DisplayRow {
-    /// The file header, with any file-level annotations.
+    /// The file header.
     File(usize),
     /// Binary, metadata-only or empty file summary, for a file without source rows.
     Notice(usize),
@@ -37,13 +32,6 @@ pub(crate) enum DisplayRow {
     Fold {
         file: usize,
         pairs: Range<usize>,
-    },
-    /// The heading of one part of a merge conflict; for a resolved conflict,
-    /// the [`ConflictPart::Current`] heading stands for the whole conflict.
-    Conflict {
-        file: usize,
-        conflict: usize,
-        part: ConflictPart,
     },
     Code {
         file: usize,
@@ -57,10 +45,7 @@ impl DisplayRow {
     pub(crate) fn file(&self) -> usize {
         match self {
             Self::File(file) | Self::Notice(file) => *file,
-            Self::Hunk { file, .. }
-            | Self::Fold { file, .. }
-            | Self::Conflict { file, .. }
-            | Self::Code { file, .. } => *file,
+            Self::Hunk { file, .. } | Self::Fold { file, .. } | Self::Code { file, .. } => *file,
         }
     }
 }
@@ -75,32 +60,6 @@ pub(crate) enum FoldExpansion {
     All,
 }
 
-/// Notifications from the readonly comparison surface.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub enum DiffEvent {
-    /// A pointer gesture began selecting source lines from a line number.
-    SelectionStarted(DiffLineRange),
-    /// A pointer, gutter or keyboard operation changed the selected source lines.
-    SelectionChanged(Option<DiffLineRange>),
-    /// A selection gesture finished; the range is ready to act on.
-    SelectionEnded(DiffLineRange),
-    /// The user expanded a collapsed file from its header.
-    FileExpanded(SharedString),
-    /// The user collapsed a file from its header.
-    FileCollapsed(SharedString),
-    /// The user resolved a merge conflict, or undid its resolution; read it
-    /// with [`DiffState::conflict_resolution`].
-    ConflictResolved(SharedString, usize),
-    /// The viewport moved by a wheel scroll. The body's scroll-bounce
-    /// wrapper owns the wheel input and moves the list without the state
-    /// knowing, so observers that track which lines are visible
-    /// ([`DiffState::top_visible_line`]) are told here. Every other scroll
-    /// path (scrollbar, keyboard, `scroll_to_line`) notifies observers
-    /// already.
-    Scrolled,
-}
-
 /// Inputs that determine row heights and content width.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LayoutKey {
@@ -109,9 +68,6 @@ pub(crate) struct LayoutKey {
     font_family: SharedString,
     mode: DiffMode,
     line_number: bool,
-    marker_lane: bool,
-    soft_wrap: bool,
-    split_ratio: f32,
 }
 
 impl LayoutKey {
@@ -122,9 +78,6 @@ impl LayoutKey {
         font_family: SharedString,
         mode: DiffMode,
         line_number: bool,
-        marker_lane: bool,
-        soft_wrap: bool,
-        split_ratio: f32,
     ) -> Self {
         Self {
             rem,
@@ -132,9 +85,6 @@ impl LayoutKey {
             font_family,
             mode,
             line_number,
-            marker_lane,
-            soft_wrap,
-            split_ratio,
         }
     }
 }
@@ -183,31 +133,6 @@ impl SelectedLines {
             } => *selected == file && patch.contains(&files[file].patch_ix(side, ix)),
         }
     }
-
-    /// The last selected line, where a selection's add-annotation button sits.
-    pub(crate) fn is_last(
-        &self,
-        files: &[DiffFile],
-        file: usize,
-        side: DiffSide,
-        ix: usize,
-    ) -> bool {
-        match self {
-            Self::Side {
-                file: selected,
-                side: selected_side,
-                lines,
-            } => {
-                *selected == file
-                    && *selected_side == side
-                    && files[file].line_number(side, ix) + 1 == lines.end
-            }
-            Self::Patch {
-                file: selected,
-                patch,
-            } => *selected == file && files[file].patch_ix(side, ix) + 1 == patch.end,
-        }
-    }
 }
 
 /// Retained focus, viewport, context expansion and selection for a
@@ -226,11 +151,9 @@ pub struct DiffState {
     min_collapsed_lines: usize,
     expanded: Vec<Vec<Range<usize>>>,
     collapsed: HashSet<SharedString>,
-    resolutions: HashMap<(SharedString, usize), DiffConflictResolution>,
     file_rows: Vec<FileRows>,
     header_rows: Vec<usize>,
     rows: Rc<Vec<DisplayRow>>,
-    change_rows: Vec<usize>,
     list: ListState,
     horizontal_scroll: ScrollHandle,
     focus: FocusHandle,
@@ -240,27 +163,23 @@ pub struct DiffState {
     selection_anchor: Option<DiffLinePosition>,
     selection_cursor: Option<DiffLinePosition>,
     selecting: bool,
-    presentation_options: PresentationOptions,
-    syntax_highlighter: Option<DiffSyntaxHighlighter>,
     presentations: Vec<Option<Arc<FilePresentation>>>,
     viewport: Size<Pixels>,
     layout: Option<LayoutKey>,
     content_width: Pixels,
     row_height: Option<Pixels>,
-    /// The pinned header bar's painted height; the header row's own height
-    /// also carries the file's annotation cards, which the bar does not.
+    /// The pinned header bar's painted height.
     pinned_bar: Option<Pixels>,
     /// Where the pinned header overlay last placed, to re-render on a wheel
     /// scroll only when the pin moves.
     last_pin: (Option<usize>, Pixels),
-    /// Whether the rendering `Diff` pins file headers; off, scrolling to a
+    /// Whether the rendering `Diff` shows and pins file headers; off, scrolling to a
     /// line must not clear a bar that is not there.
     sticky_header: bool,
     /// The list width the row-height hint was last applied at.
     hinted_width: Option<Pixels>,
-    annotations: HashSet<(Option<DiffLinePosition>, SharedString, ElementId)>,
     window: Option<WindowId>,
-    /// Bumped when files or presentation options change, so a preparation
+    /// Bumped when files change, so a preparation
     /// started for earlier ones never installs its results.
     presentation_generation: usize,
     preparing: Option<usize>,
@@ -268,7 +187,6 @@ pub struct DiffState {
     _selection_subscription: Subscription,
 }
 
-impl EventEmitter<DiffEvent> for DiffState {}
 impl Focusable for DiffState {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -331,21 +249,15 @@ impl DiffState {
                     if !state.selection.has_local_selection(cx) {
                         match event {
                             TextSelectionEvent::SelectionChanged(Some(_)) => {
-                                let changed = state.selected_lines.take().is_some();
+                                state.selected_lines = None;
                                 // A new text gesture ends the previous gutter anchor.
                                 state.selection_anchor = None;
                                 state.selection_cursor = None;
-                                if changed {
-                                    cx.emit(DiffEvent::SelectionChanged(None));
-                                }
                             }
                             TextSelectionEvent::Cleared => {
                                 // A replacement gutter gesture has local selection and
-                                // skips this branch. Keep its anchor for Shift-click,
-                                // but report a clear that leaves no replacement range.
-                                if state.selected_lines.take().is_some() {
-                                    cx.emit(DiffEvent::SelectionChanged(None));
-                                }
+                                // skips this branch. Keep its anchor for Shift-click.
+                                state.selected_lines = None;
                             }
                             _ => {}
                         }
@@ -387,11 +299,9 @@ impl DiffState {
             expansion_lines: 20,
             min_collapsed_lines: 2,
             collapsed: HashSet::new(),
-            resolutions: HashMap::new(),
             file_rows: Vec::new(),
             header_rows: Vec::new(),
             rows: Rc::default(),
-            change_rows: Vec::new(),
             list,
             horizontal_scroll: ScrollHandle::new(),
             focus,
@@ -401,12 +311,6 @@ impl DiffState {
             selection_anchor: None,
             selection_cursor: None,
             selecting: false,
-            presentation_options: PresentationOptions {
-                inline_unit: Some(DiffInlineUnit::Word),
-                inline_max_line_length: 1000,
-                syntax_max_line_length: 1000,
-            },
-            syntax_highlighter: None,
             viewport: Size::default(),
             layout: None,
             content_width: px(0.),
@@ -415,7 +319,6 @@ impl DiffState {
             last_pin: (None, px(0.)),
             sticky_header: true,
             hinted_width: None,
-            annotations: HashSet::new(),
             window: None,
             presentation_generation: 0,
             preparing: None,
@@ -435,130 +338,11 @@ impl DiffState {
 
     /// Sets the initial unchanged context around each change. Default is
     /// `Some(3)`; `None` shows every supplied patch line.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_context_lines(mut self, lines: Option<usize>) -> Self {
         self.context_lines = lines;
         self.rebuild(true);
         self
-    }
-
-    /// Sets how many lines an up or down disclosure reveals. Default is 20.
-    pub fn with_expansion_lines(mut self, lines: usize) -> Self {
-        self.expansion_lines = lines.max(1);
-        self
-    }
-
-    /// Sets the shortest unchanged range that collapses; shorter ranges stay
-    /// visible. Default is 2.
-    pub fn with_min_collapsed_lines(mut self, lines: usize) -> Self {
-        self.min_collapsed_lines = lines.max(1);
-        self.rebuild(true);
-        self
-    }
-
-    /// Sets the unit inline changes between paired lines are emphasized in,
-    /// or `None` to emphasize whole lines only. Default is [`DiffInlineUnit::Word`].
-    pub fn with_inline_unit(mut self, unit: Option<DiffInlineUnit>) -> Self {
-        self.presentation_options.inline_unit = unit;
-        self.reset_presentation();
-        self
-    }
-
-    /// Highlights syntax with the application's highlighter instead of GPUI
-    /// Kit's. Given a file's [language](DiffFile::language) and the source
-    /// text of one side of one hunk, it returns byte ranges into that text
-    /// with their styles; a range that splits a character is ignored.
-    ///
-    /// It runs on the background executor, once for each side of each hunk,
-    /// so an unterminated comment in one hunk cannot color the next. Styles
-    /// are kept as returned rather than resolved against the theme when a line
-    /// paints; set a new highlighter when its colors change.
-    pub fn with_syntax_highlighter<F>(mut self, highlighter: F) -> Self
-    where
-        F: Fn(&str, &str) -> Vec<(Range<usize>, HighlightStyle)> + Send + Sync + 'static,
-    {
-        self.syntax_highlighter = Some(Arc::new(highlighter));
-        self.reset_presentation();
-        self
-    }
-
-    /// Replaces the application's highlighter, preparing syntax again without
-    /// resetting selection or scrolling. See [`Self::with_syntax_highlighter`].
-    pub fn set_syntax_highlighter<F>(&mut self, highlighter: F, cx: &mut Context<Self>)
-    where
-        F: Fn(&str, &str) -> Vec<(Range<usize>, HighlightStyle)> + Send + Sync + 'static,
-    {
-        self.replace_syntax_highlighter(Some(Arc::new(highlighter)), cx);
-    }
-
-    /// Returns to GPUI Kit's highlighter, preparing syntax again without
-    /// resetting selection or scrolling.
-    pub fn clear_syntax_highlighter(&mut self, cx: &mut Context<Self>) {
-        self.replace_syntax_highlighter(None, cx);
-    }
-
-    fn replace_syntax_highlighter(
-        &mut self,
-        highlighter: Option<DiffSyntaxHighlighter>,
-        cx: &mut Context<Self>,
-    ) {
-        self.syntax_highlighter = highlighter;
-        self.reset_presentation();
-        self.ensure_presentation(cx);
-        cx.notify();
-    }
-
-    /// Changes the number of lines each disclosure reveals, preserving selection and scrolling.
-    pub fn set_expansion_lines(&mut self, lines: usize, cx: &mut Context<Self>) {
-        let lines = lines.max(1);
-        if self.expansion_lines == lines {
-            return;
-        }
-        self.expansion_lines = lines;
-        cx.notify();
-    }
-
-    /// Changes the shortest unchanged range that collapses, preserving selection and scrolling.
-    pub fn set_min_collapsed_lines(&mut self, lines: usize, cx: &mut Context<Self>) {
-        let lines = lines.max(1);
-        if self.min_collapsed_lines == lines {
-            return;
-        }
-        self.min_collapsed_lines = lines;
-        self.rebuild_at_anchor();
-        cx.notify();
-    }
-
-    /// Changes the inline comparison unit without resetting selection or scrolling.
-    pub fn set_inline_unit(&mut self, unit: Option<DiffInlineUnit>, cx: &mut Context<Self>) {
-        if self.presentation_options.inline_unit == unit {
-            return;
-        }
-        self.presentation_options.inline_unit = unit;
-        self.reset_presentation();
-        self.ensure_presentation(cx);
-        cx.notify();
-    }
-
-    /// Changes the inline comparison line limit in bytes without resetting selection or scrolling.
-    pub fn set_inline_max_line_length(&mut self, length: usize, cx: &mut Context<Self>) {
-        if self.presentation_options.inline_max_line_length == length {
-            return;
-        }
-        self.presentation_options.inline_max_line_length = length;
-        self.reset_presentation();
-        self.ensure_presentation(cx);
-        cx.notify();
-    }
-
-    /// Changes the syntax emphasis line limit in bytes without resetting selection or scrolling.
-    pub fn set_syntax_max_line_length(&mut self, length: usize, cx: &mut Context<Self>) {
-        if self.presentation_options.syntax_max_line_length == length {
-            return;
-        }
-        self.presentation_options.syntax_max_line_length = length;
-        self.reset_presentation();
-        self.ensure_presentation(cx);
-        cx.notify();
     }
 
     /// The files in patch order.
@@ -568,23 +352,12 @@ impl DiffState {
     pub fn mode(&self) -> DiffMode {
         self.mode
     }
+    #[cfg(any(test, feature = "test-support"))]
     pub fn context_lines(&self) -> Option<usize> {
         self.context_lines
     }
     pub fn expansion_lines(&self) -> usize {
         self.expansion_lines
-    }
-    pub fn min_collapsed_lines(&self) -> usize {
-        self.min_collapsed_lines
-    }
-    pub fn inline_unit(&self) -> Option<DiffInlineUnit> {
-        self.presentation_options.inline_unit
-    }
-    pub fn inline_max_line_length(&self) -> usize {
-        self.presentation_options.inline_max_line_length
-    }
-    pub fn syntax_max_line_length(&self) -> usize {
-        self.presentation_options.syntax_max_line_length
     }
     pub fn selected_lines(&self) -> Option<DiffLineRange> {
         self.selected_lines.clone()
@@ -689,11 +462,9 @@ impl DiffState {
         self.file_ixs = file_ixs(&self.files);
         self.collapsed
             .retain(|path| self.file_ixs.contains_key(path));
-        self.resolutions.clear();
         self.expanded = vec![Vec::new(); self.files.len()];
         self.reset_presentation();
         self.layout = None;
-        self.annotations.clear();
         self.selection.set_local_selection(false, cx);
         self.selection.set_fallback_copy_text("", cx);
         self.selected_lines = None;
@@ -731,6 +502,7 @@ impl DiffState {
     }
 
     /// Sets surrounding context. `None` shows every supplied patch line.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_context_lines(&mut self, lines: Option<usize>, cx: &mut Context<Self>) {
         if self.context_lines == lines {
             return;
@@ -739,57 +511,6 @@ impl DiffState {
         self.expanded.iter_mut().for_each(Vec::clear);
         self.rebuild_at_anchor();
         cx.notify();
-    }
-
-    /// Reveals all unchanged source while preserving the configured context count.
-    pub fn expand_unchanged(&mut self, cx: &mut Context<Self>) {
-        for (expanded, file) in self.expanded.iter_mut().zip(&self.files) {
-            *expanded = vec![0..file.pairs().len()];
-        }
-        self.rebuild_at_anchor();
-        cx.notify();
-    }
-
-    /// Restores the configured context disclosures.
-    pub fn collapse_unchanged(&mut self, cx: &mut Context<Self>) {
-        self.expanded.iter_mut().for_each(Vec::clear);
-        self.rebuild_at_anchor();
-        cx.notify();
-    }
-
-    /// Collapses the given files to their headers, or expands them, without
-    /// emitting a user event. One rebuild covers the whole change; calling
-    /// [`Self::set_file_collapsed`] per file rebuilds the rows each time,
-    /// which freezes a view of thousands of files.
-    pub fn set_files_collapsed(
-        &mut self,
-        paths: impl IntoIterator<Item = SharedString>,
-        collapsed: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let mut changed = false;
-        for path in paths {
-            let Some(ix) = self.file_ix(&path) else {
-                continue;
-            };
-            let path = self.files[ix].path().clone();
-            changed |= if collapsed {
-                self.collapsed.insert(path)
-            } else {
-                self.collapsed.remove(&path)
-            };
-        }
-        if changed {
-            self.rebuild_at_anchor();
-            cx.notify();
-        }
-    }
-
-    /// Collapses every file to its header, or expands them all, in one
-    /// rebuild like [`Self::set_files_collapsed`].
-    pub fn set_all_files_collapsed(&mut self, collapsed: bool, cx: &mut Context<Self>) {
-        let paths: Vec<SharedString> = self.files.iter().map(|file| file.path().clone()).collect();
-        self.set_files_collapsed(paths, collapsed, cx);
     }
 
     /// Collapses the file at `path` to its header, or expands it, without
@@ -810,85 +531,16 @@ impl DiffState {
         }
     }
 
-    /// The resolution of conflict `ix` in the file at `path`, if any.
-    /// Use [`DiffFile::conflicts`] to enumerate valid indices; `None` means
-    /// unresolved, or that the file or index does not exist.
-    pub fn conflict_resolution(&self, path: &str, ix: usize) -> Option<DiffConflictResolution> {
-        let file = &self.files[self.file_ix(path)?];
-        self.resolutions.get(&(file.path().clone(), ix)).copied()
+    /// Selects source lines the patch carries.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_selected_lines(&mut self, range: DiffLineRange, cx: &mut Context<Self>) {
+        let position = |side, line| DiffLinePosition::new(range.path().clone(), side, line);
+        let anchor = position(range.side(), range.start());
+        let cursor = position(range.end_side(), range.end());
+        self.select_user_range(anchor, cursor, cx);
     }
 
-    /// Resolves conflict `ix` (an index in [`DiffFile::conflicts`]) in the file
-    /// at `path`, or clears its resolution
-    /// with `None`, without emitting a user event.
-    pub fn resolve_conflict(
-        &mut self,
-        path: &str,
-        ix: usize,
-        resolution: Option<DiffConflictResolution>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(file) = self.file_ix(path) else {
-            return;
-        };
-        if ix >= self.files[file].conflicts().len() {
-            return;
-        }
-        let key = (self.files[file].path().clone(), ix);
-        let previous = match resolution {
-            Some(resolution) => self.resolutions.insert(key, resolution),
-            None => self.resolutions.remove(&key),
-        };
-        if previous != resolution {
-            self.rebuild_at_anchor();
-            cx.notify();
-        }
-    }
-
-    /// The working file with every conflict replaced by its resolution, or
-    /// `None` while a conflict is unresolved or `path` names no conflicted file.
-    pub fn resolved_text(&self, path: &str) -> Option<String> {
-        let file = &self.files[self.file_ix(path)?];
-        if file.status() != DiffFileStatus::Conflicted {
-            return None;
-        }
-        let lines = file.lines(DiffSide::Modified);
-        let source = file.source(DiffSide::Modified);
-        let mut text = String::with_capacity(source.len());
-        let mut ix = 0;
-        for (conflict_ix, conflict) in file.conflicts().iter().enumerate() {
-            let resolution = *self.resolutions.get(&(file.path().clone(), conflict_ix))?;
-            for line in &lines[ix..conflict.source_lines().start] {
-                text.push_str(&source[line.source()]);
-            }
-            for range in conflict.kept(resolution) {
-                for line in &lines[range] {
-                    text.push_str(&source[line.source()]);
-                }
-            }
-            ix = conflict.source_lines().end;
-        }
-        for line in &lines[ix..] {
-            text.push_str(&source[line.source()]);
-        }
-        Some(text)
-    }
-
-    /// Synchronizes source-line selection without emitting a user event.
-    /// Clips to supplied patch lines; a range containing none clears selection.
-    pub fn set_selected_lines(&mut self, range: Option<DiffLineRange>, cx: &mut Context<Self>) {
-        let range = range.and_then(|range| self.clip_range(&range));
-        if self.selected_lines == range {
-            return;
-        }
-        self.selection_anchor = range.as_ref().map(DiffLineRange::start_position);
-        self.selection_cursor = range.as_ref().map(DiffLineRange::end_position);
-        self.selection.set_local_selection(range.is_some(), cx);
-        self.selected_lines = range;
-        cx.notify();
-    }
-
-    /// Returns selected source without gutters, diff markers or annotation content.
+    /// Returns selected source without gutters or diff markers.
     pub fn selected_text(&self, cx: &App) -> String {
         if self.selection.has_local_selection(cx)
             && let Some(selected) = self.selected_span()
@@ -935,6 +587,7 @@ impl DiffState {
     /// Reveals and scrolls to a source line, expanding its file and hidden
     /// context if needed. The line lands below the pinned file header, not
     /// under it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn scroll_to_line(&mut self, position: DiffLinePosition, cx: &mut Context<Self>) {
         if self.line_index(&position).is_none() {
             return;
@@ -944,130 +597,8 @@ impl DiffState {
         }
         if self.expand_line(&position).is_some() {
             self.reveal_line(&position);
-            self.clear_pinned_header();
             cx.notify();
         }
-    }
-
-    /// Whether the patch carries the source line at `position`, shown or
-    /// folded. A line beyond the context the patch was made with is not
-    /// there to scroll to.
-    pub fn has_line(&self, position: &DiffLinePosition) -> bool {
-        self.line_index(position).is_some()
-    }
-
-    /// The source line on `side` the viewport is at: the line of the
-    /// topmost visible row that carries one or, when the viewport shows
-    /// no row of that side (it is inside the other side's added or
-    /// removed run), the last line of the side above the viewport.
-    ///
-    /// Rows that carry no line on that side — file headers, hunk
-    /// headings, folds, and the other side's changes — are skipped, so a
-    /// fold at the top reads as the first line below it. `None` before
-    /// the first layout, and at the very top of a patch whose first rows
-    /// carry no line of the side. Follow the viewport with
-    /// [`DiffEvent::Scrolled`]: the wheel input belongs to the body's
-    /// bounce wrapper, which moves the list without the state knowing.
-    pub fn top_visible_line(&self, side: DiffSide) -> Option<DiffLinePosition> {
-        // A stale offset can sit past the rows (a rebuild that shrank
-        // them before the list measured again); nothing is visible then,
-        // and the walk below reads every row there is.
-        let top = self.list.logical_scroll_top().item_ix.min(self.rows.len());
-        let viewport_bottom = self.list.viewport_bounds().bottom();
-        let carried = |row: &DisplayRow| -> Option<(usize, usize)> {
-            let DisplayRow::Code {
-                file,
-                original,
-                modified,
-                ..
-            } = row
-            else {
-                return None;
-            };
-            match side {
-                DiffSide::Original => original.map(|line| (*file, line)),
-                DiffSide::Modified => modified.map(|line| (*file, line)),
-            }
-        };
-        // Downward, through the rows the list has rendered inside the
-        // viewport: the first that carries a line on the side is the top
-        // line a reader sees on it. The walk stops at the first row past
-        // the viewport, so the other side's long runs are not skipped
-        // into.
-        for (ix, row) in self.rows.iter().enumerate().skip(top) {
-            let Some(bounds) = self.list.bounds_for_item(ix) else {
-                break;
-            };
-            if bounds.top() >= viewport_bottom {
-                break;
-            }
-            if let Some((file, line_ix)) = carried(row) {
-                return self.line_position(file, side, line_ix);
-            }
-        }
-        // The viewport shows no row of the side: the position is the
-        // last line of it above the viewport.
-        self.rows[..top]
-            .iter()
-            .rev()
-            .filter_map(|row| carried(row))
-            .find_map(|(file, line_ix)| self.line_position(file, side, line_ix))
-    }
-
-    /// The position of `line_ix` on `side` of the file at `file`.
-    fn line_position(
-        &self,
-        file: usize,
-        side: DiffSide,
-        line_ix: usize,
-    ) -> Option<DiffLinePosition> {
-        let file = self.files.get(file)?;
-        Some(DiffLinePosition::new(
-            file.path().clone(),
-            side,
-            file.line_number(side, line_ix),
-        ))
-    }
-
-    /// Scrolls up by the pinned header bar's height, so a line revealed at
-    /// the viewport top is readable rather than covered by the overlay. A
-    /// painted bar gives the height; before one was painted two code rows
-    /// stand in, over-clearing a little rather than leaving the line hidden.
-    /// [`reveal_line`](Self::reveal_line) stays exact for anchor restoration,
-    /// which must not drift per rebuild.
-    fn clear_pinned_header(&self) {
-        if !self.sticky_header {
-            return;
-        }
-        let measured = self.pinned_bar;
-        if let Some(clearance) = measured.or_else(|| self.row_height.map(|height| height * 2.)) {
-            self.list.scroll_by(-clearance);
-        }
-    }
-
-    /// Scrolls to the header of the file at `path`, a [`DiffFile::path`].
-    pub fn scroll_to_file(&mut self, path: &str, cx: &mut Context<Self>) {
-        let Some(item_ix) = self
-            .file_ix(path)
-            .and_then(|file| self.header_rows.get(file).copied())
-        else {
-            return;
-        };
-        self.list.scroll_to(ListOffset {
-            item_ix,
-            offset_in_item: px(0.),
-        });
-        cx.notify();
-    }
-
-    /// Moves to the next changed group after the current viewport, across files,
-    /// wrapping to the first once the list is scrolled to its end.
-    pub fn next_change(&mut self, cx: &mut Context<Self>) {
-        self.move_change(true, cx);
-    }
-    /// Moves to the previous changed group before the current viewport, across files.
-    pub fn previous_change(&mut self, cx: &mut Context<Self>) {
-        self.move_change(false, cx);
     }
 
     /// Reveals part or all of a collapsed unchanged range.
@@ -1091,20 +622,7 @@ impl DiffState {
         }
     }
 
-    /// Resolves a conflict from its heading and reports the user's change.
-    pub(crate) fn choose_conflict(
-        &mut self,
-        file: usize,
-        ix: usize,
-        resolution: Option<DiffConflictResolution>,
-        cx: &mut Context<Self>,
-    ) {
-        let path = self.files[file].path().clone();
-        self.resolve_conflict(&path, ix, resolution, cx);
-        cx.emit(DiffEvent::ConflictResolved(path, ix));
-    }
-
-    /// Toggles a file from its header and reports the user's change.
+    /// Toggles a file from its header.
     pub(crate) fn toggle_file_collapsed(&mut self, file: usize, cx: &mut Context<Self>) {
         let path = self.files[file].path().clone();
         let collapsed = !self.collapsed.contains(&path);
@@ -1112,11 +630,6 @@ impl DiffState {
         if collapsed {
             self.show_collapsed_header(file);
         }
-        cx.emit(if collapsed {
-            DiffEvent::FileCollapsed(path)
-        } else {
-            DiffEvent::FileExpanded(path)
-        });
     }
 
     /// A collapse from the pinned bar removes the rows the viewport showed,
@@ -1157,9 +670,6 @@ impl DiffState {
         TextSelection::clear(window, cx);
         window.focus(&self.focus, cx);
         self.selecting = true;
-        cx.emit(DiffEvent::SelectionStarted(range_between(
-            &anchor, &position,
-        )));
         self.select_user_range(anchor, position, cx);
     }
 
@@ -1191,13 +701,8 @@ impl DiffState {
     }
 
     /// Finishes an active line-number gesture.
-    pub(crate) fn end_line_selection(&mut self, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.selecting) {
-            return;
-        }
-        if let Some(range) = self.selected_lines.clone() {
-            cx.emit(DiffEvent::SelectionEnded(range));
-        }
+    pub(crate) fn end_line_selection(&mut self) {
+        self.selecting = false;
     }
 
     /// Selects one line, or extends to it, as a complete gesture.
@@ -1210,7 +715,7 @@ impl DiffState {
         cx: &mut Context<Self>,
     ) {
         self.begin_line_selection(position, extend, window, cx);
-        self.end_line_selection(cx);
+        self.end_line_selection();
     }
 
     pub(crate) fn keyboard_select(
@@ -1241,8 +746,7 @@ impl DiffState {
             .unwrap_or_else(|| position.clone());
         TextSelection::clear(window, cx);
         window.focus(&self.focus, cx);
-        let range = self.select_user_range(anchor, position.clone(), cx);
-        cx.emit(DiffEvent::SelectionEnded(range));
+        self.select_user_range(anchor, position.clone(), cx);
         if let Some(row) = self.expand_line(&position) {
             self.list.scroll_to_reveal_item(row);
         }
@@ -1255,12 +759,11 @@ impl DiffState {
         let count = self.files[file].lines_count(side);
         TextSelection::clear(window, cx);
         window.focus(&self.focus, cx);
-        let range = self.select_user_range(
+        self.select_user_range(
             self.position(file, side, 0),
             self.position(file, side, count - 1),
             cx,
         );
-        cx.emit(DiffEvent::SelectionEnded(range));
     }
 
     /// The selected lines, resolved for membership tests.
@@ -1313,38 +816,6 @@ impl DiffState {
         true
     }
 
-    /// Re-measures rows whose annotations were added, removed or replaced.
-    /// Visible rows are re-measured every frame, so content changes inside an
-    /// annotation need no notification.
-    pub(crate) fn sync_annotations(&mut self, annotations: &[DiffAnnotation]) {
-        let current = annotations
-            .iter()
-            .map(|annotation| {
-                (
-                    annotation.position().cloned(),
-                    annotation.path().clone(),
-                    annotation.id().clone(),
-                )
-            })
-            .collect::<HashSet<_>>();
-        if current == self.annotations {
-            return;
-        }
-        let rows = current
-            .symmetric_difference(&self.annotations)
-            .filter_map(|(position, path, _)| match position {
-                Some(position) => self.source_row(position),
-                None => self
-                    .file_ix(path)
-                    .and_then(|file| self.header_rows.get(file).copied()),
-            })
-            .collect::<Vec<_>>();
-        for row in rows {
-            self.list.remeasure_items(row..row + 1);
-        }
-        self.annotations = current;
-    }
-
     pub(crate) fn position(&self, file: usize, side: DiffSide, ix: usize) -> DiffLinePosition {
         let document = &self.files[file];
         DiffLinePosition::new(
@@ -1360,42 +831,6 @@ impl DiffState {
 
     fn line_index(&self, position: &DiffLinePosition) -> Option<usize> {
         self.files[self.file_ix(position.path())?].line_index(position.side(), position.line())
-    }
-
-    /// Clips a range to supplied lines, normalizing a single-side range.
-    fn clip_range(&self, range: &DiffLineRange) -> Option<DiffLineRange> {
-        let file = &self.files[self.file_ix(range.path())?];
-        let first_at_or_after = |side: DiffSide, line: usize| {
-            let lines = file.lines(side);
-            lines
-                .get(lines.partition_point(|source| source.line_number() < line))
-                .map(|source| source.line_number())
-        };
-        let last_at_or_before = |side: DiffSide, line: usize| {
-            let lines = file.lines(side);
-            lines
-                .partition_point(|source| source.line_number() <= line)
-                .checked_sub(1)
-                .map(|ix| lines[ix].line_number())
-        };
-        if range.is_single_side() {
-            let (start, end) = (
-                range.start().min(range.end()),
-                range.start().max(range.end()),
-            );
-            let start = first_at_or_after(range.side(), start)?;
-            let end = last_at_or_before(range.side(), end)?;
-            return (start <= end)
-                .then(|| DiffLineRange::new(range.path().clone(), range.side(), start, end));
-        }
-        let start = first_at_or_after(range.side(), range.start())
-            .or_else(|| last_at_or_before(range.side(), range.start()))?;
-        let end = last_at_or_before(range.end_side(), range.end())
-            .or_else(|| first_at_or_after(range.end_side(), range.end()))?;
-        Some(
-            DiffLineRange::new(range.path().clone(), range.side(), start, end)
-                .with_end_side(range.end_side()),
-        )
     }
 
     fn selection_is_local(&self, cx: &App) -> bool {
@@ -1439,60 +874,18 @@ impl DiffState {
         self.source_row(position)
     }
 
-    /// Selects from `anchor` to `cursor` in one file and reports a change.
+    /// Selects from `anchor` to `cursor` in one file.
     fn select_user_range(
         &mut self,
         anchor: DiffLinePosition,
         cursor: DiffLinePosition,
         cx: &mut Context<Self>,
-    ) -> DiffLineRange {
-        let range = range_between(&anchor, &cursor);
-        let changed = self.selected_lines.as_ref() != Some(&range);
-        self.selected_lines = Some(range.clone());
+    ) {
+        self.selected_lines = Some(range_between(&anchor, &cursor));
         self.selection_anchor = Some(anchor);
         self.selection_cursor = Some(cursor);
         self.selection.set_local_selection(true, cx);
-        if changed {
-            cx.emit(DiffEvent::SelectionChanged(Some(range.clone())));
-        }
         cx.notify();
-        range
-    }
-
-    fn move_change(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let top = self.list.logical_scroll_top().item_ix;
-        let groups = &self.change_rows;
-        let target = if forward {
-            // Scrolled to the end, the list clamps any later change below the
-            // top, so the top never passes it and the key would stop there.
-            // The last row's bounds answer even when the rows above the
-            // viewport were never measured, as after a jump to the end.
-            let at_end = self
-                .list
-                .item_count()
-                .checked_sub(1)
-                .and_then(|last| self.list.bounds_for_item(last))
-                .is_some_and(|last| last.bottom() <= self.list.viewport_bounds().bottom());
-            groups
-                .get(groups.partition_point(|ix| *ix <= top))
-                .copied()
-                .filter(|_| !at_end)
-                .or(groups.first().copied())
-        } else {
-            groups
-                .partition_point(|ix| *ix < top)
-                .checked_sub(1)
-                .and_then(|ix| groups.get(ix))
-                .copied()
-                .or(groups.last().copied())
-        };
-        if let Some(ix) = target {
-            self.list.scroll_to(ListOffset {
-                item_ix: ix,
-                offset_in_item: px(0.),
-            });
-            cx.notify();
-        }
     }
 
     /// The source line shown by a row, looking past headers within its file.
@@ -1512,10 +905,7 @@ impl DiffState {
                 .pairs()
                 .get(pairs.start)
                 .and_then(|pair| pair_position(pair.original(), pair.modified())),
-            DisplayRow::File(_)
-            | DisplayRow::Notice(_)
-            | DisplayRow::Hunk { .. }
-            | DisplayRow::Conflict { .. } => self
+            DisplayRow::File(_) | DisplayRow::Notice(_) | DisplayRow::Hunk { .. } => self
                 .rows
                 .get(ix + 1)
                 .filter(|next| next.file() == file)
@@ -1555,7 +945,6 @@ impl DiffState {
     fn rebuild(&mut self, reset: bool) {
         let rows = self.project_rows();
         self.file_rows = source_rows(&self.files, &rows);
-        self.change_rows = changed_groups(&rows);
         self.header_rows = rows
             .iter()
             .enumerate()
@@ -1596,21 +985,6 @@ impl DiffState {
                     modified: Some(line),
                     changed: false,
                 }));
-            } else if file.status() == DiffFileStatus::Conflicted {
-                let resolutions = (0..file.conflicts().len())
-                    .map(|conflict| {
-                        self.resolutions
-                            .get(&(file.path().clone(), conflict))
-                            .copied()
-                    })
-                    .collect::<Vec<_>>();
-                let visible = visible_pairs(
-                    file,
-                    self.context_lines,
-                    self.min_collapsed_lines,
-                    &self.expanded[ix],
-                );
-                project_conflicts(&mut rows, ix, file, &visible, &resolutions);
             } else {
                 project_file(
                     &mut rows,
@@ -1652,7 +1026,7 @@ impl DiffState {
         }
     }
 
-    /// Discards prepared emphasis after files or options change.
+    /// Discards prepared emphasis after files change.
     fn reset_presentation(&mut self) {
         self.presentations = vec![None; self.files.len()];
         self.presentation_generation += 1;
@@ -1678,21 +1052,14 @@ impl DiffState {
         if pending.is_empty() {
             return;
         }
-        let options = self.presentation_options;
-        let custom = self.syntax_highlighter.clone();
         self.preparing = Some(generation);
         self._presentation = cx.spawn(async move |this, cx| {
             let mut highlighters = Some(SyntaxHighlighters::default());
             for (ix, file) in pending {
                 let mut moved = highlighters.take();
-                let custom = custom.clone();
                 let prepare = async move {
-                    let presentation = FilePresentation::prepare(
-                        &file,
-                        options,
-                        moved.get_or_insert_default(),
-                        custom.as_ref(),
-                    );
+                    let presentation =
+                        FilePresentation::prepare(&file, moved.get_or_insert_default());
                     (presentation, moved)
                 };
                 let prepared = cx.background_executor().spawn(prepare);
@@ -1713,6 +1080,24 @@ impl DiffState {
                 }
             }
         });
+    }
+
+    /// Restores the configured context disclosures.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn collapse_unchanged(&mut self, cx: &mut Context<Self>) {
+        self.expanded.iter_mut().for_each(Vec::clear);
+        self.rebuild_at_anchor();
+        cx.notify();
+    }
+
+    /// Reveals all unchanged source while preserving the configured context count.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn expand_unchanged(&mut self, cx: &mut Context<Self>) {
+        for (expanded, file) in self.expanded.iter_mut().zip(&self.files) {
+            *expanded = vec![0..file.pairs().len()];
+        }
+        self.rebuild_at_anchor();
+        cx.notify();
     }
 }
 
@@ -1776,25 +1161,10 @@ fn source_rows(files: &[DiffFile], rows: &[DisplayRow]) -> Vec<FileRows> {
                     map(*file, pair.original(), pair.modified());
                 }
             }
-            DisplayRow::File(_)
-            | DisplayRow::Notice(_)
-            | DisplayRow::Hunk { .. }
-            | DisplayRow::Conflict { .. } => {}
+            DisplayRow::File(_) | DisplayRow::Notice(_) | DisplayRow::Hunk { .. } => {}
         }
     }
     file_rows
-}
-
-fn changed_groups(rows: &[DisplayRow]) -> Vec<usize> {
-    let changed = |row: &DisplayRow| matches!(row, DisplayRow::Code { changed: true, .. });
-    rows.iter()
-        .enumerate()
-        .filter_map(|(ix, row)| {
-            (changed(row)
-                && (ix == 0 || !changed(&rows[ix - 1]) || rows[ix - 1].file() != row.file()))
-            .then_some(ix)
-        })
-        .collect()
 }
 
 const SIDE_BIT: u64 = 1 << 40;
@@ -1973,76 +1343,5 @@ fn project_file(
             });
             ix += 1;
         }
-    }
-}
-
-/// Projects a conflicted working file: shared lines fold like context, and
-/// each conflict shows its parts, or only the kept lines once resolved.
-fn project_conflicts(
-    rows: &mut Vec<DisplayRow>,
-    file: usize,
-    document: &DiffFile,
-    visible: &[bool],
-    resolutions: &[Option<DiffConflictResolution>],
-) {
-    // Each line of a conflicted file is its own pair.
-    let code = |line: usize, changed: bool| DisplayRow::Code {
-        file,
-        original: None,
-        modified: Some(line),
-        changed,
-    };
-    let conflicts = document.conflicts();
-    let mut next = 0;
-    let mut ix = 0;
-    while ix < visible.len() {
-        if let Some(conflict) = conflicts.get(next)
-            && conflict.source_lines().start == ix
-        {
-            match resolutions[next] {
-                None => {
-                    for part in [
-                        ConflictPart::Current,
-                        ConflictPart::Base,
-                        ConflictPart::Incoming,
-                    ] {
-                        if let Some(lines) = conflict.part(part) {
-                            rows.push(DisplayRow::Conflict {
-                                file,
-                                conflict: next,
-                                part,
-                            });
-                            rows.extend(lines.map(|line| code(line, true)));
-                        }
-                    }
-                }
-                Some(resolution) => {
-                    rows.push(DisplayRow::Conflict {
-                        file,
-                        conflict: next,
-                        part: ConflictPart::Current,
-                    });
-                    for lines in conflict.kept(resolution) {
-                        rows.extend(lines.map(|line| code(line, false)));
-                    }
-                }
-            }
-            ix = conflict.source_lines().end;
-            next += 1;
-            continue;
-        }
-        if visible[ix] {
-            rows.push(code(ix, false));
-            ix += 1;
-            continue;
-        }
-        let start = ix;
-        while ix < visible.len() && !visible[ix] {
-            ix += 1;
-        }
-        rows.push(DisplayRow::Fold {
-            file,
-            pairs: start..ix,
-        });
     }
 }

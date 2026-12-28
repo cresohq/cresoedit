@@ -3,8 +3,8 @@ use std::{cell::RefCell, rc::Rc};
 use gpui::{AppContext, Empty, ListOffset, TestAppContext, px, size};
 
 use super::{
-    DiffEvent, DiffFile, DiffLinePosition, DiffLineRange, DiffMode, DiffSide, DiffState,
-    document::fixture, state::DisplayRow,
+    DiffFile, DiffLinePosition, DiffLineRange, DiffMode, DiffSide, DiffState, document::fixture,
+    state::DisplayRow,
 };
 
 fn document(original: &str, modified: &str) -> DiffFile {
@@ -35,7 +35,7 @@ fn unified_changes_keep_deletions_before_additions_and_source_selection(cx: &mut
         state.set_mode(DiffMode::Split, cx);
         state.set_context_lines(None, cx);
         state.set_selected_lines(
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 2, 3)),
+            DiffLineRange::new("review.txt", DiffSide::Original, 2, 3),
             cx,
         );
         state.list().scroll_to(ListOffset {
@@ -113,7 +113,7 @@ fn context_disclosures_reveal_source_ranges_without_retargeting_selection(cx: &m
         assert_eq!(folds, [0..13, 16..30]);
 
         state.set_selected_lines(
-            Some(DiffLineRange::new("review.txt", DiffSide::Modified, 14, 16)),
+            DiffLineRange::new("review.txt", DiffSide::Modified, 14, 16),
             cx,
         );
         state.list().scroll_to(ListOffset {
@@ -213,149 +213,7 @@ fn context_disclosures_reveal_source_ranges_without_retargeting_selection(cx: &m
 }
 
 #[gpui::test]
-fn source_selection_clamps_ranges_and_preserves_original_bytes(cx: &mut TestAppContext) {
-    let state = cx.new(|cx| {
-        DiffState::new(
-            [document("\t旧值  \r\n\r\nlast", "\t新值  \r\n\r\nlast")],
-            cx,
-        )
-    });
-    state.update(cx, |state, cx| {
-        state.set_selected_lines(
-            Some(DiffLineRange::new(
-                "review.txt",
-                DiffSide::Original,
-                usize::MAX,
-                0,
-            )),
-            cx,
-        );
-        assert_eq!(
-            state.selected_lines(),
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 1, 3))
-        );
-        assert_eq!(state.selected_text(cx), "\t旧值  \r\n\r\nlast");
-        state.set_selected_lines(
-            Some(DiffLineRange::new(
-                "review.txt",
-                DiffSide::Modified,
-                2,
-                usize::MAX,
-            )),
-            cx,
-        );
-        assert_eq!(state.selected_text(cx), "\r\nlast");
-        state.set_selected_lines(
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 20, 30)),
-            cx,
-        );
-        assert_eq!(state.selected_lines(), None);
-        assert_eq!(state.selected_text(cx), "");
-        state.set_selected_lines(None, cx);
-        assert_eq!(state.selected_text(cx), "");
-    });
-
-    let deleted =
-        cx.new(|cx| DiffState::new([fixture::document(Some(("deleted", "one\n")), None)], cx));
-    deleted.update(cx, |state, cx| {
-        state.set_selected_lines(
-            Some(DiffLineRange::new("review.txt", DiffSide::Modified, 1, 2)),
-            cx,
-        );
-        assert!(state.selected_lines().is_none());
-        assert_eq!(state.selected_text(cx), "");
-    });
-    let empty = cx.new(|cx| DiffState::new([document("", "")], cx));
-    empty.update(cx, |state, cx| {
-        state.set_selected_lines(
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 1, 1)),
-            cx,
-        );
-        assert!(state.selected_lines().is_none());
-        assert_eq!(state.selected_text(cx), "");
-    });
-}
-
-#[gpui::test]
-fn change_navigation_wraps_groups_and_unchanged_documents_stay_in_place(cx: &mut TestAppContext) {
-    let state = cx.new(|cx| {
-        DiffState::new(
-            [document(
-                "head\nold first\nmiddle\nold last\ntail\n",
-                "head\nnew first\nmiddle\nnew last\ntail\n",
-            )],
-            cx,
-        )
-    });
-    state.update(cx, |state, cx| {
-        state.set_mode(DiffMode::Split, cx);
-        state.set_context_lines(None, cx);
-        state.list().scroll_to(ListOffset::default());
-        state.next_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 2);
-        state.next_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 4);
-        state.next_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 2);
-        state.previous_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 4);
-        state.previous_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 2);
-    });
-
-    let same =
-        cx.new(|cx| DiffState::new([document("one\ntwo\nthree\n", "one\ntwo\nthree\n")], cx));
-    same.update(cx, |state, cx| {
-        state.set_context_lines(None, cx);
-        state.list().scroll_to(ListOffset {
-            item_ix: 1,
-            offset_in_item: px(0.),
-        });
-        state.next_change(cx);
-        state.previous_change(cx);
-        assert_eq!(state.list().logical_scroll_top().item_ix, 1);
-    });
-}
-
-#[gpui::test]
-fn controlled_selection_stays_silent_and_coherent_changes_notify(cx: &mut TestAppContext) {
-    let state = cx.new(|cx| DiffState::new([document("old\n", "new\n")], cx));
-    let events = Rc::new(RefCell::new(Vec::new()));
-    let notifications = Rc::new(RefCell::new(0));
-    let _events = cx.update(|cx| {
-        let events = events.clone();
-        cx.subscribe(&state, move |_, event: &DiffEvent, _| {
-            if let DiffEvent::SelectionChanged(range) = event {
-                events.borrow_mut().push(range.clone());
-            }
-        })
-    });
-    let _notifications = cx.update(|cx| {
-        let notifications = notifications.clone();
-        cx.observe(&state, move |_, _| *notifications.borrow_mut() += 1)
-    });
-    let range = DiffLineRange::new("review.txt", DiffSide::Modified, 1, 1);
-    state.update(cx, |state, cx| {
-        state.set_selected_lines(Some(range.clone()), cx)
-    });
-    assert!(events.borrow().is_empty());
-    assert_eq!(*notifications.borrow(), 1);
-    state.update(cx, |state, cx| state.set_selected_lines(Some(range), cx));
-    assert_eq!(*notifications.borrow(), 1);
-    state.update(cx, |state, cx| state.set_mode(DiffMode::Split, cx));
-    assert!(events.borrow().is_empty());
-    assert_eq!(*notifications.borrow(), 2);
-    state.update(cx, |state, cx| state.set_mode(DiffMode::Split, cx));
-    assert_eq!(*notifications.borrow(), 2);
-    state.update(cx, |state, cx| state.set_selected_lines(None, cx));
-    assert!(events.borrow().is_empty());
-    assert_eq!(*notifications.borrow(), 3);
-}
-
-#[gpui::test]
-fn user_line_selection_extends_on_one_side_and_replacement_resets_silently(
-    cx: &mut TestAppContext,
-) {
+fn user_line_selection_extends_on_one_side_and_replacement_resets(cx: &mut TestAppContext) {
     // This fixture needs a Window for focus and selection cleanup, but never
     // renders Component content. Rendered pointer/key paths live in Kit tests.
     let window = cx.open_window(size(px(640.), px(480.)), |_, _| Empty);
@@ -367,15 +225,6 @@ fn user_line_selection_extends_on_one_side_and_replacement_resets_silently(
             )],
             cx,
         )
-    });
-    let events = Rc::new(RefCell::new(Vec::new()));
-    let _subscription = cx.update(|cx| {
-        let events = events.clone();
-        cx.subscribe(&state, move |_, event: &DiffEvent, _| {
-            if let DiffEvent::SelectionChanged(range) = event {
-                events.borrow_mut().push(range.clone());
-            }
-        })
     });
     cx.update_window(window.into(), |_, window, cx| {
         state.update(cx, |state, cx| {
@@ -455,21 +304,6 @@ fn user_line_selection_extends_on_one_side_and_replacement_resets_silently(
         });
     })
     .unwrap();
-    assert_eq!(
-        events.borrow().as_slice(),
-        &[
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 2, 2)),
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 2, 3)),
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 2, 2)),
-            Some(
-                DiffLineRange::new("review.txt", DiffSide::Original, 2, 3)
-                    .with_end_side(DiffSide::Modified)
-            ),
-            Some(DiffLineRange::new("review.txt", DiffSide::Original, 1, 1)),
-            Some(DiffLineRange::new("review.txt", DiffSide::Modified, 3, 3)),
-            Some(DiffLineRange::new("review.txt", DiffSide::Modified, 1, 3)),
-        ]
-    );
     cx.update_window(window.into(), |_, window, cx| {
         state.update(cx, |state, cx| {
             state.keyboard_select(1, true, window, cx);
@@ -485,7 +319,6 @@ fn user_line_selection_extends_on_one_side_and_replacement_resets_silently(
         });
     })
     .unwrap();
-    assert_eq!(events.borrow().len(), 8);
 }
 
 #[gpui::test]
@@ -530,16 +363,6 @@ fn patch_navigation_and_selection_use_supplied_source_coordinates(cx: &mut TestA
                 state.selected_text(cx),
                 "context 100\nnew 101\ncontext 200\n"
             );
-            state.set_selected_lines(
-                Some(DiffLineRange::new(
-                    "review.txt",
-                    DiffSide::Modified,
-                    105,
-                    150,
-                )),
-                cx,
-            );
-            assert_eq!(state.selected_lines(), None);
             let top = state.list().logical_scroll_top();
             state.scroll_to_line(
                 DiffLinePosition::new("review.txt", DiffSide::Modified, 150),
@@ -553,77 +376,4 @@ fn patch_navigation_and_selection_use_supplied_source_coordinates(cx: &mut TestA
         });
     })
     .unwrap();
-}
-
-#[gpui::test]
-fn setting_or_clearing_a_syntax_highlighter_prepares_the_files_again(cx: &mut TestAppContext) {
-    use gpui::{FontStyle, FontWeight, HighlightStyle};
-    use gpui_base::input::HighlightStyleResolver;
-    use std::ops::Range;
-
-    /// Paints GPUI Kit's `keyword` captures italic and nothing else.
-    struct KeywordTheme;
-    impl HighlightStyleResolver for KeywordTheme {
-        fn style(&self, name: &str) -> Option<HighlightStyle> {
-            (name == "keyword").then(|| HighlightStyle {
-                font_style: Some(FontStyle::Italic),
-                ..Default::default()
-            })
-        }
-    }
-    let first_word = |weight| {
-        let style = HighlightStyle {
-            font_weight: Some(weight),
-            ..Default::default()
-        };
-        move |_: &str, text: &str| -> Vec<(Range<usize>, HighlightStyle)> {
-            vec![(0..text.find(' ').unwrap_or(text.len()), style)]
-        }
-    };
-    let file = document("let a = 1;\n", "let a = 2;\n").with_language("rust");
-    let state = cx.new(|cx| {
-        DiffState::new([file.clone()], cx).with_syntax_highlighter(first_word(FontWeight::BOLD))
-    });
-    let styles = |cx: &mut TestAppContext| {
-        state.update(cx, |state, cx| {
-            state.ensure_presentation(cx);
-        });
-        cx.run_until_parked();
-        state.read_with(cx, |state, _| {
-            let presentation = state.presentations()[0]
-                .as_ref()
-                .expect("the file is prepared");
-            let line = &file.lines(DiffSide::Modified)[0];
-            presentation
-                .syntax_highlights(line, DiffSide::Modified, 0, &KeywordTheme)
-                .into_iter()
-                .map(|(_, style)| style)
-                .collect::<Vec<_>>()
-        })
-    };
-    let weights = |styles: &[HighlightStyle]| {
-        styles
-            .iter()
-            .filter_map(|style| style.font_weight)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(weights(&styles(cx)), [FontWeight::BOLD]);
-
-    state.update(cx, |state, cx| {
-        state.set_syntax_highlighter(first_word(FontWeight::LIGHT), cx);
-    });
-    assert_eq!(weights(&styles(cx)), [FontWeight::LIGHT]);
-
-    state.update(cx, |state, cx| state.clear_syntax_highlighter(cx));
-    let cleared = styles(cx);
-    assert!(
-        weights(&cleared).is_empty(),
-        "the application's styles are gone"
-    );
-    // With the grammar, GPUI Kit highlights `let` again.
-    assert!(
-        cleared
-            .iter()
-            .any(|style| style.font_style == Some(FontStyle::Italic))
-    );
 }

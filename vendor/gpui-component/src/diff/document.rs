@@ -2,8 +2,7 @@ use std::{ops::Range, sync::Arc};
 
 use gpui::SharedString;
 
-use super::conflict::DiffConflict;
-use super::parser::{DiffParseError, DiffParseOptions};
+use super::parser::DiffParseError;
 use smallvec::{SmallVec, smallvec};
 use unicode_segmentation::UnicodeSegmentation as _;
 
@@ -52,38 +51,6 @@ impl DiffLinePosition {
     }
     pub fn line(&self) -> usize {
         self.line
-    }
-}
-
-/// One character of a source line, as the pointer finds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DiffTextPosition {
-    position: DiffLinePosition,
-    offset: usize,
-    text: SharedString,
-}
-
-impl DiffTextPosition {
-    pub(crate) fn new(position: DiffLinePosition, offset: usize, text: SharedString) -> Self {
-        Self {
-            position,
-            offset,
-            text,
-        }
-    }
-    /// The line the character is on.
-    pub fn position(&self) -> &DiffLinePosition {
-        &self.position
-    }
-    /// The character's byte offset in the line's content, before tab
-    /// expansion: the unit [`super::DiffSpanHighlight`] spans use.
-    pub fn offset(&self) -> usize {
-        self.offset
-    }
-    /// The line's content, so the handler can read the word around the
-    /// offset without a copy of the patch.
-    pub fn text(&self) -> &SharedString {
-        &self.text
     }
 }
 
@@ -138,12 +105,6 @@ impl DiffLineRange {
     pub fn end(&self) -> usize {
         self.end
     }
-    pub(crate) fn start_position(&self) -> DiffLinePosition {
-        DiffLinePosition::new(self.path.clone(), self.side, self.start)
-    }
-    pub(crate) fn end_position(&self) -> DiffLinePosition {
-        DiffLinePosition::new(self.path.clone(), self.end_side, self.end)
-    }
     /// Whether the range covers lines on one side only.
     pub(crate) fn is_single_side(&self) -> bool {
         self.side == self.end_side
@@ -179,10 +140,6 @@ struct DisplayTab {
 }
 
 impl SourceLine {
-    /// The one-based line number in the source file.
-    pub(crate) fn line_number(&self) -> usize {
-        self.line_number
-    }
     /// The source content, without its line ending.
     pub(crate) fn text(&self) -> &SharedString {
         &self.text
@@ -292,10 +249,6 @@ pub(crate) struct Hunk {
     original: Range<usize>,
     modified: Range<usize>,
     label: SharedString,
-    /// The one-based original lines the hunk supplies.
-    original_lines: Range<usize>,
-    /// Whether the hunk ended before its declared line counts.
-    truncated: bool,
 }
 
 impl Hunk {
@@ -304,23 +257,13 @@ impl Hunk {
         original: Range<usize>,
         modified: Range<usize>,
         label: SharedString,
-        original_lines: Range<usize>,
-        truncated: bool,
     ) -> Self {
         Self {
             pairs,
             original,
             modified,
             label,
-            original_lines,
-            truncated,
         }
-    }
-    /// Original lines between the previous hunk, or the file start, and this
-    /// one that the patch does not supply.
-    pub(crate) fn hidden_lines_before(&self, previous: Option<&Hunk>) -> usize {
-        let after = previous.map_or(1, |previous| previous.original_lines.end);
-        self.original_lines.start.saturating_sub(after)
     }
     pub(crate) fn pairs(&self) -> Range<usize> {
         self.pairs.clone()
@@ -334,9 +277,6 @@ impl Hunk {
     /// The `@@` header line.
     pub(crate) fn label(&self) -> &SharedString {
         &self.label
-    }
-    pub(crate) fn is_truncated(&self) -> bool {
-        self.truncated
     }
 }
 
@@ -380,8 +320,6 @@ pub enum DiffFileStatus {
     Copied,
     /// A whole file shown for reference, from [`DiffFile::unchanged`].
     Unchanged,
-    /// A working file with conflict markers, from [`DiffFile::parse_conflicts`].
-    Conflicted,
 }
 
 /// One line of the patch body in patch order: an unchanged line on both
@@ -417,7 +355,6 @@ struct DocumentInner {
     /// The patch body in order; each side's lines map back into it.
     patch_lines: Vec<PatchLine>,
     patch_ixs: [Vec<usize>; 2],
-    conflicts: Vec<DiffConflict>,
 }
 
 /// One changed file parsed from a unified or Git diff.
@@ -435,14 +372,7 @@ impl DiffFile {
     /// computing differences. Syntax emphasis is prepared later by
     /// [`super::DiffState`] on a background thread.
     pub fn parse(patch: &str) -> Result<Vec<Self>, DiffParseError> {
-        super::parser::parse(patch, DiffParseOptions::default())
-    }
-
-    /// Parses like [`DiffFile::parse`], applying the relaxations `options`
-    /// enables. Malformed headers, invalid paths and unordered hunks are still
-    /// errors.
-    pub fn parse_with(patch: &str, options: DiffParseOptions) -> Result<Vec<Self>, DiffParseError> {
-        super::parser::parse(patch, options)
+        super::parser::parse(patch)
     }
 
     /// Assembles a parsed file, pairing counterpart lines and deriving its
@@ -458,8 +388,7 @@ impl DiffFile {
     ) -> Self {
         let (mut additions, mut deletions) = (0, 0);
         for pair in &pairs {
-            // Conflict lines are unresolved alternatives, not additions.
-            if pair.changed && status != DiffFileStatus::Conflicted {
+            if pair.changed {
                 additions += usize::from(pair.modified.is_some());
                 deletions += usize::from(pair.original.is_some());
             }
@@ -495,24 +424,11 @@ impl DiffFile {
                 line_number_digits: widest.max(1).ilog10() as usize + 1,
                 patch_lines,
                 patch_ixs,
-                conflicts: Vec::new(),
             }),
             language: None,
         }
     }
 
-    /// Overrides the syntax language detected from the path, using a
-    /// highlighter language name such as `rust` or `javascript`.
-    pub fn with_language(mut self, language: impl Into<SharedString>) -> Self {
-        self.language = Some(language.into());
-        self
-    }
-    /// The syntax language: the override, or the one detected from the path.
-    pub fn language(&self) -> SharedString {
-        self.language
-            .clone()
-            .unwrap_or_else(|| super::presentation::detected_language(self.path()))
-    }
     pub(crate) fn language_override(&self) -> Option<&SharedString> {
         self.language.as_ref()
     }
@@ -543,11 +459,6 @@ impl DiffFile {
     pub fn is_binary(&self) -> bool {
         self.inner.binary
     }
-    /// Whether a hunk ended before its declared line counts, which only
-    /// [`DiffParseOptions::truncated_hunks`] accepts.
-    pub fn is_truncated(&self) -> bool {
-        self.inner.hunks.iter().any(Hunk::is_truncated)
-    }
     pub fn additions(&self) -> usize {
         self.inner.additions
     }
@@ -563,47 +474,11 @@ impl DiffFile {
             || self.inner.binary
             || self.original_path().is_none()
             || self.modified_path().is_none()
-            || self.status() == DiffFileStatus::Conflicted
     }
 
     /// Whether the file has one column in every display mode.
     pub(crate) fn is_single_column(&self) -> bool {
-        matches!(
-            self.status(),
-            DiffFileStatus::Unchanged | DiffFileStatus::Conflicted
-        )
-    }
-    /// Merge conflicts in working-file order; slice indices identify resolutions.
-    pub fn conflicts(&self) -> &[DiffConflict] {
-        &self.inner.conflicts
-    }
-    pub(crate) fn with_conflicts(mut self, conflicts: Vec<DiffConflict>) -> Self {
-        Arc::get_mut(&mut self.inner)
-            .expect("a newly built file is not shared")
-            .conflicts = conflicts;
-        self
-    }
-
-    /// The lines the patch supplies, in the order a unified diff shows
-    /// them: an unchanged line once, at its modified side, and a change's
-    /// deleted lines before its added ones. Each comes with its position,
-    /// which [`DiffSpanHighlight`](super::DiffSpanHighlight) and
-    /// [`DiffState::scroll_to_line`](super::DiffState::scroll_to_line) take,
-    /// and its text without the line ending, for finding text in a diff,
-    /// copying it or linking to a line.
-    pub fn source_lines(&self) -> impl Iterator<Item = (DiffLinePosition, &SharedString)> + '_ {
-        self.patch_lines().iter().filter_map(|line| {
-            let (side, ix) = match (line.line(DiffSide::Modified), line.line(DiffSide::Original)) {
-                (Some(ix), _) => (DiffSide::Modified, ix),
-                (None, Some(ix)) => (DiffSide::Original, ix),
-                (None, None) => return None,
-            };
-            let source = &self.lines(side)[ix];
-            Some((
-                DiffLinePosition::new(self.path().clone(), side, source.line_number()),
-                source.text(),
-            ))
-        })
+        self.status() == DiffFileStatus::Unchanged
     }
 
     pub(crate) fn lines_count(&self, side: DiffSide) -> usize {
@@ -667,6 +542,22 @@ impl DiffFile {
     }
     pub(crate) fn source(&self, side: DiffSide) -> &str {
         &self.side(side).source
+    }
+
+    /// The syntax language: the override, or the one detected from the path.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn language(&self) -> SharedString {
+        self.language
+            .clone()
+            .unwrap_or_else(|| super::presentation::detected_language(self.path()))
+    }
+
+    /// Overrides the syntax language detected from the path, using a
+    /// highlighter language name such as `rust` or `javascript`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_language(mut self, language: impl Into<SharedString>) -> Self {
+        self.language = Some(language.into());
+        self
     }
 }
 

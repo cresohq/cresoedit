@@ -12,9 +12,11 @@ pub struct DiffParseError {
 }
 
 impl DiffParseError {
+    #[cfg(any(test, feature = "test-support"))]
     pub fn line(&self) -> usize {
         self.line
     }
+    #[cfg(any(test, feature = "test-support"))]
     pub fn message(&self) -> &SharedString {
         &self.message
     }
@@ -33,31 +35,6 @@ impl fmt::Display for DiffParseError {
 impl std::error::Error for DiffParseError {}
 
 type Result<T> = std::result::Result<T, DiffParseError>;
-
-/// Relaxations for [`DiffFile::parse_with`]. Every relaxation is off by
-/// default, which parses exactly as [`DiffFile::parse`] does.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DiffParseOptions {
-    truncated_hunks: bool,
-}
-
-impl DiffParseOptions {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Accept hunks that end before their declared line counts, as in a patch
-    /// cut at a size limit, and count each from the lines present. Declared
-    /// counts still bound a hunk, so a line beyond them remains an error.
-    pub fn truncated_hunks(mut self, truncated_hunks: bool) -> Self {
-        self.truncated_hunks = truncated_hunks;
-        self
-    }
-
-    pub fn has_truncated_hunks(&self) -> bool {
-        self.truncated_hunks
-    }
-}
 
 /// Source prefixes Git writes on each side: the default `a/` and `b/`, the
 /// `diff.mnemonicPrefix` pairs, `--no-index` and `diff.noprefix`.
@@ -110,8 +87,6 @@ struct File {
     modified: SideBuilder,
     pairs: Vec<LinePair>,
     hunks: Vec<Hunk>,
-    /// Empty truncated hunks still constrain the next hunk's position.
-    last_hunk_start: Option<(usize, usize)>,
     extended_headers: Vec<SharedString>,
     binary: bool,
     headers: bool,
@@ -156,7 +131,7 @@ impl File {
     }
 }
 
-pub(crate) fn parse(patch: &str, options: DiffParseOptions) -> Result<Vec<DiffFile>> {
+pub(crate) fn parse(patch: &str) -> Result<Vec<DiffFile>> {
     let raw: Vec<&str> = patch
         .split_inclusive('\n')
         .map(|line| line.strip_suffix('\n').unwrap_or(line))
@@ -252,7 +227,7 @@ pub(crate) fn parse(patch: &str, options: DiffParseOptions) -> Result<Vec<DiffFi
                     "hunk requires original and modified file headers",
                 ));
             }
-            ix = parse_hunk(file, &lines, ix, options)?;
+            ix = parse_hunk(file, &lines, ix)?;
             continue;
         }
         // Binary payload is opaque to the UI. Keep its marker, not thousands
@@ -309,23 +284,11 @@ pub(crate) fn parse(patch: &str, options: DiffParseOptions) -> Result<Vec<DiffFi
 }
 
 /// Parses the hunk whose header is `lines[ix]` and returns the next line index.
-fn parse_hunk(
-    file: &mut File,
-    lines: &[&str],
-    mut ix: usize,
-    options: DiffParseOptions,
-) -> Result<usize> {
+fn parse_hunk(file: &mut File, lines: &[&str], mut ix: usize) -> Result<usize> {
     let header = lines[ix];
     let (old_start, old_count, new_start, new_count) = hunk_header(header, ix + 1)?;
-    // A zero-count side names the line before its insertion point.
-    let first_original = old_start + usize::from(old_count == 0);
-    let first_modified = new_start + usize::from(new_count == 0);
     let last_line = |side: &SideBuilder| side.lines.last().map(|(number, _)| *number);
-    if options.truncated_hunks
-        && file
-            .last_hunk_start
-            .is_some_and(|(old, new)| first_original < old || first_modified < new)
-        || last_line(&file.original).is_some_and(|number| number >= old_start) && old_count > 0
+    if last_line(&file.original).is_some_and(|number| number >= old_start) && old_count > 0
         || last_line(&file.modified).is_some_and(|number| number >= new_start) && new_count > 0
     {
         return Err(DiffParseError::new(
@@ -343,18 +306,10 @@ fn parse_hunk(
     let original_start = file.original.lines.len();
     let modified_start = file.modified.lines.len();
     ix += 1;
-    let next_file = if options.truncated_hunks {
-        truncated_file_header(lines, ix, old_count, new_count)
-    } else {
-        None
-    };
     let (mut old_used, mut new_used) = (0, 0);
     let (mut deleted, mut added) = (Vec::new(), Vec::new());
     let mut last = None;
     while ix < lines.len() {
-        if Some(ix) == next_file {
-            break;
-        }
         let content = lines[ix];
         if content == "\\ No newline at end of file" {
             match last {
@@ -382,9 +337,6 @@ fn parse_hunk(
         // context line; `git apply` accepts that, so accept it here too.
         let tag = content.as_bytes().first().copied().unwrap_or(b' ');
         if !matches!(tag, b' ' | b'+' | b'-') {
-            if options.truncated_hunks {
-                break;
-            }
             return Err(DiffParseError::new(
                 ix + 1,
                 "hunk ended before its declared line counts",
@@ -437,8 +389,7 @@ fn parse_hunk(
         last = Some(tag);
         ix += 1;
     }
-    let truncated = old_used != old_count || new_used != new_count;
-    if truncated && !options.truncated_hunks {
+    if old_used != old_count || new_used != new_count {
         return Err(DiffParseError::new(
             ix + 1,
             "hunk ended before its declared line counts",
@@ -450,54 +401,8 @@ fn parse_hunk(
         original_start..file.original.lines.len(),
         modified_start..file.modified.lines.len(),
         header.to_owned().into(),
-        first_original..first_original + old_used,
-        truncated,
     ));
-    file.last_hunk_start = Some((first_original, first_modified));
     Ok(ix)
-}
-
-/// Finds a unified file header inside a short hunk. A header-looking pair
-/// can also be source text, so a complete hunk interpretation wins. Scan
-/// once before parsing rather than looking ahead again at every such pair.
-fn truncated_file_header(
-    lines: &[&str],
-    start: usize,
-    mut old_remaining: usize,
-    mut new_remaining: usize,
-) -> Option<usize> {
-    let mut header = None;
-    for ix in start..lines.len() {
-        let line = lines[ix];
-        if line == "\\ No newline at end of file" {
-            continue;
-        }
-        if old_remaining == 0 && new_remaining == 0 {
-            return None;
-        }
-        if header.is_none()
-            && line.starts_with("--- ")
-            && lines
-                .get(ix + 1)
-                .is_some_and(|line| line.starts_with("+++ "))
-        {
-            header = Some(ix);
-        }
-        match line.as_bytes().first().copied().unwrap_or(b' ') {
-            b' ' if old_remaining > 0 && new_remaining > 0 => {
-                old_remaining -= 1;
-                new_remaining -= 1;
-            }
-            b'-' if old_remaining > 0 => old_remaining -= 1,
-            b'+' if new_remaining > 0 => new_remaining -= 1,
-            _ => return header,
-        }
-    }
-    if old_remaining == 0 && new_remaining == 0 {
-        None
-    } else {
-        header
-    }
 }
 
 fn hunk_header(line: &str, number: usize) -> Result<(usize, usize, usize, usize)> {
