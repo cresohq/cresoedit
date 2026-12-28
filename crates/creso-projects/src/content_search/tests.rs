@@ -437,8 +437,8 @@ fn replace_project_text_keeps_permissions_and_symlinks() -> Result<(), Box<dyn E
 }
 
 #[test]
-fn replace_project_text_reports_read_only_files_but_not_skipped_ones() -> Result<(), Box<dyn Error>>
-{
+fn replace_project_text_reports_files_it_could_not_change_but_not_skipped_ones()
+-> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let root = dir.path();
     fs::create_dir_all(root.join("src"))?;
@@ -449,9 +449,10 @@ fn replace_project_text_reports_read_only_files_but_not_skipped_ones() -> Result
     let mut read_only = fs::metadata(&locked)?.permissions();
     read_only.set_readonly(true);
     fs::set_permissions(&locked, read_only)?;
-    // Skipped on purpose: binary, not UTF-8, excluded by the filters.
-    fs::write(root.join("src/data.bin"), b"\0hello\0")?;
     fs::write(root.join("src/latin1.txt"), b"hello \xE9\n")?;
+    fs::write(root.join("src/latin1_other.txt"), b"other \xE9\n")?;
+    // Skipped on purpose: binary, excluded by the filters.
+    fs::write(root.join("src/data.bin"), b"\0hello\0")?;
     fs::write(root.join("src/excluded.md"), "hello\n")?;
 
     let summary = replace_project_text(
@@ -478,8 +479,12 @@ fn replace_project_text_reports_read_only_files_but_not_skipped_ones() -> Result
     assert_eq!(summary.replacements, 1);
     assert_eq!(fs::read_to_string(&writable)?, "hi\n");
     assert_eq!(fs::read_to_string(&locked)?, "hello hello\n");
-    assert_eq!(summary.failed.len(), 1);
-    let failure = summary.failed.first().ok_or("missing failure")?;
+    let [latin1, failure] = summary.failed.as_slice() else {
+        return Err(format!("unexpected failures: {:?}", summary.failed).into());
+    };
+    assert_eq!(latin1.relative_path, "src/latin1.txt");
+    assert_eq!(latin1.reason, ReplaceFailureReason::NotUtf8);
+    assert_eq!(fs::read(root.join("src/latin1.txt"))?, b"hello \xE9\n");
     assert_eq!(failure.relative_path, "src/locked.rs");
     assert_eq!(failure.reason, ReplaceFailureReason::ReadOnly);
     assert_eq!(failure.reason.to_string(), "read-only");
@@ -579,6 +584,55 @@ fn replace_project_text_expands_capture_groups() -> Result<(), Box<dyn Error>> {
     assert_eq!(
         fs::read_to_string(&file)?,
         "10 width\n20 height\n3 widthx\n"
+    );
+    Ok(())
+}
+
+/// Search counts what it could not read, and Replace All lists it.
+#[cfg(unix)]
+#[test]
+fn unreadable_files_and_folders_are_reported() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempdir()?;
+    let root = dir.path();
+    fs::write(root.join("a.txt"), "hello\n")?;
+    fs::write(root.join("locked.txt"), "hello\n")?;
+    fs::create_dir(root.join("private"))?;
+    fs::write(root.join("private/b.txt"), "hello\n")?;
+    let lock = |mode: u32| -> std::io::Result<()> {
+        fs::set_permissions(root.join("locked.txt"), fs::Permissions::from_mode(mode))?;
+        fs::set_permissions(root.join("private"), fs::Permissions::from_mode(mode))
+    };
+    assert_eq!(search(root, "hello", true, 50).unreadable, 0);
+    lock(0o000)?;
+    if fs::read(root.join("locked.txt")).is_ok() {
+        return lock(0o700).map_err(Into::into); // Root reads everything.
+    }
+    let found = search(root, "hello", true, 50);
+    let replaced = replace_project_text(
+        root,
+        &SearchPattern::literal("hello", true),
+        "hi",
+        SearchFileFilters::default(),
+        &HashSet::<std::path::PathBuf>::new(),
+    );
+    lock(0o700)?;
+
+    assert_eq!((found.hits.len(), found.unreadable), (1, 2));
+    let replaced = replaced?;
+    assert_eq!(replaced.files_changed, 1);
+    let failed: Vec<_> = replaced
+        .failed
+        .iter()
+        .map(|failure| (failure.relative_path.as_str(), &failure.reason))
+        .collect();
+    assert_eq!(
+        failed,
+        [
+            ("locked.txt", &ReplaceFailureReason::PermissionDenied),
+            ("private", &ReplaceFailureReason::PermissionDenied),
+        ]
     );
     Ok(())
 }

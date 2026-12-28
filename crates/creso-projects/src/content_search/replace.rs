@@ -13,7 +13,7 @@ use ignore::{WalkBuilder, WalkState};
 use super::pattern::{SearchPattern, ascii_find_ignore_case};
 use super::{
     MAX_SEARCH_FILE_BYTES, SearchFileFilters, SearchPathFilterError, filters::compile_patterns,
-    is_likely_binary,
+    is_likely_binary, search_file_bytes,
 };
 use crate::skip::is_always_skipped_entry_name;
 use crate::walk_threads::walk_threads;
@@ -68,14 +68,14 @@ pub struct ProjectTextReplaceSummary {
     pub files_changed: usize,
     /// Total replacements written.
     pub replacements: usize,
-    /// Files with matches that could not be written, sorted by relative path.
+    /// Files that could not be read, and files with matches that could not be changed, sorted by
+    /// relative path.
     ///
-    /// Files skipped on purpose (binary, not UTF-8, filtered out, open in an editor) are not
-    /// listed here.
+    /// Files skipped on purpose (binary, filtered out, open in an editor) are not listed here.
     pub failed: Vec<ReplaceFailure>,
 }
 
-/// A file with matches that Replace All could not change.
+/// A file that Replace All could not read or change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplaceFailure {
     /// Absolute path of the file.
@@ -95,7 +95,9 @@ pub enum ReplaceFailureReason {
     PermissionDenied,
     /// The file was removed while Replace All ran.
     Missing,
-    /// Any other write error, with the system's message.
+    /// The file has matches but is not UTF-8 text, so writing it could damage it.
+    NotUtf8,
+    /// Any other error, with the system's message.
     Other(String),
 }
 
@@ -124,6 +126,7 @@ impl fmt::Display for ReplaceFailureReason {
             Self::ReadOnly => f.write_str("read-only"),
             Self::PermissionDenied => f.write_str("permission denied"),
             Self::Missing => f.write_str("file no longer exists"),
+            Self::NotUtf8 => f.write_str("not UTF-8 text"),
             Self::Other(message) => f.write_str(message),
         }
     }
@@ -279,6 +282,19 @@ struct ReplaceShared {
 }
 
 impl ReplaceShared {
+    /// Records a folder the walk could not list.
+    fn record_unreadable_folder(&self, err: &ignore::Error) {
+        let Some(io) = err.io_error() else {
+            return;
+        };
+        if io.kind() == ErrorKind::NotFound {
+            return;
+        }
+        let path = walk_error_path(err).unwrap_or(&self.root);
+        let relative = path.strip_prefix(self.root.as_path()).unwrap_or(path);
+        self.record_failure(path, relative, ReplaceFailureReason::from_io(io));
+    }
+
     fn record_failure(&self, path: &Path, relative: &Path, reason: ReplaceFailureReason) {
         self.failed
             .lock()
@@ -291,12 +307,27 @@ impl ReplaceShared {
     }
 }
 
+/// The file or folder a walk error is about.
+fn walk_error_path(err: &ignore::Error) -> Option<&Path> {
+    match err {
+        ignore::Error::WithPath { path, .. } => Some(path),
+        ignore::Error::WithDepth { err, .. } | ignore::Error::WithLineNumber { err, .. } => {
+            walk_error_path(err)
+        }
+        _ => None,
+    }
+}
+
 fn visit_replace_entry(
     shared: &ReplaceShared,
     entry: Result<ignore::DirEntry, ignore::Error>,
 ) -> WalkState {
-    let Ok(entry) = entry else {
-        return WalkState::Continue;
+    let entry = match entry {
+        Ok(entry) => entry,
+        Err(err) => {
+            shared.record_unreadable_folder(&err);
+            return WalkState::Continue;
+        }
     };
     if !entry
         .file_type()
@@ -316,13 +347,23 @@ fn visit_replace_entry(
         return WalkState::Continue;
     }
 
-    let Ok(bytes) = fs::read(path) else {
-        return WalkState::Continue;
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        // Removed while Replace All ran: nothing is left to change.
+        Err(err) if err.kind() == ErrorKind::NotFound => return WalkState::Continue,
+        Err(err) => {
+            shared.record_failure(path, relative, ReplaceFailureReason::from_io(&err));
+            return WalkState::Continue;
+        }
     };
     if is_likely_binary(&bytes) {
         return WalkState::Continue;
     }
     let Ok(text) = std::str::from_utf8(&bytes) else {
+        // Project Search lists the matches of these files too.
+        if !search_file_bytes(path, "", &bytes, &shared.pattern, 1).is_empty() {
+            shared.record_failure(path, relative, ReplaceFailureReason::NotUtf8);
+        }
         return WalkState::Continue;
     };
 

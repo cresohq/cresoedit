@@ -283,3 +283,22 @@ proptest! {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn project_search_counts_files_it_could_not_read() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("a.rs"), "// TODO a\n")?;
+    let locked = dir.path().join("b.rs");
+    fs::write(&locked, "// TODO b\n")?;
+    assert_eq!(project_search(dir.path(), true, 100).1.unreadable, 0);
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000))?;
+    if fs::read(&locked).is_ok() {
+        return Ok(()); // Root reads everything.
+    }
+    let (hits, summary) = project_search(dir.path(), true, 100);
+    assert_eq!((hits.len(), summary.unreadable), (1, 1));
+    Ok(())
+}

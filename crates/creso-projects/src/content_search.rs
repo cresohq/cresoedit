@@ -12,6 +12,7 @@ use globset::GlobSet;
 use ignore::{WalkBuilder, WalkState};
 
 use crate::skip::is_always_skipped_entry_name;
+use crate::unreadable::UnreadableCount;
 use crate::walk_threads::walk_threads;
 
 mod filters;
@@ -58,6 +59,8 @@ pub struct TextSearchResult {
     pub hits: Vec<TextSearchHit>,
     /// `true` if more matches existed beyond `max_results`.
     pub truncated: bool,
+    /// Files and folders that could not be read, so their matches are missing.
+    pub unreadable: usize,
     /// Why the search could not run, for example an SSH host that is not connected.
     pub error: Option<String>,
 }
@@ -116,6 +119,7 @@ struct SearchShared {
     collected: Arc<Mutex<Vec<TextSearchHit>>>,
     hit_count: Arc<AtomicUsize>,
     truncated: Arc<AtomicBool>,
+    unreadable: UnreadableCount,
     cancelled: Arc<AtomicBool>,
     on_batch: SearchBatchCallback,
 }
@@ -143,6 +147,7 @@ fn search_text(
         collected: Arc::new(Mutex::new(Vec::new())),
         hit_count: Arc::new(AtomicUsize::new(0)),
         truncated: Arc::new(AtomicBool::new(false)),
+        unreadable: UnreadableCount::default(),
         cancelled: Arc::new(AtomicBool::new(false)),
         on_batch: Arc::new(on_batch),
     });
@@ -186,8 +191,12 @@ fn visit_search_entry(
         return WalkState::Quit;
     }
 
-    let Ok(entry) = entry else {
-        return WalkState::Continue;
+    let entry = match entry {
+        Ok(entry) => entry,
+        Err(err) => {
+            shared.unreadable.note_walk(&err);
+            return WalkState::Continue;
+        }
     };
     if !entry
         .file_type()
@@ -206,8 +215,12 @@ fn visit_search_entry(
         return WalkState::Continue;
     }
 
-    let Ok(bytes) = fs::read(path) else {
-        return WalkState::Continue;
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            shared.unreadable.note(path, &err);
+            return WalkState::Continue;
+        }
     };
     if is_likely_binary(&bytes) {
         return WalkState::Continue;
@@ -281,6 +294,7 @@ fn finish_search_result(shared: &SearchShared) -> TextSearchResult {
     TextSearchResult {
         hits,
         truncated: shared.truncated.load(Ordering::Relaxed),
+        unreadable: shared.unreadable.get(),
         error: None,
     }
 }

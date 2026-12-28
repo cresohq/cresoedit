@@ -290,6 +290,7 @@ the_agent_returned_no_answer = "The agent returned no answer."
 the_selection_is_too_large_for = "The selection is too large for Edit with Agent (64 KB at most)."
 
 [results]
+could_not_be_read = { one = "{count} file or folder could not be read.", other = "{count} files or folders could not be read." }
 marker = "marker"
 no_markers_in_this_project = "No {names} markers in this project."
 no_markers_match_this_filter = "No markers match this filter."
@@ -301,6 +302,7 @@ showing_of_markers_type_to_narrow = "Showing {shown} of {total} markers. Type to
 still_searching = "Still searching…"
 
 [search_panel]
+could_not_be_read = { one = "{count} file or folder could not be read", other = "{count} files or folders could not be read" }
 enter_a_search_term = "Enter a search term"
 files_to_exclude = "Files to exclude"
 files_to_include = "Files to include"

@@ -218,7 +218,7 @@ fn take_events(ws: &mut CresoWorkspace, id: u64, events: Vec<ScanEvent>) -> bool
     for event in events {
         match event {
             ScanEvent::Batch(batch) => scan.results.append(batch),
-            ScanEvent::Done(summary) => scan.results.finish(summary.truncated),
+            ScanEvent::Done(summary) => scan.results.finish(&summary),
         }
     }
     true

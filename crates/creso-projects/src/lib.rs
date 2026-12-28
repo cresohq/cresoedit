@@ -18,6 +18,7 @@ pub mod store;
 pub mod symbols;
 pub mod tasks;
 pub mod tree;
+mod unreadable;
 mod walk_threads;
 pub mod watcher;
 

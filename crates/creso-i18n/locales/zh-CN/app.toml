@@ -290,6 +290,7 @@ the_agent_returned_no_answer = "智能体没有返回回答。"
 the_selection_is_too_large_for = "所选内容过大，无法用智能体编辑（最多 64 KB）。"
 
 [results]
+could_not_be_read = { other = "有 {count} 个文件或文件夹无法读取。" }
 marker = "标记"
 no_markers_in_this_project = "此项目中没有 {names} 标记。"
 no_markers_match_this_filter = "没有与此筛选条件匹配的标记。"
@@ -301,6 +302,7 @@ showing_of_markers_type_to_narrow = "显示 {shown} 个标记，共 {total} 个�
 still_searching = "仍在搜索…"
 
 [search_panel]
+could_not_be_read = { other = "有 {count} 个文件或文件夹无法读取" }
 enter_a_search_term = "输入搜索词"
 files_to_exclude = "排除的文件"
 files_to_include = "包含的文件"

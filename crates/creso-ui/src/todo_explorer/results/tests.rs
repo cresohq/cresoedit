@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use creso_projects::{MarkerHit, MarkerQuery, MarkerSet};
+use creso_projects::{MarkerHit, MarkerQuery, MarkerSearchSummary, MarkerSet};
 
 use super::{MARKER_LIST_LIMIT, MAX_MARKERS, MarkerResults};
 
@@ -66,7 +66,7 @@ fn notes_tell_an_unfinished_search_from_no_matches() {
         results.empty_note(&markers()),
         "Searching the project for TODO, FIXME, or HACK…"
     );
-    results.finish(false);
+    results.finish(&MarkerSearchSummary::default());
     assert_eq!(
         results.empty_note(&markers()),
         "No TODO, FIXME, or HACK markers in this project."
@@ -82,7 +82,7 @@ fn notes_tell_an_unfinished_search_from_no_matches() {
         results.footer_note(1, 1).as_deref(),
         Some("Still searching…")
     );
-    results.finish(false);
+    results.finish(&MarkerSearchSummary::default());
     assert_eq!(results.footer_note(1, 1), None);
     assert_eq!(
         results.empty_note(&markers()),
@@ -99,8 +99,26 @@ fn the_list_stops_at_the_marker_limit() {
             .map(|line| hit("a.rs", line, "TODO"))
             .collect(),
     );
-    results.finish(false);
+    results.finish(&MarkerSearchSummary::default());
     assert_eq!(results.len(), MAX_MARKERS);
     let note = results.footer_note(MARKER_LIST_LIMIT, MAX_MARKERS);
     assert!(note.is_some_and(|note| note.contains("Only the first")));
+}
+
+#[test]
+fn notes_say_when_files_could_not_be_read() {
+    let summary = MarkerSearchSummary {
+        unreadable: 2,
+        ..MarkerSearchSummary::default()
+    };
+    let gaps = "2 files or folders could not be read.";
+    let mut results = MarkerResults::default();
+    results.finish(&summary);
+    let empty = results.empty_note(&markers());
+    assert!(
+        empty.starts_with("No TODO") && empty.ends_with(gaps),
+        "{empty}"
+    );
+    results.append(vec![hit("a.rs", 1, "TODO")]);
+    assert_eq!(results.footer_note(1, 1).as_deref(), Some(gaps));
 }
