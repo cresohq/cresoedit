@@ -1,11 +1,14 @@
 use std::cell::RefCell;
 
 use creso_agents::{
-    AgentPlan, PLAN_CONTINUE_PROMPT, PermissionOption, PermissionOptionKind, PermissionRequest,
-    PlanDecision,
+    AgentPlan, ApprovalMode, PLAN_CONTINUE_PROMPT, PermissionOption, PermissionOptionKind,
+    PermissionRequest, PlanDecision, ProviderId,
 };
 
-use super::{InputOutcome, SessionControl, continue_accepted_plan, handle_input_line};
+use super::{
+    InputOutcome, SessionControl, continue_accepted_plan, handle_input_line, send_settings,
+};
+use crate::chat_settings::{ChatMode, ChatSettings, SettingChange};
 use crate::events::CliSessionState;
 use crate::prompts::PendingPrompt;
 
@@ -16,6 +19,7 @@ struct RecordingControl {
     permissions: RefCell<Vec<(String, String)>>,
     plans: RefCell<Vec<(String, bool)>>,
     mode_switches: RefCell<usize>,
+    settings: RefCell<Vec<SettingChange>>,
 }
 
 impl SessionControl for RecordingControl {
@@ -41,6 +45,11 @@ impl SessionControl for RecordingControl {
 
     fn leave_plan_mode(&self) -> Result<(), String> {
         *self.mode_switches.borrow_mut() += 1;
+        Ok(())
+    }
+
+    fn change_setting(&self, change: SettingChange) -> Result<(), String> {
+        self.settings.borrow_mut().push(change);
         Ok(())
     }
 }
@@ -279,4 +288,55 @@ fn input_that_breaks_off_is_reported_and_ends_the_chat() -> Result<(), std::io::
     )))?;
     assert_eq!(seen, ["one", "unreadable: terminal is gone", "end"]);
     Ok(())
+}
+
+#[test]
+fn mode_and_effort_change_the_session_and_answer_nothing() {
+    let mut state = CliSessionState::default();
+    state
+        .prompts
+        .enqueue(PendingPrompt::Permission(sample_request("req-1", "Delete")));
+    let control = RecordingControl::default();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    handle_input_line(&mut state, "/effort", &control, &mut out, &mut err);
+    let early = String::from_utf8_lossy(&std::mem::take(&mut out)).into_owned();
+    assert!(early.contains("still connecting"), "{early}");
+    state.settings.connect(&[], &[]);
+
+    for line in ["/mode full-auto", "/mode", "/mode plan", "/effort high"] {
+        handle_input_line(&mut state, line, &control, &mut out, &mut err);
+    }
+    assert_eq!(
+        *control.settings.borrow(),
+        [SettingChange::Approval(ApprovalMode::AutoApprove)]
+    );
+    assert!(control.permissions.borrow().is_empty());
+    assert!(control.prompts.borrow().is_empty());
+    assert!(state.prompts.front().is_some());
+    let out = String::from_utf8_lossy(&out);
+    for part in [
+        "WARNING: Full Auto",
+        "full-auto (available: ask, auto, full-auto)",
+        "Codex has no plan mode",
+        "Codex has no effort levels",
+    ] {
+        assert!(out.contains(part), "{part}: {out}");
+    }
+}
+
+#[test]
+fn a_message_waits_until_the_chosen_effort_applies() {
+    let mut state = CliSessionState::default();
+    state.settings =
+        ChatSettings::new(ProviderId::Codex, ChatMode::Ask, Some(String::from("high")));
+    let control = RecordingControl::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    handle_input_line(&mut state, "hello", &control, &mut out, &mut err);
+    send_settings(&mut state, &control, &mut err);
+    assert!(control.prompts.borrow().is_empty());
+
+    state.settings.connect(&[], &[]);
+    send_settings(&mut state, &control, &mut err);
+    assert_eq!(*control.prompts.borrow(), ["hello"]);
 }

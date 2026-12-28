@@ -9,8 +9,8 @@ use tracing::warn;
 use super::super::mapping::parse_acp_config_options;
 use super::AcpEventLoopState;
 use crate::claude_mode::{
-    ClaudeModeSync, MODE_OPTION_ID, PLAN_MODE, claude_mode_option, current_mode_update,
-    is_plan_active,
+    ClaudeModeSync, MODE_ERROR, MODE_OPTION_ID, MODE_STUCK, PLAN_MODE, claude_mode_option,
+    current_mode_update, is_plan_active,
 };
 use crate::hub::SessionLaunchSpec;
 use crate::protocol::jsonrpc::JsonRpcProcess;
@@ -41,7 +41,7 @@ pub(super) fn require_plan_mode(
     rpc: &JsonRpcProcess,
     remote_session_id: &str,
 ) -> Result<(), AgentError> {
-    let options = set_mode(rpc, remote_session_id, PLAN_MODE)?;
+    let (options, _) = set_mode(rpc, remote_session_id, PLAN_MODE)?;
     if claude_mode_option(&options).is_some_and(is_plan_active) {
         Ok(())
     } else {
@@ -64,14 +64,14 @@ fn apply_initial_claude_mode(
     sync.observe(options);
     let value = sync.next_request()?;
     match set_mode(rpc, remote_session_id, value) {
-        Ok(updated) if updated.is_empty() => {
+        Ok((updated, _)) if updated.is_empty() => {
             if let Some(opt) = options.iter_mut().find(|opt| opt.id == MODE_OPTION_ID) {
                 value.clone_into(&mut opt.current_value);
             }
             sync.applied(value);
             None
         }
-        Ok(updated) => {
+        Ok((updated, _)) => {
             sync.observe_answer(&updated);
             *options = updated;
             None
@@ -85,7 +85,7 @@ fn apply_initial_claude_mode(
 }
 
 fn mode_error(value: &str, err: &AgentError) -> String {
-    format!("Could not switch Claude Code to its '{value}' mode: {err}")
+    format!("{MODE_ERROR} '{value}' mode: {err}")
 }
 
 /// Records a mode Claude reported in a `current_mode_update` of the main session.
@@ -129,15 +129,16 @@ pub(super) fn resync_claude_mode(
             let _ = event_tx.send_blocking(AgentEvent::Error {
                 local_id,
                 message: format!(
-                    "Claude Code stays in its '{current}' mode instead of '{target}', which the approval mode names"
+                    "{MODE_STUCK} '{current}' mode instead of '{target}', which the approval mode names"
                 ),
             });
         }
         return;
     };
     match set_mode(rpc, remote_session_id, value) {
-        Ok(updated) if updated.is_empty() => sync.applied(value),
-        Ok(mut updated) => {
+        Ok((updated, _)) if updated.is_empty() => sync.applied(value),
+        Ok((mut updated, at)) => {
+            state.options_at = at;
             sync.observe_answer(&updated);
             if let Some(chat) = &state.server {
                 chat.restrict_update(&mut updated);
@@ -157,12 +158,13 @@ pub(super) fn resync_claude_mode(
     }
 }
 
+/// Sets the mode and returns the options Claude answers with and the place of its answer.
 fn set_mode(
     rpc: &JsonRpcProcess,
     remote_session_id: &str,
     value: &str,
-) -> Result<Vec<ConfigOption>, AgentError> {
-    rpc.call(
+) -> Result<(Vec<ConfigOption>, u64), AgentError> {
+    rpc.call_at(
         "session/set_config_option",
         &json!({
             "sessionId": remote_session_id,
@@ -171,5 +173,5 @@ fn set_mode(
         }),
         SET_MODE_TIMEOUT,
     )
-    .map(|val| parse_acp_config_options(&val))
+    .map(|(val, at)| (parse_acp_config_options(&val), at))
 }

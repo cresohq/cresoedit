@@ -119,7 +119,7 @@ impl LoadReplay {
             }
             SessionInput::Rpc(IncomingRpc::Exited(code)) => return Some(LoadEnd::Exited(code)),
             SessionInput::Command(SessionCommand::Close) => return Some(LoadEnd::Closed),
-            SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+            SessionInput::Rpc(IncomingRpc::Notification { method, params, .. }) => {
                 self.apply_notification(&method, &params, remote_session_id);
             }
             SessionInput::Rpc(IncomingRpc::ServerRequest { id, method, params }) => {

@@ -32,7 +32,7 @@ fn buffers_split_frames_and_skips_malformed_or_truncated_lines() -> Result<(), A
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(IncomingRpc::Notification { method, params })
+        Ok(IncomingRpc::Notification { method, params, .. })
             if method == "update" && params == json!({"text": "one\ntwo"})
     ));
     assert!(matches!(
@@ -41,7 +41,7 @@ fn buffers_split_frames_and_skips_malformed_or_truncated_lines() -> Result<(), A
             if method == "approve" && id == "server-1" && params.is_null()
     ));
     assert!(rx.is_empty());
-    assert_eq!(call.wait(Duration::ZERO)?, json!("ready"));
+    assert_eq!(call.wait(Duration::ZERO)?, (json!("ready"), 6));
     Ok(())
 }
 
@@ -53,7 +53,7 @@ fn keeps_reading_frames_after_a_non_utf8_line() -> Result<(), AgentError> {
     let frames = b"\xff\n{\"id\":1,\"result\":{\"protocolVersion\":1}}\n".as_slice();
     read_stdout_loop(frames, &pending, &tx);
 
-    assert_eq!(call.wait(Duration::ZERO)?, json!({"protocolVersion": 1}));
+    assert_eq!(call.wait(Duration::ZERO)?.0, json!({"protocolVersion": 1}));
     assert!(rx.is_empty());
     Ok(())
 }
@@ -99,7 +99,7 @@ fn correlates_out_of_order_responses_and_delivers_rpc_errors() -> Result<(), Age
     );
     read_stdout_loop(frames.as_bytes(), &pending, &tx);
 
-    assert_eq!(first.wait(Duration::ZERO)?, json!({"ok": true}));
+    assert_eq!(first.wait(Duration::ZERO)?.0, json!({"ok": true}));
     assert!(matches!(
         second.wait(Duration::ZERO),
         Err(AgentError::Protocol(message)) if message == "[-32601] method not found"
@@ -141,7 +141,7 @@ fn queues_ordered_responses_behind_earlier_notifications() -> Result<(), AgentEr
         Ok(IncomingRpc::Response { id: 3, outcome: Err(message) }) if message == "[-32603] boom"
     ));
     assert!(rx.is_empty());
-    assert_eq!(blocking.wait(Duration::ZERO)?, json!("ready"));
+    assert_eq!(blocking.wait(Duration::ZERO)?.0, json!("ready"));
     assert!(pending.lock().is_ok_and(|calls| calls.is_empty()));
     Ok(())
 }
@@ -201,7 +201,7 @@ fn writes_one_line_per_message_and_flushes_to_subprocess() -> Result<(), Box<dyn
     ));
     assert!(matches!(
         incoming.recv_blocking(),
-        Ok(IncomingRpc::Notification { method, params })
+        Ok(IncomingRpc::Notification { method, params, .. })
             if method == "done" && params.is_null()
     ));
     // The unanswered ordered request ends with the exit frame, not a synthetic response.

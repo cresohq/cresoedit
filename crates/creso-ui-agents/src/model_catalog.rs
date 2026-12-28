@@ -284,6 +284,8 @@ mod tests {
             display_name: name.to_owned(),
             description: None,
             is_default: false,
+            efforts: Vec::new(),
+            default_effort: None,
         }
     }
 

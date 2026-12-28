@@ -1,6 +1,7 @@
 //! The threads that feed the event loop of the terminal UI.
 
 use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
@@ -8,6 +9,7 @@ use std::time::Duration;
 
 use async_signal::{Signal, Signals};
 use creso_agents::AgentHub;
+use creso_projects::{DEFAULT_MAX_INDEX_ENTRIES, scan_project_files};
 use crossterm::event;
 use futures_util::StreamExt as _;
 
@@ -50,6 +52,18 @@ fn forward_agent_events(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) -> io::Re
                     break;
                 }
             }
+        })
+        .map(drop)
+}
+
+/// Reads the files of the project at `root` for the `@` suggestions, without ignored ones.
+pub(super) fn read_files(root: PathBuf, tx: mpsc::Sender<LoopMessage>) -> io::Result<()> {
+    thread::Builder::new()
+        .name(String::from("creso-tui-files"))
+        .spawn(move || {
+            let files = scan_project_files(&root, DEFAULT_MAX_INDEX_ENTRIES, true);
+            // The chat may have ended meanwhile.
+            let _ = tx.send(LoopMessage::Files(files));
         })
         .map(drop)
 }

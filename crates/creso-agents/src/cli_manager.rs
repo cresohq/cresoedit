@@ -622,6 +622,8 @@ fn parse_models_table(output: &str) -> Vec<ModelInfo> {
             display_name,
             description: None,
             is_default,
+            efforts: Vec::new(),
+            default_effort: None,
         });
     }
     models

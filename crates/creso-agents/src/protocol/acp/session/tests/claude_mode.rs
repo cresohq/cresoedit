@@ -76,27 +76,78 @@ fn claude_mode(current: &str) -> ConfigOption {
     }
 }
 
+/// Claude's mode option as JSON.
+#[cfg(unix)]
+fn mode_json(mode: &str) -> String {
+    format!(
+        r#"{{"id":"mode","category":"mode","currentValue":"{mode}","options":[{{"value":"default"}},{{"value":"acceptEdits"}},{{"value":"plan"}},{{"value":"auto"}}]}}"#
+    )
+}
+
+/// Shell line of a fake Claude that reports `mode` on its own.
+#[cfg(unix)]
+fn update(mode: &str) -> String {
+    format!(
+        r#"printf '%s\n' '{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"s1","update":{{"sessionUpdate":"config_option_update","configOptions":[{}]}}}}}}'"#,
+        mode_json(mode)
+    )
+}
+
+/// Shell line of a fake Claude that answers request `id` with `mode`.
+#[cfg(unix)]
+fn reply(id: u32, mode: &str) -> String {
+    format!(
+        r#"printf '%s\n' '{{"jsonrpc":"2.0","id":{id},"result":{{"configOptions":[{}]}}}}'"#,
+        mode_json(mode)
+    )
+}
+
+/// Reports from before a change wait while it is made. Taking them as news would end plan mode
+/// right after it started.
+#[cfg(unix)]
+#[test]
+fn reports_older_than_a_change_do_not_undo_it() -> Result<(), Box<dyn std::error::Error>> {
+    let script = [
+        String::from("IFS= read -r set || exit 1"),
+        update("default"),
+        String::from(
+            r#"printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"current_mode_update","currentModeId":"default"}}}'"#,
+        ),
+        reply(1, "plan"),
+        String::from(
+            r#"printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"end"}}}}'"#,
+        ),
+        // Any other request would be one to leave plan mode.
+        String::from("IFS= read -r back || exit 1"),
+        reply(2, "default"),
+        String::from("IFS= read -r next"),
+    ]
+    .join("\n");
+    let mut sync = ClaudeModeSync::new(ApprovalMode::Ask);
+    sync.observe(&[claude_mode("default")]);
+    assert_eq!(sync.next_request(), None);
+    let session = AcpSession {
+        claude_mode: Some(sync),
+        ..open_session()
+    };
+    run_on_fake_agent(&script, ProviderId::Claude, session, |cmd_tx, events| {
+        cmd_tx.send_blocking(SessionCommand::SetConfigOption {
+            option_id: String::from("mode"),
+            value: String::from("plan"),
+        })?;
+        let seen = collect_until(events, |event| {
+            matches!(event, AgentEvent::TextDelta { .. })
+        })?;
+        assert_eq!(reported_mode(&seen).as_deref(), Some("plan"));
+        assert_eq!(seen.len(), 2, "{seen:?}");
+        Ok(())
+    })
+}
+
 #[cfg(unix)]
 #[test]
 fn approval_changes_and_plan_exits_set_claudes_mode() -> Result<(), Box<dyn std::error::Error>> {
     // Fake Claude: switches to auto when asked, then plans and leaves plan with "accept edits".
-    let options = |mode: &str| {
-        format!(
-            r#"{{"id":"mode","category":"mode","currentValue":"{mode}","options":[{{"value":"default"}},{{"value":"acceptEdits"}},{{"value":"plan"}},{{"value":"auto"}}]}}"#
-        )
-    };
-    let update = |mode: &str| {
-        format!(
-            r#"printf '%s\n' '{{"jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"s1","update":{{"sessionUpdate":"config_option_update","configOptions":[{}]}}}}}}'"#,
-            options(mode)
-        )
-    };
-    let reply = |id: u32, mode: &str| {
-        format!(
-            r#"printf '%s\n' '{{"jsonrpc":"2.0","id":{id},"result":{{"configOptions":[{}]}}}}'"#,
-            options(mode)
-        )
-    };
     let script = [
         String::from("IFS= read -r set || exit 1"),
         String::from(r#"case "$set" in *'"value":"auto"'*) ;; *) exit 3 ;; esac"#),

@@ -54,6 +54,8 @@ impl CustomServerChat {
                 display_name: model.id.clone(),
                 description: None,
                 is_default: false,
+                efforts: Vec::new(),
+                default_effort: None,
             })
             .collect()
     }

@@ -16,8 +16,8 @@ use creso_agents::delegation::{
 };
 use creso_agents::{
     AgentError, AgentEvent, AgentHub, AgentProfilesConfig, AgentRunState, ApprovalMode,
-    ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, ProviderId, SessionLaunchSpec,
-    UsageSnapshot, resolve_binary,
+    ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, ProviderId, SessionAccess,
+    SessionLaunchSpec, UsageSnapshot, is_setting_error, resolve_binary,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
 
@@ -48,6 +48,8 @@ pub(crate) struct CliDelegationHost<'a> {
     timers: BTreeMap<Timer, Instant>,
     /// A message about finished runs started a turn in the primary chat.
     woke: bool,
+    /// What subagents that may change files are allowed to do without asking.
+    approval: ApprovalMode,
 }
 
 impl<'a> CliDelegationHost<'a> {
@@ -68,6 +70,22 @@ impl<'a> CliDelegationHost<'a> {
             knowledge: None,
             timers: BTreeMap::new(),
             woke: false,
+            approval: ApprovalMode::Ask,
+        }
+    }
+
+    /// Applies the mode of the chat to its subagents. Read-only ones always ask.
+    pub(crate) fn set_approval(&mut self, approval: ApprovalMode) {
+        if self.approval == approval {
+            return;
+        }
+        self.approval = approval;
+        for child in self.sessions.iter().filter(|session| session.hidden) {
+            let link = child.delegation.child.as_ref();
+            if link.is_some_and(|link| !link.read_only) {
+                // A subagent that ended meanwhile needs no mode.
+                let _ = self.hub.set_approval_mode(child.local_id, approval);
+            }
         }
     }
 
@@ -253,6 +271,8 @@ impl<'a> CliDelegationHost<'a> {
                 end_foreground_runs(self, &project, local_id);
                 dispatch_wake(self, &project, local_id);
             }
+            // The agent goes on when only a setting did not change.
+            AgentEvent::Error { message, .. } if is_setting_error(message) => {}
             AgentEvent::Error { message, .. } => {
                 if let Some(rec) = self.sessions.get_mut(pos) {
                     rec.last_error = Some(message.clone());
@@ -335,6 +355,8 @@ impl<'a> CliDelegationHost<'a> {
                 let _ = finish_child_turn(self, &project, child_id, false);
                 return;
             }
+            // The agent goes on when only a setting did not change.
+            AgentEvent::Error { message, .. } if is_setting_error(message) => {}
             AgentEvent::Error { message, .. } => {
                 let not_connected = self.sessions.get(pos).is_some_and(|c| !c.connected);
                 if let Some(child) = self.sessions.get_mut(pos) {
@@ -472,8 +494,12 @@ impl DelegationHost for CliDelegationHost<'_> {
         mut spec: SessionLaunchSpec,
         child: ChildSession,
     ) -> Result<LocalSessionId, AgentError> {
-        // Headless CLI default: never auto-approve child permissions.
-        spec.approval_mode = ApprovalMode::Ask;
+        // The mode of the chat counts, not the one of the app's settings.
+        spec.approval_mode = if spec.access == SessionAccess::ReadOnly {
+            ApprovalMode::Ask
+        } else {
+            self.approval
+        };
         let provider = spec.provider;
         let profile_id = spec.profile.as_ref().map(|profile| profile.id.clone());
         let local_id = self.hub.spawn_session(spec)?;

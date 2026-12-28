@@ -7,6 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::app::{AppAction, TuiApp};
 use super::picker::PickerKind;
+use crate::chat_settings::ChatMode;
 use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
 use crate::prompts::PendingPrompt;
 
@@ -54,7 +55,11 @@ impl TuiApp {
                     PickerKind::Provider => ProviderId::parse(&choice.value)
                         .map_or_default(|provider| vec![AppAction::SwitchProvider(provider)]),
                     PickerKind::Profile => vec![AppAction::SwitchProfile(choice.value)],
-                    PickerKind::Model => vec![AppAction::SwitchModel(choice.value)],
+                    PickerKind::Model => self.choose_model(&choice.value),
+                    PickerKind::Mode => {
+                        ChatMode::parse(&choice.value).map_or_default(|mode| self.choose_mode(mode))
+                    }
+                    PickerKind::Effort => self.choose_effort(&choice.value),
                 }
             }
             _ => Vec::new(),

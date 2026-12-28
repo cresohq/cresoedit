@@ -103,14 +103,15 @@ impl HistoryTracker {
     }
 }
 
-/// Builds a [`SessionLaunchSpec`] for switching provider/profile/model while always enforcing
-/// [`ApprovalMode::Ask`] (never silently approve).
+/// Builds a [`SessionLaunchSpec`] for switching provider/profile/model. The new session starts
+/// with the `approval` rules of the chat, never with those of the app's settings.
 pub(crate) fn build_switch_spec(
     profiles: &AgentProfilesConfig,
     cwd: &Path,
     provider: ProviderId,
     profile_name: Option<&str>,
     model: Option<String>,
+    approval: ApprovalMode,
 ) -> Result<SessionLaunchSpec, String> {
     if !profiles.is_provider_enabled(provider) {
         return Err(format!(
@@ -138,7 +139,7 @@ pub(crate) fn build_switch_spec(
         model,
         profiles,
     );
-    spec.approval_mode = ApprovalMode::Ask;
+    spec.approval_mode = approval;
     Ok(spec)
 }
 
@@ -213,7 +214,7 @@ pub(crate) fn available_model_entries(
             let detail = if tags.is_empty() {
                 model.id.clone()
             } else {
-                format!("{} · {}", model.id, tags.join(", "))
+                format!("{} · {}", model.id, tags.join(" · "))
             };
             PickerOption {
                 value: model.id.clone(),

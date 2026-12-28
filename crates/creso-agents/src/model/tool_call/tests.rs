@@ -581,3 +581,28 @@ fn rejects_js_and_cargo_workspace_escape_and_exec_flags() {
         );
     }
 }
+
+#[test]
+fn automatic_approval_lasts_for_the_session_unless_a_later_switch_must_count() {
+    let option = |id: &str, kind| PermissionOption {
+        option_id: id.to_owned(),
+        label: id.to_owned(),
+        kind,
+    };
+    let mut request = request(Some("bash"), "Run", Some("ls"), None);
+    assert_eq!(request.auto_approve_option(), None);
+    request.options = vec![
+        option("once", PermissionOptionKind::AllowOnce),
+        option("always", PermissionOptionKind::AllowAlways),
+    ];
+    assert_eq!(request.auto_approve_option().as_deref(), Some("always"));
+    request.crosses_sandbox_boundary = true;
+    assert_eq!(request.auto_approve_option().as_deref(), Some("once"));
+
+    assert!(!request.is_plan_approval());
+    // The options Claude Code sends when a plan is ready.
+    request
+        .options
+        .push(option("exit-plan-default", PermissionOptionKind::AllowOnce));
+    assert!(request.is_plan_approval());
+}

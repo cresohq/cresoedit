@@ -1,6 +1,7 @@
 use creso_agents::ProviderId;
 
 use super::{ArgError, ChatOptions, CliAction, parse_args};
+use crate::chat_settings::ChatMode;
 
 #[test]
 fn help_and_version_short_circuit_immediately() {
@@ -36,11 +37,17 @@ fn chat_options_support_space_and_equals_forms() {
             "work",
             "--model",
             "gpt-5.4",
+            "--mode",
+            "plan",
+            "--effort",
+            "high",
         ]),
         Ok(CliAction::Chat(ChatOptions {
             provider: Some(ProviderId::Codex),
             profile: Some(String::from("work")),
             model: Some(String::from("gpt-5.4")),
+            mode: Some(ChatMode::Plan),
+            effort: Some(String::from("high")),
             plain: false,
             skip_permissions: false,
             delegate: false,
@@ -51,6 +58,8 @@ fn chat_options_support_space_and_equals_forms() {
             "--provider=claude-code",
             "--profile=personal",
             "--model=sonnet",
+            "--mode=full-auto",
+            "--effort=max",
             "--plain",
             "--dangerously-skip-permissions",
             "--delegate",
@@ -59,6 +68,8 @@ fn chat_options_support_space_and_equals_forms() {
             provider: Some(ProviderId::Claude),
             profile: Some(String::from("personal")),
             model: Some(String::from("sonnet")),
+            mode: Some(ChatMode::FullAuto),
+            effort: Some(String::from("max")),
             plain: true,
             skip_permissions: true,
             delegate: true,
@@ -68,6 +79,12 @@ fn chat_options_support_space_and_equals_forms() {
 
 #[test]
 fn invalid_flags_and_values_return_errors() {
+    let unknown = ArgError::UnknownMode(String::from("wild"));
+    assert_eq!(
+        unknown.to_string(),
+        "unknown mode 'wild' (available: ask, auto, plan, full-auto)"
+    );
+    assert_eq!(parse_args(["--mode", "wild"]), Err(unknown));
     assert_eq!(
         parse_args(["--skip-permissions"]),
         Err(ArgError::UnknownFlag(String::from("--skip-permissions")))

@@ -18,11 +18,15 @@ workspace = true
 async-signal.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
+creso-projects.workspace = true
 creso-update.workspace = true
 crossterm.workspace = true
 futures-util.workspace = true
+markdown.workspace = true
 ratatui.workspace = true
 serde_json.workspace = true
+unicode-width.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 tempfile.workspace = true

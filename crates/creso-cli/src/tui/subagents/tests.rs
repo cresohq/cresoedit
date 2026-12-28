@@ -12,6 +12,7 @@ use creso_core::agent_delegation::{AgentDelegationSettings, DelegationTarget};
 
 use super::super::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
 use super::{respond_permission, set_delegation, sync_subagents};
+use crate::chat_settings::{ChatMode, ChatSettings};
 use crate::delegation::{CliDelegationHost, CliSessionRecord};
 use crate::prompts::PendingPrompt;
 
@@ -22,7 +23,7 @@ fn app() -> TuiApp {
     TuiApp::new(SessionMeta {
         provider: ProviderId::Codex,
         profile: String::from("Default"),
-        model: String::from("default"),
+        model: None,
         cwd: String::from(PROJECT),
     })
 }
@@ -248,5 +249,25 @@ fn delegation_only_turns_on_with_its_tools() -> Result<(), Box<dyn Error>> {
     assert!(app.delegation_enabled);
     set_delegation(&mut host, CHAT, false, true, &mut app);
     assert!(!app.delegation_enabled);
+    Ok(())
+}
+
+#[test]
+fn subagents_follow_the_mode_of_the_chat_except_read_only_ones() -> Result<(), Box<dyn Error>> {
+    let mut hub = AgentHub::new();
+    let profiles = profiles()?;
+    for (read_only, asks_user) in [(false, false), (true, true)] {
+        let mut host = host(&mut hub, &profiles);
+        let mut app = app();
+        app.settings = ChatSettings::new(ProviderId::Codex, ChatMode::FullAuto, None);
+        host.set_approval(app.settings.subagent_approval());
+        let child = delegate(&mut host, read_only)?;
+        host.handle_child_event(&connected(child));
+        host.handle_child_event(&asks(child, "rm -rf target"));
+        let actions = sync_subagents(&mut app, &mut host, CHAT);
+        assert_eq!(shown(&app).is_some(), asks_user, "read-only: {read_only}");
+        assert_eq!(actions.is_empty(), asks_user, "read-only: {read_only}");
+    }
+    hub.shutdown_all();
     Ok(())
 }

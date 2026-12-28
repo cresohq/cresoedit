@@ -90,7 +90,7 @@ pub(crate) fn run_codex_session(
                     break;
                 }
             }
-            SessionInput::Rpc(IncomingRpc::Notification { method, params }) => {
+            SessionInput::Rpc(IncomingRpc::Notification { method, params, .. }) => {
                 if state.server.is_some() && method.starts_with("account/") {
                     continue;
                 }

@@ -9,6 +9,9 @@ use async_signal::{Signal, Signals};
 use creso_agents::{AgentEvent, AgentHub, LocalSessionId, PLAN_CONTINUE_PROMPT, SessionLaunchSpec};
 use futures_util::StreamExt as _;
 
+use crate::args::ChatOptions;
+use crate::chat_settings::{ChatMode, ChatSettings, FULL_AUTO_WARNING, SettingChange, mode_values};
+use crate::commands::{CommandId, Input, classify};
 use crate::events::{CliSessionState, flush_held, handle_event, show_front};
 use crate::permissions::{
     SKIP_PERMISSIONS_WARNING, deny_option_id, parse_permission_choice, reply_option_id,
@@ -32,6 +35,8 @@ trait SessionControl {
     fn respond_plan(&self, request_id: String, accepted: bool) -> Result<(), String>;
     /// Switches a session in plan mode to the mode that carries plans out.
     fn leave_plan_mode(&self) -> Result<(), String>;
+    /// Tells the agent about a new mode or effort.
+    fn change_setting(&self, change: SettingChange) -> Result<(), String>;
 }
 
 struct HubControl<'a> {
@@ -69,6 +74,10 @@ impl SessionControl for HubControl<'_> {
             .set_config_option(self.local_id, String::from("mode"), String::from("agent"))
             .map_err(|err| err.to_string())
     }
+
+    fn change_setting(&self, change: SettingChange) -> Result<(), String> {
+        change.send(self.hub, self.local_id)
+    }
 }
 
 /// Action returned after handling a single line of user input.
@@ -85,12 +94,17 @@ pub(crate) fn run_chat<R>(
     stdin: R,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    skip_permissions: bool,
+    opts: &ChatOptions,
 ) -> Result<(), String>
 where
     R: BufRead + Send + 'static,
 {
     let provider_name = spec.provider.display_name();
+    let mode = opts.mode.unwrap_or(ChatMode::Ask);
+    let mut state = CliSessionState::default();
+    state.skip_permissions = opts.skip_permissions;
+    state.settings = ChatSettings::new(spec.provider, mode, opts.effort.clone());
+    state.cwd.clone_from(&spec.cwd);
     let cwd_display = spec.cwd.display().to_string();
     let model_note = spec
         .initial_model
@@ -104,7 +118,7 @@ where
 
     let _ = writeln!(
         out,
-        "Starting {provider_name} in {cwd_display} (model: {model_note}). Commands: /cancel, /quit"
+        "Starting {provider_name} in {cwd_display} (model: {model_note}). Commands: /mode, /effort, /cancel, /quit"
     );
     let _ = out.flush();
 
@@ -118,13 +132,15 @@ where
         return Err(reason);
     }
 
-    if skip_permissions {
+    if opts.skip_permissions {
         let _ = writeln!(err, "{SKIP_PERMISSIONS_WARNING}");
         let _ = err.flush();
     }
+    if mode == ChatMode::FullAuto {
+        let _ = writeln!(err, "{FULL_AUTO_WARNING}");
+        let _ = err.flush();
+    }
 
-    let mut state = CliSessionState::default();
-    state.skip_permissions = skip_permissions;
     let control = HubControl {
         hub: &hub,
         local_id,
@@ -143,6 +159,7 @@ where
                         let _ = writeln!(err, "error: failed to send auto-approval: {msg}");
                     }
                 }
+                send_settings(&mut state, &control, err);
                 if state.exited {
                     break;
                 }
@@ -179,6 +196,24 @@ where
         return Err(reason);
     }
     Ok(())
+}
+
+/// Tells the agent about changed settings, then sends the messages that waited for them.
+fn send_settings(state: &mut CliSessionState, control: &dyn SessionControl, err: &mut dyn Write) {
+    for change in std::mem::take(&mut state.changes) {
+        if let Err(msg) = control.change_setting(change) {
+            let _ = writeln!(err, "error: failed to change a setting: {msg}");
+        }
+    }
+    if state.settings.holds_messages() {
+        return;
+    }
+    for prompt in std::mem::take(&mut state.waiting) {
+        if let Err(msg) = control.send_prompt(prompt) {
+            state.turn_active = false;
+            let _ = writeln!(err, "error: failed to send prompt: {msg}");
+        }
+    }
 }
 
 fn spawn_event_forwarder(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) -> io::Result<()> {
@@ -299,6 +334,7 @@ fn handle_input_line(
             };
         }
         state.plan_accepted = false;
+        state.waiting.clear();
         let _ = show_front(state, out);
         if let Err(msg) = control.cancel_turn() {
             let _ = writeln!(err, "error: failed to cancel turn: {msg}");
@@ -307,6 +343,17 @@ fn handle_input_line(
             let _ = writeln!(out, "[cancelled]");
             let _ = out.flush();
         }
+        return InputOutcome::Continue;
+    }
+
+    if let Input::Command(command, value) = classify(trimmed, &[])
+        && matches!(command.id, CommandId::Mode | CommandId::Effort)
+    {
+        let answer = change_setting(state, command.id, value).unwrap_or_else(|refusal| refusal);
+        let _ = writeln!(out, "[{}] {answer}", command.name);
+        // An open question stays open, whatever the new mode allows.
+        let _ = show_front(state, out);
+        send_settings(state, control, err);
         return InputOutcome::Continue;
     }
 
@@ -339,12 +386,55 @@ fn handle_input_line(
         return InputOutcome::Continue;
     }
 
-    if let Err(msg) = control.send_prompt(line.to_owned()) {
+    if state.settings.holds_messages() {
+        state.waiting.push(line.to_owned());
+        state.turn_active = true;
+    } else if let Err(msg) = control.send_prompt(line.to_owned()) {
         let _ = writeln!(err, "error: failed to send prompt: {msg}");
     } else {
         state.turn_active = true;
     }
     InputOutcome::Continue
+}
+
+/// Runs `/mode` or `/effort` and returns what to tell the user. Without a value, it lists them.
+fn change_setting(
+    state: &mut CliSessionState,
+    command: CommandId,
+    value: &str,
+) -> Result<String, String> {
+    let settings = &mut state.settings;
+    if command == CommandId::Effort {
+        if value.is_empty() {
+            let efforts: Vec<&str> = settings
+                .efforts()
+                .iter()
+                .map(|e| e.value.as_str())
+                .collect();
+            return Ok(settings.effort_value().map_or_else(
+                || settings.no_efforts(),
+                |current| format!("{current} (available: {})", efforts.join(", ")),
+            ));
+        }
+        state.changes.extend(settings.set_effort(value)?);
+        return Ok(settings.effort_value().map_or_else(
+            || String::from("The effort is set once the agent is connected."),
+            |effort| format!("now {effort}"),
+        ));
+    }
+    let available = mode_values(&settings.modes());
+    if value.is_empty() {
+        let current = settings.mode().value();
+        return Ok(format!("{current} (available: {available})"));
+    }
+    let mode = ChatMode::parse(value)
+        .ok_or_else(|| format!("Unknown mode '{value}'. Available: {available}."))?;
+    state.changes.extend(settings.set_mode(mode)?);
+    Ok(if mode == ChatMode::FullAuto {
+        String::from(FULL_AUTO_WARNING)
+    } else {
+        format!("now {}: the agent {}", mode.value(), mode.description())
+    })
 }
 
 /// Starts the work on an accepted plan as soon as the planning turn has ended, like the app does.
