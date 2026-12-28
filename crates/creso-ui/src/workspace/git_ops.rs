@@ -18,8 +18,8 @@ use self::policy::{
     GIT_AUTO_REFRESH_TICK, GIT_FULL_FETCH_REFRESH, GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_VISIBLE,
     git_auto_refresh_policy,
 };
+pub(super) use self::reading::apply_bound_profile;
 use self::reading::{GitReading, report_problem};
-pub(super) use self::reading::{ReadFailure, apply_bound_profile};
 use super::CresoWorkspace;
 use super::git_queue::{GitRefreshScope, GitUserJobKind};
 use crate::git_panel::SidebarTab;
@@ -185,7 +185,7 @@ impl CresoWorkspace {
                         ws.git.commit_input = Self::create_git_commit_input(window, cx);
                     }
                     ws.git.repo = Some(repo);
-                    report_problem(ws, reading.problem);
+                    report_problem(ws, reading.problem.as_deref());
                     if let Err(err) = profile_set {
                         tracing::warn!(%err, "Could not set the identity of the Git profile");
                         ws.set_error(tr!("git.git_ops.could_not_set_the_profile", err));

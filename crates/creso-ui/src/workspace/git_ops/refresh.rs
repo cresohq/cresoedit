@@ -226,7 +226,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let told = report_problem(self, reading.problem.take());
+        let told = report_problem(self, reading.problem.as_deref());
         reading.keep_shown(&self.git);
         let GitReading {
             summary,
@@ -403,7 +403,7 @@ impl CresoWorkspace {
                         let (root, summary) = match result {
                             Ok(read) => read,
                             Err(err) => {
-                                changed |= report_problem(ws, Some(err.to_string()));
+                                changed |= report_problem(ws, Some(&err.to_string()));
                                 continue;
                             }
                         };

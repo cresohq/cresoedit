@@ -31,6 +31,16 @@ pub(crate) enum LiveDiffRecompute {
     Image(ImageDiffBytes),
 }
 
+impl LiveDiffRecompute {
+    /// Why the shown diff could not be refreshed.
+    pub(super) fn failure(&self) -> Option<&str> {
+        match self {
+            Self::Unavailable(reason) => Some(reason),
+            Self::Gone | Self::Patch(_) | Self::Image(_) => None,
+        }
+    }
+}
+
 /// How the open live diff should react to a recompute.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LiveDiffApply {
@@ -64,20 +74,6 @@ pub(crate) fn live_diff_apply_decision(
             }
         }
     }
-}
-
-/// Remembers in `failed` whether the shown diff could not be refreshed. Returns the reason to
-/// tell the user: only for the first of several failures in a row, since every change on disk
-/// starts a refresh.
-pub(super) fn new_refresh_failure<'a>(
-    failed: &mut bool,
-    source: &'a LiveDiffRecompute,
-) -> Option<&'a str> {
-    let LiveDiffRecompute::Unavailable(reason) = source else {
-        *failed = false;
-        return None;
-    };
-    (!std::mem::replace(failed, true)).then_some(reason.as_str())
 }
 
 /// Identity of the live (non-commit) diff currently open in the center pane.

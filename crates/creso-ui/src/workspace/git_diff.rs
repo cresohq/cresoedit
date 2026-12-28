@@ -16,11 +16,12 @@ use super::git_image_diff::{
     image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,
 };
 use super::git_ops::GitMutationKind;
+use super::read_failure::{failure_news, show_failure_news};
 use crate::git_panel::ActiveDiffView;
 pub(crate) use live::live_diff_content_fingerprint;
 use live::{
     LiveDiffApply, LiveDiffRecompute, LiveDiffTarget, apply_hunk_in, decoded_diff,
-    live_diff_apply_decision, new_refresh_failure, same_live_diff_target,
+    live_diff_apply_decision, same_live_diff_target,
 };
 
 impl CresoWorkspace {
@@ -71,7 +72,7 @@ impl CresoWorkspace {
                                     untracked,
                                     commit_rev: None,
                                     content_fingerprint: image_diff_content_fingerprint(&bytes),
-                                    refresh_failed: false,
+                                    refresh_failure: None,
                                     hunks: Vec::new(),
                                     encoding: TextEncoding::Utf8,
                                     state: None,
@@ -118,7 +119,7 @@ impl CresoWorkspace {
                                 untracked,
                                 commit_rev: None,
                                 content_fingerprint,
-                                refresh_failed: false,
+                                refresh_failure: None,
                                 hunks,
                                 encoding,
                                 state: Some(state),
@@ -221,13 +222,19 @@ impl CresoWorkspace {
             return;
         };
         let fingerprint = diff.content_fingerprint;
-        if let Some(reason) = new_refresh_failure(&mut diff.refresh_failed, recomputed) {
-            tracing::warn!(reason, "Could not refresh the open diff");
-            self.set_error(tr!(
+        let reason = recomputed.failure();
+        let message = reason.map(|reason| {
+            tr!(
                 "git.git_diff.the_open_diff_is_out_of_date",
                 rel_path = target.rel_path,
                 reason
-            ));
+            )
+        });
+        if let Some(news) = failure_news(&mut diff.refresh_failure, message) {
+            if let Some(reason) = reason {
+                tracing::warn!(reason, "Could not refresh the open diff");
+            }
+            show_failure_news(self, news);
             cx.notify();
         }
 
@@ -494,7 +501,7 @@ impl CresoWorkspace {
                                 untracked: false,
                                 commit_rev: Some(rev),
                                 content_fingerprint: live_diff_content_fingerprint(&patch),
-                                refresh_failed: false,
+                                refresh_failure: None,
                                 hunks: Vec::new(),
                                 encoding: TextEncoding::Utf8,
                                 state: Some(state),

@@ -111,8 +111,8 @@ pub struct ActiveDiffView {
     pub commit_rev: Option<String>,
     /// Fingerprint of the patch or image bytes currently shown (for live refresh).
     pub content_fingerprint: u64,
-    /// The last refresh failed, so the pane shows an older state.
-    pub refresh_failed: bool,
+    /// What the user was told when the last refresh failed, so the pane shows an older state.
+    pub refresh_failure: Option<String>,
     /// Parsed unified-diff hunks for stage/unstage/discard (empty for commits/images).
     pub hunks: Vec<DiffHunk>,
     /// Encoding the file's text was decoded in; staged hunks are encoded back in it.

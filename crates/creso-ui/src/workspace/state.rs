@@ -57,8 +57,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) discover_epoch: u64,
     /// Shared so periodic consumers (Remote Companion sync) clone a pointer, not every entry.
     pub(crate) summary: Option<std::sync::Arc<RepoSummary>>,
-    /// Whether the last refresh could not read the repository.
-    pub(super) read_failure: git_ops::ReadFailure,
+    /// What the user was told when the last refresh could not read the repository.
+    pub(super) read_failure: Option<String>,
     pub(crate) branches: Vec<BranchInfo>,
     pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) worktree: git_worktree::GitWorktreeState,
@@ -106,7 +106,7 @@ impl GitWorkspaceState {
             untrusted: None,
             discover_epoch: 0,
             summary: None,
-            read_failure: git_ops::ReadFailure::default(),
+            read_failure: None,
             branches: Vec::new(),
             submodules: Vec::new(),
             worktree: git_worktree::GitWorktreeState::default(),
@@ -155,7 +155,7 @@ impl GitWorkspaceState {
     /// Forgets the repository's status, history and pending operations before discovery.
     pub(super) fn clear_repository(&mut self) {
         self.summary = None;
-        self.read_failure = git_ops::ReadFailure::default();
+        self.read_failure = None;
         self.branches.clear();
         self.submodules.clear();
         self.commit_history_nav.clear();

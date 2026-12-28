@@ -64,6 +64,7 @@ mod project;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
 pub(crate) mod quick_open_index;
+mod read_failure;
 pub(crate) mod remote_project;
 mod render;
 mod search;

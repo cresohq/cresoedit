@@ -6,7 +6,7 @@ use creso_core::{DecodedText, TextEncoding};
 
 use super::{
     LiveDiffApply, LiveDiffRecompute, decode_diff_bytes, live_diff_apply_decision,
-    live_diff_content_fingerprint, new_refresh_failure,
+    live_diff_content_fingerprint,
 };
 
 fn shown(text: &str, encoding: TextEncoding) -> DecodedText {
@@ -71,20 +71,12 @@ fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
 }
 
 #[test]
-fn a_failing_refresh_is_reported_once_until_it_works_again() {
-    let failure = LiveDiffRecompute::Unavailable(String::from("no access"));
-    let mut failed = false;
-    assert_eq!(
-        new_refresh_failure(&mut failed, &failure),
-        Some("no access")
-    );
-    assert_eq!(new_refresh_failure(&mut failed, &failure), None);
+fn only_an_unavailable_diff_failed_to_refresh() {
+    let failed = LiveDiffRecompute::Unavailable(String::from("no access"));
+    assert_eq!(failed.failure(), Some("no access"));
     let fresh = LiveDiffRecompute::Patch(String::from("new"));
-    assert_eq!(new_refresh_failure(&mut failed, &fresh), None);
-    assert_eq!(
-        new_refresh_failure(&mut failed, &failure),
-        Some("no access")
-    );
+    assert_eq!(fresh.failure(), None);
+    assert_eq!(LiveDiffRecompute::Gone.failure(), None);
 }
 
 #[test]

@@ -341,6 +341,17 @@ impl CresoWorkspace {
         self.status.notice_held_until = None;
     }
 
+    /// Removes the error `message` when it is no longer true. Another message stays.
+    pub(super) fn take_back_error(&mut self, message: &str) {
+        let shown = self.status.notice.as_ref();
+        if shown
+            .is_some_and(|notice| notice.level == StatusLevel::Error && notice.message == message)
+        {
+            self.status.notice = None;
+            self.status.notice_held_until = None;
+        }
+    }
+
     /// Logs and surfaces a domain error through the status bar (never silent).
     pub(crate) fn report_error(
         &mut self,

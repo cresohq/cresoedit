@@ -8,6 +8,7 @@ use creso_git::{GitError, GitIdentity, GitRepo, RefsOverview, RepoSummary};
 use crate::git_panel::submodules::SubmoduleRefreshSnapshot;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::git_submodules::collect_submodule_snapshots;
+use crate::workspace::read_failure::{failure_news, show_failure_news};
 use crate::workspace::state::GitWorkspaceState;
 
 /// Everything the Git panel shows, as a refresh found it.
@@ -74,26 +75,17 @@ impl GitReading {
     }
 }
 
-/// Whether the last refresh failed, so a repository Git cannot read is reported once and not
-/// again with every refresh.
-#[derive(Debug, Default)]
-pub(crate) struct ReadFailure(bool);
-
-impl ReadFailure {
-    /// Takes the result of a refresh. Returns the reason when it is the first failure in a row.
-    fn note(&mut self, problem: Option<String>) -> Option<String> {
-        let failed_before = std::mem::replace(&mut self.0, problem.is_some());
-        problem.filter(|_| !failed_before)
-    }
-}
-
-/// Tells the user when the Git panel no longer shows the current state. Returns whether it did.
-pub(super) fn report_problem(ws: &mut CresoWorkspace, problem: Option<String>) -> bool {
-    let Some(reason) = ws.git.read_failure.note(problem) else {
+/// Tells the user when the Git panel no longer shows the current state, and takes it back when it
+/// does again. Returns whether the status bar changed.
+pub(super) fn report_problem(ws: &mut CresoWorkspace, problem: Option<&str>) -> bool {
+    let message = problem.map(|reason| tr!("git.refresh.could_not_read_the_repository", reason));
+    let Some(news) = failure_news(&mut ws.git.read_failure, message) else {
         return false;
     };
-    tracing::warn!(%reason, "Could not read the state of the Git repository");
-    ws.set_error(tr!("git.refresh.could_not_read_the_repository", reason));
+    if let Some(reason) = problem {
+        tracing::warn!(reason, "Could not read the state of the Git repository");
+    }
+    show_failure_news(ws, news);
     true
 }
 
@@ -113,21 +105,4 @@ pub(in crate::workspace) fn apply_bound_profile(
         .map_or(Ok(()), |profile| {
             repo.set_local_identity(&profile.name, &profile.email)
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ReadFailure;
-
-    #[test]
-    fn a_failure_is_told_once_until_git_answers_again() {
-        let mut failure = ReadFailure::default();
-        let problem = |text: &str| Some(String::from(text));
-        assert_eq!(failure.note(None), None);
-        assert_eq!(failure.note(problem("no host")), problem("no host"));
-        assert_eq!(failure.note(problem("no host")), None);
-        assert_eq!(failure.note(problem("timed out")), None);
-        assert_eq!(failure.note(None), None);
-        assert_eq!(failure.note(problem("no host")), problem("no host"));
-    }
 }

@@ -74,7 +74,7 @@ pub(crate) fn show_parsed_diff(
         untracked: false,
         commit_rev: Some(rev),
         content_fingerprint,
-        refresh_failed: false,
+        refresh_failure: None,
         hunks: Vec::new(),
         encoding: creso_core::TextEncoding::Utf8,
         state: Some(state),
