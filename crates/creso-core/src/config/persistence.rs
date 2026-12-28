@@ -99,7 +99,7 @@ impl AppConfig {
                 let backup = if path.is_file() {
                     fs::read(path)
                         .and_then(|raw| keep_copy(path, "config-recovery", ".toml", &raw))
-                        .map_err(|backup_err| {
+                        .inspect_err(|backup_err| {
                             warn!(
                                 path = %path.display(),
                                 ?backup_err,

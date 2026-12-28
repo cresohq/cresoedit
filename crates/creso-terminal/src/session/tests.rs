@@ -11,6 +11,18 @@ use crate::CommandSpec;
 /// where a login shell can take many seconds to start.
 const LOAD_TOLERANT_WAIT: Duration = Duration::from_secs(30);
 
+const HISTORY: usize = creso_core::config::TerminalSettings::DEFAULT_SCROLLBACK;
+
+/// Runs `spec` with the shell and history a user without settings has.
+fn spawn_command(
+    cwd: Option<&Path>,
+    rows: u16,
+    cols: u16,
+    spec: &CommandSpec,
+) -> Result<TerminalSession, TerminalError> {
+    TerminalSession::spawn_task_in_shell(cwd, rows, cols, spec, "", HISTORY)
+}
+
 #[test]
 fn live_pty_session_smoke_test() -> Result<(), Box<dyn std::error::Error>> {
     let temp_dir = std::env::temp_dir();
@@ -113,7 +125,7 @@ fn command_session_reports_exit_code_env_and_footer() -> Result<(), Box<dyn std:
         command: "printf 'VALUE=%s\\n' \"$CRESO_TASK_VAR\"; exit 3".to_owned(),
         env: vec![("CRESO_TASK_VAR".to_owned(), "from-task".to_owned())],
     };
-    let session = match TerminalSession::spawn_command(Some(&temp_dir), 24, 80, &spec) {
+    let session = match spawn_command(Some(&temp_dir), 24, 80, &spec) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping command PTY test in restricted sandbox");
@@ -146,7 +158,7 @@ fn interrupt_stops_a_running_command() -> Result<(), Box<dyn std::error::Error>>
         command: "sleep 120".to_owned(),
         env: Vec::new(),
     };
-    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+    let session = match spawn_command(None, 24, 80, &spec) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping interrupt PTY test in restricted sandbox");
@@ -188,7 +200,7 @@ fn command_session_refuses_missing_working_directory() {
         command: "true".to_owned(),
         env: Vec::new(),
     };
-    let result = TerminalSession::spawn_command(Some(&missing), 24, 80, &spec);
+    let result = spawn_command(Some(&missing), 24, 80, &spec);
     let refused = match &result {
         Err(TerminalError::SpawnShell(reason)) => reason.contains("working directory not found"),
         // Restricted sandboxes may fail earlier, when opening the PTY.
@@ -211,7 +223,7 @@ fn command_ends_when_process_exits_even_if_a_descendant_keeps_the_pty()
         command: "(sleep 20 &); exit 4".to_owned(),
         env: Vec::new(),
     };
-    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+    let session = match spawn_command(None, 24, 80, &spec) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping descendant PTY test in restricted sandbox");
@@ -236,7 +248,7 @@ fn terminate_stops_a_running_command_at_once() -> Result<(), Box<dyn std::error:
         command: "trap '' INT; sleep 30".to_owned(),
         env: Vec::new(),
     };
-    let session = match TerminalSession::spawn_command(None, 24, 80, &spec) {
+    let session = match spawn_command(None, 24, 80, &spec) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping terminate PTY test in restricted sandbox");
@@ -292,7 +304,7 @@ fn follow_file(file: &Path) -> Result<(), Box<dyn std::error::Error>> {
         "-F".into(),
         file.as_os_str().to_owned(),
     ];
-    let session = match TerminalSession::spawn_program("tail", &args, 24, 80) {
+    let session = match TerminalSession::spawn_program("tail", &args, 24, 80, HISTORY) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping live PTY follow test in restricted sandbox");
@@ -342,7 +354,7 @@ fn selected_shell_and_history_limit_apply_to_the_new_session()
 fn paste_wraps_text_while_the_program_has_bracketed_paste_on()
 -> Result<(), Box<dyn std::error::Error>> {
     let script = "printf '\\033[?2004h'; exec cat -v";
-    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60, HISTORY) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping live PTY paste test in restricted sandbox");
@@ -372,7 +384,7 @@ fn program_receives_the_cursor_position_it_asks_for() -> Result<(), Box<dyn std:
     let script = "stty raw -echo; printf 'abc\\033[6n'; \
                   reply=$(dd bs=1 count=6 2>/dev/null); stty sane; \
                   printf 'REPLY:%s\\n' \"$reply\" | cat -v; sleep 5";
-    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60, HISTORY) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping live PTY cursor query test in restricted sandbox");
@@ -400,7 +412,7 @@ fn flooding_queries_in_raw_mode_does_not_stall_reader() -> Result<(), Box<dyn st
                   q=\"$q$q$q$q$q$q$q$q$q$q\"; \
                   i=0; while [ $i -lt 200 ]; do printf '%s' \"$q\"; i=$((i+1)); done; \
                   printf 'FLOOD_DONE\\r\\n'; sleep 5";
-    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60) {
+    let session = match TerminalSession::spawn_program("sh", &["-c", script], 6, 60, HISTORY) {
         Ok(session) => session,
         Err(TerminalError::PtyOpen(reason) | TerminalError::SpawnShell(reason)) => {
             debug!(%reason, "skipping live PTY flood test in restricted sandbox");

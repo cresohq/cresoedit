@@ -213,7 +213,7 @@ fn spawn_follower(
     grid: (u16, u16),
     scrollback: usize,
 ) -> Result<TerminalSession, TerminalError> {
-    TerminalSession::spawn_program_with_history(
+    TerminalSession::spawn_program(
         FOLLOW_PROGRAM,
         &follow_args(output_file),
         grid.0,
