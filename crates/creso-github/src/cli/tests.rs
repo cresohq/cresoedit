@@ -165,3 +165,40 @@ fn cancelling_stops_a_command_that_hangs() -> Result<(), Box<dyn std::error::Err
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
     Ok(())
 }
+
+/// A `gh` that cannot run says nothing about the account, so it is not reported as signed out.
+#[test]
+fn a_gh_that_does_not_answer_is_not_signed_out() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("gh-that-does-not-exist");
+    assert_eq!(
+        detect_gh_at(binary.clone()),
+        GhStatus::Ready {
+            binary,
+            version: None,
+            account: None,
+        }
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn pr_details_say_why_inline_comments_are_missing() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("gh");
+    fs::write(
+        &binary,
+        r#"#!/bin/sh
+if [ "$1" = "pr" ]; then echo '{"number":9}'; exit 0; fi
+echo 'HTTP 502: Bad Gateway' >&2
+exit 1
+"#,
+    )?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    let detail = GhCli::new(binary, None).pr_detail(9)?;
+    assert_eq!(detail.summary.number, 9);
+    let reason = detail.inline_comments_error.ok_or("no reason")?;
+    assert!(reason.contains("HTTP 502"), "{reason}");
+    Ok(())
+}

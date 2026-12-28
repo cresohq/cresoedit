@@ -184,6 +184,8 @@ pub struct PullRequestDetail {
     pub reviews: Vec<ReviewSummary>,
     /// Conversation comments followed by inline review comments.
     pub comments: Vec<PrComment>,
+    /// Why the inline review comments are missing from `comments`.
+    pub inline_comments_error: Option<String>,
     /// Changed files.
     pub files: Vec<PrFile>,
     /// `MERGEABLE`, `CONFLICTING`, or `UNKNOWN`.
@@ -508,6 +510,7 @@ pub fn parse_pr_detail(
         checks,
         reviews,
         comments,
+        inline_comments_error: None,
         files,
         mergeable: raw.mergeable,
     })

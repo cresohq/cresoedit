@@ -30,6 +30,7 @@ fn detail(number: u64) -> PullRequestDetail {
         checks: Vec::new(),
         reviews: Vec::new(),
         comments: Vec::new(),
+        inline_comments_error: None,
         files: Vec::new(),
         mergeable: String::new(),
     }
