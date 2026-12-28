@@ -31,6 +31,7 @@ fn change(path: &str, turns: Vec<TurnRef>, unknown_source: bool) -> ChatFileChan
         path: path.into(),
         lines_added: 4,
         lines_removed: 2,
+        lines_incomplete: false,
         turns,
         unknown_source,
     }
@@ -83,6 +84,7 @@ fn names_turns_by_number_and_prompt_and_keeps_unknown_sources() {
             path: "gen.txt".into(),
             lines_added: 4,
             lines_removed: 2,
+            lines_incomplete: false,
             sources: Vec::new(),
             unknown_source: true,
         })

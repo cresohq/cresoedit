@@ -13,6 +13,37 @@ use crate::model::{
 use crate::patch::unified_patch;
 use crate::store::{HistoryStore, Snapshot, observe};
 
+/// Versions of one file whose content could not be read, logged once per listing.
+#[derive(Default)]
+struct Unreadable {
+    count: usize,
+    first: Option<HistoryError>,
+}
+
+impl Unreadable {
+    fn note(&mut self, text: Result<Option<String>, HistoryError>) -> Option<Option<String>> {
+        match text {
+            Ok(text) => Some(text),
+            Err(err) => {
+                self.count += 1;
+                self.first.get_or_insert(err);
+                None
+            }
+        }
+    }
+
+    fn log(self, key: &str) {
+        if let Some(err) = self.first {
+            tracing::warn!(
+                file = key,
+                versions = self.count,
+                %err,
+                "Local history versions could not be read"
+            );
+        }
+    }
+}
+
 impl HistoryStore {
     /// Lists up to `limit` versions of `path`, newest first.
     ///
@@ -34,19 +65,26 @@ impl HistoryStore {
         };
         let start = versions.len().saturating_sub(limit);
         let mut entries = Vec::with_capacity(versions.len() - start);
-        let mut previous_text = start
+        let mut unreadable = Unreadable::default();
+        let mut previous = start
             .checked_sub(1)
             .and_then(|index| versions.get(index))
-            .and_then(|version| self.text_of(version).ok());
+            .map(|version| unreadable.note(self.text_of(version)));
         for (index, version) in versions.iter().enumerate().skip(start) {
-            let text = self.text_of(version).ok();
-            let (lines_added, lines_removed) = match (&previous_text, &text) {
-                (Some(old), Some(new)) if version.continuous => {
-                    line_stats(old.as_deref().unwrap_or(""), new.as_deref().unwrap_or(""))
+            let text = unreadable.note(self.text_of(version));
+            let stats = match (&previous, &text) {
+                (Some(Some(old)), Some(new)) if version.continuous => Some(line_stats(
+                    old.as_deref().unwrap_or(""),
+                    new.as_deref().unwrap_or(""),
+                )),
+                (None, Some(new)) if index == 0 => {
+                    Some(line_stats("", new.as_deref().unwrap_or("")))
                 }
-                (None, Some(new)) if index == 0 => line_stats("", new.as_deref().unwrap_or("")),
-                _ => (0, 0),
+                (_, None) => None,
+                (Some(None), _) if version.continuous => None,
+                _ => Some((0, 0)),
             };
+            let (lines_added, lines_removed) = stats.unwrap_or_default();
             let owner = attribution::owner(&key, version, &turns);
             let owner_label = match &owner {
                 Owner::Turn(turn) => turns.get(turn).map(|info| info.label.clone()),
@@ -70,9 +108,11 @@ impl HistoryStore {
                 exists: version.blob.is_some(),
                 lines_added,
                 lines_removed,
+                unreadable: stats.is_none(),
             });
-            previous_text = text;
+            previous = Some(text);
         }
+        unreadable.log(&key);
         entries.reverse();
         Ok(entries)
     }
@@ -81,7 +121,8 @@ impl HistoryStore {
     ///
     /// # Errors
     ///
-    /// Returns [`HistoryError::MissingVersion`] when the version is unknown or was pruned.
+    /// Returns [`HistoryError::MissingVersion`] when the version is unknown or was pruned, and
+    /// [`HistoryError::Io`] when its content is damaged or cannot be read.
     pub fn version_text(
         &self,
         path: &Path,
@@ -194,7 +235,10 @@ impl HistoryStore {
             .as_deref()
             .map(|blob| self.blobs.get(blob))
             .transpose()
-            .map_err(|_| HistoryError::MissingVersion)
+            .map_err(|err| match err.kind() {
+                std::io::ErrorKind::NotFound => HistoryError::MissingVersion,
+                _ => HistoryError::Io(err),
+            })
     }
 
     fn key_or_error(

@@ -97,6 +97,7 @@ fn labels_timeline_entries() {
         exists: true,
         lines_added: 2,
         lines_removed: 1,
+        unreadable: false,
     };
     assert_eq!(entry_title(&entry), "Saved or changed on disk");
     assert_eq!(entry_stats(&entry), "+2 −1");
@@ -104,6 +105,8 @@ fn labels_timeline_entries() {
     assert_eq!(entry_title(&entry), "Claude Code · Fix login");
     entry.source = VersionSource::Revert;
     assert_eq!(entry_title(&entry), "Agent changes undone");
+    entry.unreadable = true;
+    assert_eq!(entry_stats(&entry), "changes unknown");
     entry.exists = false;
     assert_eq!(entry_stats(&entry), "deleted");
 }

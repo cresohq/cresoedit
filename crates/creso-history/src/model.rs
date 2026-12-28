@@ -58,6 +58,9 @@ pub struct TimelineEntry {
     pub lines_added: usize,
     /// Lines removed compared with the previous version (0 when unknown).
     pub lines_removed: usize,
+    /// The content of this version or the one before could not be read, so the line counts are
+    /// missing.
+    pub unreadable: bool,
 }
 
 /// Stored file version (content is addressed by `blob`).

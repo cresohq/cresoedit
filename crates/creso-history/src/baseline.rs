@@ -44,8 +44,17 @@ impl GitBaseline {
         } else {
             format!("{prefix}/")
         };
+        // Also a repository without a commit yet: files are recorded from their first read.
         let commit = repo.head_oid().ok()?;
-        let status = repo.status().ok()?;
+        let status = repo
+            .status()
+            .inspect_err(|err| {
+                tracing::warn!(
+                    %err,
+                    "Local history starts without Git: changed files could not be listed"
+                );
+            })
+            .ok()?;
         let entries = status
             .staged
             .iter()

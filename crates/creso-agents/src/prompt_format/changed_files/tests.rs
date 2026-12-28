@@ -7,6 +7,7 @@ fn file(path: &str, sources: &[&str], unknown: bool) -> HandoffFileChange {
         path: path.into(),
         lines_added: 3,
         lines_removed: 1,
+        lines_incomplete: false,
         sources: sources.iter().map(|s| (*s).to_owned()).collect(),
         unknown_source: unknown,
     }
@@ -54,6 +55,14 @@ fn lists_turns_unknown_sources_and_shared_owners_once() {
     assert!(section.contains("- src/mixed.rs (+3/-1): turn 3 (\"x y\"), unknown source\n"));
     assert_eq!(section.matches("src/shared.rs").count(), 1);
     assert!(!section.contains("more"));
+}
+
+#[test]
+fn says_when_changes_are_missing_from_the_counts() {
+    let mut partial = file("src/a.rs", &["turn 1"], false);
+    partial.lines_incomplete = true;
+    let section = format_changed_files_section(&[partial]).unwrap_or_default();
+    assert!(section.contains("- src/a.rs (+3/-1, some changes not counted): turn 1\n"));
 }
 
 #[test]

@@ -13,10 +13,13 @@ use crate::store::HistoryStore;
 pub struct ChatFileChange {
     /// Path relative to the project root.
     pub path: String,
-    /// Lines added over all counted changes (0 when unknown).
+    /// Lines added over all counted changes.
     pub lines_added: usize,
-    /// Lines removed over all counted changes (0 when unknown).
+    /// Lines removed over all counted changes.
     pub lines_removed: usize,
+    /// Some change is missing from the line counts: the content before it is unknown or could not
+    /// be read.
+    pub lines_incomplete: bool,
     /// Turns that made the changes, sorted. Changes shared with other chats name their turns too.
     pub turns: Vec<TurnRef>,
     /// Some change happened while a turn of the chat ran but no agent claimed the file
@@ -105,17 +108,24 @@ impl HistoryStore {
             if first.before.matches(&file.latest) {
                 continue;
             }
-            let (lines_added, lines_removed) = if file.undone {
-                // Part of the work was undone: count what is left compared with before the chat.
-                self.version_line_stats(&first.before, &file.latest)
+            // Part of the work was undone: count what is left compared with before the chat.
+            let counted: Vec<Option<(usize, usize)>> = if file.undone {
+                vec![self.version_line_stats(&file.key, &first.before, &file.latest)]
             } else {
                 file.changes
                     .iter()
-                    .fold((0_usize, 0_usize), |(added, removed), change| {
-                        let (a, r) = self.version_line_stats(&change.before, &change.version);
-                        (added.saturating_add(a), removed.saturating_add(r))
+                    .map(|change| {
+                        self.version_line_stats(&file.key, &change.before, &change.version)
                     })
+                    .collect()
             };
+            let lines_incomplete = counted.iter().any(Option::is_none);
+            let (lines_added, lines_removed) = counted
+                .into_iter()
+                .flatten()
+                .fold((0_usize, 0_usize), |(added, removed), (a, r)| {
+                    (added.saturating_add(a), removed.saturating_add(r))
+                });
             let mut turns = BTreeSet::new();
             let mut unknown_source = false;
             for change in file.changes {
@@ -131,6 +141,7 @@ impl HistoryStore {
                 path: file.key,
                 lines_added,
                 lines_removed,
+                lines_incomplete,
                 turns: turns.into_iter().collect(),
                 unknown_source,
             });
@@ -206,20 +217,31 @@ impl HistoryStore {
         Ok(picked)
     }
 
-    /// Lines added and removed by `version` (0 when either side cannot be read).
-    fn version_line_stats(&self, before: &Before, version: &Version) -> (usize, usize) {
+    /// Lines added and removed by `version`, or `None` when either side is unknown or cannot be
+    /// read.
+    fn version_line_stats(
+        &self,
+        key: &str,
+        before: &Before,
+        version: &Version,
+    ) -> Option<(usize, usize)> {
+        let read = |version: &Version| {
+            self.text_of(version)
+                .inspect_err(|err| {
+                    tracing::warn!(file = key, %err, "Could not count the lines of a recorded change");
+                })
+                .ok()
+        };
         let old = match before {
             Before::Nothing => None,
-            Before::Version(previous) => match self.text_of(previous) {
-                Ok(old) => old,
-                Err(_) => return (0, 0),
-            },
-            Before::Unknown => return (0, 0),
+            Before::Version(previous) => read(previous)?,
+            Before::Unknown => return None,
         };
-        let Ok(new) = self.text_of(version) else {
-            return (0, 0);
-        };
-        line_stats(old.as_deref().unwrap_or(""), new.as_deref().unwrap_or(""))
+        let new = read(version)?;
+        Some(line_stats(
+            old.as_deref().unwrap_or(""),
+            new.as_deref().unwrap_or(""),
+        ))
     }
 }
 

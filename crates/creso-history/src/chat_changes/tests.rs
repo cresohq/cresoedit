@@ -3,7 +3,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::{ChatFileChange, HistoryLimits, HistoryStore, TurnRef};
+use crate::blobs::BlobStore;
+use crate::{ChatFileChange, HistoryError, HistoryLimits, HistoryStore, TurnRef};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -20,7 +21,7 @@ fn turn(chat: &str, prompt_id: u64) -> TurnRef {
 
 struct Project {
     _root_dir: tempfile::TempDir,
-    _data_dir: tempfile::TempDir,
+    data_dir: tempfile::TempDir,
     root: PathBuf,
     store: HistoryStore,
 }
@@ -37,7 +38,7 @@ impl Project {
         store.start_session()?;
         Ok(Self {
             _root_dir: root_dir,
-            _data_dir: data_dir,
+            data_dir,
             root,
             store,
         })
@@ -62,6 +63,18 @@ impl Project {
         self.store.record_turn_end(turn, ms(start + 200))?;
         Ok(())
     }
+
+    /// The stored object holding `text`.
+    fn object(&self, text: &str) -> Result<PathBuf, Box<dyn Error>> {
+        let id = BlobStore::id_for(text);
+        for entry in fs::read_dir(self.data_dir.path())? {
+            let path = BlobStore::new(&entry?.path()).path_for(&id)?;
+            if path.is_file() {
+                return Ok(path);
+            }
+        }
+        Err(format!("no stored object for {text:?}").into())
+    }
 }
 
 #[test]
@@ -80,6 +93,7 @@ fn lists_the_files_of_one_chat_with_line_counts_and_turns() -> TestResult {
                 path: "x.txt".into(),
                 lines_added: 2,
                 lines_removed: 1,
+                lines_incomplete: false,
                 turns: vec![turn("a", 1), turn("a", 3)],
                 unknown_source: false,
             },
@@ -87,6 +101,7 @@ fn lists_the_files_of_one_chat_with_line_counts_and_turns() -> TestResult {
                 path: "y.txt".into(),
                 lines_added: 2,
                 lines_removed: 0,
+                lines_incomplete: false,
                 turns: vec![turn("a", 2)],
                 unknown_source: false,
             },
@@ -165,5 +180,44 @@ fn counts_what_is_left_after_an_undo_and_drops_fully_undone_files() -> TestResul
     p.store
         .restore_version(&path, baseline, &std::collections::BTreeSet::new())?;
     assert_eq!(p.store.chat_changes("a")?, Vec::new());
+    Ok(())
+}
+
+#[test]
+fn says_when_a_version_cannot_be_read() -> TestResult {
+    let p = Project::new(&[("x.txt", "1\n")])?;
+    p.agent_edit(&turn("a", 1), "x.txt", "1\n2\n", 10_000)?;
+    p.agent_edit(&turn("a", 2), "x.txt", "1\n2\n3\n", 20_000)?;
+    p.agent_edit(&turn("a", 3), "x.txt", "1\n2\n3\n4\n", 30_000)?;
+    // The content of the second version is damaged.
+    fs::write(p.object("1\n2\n")?, [0xff; 8])?;
+
+    let changes = p.store.chat_changes("a")?;
+    let x = changes.first().ok_or("missing x.txt")?;
+    assert_eq!((x.lines_added, x.lines_removed), (1, 0));
+    assert!(x.lines_incomplete);
+
+    let path = p.root.join("x.txt");
+    let timeline = p.store.timeline(&path, 10)?;
+    let unreadable: Vec<bool> = timeline.iter().map(|entry| entry.unreadable).collect();
+    assert_eq!(unreadable, [false, true, true, false]);
+    let damaged = timeline.get(2).ok_or("missing second version")?.version_id;
+    assert!(matches!(
+        p.store.version_text(&path, damaged),
+        Err(HistoryError::Io(_))
+    ));
+
+    // Undoing names the cause instead of claiming the version is gone.
+    let plan = p
+        .store
+        .plan_turn_revert(&turn("a", 2), &std::collections::BTreeSet::new())?;
+    let reason = &plan.conflicts().first().ok_or("no conflict")?.reason;
+    assert!(reason.contains("Local history I/O"), "{reason}");
+
+    fs::remove_file(p.object("1\n2\n")?)?;
+    assert!(matches!(
+        p.store.version_text(&path, damaged),
+        Err(HistoryError::MissingVersion)
+    ));
     Ok(())
 }

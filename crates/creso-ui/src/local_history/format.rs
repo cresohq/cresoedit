@@ -93,10 +93,13 @@ pub(crate) fn entry_title(entry: &TimelineEntry) -> String {
     }
 }
 
-/// `+3 −1`, `deleted`, or an empty string.
+/// `+3 −1`, `deleted`, a note that the changes are unknown, or an empty string.
 pub(crate) fn entry_stats(entry: &TimelineEntry) -> String {
     if !entry.exists {
         return String::from("deleted");
+    }
+    if entry.unreadable {
+        return String::from(tr!("local_history.local_history.changes_unknown"));
     }
     match (entry.lines_added, entry.lines_removed) {
         (0, 0) => String::new(),

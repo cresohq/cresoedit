@@ -231,7 +231,7 @@ fn version_text(store: &HistoryStore, version: Option<&Version>) -> Result<Optio
     let version = version.ok_or_else(|| String::from("No earlier version was recorded"))?;
     store
         .text_of(version)
-        .map_err(|_| String::from("An earlier version is no longer stored"))
+        .map_err(|err| format!("An earlier version cannot be read: {err}"))
 }
 
 /// Maximal runs `(first, last)` of consecutive versions owned by `turn`.
