@@ -1,9 +1,11 @@
-//! Minimal, zero-dependency CLI argument parser for `creso`.
+//! Minimal, zero-dependency CLI argument parser for `cresocli`.
 
 use std::ffi::OsString;
 use std::fmt;
 
 use creso_agents::ProviderId;
+
+use crate::config::args::{self as config_args, ConfigCommand};
 
 /// Parsed CLI command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,8 +16,10 @@ pub(crate) enum CliAction {
     Version,
     /// List installed providers and read-only profile metadata.
     ListProviders,
-    /// Install the latest release over this program (`creso update`).
+    /// Install the latest release over this program (`cresocli update`).
     Update,
+    /// Show or change settings (`cresocli config`).
+    Config(ConfigCommand),
     /// Start an interactive chat session in the current directory.
     Chat(ChatOptions),
 }
@@ -29,6 +33,12 @@ pub(crate) struct ChatOptions {
     pub(crate) profile: Option<String>,
     /// Requested model ID (`--model <id>`).
     pub(crate) model: Option<String>,
+    /// Force plain-text line mode instead of the interactive TUI.
+    pub(crate) plain: bool,
+    /// Explicitly opt in to auto-approving unique `AllowOnce` permission requests for this chat.
+    pub(crate) skip_permissions: bool,
+    /// Enable cross-provider subagent delegation for this chat.
+    pub(crate) delegate: bool,
 }
 
 /// Error returned when CLI arguments are invalid.
@@ -42,6 +52,8 @@ pub(crate) enum ArgError {
     MissingValue(&'static str),
     /// `--provider` value did not match a known provider.
     UnknownProvider(String),
+    /// A word after `cresocli config` that is no command.
+    UnknownCommand(String),
     /// Unexpected positional argument.
     UnexpectedArgument(String),
 }
@@ -54,7 +66,11 @@ impl fmt::Display for ArgError {
             Self::MissingValue(flag) => write!(f, "missing value for {flag}"),
             Self::UnknownProvider(value) => write!(
                 f,
-                "unknown provider '{value}' (run `creso --list-providers` to see available providers)"
+                "unknown provider '{value}' (run `cresocli --list-providers` to see available providers)"
+            ),
+            Self::UnknownCommand(word) => write!(
+                f,
+                "unknown command '{word}' (run `cresocli config --help` to see the commands)"
             ),
             Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
         }
@@ -85,6 +101,7 @@ where
         let is_first = std::mem::replace(&mut first, false);
         match arg.as_str() {
             "update" if is_first => return parse_update(iter),
+            "config" if is_first => return config_args::parse(iter).map(CliAction::Config),
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
             "--list-providers" => list_providers = true,
@@ -100,6 +117,9 @@ where
                 let value = next_value(&mut iter, "--model")?;
                 opts.model = Some(value);
             }
+            "--plain" => opts.plain = true,
+            "--dangerously-skip-permissions" => opts.skip_permissions = true,
+            "--delegate" => opts.delegate = true,
             other => {
                 if let Some(value) = other.strip_prefix("--provider=") {
                     opts.provider = Some(parse_provider(value)?);
@@ -123,7 +143,7 @@ where
     }
 }
 
-/// Parses what follows `creso update`: nothing but `--help`.
+/// Parses what follows `cresocli update`: nothing but `--help`.
 fn parse_update<I, S>(mut rest: I) -> Result<CliAction, ArgError>
 where
     I: Iterator<Item = S>,
@@ -152,19 +172,22 @@ where
     raw.into().into_string().map_err(|_| ArgError::InvalidUtf8)
 }
 
-fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
+pub(crate) fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
     ProviderId::parse(raw).ok_or_else(|| ArgError::UnknownProvider(raw.to_owned()))
 }
 
-/// Static help text for `creso --help`.
+/// Static help text for `cresocli --help`.
 pub(crate) const fn help_text() -> &'static str {
-    "Usage: creso [OPTIONS]
-       creso update
+    "Usage: cresocli [OPTIONS]
+       cresocli update
+       cresocli config [COMMAND]
 
 Start a headless CresoEdit agent chat in the current directory.
 
 Commands:
-  update                 Install the latest release of creso
+  update                 Install the latest release of cresocli
+  config                 Show or change accounts, providers, and delegation
+                         (see `cresocli config --help`)
 
 Options:
   -h, --help             Print this help message and exit
@@ -173,15 +196,29 @@ Options:
       --provider <id>    Provider ID to start (e.g. codex, claude, cursor, antigravity)
       --profile <name>   Account profile ID or label (read-only lookup)
       --model <id>       Model ID override for the session
+      --plain            Use plain-text output instead of the interactive TUI
+      --dangerously-skip-permissions
+                         Auto-approve unique allow-once permission requests for this run only
+                         (prints a warning and logs every approval; plans still ask)
+      --delegate         Enable cross-provider subagent delegation for this chat
 
 Interactive commands:
+  /provider [id]         Switch provider (with in-memory history handoff)
+  /profile [name]        Switch account profile
+  /model [id]            Switch model for this chat
+  /usage                 Show tokens and quota windows
+  /delegate [on|off]     Toggle subagent delegation for this chat
+  /agents                Show running and completed subagents
   /cancel                Cancel the active turn (and deny any pending prompt)
+  /clear                 Clear the transcript view
+  /thinking              Toggle thinking block visibility (Ctrl+T)
+  /help                  Show shortcuts and commands
   /quit, /exit           Exit cleanly"
 }
 
-/// Static version text for `creso --version` (zero I/O or agent discovery).
+/// Static version text for `cresocli --version` (zero I/O or agent discovery).
 pub(crate) fn version_text() -> String {
-    format!("creso {}", creso_core::APP_VERSION)
+    format!("cresocli {}", creso_core::APP_VERSION)
 }
 
 #[cfg(test)]

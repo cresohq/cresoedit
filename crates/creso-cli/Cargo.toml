@@ -8,7 +8,7 @@ rust-version.workspace = true
 description = "Headless CLI for CresoEdit agent sessions (no GPUI or UI dependencies)"
 
 [[bin]]
-name = "creso"
+name = "cresocli"
 path = "src/main.rs"
 
 [lints]
@@ -19,7 +19,10 @@ async-signal.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
 creso-update.workspace = true
+crossterm.workspace = true
 futures-util.workspace = true
+ratatui.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

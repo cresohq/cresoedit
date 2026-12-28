@@ -10,7 +10,9 @@ use creso_agents::{AgentEvent, AgentHub, LocalSessionId, PLAN_CONTINUE_PROMPT, S
 use futures_util::StreamExt as _;
 
 use crate::events::{CliSessionState, flush_held, handle_event, show_front};
-use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::permissions::{
+    SKIP_PERMISSIONS_WARNING, deny_option_id, parse_permission_choice, reply_option_id,
+};
 use crate::prompts::PendingPrompt;
 
 enum LoopMessage {
@@ -83,6 +85,7 @@ pub(crate) fn run_chat<R>(
     stdin: R,
     out: &mut dyn Write,
     err: &mut dyn Write,
+    skip_permissions: bool,
 ) -> Result<(), String>
 where
     R: BufRead + Send + 'static,
@@ -115,7 +118,13 @@ where
         return Err(reason);
     }
 
+    if skip_permissions {
+        let _ = writeln!(err, "{SKIP_PERMISSIONS_WARNING}");
+        let _ = err.flush();
+    }
+
     let mut state = CliSessionState::default();
+    state.skip_permissions = skip_permissions;
     let control = HubControl {
         hub: &hub,
         local_id,
@@ -128,6 +137,11 @@ where
                 if let Err(io_err) = handle_event(&mut state, &event, out) {
                     state.failure = Some(format!("failed to write output: {io_err}"));
                     break;
+                }
+                for (request_id, option_id) in std::mem::take(&mut state.auto_approvals) {
+                    if let Err(msg) = control.respond_permission(request_id, option_id) {
+                        let _ = writeln!(err, "error: failed to send auto-approval: {msg}");
+                    }
                 }
                 if state.exited {
                     break;

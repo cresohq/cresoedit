@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import re
 import tempfile
 import unittest
@@ -120,7 +121,7 @@ class FormulaTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.formula = self.root / "tap" / "Formula" / "creso.rb"
+        self.formula = self.root / "tap" / "Formula" / "cresocli.rb"
 
     def write_sums(self, version):
         sums = {}
@@ -157,9 +158,27 @@ class FormulaTests(unittest.TestCase):
             self.assertIn("left unchanged", self.update(version))
         self.assertEqual(self.formula.read_text(encoding="utf-8"), text)
 
+    def test_the_old_name_leads_to_the_new_formula(self):
+        self.write_sums("3.6.0")
+        tap = self.formula.parent.parent
+        self.formula.parent.mkdir(parents=True)
+        old = self.formula.with_name("creso.rb")
+        old.write_text('class Creso < Formula\n  version "3.5.0"\nend\n', encoding="utf-8")
+        readme = tap / "README.md"
+        readme.write_text("## creso\n`brew install cresohq/tap/creso` cresohq/cresoedit\n", encoding="utf-8")
+        self.update("3.6.0")
+        self.assertFalse(old.exists())
+        self.assertTrue(self.formula.exists())
+        renames = tap / "formula_renames.json"
+        self.assertEqual(json.loads(renames.read_text(encoding="utf-8")), {"creso": "cresocli"})
+        self.assertEqual(
+            readme.read_text(encoding="utf-8"),
+            "## cresocli\n`brew install cresohq/tap/cresocli` cresohq/cresoedit\n",
+        )
+
     def test_refuses_a_missing_or_foreign_checksum(self):
         self.write_sums("3.6.0")
-        checksum = self.root / "creso-cli-3.6.0-macos-arm64.tar.gz.sha256"
+        checksum = self.root / "cresocli-3.6.0-macos-arm64.tar.gz.sha256"
         checksum.write_text(f"{'a' * 64}  other.tar.gz\n", encoding="utf-8")
         with self.assertRaisesRegex(followups.FollowupError, "not a checksum of"):
             self.update("3.6.0")
@@ -171,7 +190,7 @@ class FormulaTests(unittest.TestCase):
     def test_refuses_an_unexpected_formula_and_a_bad_version(self):
         self.write_sums("3.6.0")
         self.formula.parent.mkdir(parents=True)
-        self.formula.write_text("class Creso < Formula\nend\n", encoding="utf-8")
+        self.formula.write_text("class Cresocli < Formula\nend\n", encoding="utf-8")
         with self.assertRaisesRegex(followups.FollowupError, "one version line"):
             self.update("3.6.0")
         self.formula.unlink()

@@ -138,7 +138,7 @@ jobs:
             commit -am "cresoedit ${RELEASE_TAG#v}"
           git push origin HEAD
 
-  # The formula of the `creso` command. It pushes to the same tap as the cask, so it waits for that
+  # The formula of the `cresocli` command. It pushes to the same tap as the cask, so it waits for that
   # job, but a failed cask does not hold it back.
   homebrew-formula:
     needs: [extensions-released, homebrew-cask]
@@ -174,16 +174,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          mkdir "$RUNNER_TEMP/creso"
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'creso-cli-*' --dir "$RUNNER_TEMP/creso"
-          (cd "$RUNNER_TEMP/creso" && sha256sum --check ./*.sha256)
-          python3 -I app/scripts/release-followups.py formula "${RELEASE_TAG#v}" "$RUNNER_TEMP/creso" tap/Formula/creso.rb
+          mkdir "$RUNNER_TEMP/cresocli"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'cresocli-*' --dir "$RUNNER_TEMP/cresocli"
+          (cd "$RUNNER_TEMP/cresocli" && sha256sum --check ./*.sha256)
+          python3 -I app/scripts/release-followups.py formula "${RELEASE_TAG#v}" "$RUNNER_TEMP/cresocli" tap/Formula/cresocli.rb
           cd tap
-          # The first release adds the file, which a plain `git diff` would not show.
-          git add Formula/creso.rb
+          # The first release with this name adds files and removes the old formula, which a plain
+          # `git diff` would not show.
+          git add --all
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m "creso ${RELEASE_TAG#v}"
+            commit -m "cresocli ${RELEASE_TAG#v}"
           git push origin HEAD
 
   # The extension SDK has its own version; it is uploaded only when that version is new. The upload

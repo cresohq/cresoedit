@@ -1,22 +1,31 @@
-//! Headless CLI binary (`creso`) for CresoEdit agent sessions.
+//! Headless CLI binary (`cresocli`) for CresoEdit agent sessions.
 
 mod args;
+mod config;
+mod delegation;
 mod events;
+mod mcp_bridge;
 mod permissions;
 mod prompts;
 mod providers;
 mod sanitize;
 mod session;
+mod switching;
+mod tui;
 mod updates;
+mod wording;
 
 use std::ffi::OsString;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use args::{CliAction, help_text, parse_args, version_text};
 use creso_agents::AgentProfilesConfig;
 
 fn main() -> ExitCode {
+    if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
+        return ExitCode::from(code);
+    }
     let stdout = io::stdout();
     let stderr = io::stderr();
     let mut out = stdout.lock();
@@ -36,7 +45,7 @@ where
         Ok(action) => action,
         Err(parse_err) => {
             let _ = writeln!(err, "error: {parse_err}");
-            let _ = writeln!(err, "Run `creso --help` for usage.");
+            let _ = writeln!(err, "Run `cresocli --help` for usage.");
             return ExitCode::FAILURE;
         }
     };
@@ -56,6 +65,7 @@ where
             }
         }
         CliAction::Update => updates::run_update(out, err),
+        CliAction::Config(command) => config::run(command, out, err),
         CliAction::Chat(opts) => {
             let cwd = match std::env::current_dir() {
                 Ok(dir) => dir,
@@ -71,7 +81,7 @@ where
             let spec = match providers::resolve_launch_spec(&opts, &profiles, &cwd) {
                 Ok(spec) => spec,
                 Err(msg) => {
-                    let _ = writeln!(err, "error: {msg}");
+                    let _ = writeln!(err, "error: {}", wording::for_terminal(&msg));
                     return ExitCode::FAILURE;
                 }
             };
@@ -79,14 +89,19 @@ where
             if let Some(notice) = updates.known() {
                 let _ = writeln!(err, "{notice}");
             }
-            let result = session::run_chat(spec, stdin, out, err);
+            let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
+            let result = if use_tui {
+                tui::run_tui(spec, opts.skip_permissions, opts.delegate)
+            } else {
+                session::run_chat(spec, stdin, out, err, opts.skip_permissions)
+            };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");
             }
             match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(msg) => {
-                    let _ = writeln!(err, "error: {msg}");
+                    let _ = writeln!(err, "error: {}", wording::for_terminal(&msg));
                     ExitCode::FAILURE
                 }
             }
@@ -116,7 +131,7 @@ mod tests {
         let code = run(["--help"], Cursor::new(""), &mut out, &mut err);
         assert_eq!(code, ExitCode::SUCCESS);
         let text = String::from_utf8_lossy(&out);
-        assert!(text.contains("Usage: creso"));
+        assert!(text.contains("Usage: cresocli"));
         assert!(text.contains("--list-providers"));
         assert_eq!(err, [] as [u8; 0]);
     }
@@ -128,7 +143,7 @@ mod tests {
         let code = run(["-V"], Cursor::new(""), &mut out, &mut err);
         assert_eq!(code, ExitCode::SUCCESS);
         let text = String::from_utf8_lossy(&out);
-        assert!(text.contains("creso "));
+        assert!(text.contains("cresocli "));
         assert!(text.contains(creso_core::APP_VERSION));
         assert_eq!(err, [] as [u8; 0]);
     }

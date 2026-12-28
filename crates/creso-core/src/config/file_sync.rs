@@ -11,7 +11,7 @@ use toml::{Table, Value};
 use tracing::warn;
 
 use super::{AppConfig, ConfigNotice, LoadedConfig};
-use crate::{CoreError, DiskStamp};
+use crate::{CoreError, DiskStamp, with_settings_lock};
 
 /// Settings on disk that differ from what the app last knew.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +86,11 @@ impl ConfigFileSync {
     ///
     /// Returns [`CoreError`] if saving fails; the file is then left as it was.
     pub fn write(&mut self, ours: &AppConfig) -> Result<WriteOutcome, CoreError> {
+        let path = self.path.clone();
+        with_settings_lock(&path, || self.write_locked(ours))
+    }
+
+    fn write_locked(&mut self, ours: &AppConfig) -> Result<WriteOutcome, CoreError> {
         let ours = ours.normalized();
         let stamp = DiskStamp::read(&self.path);
         let mut notice = None;

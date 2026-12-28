@@ -121,7 +121,7 @@ impl DelegationTarget {
         }
     }
 
-    fn sanitize(&mut self) {
+    pub(crate) fn sanitize(&mut self) {
         self.provider = self.provider.trim().to_ascii_lowercase();
         self.profile = self
             .profile

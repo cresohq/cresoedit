@@ -4,7 +4,7 @@
 //! every function that touches the network or the disk blocks and belongs on a background
 //! thread.
 //!
-//! It also updates the `creso` command on Linux and macOS ([`apply_cli_update`]).
+//! It also updates the `cresocli` command on Linux and macOS ([`apply_cli_update`]).
 //!
 //! macOS updates of the app go through Sparkle and do not use this crate. Windows updates must be
 //! signed with [`WINDOWS_RELEASE_KEY`].

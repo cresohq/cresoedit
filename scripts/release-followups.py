@@ -3,8 +3,9 @@
 
   readme VERSION [README]           Point the README download links at VERSION.
   cask VERSION SHA256 CASK          Set version and sha256 in the Homebrew cask.
-  formula VERSION SUMS FORMULA      Write the Homebrew formula of `creso` from its template, with
-                                    the checksums from the release's .sha256 files in SUMS.
+  formula VERSION SUMS FORMULA      Write the Homebrew formula of `cresocli` from its template, with
+                                    the checksums from the release's .sha256 files in SUMS, and
+                                    move the tap from the old name `creso` to it.
   announcement VERSION NOTES        Print the Discussions announcement for VERSION.
 
 `readme`, `cask`, and `formula` never move a file back to an older version: they leave it unchanged
@@ -12,6 +13,7 @@ and say so. They exit with 1 when the file does not look as expected, so a workf
 committing a broken file.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -103,12 +105,14 @@ def update_cask(text, version, sha256):
     return text, current
 
 
-FORMULA_TEMPLATE = Path(__file__).resolve().parent.parent / "packaging" / "homebrew" / "creso.rb"
-# The packages of the `creso` command (scripts/package-cli.sh), by placeholder in the template.
+FORMULA_TEMPLATE = Path(__file__).resolve().parent.parent / "packaging" / "homebrew" / "cresocli.rb"
+# The name of the formula in 4.6.0, the only release with it.
+OLD_FORMULA = "creso"
+# The packages of the `cresocli` command (scripts/package-cli.sh), by placeholder in the template.
 FORMULA_PACKAGES = {
-    "@SHA256_MACOS_ARM64@": "creso-cli-{v}-macos-arm64.tar.gz",
-    "@SHA256_LINUX_X86_64@": "creso-cli-{v}-linux-x86_64.tar.gz",
-    "@SHA256_LINUX_AARCH64@": "creso-cli-{v}-linux-aarch64.tar.gz",
+    "@SHA256_MACOS_ARM64@": "cresocli-{v}-macos-arm64.tar.gz",
+    "@SHA256_LINUX_X86_64@": "cresocli-{v}-linux-x86_64.tar.gz",
+    "@SHA256_LINUX_AARCH64@": "cresocli-{v}-linux-aarch64.tar.gz",
 }
 
 
@@ -136,6 +140,27 @@ def fill_formula(template, version, checksums):
     return text
 
 
+def rename_old_formula(path):
+    """Moves a tap that still has the formula under its old name `creso` over to `path`.
+
+    With `formula_renames.json`, `brew upgrade` replaces an installed `creso` by `cresocli`."""
+    formula = Path(path)
+    tap = formula.parent.parent
+    old = formula.with_name(f"{OLD_FORMULA}.rb")
+    if not old.exists():
+        return
+    renames_file = tap / "formula_renames.json"
+    renames = json.loads(renames_file.read_text(encoding="utf-8")) if renames_file.exists() else {}
+    renames[OLD_FORMULA] = formula.stem
+    renames_file.write_text(json.dumps(renames, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    readme = tap / "README.md"
+    if readme.exists():
+        text = readme.read_text(encoding="utf-8")
+        readme.write_text(re.sub(rf"(?<![\w-]){OLD_FORMULA}(?![\w-])", formula.stem, text), encoding="utf-8")
+    old.unlink()
+    print(f"{old} renamed to {formula.stem}")
+
+
 def write_formula(version, folder, path):
     """Writes the formula (creating it for the first release) unless it is on `version` or newer."""
     file = Path(path)
@@ -147,6 +172,7 @@ def write_formula(version, folder, path):
         current = versions[0][1]
         if parse_version(current) >= parse_version(version):
             print(f"{path} already names {current}; left unchanged.")
+            rename_old_formula(path)
             return
     names = [package.format(v=version) for package in FORMULA_PACKAGES.values()]
     checksums = {name: read_checksum(folder, name) for name in names}
@@ -154,6 +180,7 @@ def write_formula(version, folder, path):
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding="utf-8")
     print(f"{path}: {current} -> {version}")
+    rename_old_formula(path)
 
 
 def highlights(notes):

@@ -51,8 +51,10 @@ Besides the web app there is a native app for Android 8 and newer and for iPhone
 Google asks new developers to have at least 12 people test an app for 14 days in a row before everyone may get it on Google Play. Until then, the app is for testers, and anyone can become one:
 
 1. Join the [CresoEdit Android Testers](https://groups.google.com/g/cresoedit-android-testers/about) group with the Google account you use in the Play Store on your phone. Other members cannot see who is in the group.
-2. The test has not started yet. When it does, this page shows the link where you confirm that you take part and install the app from Google Play. Updates come from there, too.
+2. Open the [test page on Google Play](https://play.google.com/apps/testing/dev.creso.edit) with the same account, confirm that you take part, and install the app from there. If the page says the app is not available, check that you joined the group with this account. Updates come from Google Play, too.
 3. Please stay in the test for at least 14 days, even if you do not use the app every day.
+
+The test version is 1.0.1. It cannot [talk to your agents](#talk-to-your-agents-live) yet.
 
 Without Google Play, you can [build the app from the source code](https://github.com/cresohq/cresoedit/tree/main/mobile#building-for-android).
 

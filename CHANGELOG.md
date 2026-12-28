@@ -8,6 +8,18 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- `cresocli` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode). Thanks @triadwoozie for the contribution (#737).
+- `cresocli` now supports an explicit opt-in `--dangerously-skip-permissions` flag for a single run (prints a warning, auto-approves only unique allow-once requests, logs every approval, never writes desktop config, and still asks for plans and unrecognized requests). Thanks @triadwoozie for the contribution (#740).
+- `cresocli` can switch the provider, account, or model inside a chat with `/provider`, `/profile`, and `/model`, takes the conversation along, shows token use and quotas with `/usage`, and offers to switch when a usage limit is reached. Thanks @triadwoozie for the contribution (#738).
+- `cresocli --delegate` lets the agent hand subtasks to the agents allowed under Settings → Delegation, asks you about their permissions in the same chat, and lists them with `/agents`. Thanks @triadwoozie for the contribution (#739).
+- `cresocli config` shows and changes accounts, providers, default models, and delegation from the terminal, so you can set up `cresocli` without the app. An open app takes the changes over and keeps its own.
+
+### Changes
+
+- The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
+
 ### Performance
 
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
@@ -26,7 +38,7 @@ announcement start with these bullets.
   - Local History shows **changes unknown** for versions it cannot read, instead of 0 changed lines.
   - Creso Pilot says when its results, manual tests, or `workflow.md` cannot be read, when a merged issue could not be closed, and when it could not check an agent's commits, instead of "No changes were committed".
   - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
-  - `creso` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
+  - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 

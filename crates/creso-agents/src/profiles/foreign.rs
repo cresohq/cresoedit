@@ -142,6 +142,16 @@ pub(super) fn merge(root: &mut Value, overlay: &Value, default_replaced: bool) {
     }
 }
 
+/// Drops the kept default provider, because the user picked one this build knows.
+pub(super) fn forget_default(overlay: &mut Value) {
+    if let Some(entries) = overlay.as_object_mut() {
+        entries.remove(DEFAULT_PROVIDER);
+        if entries.is_empty() {
+            *overlay = Value::Null;
+        }
+    }
+}
+
 fn take_foreign_keys(map: Option<&mut Value>) -> Option<Map<String, Value>> {
     let map = map?.as_object_mut()?;
     let keys: Vec<String> = map.keys().filter(|key| is_foreign(key)).cloned().collect();

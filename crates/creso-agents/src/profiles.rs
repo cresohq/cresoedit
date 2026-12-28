@@ -4,20 +4,22 @@
 //! backed up and replaced with defaults (see `storage`). Entries of providers this build does not
 //! know are kept (see `foreign`).
 
+mod file_sync;
 mod folder_move;
 mod foreign;
 mod launch_env;
+mod merge;
 mod ollama;
 mod servers;
 mod storage;
 
+pub use file_sync::{ProfilesChange, ProfilesDiskCheck, ProfilesFileSync, ProfilesWrite};
 pub use servers::ChatStartOptions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use creso_core::sharing::keep_copy;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -159,17 +161,16 @@ impl AgentProfilesConfig {
     /// A file that exists but cannot be read or parsed is kept as an `agents-recovery*.json`
     /// backup next to it first, so the next save does not overwrite the user's settings.
     pub fn load_from(path: &Path) -> Self {
-        let mut config = storage::read(path).map_or_else(Self::default, |raw| {
+        Self::load_with_backup(path).0
+    }
+
+    /// [`Self::load_from`], and whether the file is unusable but backed up, so a save may
+    /// replace it.
+    fn load_with_backup(path: &Path) -> (Self, bool) {
+        let (raw, mut backed_up) = storage::read(path);
+        let mut config = raw.map_or_else(Self::default, |raw| {
             Self::parse(&raw).unwrap_or_else(|err| {
-                if let Err(backup_err) =
-                    keep_copy(path, storage::RECOVERY_PREFIX, ".json", raw.as_bytes())
-                {
-                    warn!(
-                        path = %path.display(),
-                        ?backup_err,
-                        "Failed to preserve unreadable agents.json"
-                    );
-                }
+                backed_up = storage::back_up(path, raw.as_bytes());
                 warn!(
                     path = %path.display(),
                     error = %err,
@@ -179,11 +180,14 @@ impl AgentProfilesConfig {
             })
         });
         config.ensure_defaults();
-        config
+        (config, backed_up)
     }
 
     fn parse(raw: &str) -> Result<Self, AgentError> {
-        let mut value: serde_json::Value = serde_json::from_str(raw)?;
+        Self::from_json(serde_json::from_str(raw)?)
+    }
+
+    fn from_json(mut value: serde_json::Value) -> Result<Self, AgentError> {
         let foreign = foreign::split(&mut value);
         let mut config: Self = serde_json::from_value(value)?;
         config.foreign = foreign;
@@ -229,30 +233,24 @@ impl AgentProfilesConfig {
     ///
     /// Returns [`AgentError::Io`] or [`AgentError::Json`] if writing fails.
     pub fn save_to(&self, path: &Path) -> Result<(), AgentError> {
+        let serialized = serde_json::to_string_pretty(&self.to_json()?)?;
+        storage::write_atomically(path, serialized.as_bytes())
+    }
+
+    /// The settings as saved, with the entries of providers this build does not know.
+    fn to_json(&self) -> Result<serde_json::Value, AgentError> {
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         // Model server profiles follow their settings; they are added again on load.
         normalized
             .profiles
             .retain(|profile| !profile.is_model_server());
-        let serialized = if self.foreign.is_null() {
-            serde_json::to_string_pretty(&normalized)?
-        } else {
-            let mut value = serde_json::to_value(&normalized)?;
+        let mut value = serde_json::to_value(&normalized)?;
+        if !self.foreign.is_null() {
             let default_replaced = self.default_provider == FALLBACK_DEFAULT_PROVIDER;
             foreign::merge(&mut value, &self.foreign, default_replaced);
-            serde_json::to_string_pretty(&value)?
-        };
-        storage::write_atomically(path, serialized.as_bytes())
-    }
-
-    /// Persists the configuration to the platform default path.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AgentError`] if writing fails.
-    pub fn save_default(&self) -> Result<(), AgentError> {
-        self.save_to(&Self::default_path())
+        }
+        Ok(value)
     }
 
     /// Ensures every built-in provider has at least one default profile and a valid active pointer.
@@ -317,6 +315,12 @@ impl AgentProfilesConfig {
         ALL_PROVIDERS
             .into_iter()
             .filter(|&provider| self.is_provider_enabled(provider))
+    }
+
+    /// Picks the provider new chats start with, also in place of one this build does not know.
+    pub fn set_default_provider(&mut self, provider: ProviderId) {
+        self.default_provider = provider;
+        foreign::forget_default(&mut self.foreign);
     }
 
     /// Lists all profiles configured for a provider.
@@ -519,6 +523,11 @@ impl AgentProfilesConfig {
         if !trimmed.is_empty() {
             self.preferred_models.insert(provider, trimmed.to_owned());
         }
+    }
+
+    /// Forgets the global fallback model for `provider`, so its CLI picks one again.
+    pub fn clear_preferred_model(&mut self, provider: ProviderId) {
+        self.preferred_models.remove(&provider);
     }
 
     /// Returns the last user-selected config values for `provider` (global fallback).

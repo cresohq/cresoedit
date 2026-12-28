@@ -41,7 +41,7 @@ pub use knowledge::{
     record_readiness, target_problems,
 };
 pub use note::{next_note, wire_with_note};
-pub use permission::{answer_routed_permission, surface_prompt_of};
+pub use permission::{answer_routed_permission, routed_child, surface_prompt_of};
 pub use routing::{
     ChildChange, cancel_orphans, cancel_runs_of, child_change, end_foreground_runs, fail_child,
     finish_child_turn, is_child, mirror_child_change, stop_run,

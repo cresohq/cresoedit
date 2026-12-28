@@ -5,6 +5,7 @@
 
 use std::collections::VecDeque;
 
+use creso_agents::delegation::routed_child;
 use creso_agents::{AgentPlan, PermissionRequest};
 
 use crate::permissions::{
@@ -27,6 +28,14 @@ impl PendingPrompt {
             (Self::Plan(a), Self::Plan(b)) => a.request_id == b.request_id,
             _ => false,
         }
+    }
+
+    const fn is_plan(&self) -> bool {
+        matches!(self, Self::Plan(_))
+    }
+
+    fn is_from_subagent(&self) -> bool {
+        matches!(self, Self::Permission(request) if routed_child(&request.request_id).is_some())
     }
 
     const fn question(&self) -> &'static str {
@@ -95,16 +104,38 @@ impl PromptQueue {
 
     /// Drops the permissions, which end with their turn, and returns whether there were any.
     ///
-    /// Plans stay: Cursor ends its turn while a plan still waits for approval.
+    /// Plans stay: Cursor ends its turn while a plan still waits for approval. Requests of
+    /// background subagents stay too, they outlive the turn that started them.
     pub(crate) fn clear_permissions(&mut self) -> bool {
         let before = self.prompts.len();
         self.prompts
-            .retain(|prompt| matches!(prompt, PendingPrompt::Plan(_)));
+            .retain(|prompt| prompt.is_plan() || prompt.is_from_subagent());
         self.prompts.len() != before
     }
 
+    /// Whether the permission request `request_id` waits here.
+    pub(crate) fn has_permission(&self, request_id: &str) -> bool {
+        self.prompts.iter().any(|prompt| {
+            matches!(prompt, PendingPrompt::Permission(request) if request.request_id == request_id)
+        })
+    }
+
+    /// Drops every subagent request except `keep`. Returns whether that removed the front prompt.
+    pub(crate) fn keep_subagent_request(&mut self, keep: Option<&str>) -> bool {
+        let stale = |prompt: &PendingPrompt| {
+            prompt.is_from_subagent()
+                && !matches!(
+                    prompt,
+                    PendingPrompt::Permission(request) if Some(request.request_id.as_str()) == keep
+                )
+        };
+        let front_removed = self.front().is_some_and(stale);
+        self.prompts.retain(|prompt| !stale(prompt));
+        front_removed
+    }
+
     /// Number of prompts behind the front one.
-    fn waiting(&self) -> usize {
+    pub(crate) fn waiting(&self) -> usize {
         self.prompts.len().saturating_sub(1)
     }
 }

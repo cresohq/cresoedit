@@ -34,11 +34,11 @@ Library crates (no UI):
 - `creso-media`: video playback through the system `ffmpeg`/`ffprobe`; no codecs in the binary.
 - `creso-ssh`: remote projects (`ssh://host/path`). Other crates route remote paths through its connection registry and never fall back to local execution.
 - `creso-setup`: per-user Windows setup program; touches only files and registry entries its install record names.
-- `creso-update`: in-app updates of the Linux packages and of the `creso` command (macOS app updates: Sparkle in `creso-ui`).
+- `creso-update`: in-app updates of the Linux packages and of the `cresocli` command (macOS app updates: Sparkle in `creso-ui`).
 
 UI and programs:
 - `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, extensions, Git, Pilot, terminal.
-- `creso-cli`: agent chat in the terminal (binary `creso`); never depends on `creso-kit*` or `creso-ui*`.
+- `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`.
 - `creso-app`: thin binary entrypoint (`cresoedit`).
 
 UI kit (`kit/`, crates `creso-kit*`): engine, platform layers, renderers, controls, editor, and icons, grown out of GPUI, GPUI Fast, and GPUI Kit. Read [`kit/README.md`](kit/README.md) before you change it. It is normal code of this repository, with these differences:

@@ -30,6 +30,13 @@ pub(super) fn parse_routed_permission(request_id: &str) -> Option<(LocalSessionI
     Some((child.parse().ok()?, original))
 }
 
+/// The subagent session that raised the permission prompt `request_id` of a delegating chat, or
+/// `None` when the prompt is the chat's own.
+#[must_use]
+pub fn routed_child(request_id: &str) -> Option<LocalSessionId> {
+    parse_routed_permission(request_id).map(|(child, _)| child)
+}
+
 /// Whether `request` in the delegating chat came from subagent session `child`.
 #[must_use]
 pub(super) fn is_routed_from(request: &PermissionRequest, child: LocalSessionId) -> bool {

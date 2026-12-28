@@ -4,7 +4,8 @@
 //! external edit it has not seen yet instead of overwriting it. One `notify` watch on the config
 //! folder (events for other files are dropped in the callback) wakes a loop that checks the
 //! file on the background executor: CresoEdit's own writes cost one `stat`, an external edit is
-//! merged into the shared config and every window. While nothing changes the loop waits.
+//! merged into the shared config and every window. While nothing changes the loop waits. The same
+//! watch reports changes of `agents.json` to [`super::profiles_sync`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -17,10 +18,11 @@ use creso_ui_shared::coalesced_writer::CoalescedWriter;
 use notify::{EventKind, RecursiveMode, Watcher as _};
 use tracing::{debug, info, warn};
 
+use super::profiles_sync::ProfilesEvent;
 use super::{AppState, open_windows};
 
 /// Lets editors that write a file in several steps finish before it is read.
-const SETTLE_DELAY: Duration = Duration::from_millis(150);
+pub(super) const SETTLE_DELAY: Duration = Duration::from_millis(150);
 
 enum SyncEvent {
     /// The watcher saw `config.toml` change.
@@ -42,6 +44,7 @@ fn lock(sync: &SharedSync) -> MutexGuard<'_, ConfigFileSync> {
 pub(super) fn start(
     initial: &AppConfig,
     replace_unreadable: bool,
+    profile_events: async_channel::Sender<ProfilesEvent>,
     cx: &App,
 ) -> CoalescedWriter<AppConfig> {
     let path = AppConfig::default_config_path();
@@ -66,7 +69,7 @@ pub(super) fn start(
         };
         let _ = writer_tx.try_send(event);
     });
-    cx.spawn(async move |cx| watch(path, sync, tx, rx, cx).await)
+    cx.spawn(async move |cx| watch(path, sync, tx, profile_events, rx, cx).await)
         .detach();
     writer
 }
@@ -79,12 +82,13 @@ async fn watch(
     path: PathBuf,
     sync: SharedSync,
     tx: async_channel::Sender<SyncEvent>,
+    profile_events: async_channel::Sender<ProfilesEvent>,
     rx: async_channel::Receiver<SyncEvent>,
     cx: &AsyncApp,
 ) {
     let watcher = cx
         .background_executor()
-        .spawn(async move { start_watcher(&path, tx) })
+        .spawn(async move { start_watcher(&path, tx, profile_events) })
         .await;
     if let Err(err) = &watcher
         && !cfg!(test)
@@ -137,6 +141,7 @@ fn handle(event: SyncEvent, cx: &AsyncApp) -> bool {
 fn start_watcher(
     path: &Path,
     tx: async_channel::Sender<SyncEvent>,
+    profile_events: async_channel::Sender<ProfilesEvent>,
 ) -> notify::Result<notify::RecommendedWatcher> {
     // On macOS the watcher delivers events from its own thread, which the test scheduler
     // rejects; tests drive `ConfigFileSync` directly.
@@ -148,9 +153,22 @@ fn start_watcher(
     };
     std::fs::create_dir_all(dir)?;
     let name: OsString = name.to_owned();
+    // `agents.json` is in the same folder.
+    let profiles_name = creso_agents::AgentProfilesConfig::default_path()
+        .file_name()
+        .map(OsString::from);
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if event.is_ok_and(|event| touches(&event, &name)) {
+        let Ok(event) = event else {
+            return;
+        };
+        if touches(&event, &name) {
             let _ = tx.try_send(SyncEvent::FileEvent);
+        }
+        if profiles_name
+            .as_ref()
+            .is_some_and(|name| touches(&event, name))
+        {
+            let _ = profile_events.try_send(ProfilesEvent::File);
         }
     })?;
     watcher.watch(dir, RecursiveMode::NonRecursive)?;
@@ -214,9 +232,14 @@ fn apply_config_change(change: ConfigChange, cx: &mut App) {
 
 /// Shows that an external edit left `config.toml` unusable; the settings stay as they are.
 fn show_notice(notice: &ConfigNotice, cx: &mut App) {
+    show_error(&notice.message(), cx);
+}
+
+/// Shows `message` as an error in every window.
+pub(super) fn show_error(message: &str, cx: &mut App) {
     for target in open_windows(cx) {
         target.update(cx, |ws, _, cx| {
-            ws.set_error(notice.message());
+            ws.set_error(message.to_owned());
             cx.notify();
         });
     }

@@ -1,12 +1,14 @@
-//! Pure event rendering and state tracking for a `creso` chat session.
+//! Pure event rendering and state tracking for a `cresocli` chat session.
 
 use std::collections::HashMap;
 use std::io::{self, Write};
 
 use creso_agents::{AgentEvent, ConfigOption, ToolCallInfo, ToolCallStatus};
 
+use crate::permissions::{auto_approve_option_id, format_auto_approved_log};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
+use crate::wording::for_terminal;
 
 const PROMPT_CLOSED: &str = "[pending prompt closed — turn ended]";
 
@@ -47,8 +49,12 @@ pub(crate) struct CliSessionState {
     tools: HashMap<String, (String, ToolCallStatus)>,
     /// Whether the underlying agent subprocess exited.
     pub(crate) exited: bool,
-    /// First fatal start/exit error reason so `creso` exits non-zero.
+    /// First fatal start/exit error reason so `cresocli` exits non-zero.
     pub(crate) failure: Option<String>,
+    /// Explicit opt-in flag from `--dangerously-skip-permissions`.
+    pub(crate) skip_permissions: bool,
+    /// Pending `(request_id, option_id)` auto-approvals to send back to the agent hub.
+    pub(crate) auto_approvals: Vec<(String, String)>,
 }
 
 /// Applies a single [`AgentEvent`] to `state` and writes sanitized plain-text output to `out`.
@@ -86,7 +92,7 @@ pub(crate) fn handle_event(
         | AgentEvent::ThinkingDelta { .. }
         | AgentEvent::ToolCallUpdated { .. } => print_output(state, event, out)?,
         AgentEvent::PermissionRequested { request, .. } => {
-            show_prompt(state, PendingPrompt::Permission(request.clone()), out)?;
+            handle_permission_requested(state, request, out)?;
         }
         AgentEvent::PlanRequested { plan, .. } => {
             show_prompt(state, PendingPrompt::Plan(plan.clone()), out)?;
@@ -108,11 +114,11 @@ pub(crate) fn handle_event(
         AgentEvent::Error { message, .. } => {
             release_held(state, out)?;
             finish_stream(state, out)?;
-            let clean = sanitize_multiline(message);
+            let message = for_terminal(message);
             if !state.connected && state.failure.is_none() {
-                state.failure = Some(sanitize_line(message));
+                state.failure = Some(sanitize_line(&message));
             }
-            writeln!(out, "[error] {clean}")?;
+            writeln!(out, "[error] {}", sanitize_multiline(&message))?;
             // The error may be recoverable, so open prompts still wait for their answer.
             show_front(state, out)?;
         }
@@ -235,6 +241,26 @@ fn print_thinking_delta(
     }
     write!(out, "{clean}")?;
     out.flush()
+}
+
+fn handle_permission_requested(
+    state: &mut CliSessionState,
+    request: &creso_agents::PermissionRequest,
+    out: &mut dyn Write,
+) -> io::Result<()> {
+    if state.skip_permissions
+        && let Some(option_id) = auto_approve_option_id(request)
+    {
+        let log = format_auto_approved_log(request);
+        finish_stream(state, out)?;
+        writeln!(out, "{log}")?;
+        out.flush()?;
+        state
+            .auto_approvals
+            .push((request.request_id.clone(), option_id));
+        return Ok(());
+    }
+    show_prompt(state, PendingPrompt::Permission(request.clone()), out)
 }
 
 fn show_prompt(

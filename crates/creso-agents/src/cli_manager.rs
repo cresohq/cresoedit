@@ -328,18 +328,11 @@ pub fn spawn_account_login(
     tx: Sender<CliTaskEvent>,
 ) -> Result<AccountLogin, AgentError> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
-    let attempts: &'static [&'static [&'static str]] = match provider {
-        ProviderId::Antigravity => &[&["acp", "--login"]],
-        ProviderId::Claude if is_direct_claude_cli(binary_path) => &[&["auth", "login"]],
-        ProviderId::Claude => &[&["--cli", "auth", "login"]],
-        ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => &[&["login"]],
-        ProviderId::Grok => &[&["login"], &["login", "--device-auth"]],
-        ProviderId::OpenCode | ProviderId::Pi | ProviderId::Qwen => {
-            return Err(AgentError::Unsupported(terminal_login_message(
-                provider,
-                &env_overrides,
-            )));
-        }
+    let Some(attempts) = login_attempts(provider, binary_path) else {
+        return Err(AgentError::Unsupported(terminal_login_message(
+            provider,
+            &env_overrides,
+        )));
     };
     let (login, input) = if provider == ProviderId::Antigravity {
         let (sender, receiver) = async_channel::bounded(1);
@@ -360,6 +353,69 @@ pub fn spawn_account_login(
         tx,
     )?;
     Ok(login)
+}
+
+/// The arguments of the provider's sign-in, tried in order until one succeeds; `None` for CLIs
+/// that only sign in from a terminal.
+fn login_attempts(
+    provider: ProviderId,
+    binary_path: &Path,
+) -> Option<&'static [&'static [&'static str]]> {
+    match provider {
+        ProviderId::Antigravity => Some(&[&["acp", "--login"]]),
+        ProviderId::Claude if is_direct_claude_cli(binary_path) => Some(&[&["auth", "login"]]),
+        ProviderId::Claude => Some(&[&["--cli", "auth", "login"]]),
+        ProviderId::Codex | ProviderId::Cursor | ProviderId::Copilot => Some(&[&["login"]]),
+        ProviderId::Grok => Some(&[&["login"], &["login", "--device-auth"]]),
+        ProviderId::OpenCode | ProviderId::Pi | ProviderId::Qwen => None,
+    }
+}
+
+/// A sign-in that runs in the user's terminal, see [`terminal_login`].
+#[derive(Debug)]
+pub struct TerminalLogin {
+    /// The commands to run in order until one succeeds. They use the terminal of this process.
+    pub commands: Vec<Command>,
+    /// What to do once the CLI is open, for one that has no sign-in command.
+    pub hint: Option<&'static str>,
+}
+
+/// The provider's native account sign-in for a program that itself runs in a terminal.
+pub fn terminal_login(
+    provider: ProviderId,
+    binary_path: &Path,
+    profile: Option<&AccountProfile>,
+) -> TerminalLogin {
+    const OPENCODE: &[&[&str]] = &[&["auth", "login"]];
+    const INTERACTIVE: &[&[&str]] = &[&[]];
+    let (fallback, hint) = match provider {
+        ProviderId::Pi => (
+            INTERACTIVE,
+            Some("Use /login in pi to connect a model provider, then leave it with /quit."),
+        ),
+        ProviderId::Qwen => (
+            INTERACTIVE,
+            Some("Use /auth in qwen to sign in, then leave it with /quit."),
+        ),
+        _ => (OPENCODE, None),
+    };
+    let attempts = login_attempts(provider, binary_path).unwrap_or(fallback);
+    let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
+    let commands = attempts
+        .iter()
+        .map(|args| {
+            let mut command = build_cli_command(binary_path, args, false, &env_overrides);
+            command
+                .stdin(Stdio::inherit())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit());
+            // Without a flag the CLI shares this console instead of getting none.
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut command, 0);
+            command
+        })
+        .collect();
+    TerminalLogin { commands, hint }
 }
 
 /// Explains how to sign in from a terminal, naming the profile directory for isolated accounts.

@@ -158,7 +158,7 @@ lint_sources() {
     python3 -I scripts/test-ios-release.py
     python3 -I scripts/mobile-release.py check
 
-    echo "==> Testing the creso package scripts"
+    echo "==> Testing the cresocli package scripts"
     python3 -I scripts/test-package-cli.py
 
     echo "==> Testing the build cache cleanup"
