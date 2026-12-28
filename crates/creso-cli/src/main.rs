@@ -7,6 +7,7 @@ mod prompts;
 mod providers;
 mod sanitize;
 mod session;
+mod switching;
 mod tui;
 mod updates;
 

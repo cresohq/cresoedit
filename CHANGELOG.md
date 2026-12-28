@@ -11,6 +11,7 @@ announcement start with these bullets.
 ### Features
 
 - `creso` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode).
+- `creso` now supports in-harness `/provider`, `/profile`, `/model`, and `/usage` commands with in-memory history handoff and usage-limit switch prompts.
 
 ## 4.6.0
 

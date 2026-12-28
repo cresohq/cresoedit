@@ -1,0 +1,114 @@
+//! Keyboard handling for permission and plan approval overlays.
+
+use creso_agents::{AgentPlan, PLAN_CONTINUE_PROMPT, PermissionRequest};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use super::app::{AppAction, TuiApp};
+use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
+use crate::prompts::PendingPrompt;
+
+impl TuiApp {
+    pub(super) fn handle_prompt_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+        if key.modifiers.contains(KeyModifiers::CONTROL)
+            || key.modifiers.contains(KeyModifiers::ALT)
+        {
+            return Vec::new();
+        }
+        let Some(front) = self.prompts.front().cloned() else {
+            return Vec::new();
+        };
+        if !matches!(
+            key.code,
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+        ) && self.prompt_guard_active()
+        {
+            self.prompt_shown_at = Some(std::time::Instant::now());
+            return Vec::new();
+        }
+        match front {
+            PendingPrompt::Permission(req) => self.handle_permission_key(key, &req),
+            PendingPrompt::Plan(plan) => self.handle_plan_key(key, &plan),
+        }
+    }
+
+    fn handle_permission_key(&mut self, key: KeyEvent, req: &PermissionRequest) -> Vec<AppAction> {
+        let total = req.options.len() + 1;
+        match key.code {
+            KeyCode::Up => {
+                self.prompt_cursor = self.prompt_cursor.saturating_sub(1);
+                Vec::new()
+            }
+            KeyCode::Down => {
+                if self.prompt_cursor + 1 < total {
+                    self.prompt_cursor += 1;
+                }
+                Vec::new()
+            }
+            KeyCode::Esc | KeyCode::Char('n' | 'N') => self.answer_permission_deny(req),
+            KeyCode::Char('y' | 'Y') => {
+                parse_permission_choice("y", &req.options).map_or_default(|reply| {
+                    self.finish_permission(req, reply_option_id(reply, &req.options))
+                })
+            }
+            KeyCode::Char(ch) if ch.is_ascii_digit() => {
+                let raw = ch.to_string();
+                parse_permission_choice(&raw, &req.options).map_or_default(|reply| {
+                    self.finish_permission(req, reply_option_id(reply, &req.options))
+                })
+            }
+            KeyCode::Enter => {
+                if let Some(option) = req.options.get(self.prompt_cursor) {
+                    self.finish_permission(req, option.option_id.clone())
+                } else {
+                    self.answer_permission_deny(req)
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn finish_permission(&mut self, req: &PermissionRequest, option_id: String) -> Vec<AppAction> {
+        self.prompts.pop();
+        self.focus_front_prompt();
+        vec![AppAction::RespondPermission {
+            request_id: req.request_id.clone(),
+            option_id,
+        }]
+    }
+
+    fn answer_permission_deny(&mut self, req: &PermissionRequest) -> Vec<AppAction> {
+        let option_id = deny_option_id(&req.options);
+        self.finish_permission(req, option_id)
+    }
+
+    fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) -> Vec<AppAction> {
+        match key.code {
+            KeyCode::Char('y' | 'Y') => self.answer_plan(plan, true),
+            KeyCode::Esc | KeyCode::Char('n' | 'N') | KeyCode::Enter => {
+                self.answer_plan(plan, false)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn answer_plan(&mut self, plan: &AgentPlan, accepted: bool) -> Vec<AppAction> {
+        self.prompts.pop();
+        self.focus_front_prompt();
+        let mut actions = vec![AppAction::RespondPlan {
+            request_id: plan.request_id.clone(),
+            accepted,
+        }];
+        if accepted {
+            if self.has_agent_mode {
+                actions.push(AppAction::LeavePlanMode);
+            }
+            if !self.is_working() && self.prompts.front().is_none() {
+                self.start_turn();
+                actions.push(AppAction::SendPrompt(String::from(PLAN_CONTINUE_PROMPT)));
+            } else {
+                self.plan_accepted = true;
+            }
+        }
+        actions
+    }
+}
