@@ -256,7 +256,7 @@ impl PilotView {
     }
 
     fn render_confirm(cx: &Context<'_, Self>) -> AnyElement {
-        let buttons = [
+        let buttons = vec![
             Button::new("pilot-confirm-cancel")
                 .small()
                 .ghost()

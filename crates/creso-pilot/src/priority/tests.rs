@@ -82,7 +82,7 @@ fn shared_limits_block_every_slot_until_the_reset() {
     limits.mark_limited(&claude, 300, 20);
     // The account is limited, whatever the model; another profile is not.
     assert_eq!(limits.limited_until(&other_model, 100), Some(500));
-    assert!(!limits.limited_until(&work, 100).is_some());
+    assert!(limits.limited_until(&work, 100).is_none());
     let providers = [work.clone(), other_model, entry(ProviderId::Codex, 1)];
     let mut availability = [A::Available, A::Available, A::Unavailable];
     limits.apply(&providers, &mut availability, 100);
@@ -92,7 +92,7 @@ fn shared_limits_block_every_slot_until_the_reset() {
     );
     assert!(!limits.clear_expired(499));
     assert!(limits.clear_expired(500));
-    assert!(!limits.limited_until(&claude, 100).is_some());
+    assert!(limits.limited_until(&claude, 100).is_none());
     limits.mark_limited(&work, 900, 100);
     // A turn that began before the limit was seen does not clear it.
     assert!(!limits.clear_after_success(&work, 100));
@@ -193,7 +193,7 @@ fn a_lifted_limit_frees_only_that_account() {
 
     // "work" is not the active profile: only the entry naming it is freed.
     assert!(limits.clear_account(ProviderId::Codex, "work", Some("default"), false));
-    assert!(!limits.limited_until(&work, 100).is_some());
+    assert!(limits.limited_until(&work, 100).is_none());
     assert!(
         limits.limited_until(&active, 100).is_some()
             && limits.limited_until(&claude, 100).is_some()
@@ -202,7 +202,7 @@ fn a_lifted_limit_frees_only_that_account() {
     // The active profile frees entries without a profile.
     assert!(limits.clear_account(ProviderId::Codex, "default", Some("default"), false));
     assert!(
-        !limits.limited_until(&active, 100).is_some()
+        limits.limited_until(&active, 100).is_none()
             && limits.limited_until(&claude, 100).is_some()
     );
 
@@ -247,5 +247,5 @@ fn an_early_lift_drops_only_limits_the_quota_windows_showed() {
     assert!(limits.is_limited_in_windows(&work, 100));
     assert_eq!(limits.limited_until(&work, 100), Some(500));
     assert!(limits.clear_account(ProviderId::Codex, "work", None, true));
-    assert!(!limits.limited_until(&work, 100).is_some());
+    assert!(limits.limited_until(&work, 100).is_none());
 }

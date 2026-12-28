@@ -20,7 +20,7 @@ pub(super) enum Drag {
     Scrollbar,
 }
 
-const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
+pub(super) const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
     Modifiers::new()
         .with_shift(modifiers.shift)
         .with_control(modifiers.control)

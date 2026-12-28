@@ -219,11 +219,11 @@ fn run_command(mut command: RemoteCommand) -> TestResult<String> {
             reply: Some(reply), ..
         } => reply.respond(Ok(())),
         RemoteCommand::EditQueuedPrompt { reply, .. }
-        | RemoteCommand::RemoveQueuedPrompt { reply, .. } => reply.respond_with(|| Ok(())),
-        RemoteCommand::SchedulePrompt { reply, .. } => reply.respond_with(|| Ok(())),
+        | RemoteCommand::RemoveQueuedPrompt { reply, .. } => reply.respond(Ok(())),
+        RemoteCommand::SchedulePrompt { reply, .. } => reply.respond(Ok(())),
         RemoteCommand::SwitchChatAccount { reply, .. }
-        | RemoteCommand::SwitchChatProvider { reply, .. } => reply.respond(Ok(())),
-        RemoteCommand::RestoreArchivedChat {
+        | RemoteCommand::SwitchChatProvider { reply, .. }
+        | RemoteCommand::RestoreArchivedChat {
             reply: Some(reply), ..
         } => reply.respond(Ok(())),
         RemoteCommand::ListProviderModels { reply, .. } => reply.respond(desk::models()?),

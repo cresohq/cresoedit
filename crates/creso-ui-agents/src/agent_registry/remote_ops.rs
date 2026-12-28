@@ -38,17 +38,13 @@ impl AgentRegistry {
                 RemoteCommand::SchedulePrompt { reply, .. } => {
                     reply.respond_with(|| Err(SchedulePromptError::Missing));
                 }
-                RemoteCommand::RestoreArchivedChat {
-                    reply: Some(reply), ..
-                } => {
-                    reply.respond(Err(String::from(tr!(
-                        "agents.remote_ops.workspace_not_found"
-                    ))));
-                }
                 RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
-                RemoteCommand::SwitchChatAccount { reply, .. }
+                RemoteCommand::RestoreArchivedChat {
+                    reply: Some(reply), ..
+                }
+                | RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
                     reply.respond(Err(String::from(tr!(
                         "agents.remote_ops.workspace_not_found"

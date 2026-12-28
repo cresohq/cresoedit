@@ -373,7 +373,7 @@ impl RoutinesView {
             .border_1()
             .border_color(theme.border)
             .bg(theme.popover);
-        let buttons = [
+        let buttons = vec![
             Button::new("routines-confirm-cancel")
                 .small()
                 .ghost()

@@ -29,7 +29,7 @@ pub(crate) fn question(
     title: &'static str,
     text: impl Into<SharedString>,
     note: Option<&'static str>,
-    [cancel, confirm]: [Button; 2],
+    buttons: Vec<Button>,
     cx: &App,
 ) -> Div {
     card.p_4()
@@ -44,7 +44,6 @@ pub(crate) fn question(
                 .flex_row()
                 .justify_end()
                 .gap_1()
-                .child(cancel)
-                .child(confirm),
+                .children(buttons),
         )
 }

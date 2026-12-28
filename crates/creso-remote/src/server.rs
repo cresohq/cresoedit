@@ -557,13 +557,15 @@ struct SignedIn;
 impl FromRequestParts<Arc<AppRouterState>> for SignedIn {
     type Rejection = Response;
 
-    async fn from_request_parts(
+    fn from_request_parts(
         parts: &mut Parts,
         state: &Arc<AppRouterState>,
-    ) -> Result<Self, Response> {
-        authenticate(&state.bridge, &parts.headers)
-            .map(|_| Self)
-            .ok_or_else(unauthorized_response)
+    ) -> impl Future<Output = Result<Self, Response>> + Send {
+        std::future::ready(
+            authenticate(&state.bridge, &parts.headers)
+                .map(|_| Self)
+                .ok_or_else(unauthorized_response),
+        )
     }
 }
 

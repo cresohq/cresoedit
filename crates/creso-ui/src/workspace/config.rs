@@ -311,7 +311,7 @@ impl CresoWorkspace {
     fn apply_config_differences(
         &mut self,
         changes: ConfigDifferences,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
         if changes.color_extensions {

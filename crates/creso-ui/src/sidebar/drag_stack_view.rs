@@ -106,7 +106,7 @@ impl SidebarDragStackView {
             .into_iter()
             .zip(placements)
             .map(|((path, row), placement)| DragCard {
-                name: entry_name(path).into(),
+                name: creso_core::text::file_label(path).into(),
                 path: path.clone(),
                 icon: match row {
                     Some((_, row)) if row.path == *path => CardIcon::Row(Box::new(row.clone())),
@@ -155,7 +155,7 @@ impl SidebarDragStackView {
             .into_iter()
             .zip(place_cards(&origin, cursor, card_height, 0.0, &sources))
             .map(|(path, placement)| DragCard {
-                name: entry_name(path).into(),
+                name: creso_core::text::file_label(path).into(),
                 path: path.clone(),
                 icon: CardIcon::File,
                 placement,
@@ -285,11 +285,4 @@ fn find_row<'a>(rows: &'a [FlatTreeRow], path: &Path) -> Option<(usize, &'a Flat
     rows.iter().enumerate().find(|(_, row)| {
         row.path == path || row.segments.iter().any(|segment| segment.path == path)
     })
-}
-
-fn entry_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }

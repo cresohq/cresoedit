@@ -12,15 +12,16 @@ use gpui_kit::{App, Context, IntoElement};
 
 use super::{ModelCatalog, ModelChoice, block_reason, live_catalog_menu};
 
-/// Called with the picked account or model (`None` = the provider's active or default one).
-pub(crate) type OnPick = Rc<dyn Fn(Option<String>, &mut App)>;
+/// Called with the picked value. An account or model is `None` for the provider's active or
+/// default one.
+pub(crate) type OnPick<T = Option<String>> = Rc<dyn Fn(T, &mut App)>;
 
 /// Adds all providers to `menu`; unusable ones are disabled with the reason.
 pub(crate) fn provider_items(
     mut menu: PopupMenu,
     current: Option<ProviderId>,
     cx: &App,
-    on_pick: &Rc<dyn Fn(ProviderId, &mut App)>,
+    on_pick: &OnPick<ProviderId>,
 ) -> PopupMenu {
     for provider in ALL_PROVIDERS {
         let reason = block_reason(provider, cx);

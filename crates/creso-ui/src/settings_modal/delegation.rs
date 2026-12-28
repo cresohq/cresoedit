@@ -3,19 +3,17 @@
 mod roles;
 pub(crate) use roles::RoleEditor;
 
-use std::rc::Rc;
-
+use super::agent_picker;
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 use creso_core::agent_delegation::{DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS};
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
 use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
 use super::controls::ROW_TEXT_MIN_REMS;
 use super::section::{SettingsSection, settings_page, settings_query_matches};
-use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
 
 const KEYWORDS: &[&str] = &[
@@ -285,46 +283,22 @@ fn model_menu(
     } else {
         current.clone()
     };
-    let workspace = cx.weak_entity();
-    let fill = Rc::new(
-        move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-            let known = ModelCatalog::menu(provider, cx);
-            let mut choices: Vec<(String, String)> = vec![(
-                String::new(),
-                String::from(tr!("settings.delegation.default_model")),
-            )];
-            choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
-            if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
-                choices.push((current.clone(), current.clone()));
-            }
-            if known.loading {
-                menu = menu
-                    .item(PopupMenuItem::new(tr!("settings.shared.loading_models")).disabled(true));
-            }
-            for (id, text) in choices {
-                let checked = id == current;
-                let workspace = workspace.clone();
-                menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                    move |_, _, cx| {
-                        let id = id.clone();
-                        let _ = workspace.update(cx, |ws, cx| {
-                            set_target_model(ws, index, id, cx);
-                        });
-                    },
-                ));
-            }
-            menu
-        },
-    );
-    Button::new(("settings-delegation-model", index))
+    let button = Button::new(("settings-delegation-model", index))
         .xsmall()
         .outline()
         .max_w(rems(MODEL_BUTTON_MAX_REMS))
-        .label(format!("{label} ▾"))
-        .dropdown_menu(move |menu, window, cx| {
-            live_catalog_menu(menu, Some(provider), window, cx, &fill)
-        })
-        .into_any_element()
+        .label(format!("{label} ▾"));
+    let default_label = tr!("settings.delegation.default_model");
+    agent_picker::model_menu(
+        button,
+        provider,
+        current,
+        default_label,
+        cx,
+        move |ws, id, cx| {
+            set_target_model(ws, index, id, cx);
+        },
+    )
 }
 
 fn set_target_model(

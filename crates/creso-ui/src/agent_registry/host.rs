@@ -73,7 +73,7 @@ fn notify_window_commit_result(
 ) {
     if let Some(window) = open_windows_with_ids(cx, &HashSet::from([owner_window_id])).first() {
         window.update(cx, |ws, _, cx| {
-            ws.handle_ephemeral_result(local_id, result, cx)
+            ws.handle_ephemeral_result(local_id, result, cx);
         });
     }
 }

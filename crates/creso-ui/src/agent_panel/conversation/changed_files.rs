@@ -158,10 +158,7 @@ pub(crate) const fn diff_open_mode_for_stat(stat: FileDiffStat) -> ChatDiffOpenM
 /// Splits a relative or absolute path into `(file_name, optional_parent_dir)` for compact rows.
 #[must_use]
 pub(crate) fn split_display_path(path: &Path) -> (String, Option<String>) {
-    let file_name = path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    let file_name = creso_core::text::file_label(path);
     let dir_hint = path
         .parent()
         .map(|parent| parent.to_string_lossy().replace('\\', "/"))

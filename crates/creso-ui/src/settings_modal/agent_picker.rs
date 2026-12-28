@@ -109,14 +109,37 @@ pub(super) fn inline_edit_model_menu(
     let Some(provider) = ProviderId::parse(&ws.config.inline_edit_agent) else {
         return button.disabled(true).into_any_element();
     };
+    let default_label = tr!("settings.agent_picker.small_fast_model");
+    model_menu(
+        button,
+        provider,
+        current,
+        default_label,
+        cx,
+        |ws, id, cx| {
+            ws.config.inline_edit_model = id;
+            ws.persist_config_async(cx);
+            cx.notify();
+        },
+    )
+}
+
+/// Adds to `button` a menu with the default (an empty id, shown as `default_label`) and the models
+/// the CLI of `provider` reports. A note says that the list is loading, or why
+/// it is empty.
+pub(super) fn model_menu(
+    button: Button,
+    provider: ProviderId,
+    current: String,
+    default_label: &'static str,
+    cx: &Context<'_, CresoWorkspace>,
+    select: impl Fn(&mut CresoWorkspace, String, &mut Context<'_, CresoWorkspace>) + Copy + 'static,
+) -> AnyElement {
     let workspace = cx.weak_entity();
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = ModelCatalog::menu(provider, cx);
-            let mut choices: Vec<(String, String)> = vec![(
-                String::new(),
-                String::from(tr!("settings.agent_picker.small_fast_model")),
-            )];
+            let mut choices = vec![(String::new(), String::from(default_label))];
             choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
             // Keep a saved model selectable even when the CLI did not report it.
             if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
@@ -128,16 +151,11 @@ pub(super) fn inline_edit_model_menu(
                 let workspace = workspace.clone();
                 menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
                     move |_, _, cx| {
-                        let id = id.clone();
-                        let _ = workspace.update(cx, |ws, cx| {
-                            ws.config.inline_edit_model = id;
-                            ws.persist_config_async(cx);
-                            cx.notify();
-                        });
+                        let _ = workspace.update(cx, |ws, cx| select(ws, id.clone(), cx));
                     },
                 ));
             }
-            if only_default {
+            if known.loading || only_default {
                 let note = if known.loading {
                     String::from(tr!("settings.shared.loading_models"))
                 } else if let Some(err) = known.error {

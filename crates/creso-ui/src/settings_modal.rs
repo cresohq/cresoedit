@@ -25,6 +25,7 @@ mod keybindings;
 pub(crate) use keybindings::ShortcutLookup;
 mod language_tools;
 mod languages;
+mod manage_page;
 mod mcp_servers;
 mod message_times;
 mod modified;

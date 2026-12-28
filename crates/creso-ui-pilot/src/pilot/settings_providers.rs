@@ -9,9 +9,9 @@ use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{App, Context, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
-use super::entry_menus::{self, provider_items};
+use super::entry_menus::{self, OnPick, provider_items};
 use super::settings_editor::{PilotSettingsEditor, SettingsForm};
 use super::thinking_menu::thinking_button;
 use creso_ui_shared::view_helpers::card;
@@ -227,7 +227,7 @@ impl PilotSettingsEditor {
     /// Menu of all providers; unusable ones are disabled with the reason.
     fn add_provider_button(cx: &Context<'_, Self>) -> impl IntoElement {
         let view = cx.weak_entity();
-        let on_pick: Rc<dyn Fn(ProviderId, &mut App)> = Rc::new(move |provider, cx| {
+        let on_pick: OnPick<ProviderId> = Rc::new(move |provider, cx| {
             let _ = view.update(cx, |view, cx| view.add_provider(provider, cx));
         });
         Button::new("pilot-provider-add")
@@ -301,7 +301,7 @@ impl PilotSettingsEditor {
         index: usize,
         set: fn(&mut PilotProvider, T),
         cx: &Context<'_, Self>,
-    ) -> Rc<dyn Fn(T, &mut App)> {
+    ) -> OnPick<T> {
         let view = cx.weak_entity();
         Rc::new(move |value, cx| {
             let _ = view.update(cx, |view, cx| {

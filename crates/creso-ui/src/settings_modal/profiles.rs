@@ -1,8 +1,8 @@
 //! Settings → Workspace Profiles: named workspace setups shared by all projects.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use super::manage_page::ManagePage;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::{Context, Div};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
@@ -33,29 +33,14 @@ pub(super) fn render_settings_profiles(
         query,
         KEYWORDS,
     );
-    match &settings.profiles {
-        Some(editor) if section.query().is_empty() && query.is_empty() => {
-            section.child(div().text_xs().text_color(muted).child(ABOUT.text()));
-            section.child(editor.clone());
-        }
-        _ => section.row(
-            tr_key!("settings.profiles.manage_workspace_profiles"),
-            KEYWORDS,
-            |label| {
-                ws.render_setting_row(
-                    label,
-                    ABOUT.text(),
-                    Button::new("settings-profiles-manage")
-                        .small()
-                        .primary()
-                        .label(tr!("settings.shared.manage"))
-                        .on_click(cx.listener(|ws, _, window, cx| {
-                            crate::workspace_profiles::open_manage(ws, window, cx);
-                        })),
-                    cx,
-                )
-            },
-        ),
-    }
+    let editor = settings.profiles.as_ref().filter(|_| query.is_empty());
+    let page = ManagePage {
+        about: ABOUT,
+        manage: tr_key!("settings.profiles.manage_workspace_profiles"),
+        id: "settings-profiles-manage",
+        keywords: KEYWORDS,
+        open: crate::workspace_profiles::open_manage,
+    };
+    page.fill(ws, &mut section, editor, cx);
     settings_page([section.finish(muted)])
 }

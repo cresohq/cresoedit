@@ -202,7 +202,7 @@ impl CresoWorkspace {
     }
 
     /// Undoes or redoes in the active tab, moving the focus into its editor first.
-    fn undo_or_redo(&mut self, redo: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn undo_or_redo(&self, redo: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
         if super::custom_editor::text_tabs::undo(self, redo, cx) {
             return;
         }

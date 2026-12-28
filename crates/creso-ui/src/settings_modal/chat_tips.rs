@@ -24,7 +24,7 @@ pub(super) fn render_chat_tips_setting_row(
             .checked(workspace.config.agent_chat_tips)
             .tooltip(tr!("settings.chat_tips.each_tip_is_a_prompt_to")),
         cx,
-        |this, enabled, cx| set_chat_tips(this, enabled, cx),
+        set_chat_tips,
     )
 }
 

@@ -7,7 +7,7 @@
 
 mod agent_turns;
 mod file_history;
-mod format;
+pub(crate) mod format;
 mod settings;
 mod turn_undo;
 mod turn_undo_modal;

@@ -201,7 +201,7 @@ impl PilotView {
     /// Asks before "Archive all" hides results that still need the user.
     pub(super) fn render_archive_confirm(&self, cx: &Context<'_, Self>) -> AnyElement {
         let waiting = waiting_on_user(&self.pilot.read(cx).results).len();
-        let buttons = [
+        let buttons = vec![
             Button::new("pilot-archive-confirm-cancel")
                 .small()
                 .ghost()

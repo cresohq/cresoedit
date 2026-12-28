@@ -131,7 +131,7 @@ impl PromptQueue {
 /// nothing when the prompt would be empty.
 pub(super) fn edit_prompt_text(
     current: &mut String,
-    attachments: &mut Vec<ContextAttachment>,
+    attachments: &mut [ContextAttachment],
     text: &str,
 ) -> bool {
     let text = text.trim();

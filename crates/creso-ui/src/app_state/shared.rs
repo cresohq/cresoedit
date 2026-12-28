@@ -91,7 +91,7 @@ fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &
             let config = config.clone();
             cx.update(|cx| {
                 sibling.update(cx, |ws, window, cx| {
-                    ws.sync_shared_config(config, window, cx)
+                    ws.sync_shared_config(config, window, cx);
                 });
             });
         }

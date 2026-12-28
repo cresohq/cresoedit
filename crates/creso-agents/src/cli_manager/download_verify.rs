@@ -136,10 +136,7 @@ pub(super) fn verify_file_or_delete(
     let outcome = File::open(path).map_err(VerifyError::from).and_then(check);
     outcome.map_err(|err| {
         let _ = fs::remove_file(path);
-        let name = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        let name = creso_core::text::file_label(path);
         format!("Verification of {name} failed, the download was deleted: {err}")
     })
 }

@@ -3,6 +3,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use crate::symbol_navigation::lsp_range_for_bytes;
 use creso_core::{
     DetectedUrl, MAX_URL_DECORATIONS, MAX_URL_SCAN_BYTES, find_urls_capped, url_at_offset_in_line,
 };
@@ -53,13 +54,6 @@ fn detected_url_at_capped(
     }
     let line = text.slice(line_start..line_end).to_string();
     url_at_offset_in_line(&line, line_start, offset)
-}
-
-fn lsp_range_for_bytes(text: &Rope, range: &Range<usize>) -> LspRange {
-    LspRange::new(
-        text.offset_to_position(range.start),
-        text.offset_to_position(range.end),
-    )
 }
 
 /// Resolves an external definition at a byte offset in the editor buffer.

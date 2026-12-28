@@ -6,12 +6,12 @@ use creso_agents::ProviderId;
 use gpui_kit::component::Sizable;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::DropdownMenu;
-use gpui_kit::{App, Context, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 use super::form::RoutineForm;
 use super::view::RoutinesView;
 use crate::pilot::ModelCatalog;
-use crate::pilot::entry_menus::{self, provider_items};
+use crate::pilot::entry_menus::{self, OnPick, provider_items};
 use crate::pilot::thinking_menu::thinking_button;
 
 impl RoutinesView {
@@ -42,7 +42,7 @@ impl RoutinesView {
     fn provider_menu(form: &RoutineForm, cx: &Context<'_, Self>) -> impl IntoElement {
         let current = form.provider.provider;
         let view = cx.weak_entity();
-        let on_pick: Rc<dyn Fn(ProviderId, &mut App)> = Rc::new(move |provider, cx| {
+        let on_pick: OnPick<ProviderId> = Rc::new(move |provider, cx| {
             ModelCatalog::ensure(provider, cx);
             let _ = view.update(cx, |view, cx| {
                 view.edit_form(|form| form.pick_provider(provider), cx);
@@ -82,10 +82,7 @@ impl RoutinesView {
     }
 
     /// Changes the open form to the picked value.
-    fn form_setter<T: 'static>(
-        set: fn(&mut RoutineForm, T),
-        cx: &Context<'_, Self>,
-    ) -> Rc<dyn Fn(T, &mut App)> {
+    fn form_setter<T: 'static>(set: fn(&mut RoutineForm, T), cx: &Context<'_, Self>) -> OnPick<T> {
         let view = cx.weak_entity();
         Rc::new(move |value, cx| {
             let _ = view.update(cx, |view, cx| view.edit_form(|form| set(form, value), cx));

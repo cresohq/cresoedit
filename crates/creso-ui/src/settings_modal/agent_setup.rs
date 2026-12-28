@@ -97,7 +97,7 @@ fn render_mcp_row(
                 "settings.agent_setup.proposals_can_add_new_mcp_servers"
             )),
         cx,
-        |ws, enabled, cx| set_mcp_enabled(ws, enabled, cx),
+        set_mcp_enabled,
     )
 }
 

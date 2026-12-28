@@ -117,7 +117,7 @@ impl CresoWorkspace {
                 .spawn(async move { reader.timeline(&lookup, TIMELINE_LIMIT) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                let file_name = file_display_name(&path);
+                let file_name = creso_core::text::file_label(&path);
                 match entries {
                     Ok(entries) if !entries.is_empty() => {
                         ws.present_local_history_modal(
@@ -168,7 +168,7 @@ impl CresoWorkspace {
                 if !still_matching {
                     return;
                 }
-                let file_name = file_display_name(&abs_path);
+                let file_name = creso_core::text::file_label(&abs_path);
                 match entries {
                     Ok(entries) if !entries.is_empty() => {
                         let return_to = match ws.modal.active.take() {
@@ -642,13 +642,6 @@ impl CresoWorkspace {
                     .child(entry_title(entry)),
             )
     }
-}
-
-fn file_display_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {

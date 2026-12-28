@@ -7,6 +7,7 @@ use gpui_kit::{
     Window, px,
 };
 
+use super::super::input::modifiers_of;
 use super::super::view::CustomEditorView;
 use super::layout::{self, clamp_zoom};
 use super::{CanvasState, Fit};
@@ -15,14 +16,6 @@ use super::{CanvasState, Fit};
 const LINE: f32 = 40.0;
 /// Space left above and beside a revealed region.
 const REVEAL_GAP: f32 = 16.0;
-
-const fn modifiers_of(modifiers: gpui_kit::Modifiers) -> Modifiers {
-    Modifiers::new()
-        .with_shift(modifiers.shift)
-        .with_control(modifiers.control)
-        .with_alt(modifiers.alt)
-        .with_platform(modifiers.platform)
-}
 
 impl CanvasState {
     /// `position` (a window point) in viewport coordinates.

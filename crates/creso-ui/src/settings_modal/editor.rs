@@ -238,7 +238,7 @@ impl CresoWorkspace {
                         lines.to_string(),
                         cx,
                         |ws, up, _, cx| {
-                            ws.adjust_sticky_scroll_max_lines(if up { 1 } else { -1 }, cx)
+                            ws.adjust_sticky_scroll_max_lines(if up { 1 } else { -1 }, cx);
                         },
                     ),
                     cx,

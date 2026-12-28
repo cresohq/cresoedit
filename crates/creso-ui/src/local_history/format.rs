@@ -1,11 +1,12 @@
 //! Pure helpers for local history views (no GPUI).
 
-use std::fmt::Write as _;
+use std::fmt::{Display, Write as _};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::{ChatMessage, ChatMessageRole, ToolCallStatus};
-use creso_history::{RevertConflict, RevertOutcome, RevertPlan, TimelineEntry, VersionSource};
+use creso_history::{RevertOutcome, RevertPlan, TimelineEntry, VersionSource};
 use jiff::tz::TimeZone;
 
 /// Whether the turn started by the user prompt `prompt_id` ran file-edit tool calls.
@@ -43,16 +44,22 @@ pub(crate) fn describe_undo_plan(plan: &RevertPlan) -> String {
     }
     if !plan.conflicts().is_empty() {
         detail.push_str(tr!("local_history.local_history.left_as_they_are"));
-        detail.push_str(&describe_conflicts(plan.conflicts()));
+        detail.push_str(&describe_conflicts(
+            plan.conflicts()
+                .iter()
+                .map(|conflict| (conflict.path.as_path(), &conflict.reason)),
+        ));
     }
     detail
 }
 
 /// One line per skipped file with its reason.
-pub(crate) fn describe_conflicts(conflicts: &[RevertConflict]) -> String {
+pub(crate) fn describe_conflicts<'a, R: Display>(
+    conflicts: impl IntoIterator<Item = (&'a Path, R)>,
+) -> String {
     let mut list = String::new();
-    for conflict in conflicts {
-        let _ = writeln!(list, "{} — {}", conflict.path.display(), conflict.reason);
+    for (path, reason) in conflicts {
+        let _ = writeln!(list, "{} — {reason}", path.display());
     }
     list
 }

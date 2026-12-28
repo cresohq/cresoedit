@@ -348,7 +348,7 @@ pub(crate) fn is_ambiguous_definition(targets: &[DefinitionTarget]) -> bool {
     first.score.saturating_sub(second.score) < UNAMBIGUOUS_SCORE_GAP
 }
 
-fn lsp_range_for_bytes(text: &Rope, range: &Range<usize>) -> LspRange {
+pub(crate) fn lsp_range_for_bytes(text: &Rope, range: &Range<usize>) -> LspRange {
     LspRange::new(
         text.offset_to_position(range.start),
         text.offset_to_position(range.end),

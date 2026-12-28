@@ -159,10 +159,7 @@ fn route_binary(
 /// A file that looks binary could not open as text and no extension's editor takes it: says so
 /// in the status bar with a link to the extension that would open it. Nothing is installed.
 fn show_binary_hint(ws: &mut CresoWorkspace, path: &Path) {
-    let name = path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    let name = creso_core::text::file_label(path);
     let extension = HintExtension::for_path(path);
     let message = match extension {
         HintExtension::PdfViewer => {
