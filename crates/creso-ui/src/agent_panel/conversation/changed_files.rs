@@ -7,13 +7,13 @@ use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, FileDiffStat, GitRepo};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
     tooltip::Tooltip,
 };
-use gpui_kit::{
+use creso_kit::{
     App, Context, Div, FontWeight, Hsla, InteractiveElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
@@ -158,10 +158,7 @@ pub(crate) const fn diff_open_mode_for_stat(stat: FileDiffStat) -> ChatDiffOpenM
 /// Splits a relative or absolute path into `(file_name, optional_parent_dir)` for compact rows.
 #[must_use]
 pub(crate) fn split_display_path(path: &Path) -> (String, Option<String>) {
-    let file_name = path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    let file_name = creso_core::text::file_label(path);
     let dir_hint = path
         .parent()
         .map(|parent| parent.to_string_lossy().replace('\\', "/"))
@@ -531,11 +528,16 @@ impl CresoWorkspace {
                     for (repo, entries) in jobs {
                         let rels: Vec<String> =
                             entries.iter().map(|(_, rel)| rel.clone()).collect();
-                        if let Ok(repo_stats) = repo.path_diff_stats(&rels) {
-                            for (chat_path, rel) in entries {
-                                if let Some(stat) = repo_stats.get(&rel).copied() {
-                                    out.insert(chat_path, stat);
-                                }
+                        let repo_stats = match repo.path_diff_stats(&rels) {
+                            Ok(stats) => stats,
+                            Err(err) => {
+                                tracing::debug!(%err, "Could not count the changed lines");
+                                continue;
+                            }
+                        };
+                        for (chat_path, rel) in entries {
+                            if let Some(stat) = repo_stats.get(&rel).copied() {
+                                out.insert(chat_path, stat);
                             }
                         }
                     }
@@ -608,6 +610,9 @@ impl CresoWorkspace {
                 .background_executor()
                 .spawn(async move {
                     repo.path_diff_stats(std::slice::from_ref(&rel_for_git))
+                        .inspect_err(|err| {
+                            tracing::debug!(%err, "Could not count the changed lines");
+                        })
                         .ok()
                         .and_then(|map| map.get(&rel_for_git).copied())
                 })

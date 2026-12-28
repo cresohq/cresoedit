@@ -2,8 +2,8 @@
 //! with the Super key in the role of Cmd.
 
 use creso_core::ShortcutStyle;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
     div, prelude::FluentBuilder as _, px,
 };
@@ -64,7 +64,7 @@ pub(super) fn render_step(current: ShortcutStyle, cx: &Context<'_, CresoWorkspac
         .child(
             div()
                 .text_lg()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!("onboarding.shortcut_style.choose_your_shortcuts")),
         )
@@ -137,7 +137,7 @@ fn style_row(
                 .child(
                     div()
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(creso_i18n::library_text(style.display_name())),
                 ),
@@ -152,11 +152,11 @@ fn style_row(
 
 /// Fills the radio dot of the selected row.
 trait RadioDot {
-    fn when_selected(self, selected: bool, color: gpui_kit::Hsla) -> Self;
+    fn when_selected(self, selected: bool, color: creso_kit::Hsla) -> Self;
 }
 
 impl RadioDot for Div {
-    fn when_selected(self, selected: bool, color: gpui_kit::Hsla) -> Self {
+    fn when_selected(self, selected: bool, color: creso_kit::Hsla) -> Self {
         if selected {
             self.bg(color).border_color(color)
         } else {

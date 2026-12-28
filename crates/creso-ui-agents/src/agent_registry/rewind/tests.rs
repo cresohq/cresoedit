@@ -4,7 +4,7 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{AgentRunState, ChatMessageRole, LocalSessionId, ProviderId};
-use gpui_kit::{App, BorrowAppContext, TestAppContext};
+use creso_kit::{App, BorrowAppContext, TestAppContext};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;

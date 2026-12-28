@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs;
 use creso_core::{APP_VERSION, AppConfig};
 use creso_update::{CliInstall, UpdateError, Version};
 
@@ -75,7 +75,7 @@ impl UpdateCheck {
         let known = last
             .as_ref()
             .and_then(|last| notice(APP_VERSION, last.latest.as_ref()?, &install));
-        let now = unix_now();
+        let now = unix_secs();
         let due = creso_update::seconds_until_due(last.map(|last| last.time), now) == 0;
         let found = due.then(|| check_in_background(install, path, now));
         Self { known, found }
@@ -202,12 +202,6 @@ fn current_install() -> Option<CliInstall> {
         .map(PathBuf::from)
         .or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
     Some(CliInstall::detect(&exe, cargo_home.as_deref()))
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 #[cfg(test)]

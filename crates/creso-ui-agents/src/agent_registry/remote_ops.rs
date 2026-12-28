@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, PromptQueue};
+use creso_kit::{App, BorrowAppContext};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
     RemoteCommand, RoutineError, SchedulePromptError, SendPromptError, git_overview_from_summary,
 };
-use gpui_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;
@@ -38,17 +38,13 @@ impl AgentRegistry {
                 RemoteCommand::SchedulePrompt { reply, .. } => {
                     reply.respond_with(|| Err(SchedulePromptError::Missing));
                 }
-                RemoteCommand::RestoreArchivedChat {
-                    reply: Some(reply), ..
-                } => {
-                    reply.respond(Err(String::from(tr!(
-                        "agents.remote_ops.workspace_not_found"
-                    ))));
-                }
                 RemoteCommand::SendPrompt {
                     reply: Some(reply), ..
                 } => reply.respond(Err(SendPromptError::Missing)),
-                RemoteCommand::SwitchChatAccount { reply, .. }
+                RemoteCommand::RestoreArchivedChat {
+                    reply: Some(reply), ..
+                }
+                | RemoteCommand::SwitchChatAccount { reply, .. }
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
                     reply.respond(Err(String::from(tr!(
                         "agents.remote_ops.workspace_not_found"
@@ -460,7 +456,12 @@ fn probe_git_overview(probe_path: &Path) -> Option<GitOverviewDto> {
                 conflicted: Vec::new(),
             })
         },
-        |repo| repo.status().ok().map(|s| git_overview_from_summary(&s)),
+        |repo| {
+            repo.status()
+                .inspect_err(|err| tracing::debug!(%err, "Could not read the state of a workspace"))
+                .ok()
+                .map(|s| git_overview_from_summary(&s))
+        },
     )
 }
 

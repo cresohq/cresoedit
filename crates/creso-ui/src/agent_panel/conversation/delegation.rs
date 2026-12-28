@@ -2,11 +2,11 @@
 //! agents allowed in Settings → Delegation. Without any usable allowed agent it says so and
 //! opens those settings instead.
 
-use gpui_kit::component::{
+use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, IntoElement};
+use creso_kit::{Context, IntoElement};
 
 use creso_agents::AgentProfilesConfig;
 use creso_agents::creso_mcp::delegation::resolve_targets;

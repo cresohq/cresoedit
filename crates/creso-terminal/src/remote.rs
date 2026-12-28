@@ -4,6 +4,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
+use creso_core::child_env::is_valid_name;
 use creso_ssh::RemotePath;
 use creso_ssh::quote::sh_quote;
 use portable_pty::CommandBuilder;
@@ -19,19 +20,10 @@ pub(crate) enum RemoteRun<'a> {
     Command(&'a str),
 }
 
-/// Whether `key` can be exported by a POSIX shell.
-fn is_shell_identifier(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars
-        .next()
-        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
-        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric())
-}
-
 /// The script that prepares the folder and environment and starts the shell on the host.
 pub(crate) fn remote_script(dir: &str, run: RemoteRun<'_>, env: &[(String, String)]) -> String {
     let mut script = format!("cd -- {} || exit 1\n", sh_quote(dir));
-    for (key, value) in env.iter().filter(|(key, _)| is_shell_identifier(key)) {
+    for (key, value) in env.iter().filter(|(key, _)| is_valid_name(key)) {
         let _ = writeln!(script, "export {key}={}", sh_quote(value));
     }
     script.push_str("s=${SHELL:-/bin/sh}\n");

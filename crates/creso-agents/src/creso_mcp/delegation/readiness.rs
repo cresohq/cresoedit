@@ -61,9 +61,19 @@ impl ResolvedTarget {
             return None;
         }
         if profile.is_some_and(AccountProfile::uses_api_key) {
-            return (!CredentialStore::for_user()
-                .is_some_and(|store| store.is_set(self.provider).unwrap_or_default()))
-            .then(|| String::from("Set the account's API key in Settings → Providers."));
+            let stored =
+                CredentialStore::for_user().map_or(Ok(false), |store| store.is_set(self.provider));
+            return match stored {
+                Ok(true) => None,
+                Ok(false) => Some(String::from(
+                    "Set the account's API key in Settings → Providers.",
+                )),
+                Err(err) => {
+                    let provider = self.provider.as_str();
+                    tracing::warn!(provider, %err, "Could not read an API key");
+                    Some(String::from("The account's API key could not be read."))
+                }
+            };
         }
         let result = match (self.provider, profile) {
             (ProviderId::Claude, Some(account)) => {

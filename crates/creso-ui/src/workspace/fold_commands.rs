@@ -1,8 +1,8 @@
 //! Fold / Unfold at the cursor and Fold All / Unfold All on the active editor. They work in every
 //! language whose highlighter reports fold ranges; the targets are chosen in [`crate::fold_targets`].
 
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{Context, Div, Entity, InteractiveElement as _, Window};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{Context, Div, Entity, InteractiveElement as _, Window};
 
 use super::CresoWorkspace;
 use crate::actions::{FoldAll, FoldAtCursor, UnfoldAll, UnfoldAtCursor};

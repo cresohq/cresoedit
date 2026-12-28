@@ -10,11 +10,11 @@ use crate::workspace::{
 };
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_extension_api::targets::{Phase, Status};
-use gpui_kit::component::{
+use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{BorrowAppContext, Context, Div, ParentElement, Styled, Window, div};
+use creso_kit::{BorrowAppContext, Context, Div, ParentElement, Styled, Window, div};
 use std::sync::Arc;
 
 pub(super) fn pick_target(

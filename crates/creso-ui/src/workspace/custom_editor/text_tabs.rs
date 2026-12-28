@@ -1,11 +1,11 @@
 //! Open With and focus for alternative views of a normal text tab.
 use creso_core::DocumentId;
 use creso_extensions::editors::Input;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::{Button, ButtonVariants as _},
 };
-use gpui_kit::{
+use creso_kit::{
     AnyElement, Context, Focusable as _, IntoElement as _, ParentElement as _, Styled as _, Window,
     div,
 };

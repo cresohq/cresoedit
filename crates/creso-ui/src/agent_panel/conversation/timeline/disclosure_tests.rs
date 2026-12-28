@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui_kit::{
+use creso_kit::{
     Context, IntoElement, ParentElement, Pixels, Render, Styled, TestAppContext, VisualTestContext,
     Window, WindowHandle, div, list, px,
 };
@@ -36,7 +36,7 @@ impl Render for Host {
 }
 
 fn open(heights: Vec<f32>, cx: &mut TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let heights = Rc::new(RefCell::new(heights));
     let window = cx.add_window(|_, _| Host {
         timeline: Timeline::new(),
@@ -78,7 +78,7 @@ fn expand(
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_disclosure_opened_at_the_bottom_opens_downward(cx: &mut TestAppContext) {
     // Pinned to the bottom: the 100 px tool row starts 50 px into the viewport, above the reply.
     let (window, mut cx) = open(vec![600.0, 100.0, 150.0], cx);
@@ -100,7 +100,7 @@ fn a_disclosure_opened_at_the_bottom_opens_downward(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn without_holding_the_bottom_pushes_the_opened_row_up(cx: &mut TestAppContext) {
     // What the disclosures did before: the row's header moved up and out of view.
     let (window, mut cx) = open(vec![600.0, 100.0, 150.0], cx);

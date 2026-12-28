@@ -1,8 +1,8 @@
 //! The "Global instructions" row in Settings → Agents, which opens the global `AGENTS.md`.
 
 use creso_core::paths::{create_file_if_missing, global_instructions_path};
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div, Window};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div, Window};
 
 use super::section::SettingsSection;
 use crate::workspace::{CresoWorkspace, support_file};

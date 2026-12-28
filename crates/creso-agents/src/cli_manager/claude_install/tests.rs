@@ -11,6 +11,8 @@ use std::process::Command;
 use super::install_from_archive;
 use super::is_direct_claude_cli;
 use super::release::{CLAUDE_ACP_RELEASE_PAGE, CLAUDE_ACP_VERSION, release_asset};
+#[cfg(unix)]
+use crate::test_fixtures::{InstallDirs, dir_entry_names};
 
 #[test]
 fn maps_supported_targets_to_pinned_release_archives() {
@@ -134,60 +136,47 @@ fn run_script_stdout(script: &Path) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
+/// Installs `archive` into `dirs.share` with its link in `bin_dir`. The outer error is a failed test
+/// setup. Its staging folder is gone afterwards, so checks also see what removing it breaks.
 #[cfg(unix)]
-fn dir_entry_names(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
-    let mut names = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        names.push(entry.file_name().to_string_lossy().into_owned());
-    }
-    names.sort();
-    Ok(names)
+fn install(
+    dirs: &InstallDirs,
+    archive: &Path,
+    bin_dir: &Path,
+) -> Result<Result<PathBuf, String>, Box<dyn Error>> {
+    let staging = tempfile::tempdir_in(&dirs.share)?;
+    Ok(install_from_archive(
+        archive,
+        "claude-agent-acp-linux-x64.tar.gz",
+        &dirs.share,
+        Some(bin_dir),
+        staging.path(),
+    ))
 }
 
 #[cfg(unix)]
 #[test]
 fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn Error>> {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let archive_v1 = build_claude_archive(root.path(), "v1", "0.117.0", "claude-v1")?;
-    let archive_v2 = build_claude_archive(root.path(), "v2", "0.118.0", "claude-v2")?;
+    let archive_v1 = build_claude_archive(dirs.root(), "v1", "0.117.0", "claude-v1")?;
+    let archive_v2 = build_claude_archive(dirs.root(), "v2", "0.118.0", "claude-v2")?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let installed = install_from_archive(
-        &archive_v1,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&bin_dir),
-        staging1.path(),
-    )?;
-    drop(staging1);
-    assert_eq!(installed, bin_dir.join("claude-agent-acp"));
+    let installed = install(&dirs, &archive_v1, &dirs.bin)??;
+    assert_eq!(installed, dirs.bin.join("claude-agent-acp"));
     assert!(installed.is_file());
-    assert!(share_parent.join("claude-agent-acp/claude").is_file());
+    assert!(dirs.share.join("claude-agent-acp/claude").is_file());
     assert_eq!(run_script_stdout(&installed)?, "0.117.0");
 
     // Re-installing (updating) over an existing directory succeeds cleanly.
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let updated = install_from_archive(
-        &archive_v2,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&bin_dir),
-        staging2.path(),
-    )?;
-    drop(staging2);
+    let updated = install(&dirs, &archive_v2, &dirs.bin)??;
     assert_eq!(updated, installed);
     assert_eq!(
         fs::canonicalize(&updated)?,
-        fs::canonicalize(share_parent.join("claude-agent-acp/claude-agent-acp"))?
+        fs::canonicalize(dirs.share.join("claude-agent-acp/claude-agent-acp"))?
     );
     assert_eq!(run_script_stdout(&updated)?, "0.118.0");
-    assert_eq!(dir_entry_names(&share_parent)?, ["claude-agent-acp"]);
+    assert_eq!(dir_entry_names(&dirs.share)?, ["claude-agent-acp"]);
     Ok(())
 }
 
@@ -195,24 +184,12 @@ fn extracts_and_replaces_standalone_claude_acp_install() -> Result<(), Box<dyn E
 #[test]
 fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
 -> Result<(), Box<dyn Error>> {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let archive_v1 = build_claude_archive(root.path(), "v1", "1.0.0", "claude-v1")?;
-    let archive_v2 = build_claude_archive(root.path(), "v2", "2.0.0", "claude-v2")?;
+    let archive_v1 = build_claude_archive(dirs.root(), "v1", "1.0.0", "claude-v1")?;
+    let archive_v2 = build_claude_archive(dirs.root(), "v2", "2.0.0", "claude-v2")?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let installed = install_from_archive(
-        &archive_v1,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&bin_dir),
-        staging1.path(),
-    )?;
-    drop(staging1);
+    let installed = install(&dirs, &archive_v1, &dirs.bin)??;
     assert_eq!(run_script_stdout(&installed)?, "1.0.0");
 
     // Replace the final CLI link path with a directory to force link publication to fail without
@@ -220,25 +197,15 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
     fs::remove_file(&installed)?;
     fs::create_dir(&installed)?;
 
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let outcome = install_from_archive(
-        &archive_v2,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&bin_dir),
-        staging2.path(),
-    );
-    // Explicitly drop staging before checking the install to verify TempDir cleanup does not
-    // discard the previous working adapter.
-    drop(staging2);
+    let outcome = install(&dirs, &archive_v2, &dirs.bin)?;
 
     assert!(outcome.is_err());
-    let adapter_bin = share_parent.join("claude-agent-acp/claude-agent-acp");
-    let bundled_claude = share_parent.join("claude-agent-acp/claude");
+    let adapter_bin = dirs.share.join("claude-agent-acp/claude-agent-acp");
+    let bundled_claude = dirs.share.join("claude-agent-acp/claude");
     assert_eq!(run_script_stdout(&adapter_bin)?, "1.0.0");
     assert_eq!(run_script_stdout(&bundled_claude)?, "claude-v1");
-    assert_eq!(dir_entry_names(&share_parent)?, ["claude-agent-acp"]);
-    assert_eq!(dir_entry_names(&bin_dir)?, ["claude-agent-acp"]);
+    assert_eq!(dir_entry_names(&dirs.share)?, ["claude-agent-acp"]);
+    assert_eq!(dir_entry_names(&dirs.bin)?, ["claude-agent-acp"]);
     Ok(())
 }
 
@@ -246,43 +213,23 @@ fn update_rolls_back_previous_claude_install_when_link_path_is_a_directory()
 #[test]
 fn update_preserves_previous_claude_install_when_link_staging_fails() -> Result<(), Box<dyn Error>>
 {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let archive_v1 = build_claude_archive(root.path(), "v1", "1.0.0", "claude-v1")?;
-    let archive_v2 = build_claude_archive(root.path(), "v2", "2.0.0", "claude-v2")?;
+    let archive_v1 = build_claude_archive(dirs.root(), "v1", "1.0.0", "claude-v1")?;
+    let archive_v2 = build_claude_archive(dirs.root(), "v2", "2.0.0", "claude-v2")?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let installed = install_from_archive(
-        &archive_v1,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&bin_dir),
-        staging1.path(),
-    )?;
-    drop(staging1);
+    let installed = install(&dirs, &archive_v1, &dirs.bin)??;
 
     // Passing a regular file as `bin_dir` fails during link preparation before the existing
     // installation directory is touched.
-    let blocked_bin = root.path().join("blocked-bin");
+    let blocked_bin = dirs.root().join("blocked-bin");
     fs::write(&blocked_bin, "not a directory")?;
 
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let outcome = install_from_archive(
-        &archive_v2,
-        "claude-agent-acp-linux-x64.tar.gz",
-        &share_parent,
-        Some(&blocked_bin),
-        staging2.path(),
-    );
-    drop(staging2);
+    let outcome = install(&dirs, &archive_v2, &blocked_bin)?;
 
     assert!(outcome.is_err());
     assert_eq!(run_script_stdout(&installed)?, "1.0.0");
-    assert_eq!(dir_entry_names(&share_parent)?, ["claude-agent-acp"]);
+    assert_eq!(dir_entry_names(&dirs.share)?, ["claude-agent-acp"]);
     Ok(())
 }
 

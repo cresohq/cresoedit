@@ -1,14 +1,17 @@
 //! Connects the session registry to the window and app services that own its UI.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
+use creso_kit::App;
 use creso_ui_agents::host::{AgentHost, QueueEdit};
-use gpui_kit::App;
 
 use super::{AgentRegistry, EphemeralResult, desktop};
 use crate::agent_panel::SessionViewUi;
-use crate::app_state::AppState;
+use crate::app_state::{
+    AppState, OpenWindow, notify_open_windows, open_windows, open_windows_with_ids,
+};
 
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(AgentHost {
@@ -34,7 +37,7 @@ pub(crate) fn install(cx: &mut App) {
         tick_desktop_clocks: desktop::tick_desktop_clocks,
         reconcile_window_selections: desktop::reconcile_window_selections,
         cli_notice: broadcast_status_notice,
-        notify_all_windows,
+        notify_all_windows: notify_open_windows,
         ephemeral_result: notify_window_commit_result,
         update_queue_edit,
         refresh_git: refresh_git_in_open_window,
@@ -68,25 +71,18 @@ fn notify_window_commit_result(
     result: EphemeralResult,
     cx: &mut App,
 ) {
-    if !cx.has_global::<AppState>() {
-        return;
+    if let Some(window) = open_windows_with_ids(cx, &HashSet::from([owner_window_id])).first() {
+        window.update(cx, |ws, _, cx| {
+            ws.handle_ephemeral_result(local_id, result, cx);
+        });
     }
-    let target = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .find(|w| w.window_id.as_u64() == owner_window_id)
-        .map(|w| (w.handle, w.workspace.clone()));
-    let Some((handle, weak_ws)) = target else {
-        return;
-    };
-    let _ = handle.update(cx, |_, _, cx| {
-        if let Some(ws) = weak_ws.upgrade() {
-            ws.update(cx, |this, cx| {
-                this.handle_ephemeral_result(local_id, result, cx);
-            });
-        }
-    });
+}
+
+/// The open windows that show the project at `canonical_cwd`.
+fn attached_windows(canonical_cwd: &Path, cx: &App) -> Vec<OpenWindow> {
+    cx.try_global::<AgentRegistry>()
+        .and_then(|registry| registry.workspaces.get(canonical_cwd))
+        .map_or_default(|rt| open_windows_with_ids(cx, &rt.attached_windows))
 }
 
 fn update_chat_ui_in_windows(
@@ -95,184 +91,62 @@ fn update_chat_ui_in_windows(
     cx: &mut App,
     mut f: impl FnMut(&mut SessionViewUi) -> bool,
 ) -> bool {
-    if !cx.has_global::<AppState>() || !cx.has_global::<AgentRegistry>() {
-        return false;
-    }
-    let attached = cx
-        .global::<AgentRegistry>()
-        .workspaces
-        .get(canonical_cwd)
-        .map_or_default(|rt| rt.attached_windows.clone());
-    if attached.is_empty() {
-        return false;
-    }
-    let targets: Vec<_> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .filter(|w| attached.contains(&w.window_id.as_u64()))
-        .map(|w| (w.handle, w.workspace.clone()))
-        .collect();
     let mut any = false;
-    for (handle, weak_ws) in targets {
-        let hit = handle
-            .update(cx, |_, _, cx| {
-                weak_ws.upgrade().is_some_and(|ws| {
-                    ws.update(cx, |this, cx| {
-                        this.update_agent_state(cx, |agents| {
-                            agents.ui_by_chat.get_mut(chat_id).is_some_and(&mut f)
-                        })
-                    })
+    for window in attached_windows(canonical_cwd, cx) {
+        any |= window
+            .update(cx, |ws, _, cx| {
+                ws.update_agent_state(cx, |agents| {
+                    agents.ui_by_chat.get_mut(chat_id).is_some_and(&mut f)
                 })
             })
             .unwrap_or(false);
-        any |= hit;
     }
     any
 }
 
 fn broadcast_status_notice(success: bool, message: &str, cx: &mut App) {
-    if !cx.has_global::<AppState>() {
-        return;
-    }
-    let windows: Vec<_> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-        .collect();
-    for (handle, weak_ws) in windows {
-        let msg = message.to_owned();
-        let _ = handle.update(cx, |_, _, cx| {
-            if let Some(ws) = weak_ws.upgrade() {
-                ws.update(cx, |this, cx| {
-                    if success {
-                        this.set_info(msg);
-                    } else {
-                        this.set_error(msg);
-                    }
-                    cx.notify();
-                });
+    for window in open_windows(cx) {
+        window.update(cx, |ws, _, cx| {
+            if success {
+                ws.set_info(message.to_owned());
+            } else {
+                ws.set_error(message.to_owned());
             }
-        });
-    }
-}
-
-fn notify_all_windows(cx: &mut App) {
-    if !cx.has_global::<AppState>() {
-        return;
-    }
-    let windows: Vec<_> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-        .collect();
-    for (handle, weak_ws) in windows {
-        let _ = handle.update(cx, |_, _, cx| {
-            if let Some(ws) = weak_ws.upgrade() {
-                ws.update(cx, |_, cx| cx.notify());
-            }
+            cx.notify();
         });
     }
 }
 
 fn refresh_git_in_open_window(canonical_cwd: &Path, cx: &mut App) -> bool {
-    if !cx.has_global::<AppState>() || !cx.has_global::<AgentRegistry>() {
-        return false;
-    }
-    let attached = cx
-        .global::<AgentRegistry>()
-        .workspaces
-        .get(canonical_cwd)
-        .map_or_default(|rt| rt.attached_windows.clone());
-    if attached.is_empty() {
-        return false;
-    }
-    let target = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .find(|w| attached.contains(&w.window_id.as_u64()))
-        .map(|w| (w.handle, w.workspace.clone()));
-    let Some((handle, weak_ws)) = target else {
+    let windows = attached_windows(canonical_cwd, cx);
+    let Some(window) = windows.first() else {
         return false;
     };
-    let _ = handle.update(cx, |_, window, cx| {
-        if let Some(ws) = weak_ws.upgrade() {
-            ws.update(cx, |this, cx| {
-                this.refresh_git_async(window, cx);
-            });
-        }
-    });
+    window.update(cx, |ws, window, cx| ws.refresh_git_async(window, cx));
     true
 }
 
 fn select_chat_in_attached_windows(canonical_cwd: &Path, chat_id: &str, cx: &mut App) {
-    if !cx.has_global::<AppState>() || !cx.has_global::<AgentRegistry>() {
-        return;
-    }
-    let attached = cx
-        .global::<AgentRegistry>()
-        .workspaces
-        .get(canonical_cwd)
-        .map_or_default(|rt| rt.attached_windows.clone());
-    if attached.is_empty() {
-        return;
-    }
-    let targets: Vec<_> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .filter(|w| attached.contains(&w.window_id.as_u64()))
-        .map(|w| (w.handle, w.workspace.clone()))
-        .collect();
-    for (handle, weak_ws) in targets {
-        let chat_id = chat_id.to_owned();
-        let _ = handle.update(cx, |_, _, cx| {
-            if let Some(ws) = weak_ws.upgrade() {
-                ws.update(cx, |this, cx| {
-                    this.update_agent_state(cx, |agents| agents.active_chat_id = Some(chat_id));
-                    this.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-                    this.agent_panel.update(
-                        cx,
-                        crate::agent_panel::AgentPanelView::close_archive_preview,
-                    );
-                    cx.notify();
-                });
-            }
+    for window in attached_windows(canonical_cwd, cx) {
+        window.update(cx, |ws, _, cx| {
+            ws.update_agent_state(cx, |agents| {
+                agents.active_chat_id = Some(chat_id.to_owned());
+                agents.show_archive_drawer = false;
+            });
+            ws.agent_panel.update(
+                cx,
+                crate::agent_panel::AgentPanelView::close_archive_preview,
+            );
+            cx.notify();
         });
     }
 }
 
 fn pin_windows_timeline_to_bottom(canonical_cwd: &Path, chat_id: &str, cx: &mut App) {
-    if !cx.has_global::<AppState>() || !cx.has_global::<AgentRegistry>() {
-        return;
-    }
-    let attached = cx
-        .global::<AgentRegistry>()
-        .workspaces
-        .get(canonical_cwd)
-        .map_or_default(|rt| rt.attached_windows.clone());
-    if attached.is_empty() {
-        return;
-    }
-    let targets: Vec<_> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .filter(|w| attached.contains(&w.window_id.as_u64()))
-        .map(|w| (w.handle, w.workspace.clone()))
-        .collect();
-    for (handle, weak_ws) in targets {
-        let chat_id = chat_id.to_owned();
-        let _ = handle.update(cx, |_, _, cx| {
-            if let Some(ws) = weak_ws.upgrade() {
-                ws.update(cx, |this, cx| {
-                    if let Some(ui) = this.agent_state(cx).ui_by_chat.get(&chat_id) {
-                        ui.pin_timeline_to_bottom();
-                    }
-                });
+    for window in attached_windows(canonical_cwd, cx) {
+        window.update(cx, |ws, _, cx| {
+            if let Some(ui) = ws.agent_state(cx).ui_by_chat.get(chat_id) {
+                ui.pin_timeline_to_bottom();
             }
         });
     }

@@ -1,12 +1,12 @@
 //! Native bug-report composer and optional diagnostic collection.
 
 use creso_core::bug_report;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, Disableable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     input::{Textarea, TextareaState},
 };
-use gpui_kit::{
+use creso_kit::{
     App, AppContext as _, ClipboardItem, Context, Entity, Hsla, InteractiveElement as _,
     IntoElement, ParentElement, Render, StatefulInteractiveElement as _, Styled, Window, div,
 };

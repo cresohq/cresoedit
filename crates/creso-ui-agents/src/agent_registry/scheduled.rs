@@ -3,7 +3,7 @@
 use std::{path::Path, time::SystemTime};
 
 use creso_agents::{LocalSessionId, ScheduledPrompt};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use crate::agent_panel::AgentSessionState;

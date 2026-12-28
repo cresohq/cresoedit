@@ -1,11 +1,12 @@
 use crate::theme::pack_directory;
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
+    switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, px, rems,
 };
@@ -48,21 +49,38 @@ impl CresoWorkspace {
             })
     }
 
-    pub(super) fn render_switch<F>(
-        id: &'static str,
+    /// A row with an on/off switch that calls `toggle` when it is clicked.
+    pub(super) fn render_toggle_row(
+        &self,
         label: &'static str,
-        active: bool,
+        description: impl Into<String>,
+        id: &'static str,
+        enabled: bool,
         cx: &Context<'_, Self>,
-        toggle: F,
-    ) -> impl IntoElement
-    where
-        F: Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    {
-        gpui_kit::component::switch::Switch::new(id)
+        toggle: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) -> Div {
+        let switch = Switch::new(id)
             .small()
-            .checked(active)
+            .checked(enabled)
             .accessibility_label(String::from(label))
-            .on_change(cx.listener(move |ws, _, window, cx| toggle(ws, window, cx)))
+            .on_change(cx.listener(move |ws, _, window, cx| toggle(ws, window, cx)));
+        self.render_setting_row(label, description, switch, cx)
+    }
+
+    /// A row with `switch`, which calls `set` with its new state.
+    pub(super) fn render_switch_row(
+        &self,
+        label: &'static str,
+        description: impl Into<String>,
+        switch: Switch,
+        cx: &Context<'_, Self>,
+        set: impl Fn(&mut Self, bool, &mut Context<'_, Self>) + 'static,
+    ) -> Div {
+        let switch = switch
+            .small()
+            .accessibility_label(String::from(label))
+            .on_change(cx.listener(move |ws, enabled, _, cx| set(ws, *enabled, cx)));
+        self.render_setting_row(label, description, switch, cx)
     }
 
     pub(super) fn directory_button(
@@ -169,6 +187,60 @@ impl CresoWorkspace {
                 on_click(this, window, cx);
             }))
             .child(label)
+    }
+
+    /// One button per choice `(value, id, label)`; the one for `current` is highlighted.
+    pub(super) fn render_choices<T: Copy + PartialEq + 'static>(
+        current: T,
+        choices: impl IntoIterator<Item = (T, &'static str, &'static str)>,
+        cx: &Context<'_, Self>,
+        set: impl Fn(&mut Self, T, &mut Context<'_, Self>) + Copy + 'static,
+    ) -> Div {
+        choices
+            .into_iter()
+            .fold(button_group(), |row, (choice, id, label)| {
+                row.child(Self::render_pill_choice(
+                    id,
+                    label,
+                    current == choice,
+                    cx,
+                    move |ws, _, cx| set(ws, choice, cx),
+                ))
+            })
+    }
+
+    /// `−` value `+`, with the value centered in `width_rems`; `step` receives whether to go up.
+    pub(super) fn render_stepper(
+        ids: (&'static str, &'static str),
+        width_rems: f32,
+        value: impl IntoElement,
+        cx: &Context<'_, Self>,
+        step: impl Fn(&mut Self, bool, &mut Window, &mut Context<'_, Self>) + Copy + 'static,
+    ) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                ids.0,
+                "−",
+                cx,
+                move |ws, window, cx| step(ws, false, window, cx),
+            ))
+            .child(
+                div()
+                    .w(rems(width_rems))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .child(value),
+            )
+            .child(Self::render_step_button(
+                ids.1,
+                "+",
+                cx,
+                move |ws, window, cx| step(ws, true, window, cx),
+            ))
     }
 
     pub(super) fn render_step_button<F>(

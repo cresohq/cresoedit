@@ -10,9 +10,9 @@ use creso_agents::{
     AccountProfile, AgentError, AgentProfilesConfig, CredentialStore, LocalSessionId, ProviderId,
     SessionAccess, SessionLaunchSpec,
 };
+use creso_kit::{App, BorrowAppContext};
 use creso_remote::{AccountSwitch, ChatSwitchReply, RemoteCommand};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext};
 use tracing::{info, warn};
 
 use super::runtime::normalize_workspace_path;

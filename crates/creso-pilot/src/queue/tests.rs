@@ -92,22 +92,60 @@ fn every_host_starts_only_issues_all_of_whose_platforms_it_is() {
 }
 
 #[test]
-fn issue_without_platform_label_runs_anywhere() {
-    let plain = issue(1, "", &["agent:ready", "platform:unknown"], "");
-    assert_eq!(other_platform(&plain, Some(Platform::MacOs)), None);
-    assert_eq!(other_platform(&plain, Some(Platform::Linux)), None);
-    assert_eq!(other_platform(&plain, None), None);
+fn platform_labels_decide_which_host_runs_an_issue() {
+    use Platform::{Linux, MacOs, Windows};
+    /// Case, labels of the issue, and the platform it needs on each host.
+    type Case = (
+        &'static str,
+        &'static [&'static str],
+        &'static [(Option<Platform>, Option<Platform>)],
+    );
+    let cases: [Case; 6] = [
+        (
+            "runs anywhere without a platform label",
+            &["agent:ready", "platform:unknown"],
+            &[(Some(MacOs), None), (Some(Linux), None), (None, None)],
+        ),
+        (
+            "Linux only",
+            &["platform:linux"],
+            &[(Some(Linux), None), (Some(MacOs), Some(Linux))],
+        ),
+        (
+            "macOS only",
+            &["platform:macos"],
+            &[(Some(Linux), Some(MacOs)), (None, Some(MacOs))],
+        ),
+        // Labels match case-insensitively, like every other label.
+        ("another case", &["Platform:macOS"], &[(Some(MacOs), None)]),
+        (
+            "Windows only",
+            &["Platform:Windows"],
+            &[
+                (None, Some(Windows)),
+                (Some(MacOs), Some(Windows)),
+                (Some(Linux), Some(Windows)),
+            ],
+        ),
+        (
+            "two labels are left to the other platform",
+            &["platform:linux", "platform:macos"],
+            &[(Some(MacOs), Some(Linux)), (Some(Linux), Some(MacOs))],
+        ),
+    ];
+    for (case, labels, hosts) in cases {
+        let labeled = issue(1, "", labels, "");
+        for (host, needs) in hosts {
+            assert_eq!(other_platform(&labeled, *host), *needs, "{case}: {host:?}");
+        }
+    }
 }
 
 #[test]
-fn windows_requires_a_windows_host() {
-    let win = issue(1, "", &["Platform:Windows"], "");
-    for host in [None, Some(Platform::MacOs), Some(Platform::Linux)] {
-        assert_eq!(other_platform(&win, host), Some(Platform::Windows));
-    }
+fn a_windows_host_runs_only_pure_windows_issues() {
     let queue = build_queue(
         vec![
-            win,
+            issue(1, "", &["Platform:Windows"], ""),
             issue(2, "", &["platform:windows", "platform:linux"], ""),
         ],
         &BTreeSet::new(),
@@ -118,43 +156,6 @@ fn windows_requires_a_windows_host() {
     assert_eq!(Platform::Windows.needs_label(), "Needs Windows");
     #[cfg(windows)]
     assert_eq!(Platform::current(), Some(Platform::Windows));
-}
-
-#[test]
-fn own_platform_label_runs_here() {
-    let linux = issue(1, "", &["platform:linux"], "");
-    assert_eq!(other_platform(&linux, Some(Platform::Linux)), None);
-    // Labels match case-insensitively, like every other label.
-    let mac = issue(2, "", &["Platform:macOS"], "");
-    assert_eq!(other_platform(&mac, Some(Platform::MacOs)), None);
-}
-
-#[test]
-fn other_platform_label_is_skipped() {
-    let linux = issue(1, "", &["platform:linux"], "");
-    assert_eq!(
-        other_platform(&linux, Some(Platform::MacOs)),
-        Some(Platform::Linux)
-    );
-    let mac = issue(2, "", &["platform:macos"], "");
-    assert_eq!(
-        other_platform(&mac, Some(Platform::Linux)),
-        Some(Platform::MacOs)
-    );
-    assert_eq!(other_platform(&mac, None), Some(Platform::MacOs));
-}
-
-#[test]
-fn both_platform_labels_are_left_to_the_other_platform() {
-    let both = issue(1, "", &["platform:linux", "platform:macos"], "");
-    assert_eq!(
-        other_platform(&both, Some(Platform::MacOs)),
-        Some(Platform::Linux)
-    );
-    assert_eq!(
-        other_platform(&both, Some(Platform::Linux)),
-        Some(Platform::MacOs)
-    );
 }
 
 #[test]

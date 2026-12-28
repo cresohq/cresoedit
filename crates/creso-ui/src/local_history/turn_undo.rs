@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use creso_agents::{ChatMessageRole, LocalSessionId};
 use creso_history::{HistoryStore, RevertOutcome, TurnRef};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::LocalHistory;
 use super::format::{describe_undo_plan, undo_summary};

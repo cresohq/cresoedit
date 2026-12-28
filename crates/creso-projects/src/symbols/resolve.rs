@@ -44,7 +44,7 @@ pub(super) fn resolve_definition(
         return None;
     }
 
-    let offset = clamp_offset(source, byte_offset);
+    let offset = source.floor_char_boundary(byte_offset);
     let (line_no, line_start, line_text) = line_at_offset(source, offset)?;
 
     // 1. Check direct import / include / mod / string-path links first.
@@ -93,13 +93,14 @@ pub(super) fn resolve_definition(
     }
 
     for sym in index.symbols_by_name(&token.text) {
-        if !same_language_family(sym.language, language) {
+        if !same_language_family(sym.language(), language) {
             continue;
         }
+        let sym = sym.to_def(&index.root);
         if current_file.is_some_and(|cur| paths_equal(&sym.path, cur)) {
             continue;
         }
-        candidates.push(sym.clone());
+        candidates.push(sym);
     }
 
     if candidates.is_empty() {
@@ -125,16 +126,7 @@ pub(super) fn resolve_definition(
         })
         .map(|sym| {
             let score = score_candidate(&sym, &score_ctx);
-            DefinitionTarget {
-                path: sym.path.to_path_buf(),
-                relative_path: sym.relative_path.to_string(),
-                line: sym.line,
-                column: sym.column,
-                name: sym.name,
-                signature: sym.signature,
-                kind: sym.kind,
-                score,
-            }
+            sym.into_target(score)
         })
         .collect();
 
@@ -406,14 +398,6 @@ fn same_language_family(a: LanguageId, b: LanguageId) -> bool {
 
 fn paths_equal(a: &Path, b: &Path) -> bool {
     a == b || (a.canonicalize().ok() == b.canonicalize().ok() && a.exists())
-}
-
-fn clamp_offset(source: &str, offset: usize) -> usize {
-    let mut idx = offset.min(source.len());
-    while idx > 0 && !source.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
 }
 
 fn line_at_offset(source: &str, offset: usize) -> Option<(usize, usize, &str)> {

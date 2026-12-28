@@ -16,8 +16,8 @@ use creso_agents::creso_mcp::model::{
 };
 use creso_agents::{AgentRunState, collect_chat_edited_files};
 use creso_extension_api::language::Severity;
-use gpui_kit::component::input::RopeExt as _;
-use gpui_kit::{App, BorrowAppContext as _};
+use creso_kit::component::input::RopeExt as _;
+use creso_kit::{App, BorrowAppContext as _};
 
 use super::CresoMcpService;
 use crate::agent_registry::AgentRegistry;
@@ -180,7 +180,7 @@ fn find_workspace_for_cwd(
     raw_cwd: &Path,
     canonical_cwd: &Path,
     cx: &App,
-) -> Option<gpui_kit::Entity<CresoWorkspace>> {
+) -> Option<creso_kit::Entity<CresoWorkspace>> {
     let app = cx.try_global::<AppState>()?;
     for tracked in &app.windows {
         let Some(entity) = tracked.workspace.upgrade() else {
@@ -254,10 +254,7 @@ pub(super) fn collect_editor_snapshot(
                     // copies megabytes of text onto the UI thread.
                     let capped_end = end_off.min(start_off.saturating_add(MAX_SELECTION_BYTES));
                     let truncated = capped_end < end_off;
-                    let mut safe_end = capped_end;
-                    while safe_end > start_off && !text.is_char_boundary(safe_end) {
-                        safe_end -= 1;
-                    }
+                    let safe_end = text.floor_char_boundary(capped_end).max(start_off);
                     let selected_text = text.slice(start_off..safe_end).to_string();
                     Some(SelectionSnapshot {
                         start: CursorSnapshot {

@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use creso_agents::CwdRestore;
 use creso_git::GitRepo;
 use creso_github::GhCli;
+use creso_kit::App;
 use creso_pilot::{PilotStore, PilotWorktree, plan_issue_restore};
-use gpui_kit::App;
 
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -105,13 +105,17 @@ impl Restore {
     fn base_branch(&self) -> String {
         self.store
             .load_settings()
+            .inspect_err(|err| tracing::warn!(%err, "Could not read the Pilot's base branch"))
             .ok()
             .flatten()
             .and_then(|settings| settings.base_branch)
             .filter(|branch| !branch.trim().is_empty())
             .or_else(|| {
                 let gh = self.gh.as_ref()?;
-                gh.repo_info().ok().map(|repo| repo.default_branch)
+                gh.repo_info()
+                    .inspect_err(|err| tracing::warn!(%err, "Assuming the base branch main"))
+                    .ok()
+                    .map(|repo| repo.default_branch)
             })
             .unwrap_or_else(|| String::from("main"))
     }

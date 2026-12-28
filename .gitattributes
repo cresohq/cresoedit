@@ -6,3 +6,6 @@ CHANGELOG.md merge=union
 # project) and the build and release scripts.
 mobile/** -linguist-detectable
 scripts/** -linguist-detectable
+
+# The symbol index tests compare byte offsets in these files: no CRLF on Windows.
+crates/creso-projects/src/symbols/fixtures/** text eol=lf

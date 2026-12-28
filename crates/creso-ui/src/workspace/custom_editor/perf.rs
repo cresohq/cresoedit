@@ -1,8 +1,8 @@
 //! Access to settled editor state in the headless harness.
 use super::CustomEditorView;
 use crate::workspace::CresoWorkspace;
-use gpui_kit::Entity;
-pub(crate) fn refresh(ws: &mut CresoWorkspace, cx: &gpui_kit::Context<'_, CresoWorkspace>) {
+use creso_kit::Entity;
+pub(crate) fn refresh(ws: &mut CresoWorkspace, cx: &creso_kit::Context<'_, CresoWorkspace>) {
     crate::workspace::extensions::ExtensionSidebar::perf_refresh(ws, cx);
 }
 impl crate::workspace::extensions::ExtensionSidebar {

@@ -8,12 +8,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     FleetEvent, PilotSettings, ProviderAvailability, StopReason, retry_delay, unavailable_providers,
 };
-use gpui_kit::Context;
 
-use super::project::{PilotProject, now_secs};
+use super::project::PilotProject;
 
 /// When each waiting run retries (Unix seconds, by issue).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -87,7 +88,7 @@ impl PilotProject {
             .settings
             .as_ref()
             .map_or(300, PilotSettings::retry_secs);
-        let now = now_secs();
+        let now = unix_secs();
         let Some(run) = self.runs.get_mut(&issue) else {
             return;
         };
@@ -129,7 +130,7 @@ impl PilotProject {
             .as_ref()
             .map_or(300, PilotSettings::retry_secs);
         self.retry_due
-            .schedule_refill(now_secs().saturating_add(interval));
+            .schedule_refill(unix_secs().saturating_add(interval));
         self.arm_retry_timer(cx);
     }
 
@@ -149,7 +150,7 @@ impl PilotProject {
         if self.retry_task.as_ref().is_some_and(|(due, _)| *due == at) {
             return;
         }
-        let delay = Duration::from_secs(at.saturating_sub(now_secs()));
+        let delay = Duration::from_secs(at.saturating_sub(unix_secs()));
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, Self::on_retry_timer);
@@ -159,7 +160,7 @@ impl PilotProject {
 
     fn on_retry_timer(&mut self, cx: &mut Context<'_, Self>) {
         self.retry_task = None;
-        let now = now_secs();
+        let now = unix_secs();
         self.limits.clear_expired(now);
         for issue in self.retry_due.take_due(now) {
             self.dispatch(FleetEvent::RetryDue(issue), cx);

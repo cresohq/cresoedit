@@ -4,20 +4,18 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 
-use creso_git::{GitIdentity, GitRepo, RefsOverview, RepoSummary};
-use gpui_kit::{Context, Window};
+use creso_git::{GitRepo, RefsOverview};
+use creso_kit::{Context, Window};
 
 use super::remote_fetch::{
     GIT_BACKGROUND_FETCH_TIMEOUT, GIT_BACKGROUND_FULL_FETCH_TIMEOUT, fetch_submodule_remote,
     log_automatic_fetch_failure,
 };
-use super::{GitQueuedJob, GitRemoteFetchScope};
-use crate::git_panel::submodules::SubmoduleRefreshSnapshot;
+use super::{GitQueuedJob, GitReading, GitRemoteFetchScope, report_problem};
 use crate::git_panel::{GitChangeKey, GitOperationStatus};
 use crate::workspace::CresoWorkspace;
 use crate::workspace::git_queue::{GitRefreshScope, GitUserJobKind, QueueDispatch};
 use crate::workspace::git_selection::ordered_git_keys;
-use crate::workspace::git_submodules::collect_submodule_snapshots;
 use crate::workspace::merge_conflicts;
 
 impl CresoWorkspace {
@@ -68,7 +66,7 @@ impl CresoWorkspace {
                         GitRemoteFetchScope::Upstream => Ok(()),
                     };
                     let summary = repo.status();
-                    let branches = repo.branches().unwrap_or_default();
+                    let branches = repo.branches();
                     (fetch, summary, branches)
                 })
                 .await;
@@ -96,19 +94,20 @@ impl CresoWorkspace {
                         }
                         ws.set_git_summary_for_root(&repo_root, summary);
                     }
-                    if ws.is_root_git_repo(&repo_root) {
-                        if ws.git.branches != result.2 {
-                            ws.git.branches = result.2;
-                            changed = true;
-                        }
-                    } else if let Some(sub) = ws
-                        .git
-                        .submodules
-                        .iter_mut()
-                        .find(|sub| sub.repo.root() == repo_root)
-                        && sub.branches != result.2
+                    // The list shown now stays when the new one cannot be read.
+                    let branches = result
+                        .2
+                        .inspect_err(|err| tracing::warn!(%err, "Could not list the branches"))
+                        .ok();
+                    if let Some(branches) = branches
+                        && let Some(shown) = ws.git_state_mut_for_root(
+                            &repo_root,
+                            |git| &mut git.branches,
+                            |sub| &mut sub.branches,
+                        )
+                        && *shown != branches
                     {
-                        sub.branches = result.2;
+                        *shown = branches;
                         changed = true;
                     }
                     if changed {
@@ -187,23 +186,14 @@ impl CresoWorkspace {
             .map(|sub| sub.repo.clone())
             .collect();
         cx.spawn_in(window, async move |this, cx| {
-            let result = cx
+            let reading = cx
                 .background_executor()
                 .spawn(async move {
                     let summary = changed.map_or_else(
                         || repo.status(),
                         |(files, watched)| repo.status_after_changes(&watched, &files),
                     );
-                    let refs = repo.refs_overview();
-                    let identity = repo.identity().ok();
-                    let submodules = collect_submodule_snapshots(
-                        &repo,
-                        summary.as_ref().ok(),
-                        &[],
-                        &BTreeMap::new(),
-                        &known_submodules,
-                    );
-                    (summary, refs, identity, submodules)
+                    GitReading::complete(&repo, summary, &[], &BTreeMap::new(), &known_submodules)
                 })
                 .await;
 
@@ -215,14 +205,7 @@ impl CresoWorkspace {
                     // Reload branches, history and stashes after the queued actions instead.
                     ws.request_git_refresh(GitRefreshScope::Full, window, cx);
                 } else if same_repo {
-                    ws.apply_git_refresh_result(
-                        result.0.ok(),
-                        result.1,
-                        result.2,
-                        result.3,
-                        window,
-                        cx,
-                    );
+                    ws.apply_git_refresh_result(reading, window, cx);
                 }
                 ws.finish_git_queue_step(queue_gen, window, cx);
             });
@@ -232,18 +215,25 @@ impl CresoWorkspace {
 
     fn apply_git_refresh_result(
         &mut self,
-        summary: Option<RepoSummary>,
-        refs: RefsOverview,
-        identity: Option<GitIdentity>,
-        submodules: Vec<SubmoduleRefreshSnapshot>,
+        mut reading: GitReading,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let RefsOverview {
-            branches,
-            history,
-            stashes,
-        } = refs;
+        let told = report_problem(self, reading.problem.as_deref());
+        reading.keep_shown(&self.git);
+        let GitReading {
+            summary,
+            identity,
+            submodules,
+            refs:
+                RefsOverview {
+                    branches,
+                    history,
+                    stashes,
+                    ..
+                },
+            ..
+        } = reading;
         let prev_head = self.git.history.first().map(|c| c.hash.clone());
         let next_head = history.first().map(|c| c.hash.as_str());
         let mut head_changed = prev_head.as_deref() != next_head;
@@ -284,7 +274,7 @@ impl CresoWorkspace {
         if summary_changed || sub_changed {
             self.bump_chat_changed_files_stats(window, cx);
         }
-        if summary_changed || meta_changed || sub_changed {
+        if told || summary_changed || meta_changed || sub_changed {
             merge_conflicts::sync_listed(self, window, cx);
             cx.notify();
         }
@@ -392,9 +382,7 @@ impl CresoWorkspace {
                 .spawn(async move {
                     repos
                         .into_iter()
-                        .filter_map(|(root, repo)| {
-                            repo.status().ok().map(|summary| (root, summary))
-                        })
+                        .map(|(root, repo)| repo.status().map(|summary| (root, summary)))
                         .collect::<Vec<_>>()
                 })
                 .await;
@@ -404,7 +392,14 @@ impl CresoWorkspace {
                 // do not jump back; re-requested so it runs after the queued actions.
                 if ws.git.queue.is_snapshot_current(epoch) {
                     let mut changed = false;
-                    for (root, summary) in results {
+                    for result in results {
+                        let (root, summary) = match result {
+                            Ok(read) => read,
+                            Err(err) => {
+                                changed |= report_problem(ws, Some(&err.to_string()));
+                                continue;
+                            }
+                        };
                         if ws.git_summary_for_root(&root) == Some(&summary) {
                             continue;
                         }

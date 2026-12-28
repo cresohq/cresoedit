@@ -3,7 +3,7 @@
 //! [`creso_core::app_icon::launcher`]).
 
 use crate::app_icons::AppIconAsset;
-use gpui_kit::App;
+use creso_kit::App;
 
 /// Shows `icon` outside the app (on Linux the installed icon for the default icon).
 ///
@@ -34,7 +34,7 @@ pub(crate) fn apply(icon: Option<&'static AppIconAsset>, cx: &App) {
     }
 }
 
-static SHOWN: std::sync::Mutex<Option<gpui_kit::SharedString>> = std::sync::Mutex::new(None);
+static SHOWN: std::sync::Mutex<Option<creso_kit::SharedString>> = std::sync::Mutex::new(None);
 
 fn is_shown(icon: &AppIconAsset) -> bool {
     SHOWN
@@ -67,7 +67,7 @@ mod linux {
     use super::AppIconAsset;
     use creso_core::app_icon::is_bundled;
     use creso_core::app_icon::launcher::{LauncherDirs, LauncherIcon, LauncherRequests};
-    use gpui_kit::App;
+    use creso_kit::App;
 
     /// Numbers the requests; an older one that runs after a newer one is dropped.
     static REQUESTS: LauncherRequests = LauncherRequests::new();

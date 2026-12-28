@@ -1,9 +1,9 @@
 use creso_extensions::protocol::{Action, Item, ItemKind};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Disableable, Icon, Sizable};
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, px, rems,
 };
@@ -83,7 +83,7 @@ impl CresoWorkspace {
                             .label(tr!("extensions.panel.install_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
-                                Self::import_addon(window, cx, false);
+                                super::store::import_addon(window, cx, false);
                             })),
                     )
                     .child(
@@ -91,7 +91,7 @@ impl CresoWorkspace {
                             .label(tr!("extensions.panel.install_trusted_native_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
-                                Self::import_addon(window, cx, true);
+                                super::store::import_addon(window, cx, true);
                             })),
                     )
                     .child(

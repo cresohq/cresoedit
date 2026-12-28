@@ -1,9 +1,9 @@
 //! Dictation.
 
 use creso_agents::LocalSessionId;
+use creso_kit::component::speech::{SpeechEvent, SpeechState};
+use creso_kit::{AppContext, Context, Entity, Subscription, Window};
 use creso_speech::{SpeechLanguage, SpeechModelSpec, model_path, model_spec};
-use gpui_kit::component::speech::{SpeechEvent, SpeechState};
-use gpui_kit::{AppContext, Context, Entity, Subscription, Window};
 
 use super::dictation_text::insert_transcript;
 use super::{AgentPanelState, SpeechCancelMode};
@@ -175,8 +175,7 @@ impl CresoWorkspace {
 
     /// Opens Settings → Speech (used when no Whisper model is installed yet).
     pub(crate) fn open_speech_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(crate::settings_modal::SettingsCategory::Speech, window, cx);
+        self.open_settings_at(crate::settings_modal::SettingsCategory::Speech, window, cx);
     }
 
     fn handle_agent_speech_event(

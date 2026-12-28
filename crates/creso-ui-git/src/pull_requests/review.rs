@@ -3,7 +3,7 @@
 
 use creso_agents::ProviderId;
 use creso_github::{GhCli, ReviewAction, agent_review_body, review_prompt};
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 use super::host::{PullRequestChat, ReviewTurnEnd};
 use super::model::PrKey;
@@ -163,7 +163,7 @@ fn post_review(
     target: PrKey,
     provider: ProviderId,
     end: ReviewTurnEnd,
-    view: gpui_kit::WeakEntity<PullRequestsView>,
+    view: creso_kit::WeakEntity<PullRequestsView>,
     cx: &mut App,
 ) {
     let number = target.number;

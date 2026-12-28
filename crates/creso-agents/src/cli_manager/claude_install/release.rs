@@ -16,7 +16,7 @@
 
 use std::io::Read as _;
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -308,9 +308,7 @@ fn fetch_latest_release(asset: &str) -> Result<ResolvedRelease, String> {
     let status = response.status().as_u16();
     if status != 200 {
         let header = |name: &str| response.headers().get(name)?.to_str().ok();
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs());
+        let now = creso_core::clock::unix_secs();
         return Err(lookup_status_error(
             status,
             header("x-ratelimit-remaining"),

@@ -4,16 +4,17 @@
 //! handlers call the workspace through a weak handle. A workspace notification that changes
 //! nothing the Explorer shows leaves it as it was drawn.
 
-use creso_projects::FlatTreeRow;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Paste, Redo, Undo};
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
-use gpui_kit::{
+use crate::workspace::workspace_listener;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Paste, Redo, Undo};
+use creso_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
+use creso_kit::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Div, ExternalPaths, InteractiveElement,
     IntoElement, MouseButton, MouseDownEvent, ParentElement, Render, StatefulInteractiveElement,
     Styled, WeakEntity, Window, div, px, rems, uniform_list,
 };
+use creso_projects::FlatTreeRow;
 
 use super::depth_indent_rems;
 mod prompt_rows;
@@ -57,10 +58,7 @@ impl FilesView {
         handler: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
         + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        let workspace = self.workspace.clone();
-        move |event, window, cx| {
-            let _ = workspace.update(cx, |ws, cx| handler(ws, event, window, cx));
-        }
+        workspace_listener(&self.workspace, handler)
     }
 }
 
@@ -595,11 +593,11 @@ impl FilesView {
     /// not bubble to the tree root handler.
     fn attach_row_drops(
         &self,
-        item: gpui_kit::Stateful<Div>,
+        item: creso_kit::Stateful<Div>,
         path: &std::path::Path,
         is_dir: bool,
-        drop_bg: gpui_kit::Hsla,
-    ) -> gpui_kit::Stateful<Div> {
+        drop_bg: creso_kit::Hsla,
+    ) -> creso_kit::Stateful<Div> {
         let drop_dir_move = sidebar_drop_destination(path, is_dir);
         let drop_dir_import = drop_dir_move.clone();
         item.drag_over::<DraggedSidebarFiles>(move |style, _, _, _| style.bg(drop_bg))

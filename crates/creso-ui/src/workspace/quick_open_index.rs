@@ -4,10 +4,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use creso_kit::Context;
 use creso_projects::{
     DEFAULT_MAX_INDEX_ENTRIES, ExplorerChanges, ProjectFile, lists_all_files, scan_project_files,
 };
-use gpui_kit::Context;
 
 use super::CresoWorkspace;
 

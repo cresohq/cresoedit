@@ -9,7 +9,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use creso_core::{CoreError, Document, DocumentId};
-use gpui_kit::{App, Global};
+use creso_kit::{App, Global};
 
 /// The new files of launches whose tabs are not open yet.
 #[derive(Default)]

@@ -2,10 +2,10 @@
 //! bar on macOS and the menu of the in-window menu button on Linux and Windows.
 
 use creso_core::APP_NAME;
-use gpui_kit::base::input::{AddCursorAbove, AddCursorBelow};
-use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Search, SelectAll, Undo};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
+use creso_kit::base::input::{AddCursorAbove, AddCursorBelow};
+use creso_kit::component::input::{Copy, Cut, Paste, Redo, Search, SelectAll, Undo};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{App, Menu, MenuItem, OsAction, SystemMenuType};
 
 use crate::actions::{
     AttachSelectionToAgent, CloseTab, CloseWindow, DuplicateLineDown, DuplicateLineUp,
@@ -190,7 +190,7 @@ fn edit_menu() -> Menu {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::{Menu, MenuItem, SystemMenuType};
+    use creso_kit::{Menu, MenuItem, SystemMenuType};
 
     use super::{app_menus, compact_menu_items};
     use crate::actions::{OpenSettings, Quit};

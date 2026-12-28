@@ -188,14 +188,6 @@ impl Session {
         }
     }
 
-    pub const fn can_undo(&self) -> bool {
-        self.position > 0
-    }
-
-    pub const fn can_redo(&self) -> bool {
-        self.position < self.history.len()
-    }
-
     /// Whether formula results shown may be out of date.
     pub fn results_may_be_stale(&self) -> bool {
         self.book.recalc_pending() || self.saved_recalc || self.has_unsaved_value_edits()

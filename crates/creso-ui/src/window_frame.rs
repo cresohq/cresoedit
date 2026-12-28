@@ -6,7 +6,7 @@
 //! top-right corner while the app draws the window frame itself ([`crate::window_chrome`]).
 
 use creso_core::{AppConfig, SidebarPosition};
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Decorations, Entity, MAX_BUTTONS_PER_SIDE, Subscription, WeakEntity,
     Window, WindowButton, WindowControls,
 };
@@ -80,12 +80,12 @@ pub(crate) struct FrameState {
 }
 
 impl FrameState {
-    fn read(window: &Window, cx: &gpui_kit::App) -> Self {
+    fn read(window: &Window, cx: &creso_kit::App) -> Self {
         let maximized = window.is_maximized();
         // The app hides the system title bar on Windows, so it always draws the buttons there.
         let decorations = if cfg!(windows) {
             Decorations::Client {
-                tiling: gpui_kit::Tiling::default(),
+                tiling: creso_kit::Tiling::default(),
             }
         } else {
             window.window_decorations()

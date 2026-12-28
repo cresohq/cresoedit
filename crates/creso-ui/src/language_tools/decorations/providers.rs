@@ -11,10 +11,10 @@ use creso_extension_api::language::decorations::HintSide;
 use creso_extensions::language_tools::{
     DecorationKind, DocumentDecorations, GutterItem, HintItem, ItemData,
 };
-use gpui_kit::App;
-use gpui_kit::base::input::{InlineHint, InlineHintProvider, InlineHintSide};
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{LineDecoration, LineDecorationProvider, RopeExt as _};
+use creso_kit::App;
+use creso_kit::base::input::{InlineHint, InlineHintProvider, InlineHintSide};
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::input::{LineDecoration, LineDecorationProvider, RopeExt as _};
 
 use super::{icon_path, tone_color};
 

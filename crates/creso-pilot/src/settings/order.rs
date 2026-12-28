@@ -7,11 +7,6 @@
 use super::{PilotProvider, PilotSettings};
 
 impl PilotSettings {
-    /// Sorts the provider list by priority, keeping list order within a priority.
-    pub fn sort_providers(&mut self) {
-        self.providers.sort_by_key(|entry| entry.priority);
-    }
-
     /// `true` when the entry at `index` can move one place up (`up`) or down: only next to an
     /// entry with the same priority.
     pub fn can_move_provider(&self, index: usize, up: bool) -> bool {
@@ -149,23 +144,5 @@ mod tests {
             Some(ProviderId::Claude)
         );
         assert_eq!(settings(Vec::new()).first_provider_for(3), None);
-    }
-
-    #[test]
-    fn sorting_keeps_list_order_within_a_priority() {
-        let mut s = settings(vec![
-            entry(ProviderId::Codex, 2),
-            entry(ProviderId::Claude, 0),
-            entry(ProviderId::OpenCode, 2),
-        ]);
-        s.sort_providers();
-        assert_eq!(
-            order(&s),
-            [
-                (ProviderId::Claude, 0),
-                (ProviderId::Codex, 2),
-                (ProviderId::OpenCode, 2)
-            ]
-        );
     }
 }

@@ -164,7 +164,17 @@ fn detect_gh_at(binary: PathBuf) -> GhStatus {
             },
             None => GhStatus::SignedOut { binary, version },
         },
-        Err(_) => GhStatus::SignedOut { binary, version },
+        Err(GhError::NotSignedIn) => GhStatus::SignedOut { binary, version },
+        // `gh` did not answer: whether it is signed in is unknown, and what is asked of it next
+        // names the reason.
+        Err(err) => {
+            tracing::warn!(%err, "Could not check the GitHub CLI's sign-in");
+            GhStatus::Ready {
+                binary,
+                version,
+                account: None,
+            }
+        }
     }
 }
 
@@ -234,11 +244,6 @@ impl GhCli {
         resolve_gh()
             .map(|binary| Self::new(binary, Some(cwd.to_path_buf())))
             .ok_or(GhError::NotInstalled)
-    }
-
-    /// The working directory `gh` runs in.
-    pub fn cwd(&self) -> Option<&Path> {
-        self.cwd.as_deref()
     }
 
     /// Runs `gh` with `args` and returns stdout.

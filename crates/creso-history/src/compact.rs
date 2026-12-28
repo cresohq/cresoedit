@@ -65,7 +65,12 @@ pub(crate) fn run_if_due(
         Ok(_) => {}
         Err(err) => warn!(?err, "Could not prune local history objects"),
     }
-    let _ = fs::write(&marker, fingerprint.as_bytes());
+    if let Err(err) = fs::write(&marker, fingerprint.as_bytes()) {
+        warn!(
+            ?err,
+            "Could not note that local history was pruned; it is pruned again next time"
+        );
+    }
     Ok(changed.then_some(kept))
 }
 

@@ -1,12 +1,12 @@
 use std::path::Path;
 
+use creso_kit::TestAppContext;
 use creso_pilot::FleetEvent;
-use gpui_kit::TestAppContext;
 
 use super::is_working;
 use crate::pilot::PilotHub;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_pilot_works_from_play_until_it_is_paused_or_stopped(cx: &TestAppContext) {
     cx.update(|cx| {
         assert!(!is_working(cx));
@@ -27,7 +27,7 @@ fn the_pilot_works_from_play_until_it_is_paused_or_stopped(cx: &TestAppContext) 
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn turning_the_pilot_off_stops_it_and_keeps_it_stopped(cx: &TestAppContext) {
     cx.update(|cx| {
         let pilot = PilotHub::project(Path::new("/nonexistent/creso-pilot-off"), cx);

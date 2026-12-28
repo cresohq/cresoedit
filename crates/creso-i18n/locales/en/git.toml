@@ -71,6 +71,8 @@ check_out = "Check out"
 checks = "CHECKS ({count})"
 close_the_log = "Close the log"
 comment = "Comment"
+could_not_load_the_changes = "Could not load the changes of the files: {err}"
+could_not_load_the_comments_on_the = "Could not load the comments on the code: {err}"
 could_not_load_the_pull_request = "Could not load the pull request: {err}"
 could_not_load_the_run = "Could not load the run: {err}"
 delete_branch_after_merge = "Delete branch after merge"
@@ -189,6 +191,7 @@ git_image_diff_failed = "Git image diff failed: {err}"
 git_show_failed = "git show failed: {err}"
 in = "{verb} in {rel_path}"
 no_differences_for = "No differences for {rel_path}"
+the_open_diff_is_out_of_date = "The open diff of {rel_path} could not be refreshed and may be out of date: {reason}"
 no_hunk_available_for_this_view = "No hunk available for this view"
 no_hunk_found_for_selection = "No hunk found for selection"
 staged_hunk = "Staged hunk"
@@ -198,6 +201,7 @@ unstaged_hunk = "Unstaged hunk"
 
 [git_ops]
 applied_stash = "Applied stash@{{index}}"
+could_not_set_the_profile = "Could not set the Git profile of this repository, so commits may use another name: {err}"
 deleted_branch = "Deleted branch “{branch}”"
 deleted_remote_branch = "Deleted remote branch “{remote_branch}”"
 discarded = "Discarded: {path}"
@@ -401,6 +405,7 @@ this_project_is_not_a_git = "This project is not a Git repository."
 updated = "{author} · {head} → {base} · updated {updated_at}"
 
 [refresh]
+could_not_read_the_repository = "The Git panel is out of date. Git could not read the repository: {reason}"
 waiting_for_git = "Waiting for Git…"
 
 [review]

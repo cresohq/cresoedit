@@ -1,14 +1,13 @@
 //! The update toast in the corner of the window: what it says and offers in each phase.
 
-use gpui_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
-use gpui_kit::{
-    App, Div, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
+use creso_kit::component::{ActiveTheme, Sizable, spinner::Spinner};
+use creso_kit::{
+    App, ClickEvent, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
 };
 
 use super::linux::Offer;
 use super::{UpdatePhase, UpdateState, run_action};
-use crate::workspace::toast_card::TOAST_WIDTH_REMS;
+use crate::workspace::toast_card::{action_button, close_button, toast_card};
 
 /// Something the user can do from the toast or the settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,122 +242,45 @@ pub(crate) fn render_toast_card(cx: &App) -> Option<impl IntoElement> {
         return None;
     }
     let model = state.toast()?;
-    let theme = cx.theme();
-    let fg = theme.popover_foreground;
-    let muted = theme.muted_foreground;
-    let hover = theme.secondary_hover;
-    let mut card = div()
-        .id("update-toast")
-        .occlude()
-        .w(rems(TOAST_WIDTH_REMS))
-        .flex()
-        .flex_col()
-        .gap_2()
-        .p_3()
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.popover)
-        .text_color(fg)
-        .shadow_lg()
-        .on_scroll(|_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .child(toast_header(&model, fg, muted, hover));
-    if !model.actions.is_empty() {
-        let primary = (theme.primary, theme.primary_foreground);
-        let secondary = (theme.secondary, theme.secondary_foreground);
-        card = card.child(toast_actions(&model.actions, primary, secondary, hover));
-    }
-    Some(card)
-}
-
-fn toast_header(model: &ToastModel, fg: Hsla, muted: Hsla, hover: Hsla) -> Div {
-    let mut title_row = div().flex().flex_row().items_center().gap_1p5();
-    if model.busy {
-        title_row = title_row.child(Spinner::new().xsmall().color(muted));
-    }
-    title_row = title_row.child(
-        div()
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(model.title),
-    );
-
-    let mut header = div()
+    let title = div()
         .flex()
         .flex_row()
-        .items_start()
-        .justify_between()
-        .gap_2()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(title_row)
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(model.detail.clone()),
-                ),
-        );
-    if !model.busy {
-        header = header.child(
-            div()
-                .id("update-toast-dismiss")
-                .px_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .text_xs()
-                .text_color(muted)
-                .hover(move |s| s.bg(hover).text_color(fg))
-                .on_click(|_, _, cx| {
-                    cx.stop_propagation();
-                    run_action(UpdateAction::Dismiss, cx);
-                })
-                .child("×"),
-        );
-    }
-    header
-}
-
-/// The buttons of the toast: the last one in the main color, the others quiet.
-fn toast_actions(
-    actions: &[(&'static str, UpdateAction)],
-    primary: (Hsla, Hsla),
-    secondary: (Hsla, Hsla),
-    hover: Hsla,
-) -> Div {
-    let last = actions.len().saturating_sub(1);
-    let mut row = div().flex().flex_row().justify_end().gap_1p5();
-    for (index, (label, action)) in actions.iter().copied().enumerate() {
-        let is_main = index == last && action != UpdateAction::Dismiss;
-        let (bg, fg) = if is_main { primary } else { secondary };
-        let mut button = div()
-            .id(("update-toast-action", index))
-            .px_2p5()
-            .py_1()
-            .rounded_sm()
-            .cursor_pointer()
-            .text_xs()
-            .bg(bg)
-            .text_color(fg)
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                run_action(action, cx);
-            })
-            .child(label);
-        if !is_main {
-            button = button.hover(move |s| s.bg(hover));
+        .items_center()
+        .gap_1p5()
+        .children(
+            model
+                .busy
+                .then(|| Spinner::new().xsmall().color(cx.theme().muted_foreground)),
+        )
+        .child(model.title);
+    let on_click = |action| {
+        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            run_action(action, cx);
         }
-        row = row.child(button);
-    }
-    row
+    };
+    let close = (!model.busy).then(|| {
+        close_button("update-toast-dismiss", cx).on_click(on_click(UpdateAction::Dismiss))
+    });
+    let last = model.actions.len().saturating_sub(1);
+    let actions = model
+        .actions
+        .iter()
+        .enumerate()
+        .map(|(index, (label, action))| {
+            let is_main = index == last && *action != UpdateAction::Dismiss;
+            action_button(("update-toast-action", index), label, is_main, cx)
+                .on_click(on_click(*action))
+        })
+        .collect();
+    Some(toast_card(
+        "update-toast",
+        title,
+        model.detail,
+        close,
+        actions,
+        cx,
+    ))
 }
 
 #[cfg(test)]

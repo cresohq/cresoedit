@@ -4,20 +4,18 @@
 //! and the setting is on, and never polled.
 
 use creso_agents::{DEFAULT_OLLAMA_HOST, fetch_ollama_models, normalize_host};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme as _, Sizable as _,
     button::Button,
     input::{Input, InputEvent, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
     div, rems,
 };
 
-use super::SettingsModalState;
 use super::section::{SettingsSection, settings_names_match, settings_query_matches};
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 /// Search words of the section.
@@ -94,7 +92,11 @@ pub(crate) fn open_settings_page(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if agent_settings_mut(ws).is_none_or(|settings| settings.ollama_form.is_some()) {
+    if ws
+        .modal
+        .settings_mut()
+        .is_none_or(|settings| settings.ollama_form.is_some())
+    {
         return;
     }
     let host = ws.agent_state(cx).profiles.ollama.host.clone();
@@ -108,7 +110,7 @@ pub(crate) fn open_settings_page(
             apply_host(ws, cx);
         }
     });
-    if let Some(settings) = agent_settings_mut(ws) {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.ollama_form = Some(OllamaForm {
             host_input,
             status: ModelsStatus::Idle,
@@ -201,17 +203,7 @@ pub(crate) fn render_section(
 }
 
 fn ollama_form(ws: &CresoWorkspace) -> Option<&OllamaForm> {
-    match ws.modal.active.as_ref()? {
-        ActiveModal::Settings(settings) => settings.ollama_form.as_ref(),
-        _ => None,
-    }
-}
-
-fn agent_settings_mut(ws: &mut CresoWorkspace) -> Option<&mut SettingsModalState> {
-    match ws.modal.active.as_mut()? {
-        ActiveModal::Settings(settings) => Some(settings),
-        _ => None,
-    }
+    ws.modal.settings()?.ollama_form.as_ref()
 }
 
 fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
@@ -224,7 +216,7 @@ fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, Cres
 }
 
 fn apply_host(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(form) = agent_settings_mut(ws).and_then(|s| s.ollama_form.as_ref()) else {
+    let Some(form) = ws.modal.settings_mut().and_then(|s| s.ollama_form.as_ref()) else {
         return;
     };
     let host = form.host_input.read(cx).value().to_string();
@@ -239,7 +231,7 @@ fn apply_host(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
 fn refresh_models(ws: &mut CresoWorkspace, cx: &Context<'_, CresoWorkspace>) {
     let settings = &ws.agent_state(cx).profiles.ollama;
     let host = settings.enabled.then(|| normalize_host(&settings.host));
-    let Some(form) = agent_settings_mut(ws).and_then(|s| s.ollama_form.as_mut()) else {
+    let Some(form) = ws.modal.settings_mut().and_then(|s| s.ollama_form.as_mut()) else {
         return;
     };
     let Some(host) = host else {
@@ -257,7 +249,7 @@ fn refresh_models(ws: &mut CresoWorkspace, cx: &Context<'_, CresoWorkspace>) {
             .spawn(async move { fetch_ollama_models(&asked) })
             .await;
         let _ = this.update(cx, |ws, cx| {
-            let Some(form) = agent_settings_mut(ws).and_then(|s| s.ollama_form.as_mut()) else {
+            let Some(form) = ws.modal.settings_mut().and_then(|s| s.ollama_form.as_mut()) else {
                 return;
             };
             // A newer check (another host, or the setting turned off) replaced this one.

@@ -1,13 +1,13 @@
 //! Rendering of the Connect to SSH Host dialog.
 
-use creso_ssh::askpass::PromptKind;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
-    Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, px,
+use crate::modals::modal_card;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
+    Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div,
 };
+use creso_ssh::askpass::PromptKind;
 
 use super::dialog::{Phase, SshConnectDialog};
 use super::target::suggestions;
@@ -20,38 +20,22 @@ const CARD_WIDTH_PX: f32 = 500.0;
 impl Render for SshConnectDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("SshConnectDialog");
-        let theme = cx.theme();
-        let header = div()
-            .px_4()
-            .py_2p5()
-            .border_b_1()
-            .border_color(theme.border)
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(match &self.phase {
-                Phase::HelperOffer { .. } | Phase::InstallingHelper { .. } => {
-                    tr!("remote.ssh_remote.install_the_watch_helper")
-                }
-                _ => tr!("remote.ssh_remote.connect_to_ssh_host"),
-            });
-        div()
-            .id("ssh-connect-card")
-            .track_focus(&self.focus_handle)
-            .flex()
-            .flex_col()
-            .w(px(CARD_WIDTH_PX))
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .border_1()
-            .border_color(theme.border)
-            .rounded_xl()
-            .shadow_xl()
-            .overflow_hidden()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(header)
-            .child(self.render_body(cx))
-            .child(self.render_footer(cx))
+        let title = match &self.phase {
+            Phase::HelperOffer { .. } | Phase::InstallingHelper { .. } => {
+                tr!("remote.ssh_remote.install_the_watch_helper")
+            }
+            _ => tr!("remote.ssh_remote.connect_to_ssh_host"),
+        };
+        modal_card(
+            "ssh-connect-card",
+            CARD_WIDTH_PX,
+            div().font_weight(FontWeight::SEMIBOLD).child(title),
+            None,
+            Some(&self.focus_handle),
+            cx,
+        )
+        .child(self.render_body(cx))
+        .child(self.render_footer(cx))
     }
 }
 

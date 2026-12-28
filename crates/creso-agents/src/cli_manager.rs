@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use async_channel::Sender;
+use creso_core::text::strip_prefix_ignore_ascii_case;
 use serde::Deserialize;
 
 use crate::{
@@ -511,10 +512,13 @@ pub(crate) fn probe_cursor_models(
     profile: Option<&AccountProfile>,
 ) -> Vec<ModelInfo> {
     let env_overrides = AgentProfilesConfig::env_overrides_for_profile(profile);
-    let Ok(output) = run_probe_command(binary_path, &["models"], &env_overrides) else {
-        return Vec::new();
-    };
-    parse_models_table(&output)
+    match run_probe_command(binary_path, &["models"], &env_overrides) {
+        Ok(output) => parse_models_table(&output),
+        Err(err) => {
+            tracing::warn!(%err, "Cursor did not list its models");
+            Vec::new()
+        }
+    }
 }
 
 fn build_cli_command(
@@ -574,24 +578,15 @@ fn parse_account_hint_line(output: &str) -> Option<String> {
         return None;
     }
     let cleaned = line.trim_start_matches(['✓', '✔', '•', '*', ' ']).trim();
-    let stripped = strip_case_insensitive_prefix(cleaned, "logged in as ")
-        .or_else(|| strip_case_insensitive_prefix(cleaned, "signed in as "))
-        .or_else(|| strip_case_insensitive_prefix(cleaned, "authenticated as "))
+    let stripped = strip_prefix_ignore_ascii_case(cleaned, "logged in as ")
+        .or_else(|| strip_prefix_ignore_ascii_case(cleaned, "signed in as "))
+        .or_else(|| strip_prefix_ignore_ascii_case(cleaned, "authenticated as "))
         .unwrap_or(cleaned)
         .trim();
     if stripped.is_empty() {
         None
     } else {
         Some(stripped.to_owned())
-    }
-}
-
-fn strip_case_insensitive_prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
-    let head = text.get(..prefix.len())?;
-    if head.eq_ignore_ascii_case(prefix) {
-        text.get(prefix.len()..)
-    } else {
-        None
     }
 }
 

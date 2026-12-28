@@ -3,12 +3,12 @@ use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window
 use crate::window_frame::HeldCorners;
 use crate::workspace::{CresoWorkspace, render_cx::RenderCx};
 use creso_core::{Document, DocumentId, DropZone, EditorPane, LanguageId, PaneId};
-use gpui_kit::component::InteractiveElementExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::scroll::ScrollableMask;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
+use creso_kit::component::InteractiveElementExt as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::scroll::ScrollableMask;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
     AnyElement, AppContext, ClickEvent, Div, DragMoveEvent, InteractiveElement, IntoElement,
     MouseButton, MouseDownEvent, ParentElement, Point, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, relative, rems,
@@ -623,9 +623,9 @@ impl CresoWorkspace {
         tab_key: u64,
         pane_id: PaneId,
         doc_id: DocumentId,
-        inactive_text: gpui_kit::Hsla,
-        active_text: gpui_kit::Hsla,
-        hover_surface: gpui_kit::Hsla,
+        inactive_text: creso_kit::Hsla,
+        active_text: creso_kit::Hsla,
+        hover_surface: creso_kit::Hsla,
         cx: &RenderCx<'_>,
     ) -> impl IntoElement {
         div()

@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use creso_agents::{AgentPlan, LocalSessionId, PlanTodo};
 use creso_core::DocumentId;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     ClipboardItem, Context, Div, Focusable as _, InteractiveElement, IntoElement, ParentElement,
     Styled, Window, div, px, rems,
 };
@@ -90,7 +90,7 @@ impl AgentPanelView {
     pub(crate) fn render_agent_fullscreen_view(
         &self,
         corners: HeldCorners,
-        rem: gpui_kit::Pixels,
+        rem: creso_kit::Pixels,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -136,7 +136,7 @@ impl AgentPanelView {
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .child(tr!("agents.agent_panel.ai_workspace")),
             )
@@ -381,8 +381,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(
+        self.open_settings_at(
             crate::settings_modal::SettingsCategory::Delegation,
             window,
             cx,
@@ -395,8 +394,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(
+        self.open_settings_at(
             crate::settings_modal::SettingsCategory::Providers,
             window,
             cx,

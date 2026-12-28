@@ -11,13 +11,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_channel::Sender;
-use creso_ssh::askpass::{AskpassHandler, AskpassRequest, PromptKind};
-use creso_ssh::{Connection, SshError};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription, Task,
     Window,
 };
+use creso_ssh::askpass::{AskpassHandler, AskpassRequest, PromptKind};
+use creso_ssh::{Connection, SshError};
 
 use super::target::{SshTarget, parse_target};
 
@@ -83,7 +83,7 @@ pub(crate) struct SshConnectDialog {
 impl EventEmitter<SshConnectEvent> for SshConnectDialog {}
 
 impl Focusable for SshConnectDialog {
-    fn focus_handle(&self, cx: &gpui_kit::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &creso_kit::App) -> FocusHandle {
         if matches!(self.phase, Phase::Form { .. }) {
             self.host_input.read(cx).focus_handle(cx)
         } else {

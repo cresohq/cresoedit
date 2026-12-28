@@ -6,7 +6,7 @@ use std::{
 
 use creso_core::PostCommitCommand;
 use creso_git::{StashEntry, StashOptions};
-use gpui_kit::{App, ClickEvent, Pixels, Point, Window};
+use creso_kit::{App, ClickEvent, Pixels, Point, Window};
 
 use super::{GitChangeKey, GitPanelSection, GitRemoteOperation};
 
@@ -79,6 +79,15 @@ impl GitPanelHost {
 
     pub(super) fn dispatch(&self, action: GitPanelAction<'_>, window: &mut Window, cx: &mut App) {
         (self.0)(action, window, cx);
+    }
+
+    /// Click handler that dispatches `action`.
+    pub(super) fn on_click(
+        &self,
+        action: impl Fn() -> GitPanelAction<'static> + 'static,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let host = self.clone();
+        move |_, window, cx| host.dispatch(action(), window, cx)
     }
 
     pub(super) fn try_dispatch(

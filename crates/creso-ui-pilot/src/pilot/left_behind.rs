@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use creso_github::GhCli;
+use creso_kit::Context;
 use creso_pilot::{
     ActiveRun, LEFT_BEHIND_REASON, PilotStore, QueueEntry, ReturnPlan, RunJournal, StoppedRun,
     WORKING_LABEL, plan_return, stop_resume_point,
 };
-use gpui_kit::Context;
 
 use super::ops;
 use super::project::{CurrentRun, PilotProject};

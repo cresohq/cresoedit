@@ -14,8 +14,8 @@ use creso_agents::ProviderId;
 use creso_git::GitRepo;
 use creso_github::pr::OPEN_PR_LIST_LIMIT;
 use creso_github::{FixMerge, GhCli, PullRequestState, fix_merge_prompt};
+use creso_kit::{App, Context, WeakEntity, Window};
 use creso_pilot::PilotStore;
-use gpui_kit::{App, Context, WeakEntity, Window};
 
 use super::host::{PullRequestChat, PullRequestHost};
 use super::model::{ActionKind, ActionToken, PrKey};
@@ -173,8 +173,12 @@ fn remove_fix_worktree_in_dir(
     if worktree_is_dirty(&path) {
         return RemoveWorktreeOutcome::SkippedDirty;
     }
-    let Ok(repo) = GitRepo::discover(project) else {
-        return RemoveWorktreeOutcome::RemoveFailed;
+    let repo = match GitRepo::discover(project) {
+        Ok(repo) => repo,
+        Err(err) => {
+            tracing::warn!(pr = number, %err, "Could not remove PR fix worktree");
+            return RemoveWorktreeOutcome::RemoveFailed;
+        }
     };
     if let Err(err) = repo.remove_clean_worktree(&path) {
         tracing::warn!(
@@ -407,7 +411,10 @@ fn after_fix_turn(
     let project = target.project.clone();
     let number = target.number;
     let task = cx.background_executor().spawn(async move {
-        let state = gh.pr_state(number).ok();
+        let state = gh
+            .pr_state(number)
+            .inspect_err(|err| tracing::warn!(pr = number, %err, "Could not read the PR state"))
+            .ok();
         if matches!(
             state,
             Some(PullRequestState::Closed | PullRequestState::Merged)

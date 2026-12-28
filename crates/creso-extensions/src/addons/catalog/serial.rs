@@ -2,10 +2,8 @@
 //! later (stale mirror, intercepted connection, rolled-back branch) is refused.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
-
-use tempfile::NamedTempFile;
 
 use super::super::{AddonError, read_limited};
 
@@ -66,9 +64,6 @@ fn invalid(path: &Path) -> u64 {
 pub(super) fn record(path: &Path, serial: u64) -> Result<(), AddonError> {
     let directory = path.parent().ok_or(AddonError::Directory)?;
     fs::create_dir_all(directory)?;
-    let mut file = NamedTempFile::new_in(directory)?;
-    writeln!(file, "{serial}")?;
-    file.as_file().sync_all()?;
-    creso_core::sharing::persist(file, path)?;
+    creso_core::sharing::replace(path, format!("{serial}\n").as_bytes())?;
     Ok(())
 }

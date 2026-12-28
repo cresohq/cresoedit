@@ -9,9 +9,9 @@ use creso_core::{
     CoreError, Document, DocumentId, LineRangeEdit, MoveDirection, OpenEncoding, Rope,
     TextEncoding, cut_line_in_rope, duplicate_lines_in_rope, move_lines_in_rope,
 };
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, Window};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{ClipboardItem, Context, EntityInputHandler as _, Pixels, Point, Window};
 
 /// Change per click of the minimap width stepper, in logical pixels.
 const MINIMAP_WIDTH_STEP: f32 = 10.0;
@@ -98,7 +98,7 @@ impl CresoWorkspace {
 
     /// Intercepts `Cut` (`Cmd+X` / Edit → Cut) during the capture phase on code editors.
     ///
-    /// When text is selected, propagates normally to `gpui-kit`'s built-in selection cut.
+    /// When text is selected, propagates normally to `creso-kit`'s built-in selection cut.
     /// When nothing is selected, cuts the entire active line onto the clipboard and stops
     /// propagation so `InputState::cut` does not overwrite the clipboard with an empty string.
     pub(crate) fn capture_editor_cut(
@@ -193,13 +193,12 @@ impl CresoWorkspace {
         self.config.soft_wrap = !self.config.soft_wrap;
         let wrap = self.config.soft_wrap;
         self.sync_all_editor_soft_wrap(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if wrap {
-            tr!("workspace.editor_commands.soft_wrap_on")
-        } else {
-            tr!("workspace.editor_commands.soft_wrap_off_exceptions_still_wrap")
-        });
-        cx.notify();
+        self.persist_switch(
+            wrap,
+            tr!("workspace.editor_commands.soft_wrap_on"),
+            tr!("workspace.editor_commands.soft_wrap_off_exceptions_still_wrap"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_show_whitespace(
@@ -209,26 +208,24 @@ impl CresoWorkspace {
     ) {
         self.config.show_whitespace = !self.config.show_whitespace;
         self.sync_all_editor_show_whitespace(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.show_whitespace {
-            tr!("workspace.editor_commands.show_whitespace_on")
-        } else {
-            tr!("workspace.editor_commands.show_whitespace_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.show_whitespace,
+            tr!("workspace.editor_commands.show_whitespace_on"),
+            tr!("workspace.editor_commands.show_whitespace_off"),
+            cx,
+        );
     }
 
     /// Turns wrapping the selection in typed quotes and brackets on or off in every editor.
     pub(crate) fn toggle_surround_selection(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.surround_selection = !self.config.surround_selection;
         self.sync_all_editor_surround_selection(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.surround_selection {
-            tr!("workspace.editor_commands.surround_selection_on")
-        } else {
-            tr!("workspace.editor_commands.surround_selection_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.surround_selection,
+            tr!("workspace.editor_commands.surround_selection_on"),
+            tr!("workspace.editor_commands.surround_selection_off"),
+            cx,
+        );
     }
 
     /// Applies the surround-selection setting to every open editor. Nothing is redrawn.
@@ -280,13 +277,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_minimap(&mut self, cx: &mut Context<'_, Self>) {
         self.config.minimap = !self.config.minimap;
         self.release_minimaps_when_off(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.minimap {
-            tr!("workspace.editor_commands.minimap_on")
-        } else {
-            tr!("workspace.editor_commands.minimap_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.minimap,
+            tr!("workspace.editor_commands.minimap_on"),
+            tr!("workspace.editor_commands.minimap_off"),
+            cx,
+        );
     }
 
     /// Drops every minimap picture and stops their work once the minimap is off.
@@ -331,7 +327,7 @@ impl CresoWorkspace {
             .state
             .read(cx)
             .sticky_scroll()
-            .map(gpui_kit::base::input::StickyScroll::max_lines);
+            .map(creso_kit::base::input::StickyScroll::max_lines);
         if current != wanted {
             slot.state.update(cx, |editor, cx| {
                 editor.set_sticky_scroll(wanted.map(crate::sticky_scroll::sticky_scroll), cx);
@@ -349,13 +345,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_sticky_scroll(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sticky_scroll = !self.config.sticky_scroll;
         self.sync_all_editor_sticky_scroll(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.sticky_scroll {
-            tr!("workspace.editor_commands.sticky_scroll_on")
-        } else {
-            tr!("workspace.editor_commands.sticky_scroll_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.sticky_scroll,
+            tr!("workspace.editor_commands.sticky_scroll_on"),
+            tr!("workspace.editor_commands.sticky_scroll_off"),
+            cx,
+        );
     }
 
     pub(crate) fn adjust_sticky_scroll_max_lines(

@@ -95,6 +95,8 @@ mod tests {
             result_preview(&json!({"content": [], "structuredContent": {"n": 1}})),
             "{\"n\":1}"
         );
+        // Without any text, the JSON itself.
+        assert_eq!(result_preview(&json!({"exit": 0})), "{\"exit\":0}");
     }
 
     #[test]

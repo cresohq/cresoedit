@@ -28,8 +28,14 @@ pub fn read_host_aliases(config: &Path) -> Vec<String> {
 }
 
 fn collect(file: &Path, base: &Path, depth: usize, hosts: &mut Vec<String>) {
-    let Ok(text) = std::fs::read_to_string(file) else {
-        return;
+    let text = match std::fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(file = %file.display(), %err, "Could not read SSH hosts");
+            }
+            return;
+        }
     };
     for directive in parse_directives(&text) {
         match directive {

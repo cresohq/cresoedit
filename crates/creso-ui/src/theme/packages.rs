@@ -5,7 +5,7 @@
 //! packages (or one of their versions) changed since the last read.
 
 use creso_extensions::addons::{AddonKind, AddonStore, Inventory, ThemeSource};
-use gpui_kit::App;
+use creso_kit::App;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::warn;

@@ -252,3 +252,31 @@ fn trust_comes_before_storing() -> Result<(), Box<dyn Error>> {
     assert!(find(&store)?.is_none());
     Ok(())
 }
+
+#[test]
+fn a_damaged_release_source_only_stops_updates() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let store = store(dir.path());
+    let package = manifest("Say Hello", "cmd-h").replace("macos-aarch64", &host_platform());
+    let bytes = archive(&package, Some(("plugin", b"#!/bin/sh\n")))?;
+    let source = super::super::ReleaseSource {
+        owner: "some-one".into(),
+        repository: "creso-hello".into(),
+    };
+    store.store_archive(&bytes, None, true, Some(&source))?;
+    fs::write(store.marker(ID, "source"), "{\"owner\": \"some")?;
+
+    let inventory = store.inventory()?;
+    assert_eq!(inventory.errors, Vec::<String>::new());
+    let addon = find(&store)?.ok_or("not loaded")?;
+    assert!(addon.runtime.is_some());
+    assert_eq!(addon.source, None);
+    assert!(matches!(
+        store.prepare_update(ID),
+        Err(AddonError::Invalid("not installed from a GitHub release"))
+    ));
+    // Installing the release again repairs it.
+    store.store_archive(&bytes, None, true, Some(&source))?;
+    assert_eq!(find(&store)?.and_then(|addon| addon.source), Some(source));
+    Ok(())
+}

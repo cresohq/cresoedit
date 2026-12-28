@@ -1,13 +1,11 @@
 //! Quick-open, project manager, git panel, modal selection, dialogs, and external drop.
 
+use crate::path_picker::{pick_files, pick_folder};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::PathBuf;
 
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{
-    AppContext, Context, ExternalPaths, PathPromptOptions, ScrollHandle, SharedString, Window,
-};
-use tracing::warn;
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext, Context, ExternalPaths, ScrollHandle, Window};
 
 use super::git_ops::GitRemoteFetchScope;
 use super::{CresoWorkspace, ExplorerPromptKind};
@@ -341,10 +339,10 @@ impl CresoWorkspace {
             .explorer_prompt
             .as_ref()
             .is_some_and(|p| p.kind == ExplorerPromptKind::Rename);
-        let return_to_chat = matches!(
-            &self.modal.active,
-            Some(ActiveModal::Settings(settings)) if settings.skills.return_to_chat
-        );
+        let return_to_chat = self
+            .modal
+            .settings()
+            .is_some_and(|settings| settings.skills.return_to_chat);
         self.modal.active = None;
         self.modal.todo_explorer.reset();
         self.modal.explorer_prompt = None;
@@ -379,8 +377,9 @@ impl CresoWorkspace {
             if path.is_dir() {
                 if first_dir.is_none() {
                     first_dir = Some(path.clone());
-                } else {
-                    let _ = app_state::add_or_open_project(path, cx);
+                } else if let Err(err) = app_state::add_or_open_project(path, cx) {
+                    self.report_error(crate::user_error::ErrorDomain::Project, &err);
+                    cx.notify();
                 }
             } else if path.is_file() {
                 files_to_open.push(path.clone());
@@ -395,65 +394,35 @@ impl CresoWorkspace {
         }
     }
     pub(crate) fn open_folder_dialog(window: &Window, cx: &Context<'_, Self>) {
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(SharedString::from(tr!(
-                "workspace.modals.open_project_folder_in_cresoedit"
-            ))),
-        });
-
+        let picked = pick_folder(tr!("workspace.modals.open_project_folder_in_cresoedit"), cx);
         cx.spawn_in(window, async move |this, cx| {
-            let selected = match receiver.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
-                Ok(Ok(None)) | Err(_) => return,
-                Ok(Err(err)) => {
-                    warn!(?err, "Native folder dialog failed");
-                    let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(tr!("workspace.modals.folder_dialog_failed", err));
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-
-            if let Some(folder) = selected {
-                let _ = this.update_in(cx, |ws, window, cx| {
+            let picked = picked.await;
+            let _ = this.update_in(cx, |ws, window, cx| match picked {
+                Ok(Some(folder)) => {
                     ws.open_project_async(&folder, window, cx);
                     ws.advance_onboarding_after_project(window, cx);
-                });
-            }
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    ws.set_error(tr!("workspace.modals.folder_dialog_failed", err));
+                    cx.notify();
+                }
+            });
         })
         .detach();
     }
 
     pub(super) fn open_file_dialog(window: &Window, cx: &Context<'_, Self>) {
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some(SharedString::from(tr!(
-                "workspace.modals.open_files_in_cresoedit"
-            ))),
-        });
-
+        let picked = pick_files(tr!("workspace.modals.open_files_in_cresoedit"), cx);
         cx.spawn_in(window, async move |this, cx| {
-            let selected_paths = match receiver.await {
-                Ok(Ok(Some(paths))) => paths,
-                Ok(Ok(None)) | Err(_) => return,
-                Ok(Err(err)) => {
-                    warn!(?err, "Native open file dialog returned an error");
-                    let _ = this.update(cx, |ws, cx| {
-                        ws.set_error(tr!("workspace.modals.file_dialog_failed", err));
-                        cx.notify();
-                    });
-                    return;
+            let picked = picked.await;
+            let _ = this.update_in(cx, |ws, window, cx| match picked {
+                Ok(paths) if paths.is_empty() => {}
+                Ok(paths) => ws.open_paths_async(paths, window, cx),
+                Err(err) => {
+                    ws.set_error(tr!("workspace.modals.file_dialog_failed", err));
+                    cx.notify();
                 }
-            };
-
-            let _ = this.update_in(cx, |ws, window, cx| {
-                ws.open_paths_async(selected_paths, window, cx);
             });
         })
         .detach();

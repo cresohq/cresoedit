@@ -8,14 +8,15 @@ use std::path::{Path, PathBuf};
 
 use creso_core::TextEncoding;
 use creso_git::{GitRepo, HunkApplyMode, ImageDiffBytes, find_hunk_for_line};
-use gpui_kit::component::diff::{DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState};
-use gpui_kit::{AppContext, Context, Window};
+use creso_kit::component::diff::{DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState};
+use creso_kit::{AppContext, Context, Window};
 
 use super::CresoWorkspace;
 use super::git_image_diff::{
     image_diff_content_fingerprint, images_from_diff_bytes, raster_image_format_from_path,
 };
 use super::git_ops::GitMutationKind;
+use super::read_failure::{failure_news, show_failure_news};
 use crate::git_panel::ActiveDiffView;
 pub(crate) use live::live_diff_content_fingerprint;
 use live::{
@@ -71,6 +72,7 @@ impl CresoWorkspace {
                                     untracked,
                                     commit_rev: None,
                                     content_fingerprint: image_diff_content_fingerprint(&bytes),
+                                    refresh_failure: None,
                                     hunks: Vec::new(),
                                     encoding: TextEncoding::Utf8,
                                     state: None,
@@ -117,6 +119,7 @@ impl CresoWorkspace {
                                 untracked,
                                 commit_rev: None,
                                 content_fingerprint,
+                                refresh_failure: None,
                                 hunks,
                                 encoding,
                                 state: Some(state),
@@ -168,7 +171,7 @@ impl CresoWorkspace {
                                 LiveDiffRecompute::Gone
                             }
                             Ok(bytes) => LiveDiffRecompute::Image(bytes),
-                            Err(_) => LiveDiffRecompute::Unavailable,
+                            Err(err) => LiveDiffRecompute::Unavailable(err.to_string()),
                         };
                         (recompute, TextEncoding::Utf8)
                     } else {
@@ -177,7 +180,10 @@ impl CresoWorkspace {
                                 (LiveDiffRecompute::Gone, encoding)
                             }
                             Ok((patch, encoding)) => (LiveDiffRecompute::Patch(patch), encoding),
-                            Err(_) => (LiveDiffRecompute::Unavailable, TextEncoding::Utf8),
+                            Err(err) => (
+                                LiveDiffRecompute::Unavailable(err.to_string()),
+                                TextEncoding::Utf8,
+                            ),
                         }
                     }
                 })
@@ -207,11 +213,30 @@ impl CresoWorkspace {
         encoding: TextEncoding,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(fingerprint) = self.git.active_diff.as_ref().and_then(|diff| {
-            same_live_diff_target(diff, target).then_some(diff.content_fingerprint)
-        }) else {
+        let Some(diff) = self
+            .git
+            .active_diff
+            .as_mut()
+            .filter(|diff| same_live_diff_target(diff, target))
+        else {
             return;
         };
+        let fingerprint = diff.content_fingerprint;
+        let reason = recomputed.failure();
+        let message = reason.map(|reason| {
+            tr!(
+                "git.git_diff.the_open_diff_is_out_of_date",
+                rel_path = target.rel_path,
+                reason
+            )
+        });
+        if let Some(news) = failure_news(&mut diff.refresh_failure, message) {
+            if let Some(reason) = reason {
+                tracing::warn!(reason, "Could not refresh the open diff");
+            }
+            show_failure_news(self, news);
+            cx.notify();
+        }
 
         match live_diff_apply_decision(fingerprint, recomputed) {
             LiveDiffApply::Keep => {}
@@ -230,7 +255,7 @@ impl CresoWorkspace {
                 LiveDiffRecompute::Image(bytes) => {
                     self.replace_live_image_diff(target.rel_path, bytes.clone(), cx);
                 }
-                LiveDiffRecompute::Unavailable | LiveDiffRecompute::Gone => {}
+                LiveDiffRecompute::Unavailable(_) | LiveDiffRecompute::Gone => {}
             },
         }
     }
@@ -476,6 +501,7 @@ impl CresoWorkspace {
                                 untracked: false,
                                 commit_rev: Some(rev),
                                 content_fingerprint: live_diff_content_fingerprint(&patch),
+                                refresh_failure: None,
                                 hunks: Vec::new(),
                                 encoding: TextEncoding::Utf8,
                                 state: Some(state),

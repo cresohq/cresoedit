@@ -283,6 +283,11 @@ pub fn run_cli_if_requested() -> Option<u8> {
     }
     match transport::run_stdio_bridge() {
         Ok(()) => Some(0),
-        Err(_) => Some(1),
+        Err(err) => {
+            use std::io::Write as _;
+            // The agent that started the bridge shows its error output.
+            let _ = writeln!(std::io::stderr(), "CresoEdit MCP bridge: {err}");
+            Some(1)
+        }
     }
 }

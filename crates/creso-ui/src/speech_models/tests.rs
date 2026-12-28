@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
+use creso_kit::TestAppContext;
 use creso_speech::SPEECH_MODELS;
-use gpui_kit::TestAppContext;
 
 use super::{DictationModel, SpeechModelState, SpeechModels, probe_disk};
 
@@ -111,7 +111,7 @@ fn probe_keeps_install_and_removal_started_meanwhile() {
     assert_eq!(models.status(removing), &SpeechModelState::Removing);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn startup_does_not_probe_until_first_use(cx: &TestAppContext) {
     cx.update(SpeechModels::init);
     cx.read(|cx| assert!(!cx.global::<SpeechModels>().probe_started()));

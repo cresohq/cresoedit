@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_kit::{App, Global};
 use creso_pilot::{FailureKind, classify_failure};
 use creso_ui_agents::agent_registry::is_provider_unavailable;
-use gpui_kit::{App, Global};
 
 pub use creso_ui_agents::agent_registry::{TurnEnd, UnattendedChat};
 

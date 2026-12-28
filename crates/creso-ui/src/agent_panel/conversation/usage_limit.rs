@@ -3,12 +3,12 @@
 //! Displays an absolute send time (like `Today 17:00`), so it needs no per-second redraws.
 
 use creso_agents::PendingUsageLimitContinue;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
 use jiff::ZonedDateTime;
 
 use crate::agent_panel::schedule::format_send_at;

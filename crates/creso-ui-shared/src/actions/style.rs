@@ -16,7 +16,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use creso_core::ShortcutStyle;
-use gpui_kit::{Keystroke, Modifiers};
+use creso_kit::{Keystroke, Modifiers};
 
 /// The modifier scheme in effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

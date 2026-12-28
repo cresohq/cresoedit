@@ -131,6 +131,35 @@ fn unreadable_second_file_keeps_the_first_copy_for_undo() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// Its tab must close and the other entries must come back with Undo.
+#[cfg(unix)]
+#[test]
+fn a_deleted_file_without_a_snapshot_is_still_reported() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let locked = root.join("a.txt");
+    let readable = root.join("b.txt");
+    fs::write(&locked, "data")?;
+    fs::write(&readable, "data")?;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000))?;
+    if fs::File::open(&locked).is_ok() {
+        // Running as root: permissions do not stop the snapshot.
+        return Ok(());
+    }
+
+    let outcome = super::delete_entries_batch(vec![locked.clone(), readable.clone()], &root);
+    assert!(outcome.error.is_none());
+    assert_eq!(outcome.deleted_paths, [locked, readable]);
+    assert_eq!(outcome.snapshots.len(), 1);
+    assert_eq!(entry_names(&root)?, Vec::<String>::new());
+    for snapshot in &outcome.snapshots {
+        creso_projects::restore_snapshot(snapshot, &root)?;
+    }
+    assert_eq!(entry_names(&root)?, ["b.txt"]);
+    Ok(())
+}
+
 #[test]
 fn copy_messages_cover_success_and_total_failure() {
     let mut outcome = SidebarCopyOutcome {

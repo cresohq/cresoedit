@@ -1,50 +1,13 @@
 //! Hooks for the chat search render-count scenario (`perf_harness`).
 
-use std::sync::Arc;
-
-use creso_agents::{ChatMessage, ChatMessageRole};
+use creso_kit::{App, BorrowAppContext as _, Context, Window};
 use creso_ui_agents::agent_registry::runtime::StoreLoadState;
 use creso_ui_agents::host::AgentHost;
-use gpui_kit::{App, BorrowAppContext as _, Context, Window};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
-    /// Appends `count` replies to every chat of this window's project: the first names the
-    /// chat, the others are long filler.
-    pub(crate) fn add_replies_to_chats_for_perf(&self, count: usize, cx: &mut Context<'_, Self>) {
-        let Some(cwd) = self.state.attached_cwd.clone() else {
-            return;
-        };
-        cx.update_global::<AgentRegistry, _>(|registry, _| {
-            let runtime = registry.ensure_workspace_mut(&cwd, false);
-            for session in &mut runtime.sessions {
-                for index in 0..count {
-                    let id = u64::try_from(session.messages.len()).unwrap_or_default();
-                    let text = if index == 0 {
-                        format!("A reply in {}", session.title)
-                    } else {
-                        "Filler line of a long reply.\n".repeat(20)
-                    };
-                    session.messages.push(Arc::new(ChatMessage {
-                        id,
-                        role: ChatMessageRole::Assistant,
-                        text,
-                        thinking: String::new(),
-                        tool_calls: Vec::new(),
-                        context_chips: Vec::new(),
-                        checkpoint: None,
-                        plan: None,
-                        is_streaming: false,
-                        created_at_secs: None,
-                        provider: None,
-                    }));
-                }
-            }
-        });
-    }
-
     /// Takes this project's chats out and marks its store as still loading, as right after
     /// switching to a project whose chats are not read yet. Returns the chats taken out.
     pub(crate) fn start_loading_chats_for_perf(

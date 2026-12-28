@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
+use crate::model::normalize_lexical_path;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -306,25 +307,7 @@ pub fn same_repository(
 }
 
 fn canonical_or_lexical(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path))
-}
-
-fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
-                    out.pop();
-                } else {
-                    out.push(component.as_os_str());
-                }
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
+    fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical_path(path))
 }
 
 /// Formats `updated_at_secs` into `(iso_8601_utc, relative_age)` relative to `now_secs`.
@@ -371,11 +354,11 @@ pub fn truncate_utf8(text: &str, max_bytes: usize) -> (&str, bool) {
     if text.len() <= max_bytes {
         return (text, false);
     }
-    let mut end = max_bytes;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    (text.get(..end).unwrap_or(text), true)
+    (
+        text.get(..text.floor_char_boundary(max_bytes))
+            .unwrap_or(text),
+        true,
+    )
 }
 
 /// Filters `agents` to the calling chat's repository and formats the JSON payload for
@@ -591,7 +574,7 @@ pub fn format_diagnostics(
             } else {
                 canonical_or_lexical(&project_root.join(path))
             };
-            (raw.to_owned(), normalize_lexical(path), abs)
+            (raw.to_owned(), normalize_lexical_path(path), abs)
         });
 
     let filtered: Vec<&DiagnosticSnapshot> = snapshot
@@ -602,7 +585,7 @@ pub fn format_diagnostics(
                 return true;
             };
             let item_abs = canonical_or_lexical(&item.absolute_path);
-            let item_rel = normalize_lexical(Path::new(&item.display_path));
+            let item_rel = normalize_lexical_path(Path::new(&item.display_path));
             item.display_path == *raw || item_rel == *rel_norm || item_abs == *abs_norm
         })
         .collect();

@@ -17,6 +17,7 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use crate::protocol::json_text::text;
 use serde_json::Value;
 use tracing::warn;
 
@@ -237,10 +238,7 @@ impl OpenCommand {
             self.output.push_str(delta);
             return;
         }
-        let mut end = room;
-        while !delta.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = delta.floor_char_boundary(room);
         self.output.push_str(delta.get(..end).unwrap_or_default());
         self.output_cut = true;
     }
@@ -334,13 +332,6 @@ pub(super) fn is_for_thread(params: &Value, thread_id: &str) -> bool {
         .get("threadId")
         .and_then(Value::as_str)
         .is_none_or(|id| id == thread_id)
-}
-
-fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
 }
 
 #[cfg(test)]

@@ -170,17 +170,12 @@ fn old_length(edit: &TextDelta) -> usize {
 pub fn excerpt(text: &Rope, visible: Option<Range<usize>>) -> Excerpt {
     let length = text.len();
     let range = visible.unwrap_or(0..length);
-    let mut start = range.start.min(length);
-    let mut end = range
+    let start = text.floor_char_boundary(range.start.min(length));
+    let end = range
         .end
         .clamp(start, length)
         .min(start.saturating_add(MAX_EXCERPT));
-    while !text.is_char_boundary(start) {
-        start -= 1;
-    }
-    while end > start && !text.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = text.floor_char_boundary(end).max(start);
     Excerpt::new(start..end, text.slice(start..end).to_string())
 }
 

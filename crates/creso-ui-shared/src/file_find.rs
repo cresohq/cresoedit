@@ -1,12 +1,12 @@
 use std::fmt;
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     Disableable, Selectable, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AnyElement, App, ClickEvent, Div, Entity, ParentElement, SharedString, Styled, Window, div, px,
 };
 
@@ -65,7 +65,7 @@ impl fmt::Debug for PatternToggles {
 
 /// Query field, Match case (plus Regex and Whole word), the result label, previous/next, close,
 /// and an invalid query's error under the field.
-pub fn render_find_row(row: FindRow, error_color: gpui_kit::Hsla) -> Div {
+pub fn render_find_row(row: FindRow, error_color: creso_kit::Hsla) -> Div {
     let button = |key: &'static str, icon: LucideIcon, tip: SharedString| {
         Button::new((key, row.id))
             .ghost()

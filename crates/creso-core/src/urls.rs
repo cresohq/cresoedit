@@ -73,16 +73,10 @@ pub fn url_at_offset_in_line(line: &str, line_start: usize, offset: usize) -> Op
     }
     let rel_offset = offset - line_start;
     let (window, window_start) = if line.len() > MAX_LOCAL_URL_SCAN_WINDOW_BYTES * 2 {
-        let mut lo = rel_offset.saturating_sub(MAX_LOCAL_URL_SCAN_WINDOW_BYTES);
-        while lo > 0 && !line.is_char_boundary(lo) {
-            lo -= 1;
-        }
-        let mut hi = rel_offset
-            .saturating_add(MAX_LOCAL_URL_SCAN_WINDOW_BYTES)
-            .min(line.len());
-        while hi < line.len() && !line.is_char_boundary(hi) {
-            hi += 1;
-        }
+        let lo =
+            line.floor_char_boundary(rel_offset.saturating_sub(MAX_LOCAL_URL_SCAN_WINDOW_BYTES));
+        let hi =
+            line.ceil_char_boundary(rel_offset.saturating_add(MAX_LOCAL_URL_SCAN_WINDOW_BYTES));
         let slice = line.get(lo..hi)?;
         (slice, line_start + lo)
     } else {
@@ -163,11 +157,7 @@ struct MarkdownLink {
 
 fn parse_markdown_link(line: &str, start: usize) -> Option<MarkdownLink> {
     let after_bracket = line.get(start + 1..)?;
-    let search_cap = after_bracket.len().min(MAX_MARKDOWN_LINK_LABEL_BYTES);
-    let mut cap = search_cap;
-    while cap > 0 && !after_bracket.is_char_boundary(cap) {
-        cap -= 1;
-    }
+    let cap = after_bracket.floor_char_boundary(MAX_MARKDOWN_LINK_LABEL_BYTES);
     let label_window = after_bracket.get(..cap)?;
     let label_end = label_window.find(']')?;
     let after_label = after_bracket.get(label_end + 1..)?;

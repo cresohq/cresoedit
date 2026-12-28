@@ -2,8 +2,8 @@ use super::section::SettingsSection;
 use crate::theme::installed_fonts;
 use crate::workspace::CresoWorkspace;
 use creso_core::font::available_mono_fonts;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div};
 
 impl CresoWorkspace {
     pub(super) fn add_font_settings(
@@ -56,34 +56,13 @@ impl CresoWorkspace {
         self.render_setting_row(
             label,
             tr!("settings.font.size_of_the_monospace_font_in"),
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .child(Self::render_step_button(
-                    "settings-font-dec",
-                    "−",
-                    cx,
-                    |this, _, cx| this.adjust_font_size(-1.0, cx),
-                ))
-                .child(
-                    div()
-                        .w(rems(3.25))
-                        .flex()
-                        .justify_center()
-                        .text_xs()
-                        .child(tr!(
-                            "settings.font.px",
-                            font_px = format_args!("{font_px:.0}")
-                        )),
-                )
-                .child(Self::render_step_button(
-                    "settings-font-inc",
-                    "+",
-                    cx,
-                    |this, _, cx| this.adjust_font_size(1.0, cx),
-                )),
+            Self::render_stepper(
+                ("settings-font-dec", "settings-font-inc"),
+                3.25,
+                tr!("settings.font.px", font_px = format_args!("{font_px:.0}")),
+                cx,
+                |ws, up, _, cx| ws.adjust_font_size(if up { 1.0 } else { -1.0 }, cx),
+            ),
             cx,
         )
     }

@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use creso_agents::{CustomServerBackend, ProviderId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;

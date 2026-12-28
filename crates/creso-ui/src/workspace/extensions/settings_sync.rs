@@ -4,7 +4,7 @@
 
 use creso_extensions::addons::AddonRuntime;
 use creso_extensions::addons::settings::LiveSettings;
-use gpui_kit::App;
+use creso_kit::App;
 
 use crate::workspace::CresoWorkspace;
 

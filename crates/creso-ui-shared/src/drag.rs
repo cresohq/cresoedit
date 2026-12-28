@@ -1,5 +1,5 @@
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
 
 use crate::render_span;
 

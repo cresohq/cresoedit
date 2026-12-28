@@ -7,8 +7,8 @@ use crate::actions::{
     SidebarPasteFiles, SidebarRenameSelected,
 };
 use creso_extensions::addons::command_menus::MenuLocation;
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Context, Pixels, Point, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Context, Pixels, Point, Window};
 use std::path::Path;
 
 impl CresoWorkspace {

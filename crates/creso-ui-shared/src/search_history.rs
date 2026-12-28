@@ -90,13 +90,7 @@ pub fn step_history(
 
 /// Clips a history value to [`MAX_SEARCH_HISTORY_ENTRY_BYTES`] on a char boundary.
 fn clip_history_entry(value: &str) -> String {
-    if value.len() <= MAX_SEARCH_HISTORY_ENTRY_BYTES {
-        return value.to_owned();
-    }
-    let mut end = MAX_SEARCH_HISTORY_ENTRY_BYTES;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = value.floor_char_boundary(MAX_SEARCH_HISTORY_ENTRY_BYTES);
     value.get(..end).unwrap_or("").to_owned()
 }
 
@@ -167,10 +161,12 @@ mod tests {
     }
 
     #[test]
-    fn clip_history_entry_respects_byte_limit() {
-        let oversized = "x".repeat(MAX_SEARCH_HISTORY_ENTRY_BYTES + 20);
-        let clipped = clip_history_entry(&oversized);
-        assert_eq!(clipped.len(), MAX_SEARCH_HISTORY_ENTRY_BYTES);
+    fn clipping_never_splits_a_character() {
+        // The limit falls into the middle of the last `ü`.
+        let text = format!("x{}", "ü".repeat(MAX_SEARCH_HISTORY_ENTRY_BYTES / 2));
+        let clipped = clip_history_entry(&text);
+        assert_eq!(clipped.len(), MAX_SEARCH_HISTORY_ENTRY_BYTES - 1);
+        assert!(text.starts_with(&clipped));
     }
 
     #[test]

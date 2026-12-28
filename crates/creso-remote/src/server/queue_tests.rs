@@ -1,14 +1,16 @@
-use std::collections::BTreeMap;
 use std::time::Duration;
 
-use creso_agents::{PromptQueue, ProviderId, UsageSnapshot};
+use creso_agents::PromptQueue;
 
+use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
+use crate::test_support::{empty_chat, show_chat};
 use crate::{
-    ChatDetailDto, ChatSummaryDto, EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError,
-    RemoteBridge, RemoteCommand, RemoteRunState, RemoteServerConfig, RemoteServerHandle,
-    ScheduledPromptDto, WorkspaceSnapshot,
+    ChatDetailDto, EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, RemoteBridge,
+    RemoteCommand, RemoteRunState, ScheduledPromptDto,
 };
+
+const CHAT: &str = "/api/v1/workspaces/ws-1/chats/chat-1";
 
 fn seed_queue(bridge: &RemoteBridge, queue: &PromptQueue, sending: Option<u64>, has_plan: bool) {
     seed_chat(
@@ -37,7 +39,7 @@ fn seed_steerable(
     );
 }
 
-pub(super) fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
+fn seed_scheduled(bridge: &RemoteBridge, scheduled: Vec<ScheduledPromptDto>) {
     seed_chat(bridge, Vec::new(), scheduled, false, false);
 }
 
@@ -48,85 +50,32 @@ fn seed_chat(
     has_plan: bool,
     can_steer: bool,
 ) {
-    let chat = ChatDetailDto {
-        summary: ChatSummaryDto {
-            chat_id: String::from("chat-1"),
-            workspace_id: String::from("ws-1"),
-            provider: ProviderId::Codex,
-            provider_label: String::from("Codex"),
-            profile_label: String::new(),
-            title: String::from("Test queue"),
-            marked: false,
-            selected_model: None,
-            run_state: RemoteRunState::Working,
-            has_pending_permission: false,
-            has_pending_plan: has_plan,
-            archived: false,
-            message_count: 0,
-            updated_at_secs: 0,
-            last_error: None,
-            background_task_count: 0,
-            background_wakeup: None,
-            usage_limit_continue_at_secs: None,
-        },
-        messages: Vec::new(),
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
+    let mut chat = ChatDetailDto {
         queued_prompts: queue_items.iter().map(|item| item.text.clone()).collect(),
         queue_items,
         scheduled_items,
-        connecting_prompt_id: None,
         offers_steering: can_steer,
         can_steer,
-        background_tasks: Vec::new(),
-        supports_images: None,
-        approval_mode: None,
-        switch: None,
-        usage: UsageSnapshot::default(),
-        usage_limits: Vec::new(),
+        ..empty_chat()
     };
-    bridge.sync_workspaces(BTreeMap::from([(
-        String::from("ws-1"),
-        WorkspaceSnapshot {
-            active_chats: vec![chat],
-            ..WorkspaceSnapshot::default()
-        },
-    )]));
+    chat.summary.run_state = RemoteRunState::Working;
+    chat.summary.has_pending_plan = has_plan;
+    show_chat(bridge, chat);
 }
 
 fn send_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id}/send HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("{CHAT}/queue/{prompt_id}/send");
+    request("POST", &path, token, None)
 }
 
 #[test]
 fn sends_the_selected_queued_prompt_and_rejects_unavailable_actions()
 -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let mut queue = PromptQueue::default();
-    let first = queue.enqueue(String::from("Same text"), Vec::new());
-    let selected = queue.enqueue(String::from("Same text"), Vec::new());
-    seed_queue(&bridge, &queue, None, false);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        let mut queue = PromptQueue::default();
+        let first = queue.enqueue(String::from("Same text"), Vec::new());
+        let selected = queue.enqueue(String::from("Same text"), Vec::new());
+        seed_queue(&bridge, &queue, None, false);
         assert!(
             http_request(addr, &send_request(selected, None))
                 .await?
@@ -166,43 +115,23 @@ fn sends_the_selected_queued_prompt_and_rejects_unavailable_actions()
                 .starts_with("HTTP/1.1 403")
         );
         assert!(bridge.command_receiver().is_empty());
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 fn steer_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id}/steer HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("{CHAT}/queue/{prompt_id}/steer");
+    request("POST", &path, token, None)
 }
 
 #[test]
 fn steers_the_selected_queued_prompt_only_when_the_host_allows_it()
 -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let mut queue = PromptQueue::default();
-    let first = queue.enqueue(String::from("Same text"), Vec::new());
-    let selected = queue.enqueue(String::from("Same text"), Vec::new());
-    seed_steerable(&bridge, &queue, None, false, true);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        let mut queue = PromptQueue::default();
+        let first = queue.enqueue(String::from("Same text"), Vec::new());
+        let selected = queue.enqueue(String::from("Same text"), Vec::new());
+        seed_steerable(&bridge, &queue, None, false, true);
         let status = |response: String| response.get(..12).map(str::to_owned);
         assert_eq!(
             status(http_request(addr, &steer_request(selected, None)).await?),
@@ -246,40 +175,19 @@ fn steers_the_selected_queued_prompt_only_when_the_host_allows_it()
             Some(String::from("HTTP/1.1 403"))
         );
         assert!(bridge.command_receiver().is_empty());
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 fn edit_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
     let body = r#"{"original_text":"Original","text":"Updated"}"#;
-    format!(
-        "PATCH /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    let path = format!("{CHAT}/queue/{prompt_id}");
+    request("PATCH", &path, token, Some(body))
 }
 
 #[test]
 fn a_queued_edit_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
         assert!(
             http_request(addr, &edit_request(2, None))
                 .await?
@@ -321,54 +229,30 @@ fn a_queued_edit_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Er
             handled?;
             assert!(response?.starts_with(&format!("HTTP/1.1 {status}")));
         }
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 fn scheduled_send_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/chat-1/scheduled/{prompt_id}/send HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("{CHAT}/scheduled/{prompt_id}/send");
+    request("POST", &path, token, None)
 }
 
 fn scheduled_remove_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "DELETE /api/v1/workspaces/ws-1/chats/chat-1/scheduled/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("{CHAT}/scheduled/{prompt_id}");
+    request("DELETE", &path, token, None)
 }
 
 #[test]
 fn sends_and_removes_scheduled_prompts() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let item = ScheduledPromptDto {
-        id: 9,
-        text: String::from("Later"),
-        attachment_count: 0,
-        send_at_secs: 90,
-    };
-    seed_scheduled(&bridge, vec![item]);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        let item = ScheduledPromptDto {
+            id: 9,
+            text: String::from("Later"),
+            attachment_count: 0,
+            send_at_secs: 90,
+        };
+        seed_scheduled(&bridge, vec![item]);
         assert!(
             http_request(addr, &scheduled_send_request(9, None))
                 .await?
@@ -407,38 +291,18 @@ fn sends_and_removes_scheduled_prompts() -> Result<(), Box<dyn std::error::Error
                 prompt_id: 9,
             }
         );
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 fn remove_request(prompt_id: u64, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "DELETE /api/v1/workspaces/ws-1/chats/chat-1/queue/{prompt_id} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("{CHAT}/queue/{prompt_id}");
+    request("DELETE", &path, token, None)
 }
 
 #[test]
 fn removing_a_queued_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
         assert!(
             http_request(addr, &remove_request(4, None))
                 .await?
@@ -484,8 +348,6 @@ fn removing_a_queued_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std
             assert!(response.starts_with(&format!("HTTP/1.1 {status}")));
             assert!(response.contains(body), "{response}");
         }
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

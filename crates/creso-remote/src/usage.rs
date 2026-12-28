@@ -1,6 +1,7 @@
 //! Usage limits of the agent accounts for the Companion: the limit windows shown under an open
 //! chat and the account list of the Usage view (`GET /api/v1/usage`). Display data only.
 
+use crate::reply::Reply;
 use creso_agents::{ProviderId, UsageWindow};
 use serde::{Deserialize, Serialize};
 
@@ -76,28 +77,7 @@ pub struct AccountUsageResponse {
 }
 
 /// Completion of an account usage request from an HTTP client.
-#[derive(Debug, Clone)]
-pub struct AccountUsageReply(async_channel::Sender<AccountUsageResponse>);
-
-impl AccountUsageReply {
-    pub(crate) fn new() -> (Self, async_channel::Receiver<AccountUsageResponse>) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Returns the accounts to the requesting client.
-    pub fn respond(self, response: AccountUsageResponse) {
-        let _ = self.0.try_send(response);
-    }
-}
-
-impl PartialEq for AccountUsageReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for AccountUsageReply {}
+pub type AccountUsageReply = Reply<AccountUsageResponse>;
 
 #[cfg(test)]
 mod tests {

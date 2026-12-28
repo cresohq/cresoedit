@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 use super::launch::{acp_env, codex_args, codex_env, model_from_option_value, model_option_value};
 use super::{DEFAULT_OLLAMA_HOST, OllamaSettings, normalize_host, parse_ollama_tags};
 use crate::server_chat::{ChatServer, ServerChat, pick_model, prepare_chat, prepare_or_report};
-use crate::{ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId};
+use crate::test_fixtures::launch_spec;
+use crate::{ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId, SessionLaunchSpec};
 
 const HOST: &str = "http://127.0.0.1:11434";
 
@@ -159,23 +160,7 @@ fn claude_gets_the_ollama_launch_environment() -> Result<(), serde_json::Error> 
 #[test]
 fn claude_never_uses_the_users_own_anthropic_settings() -> Result<(), crate::AgentError> {
     const OWN: &str = "the-users-own";
-    let mut spec = crate::hub::SessionLaunchSpec {
-        provider: ProviderId::Claude,
-        binary: std::path::PathBuf::from("/nonexistent/agent"),
-        profile: None,
-        cwd: std::path::PathBuf::from("/tmp"),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: std::collections::BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: Vec::new(),
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
-    };
+    let mut spec = launch_spec(ProviderId::Claude, "/nonexistent/agent", "/tmp");
     let inherited = [
         "ANTHROPIC_BASE_URL",
         "ANTHROPIC_API_KEY",
@@ -336,25 +321,13 @@ fn model_picker_lists_installed_models_when_the_agent_offers_none() {
 
 #[test]
 fn launch_spec_adds_the_environment_and_the_model() -> Result<(), crate::AgentError> {
-    let spec = crate::hub::SessionLaunchSpec {
-        provider: ProviderId::Claude,
-        binary: std::path::PathBuf::from("claude-agent-acp"),
-        profile: None,
-        cwd: std::path::PathBuf::from("/tmp"),
-        resume_remote_id: None,
+    let spec = SessionLaunchSpec {
         initial_model: Some(String::from("opus")),
-        initial_config: std::collections::BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
         extra_env: vec![
             (String::from("ANTHROPIC_MODEL"), String::from("opus")),
             (String::from("CARGO_TARGET_DIR"), String::from("/t")),
         ],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(ProviderId::Claude, "claude-agent-acp", "/tmp")
     };
     let (patched, file) = chat(ProviderId::Claude).launch_spec(&spec)?;
     assert!(file.is_none());
@@ -439,22 +412,13 @@ fn an_unreachable_server_ends_the_chat_with_a_clear_error() -> Result<(), Box<dy
     let mut config = crate::AgentProfilesConfig::default();
     config.set_ollama_enabled(true);
     config.set_ollama_host(&closed);
-    let spec = crate::hub::SessionLaunchSpec {
-        provider: ProviderId::Codex,
-        binary: std::path::PathBuf::from("/nonexistent/codex"),
+    let spec = SessionLaunchSpec {
         profile: config.profile_by_id("codex:ollama").cloned(),
-        cwd: std::env::temp_dir(),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: std::collections::BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: Vec::new(),
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(
+            ProviderId::Codex,
+            "/nonexistent/codex",
+            std::env::temp_dir(),
+        )
     };
     let (tx, rx) = async_channel::unbounded();
     assert!(prepare_or_report(4, &spec, &tx).is_err());
@@ -507,22 +471,13 @@ fn updates_without_a_model_option_stay_unchanged_and_picks_are_kept() {
 fn ssh_projects_cannot_use_the_ollama_account() {
     let mut config = crate::AgentProfilesConfig::default();
     config.set_ollama_enabled(true);
-    let spec = crate::hub::SessionLaunchSpec {
-        provider: ProviderId::OpenCode,
-        binary: std::path::PathBuf::from("opencode"),
+    let spec = SessionLaunchSpec {
         profile: config.profile_by_id("opencode:ollama").cloned(),
-        cwd: std::path::PathBuf::from("ssh://build-box/home/me/project"),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: std::collections::BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: Vec::new(),
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(
+            ProviderId::OpenCode,
+            "opencode",
+            "ssh://build-box/home/me/project",
+        )
     };
     let err = prepare_chat(&spec, None).err().map(|e| e.to_string());
     assert!(err.is_some_and(|msg| msg.contains("not available in SSH projects")));

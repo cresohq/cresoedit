@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::{Format, LookToggle, Session, Workbook};
+use crate::{Format, LookToggle, Session, Workbook, WorkbookError};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -32,6 +32,10 @@ fn opens_legacy_workbooks_read_only() -> TestResult {
     assert_eq!(text(0, 0), "Hello");
     assert_eq!(text(0, 1), "42.5");
     assert_eq!(text(1, 0), "TRUE");
+    // A formula shows its stored result in the grid and its text in the formula bar.
+    assert_eq!(text(1, 1), "3");
+    assert_eq!(session.info(0, 1, 1).input, "=1+2");
+    assert_eq!(session.info(0, 0, 1).input, "42.5");
     assert!(session.set_cells(0, &[(0, 0, "x".into())]).is_err());
     assert!(
         session
@@ -51,4 +55,13 @@ fn rejects_broken_legacy_files() {
         None,
     );
     assert!(broken.is_err());
+}
+
+#[test]
+fn a_sheet_that_cannot_be_read_is_an_error() {
+    let bytes = Arc::from(super::fixture::xls_bytes());
+    assert!(matches!(
+        crate::xls::load_sheet(bytes, "Missing", None),
+        Err(WorkbookError::Legacy(_))
+    ));
 }

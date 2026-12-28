@@ -1,7 +1,7 @@
 //! Hooks for the headless scenario `extension_documents`.
 
 use creso_core::DocumentId;
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

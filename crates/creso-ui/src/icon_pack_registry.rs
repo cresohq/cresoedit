@@ -8,10 +8,10 @@ mod tests {
     use super::BUILTIN;
     use crate::assets::CresoAssets;
     use creso_core::icon_pack::IconPackManifest;
+    use creso_kit::AssetSource;
     use creso_ui_shared::icon_pack_registry::DEFAULT_ID;
-    use gpui_kit::AssetSource;
     #[test]
-    fn all_manifest_images_are_shipped() -> gpui_kit::Result<()> {
+    fn all_manifest_images_are_shipped() -> creso_kit::Result<()> {
         let pack: IconPackManifest = serde_json::from_str(BUILTIN)?;
         for asset in pack.asset_paths() {
             assert!(

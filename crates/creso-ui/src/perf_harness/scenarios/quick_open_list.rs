@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile, sandbox_home};
 use crate::workspace::quick_open_index;
@@ -34,7 +34,7 @@ fn scans_after_change(harness: &Harness, cx: &TestAppContext, name: &str) -> boo
     !listed(harness, cx, "marker")
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn quick_open_scans_only_for_new_and_removed_files(cx: &TestAppContext) {
     let harness = Harness::boot("quick_open_list", OpenFile::Main, cx);

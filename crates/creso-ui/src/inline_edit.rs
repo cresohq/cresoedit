@@ -18,8 +18,8 @@ use std::rc::Rc;
 
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_core::DocumentId;
-use gpui_kit::component::input::{EditorState, InputEdit, LineDecorationCollection, Rope};
-use gpui_kit::{
+use creso_kit::component::input::{EditorState, InputEdit, LineDecorationCollection, Rope};
+use creso_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
 };
 
@@ -288,8 +288,8 @@ fn replace_range(
     window: &mut Window,
     cx: &mut Context<'_, EditorState>,
 ) {
-    use gpui_kit::EntityInputHandler as _;
-    use gpui_kit::component::input::RopeExt as _;
+    use creso_kit::EntityInputHandler as _;
+    use creso_kit::component::input::RopeExt as _;
     let text = state.text();
     let range_utf16 =
         text.offset_to_offset_utf16(range.start)..text.offset_to_offset_utf16(range.end);

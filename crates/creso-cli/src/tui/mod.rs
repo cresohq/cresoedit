@@ -7,23 +7,19 @@ pub(crate) mod picker;
 mod prompt_keys;
 pub(crate) mod render;
 mod subagents;
+mod threads;
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, mpsc};
-use std::task::{Context, Poll, Wake, Waker};
-use std::thread;
-use std::time::Duration;
 
-use async_signal::{Signal, Signals};
 use creso_agents::delegation::{DelegationCall, start as start_delegation};
 use creso_agents::{AgentEvent, AgentHub, AgentProfilesConfig, LocalSessionId, SessionLaunchSpec};
-use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event};
+use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, Event};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use futures_util::StreamExt as _;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
@@ -119,10 +115,10 @@ pub(crate) fn run_tui(
             meta.provider.display_name()
         )
     })?;
-    spawn_signal_listener(tx.clone());
-    spawn_event_forwarder(&hub, tx.clone());
-    spawn_term_reader(tx.clone());
-    spawn_ticker(tx);
+    if let Err(err) = threads::start(&hub, tx) {
+        hub.shutdown_all();
+        return Err(format!("failed to start the chat: {err}"));
+    }
 
     let mut delegation =
         CliDelegationHost::new(&mut hub, cwd_path.clone(), &profiles, delegation_settings);
@@ -279,15 +275,8 @@ fn start_delegation_bridge(
     tx: mpsc::Sender<LoopMessage>,
 ) -> Result<CliMcpBridge, String> {
     let (mcp_tx, mcp_rx) = mpsc::channel::<IncomingDelegationCall>();
-    let _ = thread::Builder::new()
-        .name(String::from("creso-tui-mcp"))
-        .spawn(move || {
-            while let Ok(call) = mcp_rx.recv() {
-                if tx.send(LoopMessage::Delegation(call)).is_err() {
-                    break;
-                }
-            }
-        });
+    threads::forward_delegation_calls(mcp_rx, tx)
+        .map_err(|err| format!("failed to start delegation: {err}"))?;
     let settings_for_list = settings.clone();
     let profiles_for_list = profiles.clone();
     CliMcpBridge::start(
@@ -621,83 +610,6 @@ fn switch_session(
                 for_terminal(&err.to_string())
             )));
         }
-    }
-}
-
-fn spawn_event_forwarder(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) {
-    let events = hub.event_receiver();
-    let _ = thread::Builder::new()
-        .name(String::from("creso-tui-events"))
-        .spawn(move || {
-            while let Ok(event) = events.recv_blocking() {
-                if tx.send(LoopMessage::Agent(Box::new(event))).is_err() {
-                    break;
-                }
-            }
-        });
-}
-
-fn spawn_term_reader(tx: mpsc::Sender<LoopMessage>) {
-    let _ = thread::Builder::new()
-        .name(String::from("creso-tui-input"))
-        .spawn(move || {
-            while let Ok(event) = event::read() {
-                if tx.send(LoopMessage::Term(event)).is_err() {
-                    break;
-                }
-            }
-        });
-}
-
-fn spawn_ticker(tx: mpsc::Sender<LoopMessage>) {
-    let _ = thread::Builder::new()
-        .name(String::from("creso-tui-tick"))
-        .spawn(move || {
-            loop {
-                thread::sleep(Duration::from_millis(120));
-                if tx.send(LoopMessage::Tick).is_err() {
-                    break;
-                }
-            }
-        });
-}
-
-fn spawn_signal_listener(tx: mpsc::Sender<LoopMessage>) {
-    #[cfg(unix)]
-    let watched = [Signal::Term, Signal::Int, Signal::Hup];
-    #[cfg(not(unix))]
-    let watched = [Signal::Int];
-
-    let Ok(mut signals) = Signals::new(watched) else {
-        return;
-    };
-    let _ = thread::Builder::new()
-        .name(String::from("creso-tui-signals"))
-        .spawn(move || {
-            let waker = Waker::from(Arc::new(ThreadUnparker(thread::current())));
-            let mut cx = Context::from_waker(&waker);
-            loop {
-                match signals.poll_next_unpin(&mut cx) {
-                    Poll::Ready(Some(Ok(_))) => {
-                        let _ = tx.send(LoopMessage::Signal);
-                        break;
-                    }
-                    Poll::Ready(Some(Err(_)) | None) => break,
-                    Poll::Pending => thread::park(),
-                }
-            }
-        });
-}
-
-struct ThreadUnparker(thread::Thread);
-
-impl Wake for ThreadUnparker {
-    fn wake(self: Arc<Self>) {
-        self.0.unpark();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.0.unpark();
     }
 }
 

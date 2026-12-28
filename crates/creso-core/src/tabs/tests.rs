@@ -84,31 +84,6 @@ fn closing_tabs_preserves_valid_active_index() {
 }
 
 #[test]
-fn documents_under_path_matches_files_and_parent_directories() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let sub = dir.path().join("src");
-    fs::create_dir_all(&sub)?;
-    let file_a = sub.join("alpha.rs");
-    let file_b = dir.path().join("readme.md");
-    fs::write(&file_a, "fn alpha() {}\n")?;
-    fs::write(&file_b, "# Hello\n")?;
-
-    let mut tabs = TabManager::new();
-    let OpenOutcome::Opened(id_a) = open_file(&mut tabs, file_a.clone())? else {
-        return Err("expected Opened for alpha.rs".into());
-    };
-    let OpenOutcome::Opened(id_b) = open_file(&mut tabs, file_b)? else {
-        return Err("expected Opened for readme.md".into());
-    };
-
-    assert_eq!(tabs.documents_under_path(&file_a), vec![id_a]);
-    assert_eq!(tabs.documents_under_path(&sub), vec![id_a]);
-    assert_eq!(tabs.documents_under_path(dir.path()), vec![id_a, id_b]);
-    assert_eq!(tabs.documents_under_path(&dir.path().join("lib")), []);
-    Ok(())
-}
-
-#[test]
 fn recent_documents_tracks_most_recently_used_order() {
     let mut tabs = TabManager::new();
     let id1 = tabs.new_untitled(LanguageId::Rust);

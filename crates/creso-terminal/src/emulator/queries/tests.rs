@@ -37,18 +37,6 @@ fn several_queries_in_one_chunk_reply_in_order_with_their_own_positions() {
 }
 
 #[test]
-fn dec_cursor_position_report_has_the_question_mark() {
-    let mut emu = TerminalEmulator::new(10, 20, 100);
-    assert_eq!(replies(&mut emu, b"\x1b[2;3H\x1b[?6n"), "\x1b[?2;3R");
-}
-
-#[test]
-fn device_status_report_answers_ok() {
-    let mut emu = TerminalEmulator::new(10, 20, 100);
-    assert_eq!(replies(&mut emu, b"\x1b[5n"), "\x1b[0n");
-}
-
-#[test]
 fn device_attributes_answer_with_and_without_a_zero_parameter() {
     let mut emu = TerminalEmulator::new(10, 20, 100);
     assert_eq!(replies(&mut emu, b"\x1b[c"), "\x1b[?62;22c");

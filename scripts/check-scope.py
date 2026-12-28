@@ -34,8 +34,9 @@ WORKSPACE_FILES = {
     ".rustfmt.toml",
     "rust-toolchain",
     "rust-toolchain.toml",
+    "kit/clippy.toml",
 }
-WORKSPACE_DIRS = (".cargo/", "vendor/")
+WORKSPACE_DIRS = (".cargo/", ".config/", "vendor/", "kit/test-fonts/")
 DENY_FILES = {"Cargo.lock", "deny.toml"}
 PERF_PACKAGE = "creso-ui"
 JS_PREFIX = "crates/creso-remote/"
@@ -113,6 +114,8 @@ def small_refusal(files, metadata):
         return "workspace files or dependencies changed"
     if result["SDK"] == "1":
         return "the extension SDK or its packaging check changed"
+    if any(path.startswith("kit/") and not path.endswith(".md") for path in files):
+        return "the UI kit changed, which the whole app draws with"
     if len(result["PACKAGES"].split()) > 1:
         return "more than one package changed: " + result["PACKAGES"]
     return None

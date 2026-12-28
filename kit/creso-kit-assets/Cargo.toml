@@ -1,0 +1,61 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+[package]
+name = "creso-kit-assets"
+version = "0.1.0"
+edition = "2024"
+description = "The icons of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-kit"
+publish = false
+autotests = false
+
+[lib]
+name = "creso_kit_assets"
+path = "src/lib.rs"
+
+[[test]]
+name = "icons"
+path = "tests/icons.rs"
+required-features = ["bundled"]
+
+[features]
+bundled = ["dep:anyhow", "dep:rust-embed"]
+default = ["bundled"]
+
+[dependencies]
+anyhow = { version = "1", optional = true }
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine" }
+rust-embed = { version = "8.7.2", optional = true, features = [
+    "interpolate-folder-path",
+    "include-exclude",
+] }
+
+[dev-dependencies]
+gpui_platform = { path = "../creso-kit-platform", package = "creso-kit-platform", default-features = false, features = [
+    "font-kit",
+    "wayland",
+    "x11",
+] }
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

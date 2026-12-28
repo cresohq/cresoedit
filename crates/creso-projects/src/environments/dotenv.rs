@@ -5,7 +5,9 @@
 //! `\t`, `\"` and `\\` escapes. Quoted values may span lines. `$VAR`, `${VAR}`, `$(…)` and
 //! backticks are kept as literal text. A key defined twice keeps its last value.
 
-use super::model::{EnvVar, is_valid_env_key, looks_secret};
+use creso_core::child_env::is_valid_name;
+
+use super::model::{EnvVar, looks_secret};
 
 /// A line that was skipped during import.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +48,7 @@ pub fn parse_dotenv(text: &str) -> DotEnvImport {
             continue;
         };
         let key = key.trim();
-        if !is_valid_env_key(key) {
+        if !is_valid_name(key) {
             import.issues.push(DotEnvIssue {
                 line: line_no,
                 reason: format!("\"{key}\" is not a valid variable name"),

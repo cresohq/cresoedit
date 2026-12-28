@@ -7,8 +7,8 @@
     reason = "test scenario: a missing button must fail the scenario"
 )]
 
+use creso_kit::{Modifiers, TestAppContext, VisualTestContext};
 use creso_pilot::PilotSettings;
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::ActiveModal;
@@ -24,7 +24,7 @@ fn page_open(harness: &Harness, cx: &TestAppContext) -> bool {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn pilot_settings_open_in_the_settings_window(cx: &mut TestAppContext) {
     let harness = Harness::boot("pilot_settings", OpenFile::Main, cx);

@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use creso_kit::{App, Subscription};
 use creso_pilot::FleetMode;
 use creso_pilot::routine::Routine;
-use gpui_kit::{App, Subscription};
 
 use crate::pilot::{PilotHub, PilotProject};
 use crate::routines::{RoutineProject, RoutinesHub};

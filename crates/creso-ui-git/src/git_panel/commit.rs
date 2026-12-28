@@ -8,13 +8,13 @@ use super::model::GitRepoModel;
 use super::view::GitPanelCx;
 use creso_core::{GitSettings, PostCommitCommand};
 use creso_git::RepoSummary;
-use gpui_kit::component::{
+use creso_kit::component::{
     Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::{MoveDown, MoveUp, Textarea},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use creso_kit::{Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 
 /// Shared width for the compact auxiliary buttons (`✦` AI and `▾`) aligned right of Commit.
 ///
@@ -356,10 +356,10 @@ impl GitPanelCx<'_> {
 }
 
 fn append_commit_post_items(
-    menu: gpui_kit::component::menu::PopupMenu,
+    menu: creso_kit::component::menu::PopupMenu,
     workspace: &GitPanelHost,
     repo_root: &std::path::Path,
-) -> gpui_kit::component::menu::PopupMenu {
+) -> creso_kit::component::menu::PopupMenu {
     let item = |label: &'static str, post: PostCommitCommand| {
         let ws = workspace.clone();
         let root = repo_root.to_path_buf();
@@ -377,11 +377,11 @@ fn append_commit_post_items(
 }
 
 fn append_commit_amend_undo_items(
-    menu: gpui_kit::component::menu::PopupMenu,
+    menu: creso_kit::component::menu::PopupMenu,
     workspace: &GitPanelHost,
     repo_root: &std::path::Path,
     flags: CommitActionFlags,
-) -> gpui_kit::component::menu::PopupMenu {
+) -> creso_kit::component::menu::PopupMenu {
     let ws_amend = workspace.clone();
     let root_amend = repo_root.to_path_buf();
     let ws_undo = workspace.clone();

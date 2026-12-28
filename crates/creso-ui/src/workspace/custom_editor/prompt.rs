@@ -2,17 +2,17 @@
 //! Find or Go to Offset. Enter sends `Input::Submit`; Escape closes it.
 
 use creso_extensions::editors::{Input, Shortcut};
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input as TextInput, InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input as TextInput, InputEvent, InputState};
+use creso_kit::{
     AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
     IntoElement as _, ParentElement as _, SharedString, Styled as _, Subscription, Window, div, px,
 };
 
 use super::view::CustomEditorView;
-use gpui_kit::component::input::{Textarea, TextareaState};
+use creso_kit::component::input::{Textarea, TextareaState};
 
 enum Field {
     Line(Entity<InputState>),
@@ -359,8 +359,8 @@ impl CustomEditorView {
                 .key_context("FileFind")
                 // Consume the textarea's propagated submit so the platform
                 // cannot insert a trailing newline before PressEnter is handled.
-                .on_action(|_: &gpui_kit::component::input::Enter, _, cx| cx.stop_propagation())
-                .capture_key_down(cx.listener(|this,event:&gpui_kit::KeyDownEvent,window,cx|{
+                .on_action(|_: &creso_kit::component::input::Enter, _, cx| cx.stop_propagation())
+                .capture_key_down(cx.listener(|this,event:&creso_kit::KeyDownEvent,window,cx|{
                     if cfg!(target_os="macos") && event.keystroke.key=="enter" && event.keystroke.modifiers.alt
                         && let Some(OpenPrompt{input:Field::Cell(input),loading:false,..})=&this.prompt{
                         input.update(cx,|state,cx|state.replace("\n",window,cx));

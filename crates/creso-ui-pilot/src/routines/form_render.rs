@@ -1,18 +1,18 @@
 //! Layout of the create/edit form: name and prompt, the repeat picker (quick choices and
 //! **Custom…**), and how runs start.
 
-use creso_pilot::routine::RoutineFolder;
-use creso_pilot::routine::calendar::Weekday;
-use creso_pilot::routine::schedule::{QuickRepeat, RepeatUnit};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, Textarea};
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Icon, Selectable as _, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Input, Textarea};
+use creso_kit::component::switch::Switch;
+use creso_kit::component::{ActiveTheme, Icon, Selectable as _, Sizable};
+use creso_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
+use creso_pilot::routine::RoutineFolder;
+use creso_pilot::routine::calendar::Weekday;
+use creso_pilot::routine::schedule::{QuickRepeat, RepeatUnit};
 
 use super::form::RoutineForm;
 use super::form_fields::{EndsChoice, QUICK_CHOICES, quick_label};
@@ -63,12 +63,12 @@ fn section(title: &'static str, cx: &App) -> Div {
 }
 
 /// A narrow text field.
-fn field(state: &Entity<gpui_kit::component::input::InputState>, width: f32) -> Div {
+fn field(state: &Entity<creso_kit::component::input::InputState>, width: f32) -> Div {
     div().w(px(width)).child(Input::new(state).small())
 }
 
 fn pill(
-    id: impl Into<gpui_kit::ElementId>,
+    id: impl Into<creso_kit::ElementId>,
     label: impl Into<SharedString>,
     selected: bool,
 ) -> Button {

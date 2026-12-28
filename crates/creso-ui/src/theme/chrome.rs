@@ -5,8 +5,8 @@
 //! always used for them (`sidebar`, `tab_bar`, `muted.foreground`, `foreground`) instead of
 //! GPUI's own fallbacks, so existing themes look the same.
 
-use gpui_kit::SharedString;
-use gpui_kit::component::{Theme, ThemeConfig, try_parse_color};
+use creso_kit::SharedString;
+use creso_kit::component::{Theme, ThemeConfig, try_parse_color};
 
 fn is_set(value: Option<&SharedString>) -> bool {
     value.is_some_and(|text| try_parse_color(text).is_ok())
@@ -35,7 +35,7 @@ pub(crate) fn apply_chrome_fallbacks(theme: &mut Theme, config: &ThemeConfig) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::component::ThemeConfigColors;
+    use creso_kit::component::ThemeConfigColors;
     use std::rc::Rc;
 
     fn applied(colors: &str) -> Result<Theme, serde_json::Error> {
@@ -48,7 +48,7 @@ mod tests {
         Ok(theme)
     }
 
-    fn color(text: &str) -> gpui_kit::Hsla {
+    fn color(text: &str) -> creso_kit::Hsla {
         try_parse_color(text).unwrap_or_default()
     }
 

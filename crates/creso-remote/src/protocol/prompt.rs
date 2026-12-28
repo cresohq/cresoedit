@@ -1,5 +1,6 @@
 //! Sending a prompt with optional images from the Remote Companion (`POST .../prompt`).
 
+use crate::reply::Reply;
 use creso_agents::{AttachedImage, MAX_CLIPBOARD_IMAGE_BYTES};
 use serde::{Deserialize, Serialize};
 
@@ -122,32 +123,7 @@ impl SendPromptError {
 }
 
 /// A pending HTTP response for a prompt with images, carried with the desktop command.
-#[derive(Debug, Clone)]
-pub struct SendPromptReply(async_channel::Sender<Result<(), SendPromptError>>);
-
-impl SendPromptReply {
-    /// A reply and the receiver of the result.
-    #[must_use]
-    pub fn new() -> (Self, async_channel::Receiver<Result<(), SendPromptError>>) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Returns the result to the waiting client, if still connected.
-    pub fn respond(self, result: Result<(), SendPromptError>) {
-        if !self.0.is_closed() {
-            let _ = self.0.try_send(result);
-        }
-    }
-}
-
-impl PartialEq for SendPromptReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for SendPromptReply {}
+pub type SendPromptReply = Reply<Result<(), SendPromptError>>;
 
 #[cfg(test)]
 mod tests;

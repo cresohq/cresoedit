@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_core::{Document, DocumentId, DropZone, LanguageId, OpenOutcome, PaneId};
-use gpui_kit::component::input::Position;
-use gpui_kit::{Context, Window};
+use creso_kit::component::input::Position;
+use creso_kit::{Context, Window};
 
 use super::session::RestoredTabs;
 use super::{CresoWorkspace, ImageViewMode};

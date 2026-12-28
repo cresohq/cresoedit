@@ -15,6 +15,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::protocol::json_text::text;
 use serde_json::{Map, Value};
 
 use super::super::mapping::acp_update_kind;
@@ -278,13 +279,6 @@ fn qwen_shell_id(update: &Value) -> Option<String> {
         .strip_prefix("Background shell ")?;
     let id = rest.split_whitespace().next()?;
     Some(id.to_owned())
-}
-
-fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .filter(|text| !text.is_empty())
 }
 
 /// An ID sent as a string or a number.

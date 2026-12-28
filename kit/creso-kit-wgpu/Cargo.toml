@@ -1,0 +1,80 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+[package]
+name = "creso-kit-wgpu"
+version = "0.1.0"
+edition = "2024"
+description = "The wgpu renderer and the text system of creso-kit for Linux."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_wgpu"
+path = "src/gpui_renderer_wgpu.rs"
+doctest = false
+
+[features]
+default = []
+font-kit = ["dep:font-kit"]
+headless-renderer = ["gpui/headless-renderer", "dep:image"]
+test-support = ["gpui/test-support", "headless-renderer"]
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+anyhow = "1.0.86"
+bytemuck = "1"
+cosmic-text = "0.19.0"
+etagere = "0.3"
+font-kit = { version = "0.14.1-zed", optional = true, default-features = false, package = "zed-font-kit" }
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
+gpui_util = { path = "../creso-kit-util", package = "creso-kit-util" }
+image = { version = "0.25.1", optional = true, default-features = false }
+itertools = "0.14.0"
+log = { version = "0.4", features = ["std"], default-features = false }
+parking_lot = "0.12.1"
+profiling = "1"
+raw-window-handle = "0.6"
+skrifa = "0.40"
+smallvec = { version = "1.6", features = ["union", "const_new"] }
+swash = "0.2.6"
+tiny-skia = "0.12"
+unicode-bidi = { version = "0.3.18", features = ["hardcoded-data"], default-features = false }
+unicode-segmentation = "1.10"
+wgpu = { version = "31.0.1", default-features = false, features = [
+    "std",
+    "gles",
+    "vulkan",
+    "wgsl",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ash = "0.38"
+libloading = "0.8"
+serde_json = "1"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
+image = { version = "0.25.1", default-features = false, features = ["png"] }
+naga = { version = "31", features = ["wgsl-in"] }
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

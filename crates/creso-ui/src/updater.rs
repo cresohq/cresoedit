@@ -7,8 +7,8 @@
 use std::time::Duration;
 
 use creso_core::APP_VERSION;
+use creso_kit::{App, BorrowAppContext, ClipboardItem, Global, Task};
 use creso_update::Installed;
-use gpui_kit::{App, BorrowAppContext, ClipboardItem, Global, Task};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -24,7 +24,7 @@ use linux::{Found, Offer};
 use sparkle::{SparkleMode, run_sparkle};
 use toast::{ToastFacts, ToastModel, toast_model};
 
-gpui_kit::actions!(
+creso_kit::actions!(
     creso,
     [
         #[derive(Eq)]

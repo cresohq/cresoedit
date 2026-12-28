@@ -8,7 +8,6 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread;
 use std::time::Duration;
 
 use async_channel::Sender;
@@ -16,7 +15,8 @@ use serde::Deserialize;
 
 use super::claude_install::publish::{StagedInstall, publish_staged_install, set_executable};
 use super::download_verify::{verify_file_or_delete, verify_sri_sha512};
-use super::{detect_cli_after_task, is_executable_file};
+use super::is_executable_file;
+use super::task_runner;
 use crate::{CliTaskEvent, ProviderId};
 
 /// Detail shown when the `pi` CLI is installed on `PATH` but `pi-acp` is missing.
@@ -49,36 +49,13 @@ pub(super) fn spawn_standalone_install(
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
 ) {
-    let _ = thread::Builder::new()
-        .name(String::from("creso-cli-pi-install"))
-        .spawn(move || {
-            let (ok_prefix, err_prefix) = labels;
-            let outcome = run_standalone_install(&tx);
-            let status = detect_cli_after_task(ProviderId::Pi, custom_override.as_deref());
-            match outcome {
-                Ok(()) => {
-                    let ver = status
-                        .version
-                        .as_deref()
-                        .map_or_else(String::new, |v| format!(" ({v})"));
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider: ProviderId::Pi,
-                        success: true,
-                        status,
-                        message: format!("{ok_prefix} {}{ver}", ProviderId::Pi.display_name()),
-                    });
-                }
-                Err(err) => {
-                    emit_log(&tx, err.clone());
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider: ProviderId::Pi,
-                        success: false,
-                        status,
-                        message: format!("{err_prefix}: {err}"),
-                    });
-                }
-            }
-        });
+    task_runner::spawn_standalone_install(
+        ProviderId::Pi,
+        custom_override,
+        labels,
+        tx,
+        run_standalone_install,
+    );
 }
 
 fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {

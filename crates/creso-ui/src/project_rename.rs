@@ -17,21 +17,19 @@ use std::time::Duration;
 use creso_agents::AgentError;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
+use creso_kit::{App, AsyncApp, BorrowAppContext as _, Task};
 use creso_projects::ProjectError;
 use creso_ui_shared::moving_folder;
-use gpui_kit::{
-    AnyWindowHandle, App, AsyncApp, BorrowAppContext as _, Context, Task, WeakEntity, Window,
-};
 use tracing::warn;
 
 pub(crate) use dialog::{RenameProjectModal, open_rename_project, render_rename_project_card};
 
 use crate::agent_registry::AgentRegistry;
-use crate::app_state::{self, AppState, SharedAgentProfiles};
+use crate::app_state::{self, AppState, OpenWindow, SharedAgentProfiles, open_windows};
 use crate::environments;
 use crate::local_history::LocalHistory;
 use crate::unsaved_backups::UnsavedBackups;
-use crate::workspace::{CresoWorkspace, folder_move};
+use crate::workspace::folder_move;
 use creso_ui_pilot::activity;
 
 /// How often a rename checks whether short background work is done.
@@ -47,48 +45,14 @@ enum Renamed {
     DataLeftBehind,
 }
 
-/// An open window and its workspace.
-struct ProjectWindow {
-    handle: AnyWindowHandle,
-    workspace: WeakEntity<CresoWorkspace>,
-}
-
-impl ProjectWindow {
-    fn update<R>(
-        &self,
-        cx: &mut App,
-        apply: impl FnOnce(&mut CresoWorkspace, &mut Window, &mut Context<'_, CresoWorkspace>) -> R,
-    ) -> Option<R> {
-        self.handle
-            .update(cx, |_, window, cx| {
-                self.workspace
-                    .update(cx, |ws, cx| apply(ws, window, cx))
-                    .ok()
-            })
-            .ok()
-            .flatten()
-    }
-
-    /// Whether this window shows the project at `folder` or one inside it.
-    fn shows(&self, folder: &Path, cx: &App) -> bool {
-        self.workspace.upgrade().is_some_and(|ws| {
-            ws.read(cx)
-                .explorer
-                .root_path()
-                .is_some_and(|root| root.starts_with(folder))
-        })
-    }
-}
-
-fn windows(cx: &App) -> Vec<ProjectWindow> {
-    cx.global::<AppState>()
-        .windows
-        .iter()
-        .map(|tracked| ProjectWindow {
-            handle: tracked.handle,
-            workspace: tracked.workspace.clone(),
-        })
-        .collect()
+/// Whether `window` shows the project at `folder` or one inside it.
+fn shows(window: &OpenWindow, folder: &Path, cx: &App) -> bool {
+    window.workspace.upgrade().is_some_and(|ws| {
+        ws.read(cx)
+            .explorer
+            .root_path()
+            .is_some_and(|root| root.starts_with(folder))
+    })
 }
 
 /// Every project at or inside `folder` that is saved, open, or loaded. A project taken off the
@@ -96,7 +60,7 @@ fn windows(cx: &App) -> Vec<ProjectWindow> {
 fn projects_in(folder: &Path, cx: &App) -> Vec<PathBuf> {
     let mut roots = BTreeSet::from([folder.to_path_buf()]);
     roots.extend(app_state::project_store(cx).projects_within(folder));
-    roots.extend(windows(cx).iter().filter_map(|window| {
+    roots.extend(open_windows(cx).iter().filter_map(|window| {
         let workspace = window.workspace.upgrade()?;
         workspace
             .read(cx)
@@ -126,7 +90,7 @@ fn is_busy(folder: &Path, roots: &[PathBuf], cx: &App) -> bool {
             .git_worktree_root
             .as_deref()
             .is_some_and(|root| root.starts_with(folder))
-        || windows(cx).iter().any(|window| {
+        || open_windows(cx).iter().any(|window| {
             window
                 .workspace
                 .upgrade()
@@ -185,7 +149,7 @@ fn resume(folder: &Path, projects: Vec<LoadedProject>, cx: &mut App) {
             activity::reload_routines(&project.root, cx);
         }
     }
-    for window in windows(cx) {
+    for window in open_windows(cx) {
         window.update(cx, |ws, window, cx| {
             folder_move::save_held_documents(ws, window, cx);
         });
@@ -225,8 +189,8 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
         {
             return Err(String::from(tr!("app.project_rename.project_is_busy")));
         }
-        for window in windows(cx) {
-            if window.shows(&from, cx) {
+        for window in open_windows(cx) {
+            if shows(&window, &from, cx) {
                 window.update(cx, |ws, _, cx| folder_move::suspend_project(ws, cx));
             }
         }
@@ -322,7 +286,7 @@ async fn finish(
         for task in unload(roots, cx).chats_saved {
             task.detach();
         }
-        for window in windows(cx) {
+        for window in open_windows(cx) {
             window.update(cx, |ws, window, cx| {
                 folder_move::follow_folder_move(ws, moved, window, cx);
             });
@@ -358,7 +322,7 @@ fn follow_in_settings(moved: &FolderMove, cx: &mut App) -> bool {
         }
     }
     let mut saved = false;
-    for window in windows(cx) {
+    for window in open_windows(cx) {
         window.update(cx, |ws, _, cx| {
             // Every window at once: the ones that open the project again read their settings.
             if ws.config.follow_folder_move(moved) && !saved {
@@ -372,8 +336,8 @@ fn follow_in_settings(moved: &FolderMove, cx: &mut App) -> bool {
 
 /// Opens the projects at or inside `folder` again in the windows that show them.
 fn resume_windows(folder: &Path, cx: &mut App) {
-    for window in windows(cx) {
-        if window.shows(folder, cx) {
+    for window in open_windows(cx) {
+        if shows(&window, folder, cx) {
             window.update(cx, |ws, window, cx| {
                 if let Some(root) = ws.explorer.root_path().map(Path::to_path_buf) {
                     folder_move::resume_project(ws, &root, window, cx);

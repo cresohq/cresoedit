@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use creso_core::{BufferBackup, FolderMove, SlotId, UnsavedStore};
-use gpui_kit::{App, Global};
+use creso_kit::{App, Global};
 use tracing::warn;
 
 pub(crate) use writer::Adopted;

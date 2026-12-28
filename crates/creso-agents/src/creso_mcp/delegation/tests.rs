@@ -2,8 +2,9 @@ use creso_core::agent_delegation::{AgentDelegationSettings, DelegationTarget};
 use serde_json::json;
 
 use super::{
-    DelegateRequest, DelegationOutcome, DelegationStatus, MAX_CHANGED_FILES, MAX_TITLE_CHARS,
-    ResolvedTarget, SelectionContext, resolve_targets, subagent_prompt, target_id, targets_json,
+    DelegateRequest, DelegationOutcome, DelegationStatus, MAX_ANSWER_BYTES, MAX_CHANGED_FILES,
+    MAX_TITLE_CHARS, ResolvedTarget, SelectionContext, resolve_targets, subagent_prompt, target_id,
+    targets_json,
 };
 use crate::creso_mcp::protocol::{handle_jsonrpc_line_for, tool_definitions_for};
 use crate::creso_mcp::{ToolAccess, is_builtin_mcp_tool_name};
@@ -164,6 +165,28 @@ fn target_selection_by_id_role_or_default() {
     ));
     assert!(pick(None, Some("docs")).is_err());
     assert!(select_target(&[], &request(None, None)).is_err());
+}
+
+#[test]
+fn a_long_answer_is_cut_at_a_whole_character_and_marked() {
+    let json_of = |answer: String| {
+        DelegationOutcome {
+            status: DelegationStatus::Completed,
+            answer: Some(answer),
+            ..DelegationOutcome::rejected("")
+        }
+        .to_json()
+    };
+    let fits = "x".repeat(MAX_ANSWER_BYTES);
+    let value = json_of(fits.clone());
+    assert_eq!(value.get("answer"), Some(&json!(fits)));
+    assert_eq!(value.get("answer_truncated"), None);
+
+    // The limit falls inside the two bytes of `ä`.
+    let kept = "x".repeat(MAX_ANSWER_BYTES - 1);
+    let value = json_of(format!("{kept}ä"));
+    assert_eq!(value.get("answer"), Some(&json!(kept)));
+    assert_eq!(value.get("answer_truncated"), Some(&json!(true)));
 }
 
 #[test]

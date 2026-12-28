@@ -10,7 +10,7 @@ use std::path::Path;
 
 use creso_agents::{ContextAttachment, LocalSessionId};
 use creso_history::ChatFileChange;
-use gpui_kit::{App, BorrowAppContext as _};
+use creso_kit::{App, BorrowAppContext as _};
 
 use super::super::AgentRegistry;
 use super::super::runtime::normalize_workspace_path;

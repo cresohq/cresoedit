@@ -8,7 +8,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use creso_agents::creso_mcp::live::{
     LIVE_WAIT_SECS, TOOL_ASK_REQUEST, TOOL_CREATE_PROJECT, TOOL_LIST_CHATS, TOOL_LIST_MODELS,
@@ -381,9 +381,7 @@ fn choose_agent(
 }
 
 fn summary(chat: &ChatSummaryDto) -> Value {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |now| now.as_secs());
+    let now = creso_core::clock::unix_secs();
     let waits_for = if chat.has_pending_permission {
         Some("permission")
     } else if chat.has_pending_plan {

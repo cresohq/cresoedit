@@ -40,11 +40,7 @@ routines_were_turned_off = "Routines were turned off"
 
 [provider_render]
 account_used_for_the_runs = "Account used for the runs: {label}"
-active_account = "Active account"
 agent_that_runs_the_routine = "Agent that runs the routine"
-default_model = "Default model"
-loading_models = "Loading models…"
-model = "Model: {label}"
 thinking_level_for_the_runs = "Thinking level for the runs"
 
 [routines]
@@ -105,6 +101,9 @@ yesterday = "Yesterday {time}"
 [runner]
 routine = "Routine: {routine}"
 stopped_by_you = "Stopped by you"
+
+[view]
+could_not_open_the_chat = "Could not open the chat: {err}"
 
 [worktree]
 could_not_create_the_worktree = "Could not create the worktree: {err}"

@@ -10,7 +10,7 @@ use crate::git_panel::SidebarTab;
 use crate::modals::ActiveModal;
 use crate::onboarding::OnboardingCloseRequest;
 use creso_core::{LanguageId, MoveDirection, UI_SCALE_STEP};
-use gpui_kit::{Context, Focusable as _, KeyDownEvent, Window};
+use creso_kit::{Context, Focusable as _, KeyDownEvent, Window};
 
 impl CresoWorkspace {
     pub(super) fn on_new_tab(
@@ -63,15 +63,16 @@ impl CresoWorkspace {
         }
     }
 
-    pub(super) fn on_next_tab(
+    /// Shows the tab `step` selects in the focused pane.
+    fn switch_tab(
         &mut self,
-        _: &NextTab,
+        step: fn(&mut creso_core::EditorPane),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let focused = self.layout.focused_pane();
         if let Some(pane) = self.layout.pane_mut(focused) {
-            pane.next_tab();
+            step(pane);
             if let Some(active) = pane.active_doc {
                 self.tabs.select_by_id(active);
                 self.set_single_tab_selection(focused, active);
@@ -87,28 +88,22 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    pub(super) fn on_next_tab(
+        &mut self,
+        _: &NextTab,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.switch_tab(creso_core::EditorPane::next_tab, window, cx);
+    }
+
     pub(super) fn on_prev_tab(
         &mut self,
         _: &PrevTab,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let focused = self.layout.focused_pane();
-        if let Some(pane) = self.layout.pane_mut(focused) {
-            pane.prev_tab();
-            if let Some(active) = pane.active_doc {
-                self.tabs.select_by_id(active);
-                self.set_single_tab_selection(focused, active);
-            }
-        }
-        self.drop_inactive_preview_in_pane(focused);
-        self.modal.pending_close = None;
-        self.git.clear_active_diff();
-        self.scroll_active_tab_into_view(focused);
-        self.reveal_active_document_in_sidebar(cx);
-        self.focus_active_editor(window, cx);
-        self.update_window_title(window, cx);
-        cx.notify();
+        self.switch_tab(creso_core::EditorPane::prev_tab, window, cx);
     }
 
     pub(super) fn on_toggle_theme(
@@ -198,7 +193,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(self.modal.active, Some(ActiveModal::Settings(_))) {
+        if self.modal.settings().is_some() {
             self.dismiss_modal(window, cx);
         } else {
             self.open_settings_modal(window, cx);
@@ -332,7 +327,7 @@ impl CresoWorkspace {
                 .is_some_and(|slot| slot.state.read(cx).focus_handle(cx).is_focused(window))
         });
         if focused {
-            window.dispatch_action(Box::new(gpui_kit::component::input::Escape), cx);
+            window.dispatch_action(Box::new(creso_kit::component::input::Escape), cx);
         }
     }
 

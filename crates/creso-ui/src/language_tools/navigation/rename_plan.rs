@@ -7,6 +7,7 @@ use std::fmt;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use creso_core::hash::{FNV1A_BASIS, fnv1a_with};
 use creso_core::{DiskStamp, DocumentId};
 use creso_extension_api::language::WorkspaceEdit;
 
@@ -299,7 +300,7 @@ pub(crate) fn changed_lines(text: &str, edits: &[(Range<usize>, String)]) -> Vec
 /// One line for the preview: trimmed, line breaks shown as `⏎`, cut when long.
 fn shown(text: &str) -> String {
     let joined = text.trim().replace("\r\n", "\n").replace('\n', " ⏎ ");
-    let end = text::floor_boundary(&joined, MAX_LINE_BYTES);
+    let end = joined.floor_char_boundary(MAX_LINE_BYTES);
     match joined.get(..end) {
         Some(cut) if end < joined.len() => format!("{cut}…"),
         _ => joined,
@@ -308,11 +309,7 @@ fn shown(text: &str) -> String {
 
 /// FNV-1a over the concatenated `chunks`: the same for any split of the same text.
 pub(crate) fn content_hash<'a>(chunks: impl IntoIterator<Item = &'a str>) -> u64 {
-    const BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    chunks.into_iter().fold(BASIS, |hash, chunk| {
-        chunk.bytes().fold(hash, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(PRIME)
-        })
+    chunks.into_iter().fold(FNV1A_BASIS, |hash, chunk| {
+        fnv1a_with(hash, chunk.as_bytes())
     })
 }

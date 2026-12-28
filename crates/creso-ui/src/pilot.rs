@@ -2,10 +2,9 @@
 
 pub(crate) mod automation;
 
+use creso_kit::{AppContext as _, Context, WeakEntity, Window};
 use creso_ui_pilot::{WindowAction, WindowActions};
-use gpui_kit::{AppContext as _, Context, WeakEntity, Window};
 
-use crate::modals::ActiveModal;
 use crate::settings_modal::SettingsCategory;
 use crate::workspace::{CresoWorkspace, pull_requests};
 
@@ -43,7 +42,7 @@ fn close_settings(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if matches!(ws.modal.active, Some(ActiveModal::Settings(_))) {
+    if ws.modal.settings().is_some() {
         ws.dismiss_modal(window, cx);
     }
 }
@@ -61,7 +60,7 @@ pub(crate) fn open_settings_page(
     let project = ws.bound_agent_cwd(cx);
     let pilot = PilotHub::project(&project, cx);
     let workspace = cx.weak_entity();
-    if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active
+    if let Some(settings) = ws.modal.settings_mut()
         && settings
             .pilot
             .as_ref()
@@ -79,12 +78,9 @@ pub(crate) fn open_settings(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if !matches!(ws.modal.active, Some(ActiveModal::Settings(_))) {
-        ws.open_settings_modal(window, cx);
-    }
-    ws.set_settings_category(SettingsCategory::Pilot, window, cx);
+    ws.open_settings_at(SettingsCategory::Pilot, window, cx);
     if let Some(page) = page
-        && let Some(ActiveModal::Settings(settings)) = &ws.modal.active
+        && let Some(settings) = ws.modal.settings()
         && let Some(editor) = settings.pilot.clone()
     {
         editor.update(cx, |editor, cx| editor.show_page(page, cx));

@@ -1,0 +1,304 @@
+// Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
+#![doc = include_str!("../README.md")]
+#![warn(missing_docs)]
+#![cfg_attr(
+    test,
+    expect(
+        unreachable_pub,
+        reason = "actions! generates public actions in private test modules"
+    )
+)]
+#![allow(clippy::type_complexity)] // Not useful, GPUI makes heavy use of callbacks
+
+pub extern crate accesskit;
+#[cfg(any(test, feature = "test-support"))]
+pub extern crate proptest;
+
+extern crate self as gpui;
+
+pub mod prelude;
+pub mod profiler;
+
+#[macro_use]
+mod action;
+mod app;
+mod arena;
+mod asset_cache;
+mod assets;
+#[path = "fast/bounds_tree.rs"]
+mod bounds_tree;
+mod color;
+mod element;
+mod elements;
+mod executor;
+mod fast;
+mod geometry;
+mod gestures;
+mod global;
+mod input;
+mod inspector;
+mod interactive;
+mod key_dispatch;
+mod keymap;
+mod path_builder;
+mod path_winding;
+mod platform;
+mod platform_scheduler;
+mod scene;
+mod shared_uri;
+mod spring;
+mod style;
+mod styled;
+mod subscription;
+mod svg_renderer;
+#[path = "fast/tab_stop.rs"]
+mod tab_stop;
+#[path = "fast/taffy.rs"]
+mod taffy;
+mod text_system;
+mod util;
+mod view;
+mod window;
+
+pub mod queue;
+
+#[cfg(test)]
+pub mod randomized_element_tree;
+
+#[cfg(any(test, feature = "test-support"))]
+mod seeds;
+#[cfg(any(test, feature = "test-support"))]
+pub use seeds::calculate_seeds;
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test;
+#[cfg(any(test, feature = "test-support"))]
+pub use test::*;
+
+/// Do not touch, here be dragons for use by gpui_macros and such.
+#[doc(hidden)]
+pub mod private {
+    pub use anyhow;
+    pub use rand;
+    pub use serde;
+    pub use serde_json;
+}
+
+pub use queue::{PriorityQueueReceiver, PriorityQueueSender};
+
+pub use accesskit::{Action as AccessibleAction, Orientation, Role, Toggled};
+pub use action::*;
+pub use anyhow::Result;
+pub use app::*;
+pub use asset_cache::*;
+pub use assets::*;
+pub use color::*;
+pub use element::*;
+pub use elements::*;
+pub use executor::*;
+#[doc(hidden)]
+pub use fast::app_borrow::app_is_borrowed;
+#[doc(hidden)]
+pub use fast::beyond_window::{AnchoredPlacement, PlatformPopupHost, PopupFrame};
+pub use fast::dynamic_textures::{
+    DynamicTexture, DynamicTextureId, DynamicTexturePlatform, set_dynamic_texture_platform,
+};
+pub use fast::layers::scene::{
+    LAYER_TILE_TEXTURE_BASE, LayerContent, LayerFrame, LayerKey, SceneLayers, TileCoord,
+    decode_layer_tile, layer_tile_id, layer_tile_texture_id, painted_path_key,
+};
+#[cfg(any(test, feature = "test-support"))]
+pub use fast::stats::LayoutStats;
+pub use geometry::*;
+pub use gestures::*;
+pub use global::*;
+pub use gpui_macros::{IntoElement, property_test, test};
+pub use gpui_shared_string::*;
+pub use input::*;
+pub use inspector::*;
+pub use interactive::*;
+pub use keymap::*;
+pub use path_builder::*;
+pub(crate) use path_winding::*;
+pub use platform::*;
+pub use profiler::*;
+pub use refineable::*;
+pub use scene::*;
+pub use shared_uri::*;
+pub use spring::*;
+pub use style::*;
+pub use styled::*;
+pub use subscription::*;
+pub use svg_renderer::*;
+pub use taffy::{AvailableSpace, LayoutId};
+pub use text_system::*;
+pub use util::{FutureExt, Timeout};
+pub use view::*;
+pub use window::*;
+
+pub use pollster::block_on;
+
+pub(crate) use arena::*;
+pub(crate) use platform_scheduler::PlatformScheduler;
+pub(crate) use tab_stop::*;
+
+use std::{any::Any, future::Future};
+
+use key_dispatch::*;
+
+mod seal {
+    /// A mechanism for restricting implementations of a trait to only those in GPUI.
+    /// See: <https://predr.ag/blog/definitive-guide-to-sealed-traits-in-rust/>
+    pub trait Sealed {}
+}
+
+/// The context trait, allows the different contexts in GPUI to be used
+/// interchangeably for certain operations.
+pub trait AppContext {
+    /// Create a new entity in the app context.
+    #[expect(
+        clippy::wrong_self_convention,
+        reason = "`App::new` is an ubiquitous function for creating entities"
+    )]
+    fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T>;
+
+    /// Reserve a slot for a entity to be inserted later.
+    /// The returned [Reservation] allows you to obtain the [EntityId] for the future entity.
+    fn reserve_entity<T: 'static>(&mut self) -> Reservation<T>;
+
+    /// Insert a new entity in the app context based on a [Reservation] previously obtained from [`reserve_entity`].
+    ///
+    /// [`reserve_entity`]: Self::reserve_entity
+    fn insert_entity<T: 'static>(
+        &mut self,
+        reservation: Reservation<T>,
+        build_entity: impl FnOnce(&mut Context<T>) -> T,
+    ) -> Entity<T>;
+
+    /// Update a entity in the app context.
+    #[track_caller]
+    fn update_entity<T, R>(
+        &mut self,
+        handle: &Entity<T>,
+        update: impl FnOnce(&mut T, &mut Context<T>) -> R,
+    ) -> R
+    where
+        T: 'static;
+
+    /// Update a entity in the app context.
+    fn as_mut<'a, T>(&'a mut self, handle: &Entity<T>) -> GpuiBorrow<'a, T>
+    where
+        T: 'static;
+
+    /// Read a entity from the app context.
+    fn read_entity<T, R>(&self, handle: &Entity<T>, read: impl FnOnce(&T, &App) -> R) -> R
+    where
+        T: 'static;
+
+    /// Update a window for the given handle.
+    #[track_caller]
+    fn update_window<T, F>(&mut self, window: AnyWindowHandle, f: F) -> Result<T>
+    where
+        F: FnOnce(AnyView, &mut Window, &mut App) -> T;
+
+    /// Run `f` against the entity's *current* window — the most recently
+    /// rendered window that referenced the entity. Returns `None` if the
+    /// entity has no current window or that window is unavailable. See
+    /// [`App::with_window`] for the underlying lookup.
+    fn with_window<R>(
+        &mut self,
+        entity_id: EntityId,
+        f: impl FnOnce(&mut Window, &mut App) -> R,
+    ) -> Option<R>;
+
+    /// Read a window off of the application context.
+    fn read_window<T, R>(
+        &self,
+        window: &WindowHandle<T>,
+        read: impl FnOnce(Entity<T>, &App) -> R,
+    ) -> Result<R>
+    where
+        T: 'static;
+
+    /// Spawn a future on a background thread
+    fn background_spawn<R>(&self, future: impl Future<Output = R> + Send + 'static) -> Task<R>
+    where
+        R: Send + 'static;
+
+    /// Read a global from this app context
+    fn read_global<G, R>(&self, callback: impl FnOnce(&G, &App) -> R) -> R
+    where
+        G: Global;
+}
+
+/// Returned by [Context::reserve_entity] to later be passed to [Context::insert_entity].
+/// Allows you to obtain the [EntityId] for a entity before it is created.
+pub struct Reservation<T>(pub(crate) Slot<T>);
+
+/// This trait is used for the different visual contexts in GPUI that
+/// require a window to be present.
+pub trait VisualContext: AppContext {
+    /// The result type for window operations.
+    type Result<T>;
+
+    /// Returns the handle of the window associated with this context.
+    fn window_handle(&self) -> AnyWindowHandle;
+
+    /// Update a view with the given callback
+    fn update_window_entity<T: 'static, R>(
+        &mut self,
+        entity: &Entity<T>,
+        update: impl FnOnce(&mut T, &mut Window, &mut Context<T>) -> R,
+    ) -> Self::Result<R>;
+
+    /// Replace the root view of a window with a new view.
+    fn replace_root_view<V>(
+        &mut self,
+        build_view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
+    ) -> Self::Result<Entity<V>>
+    where
+        V: 'static + Render;
+}
+
+/// A trait for tying together the types of a GPUI entity and the events it can
+/// emit.
+pub trait EventEmitter<E: Any>: 'static {}
+
+/// A helper trait for auto-implementing certain methods on contexts that
+/// can be used interchangeably.
+pub trait BorrowAppContext {
+    /// Updates the global state of the given type.
+    fn update_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
+    where
+        G: Global;
+}
+
+impl<C> BorrowAppContext for C
+where
+    C: std::borrow::BorrowMut<App>,
+{
+    #[track_caller]
+    fn update_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
+    where
+        G: Global,
+    {
+        let mut global = self.borrow_mut().lease_global::<G>();
+        let result = f(&mut global, self);
+        self.borrow_mut().end_global_lease(global);
+        result
+    }
+}
+
+/// Information about the GPU GPUI is running on.
+#[derive(Default, Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct GpuSpecs {
+    /// Whether the GPU is really a fake (like `llvmpipe`) running on the CPU.
+    pub is_software_emulated: bool,
+    /// The name of the device, as reported by Vulkan.
+    pub device_name: String,
+    /// The name of the driver, as reported by Vulkan.
+    pub driver_name: String,
+    /// Further information about the driver, as reported by Vulkan.
+    pub driver_info: String,
+}

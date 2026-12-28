@@ -5,10 +5,9 @@
 //! `open_files` list, which stays so older versions still restore the tabs. Older versions ignore
 //! the new field; a damaged field reads as empty instead of failing the whole file.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::layout::DEFAULT_SPLIT_RATIO;
 
@@ -165,11 +164,6 @@ impl EditorSession {
         self.layout.is_empty() && self.files.is_empty()
     }
 
-    /// The saved position of `path`.
-    pub fn file_view(&self, path: &Path) -> Option<&FileView> {
-        self.files.iter().find(|view| view.path == path)
-    }
-
     /// Whether the panes and tabs are the same, ignoring file positions.
     pub fn same_layout(&self, other: &Self) -> bool {
         self.layout == other.layout && self.focused_pane == other.focused_pane
@@ -204,24 +198,6 @@ impl EditorSession {
         }
         self.files.retain(|view| view.path.to_str().is_some());
     }
-}
-
-/// Reads a field written by any version: a value that does not parse reads as the default, so a
-/// damaged or newer layout never costs the rest of the file.
-///
-/// # Errors
-///
-/// Only when the TOML itself cannot be read, which the surrounding parse reports anyway.
-pub fn deserialize_lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned + Default,
-{
-    let value = toml::Value::deserialize(deserializer)?;
-    Ok(value.try_into().unwrap_or_else(|err| {
-        tracing::warn!(%err, "Ignoring unreadable saved editor layout");
-        T::default()
-    }))
 }
 
 #[cfg(test)]

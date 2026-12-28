@@ -6,9 +6,10 @@
 
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use creso_core::FolderMove;
+use creso_core::paths::normalize;
 
 const GITDIR_PREFIX: &str = "gitdir:";
 
@@ -59,7 +60,7 @@ fn reconnect_to_repository(dot_git: &Path, folders: &[FolderMove]) -> io::Result
         return Ok(());
     };
     let base = dot_git.parent().unwrap_or_else(|| Path::new("."));
-    let admin = rebase(&resolve(base, admin.trim()), folders);
+    let admin = rebase(&normalize(&base.join(admin.trim())), folders);
     let link = admin.join("gitdir");
     // A submodule has no such file.
     if link.is_file() {
@@ -78,7 +79,7 @@ fn reconnect_worktree(admin: &Path, old_admin: &Path, folders: &[FolderMove]) ->
         }
         Err(err) => return Err(err),
     };
-    let old_dot_git = resolve(old_admin, text.trim());
+    let old_dot_git = normalize(&old_admin.join(text.trim()));
     let new_dot_git = rebase(&old_dot_git, folders);
     if new_dot_git != old_dot_git {
         fs::write(&link, format!("{}\n", git_path(&new_dot_git)))?;
@@ -106,21 +107,6 @@ fn rebase(path: &Path, folders: &[FolderMove]) -> PathBuf {
         .iter()
         .find_map(|moved| moved.rebase(path))
         .unwrap_or_else(|| path.to_path_buf())
-}
-
-/// `path` as seen from `base`, without asking the disk (the old folder is gone).
-fn resolve(base: &Path, path: &str) -> PathBuf {
-    let mut resolved = PathBuf::new();
-    for component in base.join(path).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                resolved.pop();
-            }
-            other => resolved.push(other),
-        }
-    }
-    resolved
 }
 
 /// Git writes forward slashes on every platform.

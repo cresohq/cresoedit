@@ -24,8 +24,8 @@ use std::time::Duration;
 use creso_agents::LocalSessionId;
 use creso_core::merge_conflict::{ConflictScan, TextChange, resolve_conflict, scan_conflicts};
 use creso_core::{DocumentId, MAX_CONFLICT_SCAN_BYTES, Rope};
-use gpui_kit::component::input::{InputEdit, LineDecorationCollection};
-use gpui_kit::{App, AppContext as _, Context, Entity, SharedString, Task, WeakEntity, Window};
+use creso_kit::component::input::{InputEdit, LineDecorationCollection};
+use creso_kit::{App, AppContext as _, Context, Entity, SharedString, Task, WeakEntity, Window};
 
 pub(crate) use self::agent::handle_result;
 use self::bar::{BarAction, BarModel, BarPhase, ConflictBar};

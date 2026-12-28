@@ -2,8 +2,8 @@ use std::error::Error;
 
 use super::{url_definition_at, url_definition_hover, url_hover_label};
 use creso_core::find_urls;
-use gpui_kit::component::input::Rope;
-use gpui_kit::{Bounds, point, px, size};
+use creso_kit::component::input::Rope;
+use creso_kit::{Bounds, point, px, size};
 use lsp_types::HoverContents;
 
 #[test]

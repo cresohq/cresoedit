@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{EditorSession, FileView, LayoutNode, SavedAxis, SplitNode};
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{CloseTab, ReopenClosedTab, ToggleSplitEditor};
@@ -71,7 +71,7 @@ fn focused_name(harness: &Harness, cx: &TestAppContext) -> Option<PathBuf> {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn restores_split_layout_and_file_positions(cx: &TestAppContext) {
     let harness = Harness::boot_restoring(
@@ -121,7 +121,7 @@ fn restores_split_layout_and_file_positions(cx: &TestAppContext) {
     assert_eq!(saved.focused_pane, 1);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_reopened_tab_keeps_its_caret(cx: &mut TestAppContext) {
     let harness = Harness::boot("reopen_tab_caret", OpenFile::MainAndLong, cx);
@@ -156,7 +156,7 @@ fn a_reopened_tab_keeps_its_caret(cx: &mut TestAppContext) {
     assert!(view.scroll_top > 0, "long.rs is not scrolled");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn switching_projects_and_back_restores_the_layout(cx: &mut TestAppContext) {
     let harness = Harness::boot("switch_back_layout", OpenFile::MainAndLong, cx);

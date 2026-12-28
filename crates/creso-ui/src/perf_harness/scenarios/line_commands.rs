@@ -1,8 +1,8 @@
 //! Line commands in a multi-megabyte file (#134): Move Line reads and rewrites only the lines it
 //! moves, so each press renders like a keystroke in a small file.
 
-use gpui_kit::TestAppContext;
-use gpui_kit::component::input::Position;
+use creso_kit::TestAppContext;
+use creso_kit::component::input::Position;
 
 use super::super::fixture::{Harness, OpenFile, check};
 use super::STEPS;
@@ -11,7 +11,7 @@ use crate::actions::MoveLineDown;
 /// Line the moved line starts on.
 const START_LINE: usize = 1_000;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn moving_lines_in_a_large_file(cx: &mut TestAppContext) {
     let harness = Harness::boot("moving_lines_in_a_large_file", OpenFile::Large, cx);

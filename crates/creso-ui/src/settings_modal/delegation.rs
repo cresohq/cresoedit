@@ -3,19 +3,17 @@
 mod roles;
 pub(crate) use roles::RoleEditor;
 
-use std::rc::Rc;
-
+use super::agent_picker;
 use creso_agents::{ALL_PROVIDERS, ProviderId};
 use creso_core::agent_delegation::{DelegationTarget, MAX_PARALLEL_LIMIT, MAX_TARGETS};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
-use gpui_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, switch::Switch};
+use creso_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
 use super::controls::ROW_TEXT_MIN_REMS;
 use super::section::{SettingsSection, settings_page, settings_query_matches};
-use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
 
 const KEYWORDS: &[&str] = &[
@@ -60,20 +58,16 @@ pub(super) fn render_page(
         tr_key!("settings.shared.wake_the_chat_when_a_background"),
         &["notify"],
         |label| {
-            let switch = Switch::new("settings-delegation-wake")
-                .small()
-                .checked(settings.wake_on_finish)
-                .accessibility_label(String::from(label))
-                .on_change(cx.listener(|this, enabled, _, cx| {
-                    this.config.agent_delegation.wake_on_finish = *enabled;
-                    this.persist_config_async(cx);
-                    cx.notify();
-                }));
-            ws.render_setting_row(
+            ws.render_switch_row(
                 label,
                 tr!("settings.delegation.start_a_new_turn_when_the"),
-                switch,
+                Switch::new("settings-delegation-wake").checked(settings.wake_on_finish),
                 cx,
+                |this, enabled, cx| {
+                    this.config.agent_delegation.wake_on_finish = enabled;
+                    this.persist_config_async(cx);
+                    cx.notify();
+                },
             )
         },
     );
@@ -111,27 +105,20 @@ fn render_switch_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-delegation-enabled")
-        .small()
-        .checked(ws.config.agent_delegation.enabled)
-        .accessibility_label(String::from(tr!(
-            "settings.shared.let_chats_delegate_to_other_agents"
-        )))
-        .on_change(cx.listener(|this, enabled, _, cx| {
-            this.config.agent_delegation.enabled = *enabled;
-            this.persist_config_async(cx);
-            this.set_info(if *enabled {
-                tr!("settings.delegation.delegation_on_turn_it_on_per")
-            } else {
-                tr!("settings.delegation.delegation_off")
-            });
-            cx.notify();
-        }));
-    ws.render_setting_row(
+    ws.render_switch_row(
         label,
         tr!("settings.delegation.a_chat_with_delegation_turned_on"),
-        switch,
+        Switch::new("settings-delegation-enabled").checked(ws.config.agent_delegation.enabled),
         cx,
+        |this, enabled, cx| {
+            this.config.agent_delegation.enabled = enabled;
+            this.persist_switch(
+                enabled,
+                tr!("settings.delegation.delegation_on_turn_it_on_per"),
+                tr!("settings.delegation.delegation_off"),
+                cx,
+            );
+        },
     )
 }
 
@@ -224,7 +211,7 @@ fn render_target(
         }));
     #[cfg(test)]
     let switch = {
-        use gpui_kit::InteractiveElement as _;
+        use creso_kit::InteractiveElement as _;
         div()
             .debug_selector(move || format!("delegation-switch-{index}"))
             .child(switch)
@@ -296,46 +283,22 @@ fn model_menu(
     } else {
         current.clone()
     };
-    let workspace = cx.weak_entity();
-    let fill = Rc::new(
-        move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-            let known = ModelCatalog::menu(provider, cx);
-            let mut choices: Vec<(String, String)> = vec![(
-                String::new(),
-                String::from(tr!("settings.delegation.default_model")),
-            )];
-            choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
-            if !current.is_empty() && !choices.iter().any(|(id, _)| *id == current) {
-                choices.push((current.clone(), current.clone()));
-            }
-            if known.loading {
-                menu = menu
-                    .item(PopupMenuItem::new(tr!("settings.shared.loading_models")).disabled(true));
-            }
-            for (id, text) in choices {
-                let checked = id == current;
-                let workspace = workspace.clone();
-                menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                    move |_, _, cx| {
-                        let id = id.clone();
-                        let _ = workspace.update(cx, |ws, cx| {
-                            set_target_model(ws, index, id, cx);
-                        });
-                    },
-                ));
-            }
-            menu
-        },
-    );
-    Button::new(("settings-delegation-model", index))
+    let button = Button::new(("settings-delegation-model", index))
         .xsmall()
         .outline()
         .max_w(rems(MODEL_BUTTON_MAX_REMS))
-        .label(format!("{label} ▾"))
-        .dropdown_menu(move |menu, window, cx| {
-            live_catalog_menu(menu, Some(provider), window, cx, &fill)
-        })
-        .into_any_element()
+        .label(format!("{label} ▾"));
+    let default_label = tr!("settings.delegation.default_model");
+    agent_picker::model_menu(
+        button,
+        provider,
+        current,
+        default_label,
+        cx,
+        move |ws, id, cx| {
+            set_target_model(ws, index, id, cx);
+        },
+    )
 }
 
 fn set_target_model(
@@ -432,36 +395,9 @@ fn stepper(
     cx: &Context<'_, CresoWorkspace>,
     step: fn(&mut CresoWorkspace, bool),
 ) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(CresoWorkspace::render_step_button(
-            ids.0,
-            "−",
-            cx,
-            move |ws, _, cx| {
-                step(ws, false);
-                ws.persist_config_async(cx);
-                cx.notify();
-            },
-        ))
-        .child(
-            div()
-                .w(rems(3.75))
-                .flex()
-                .justify_center()
-                .text_xs()
-                .child(value),
-        )
-        .child(CresoWorkspace::render_step_button(
-            ids.1,
-            "+",
-            cx,
-            move |ws, _, cx| {
-                step(ws, true);
-                ws.persist_config_async(cx);
-                cx.notify();
-            },
-        ))
+    CresoWorkspace::render_stepper(ids, 3.75, value, cx, move |ws, up, _, cx| {
+        step(ws, up);
+        ws.persist_config_async(cx);
+        cx.notify();
+    })
 }

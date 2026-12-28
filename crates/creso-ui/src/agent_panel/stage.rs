@@ -5,9 +5,9 @@
 use std::path::Path;
 
 use creso_core::ai_workspace::AiWorkspaceSettings;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement, IntoElement,
     ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder as _, px,
@@ -432,7 +432,7 @@ impl AgentPanelView {
     /// The Creso Pilot runner the stage shows (render scenarios in `perf_harness`).
     pub(crate) fn pilot_for_perf(
         &self,
-        cx: &gpui_kit::App,
+        cx: &creso_kit::App,
     ) -> Option<Entity<crate::pilot::PilotProject>> {
         self.stage_views
             .pilot

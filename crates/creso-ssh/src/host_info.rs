@@ -43,11 +43,6 @@ impl HostInfo {
         }
         text
     }
-
-    /// Whether the host runs Linux, the platform remote projects are built for.
-    pub fn is_linux(&self) -> bool {
-        self.os.eq_ignore_ascii_case("linux")
-    }
 }
 
 /// Reads `user`, `hostname`, and `port` from the output of `ssh -G <host>`.
@@ -135,7 +130,7 @@ mod tests {
             &mut info,
             "os=Linux\narch=x86_64\nuser=me\nhome=/home/me\nhas=git\nhelper=1\n",
         );
-        assert!(info.is_linux());
+        assert_eq!(info.os, "Linux");
         assert_eq!(info.user, "me");
         assert_eq!(info.home, "/home/me");
         assert!(info.has_git && !info.has_rg && info.helper_installed);

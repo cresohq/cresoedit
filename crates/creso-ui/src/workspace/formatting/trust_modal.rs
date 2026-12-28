@@ -6,14 +6,14 @@
 //! config even when the Prettier installed on the computer formats. CresoEdit runs neither until
 //! the user allowed it. Nothing here exists until a format stops at such a binary or config.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use creso_core::DocumentId;
 use creso_core::formatter::{LocalFormatterChoice, ProjectCode, local_formatter_key};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{Context, FocusHandle, ParentElement, Stateful, Styled, Window, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{Context, FocusHandle, ParentElement, Stateful, Styled, Window, div};
 
 use super::FormatTrigger;
 use crate::modals::{ActiveModal, modal_card};
@@ -40,7 +40,7 @@ struct PromptText {
 
 fn prompt_text(request: &LocalToolRequest) -> PromptText {
     let tool = request.tool;
-    let project = project_name(&request.scope);
+    let project = creso_core::text::file_label(&request.scope);
     let (title, intro, deny) = match request.kind {
         ProjectCode::Binary => (
             tr!("workspace.trust_modal.run_this_projects", tool),
@@ -161,19 +161,11 @@ fn answer(
     ws.start_format(doc_id, retry, window, cx);
 }
 
-/// The project's name for the modal: its folder name, else the whole path.
-fn project_name(scope: &Path) -> String {
-    scope.file_name().map_or_else(
-        || scope.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 /// The modal card for `prompt`.
 pub(crate) fn render_local_formatter_card(
     prompt: &LocalFormatterPrompt,
     cx: &Context<'_, CresoWorkspace>,
-) -> Stateful<gpui_kit::Div> {
+) -> Stateful<creso_kit::Div> {
     let theme = cx.theme();
     let PromptText {
         title,
@@ -244,17 +236,9 @@ pub(crate) fn render_local_formatter_card(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use creso_core::formatter::{LocalFormatterChoice, ProjectCode};
 
-    use super::{LocalToolRequest, answer_message, project_name, prompt_text};
-
-    #[test]
-    fn names_the_project_by_its_folder() {
-        assert_eq!(project_name(Path::new("/Users/ada/clone")), "clone");
-        assert_eq!(project_name(Path::new("/")), "/");
-    }
+    use super::{LocalToolRequest, answer_message, prompt_text};
 
     #[test]
     fn a_config_prompt_asks_about_the_config_not_a_program() {

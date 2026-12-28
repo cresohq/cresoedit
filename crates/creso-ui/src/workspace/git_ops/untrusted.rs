@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use creso_git::{GitError, GitRepo, UntrustedRepository};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

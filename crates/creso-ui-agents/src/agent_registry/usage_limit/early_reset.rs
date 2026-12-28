@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_agents::{AgentProfilesConfig, ProviderId, UsageSnapshot, read_codex_rate_limits};
+use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_pilot::LimitKey;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global, Task};
 use tracing::{debug, info};
 
 use super::super::AgentRegistry;

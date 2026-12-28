@@ -2,9 +2,9 @@
 //! repository Git does not trust yet.
 
 use creso_git::UntrustedRepository;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     App, ClipboardItem, Div, FontWeight, InteractiveElement as _, ParentElement, SharedString,
     Styled, div,
 };

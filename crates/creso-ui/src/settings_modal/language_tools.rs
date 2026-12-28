@@ -6,9 +6,9 @@ use crate::workspace::CresoWorkspace;
 use creso_core::LanguageId;
 use creso_core::formatter::choice::{BUILTIN, FormatterPick, pick_formatter};
 use creso_core::formatter::formatter_tool;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Selectable as _, Sizable as _, h_flex, v_flex};
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, div};
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Selectable as _, Sizable as _, h_flex, v_flex};
+use creso_kit::{Context, IntoElement, ParentElement, Styled, div};
 
 /// The switch for problems, hover text and quick fixes from extensions.
 pub(super) fn add_rows(
@@ -34,17 +34,13 @@ pub(super) fn add_rows(
         ],
         |label| {
             let enabled = ws.config.extension_language_tools;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.language_tools.let_installed_extensions_check_open"),
-                CresoWorkspace::render_switch(
-                    "settings-extension-language-tools",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| crate::language_tools::toggle_setting(this, cx),
-                ),
+                "settings-extension-language-tools",
+                enabled,
                 cx,
+                |this, _, cx| crate::language_tools::toggle_setting(this, cx),
             )
         },
     );
@@ -64,17 +60,13 @@ pub(super) fn add_rows(
         ],
         |label| {
             let enabled = ws.config.extension_decorations;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.language_tools.let_extension_language_tools_add"),
-                CresoWorkspace::render_switch(
-                    "settings-extension-decorations",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),
-                ),
+                "settings-extension-decorations",
+                enabled,
                 cx,
+                |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),
             )
         },
     );
@@ -118,7 +110,7 @@ fn formatter_choice(
     language: LanguageId,
     options: &[FormatterOption],
     cx: &Context<'_, CresoWorkspace>,
-) -> gpui_kit::AnyElement {
+) -> creso_kit::AnyElement {
     let key = language.syntax_key();
     let builtin = formatter_tool(language);
     let ids: Vec<&str> = options.iter().map(|(id, _)| id.as_str()).collect();
@@ -160,7 +152,7 @@ fn choice_button(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Button {
     let choice = id.to_owned();
-    Button::new(gpui_kit::SharedString::from(format!(
+    Button::new(creso_kit::SharedString::from(format!(
         "settings-formatter-{language}-{id}"
     )))
     .small()

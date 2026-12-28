@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use creso_core::{CoreError, Document, DocumentId, RestoredBuffer, RestoredDocument};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 use tracing::error;
 
 use crate::launch::new_files;

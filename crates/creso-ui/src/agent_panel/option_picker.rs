@@ -1,14 +1,14 @@
 //! Searchable, scrollable overlay picker for large agent config option lists (e.g. 30+ Cursor models).
 
 use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, LocalSessionId};
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 use crate::agent_registry::AgentRegistry;
@@ -70,7 +70,7 @@ impl CresoWorkspace {
                         .child(
                             div()
                                 .text_xs()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                 .text_color(fg)
                                 .child(tr!("agents.option_picker.select", picker = picker.label)),
                         )

@@ -15,8 +15,8 @@
 
 mod store;
 
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Deserializer, Serialize};
+use crate::lenient;
+use serde::{Deserialize, Serialize};
 
 pub use store::{
     MAX_PROFILE_NAME_CHARS, PROFILES_FILE_NAME, PROFILES_SCHEMA_VERSION, ProfileError,
@@ -31,92 +31,92 @@ use crate::config::{AppConfig, KeyOverrides, KeymapPreset, SidebarPosition};
 pub struct ProfileSettings {
     /// Whether the sidebar is shown.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub sidebar_visible: Option<bool>,
     /// Which side the sidebar is docked to (the agent dock takes the other side).
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub sidebar_position: Option<SidebarPosition>,
     /// Sidebar width in logical pixels.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub sidebar_width: Option<f32>,
     /// Whether the AI Agent Dock is shown.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub agent_dock_visible: Option<bool>,
     /// AI Agent Dock width in logical pixels.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub agent_dock_width: Option<f32>,
     /// Whether the terminal panel is open. Opening it starts a shell only when it has none;
     /// closing it only hides it, running terminals keep going.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub terminal_open: Option<bool>,
     /// Terminal panel height in logical pixels.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub terminal_height: Option<f32>,
     /// Color theme id.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub theme_id: Option<String>,
     /// Editor font family.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub editor_font_family: Option<String>,
     /// Editor font size in logical pixels.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub font_size: Option<f32>,
     /// Default keys the shortcuts start from.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub keymap_preset: Option<KeymapPreset>,
     /// Customized shortcuts (`action_id -> keys`), replacing the current ones as a whole.
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub keybindings: Option<KeyOverrides>,
     /// Agent provider id for AI commit messages (empty: auto-pick).
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub commit_message_agent: Option<String>,
     /// Agent provider id for Edit with Agent (empty: auto-pick).
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub inline_edit_agent: Option<String>,
     /// Model id for Edit with Agent (empty: the provider's small fast model).
     #[serde(
-        deserialize_with = "deserialize_lenient",
+        deserialize_with = "lenient::value",
         skip_serializing_if = "Option::is_none"
     )]
     pub inline_edit_model: Option<String>,
@@ -220,20 +220,6 @@ impl ProfileSettings {
         }
         report
     }
-}
-
-/// Reads a value, falling back to its default (and logging) when this version cannot read it,
-/// so one unknown value never costs the rest of the profile.
-fn deserialize_lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: DeserializeOwned + Default,
-{
-    let value = toml::Value::deserialize(deserializer)?;
-    Ok(value.try_into().unwrap_or_else(|err| {
-        tracing::warn!(%err, "Ignoring an unreadable workspace profile value");
-        T::default()
-    }))
 }
 
 #[cfg(test)]

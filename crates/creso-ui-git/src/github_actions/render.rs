@@ -1,15 +1,16 @@
 //! Rendering of the Actions view: `gh` setup state, header, and the run list.
 
+use crate::gh_setup::{NeedsGh, render_gh_setup};
 use creso_github::{GhStatus, WorkflowRun};
-use creso_ui_shared::render_span;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use creso_ui_shared::render_span;
 
 use super::model::state_tone;
 use super::view::ActionsView;
@@ -30,7 +31,7 @@ impl Render for ActionsView {
             match &self.gh {
                 None => muted(tr!("git.shared.checking_the_github_cli"), cx).into_any_element(),
                 Some(status) if !status.is_ready() => {
-                    Self::render_gh_setup(status, cx).into_any_element()
+                    render_gh_setup(status, cx).into_any_element()
                 }
                 Some(_) if self.model.dispatch.is_some() => {
                     self.render_dispatch(cx).into_any_element()
@@ -61,6 +62,30 @@ impl Render for ActionsView {
                     .overflow_y_scroll()
                     .child(body),
             )
+    }
+}
+
+impl NeedsGh for ActionsView {
+    const BUTTON_IDS: [&'static str; 3] = [
+        "actions-install-gh",
+        "actions-gh-login",
+        "actions-gh-recheck",
+    ];
+
+    fn missing_text() -> &'static str {
+        tr!("git.github_actions.the_github_cli_gh_is_not")
+    }
+
+    fn install_gh(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.host.install_gh(window, cx);
+    }
+
+    fn sign_into_gh(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.host.sign_into_gh(window, cx);
+    }
+
+    fn check_again(&mut self, cx: &mut Context<'_, Self>) {
+        self.refresh(cx);
     }
 }
 
@@ -134,44 +159,6 @@ impl ActionsView {
                     .label(tr!("common.refresh"))
                     .disabled(loading || self.is_remote())
                     .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
-            )
-    }
-
-    fn render_gh_setup(status: &GhStatus, cx: &Context<'_, Self>) -> Div {
-        let (text, button) = match status {
-            GhStatus::Missing => (
-                tr!("git.github_actions.the_github_cli_gh_is_not"),
-                Button::new("actions-install-gh")
-                    .small()
-                    .primary()
-                    .label(tr!("git.shared.install_gh"))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.host.install_gh(window, cx);
-                    })),
-            ),
-            GhStatus::SignedOut { .. } | GhStatus::Ready { .. } => (
-                tr!("git.shared.the_github_cli_is_installed_but"),
-                Button::new("actions-gh-login")
-                    .small()
-                    .primary()
-                    .label(tr!("git.shared.sign_in_with_gh_auth_login"))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.host.sign_into_gh(window, cx);
-                    })),
-            ),
-        };
-        card(cx)
-            .gap_2()
-            .p_3()
-            .child(hint_row(LucideIcon::Info, text, cx))
-            .child(
-                div().flex().flex_row().gap_2().child(button).child(
-                    Button::new("actions-gh-recheck")
-                        .small()
-                        .ghost()
-                        .label(tr!("git.shared.check_again"))
-                        .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
-                ),
             )
     }
 

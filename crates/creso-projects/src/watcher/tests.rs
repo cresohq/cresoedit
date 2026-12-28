@@ -153,49 +153,36 @@ fn dropped_events_request_a_full_refresh() {
 }
 
 #[test]
-fn git_directory_create_requests_rediscovery_only_without_repo() {
-    let mut changes = ExplorerChanges::default();
-    changes.record(
-        &roots(),
-        &Event::new(EventKind::Create(CreateKind::Folder)).add_path(PathBuf::from("/repo/.git")),
-    );
-    assert!(changes.needs_git_rediscovery(false));
-    // Existing repos must not rediscover — Git writes under `.git` continuously.
-    assert!(!changes.needs_git_rediscovery(true));
-}
-
-#[test]
-fn nested_git_path_requests_rediscovery_only_without_repo() {
-    let mut changes = ExplorerChanges::default();
-    changes.record(
-        &roots(),
-        &Event::new(EventKind::Create(CreateKind::File)).add_path(PathBuf::from("/repo/.git/HEAD")),
-    );
-    assert!(changes.needs_git_rediscovery(false));
-    assert!(!changes.needs_git_rediscovery(true));
-}
-
-#[test]
-fn ordinary_file_changes_do_not_request_rediscovery() {
-    let mut changes = ExplorerChanges::default();
-    changes.record(
-        &roots(),
-        &Event::new(EventKind::Create(CreateKind::File))
-            .add_path(PathBuf::from("/repo/src/main.rs")),
-    );
-    assert!(!changes.needs_git_rediscovery(true));
-    assert!(!changes.needs_git_rediscovery(false));
-}
-
-#[test]
-fn rescan_without_repo_requests_rediscovery() {
-    let mut changes = ExplorerChanges::default();
-    changes.record(
-        &roots(),
-        &Event::new(EventKind::Other).set_flag(Flag::Rescan),
-    );
-    assert!(changes.needs_git_rediscovery(false));
-    assert!(!changes.needs_git_rediscovery(true));
+fn git_rediscovery_is_requested_only_without_a_repository() {
+    let created = |kind, path: &str| Event::new(EventKind::Create(kind)).add_path(path.into());
+    for (case, event, rediscover) in [
+        (
+            "git directory create",
+            created(CreateKind::Folder, "/repo/.git"),
+            true,
+        ),
+        (
+            "nested git path",
+            created(CreateKind::File, "/repo/.git/HEAD"),
+            true,
+        ),
+        (
+            "rescan",
+            Event::new(EventKind::Other).set_flag(Flag::Rescan),
+            true,
+        ),
+        (
+            "ordinary file change",
+            created(CreateKind::File, "/repo/src/main.rs"),
+            false,
+        ),
+    ] {
+        let mut changes = ExplorerChanges::default();
+        changes.record(&roots(), &event);
+        assert_eq!(changes.needs_git_rediscovery(false), rediscover, "{case}");
+        // Existing repos must not rediscover — Git writes under `.git` continuously.
+        assert!(!changes.needs_git_rediscovery(true), "{case}");
+    }
 }
 
 #[test]

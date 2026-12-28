@@ -8,9 +8,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use creso_core::DocumentId;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::EditorState;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::input::EditorState;
+use creso_kit::{
     AnyElement, AnyView, App, AvailableSpace, Bounds, ContentMask, Entity, Hsla, IntoElement as _,
     ParentElement as _, Pixels, SharedString, StyleRefinement, Styled as _, WeakEntity, Window,
     canvas, div, fill, point, px, size,

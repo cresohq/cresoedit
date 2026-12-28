@@ -1,4 +1,4 @@
-//! The extension developer's tools: **Load Extension Folder…**, **Reload**, broken development
+//! The extension developer's tools: **Reload**, broken development
 //! folders in the list, **Show Log**, and the **Install from URL…** field.
 
 use std::path::{Path, PathBuf};
@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use creso_core::{Document, DocumentId, LanguageId};
 use creso_extensions::addons::DevelopmentError;
 use creso_extensions::logs;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{Context, Div, ParentElement, PathPromptOptions, Styled, Window, div, px};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{Disableable, Sizable};
+use creso_kit::{Context, Div, ParentElement, Styled, Window, div, px};
 
 use super::super::panel::{extension_row, message};
 use super::filter::matches_type;
@@ -24,46 +24,6 @@ pub(super) fn log_text(name: &str, entries: &[logs::LogEntry]) -> String {
         );
     }
     logs::format(entries)
-}
-
-/// Name shown for a development folder that could not be loaded.
-pub(super) fn folder_label(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-/// Asks for an unpacked extension folder and loads it as a development extension.
-pub(in crate::workspace::extensions) fn load_extension_folder(
-    window: &Window,
-    cx: &Context<'_, CresoWorkspace>,
-) {
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some(tr!("extensions.developer.load_extension_folder_runs_its_dev").into()),
-    });
-    cx.spawn_in(window, async move |this, cx| match receiver.await {
-        Ok(Ok(Some(paths))) => {
-            if let Some(folder) = paths.into_iter().next() {
-                let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.change_addons(window, cx, move |store| {
-                        store.add_development_folder(&folder).map(drop)
-                    });
-                });
-            }
-        }
-        Ok(Err(error)) => {
-            let _ = this.update(cx, |ws, cx| {
-                ws.extensions.addons.local_error = Some(error.to_string());
-                cx.notify();
-            });
-        }
-        _ => {}
-    })
-    .detach();
 }
 
 /// Re-reads every manifest, development folders included, and restarts extension processes.
@@ -135,7 +95,7 @@ pub(super) fn render_development_errors(
         .iter()
         .enumerate()
         .filter_map(|(index, broken)| {
-            let label = folder_label(&broken.folder);
+            let label = creso_core::text::file_label(&broken.folder);
             let path = broken.folder.display().to_string();
             if !matches_type(filter, "extension", &[&label, &path]) {
                 return None;
@@ -243,12 +203,12 @@ pub(in crate::workspace::extensions) fn toggle_url_field(
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+
     use std::time::SystemTime;
 
     use creso_extensions::logs::{LogEntry, LogKind};
 
-    use super::{folder_label, log_text};
+    use super::log_text;
 
     #[test]
     fn logs_explain_an_empty_log_and_list_entries() {
@@ -260,13 +220,5 @@ mod tests {
         };
         let text = log_text("Hello", &[entry]);
         assert!(text.ends_with(" timeout: The extension did not respond in time\n"));
-    }
-
-    #[test]
-    fn broken_folders_are_named_after_the_folder() {
-        assert_eq!(
-            folder_label(Path::new("/home/me/creso-hello")),
-            "creso-hello"
-        );
     }
 }

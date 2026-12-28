@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use creso_core::AppConfig;
-use gpui_kit::{Focusable, TestAppContext};
+use creso_kit::{Focusable, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::workspace::pull_requests::open_pilot_view;
@@ -75,7 +75,7 @@ fn click_open_config(harness: &Harness, cx: &TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn open_config_from_settings_leaves_creso_pilot(cx: &TestAppContext) {
     let harness = Harness::boot("open_config_from_pilot", OpenFile::Main, cx);
@@ -103,7 +103,7 @@ fn open_config_from_settings_leaves_creso_pilot(cx: &TestAppContext) {
     assert_eq!(pilot, (true, true), "reopening did not show Creso Pilot");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn open_config_from_settings_reuses_its_tab(cx: &TestAppContext) {
     let harness = Harness::boot("open_config_already_open", OpenFile::Main, cx);
@@ -133,7 +133,7 @@ fn open_config_from_settings_reuses_its_tab(cx: &TestAppContext) {
     assert_eq!(config_tabs(&harness, cx), 1, "config.toml opened twice");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn global_instructions_open_as_an_empty_file(cx: &TestAppContext) {
     let harness = Harness::boot("open_global_instructions", OpenFile::Main, cx);

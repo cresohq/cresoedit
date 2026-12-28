@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 
 use creso_agents::{AgentRunState, ProviderId, ScheduledWakeup, WAKEUP_GRACE, WakeupChange};
 use creso_core::keep_awake::KeepAwakeMode;
-use gpui_kit::{App, BorrowAppContext, TestAppContext};
+use creso_kit::{App, BorrowAppContext, TestAppContext};
 
 use super::KeepAwake;
 use crate::agent_panel::AgentSessionState;
@@ -43,7 +43,7 @@ fn set_chat(cx: &mut App, edit: impl FnOnce(&mut AgentSessionState)) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_turn_keeps_the_computer_awake_until_it_ends(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
     assert!(!awake(cx));
@@ -53,7 +53,7 @@ fn a_turn_keeps_the_computer_awake_until_it_ends(cx: &TestAppContext) {
     assert!(!awake(cx));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn turning_the_setting_off_applies_at_once_and_follows_nothing(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
     cx.update(|cx| set_chat(cx, |chat| chat.run_state = AgentRunState::Working));
@@ -65,7 +65,7 @@ fn turning_the_setting_off_applies_at_once_and_follows_nothing(cx: &TestAppConte
     assert!(awake(cx), "the turn still runs");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_serving_companion_is_a_reason_of_its_own(cx: &TestAppContext) {
     start(KeepAwakeMode::AgentsAndRemote, cx);
     assert!(!awake(cx) && follows_work(cx));
@@ -79,7 +79,7 @@ fn the_serving_companion_is_a_reason_of_its_own(cx: &TestAppContext) {
     assert!(!awake(cx));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_missed_wakeup_stops_counting_without_an_event(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
     // The wake-up is overdue: it counts for one more second of real time.
@@ -100,7 +100,7 @@ fn a_missed_wakeup_stops_counting_without_an_event(cx: &TestAppContext) {
     assert!(!awake(cx));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_pilot_is_followed_once_its_runner_exists(cx: &TestAppContext) {
     start(KeepAwakeMode::Agents, cx);
     cx.update(|cx| {

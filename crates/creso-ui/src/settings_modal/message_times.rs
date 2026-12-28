@@ -1,7 +1,7 @@
 //! The "Message times" switch in Settings → Agents → Chat.
 
-use gpui_kit::component::{Sizable, switch::Switch};
-use gpui_kit::{Context, Div};
+use creso_kit::component::switch::Switch;
+use creso_kit::{Context, Div};
 
 use crate::workspace::CresoWorkspace;
 
@@ -17,19 +17,16 @@ pub(super) fn render_message_times_setting_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-agent-message-times")
-        .small()
-        .checked(workspace.config.agent_message_times)
-        .accessibility_label(String::from(LABEL.text()))
-        .tooltip(tr!("settings.message_times.show_the_time_each_message_was"))
-        .on_change(cx.listener(|this, enabled, _, cx| {
-            set_message_times(this, *enabled, cx);
-        }));
-    workspace.render_setting_row(
+    workspace.render_switch_row(
         label,
         tr!("settings.message_times.show_when_each_chat_message_was"),
-        switch,
+        Switch::new("settings-agent-message-times")
+            .checked(workspace.config.agent_message_times)
+            .tooltip(tr!("settings.message_times.show_the_time_each_message_was")),
         cx,
+        |this, enabled, cx| {
+            set_message_times(this, enabled, cx);
+        },
     )
 }
 
@@ -42,11 +39,10 @@ fn set_message_times(
         return;
     }
     workspace.config.agent_message_times = enabled;
-    workspace.persist_config_async(cx);
-    workspace.set_info(if enabled {
-        tr!("settings.message_times.message_times_on")
-    } else {
-        tr!("settings.message_times.message_times_off")
-    });
-    cx.notify();
+    workspace.persist_switch(
+        enabled,
+        tr!("settings.message_times.message_times_on"),
+        tr!("settings.message_times.message_times_off"),
+        cx,
+    );
 }

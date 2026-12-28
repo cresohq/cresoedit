@@ -30,6 +30,6 @@ mod store;
 pub use dotenv::{DotEnvImport, DotEnvIssue, import_name_for, parse_dotenv};
 pub use model::{
     ENVIRONMENT_COLORS, EnvVar, Environment, EnvironmentError, EnvironmentSet, LaunchTarget,
-    LaunchTargets, is_production_name, is_valid_env_key, looks_secret, merge_env, parse_hex_color,
+    LaunchTargets, is_production_name, looks_secret, merge_env, parse_hex_color,
 };
 pub use store::{EnvironmentStore, StoreError};

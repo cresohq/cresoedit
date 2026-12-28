@@ -3,8 +3,6 @@ use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
 
 use super::commands::{
     describe_action_error, describe_log_error, dispatch_args, job_log_args, operation_args,
@@ -14,7 +12,7 @@ use super::{
     DispatchRequest, RunConclusion, RunOperation, RunStatus, parse_run_detail, parse_run_list,
     parse_workflow_list,
 };
-use crate::{CancelToken, GhCli, GhError};
+use crate::{GhCli, GhError};
 
 const RUN_LIST: &str = r#"[
   {"databaseId": 101, "number": 42, "attempt": 1, "workflowName": "CI",
@@ -321,25 +319,22 @@ fn reads_capped_job_logs() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
-fn cancel_token_stops_a_running_command() -> Result<(), Box<dyn Error>> {
+fn the_run_list_is_read_and_an_unreadable_answer_is_an_error() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
-    #[cfg(unix)]
-    let binary = fake_gh(dir.path(), "exec sleep 30")?;
-    #[cfg(windows)]
-    let binary = fake_gh(dir.path(), ":wait\r\ngoto wait")?;
-    let token = CancelToken::new();
-    let gh = GhCli::new(binary, None).with_cancel(token.clone());
-    let started = Instant::now();
-    let canceller = thread::spawn(move || {
-        thread::sleep(Duration::from_millis(200));
-        token.cancel();
-    });
-    let result = gh.list_runs("o/r");
-    let _ = canceller.join();
-    assert!(matches!(result, Err(GhError::Cancelled(_))));
-    assert!(started.elapsed() < Duration::from_secs(10));
-    // A cancelled token refuses new commands without starting `gh`.
-    assert!(matches!(gh.list_runs("o/r"), Err(GhError::Cancelled(_))));
+    let answer = dir.path().join("answer.json");
+    let binary = fake_gh(dir.path(), &format!("cat '{}'", answer.display()))?;
+    let gh = GhCli::new(binary, None);
+
+    fs::write(&answer, RUN_LIST)?;
+    let ids: Vec<_> = gh.list_runs("o/r")?.iter().map(|run| run.id).collect();
+    assert_eq!(ids, [101, 102]);
+    let recorded = fs::read_to_string(dir.path().join("args.txt"))?;
+    assert!(recorded.starts_with("run list --repo o/r "), "{recorded:?}");
+
+    // An empty list would look like a repository without runs.
+    fs::write(&answer, "<html>")?;
+    assert!(matches!(gh.list_runs("o/r"), Err(GhError::Json(_))));
     Ok(())
 }

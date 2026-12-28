@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use creso_core::child_env::is_valid_name;
 use thiserror::Error;
 
 /// Preset colors offered for environments (`(name, #RRGGBB)`); new environments cycle through
@@ -138,11 +139,6 @@ impl Environment {
             .iter()
             .map(|var| (var.key.clone(), var.value.clone()))
             .collect()
-    }
-
-    /// `true` when at least one variable is secret.
-    pub fn has_secrets(&self) -> bool {
-        self.vars.iter().any(|var| var.secret)
     }
 }
 
@@ -407,7 +403,7 @@ fn validate_environment(env: &Environment) -> Result<(), EnvironmentError> {
         return Err(EnvironmentError::InvalidColor(env.color.clone()));
     }
     for (index, var) in env.vars.iter().enumerate() {
-        if !is_valid_env_key(&var.key) {
+        if !is_valid_name(&var.key) {
             return Err(EnvironmentError::InvalidKey(var.key.clone()));
         }
         if var.value.contains('\0') {
@@ -423,15 +419,6 @@ fn validate_environment(env: &Environment) -> Result<(), EnvironmentError> {
         }
     }
     Ok(())
-}
-
-/// `true` for a portable variable name: ASCII letters, digits and `_`, not starting with a digit.
-pub fn is_valid_env_key(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// `true` when `name` contains the word "prod" or "production" (any case), e.g. `Production`,

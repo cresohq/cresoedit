@@ -2,8 +2,8 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui_kit::Entity;
-use gpui_kit::component::input::InputState;
+use creso_kit::Entity;
+use creso_kit::component::input::InputState;
 use jiff::{ToSpan, ZonedDateTime, civil::Time, tz::TimeZone};
 
 /// Open composer schedule editor with hour/minute inputs.

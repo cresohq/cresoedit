@@ -197,16 +197,6 @@ fn env_assignments_parse_and_format() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn env_key_validation() {
-    for key in ["A", "_x", "RUST_LOG", "a1"] {
-        assert!(is_valid_env_key(key), "{key}");
-    }
-    for key in ["", "1A", "A-B", "A B", "Ä"] {
-        assert!(!is_valid_env_key(key), "{key}");
-    }
-}
-
-#[test]
 fn draft_validation_allows_renaming_in_place_but_not_clashes() -> Result<(), Box<dyn Error>> {
     let existing = vec![task("Test", "cargo test"), task("Build", "cargo build")];
     let draft = TaskDraft {

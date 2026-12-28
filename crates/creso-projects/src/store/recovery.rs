@@ -5,8 +5,8 @@
 //! all), the original bytes are copied beside the file before the next save can replace it.
 
 use std::collections::BTreeMap;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 use tracing::warn;
@@ -97,28 +97,6 @@ fn read_value<T: DeserializeOwned>(value: toml::Value, key: &str, damaged: &mut 
             None
         }
     }
-}
-
-/// Writes `raw` (the damaged `projects.toml`) to a new file beside `store_path` and returns its
-/// path. An earlier backup is never overwritten.
-///
-/// # Errors
-///
-/// Returns [`ProjectError`] if the copy cannot be created or written.
-pub(super) fn preserve_damaged(store_path: &Path, raw: &[u8]) -> Result<PathBuf, ProjectError> {
-    let parent = store_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut backup = tempfile::Builder::new()
-        .prefix(BACKUP_PREFIX)
-        .suffix(".toml")
-        .tempfile_in(parent)?;
-    backup.write_all(raw)?;
-    backup.as_file().sync_all()?;
-    let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-    warn!(path = %backup_path.display(), "Kept a copy of the damaged projects.toml");
-    Ok(backup_path)
 }
 
 #[cfg(test)]

@@ -92,13 +92,13 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
                 behind = b.parse().unwrap_or(0);
             }
         } else if let Some(rest) = record.strip_prefix("1 ") {
-            parse_ordinary_entry(rest, &mut staged, &mut unstaged);
+            parse_changed_entry(rest, 7, None, &mut staged, &mut unstaged);
         } else if let Some(rest) = record.strip_prefix("2 ") {
             let orig_path = records
                 .next()
                 .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
                 .filter(|path| !path.is_empty());
-            parse_renamed_entry(rest, orig_path, &mut staged, &mut unstaged);
+            parse_changed_entry(rest, 8, orig_path, &mut staged, &mut unstaged);
         } else if let Some(rest) = record.strip_prefix("u ") {
             if let Some((path, is_submodule)) = conflict_path_and_submodule(rest) {
                 conflicted.push(StatusEntry {
@@ -135,43 +135,16 @@ pub fn parse_porcelain_v2_z(repo_root: PathBuf, raw: &[u8]) -> RepoSummary {
     }
 }
 
-fn parse_ordinary_entry(
+/// Adds a changed entry (`1`) or a renamed one (`2`, with `orig_path`) to the lists its two status
+/// letters name.
+fn parse_changed_entry(
     rest: &str,
-    staged: &mut Vec<StatusEntry>,
-    unstaged: &mut Vec<StatusEntry>,
-) {
-    let Some((xy, is_submodule, path)) = parse_xy_sub_and_path(rest, 7) else {
-        return;
-    };
-    let mut chars = xy.chars();
-    let index_char = chars.next().unwrap_or('.');
-    let worktree_char = chars.next().unwrap_or('.');
-
-    if let Some(kind) = map_status_char(index_char) {
-        staged.push(StatusEntry {
-            path: path.to_owned(),
-            original_path: None,
-            kind,
-            is_submodule,
-        });
-    }
-    if let Some(kind) = map_status_char(worktree_char) {
-        unstaged.push(StatusEntry {
-            path: path.to_owned(),
-            original_path: None,
-            kind,
-            is_submodule,
-        });
-    }
-}
-
-fn parse_renamed_entry(
-    rest: &str,
+    fields_before_path: usize,
     orig_path: Option<String>,
     staged: &mut Vec<StatusEntry>,
     unstaged: &mut Vec<StatusEntry>,
 ) {
-    let Some((xy, is_submodule, path)) = parse_xy_sub_and_path(rest, 8) else {
+    let Some((xy, is_submodule, path)) = parse_xy_sub_and_path(rest, fields_before_path) else {
         return;
     };
     let mut chars = xy.chars();

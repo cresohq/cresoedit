@@ -18,14 +18,14 @@ use crate::workspace::CresoWorkspace;
 use creso_agents::{
     ChatMessage, ChatMessageRole, ContextAttachment, PlanDecision, QueuedPrompt, split_tool_calls,
 };
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
     input::Textarea,
     text::TextViewState,
 };
-use gpui_kit::{
+use creso_kit::{
     AnyElement, App, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WeakEntity, div, px,
 };

@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 
+use creso_core::percent_decode_bytes;
 use lsp_types::Uri;
 
 /// Encodes an absolute filesystem path into a valid `file://` [`Uri`].
@@ -29,23 +30,7 @@ pub(crate) fn path_to_file_uri(path: &Path) -> Option<Uri> {
 /// Decodes a `file://` URI string back into a local [`PathBuf`].
 pub(crate) fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
-    let mut bytes = Vec::with_capacity(rest.len());
-    let raw = rest.as_bytes();
-    let mut idx = 0usize;
-    while idx < raw.len() {
-        let b = *raw.get(idx)?;
-        if b == b'%'
-            && let (Some(&hi), Some(&lo)) = (raw.get(idx + 1), raw.get(idx + 2))
-            && let (Some(h), Some(l)) = (hex_nibble(hi), hex_nibble(lo))
-        {
-            bytes.push((h << 4) | l);
-            idx += 3;
-            continue;
-        }
-        bytes.push(b);
-        idx += 1;
-    }
-    let decoded = String::from_utf8(bytes).ok()?;
+    let decoded = String::from_utf8(percent_decode_bytes(rest)).ok()?;
     #[cfg(windows)]
     let decoded = windows_path(&decoded).to_owned();
     Some(PathBuf::from(decoded))
@@ -61,15 +46,6 @@ fn windows_path(decoded: &str) -> &str {
         decoded.get(1..).unwrap_or(decoded)
     } else {
         decoded
-    }
-}
-
-const fn hex_nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
     }
 }
 
@@ -89,13 +65,24 @@ mod tests {
             r"\\server\share\OrderService.php",
         ];
         #[cfg(not(windows))]
-        let paths = ["/Users/dev/My Project/Überblick/OrderService.php"];
+        let paths = [
+            "/Users/dev/My Project/Überblick/OrderService.php",
+            // Characters with a meaning in URIs.
+            "/srv/100%25 done/#1?.rs",
+        ];
         for path in paths.map(PathBuf::from) {
             let uri = path_to_file_uri(&path).ok_or("failed to encode URI")?;
             let decoded = file_uri_to_path(uri.as_str()).ok_or("failed to decode URI")?;
             assert_eq!(decoded, path);
         }
         Ok(())
+    }
+
+    #[test]
+    fn other_uris_and_broken_escapes_open_no_file() {
+        assert_eq!(file_uri_to_path("https://example.com/a.rs"), None);
+        // Not UTF-8: opening a similar name instead would be the wrong file.
+        assert_eq!(file_uri_to_path("file:///srv/%FF.rs"), None);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use creso_core::GitSettings;
-use gpui_kit::{Context, WeakEntity, Window};
+use creso_kit::{Context, WeakEntity, Window};
 
 use super::GitPanelSection;
 use crate::workspace::CresoWorkspace;

@@ -12,8 +12,8 @@ use creso_core::config::ExtensionSettings;
 use creso_extensions::addons::settings::{
     SecretStore, SettingContribution, SettingType, valid_secret,
 };
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, WeakEntity, Window};
 use serde_json::Value;
 
 pub(crate) use self::model::Scope;
@@ -162,7 +162,14 @@ impl ExtensionSettingsEditor {
                         .map(|id| {
                             let ids = store
                                 .as_ref()
-                                .and_then(|store| store.stored(&id).ok())
+                                .and_then(|store| {
+                                    store
+                                        .stored(&id)
+                                        .inspect_err(|err| {
+                                            tracing::warn!(%id, %err, "Could not read which secrets are set");
+                                        })
+                                        .ok()
+                                })
                                 .unwrap_or_default();
                             (id, ids)
                         })
@@ -350,10 +357,10 @@ pub(crate) fn open_settings_page(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let opened = matches!(
-        &ws.modal.active,
-        Some(crate::modals::ActiveModal::Settings(settings)) if settings.extensions.is_some()
-    );
+    let opened = ws
+        .modal
+        .settings()
+        .is_some_and(|settings| settings.extensions.is_some());
     if opened {
         return;
     }
@@ -363,7 +370,7 @@ pub(crate) fn open_settings_page(
     let workspace = cx.weak_entity();
     let editor =
         cx.new(|cx| ExtensionSettingsEditor::new(workspace, entries, root, stored, window, cx));
-    if let Some(crate::modals::ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.extensions = Some(editor);
     }
 }

@@ -1,0 +1,48 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+[package]
+name = "creso-kit-scheduler"
+version = "0.1.0"
+edition = "2024"
+description = "The task scheduler of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/longbridge/gpui-fast"
+publish = false
+
+[lib]
+name = "creso_kit_scheduler"
+path = "src/gpui_scheduler.rs"
+doctest = false
+
+[features]
+test-support = []
+
+[dependencies]
+async-task = "4.8.0"
+backtrace = "0.3"
+flume = { version = "0.12", features = ["async"], default-features = false }
+futures = "0.3.34"
+parking_lot = "0.12.1"
+rand = { version = "0.9", features = ["std", "std_rng", "os_rng"], default-features = false }
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

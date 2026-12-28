@@ -1,0 +1,45 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+[package]
+name = "creso-kit-util"
+version = "0.1.0"
+edition = "2024"
+description = "Small helpers of creso-kit."
+license = "Apache-2.0"
+repository = "https://github.com/zed-industries/gpui"
+publish = false
+
+[lib]
+name = "creso_kit_util"
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+anyhow = "1.0.86"
+log = { version = "0.4", features = ["std", "serde"], default-features = false }
+rustc-hash = "2.1.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+which = "8"
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

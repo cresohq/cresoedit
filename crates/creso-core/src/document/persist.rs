@@ -9,6 +9,7 @@ use super::LineEnding;
 use super::atomic::{ReadOnlyPolicy, atomic_write_with_policy};
 use crate::CoreError;
 use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
+use crate::hash::{FNV1A_BASIS, fnv1a_with};
 
 /// Cheap, `Send`-safe O(1) structurally shared snapshot of a [`super::Document`]'s rope buffer.
 ///
@@ -61,8 +62,8 @@ impl DocumentTextSnapshot {
     /// platform. O(n): call it on a background thread.
     #[must_use]
     pub fn fingerprint(&self) -> u64 {
-        self.rope.chunks().fold(FNV_OFFSET_BASIS, |hash, chunk| {
-            fnv1a(hash, chunk.as_bytes())
+        self.rope.chunks().fold(FNV1A_BASIS, |hash, chunk| {
+            fnv1a_with(hash, chunk.as_bytes())
         })
     }
 
@@ -196,18 +197,6 @@ impl DocumentTextSnapshot {
         creso_ssh::ops::write(path, &bytes)?;
         Ok(())
     }
-}
-
-/// FNV-1a 64-bit offset basis.
-const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-/// FNV-1a 64-bit prime.
-const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
-
-/// Folds `bytes` into the FNV-1a hash `hash`.
-fn fnv1a(hash: u64, bytes: &[u8]) -> u64 {
-    bytes.iter().fold(hash, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME)
-    })
 }
 
 fn write_crlf_chunk(chunk: &str, writer: &mut impl Write) -> std::io::Result<()> {

@@ -8,8 +8,8 @@ use creso_core::DocumentId;
 use creso_extension_api::language::WorkspaceEdit;
 use creso_extension_api::language::navigation::valid_new_name;
 use creso_extensions::language_tools::{LanguageTools, PositionRequest};
-use gpui_kit::component::input::{Rope, RopeExt as _};
-use gpui_kit::{App, AppContext as _, Context, Window};
+use creso_kit::component::input::{Rope, RopeExt as _};
+use creso_kit::{App, AppContext as _, Context, Window};
 
 use super::apply::{self, DiskWrite, Now};
 use super::rename_plan::{self, PlanError, PlannedFile, RenamePlan, Source, Target, content_hash};
@@ -98,9 +98,11 @@ fn submit(
     ws.set_info(tr!("language_tools.rename.renaming", extension));
     cx.notify();
     let task = cx.spawn_in(window, async move |this, cx| {
-        let Ok(answer) = reply.recv().await else {
-            return;
-        };
+        let answer = reply.recv().await.unwrap_or_else(|_| {
+            Err(String::from(tr!(
+                "language_tools.shared.the_extension_stopped"
+            )))
+        });
         let answer = match answer {
             Ok(Some(answer)) => answer,
             Ok(None) => {

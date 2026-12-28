@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 use creso_core::DocumentId;
 use creso_git::GutterChangeKind;
-use gpui_kit::component::RopeExt;
-use gpui_kit::{Context, Window};
+use creso_kit::component::RopeExt;
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::documents::PreviewCaret;

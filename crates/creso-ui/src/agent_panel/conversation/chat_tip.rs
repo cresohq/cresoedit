@@ -5,10 +5,10 @@
 use creso_agents::ProviderId;
 use creso_core::chat_tips::{TipContext, main_language};
 use creso_core::language_addons::AddonSpec;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Icon, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement as _, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };

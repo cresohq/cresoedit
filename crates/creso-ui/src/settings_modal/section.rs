@@ -1,5 +1,5 @@
 use creso_i18n::Key;
-use gpui_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div};
+use creso_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div};
 
 pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
     query.split_whitespace().all(|word| {
@@ -105,7 +105,7 @@ impl<'a> SettingsSection<'a> {
                 .child(
                     div()
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(muted)
                         .child(self.title),
                 )

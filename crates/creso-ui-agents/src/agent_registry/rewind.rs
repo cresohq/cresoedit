@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use creso_agents::{AgentError, ChatMessageRole, ContextAttachment, LocalSessionId, RewindPlan};
-use gpui_kit::App;
+use creso_kit::App;
 
 use super::{AgentRegistry, normalize_workspace_path};
 

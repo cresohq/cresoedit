@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use creso_core::{ConfigNotice, Document, DocumentId, LogLevel, WindowSession};
-use gpui_kit::{App, Context, Subscription, Task, Window};
+use creso_kit::{App, Context, Subscription, Task, Window};
 
 use super::custom_editor::workspace as custom;
 use super::focus_fallback::{self, FocusTarget};
@@ -341,6 +341,17 @@ impl CresoWorkspace {
         self.status.notice_held_until = None;
     }
 
+    /// Removes the error `message` when it is no longer true. Another message stays.
+    pub(super) fn take_back_error(&mut self, message: &str) {
+        let shown = self.status.notice.as_ref();
+        if shown
+            .is_some_and(|notice| notice.level == StatusLevel::Error && notice.message == message)
+        {
+            self.status.notice = None;
+            self.status.notice_held_until = None;
+        }
+    }
+
     /// Logs and surfaces a domain error through the status bar (never silent).
     pub(crate) fn report_error(
         &mut self,
@@ -357,12 +368,13 @@ impl CresoWorkspace {
             return;
         }
         self.config.log_level = level;
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.lifecycle.log_level_set_to_restart_cresoedit",
-            level = creso_i18n::library_text(level.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.lifecycle.log_level_set_to_restart_cresoedit",
+                level = creso_i18n::library_text(level.display_name())
+            ),
+            cx,
+        );
     }
 }
 

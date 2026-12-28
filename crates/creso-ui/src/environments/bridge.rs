@@ -5,9 +5,10 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::path_picker::pick_file;
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, AppContext as _, Context, Pixels, Point, Window};
 use creso_projects::environments::{import_name_for, parse_dotenv};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, AppContext as _, Context, PathPromptOptions, Pixels, Point, Window};
 
 use super::choices::{EnvironmentChoice, menu_entries};
 use super::registry;
@@ -18,7 +19,7 @@ type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
 
 /// Runs a choice of the status bar environment menu.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ChooseEnvironment {
     pub(crate) choice: EnvironmentChoice,
 }
@@ -29,7 +30,7 @@ pub(crate) fn active_root(ws: &CresoWorkspace) -> Option<PathBuf> {
 }
 
 /// Reads the environments of the project that just opened (once per session and project).
-pub(crate) fn load_project_environments(root: &Path, cx: &mut gpui_kit::App) {
+pub(crate) fn load_project_environments(root: &Path, cx: &mut creso_kit::App) {
     registry::ensure_loaded(root, cx);
 }
 
@@ -165,7 +166,7 @@ pub(crate) fn open_settings_page(
         registry::ensure_loaded(root, cx);
     }
     let workspace = cx.weak_entity();
-    if let Some(crate::modals::ActiveModal::Settings(settings)) = &mut ws.modal.active
+    if let Some(settings) = ws.modal.settings_mut()
         && settings.environments.is_none()
     {
         settings.environments =
@@ -180,14 +181,8 @@ pub(crate) fn open_manage(
     window: &mut Window,
     cx: &mut WorkspaceCx<'_>,
 ) {
-    if !matches!(
-        &ws.modal.active,
-        Some(crate::modals::ActiveModal::Settings(_))
-    ) {
-        ws.open_settings_modal(window, cx);
-    }
-    ws.set_settings_category(SettingsCategory::Environments, window, cx);
-    if let Some(crate::modals::ActiveModal::Settings(settings)) = &ws.modal.active
+    ws.open_settings_at(SettingsCategory::Environments, window, cx);
+    if let Some(settings) = ws.modal.settings()
         && let Some(editor) = settings.environments.clone()
     {
         editor.update(cx, |editor, cx| editor.select(select, window, cx));
@@ -201,17 +196,9 @@ pub(crate) fn import_dotenv(root: PathBuf, window: &Window, cx: &WorkspaceCx<'_>
     } else {
         tr!("environments.environments.import_env_file")
     };
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(prompt.into()),
-    });
+    let picked = pick_file(prompt, cx);
     cx.spawn_in(window, async move |this, cx| {
-        let Ok(Ok(Some(paths))) = receiver.await else {
-            return;
-        };
-        let Some(path) = paths.into_iter().next() else {
+        let Ok(Some(path)) = picked.await else {
             return;
         };
         let file_name = path

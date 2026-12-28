@@ -1,5 +1,5 @@
 use creso_agents::AgentProfilesConfig;
-use gpui_kit::Global;
+use creso_kit::Global;
 use tracing::warn;
 
 use crate::coalesced_writer::CoalescedWriter;

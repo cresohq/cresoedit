@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_core::{DocumentId, SlotId};
-use gpui_kit::Task;
+use creso_kit::Task;
 
 /// How long after the first unbacked edit the backup is written. Bounds what a crash can lose.
 pub(super) const BACKUP_DELAY: Duration = Duration::from_millis(1500);

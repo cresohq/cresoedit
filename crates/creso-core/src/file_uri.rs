@@ -29,17 +29,24 @@ pub fn file_uri_path(uri: &str) -> Option<PathBuf> {
 
 /// Decodes `%XX` escapes. `None` when the result is not UTF-8 or contains a NUL byte.
 pub(crate) fn percent_decode(text: &str) -> Option<String> {
+    let bytes = percent_decode_bytes(text);
+    if bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// Decodes `%XX` escapes. A `%` that starts no escape is kept.
+#[must_use]
+pub fn percent_decode_bytes(text: &str) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(text.len());
     let mut rest = text.bytes();
     while let Some(byte) = rest.next() {
-        if byte != b'%' {
-            bytes.push(byte);
-            continue;
-        }
         let mut lookahead = rest.clone();
         let escaped = lookahead
             .next()
             .zip(lookahead.next())
+            .filter(|_| byte == b'%')
             .and_then(|(high, low)| Some((hex_value(high)? << 4) | hex_value(low)?));
         if let Some(escaped) = escaped {
             bytes.push(escaped);
@@ -48,10 +55,7 @@ pub(crate) fn percent_decode(text: &str) -> Option<String> {
             bytes.push(byte);
         }
     }
-    if bytes.contains(&0) {
-        return None;
-    }
-    String::from_utf8(bytes).ok()
+    bytes
 }
 
 const fn hex_value(digit: u8) -> Option<u8> {
@@ -107,6 +111,20 @@ mod tests {
             "file:///tmp/%FF",
         ] {
             assert_eq!(file_uri_path(uri), None, "{uri}");
+        }
+    }
+
+    #[test]
+    fn decoded_bytes_may_be_any_bytes_and_stray_percent_signs_stay() {
+        for (text, bytes) in [
+            ("a%FF%00b", &b"a\xFF\0b"[..]),
+            ("%%41", b"%A"),
+            ("%4", b"%4"),
+            ("%", b"%"),
+            ("%4%41", b"%4A"),
+            ("%\u{e4}1", "%\u{e4}1".as_bytes()),
+        ] {
+            assert_eq!(percent_decode_bytes(text), bytes, "{text}");
         }
     }
 }

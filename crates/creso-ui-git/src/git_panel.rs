@@ -24,12 +24,12 @@ use creso_git::{
     DiffHunk, FetchOptions, ForcePushMode, GitError, GitRepo, PullOptions, PushOptions,
     RepoSummary, SyncOptions,
 };
-use creso_ui_shared::render_span;
-use gpui_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, diff::DiffState, tooltip::Tooltip};
+use creso_kit::{
     App, AppContext as _, Div, Entity, FontWeight, Image, InteractiveElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
+use creso_ui_shared::render_span;
 
 use self::model::GitRepoModel;
 use self::submodules::DraggedGitRepoSection;
@@ -111,6 +111,8 @@ pub struct ActiveDiffView {
     pub commit_rev: Option<String>,
     /// Fingerprint of the patch or image bytes currently shown (for live refresh).
     pub content_fingerprint: u64,
+    /// What the user was told when the last refresh failed, so the pane shows an older state.
+    pub refresh_failure: Option<String>,
     /// Parsed unified-diff hunks for stage/unstage/discard (empty for commits/images).
     pub hunks: Vec<DiffHunk>,
     /// Encoding the file's text was decoded in; staged hunks are encoded back in it.

@@ -8,11 +8,11 @@ use std::thread;
 use async_channel::{Receiver, Sender};
 
 use super::{
-    TaskCommand, build_cli_command, detect_cli, detect_cli_after_task, install_unavailable,
-    login_input,
+    TaskCommand, build_cli_command, detect_cli, detect_cli_after_task, failed_probe_status,
+    install_unavailable, login_input,
 };
 use crate::lossy_lines::lossy_lines;
-use crate::{CliTaskEvent, ProviderId};
+use crate::{CliStatus, CliTaskEvent, ProviderId};
 
 /// Runs `command`, or ends the task with the reason when the provider has none on this platform.
 pub(super) fn spawn_command_or_explain(
@@ -23,7 +23,8 @@ pub(super) fn spawn_command_or_explain(
     tx: Sender<CliTaskEvent>,
 ) {
     if let Some(command) = command {
-        let _ = spawn_streaming_task(
+        let failed = tx.clone();
+        let started = spawn_streaming_task(
             provider,
             command,
             Vec::new(),
@@ -32,9 +33,13 @@ pub(super) fn spawn_command_or_explain(
             None,
             tx,
         );
+        if let Err(err) = started {
+            report_not_started(provider, labels.1, &err, &failed);
+        }
         return;
     }
-    let _ = thread::Builder::new()
+    let failed = tx.clone();
+    let started = thread::Builder::new()
         .name(format!("creso-cli-{}", provider.as_str()))
         .spawn(move || {
             let _ = tx.send_blocking(CliTaskEvent::Finished {
@@ -44,6 +49,79 @@ pub(super) fn spawn_command_or_explain(
                 message: install_unavailable(provider),
             });
         });
+    if let Err(err) = started {
+        report_not_started(provider, labels.1, &err, &failed);
+    }
+}
+
+/// Runs `install`, CresoEdit's own installer for `provider`, in the background and reports how it
+/// ended.
+pub(super) fn spawn_standalone_install(
+    provider: ProviderId,
+    custom_override: Option<PathBuf>,
+    labels: (&'static str, &'static str),
+    tx: Sender<CliTaskEvent>,
+    install: impl FnOnce(&Sender<CliTaskEvent>) -> Result<(), String> + Send + 'static,
+) {
+    let failed = tx.clone();
+    let started = thread::Builder::new()
+        .name(format!("creso-cli-{}-install", provider.as_str()))
+        .spawn(move || {
+            let (ok_prefix, err_prefix) = labels;
+            let outcome = install(&tx);
+            let status = detect_cli_after_task(provider, custom_override.as_deref());
+            let finished = match outcome {
+                Ok(()) => succeeded(provider, ok_prefix, status),
+                Err(err) => {
+                    let message = format!("{err_prefix}: {err}");
+                    let _ = tx.send_blocking(CliTaskEvent::LogLine {
+                        provider,
+                        line: err,
+                    });
+                    CliTaskEvent::Finished {
+                        provider,
+                        success: false,
+                        status,
+                        message,
+                    }
+                }
+            };
+            let _ = tx.send_blocking(finished);
+        });
+    if let Err(err) = started {
+        report_not_started(provider, labels.1, &err, &failed);
+    }
+}
+
+/// The end of a task that worked: `<ok_prefix> <provider> (<version>)`.
+fn succeeded(provider: ProviderId, ok_prefix: &str, status: CliStatus) -> CliTaskEvent {
+    let ver = status
+        .version
+        .as_deref()
+        .map_or_else(String::new, |v| format!(" ({v})"));
+    CliTaskEvent::Finished {
+        provider,
+        success: true,
+        status,
+        message: format!("{ok_prefix} {}{ver}", provider.display_name()),
+    }
+}
+
+/// Ends a task whose thread did not start. Called from the UI: neither blocks nor looks for the
+/// program.
+pub(super) fn report_not_started(
+    provider: ProviderId,
+    err_prefix: &str,
+    err: &io::Error,
+    tx: &Sender<CliTaskEvent>,
+) {
+    let message = format!("{err_prefix}: {err}");
+    let _ = tx.try_send(CliTaskEvent::Finished {
+        provider,
+        success: false,
+        status: failed_probe_status(provider),
+        message,
+    });
 }
 
 pub(super) fn spawn_streaming_task(
@@ -68,16 +146,7 @@ pub(super) fn spawn_streaming_task(
             let status = detect_cli_after_task(provider, custom_override.as_deref());
             match wait_result {
                 Ok(exit) if exit.success() => {
-                    let ver = status
-                        .version
-                        .as_deref()
-                        .map_or_else(String::new, |v| format!(" ({v})"));
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider,
-                        success: true,
-                        status,
-                        message: format!("{ok_prefix} {}{ver}", provider.display_name()),
-                    });
+                    let _ = tx.send_blocking(succeeded(provider, ok_prefix, status));
                 }
                 Ok(exit) => {
                     let code = exit

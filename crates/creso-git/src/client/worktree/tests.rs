@@ -512,3 +512,25 @@ fn the_hunk_of_a_deleted_or_new_file_applies_to_the_file() -> Result<(), Box<dyn
     );
     Ok(())
 }
+
+/// A deleted picture has no new side; one that cannot be read is an error, not a deletion.
+#[cfg(unix)]
+#[test]
+fn an_unreadable_picture_is_not_shown_as_deleted() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempdir()?;
+    let picture = dir.path().join("a.png");
+    fs::write(&picture, b"png")?;
+    assert_eq!(
+        super::working_tree_bytes(&picture)?.as_deref(),
+        Some(b"png".as_slice())
+    );
+    fs::set_permissions(&picture, fs::Permissions::from_mode(0o000))?;
+    if fs::read(&picture).is_err() {
+        assert!(super::working_tree_bytes(&picture).is_err());
+    }
+    fs::remove_file(&picture)?;
+    assert_eq!(super::working_tree_bytes(&picture)?, None);
+    Ok(())
+}

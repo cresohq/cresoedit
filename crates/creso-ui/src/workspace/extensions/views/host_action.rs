@@ -4,7 +4,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use creso_extensions::ui::HostAction;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::model::ViewKey;
 use crate::workspace::CresoWorkspace;

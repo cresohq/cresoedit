@@ -239,9 +239,8 @@ print(json.dumps({
 #[test]
 fn acp_session_emits_quota_windows_on_connect_and_manual_refresh()
 -> Result<(), Box<dyn std::error::Error>> {
-    use std::collections::BTreeMap;
-
-    use crate::{AccountProfile, AgentEvent, AgentHub, ApprovalMode, SessionLaunchSpec};
+    use crate::test_fixtures::launch_spec;
+    use crate::{AccountProfile, AgentEvent, AgentHub, SessionLaunchSpec};
 
     let dir = tempfile::tempdir()?;
     let mock_agy = dir.path().join("agy");
@@ -302,21 +301,8 @@ for raw in sys.stdin:
         custom_server: None,
     };
     let local_id = hub.spawn_session(SessionLaunchSpec {
-        provider: ProviderId::Antigravity,
-        binary: mock_agy,
         profile: Some(profile),
-        cwd: dir.path().to_path_buf(),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: false,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: Vec::new(),
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(ProviderId::Antigravity, mock_agy, dir.path().to_path_buf())
     })?;
 
     let mut initial_quota = None;

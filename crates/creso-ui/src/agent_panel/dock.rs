@@ -8,10 +8,10 @@ use crate::agent_panel::settings_view::DETECTING_LABEL;
 use crate::agent_panel::{AgentPanelView, surface::AgentPanelEvent};
 use creso_agents::{CliStatus, ProviderId};
 use creso_core::SidebarPosition;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -132,7 +132,7 @@ impl AgentPanelView {
                     .child(
                         div()
                             .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
                             .child(tr!("agents.dock.agents")),
                     )
@@ -334,7 +334,7 @@ impl AgentPanelView {
                             .child(
                                 div()
                                     .text_xs()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                     .text_color(fg)
                                     .child(provider.display_name()),
                             )
@@ -392,7 +392,7 @@ impl AgentPanelView {
                     .child(
                         div()
                             .text_sm()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .font_weight(creso_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
                             .child(tr!("agents.dock.set_up_your_ai_clis")),
                     )
@@ -460,7 +460,7 @@ impl AgentPanelView {
                             .child(
                                 div()
                                     .text_xs()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                     .text_color(fg)
                                     .child(provider.display_name()),
                             )

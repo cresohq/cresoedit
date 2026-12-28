@@ -1,15 +1,16 @@
 //! Rendering of the PR view: `gh` setup state, header, and the PR list.
 
-use creso_github::{GhStatus, PullRequestSummary};
-use creso_ui_shared::render_span;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use crate::gh_setup::{NeedsGh, render_gh_setup};
+use creso_github::PullRequestSummary;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
+use creso_ui_shared::render_span;
 
 use super::model::{Loadable, short_date, summary_badges};
 use super::view::PullRequestsView;
@@ -20,9 +21,7 @@ impl Render for PullRequestsView {
         render_span!("PullRequestsView");
         let body: AnyElement = match &self.gh {
             None => muted(tr!("git.shared.checking_the_github_cli"), cx).into_any_element(),
-            Some(status) if !status.is_ready() => {
-                Self::render_gh_setup(status, cx).into_any_element()
-            }
+            Some(status) if !status.is_ready() => render_gh_setup(status, cx).into_any_element(),
             Some(_) if self.model.selected.is_some() => self.render_detail(cx).into_any_element(),
             Some(_) => self.render_list(cx).into_any_element(),
         };
@@ -46,6 +45,26 @@ impl Render for PullRequestsView {
                     .overflow_y_scroll()
                     .child(body),
             )
+    }
+}
+
+impl NeedsGh for PullRequestsView {
+    const BUTTON_IDS: [&'static str; 3] = ["pr-install-gh", "pr-gh-login", "pr-gh-recheck"];
+
+    fn missing_text() -> &'static str {
+        tr!("git.pull_requests.the_github_cli_gh_is_not")
+    }
+
+    fn install_gh(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.host.install_gh(window, cx);
+    }
+
+    fn sign_into_gh(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.host.sign_into_gh(window, cx);
+    }
+
+    fn check_again(&mut self, cx: &mut Context<'_, Self>) {
+        self.refresh(cx);
     }
 }
 
@@ -91,44 +110,6 @@ impl PullRequestsView {
                     .label(tr!("common.refresh"))
                     .disabled(loading)
                     .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
-            )
-    }
-
-    fn render_gh_setup(status: &GhStatus, cx: &Context<'_, Self>) -> Div {
-        let (text, button) = match status {
-            GhStatus::Missing => (
-                tr!("git.pull_requests.the_github_cli_gh_is_not"),
-                Button::new("pr-install-gh")
-                    .small()
-                    .primary()
-                    .label(tr!("git.shared.install_gh"))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.host.install_gh(window, cx);
-                    })),
-            ),
-            GhStatus::SignedOut { .. } | GhStatus::Ready { .. } => (
-                tr!("git.shared.the_github_cli_is_installed_but"),
-                Button::new("pr-gh-login")
-                    .small()
-                    .primary()
-                    .label(tr!("git.shared.sign_in_with_gh_auth_login"))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.host.sign_into_gh(window, cx);
-                    })),
-            ),
-        };
-        card(cx)
-            .gap_2()
-            .p_3()
-            .child(hint_row(LucideIcon::Info, text, cx))
-            .child(
-                div().flex().flex_row().gap_2().child(button).child(
-                    Button::new("pr-gh-recheck")
-                        .small()
-                        .ghost()
-                        .label(tr!("git.shared.check_again"))
-                        .on_click(cx.listener(|view, _, _, cx| view.refresh(cx))),
-                ),
             )
     }
 

@@ -33,7 +33,12 @@ pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
         .filter(|base| !base.trim().is_empty())
         .or_else(|| {
             let gh = input.gh.as_ref()?;
-            gh.repo_info().ok().map(|repo| repo.default_branch)
+            gh.repo_info()
+                .inspect_err(|err| {
+                    tracing::warn!(%err, "A routine starts from the branch that is checked out");
+                })
+                .ok()
+                .map(|repo| repo.default_branch)
         })
         .filter(|base| !base.trim().is_empty());
     let start_point = match base {
@@ -57,3 +62,6 @@ pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
         .map_err(|err| tr!("routines.worktree.could_not_create_the_worktree", err))?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

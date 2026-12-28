@@ -7,8 +7,8 @@ use creso_core::{
         ThemeCategory,
     },
 };
-use gpui_kit::component::{Theme, ThemeConfig, ThemeRegistry, try_parse_color};
-use gpui_kit::{App, Hsla, Task, Window, rgb};
+use creso_kit::component::{Theme, ThemeConfig, ThemeRegistry, try_parse_color};
+use creso_kit::{App, Hsla, Task, Window, rgb};
 use notify::{EventKind, RecursiveMode, Watcher};
 use std::{
     collections::BTreeMap,

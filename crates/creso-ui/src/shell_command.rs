@@ -6,11 +6,11 @@ use std::path::Path;
 
 #[cfg(unix)]
 use creso_core::launch::shell_command::{self, COMMAND_PATH, ShellCommandError};
-use gpui_kit::App;
+use creso_kit::App;
 
 use crate::app_state::AppState;
 
-gpui_kit::actions!(
+creso_kit::actions!(
     creso,
     [
         #[derive(Eq)]

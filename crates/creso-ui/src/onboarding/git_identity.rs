@@ -4,14 +4,14 @@
 
 use creso_core::GitProfile;
 use creso_git::{GitIdentity, GitRepo};
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputState};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{
     AppContext as _, Context, Div, Entity, InteractiveElement, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
@@ -123,6 +123,7 @@ pub(super) fn enter_step(
             )
             .await;
         let detected = result
+            .inspect_err(|err| tracing::warn!(%err, "Could not read the Git identity"))
             .ok()
             .filter(|id| !id.name.trim().is_empty() || !id.email.trim().is_empty());
         let _ = this.update_in(cx, |ws, window, cx| {
@@ -187,7 +188,7 @@ pub(super) fn render_step(
                 .child(
                     div()
                         .text_lg()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(tr!("onboarding.git_identity.git_identity_for_commits")),
                 )
@@ -220,7 +221,7 @@ pub(super) fn render_step(
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!("onboarding.git_identity.create_a_cresoedit_git_profile")),
             )
@@ -317,7 +318,7 @@ fn render_detected_card(status: &GitIdentityStatus, cx: &Context<'_, CresoWorksp
                 .child(
                     div()
                         .text_xs()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(tr!(
                             "onboarding.git_identity.no_git_identity_configured_yet"
@@ -351,7 +352,7 @@ fn render_identity_summary(identity: &GitIdentity, cx: &Context<'_, CresoWorkspa
         .child(
             div()
                 .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .truncate()
                 .child(identity.display_label()),
@@ -382,7 +383,7 @@ fn render_saved_profiles(ws: &CresoWorkspace, cx: &Context<'_, CresoWorkspace>) 
                 .child(
                     div()
                         .text_xs()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(profile.label.clone()),
                 )

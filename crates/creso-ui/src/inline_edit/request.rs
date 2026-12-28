@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use creso_agents::LocalSessionId;
 use creso_core::{Document, DocumentId};
-use gpui_kit::SharedString;
+use creso_kit::SharedString;
 
 use super::diff::{expand_tabs, line_diff};
 use super::prompt::{EditRequest, build_prompt, extract_replacement};

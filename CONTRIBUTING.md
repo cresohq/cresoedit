@@ -60,15 +60,17 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-setup` | Per-user Windows setup program (install, upgrade, uninstall) |
 | `creso-update` | In-app updates for the Linux packages, and `cresocli update` |
 | `creso-workbook` | Excel workbooks for the Tables extension |
-| `creso-ui` | Native GPU UI on GPUI (`gpui-kit`), window and workspace |
+| `creso-ui` | Native GPU UI on `creso-kit`, window and workspace |
 | `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
 | `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | Agent sessions, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
 | `creso-cli` | Agent chat in the terminal (`cresocli`), without GPUI |
 | `creso-app` | Thin binary entrypoint |
 
+The UI kit is in `kit/`, in crates called `creso-kit*`. It grew out of GPUI, GPUI Fast, and GPUI Kit, and knows nothing about the app; see [kit/README.md](kit/README.md).
+
 The first-party extensions in `extensions/` are workspace members too; see the [extension guide](extensions/README.md).
 
-Only `creso-ui` and the `creso-ui-*` crates may depend on GPUI. Keep logic in library crates or in small, GPUI-free modules inside the UI crates so it can be unit-tested.
+Only `creso-ui` and the `creso-ui-*` crates may depend on the kit. Keep logic in library crates or in small, GPUI-free modules inside the UI crates so it can be unit-tested.
 
 ## Ground rules
 

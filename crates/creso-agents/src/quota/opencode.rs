@@ -1,13 +1,12 @@
 use std::path::{Path, PathBuf};
 
+use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
-use super::http::{
-    HttpJsonResult, env_var, get_json, normalize_reset_value, now_unix_secs, read_json_file,
-};
+use super::http::{HttpJsonResult, env_var, get_json, normalize_reset_value, read_json_file};
 use crate::UsageWindow;
 
 const USAGE_URL: &str = "https://opencode.ai/zen/go/v1/usage";
@@ -28,7 +27,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
         ];
         match get_json(USAGE_URL, &headers) {
             HttpJsonResult::Ok(payload) => {
-                if let Some(report) = parse_opencode_usage(&payload, now_unix_secs()) {
+                if let Some(report) = parse_opencode_usage(&payload, unix_secs()) {
                     return ProbeOutcome::Success(report);
                 }
             }

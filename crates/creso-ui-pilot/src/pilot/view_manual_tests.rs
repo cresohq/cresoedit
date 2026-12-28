@@ -1,14 +1,14 @@
 //! Pilot view section: the manual test list, with selectable headings and Markdown notes.
 
-use creso_pilot::{ManualTestEntry, ManualTestOp};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::base::SelectableText;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::base::SelectableText;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     Context, Div, FontWeight, InteractiveElement as _, ParentElement, Styled, Window, div,
 };
+use creso_pilot::{ManualTestEntry, ManualTestOp, StoreError};
 
 use super::PilotProject;
 use super::manual_test_text::ManualTestText;
@@ -29,15 +29,23 @@ impl PilotView {
             #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
             let exists = path.exists();
             if !exists {
-                let _ = store.save_manual_tests(&list);
+                store.save_manual_tests(&list)?;
             }
-            path
+            Ok::<_, StoreError>(path)
         });
-        cx.spawn_in(window, async move |_, cx| {
-            let path = task.await;
-            let _ = cx.update(|window, cx| {
-                host.dispatch(WindowAction::OpenFile(path), window, cx);
-            });
+        let pilot = self.pilot.downgrade();
+        cx.spawn_in(window, async move |_, cx| match task.await {
+            Ok(path) => {
+                let _ = cx.update(|window, cx| {
+                    host.dispatch(WindowAction::OpenFile(path), window, cx);
+                });
+            }
+            Err(err) => {
+                let _ = pilot.update(cx, |pilot, cx| {
+                    pilot.error = Some(err.to_string());
+                    pilot.changed(cx);
+                });
+            }
         })
         .detach();
     }

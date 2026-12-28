@@ -1,5 +1,6 @@
 //! Pure Rust line-comment toggling (`Cmd+/`) across all supported languages.
 
+use crate::line_ops::{LineSpan, collect_lines, line_of_offset};
 use crate::{LanguageId, MoveLinesResult};
 
 /// Comment delimiter style for a language.
@@ -61,12 +62,6 @@ pub const fn comment_syntax_for_language(language: LanguageId) -> Option<Comment
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct LineSpan<'a> {
-    start: usize,
-    content: &'a str,
-}
-
 /// Toggles comments on the active line or all lines intersected by `(selection_start, selection_end)`.
 ///
 /// Returns `None` when `language` has no configured comment syntax (e.g. [`LanguageId::PlainText`]).
@@ -77,8 +72,8 @@ pub fn toggle_line_comment(
     language: LanguageId,
 ) -> Option<MoveLinesResult> {
     let syntax = comment_syntax_for_language(language)?;
-    let clamped_start = clamp_to_char_boundary(text, selection_start);
-    let clamped_end = clamp_to_char_boundary(text, selection_end);
+    let clamped_start = text.floor_char_boundary(selection_start);
+    let clamped_end = text.floor_char_boundary(selection_end);
     let is_reversed = clamped_start > clamped_end;
     let (lo, hi) = if is_reversed {
         (clamped_end, clamped_start)
@@ -175,8 +170,8 @@ pub fn toggle_line_comment(
 
     new_lo = apply_signed_shift(new_lo, lo_shift).min(out.len());
     new_hi = apply_signed_shift(new_hi, hi_shift).min(out.len());
-    new_lo = clamp_to_char_boundary(&out, new_lo);
-    new_hi = clamp_to_char_boundary(&out, new_hi);
+    new_lo = out.floor_char_boundary(new_lo);
+    new_hi = out.floor_char_boundary(new_hi);
 
     let (selection_start, selection_end) = if is_reversed {
         (new_hi, new_lo)
@@ -269,7 +264,7 @@ fn signed(len: usize) -> isize {
 }
 
 fn comment_line(line: &str, prefix: &str, indent: usize) -> (String, [Splice; 2]) {
-    let col = clamp_to_char_boundary(line, indent.min(line.len()));
+    let col = line.floor_char_boundary(indent);
     let head = line.get(..col).unwrap_or("");
     let tail = line.get(col..).unwrap_or("");
     let insert = format!("{prefix} ");
@@ -296,7 +291,7 @@ fn uncomment_line(line: &str, prefix: &str) -> (String, [Splice; 2]) {
 /// Wraps `line` from column `indent` as `open text close`. A caret before the text keeps its
 /// character; a caret at the end of the text stays before the closing delimiter.
 fn comment_block_line(line: &str, open: &str, close: &str, indent: usize) -> (String, [Splice; 2]) {
-    let col = clamp_to_char_boundary(line, indent.min(line.len()));
+    let col = line.floor_char_boundary(indent);
     let head = line.get(..col).unwrap_or("");
     let tail = line.get(col..).unwrap_or("");
     let opening = Splice::insert(col, open.len() + 1, true);
@@ -341,32 +336,6 @@ const fn apply_signed_shift(offset: usize, shift: isize) -> usize {
     } else {
         offset.saturating_sub(shift.unsigned_abs())
     }
-}
-
-fn collect_lines(text: &str) -> Vec<LineSpan<'_>> {
-    let mut lines = Vec::new();
-    let mut offset = 0usize;
-    for part in text.split('\n') {
-        lines.push(LineSpan {
-            start: offset,
-            content: part,
-        });
-        offset = offset.saturating_add(part.len()).saturating_add(1);
-    }
-    lines
-}
-
-fn line_of_offset(lines: &[LineSpan<'_>], offset: usize) -> usize {
-    let idx = lines.partition_point(|line| line.start <= offset);
-    idx.saturating_sub(1)
-}
-
-fn clamp_to_char_boundary(text: &str, offset: usize) -> usize {
-    let mut idx = offset.min(text.len());
-    while idx > 0 && !text.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
 }
 
 #[cfg(test)]

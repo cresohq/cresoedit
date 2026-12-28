@@ -3,12 +3,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use creso_agents::{AttachedImage, ContextAttachment};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     Icon, Sizable,
     input::{InlineTokenContext, InputToken},
 };
-use gpui_kit::{
+use creso_kit::{
     Div, Image, ImageFormat, ObjectFit, ParentElement, Styled, StyledImage, div, img, px,
 };
 
@@ -48,8 +48,8 @@ pub(super) fn render_inline_token(
 
 pub(super) fn render_attachment_chip(
     chip: &ContextAttachment,
-    bg: gpui_kit::Hsla,
-    fg: gpui_kit::Hsla,
+    bg: creso_kit::Hsla,
+    fg: creso_kit::Hsla,
     removable: bool,
 ) -> Div {
     let label = if removable {
@@ -72,7 +72,7 @@ pub(super) fn render_attachment_chip(
                     .size(thumb_size)
                     .rounded_sm()
                     .overflow_hidden()
-                    .bg(gpui_kit::black().opacity(0.25))
+                    .bg(creso_kit::black().opacity(0.25))
                     .child(
                         img(image)
                             .size_full()

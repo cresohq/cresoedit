@@ -5,14 +5,15 @@
 //! hits blocks that account for every run ([`creso_pilot::SharedLimits`]).
 
 use creso_agents::ProviderId;
+use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     ChatStart, FailureKind, FleetEvent, PilotProvider, PilotSettings, ProviderAvailability,
     ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, conflict_prompt, keeps_chat,
     pick_provider,
 };
-use gpui_kit::Context;
 
-use super::project::{PilotProject, now_secs};
+use super::project::PilotProject;
 use crate::automation::{self, TurnEnd, UnattendedChat};
 
 impl PilotProject {
@@ -31,7 +32,7 @@ impl PilotProject {
             return;
         }
         self.refresh_availability(issue, cx);
-        let Some(index) = self.pick_entry(issue, from, now_secs()) else {
+        let Some(index) = self.pick_entry(issue, from, unix_secs()) else {
             if self.runs.contains_key(&issue) {
                 Self::defer_event(FleetEvent::NoProviderAvailable(issue), cx);
             }
@@ -154,7 +155,7 @@ impl PilotProject {
             run.chat_id = Some(chat_id);
             run.provider = Some(provider);
             run.entry = run.providers.get(index).cloned();
-            run.turn_started_at = now_secs();
+            run.turn_started_at = unix_secs();
             run.waiting_reason = None;
         }
         self.dispatch(FleetEvent::AgentStarted(issue, index), cx);
@@ -214,7 +215,7 @@ impl PilotProject {
         if kind == FailureKind::UsageLimit
             && let Some(entry) = run.providers.get(index)
         {
-            let now = now_secs();
+            let now = unix_secs();
             let until = limited_until.unwrap_or_else(|| now.saturating_add(retry_secs));
             if in_windows {
                 self.limits.mark_limited_in_windows(entry, until, now);

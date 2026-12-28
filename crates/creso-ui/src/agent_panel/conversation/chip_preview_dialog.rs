@@ -7,11 +7,11 @@
 use std::sync::Arc;
 
 use creso_agents::{ContextAttachment, LocalSessionId};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::InlineTokenClickEvent;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, WindowExt as _};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::Button;
+use creso_kit::component::input::InlineTokenClickEvent;
+use creso_kit::component::{ActiveTheme, Icon, Sizable, WindowExt as _};
+use creso_kit::{
     App, AppContext as _, ClipboardItem, Context, FontWeight, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Render, Styled, StyledImage as _, UniformListScrollHandle, Window,
     div, img, px, uniform_list,
@@ -72,7 +72,7 @@ pub(super) fn open_chip_preview(chip: &ContextAttachment, window: &mut Window, c
 
 /// Wires a click on an inline token of the composer's own queue/rewind editors.
 pub(super) fn token_click_listener(
-    workspace: gpui_kit::WeakEntity<CresoWorkspace>,
+    workspace: creso_kit::WeakEntity<CresoWorkspace>,
     local_id: LocalSessionId,
     source: impl Fn(String) -> ChipSource + 'static,
 ) -> impl Fn(&InlineTokenClickEvent, &mut Window, &mut App) + 'static {
@@ -216,7 +216,7 @@ impl ChipPreviewView {
         )
     }
 
-    fn body(&self, window: &Window, cx: &Context<'_, Self>) -> gpui_kit::AnyElement {
+    fn body(&self, window: &Window, cx: &Context<'_, Self>) -> creso_kit::AnyElement {
         let theme = cx.theme();
         let max_height = window.viewport_size().height * 0.55;
         if let Some(image) = self

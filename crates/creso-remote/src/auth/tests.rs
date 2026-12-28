@@ -143,3 +143,65 @@ fn reload_devices_keeps_known_devices_when_the_file_is_unreadable()
     assert!(!mgr.has_device(&device.id));
     Ok(())
 }
+
+#[test]
+fn a_damaged_device_list_is_kept_beside_the_new_one() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("remote-devices.json");
+    std::fs::write(&path, "{ damaged")?;
+
+    let mut mgr = AuthManager::load_or_empty(path.clone());
+    let challenge = mgr.start_pairing()?;
+    mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &challenge.code, None)
+        .map_err(|err| format!("pair failed: {err:?}"))?;
+
+    assert!(std::fs::read_to_string(&path)?.contains("schema"));
+    let kept = dir.path().join("remote-devices.unreadable.json");
+    assert_eq!(std::fs::read_to_string(kept)?, "{ damaged");
+    Ok(())
+}
+
+#[test]
+fn an_expired_code_pairs_nobody() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let mut mgr = AuthManager::load_or_empty(dir.path().join("remote-devices.json"));
+    let code = mgr.start_pairing()?.code;
+    assert!(mgr.active_pairing().is_some());
+    mgr.active_pairing
+        .as_mut()
+        .ok_or("no active pairing")?
+        .expires_at = Instant::now();
+
+    assert!(mgr.active_pairing().is_none());
+    assert_eq!(
+        mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &code, Some("Late")),
+        Err(PairFailure::InvalidOrExpired)
+    );
+    assert_eq!(mgr.list_devices(), []);
+    Ok(())
+}
+
+#[test]
+fn removing_all_devices_lasts_and_ends_the_pairing() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("remote-devices.json");
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let mut mgr = AuthManager::load_or_empty(path.clone());
+    let code = mgr.start_pairing()?.code;
+    let (_, token) = mgr
+        .redeem_pairing(ip, &code, Some("Phone"))
+        .map_err(|err| format!("pair failed: {err:?}"))?;
+    let open = mgr.start_pairing()?.code;
+
+    assert!(mgr.revoke_all());
+    assert!(mgr.verify_token(&token).is_none());
+    assert_eq!(
+        mgr.redeem_pairing(ip, &open, Some("Late")),
+        Err(PairFailure::InvalidOrExpired)
+    );
+    // The app may start again right after.
+    let mut reloaded = AuthManager::load_or_empty(path);
+    assert!(reloaded.verify_token(&token).is_none());
+    assert!(!reloaded.revoke_all(), "nothing is left to remove");
+    Ok(())
+}

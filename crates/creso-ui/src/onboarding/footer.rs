@@ -1,9 +1,9 @@
 //! Fixed footer of the setup wizard card (**Back** and the primary button).
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder as _,
 };

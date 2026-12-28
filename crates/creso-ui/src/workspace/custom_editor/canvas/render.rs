@@ -5,11 +5,11 @@ use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
 use creso_extensions::editors::Overlay;
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{
     AnyElement, App, Bounds, Context, Div, Hsla, InteractiveElement as _, IntoElement, MouseButton,
     ObjectFit, ParentElement as _, PathBuilder, Pixels, Stateful, Styled as _, StyledImage as _,
     Window, canvas, div, fill, img, outline, point, px, size,
@@ -126,7 +126,7 @@ fn paint_shapes(shapes: &[Shape], bounds: Bounds<Pixels>, window: &mut Window) {
                 if filled {
                     window.paint_quad(fill(rect, color.opacity(0.2)));
                 }
-                window.paint_quad(outline(rect, color, gpui_kit::BorderStyle::default()));
+                window.paint_quad(outline(rect, color, creso_kit::BorderStyle::default()));
             }
             Shape::Line { from, to, color } => {
                 let mut path = PathBuilder::stroke(px(1.5));

@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use creso_core::Rope;
 use creso_git::GutterChangeKind;
-use gpui_kit::{RenderImage, Task};
+use creso_kit::{RenderImage, Task};
 
 pub(crate) use self::element::render_minimap;
 use self::lines::{LineRuns, Rgba8};
@@ -205,7 +205,7 @@ fn take_retired_images() -> Vec<Arc<RenderImage>> {
 
 /// Removes released pictures from every window's GPU atlas. Run it outside window updates
 /// (e.g. with `App::defer`), so no window is skipped.
-pub(crate) fn drop_retired_images(cx: &mut gpui_kit::App) {
+pub(crate) fn drop_retired_images(cx: &mut creso_kit::App) {
     for image in take_retired_images() {
         cx.drop_image(image, None);
     }

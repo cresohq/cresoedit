@@ -1,13 +1,13 @@
 //! Sticky scroll: connects the editor's viewport to the pin computation in `creso-core`.
 //!
-//! The editor draws the pinned lines itself (a `vendor/gpui-base` patch), so scrolling rebuilds
+//! The editor draws the pinned lines itself (`sticky_scroll.rs` in `kit/creso-kit-base`), so scrolling rebuilds
 //! no view. This module only answers which lines to pin, keeping the chosen scopes until the top
 //! display row or the buffer changes.
 
 use std::{cell::Cell, rc::Rc};
 
 use creso_core::sticky_scroll::{StickyScrollCache, pin_tops, pinned_scopes};
-use gpui_kit::base::input::{
+use creso_kit::base::input::{
     FoldRange, StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider,
 };
 
@@ -35,7 +35,7 @@ const fn fold_lines(range: &FoldRange) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::sticky_scroll;
-    use gpui_kit::base::input::{FoldRange, StickyLine, StickyScrollKey, StickyScrollQuery};
+    use creso_kit::base::input::{FoldRange, StickyLine, StickyScrollKey, StickyScrollQuery};
 
     fn key(top_row: usize) -> StickyScrollKey {
         StickyScrollKey {

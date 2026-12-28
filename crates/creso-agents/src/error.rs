@@ -7,12 +7,6 @@ use crate::ProviderId;
 /// Errors produced by `creso-agents` during CLI discovery, installation, protocol I/O, or session control.
 #[derive(Debug, Error)]
 pub enum AgentError {
-    /// Required provider CLI binary could not be located.
-    #[error("{0} CLI is not installed — install it from Settings → Providers")]
-    NotInstalled(ProviderId),
-    /// Provider requires user authentication before creating sessions.
-    #[error("{0} requires sign-in: {1}")]
-    AuthRequired(ProviderId, String),
     /// Failed to spawn or communicate with a subprocess.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

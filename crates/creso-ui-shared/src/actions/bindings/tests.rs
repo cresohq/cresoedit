@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use creso_core::KeymapPreset;
-use gpui_kit::{Keystroke, OperatingSystem};
+use creso_kit::{Keystroke, OperatingSystem};
 
 use super::{plain_key_bindings, styled_key_bindings};
 use crate::actions::style::{KeyStyle, resolve_binding};
@@ -175,7 +175,7 @@ fn no_fixed_binding_triggers_a_customizable_action() {
 #[test]
 fn search_toggles_win_over_run_task_inside_the_search_fields()
 -> Result<(), Box<dyn std::error::Error>> {
-    use gpui_kit::{KeyBinding, KeyContext, Keymap};
+    use creso_kit::{KeyBinding, KeyContext, Keymap};
 
     use super::search_toggle_bindings;
     use crate::actions::{RunTask, ToggleSearchRegex};

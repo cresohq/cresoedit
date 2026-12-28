@@ -7,11 +7,11 @@ use std::rc::Rc;
 
 use creso_core::DocumentId;
 use creso_core::merge_conflict::ConflictChoice;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::spinner::Spinner;
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::component::{ActiveTheme as _, IconName, Sizable as _};
+use creso_kit::{
     AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, div,
     prelude::FluentBuilder as _, px,
@@ -212,7 +212,7 @@ impl ConflictBar {
 }
 
 /// The bar's first row while an agent is involved: what happens, and the buttons for it.
-fn status(text: String, spinner: bool, buttons: Vec<Button>, color: gpui_kit::Hsla) -> Div {
+fn status(text: String, spinner: bool, buttons: Vec<Button>, color: creso_kit::Hsla) -> Div {
     row()
         .when(spinner, |row| {
             row.child(Spinner::new().xsmall().color(color))

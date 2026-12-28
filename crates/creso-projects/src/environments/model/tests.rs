@@ -166,11 +166,7 @@ fn secret_values_are_redacted_from_debug_output() {
 }
 
 #[test]
-fn keys_colors_and_secret_hints() {
-    assert!(is_valid_env_key("_A1"));
-    assert!(!is_valid_env_key(""));
-    assert!(!is_valid_env_key("A-B"));
-    assert!(!is_valid_env_key("Ä"));
+fn colors_and_secret_hints() {
     assert_eq!(parse_hex_color("#ff0080"), Some([255, 0, 128]));
     assert_eq!(parse_hex_color("#ff008"), None);
     assert!(looks_secret("STRIPE_API_KEY"));

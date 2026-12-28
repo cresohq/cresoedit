@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use creso_core::{AppConfig, SidebarPosition};
-use gpui_kit::TestAppContext;
-use gpui_kit::component::input::Position;
+use creso_kit::TestAppContext;
+use creso_kit::component::input::Position;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::SaveFile;
@@ -45,7 +45,7 @@ fn save_config_in_editor(harness: &Harness, text: &str, cx: &mut TestAppContext)
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn an_invalid_value_at_launch_keeps_the_rest_and_offers_the_file(cx: &TestAppContext) {
     let harness = Harness::boot_with_config_text(
@@ -75,7 +75,7 @@ fn an_invalid_value_at_launch_keeps_the_rest_and_offers_the_file(cx: &TestAppCon
     assert!(config_is_active(&harness, cx), "config.toml did not open");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn saving_config_with_an_invalid_value_says_what_was_ignored(cx: &mut TestAppContext) {
     let harness = Harness::boot("config_notice_save", OpenFile::Main, cx);

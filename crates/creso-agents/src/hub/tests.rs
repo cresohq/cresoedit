@@ -4,6 +4,8 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 use super::*;
+#[cfg(unix)]
+use crate::test_fixtures::{launch_spec, no_quota_probe};
 
 #[cfg(unix)]
 mod close;
@@ -245,24 +247,9 @@ fn spawn_mock_session(
     model: &str,
 ) -> Result<LocalSessionId, AgentError> {
     hub.spawn_session(SessionLaunchSpec {
-        provider,
-        binary,
-        profile: None,
-        cwd: cwd.to_path_buf(),
-        resume_remote_id: None,
         initial_model: Some(model.into()),
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: vec![(
-            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
-            String::from("1"),
-        )],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        extra_env: no_quota_probe(),
+        ..launch_spec(provider, binary, cwd.to_path_buf())
     })
 }
 
@@ -471,24 +458,9 @@ fn new_providers_complete_acp_turns() -> Result<(), Box<dyn std::error::Error>> 
         let binary = cwd.join(executable);
         fs::rename(write_mock_acp(&cwd)?, &binary)?;
         let local_id = hub.spawn_session(SessionLaunchSpec {
-            provider,
-            binary,
-            profile: None,
-            cwd: cwd.clone(),
-            resume_remote_id: None,
             initial_model: Some(String::from("gemini-ultra")),
-            initial_config: BTreeMap::new(),
-            approval_mode: ApprovalMode::Ask,
-            codex_network_access: true,
-            oneshot_text: false,
-            access: crate::SessionAccess::Interactive,
-            extra_env: vec![(
-                String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
-                String::from("1"),
-            )],
-            restore_cwd: None,
-            mcp_servers: Vec::new(),
-            system_instructions: None,
+            extra_env: no_quota_probe(),
+            ..launch_spec(provider, binary, cwd.clone())
         })?;
 
         let (mut streamed, mut completed) = (false, false);
@@ -546,24 +518,10 @@ fn claude_resumes_with_profile_and_streams_acp_plan() -> Result<(), Box<dyn std:
     let mut hub = AgentHub::new();
     let rx = hub.event_receiver();
     let local_id = hub.spawn_session(SessionLaunchSpec {
-        provider,
-        binary,
         profile: Some(profile),
-        cwd,
         resume_remote_id: Some(String::from("claude-existing")),
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: vec![(
-            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
-            String::from("1"),
-        )],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        extra_env: no_quota_probe(),
+        ..launch_spec(provider, binary, cwd)
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut plan_seen = false;

@@ -21,7 +21,7 @@ creso-projects.workspace = true
 creso-ssh.workspace = true
 creso-terminal.workspace = true
 creso-ui-shared.workspace = true
-gpui-kit.workspace = true
+creso-kit.workspace = true
 num-traits.workspace = true
 tracing.workspace = true
 

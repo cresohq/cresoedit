@@ -4,11 +4,11 @@ mod layout;
 
 use crate::workspace::render_cx::RenderCx;
 use creso_core::{DocumentId, ImageToolbarPosition};
-use gpui_kit::InteractiveElement;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::Search;
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{
+use creso_kit::InteractiveElement;
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::Search;
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{
     Context, Div, ParentElement, Pixels, Point, StatefulInteractiveElement, Styled, Window, div,
     px, rems,
 };

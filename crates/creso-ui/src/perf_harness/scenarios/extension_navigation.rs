@@ -1,6 +1,6 @@
 //! Go to Definition, Find References, and Rename Symbol answered by a real extension process
 //! (the SDK's TODO Lint example).
-use gpui_kit::component::input::{GoToDefinition, Position};
+use creso_kit::component::input::{GoToDefinition, Position};
 
 use super::extension_fixture::{Extension, Fixture, wait};
 use super::extension_steps::stop_and_wait;
@@ -33,7 +33,7 @@ fn place_caret(h: &Harness, cx: &TestAppContext) {
     });
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn navigating_through_an_extension(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Navigation]);

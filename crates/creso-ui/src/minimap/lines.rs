@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use creso_core::Rope;
-use gpui_kit::component::input::RopeExt as _;
+use creso_kit::component::input::RopeExt as _;
 
 /// Columns past this one are not drawn. Wider minimaps than this would only show empty space.
 pub(crate) const MAX_COLUMNS: u16 = 240;

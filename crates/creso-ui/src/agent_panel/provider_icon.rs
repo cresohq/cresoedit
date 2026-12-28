@@ -4,7 +4,7 @@
 //! button has a fixed outer size, so the row stays even no matter how heavy a provider's mark is.
 
 use creso_agents::ProviderId;
-use gpui_kit::{Div, ParentElement, Styled, div, img, rems};
+use creso_kit::{Div, ParentElement, Styled, div, img, rems};
 
 /// Side length of a provider icon, in rems (chat tabs, settings cards, dock buttons).
 pub(crate) const PROVIDER_ICON_REMS: f32 = 1.5;

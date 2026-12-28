@@ -259,11 +259,6 @@ impl PermissionChoice {
     }
 }
 
-/// Whether `value` of the [`PERMISSION_OPTION_ID`] option lets the agent act without asking.
-pub fn permission_value_grants_approvals(value: &str) -> bool {
-    PermissionChoice::parse(value).is_some_and(PermissionChoice::grants_approvals)
-}
-
 const fn approval_value(approval: ApprovalMode) -> &'static str {
     match approval {
         ApprovalMode::Ask => ASK_VALUE,

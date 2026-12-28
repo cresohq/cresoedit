@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use creso_core::Rope;
 use creso_git::GutterChangeKind;
-use gpui_kit::component::input::RopeExt as _;
+use creso_kit::component::input::RopeExt as _;
 
 use super::layout::{MinimapLayout, Span, merge_spans};
 

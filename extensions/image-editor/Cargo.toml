@@ -1,6 +1,6 @@
 [package]
 name = "creso-image-editor"
-version = "2.0.2"
+version = "2.0.3"
 edition.workspace = true
 license.workspace = true
 publish = false
@@ -17,7 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 creso-extensions.workspace = true

@@ -5,20 +5,20 @@
 //! is used by runs. Own templates are global ([`PilotTemplates`]) and saved right away; the
 //! project's link to a template is saved with the rest of the form.
 
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement, Styled, Subscription, Window, div,
+};
 use creso_pilot::templates::is_builtin;
 use creso_pilot::{
     AppliedTemplate, EnvTemplate, EnvVar, PilotSettings, TemplateOp, UserTemplates, apply_template,
     builtin_templates, find_template, is_modified, template_label,
 };
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
-    ParentElement, Styled, Subscription, Window, div,
-};
 
 use super::settings_editor::{PilotSettingsEditor, SettingsForm};
 use super::user_templates::PilotTemplates;

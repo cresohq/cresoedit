@@ -8,7 +8,7 @@ use std::path::Path;
 
 use creso_git::{GitRepo, RepoSummary};
 
-use super::ops::{REMOTE, git_lock, remove_worktree_dir};
+use super::ops::{REMOTE, delete_local_branch, git_lock, remove_worktree_dir};
 
 /// Whether `status` shows work that only exists in the worktree. A detached `HEAD` (for example a
 /// rebase the agent was stopped in) counts as such.
@@ -23,8 +23,12 @@ pub(super) const fn is_uncommitted(status: &RepoSummary) -> bool {
 /// Removes what a run left at `worktree` and on the local `branch`, except work: uncommitted
 /// changes keep both, and commits that are not on `base` keep the branch.
 pub(super) fn clean_up_unfinished(project: &Path, worktree: &Path, branch: &str, base: &str) {
-    let Ok(repo) = GitRepo::discover(project) else {
-        return;
+    let repo = match GitRepo::discover(project) {
+        Ok(repo) => repo,
+        Err(err) => {
+            tracing::warn!(%err, "Creso Pilot could not tidy up after a run");
+            return;
+        }
     };
     let _git = git_lock();
     if has_uncommitted_work(worktree) {
@@ -36,7 +40,7 @@ pub(super) fn clean_up_unfinished(project: &Path, worktree: &Path, branch: &str,
         repo.commits_ahead(branch, &format!("{REMOTE}/{base}")),
         Ok(0)
     ) {
-        let _ = repo.delete_branch(branch, true);
+        delete_local_branch(&repo, branch);
     }
 }
 

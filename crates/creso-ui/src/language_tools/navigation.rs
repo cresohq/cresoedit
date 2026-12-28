@@ -22,8 +22,8 @@ use std::sync::Arc;
 use creso_core::DocumentId;
 use creso_extension_api::language::Locations;
 use creso_extensions::language_tools::{Navigation, PositionRequest};
-use gpui_kit::component::input::Rope;
-use gpui_kit::{AnyElement, App, Context, Entity, IntoElement as _, Subscription, Task};
+use creso_kit::component::input::Rope;
+use creso_kit::{AnyElement, App, Context, Entity, IntoElement as _, Subscription, Task};
 
 pub(crate) use self::find_references::on_find_references;
 pub(crate) use self::references_view::ReferencesView;
@@ -192,9 +192,9 @@ fn track(ws: &mut CresoWorkspace, task: Task<()>) {
 /// of `doc_id` offers them.
 pub(crate) fn add_menu_items(
     ws: &CresoWorkspace,
-    menu: gpui_kit::component::native_menu::NativeMenu,
+    menu: creso_kit::component::native_menu::NativeMenu,
     doc_id: DocumentId,
-) -> gpui_kit::component::native_menu::NativeMenu {
+) -> creso_kit::component::native_menu::NativeMenu {
     let references = offers(ws, doc_id, Some(Navigation::References));
     let rename = offers(ws, doc_id, None);
     if !references && !rename {
@@ -219,7 +219,7 @@ pub(crate) fn add_menu_items(
 /// Palette command: Find References.
 pub(crate) fn find_references_command(
     ws: &mut CresoWorkspace,
-    window: &mut gpui_kit::Window,
+    window: &mut creso_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     on_find_references(ws, &FindReferences, window, cx);
@@ -228,7 +228,7 @@ pub(crate) fn find_references_command(
 /// Palette command: Rename Symbol.
 pub(crate) fn rename_symbol_command(
     ws: &mut CresoWorkspace,
-    window: &mut gpui_kit::Window,
+    window: &mut creso_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     on_rename_symbol(ws, &RenameSymbol, window, cx);

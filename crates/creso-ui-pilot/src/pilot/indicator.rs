@@ -4,13 +4,13 @@
 use creso_ui_shared::render_span;
 use std::path::Path;
 
-use creso_pilot::{FleetMode, RunStep};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
+use creso_pilot::{FleetMode, RunStep};
 
 use super::{Follow, PilotHub, PilotProject};
 use crate::{WindowAction, WindowActions};

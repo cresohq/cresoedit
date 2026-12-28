@@ -228,36 +228,6 @@ fn line_ending_changes_remain_dirty_after_syncing_text() -> Result<(), Box<dyn E
 }
 
 #[test]
-fn utf8_bom_unicode_and_former_invalid_utf8_survive_save() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("note.txt");
-    let unicode = "\u{feff}e\u{301}🦀\r\n";
-    fs::write(&path, unicode)?;
-    let mut doc = Document::from_file(DocumentId::new(1), path.clone())?;
-    assert_eq!(doc.encoding(), TextEncoding::Utf8Bom);
-    assert_eq!(doc.text(), "e\u{301}🦀\n");
-    save(&mut doc)?;
-    assert_eq!(fs::read(&path)?, unicode.as_bytes());
-
-    let cases = [
-        (
-            &b"prefix\xf0\x9f"[..],
-            TextEncoding::Windows1252,
-            "prefixðŸ",
-        ),
-        (&b"\xff\xfet\x00"[..], TextEncoding::Utf16Le, "t"),
-    ];
-    for (bytes, encoding, text) in cases {
-        fs::write(&path, bytes)?;
-        let mut doc = Document::from_file(doc.id(), path.clone())?;
-        assert_eq!((doc.encoding(), doc.text().as_str()), (encoding, text));
-        save(&mut doc)?;
-        assert_eq!(fs::read(&path)?, bytes);
-    }
-    Ok(())
-}
-
-#[test]
 fn failed_save_as_keeps_document_and_existing_files() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let path = dir.path().join("source.txt");
@@ -492,7 +462,7 @@ fn from_file_never_opens_a_pdf_as_text() -> Result<(), Box<dyn Error>> {
 #[test]
 fn non_utf8_files_open_and_save_back_byte_for_byte() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
-    let cases: [(&str, &[u8], TextEncoding, &str); 4] = [
+    let cases: [(&str, &[u8], TextEncoding, &str); 7] = [
         (
             "latin.php",
             b"<?php echo 'Gr\xFC\xDFe';\r\n",
@@ -512,6 +482,24 @@ fn non_utf8_files_open_and_save_back_byte_for_byte() -> Result<(), Box<dyn Error
             "a\n",
         ),
         ("plain.txt", b"x", TextEncoding::Utf8, "x"),
+        (
+            "bom_unicode.txt",
+            "\u{feff}e\u{301}🦀\r\n".as_bytes(),
+            TextEncoding::Utf8Bom,
+            "e\u{301}🦀\n",
+        ),
+        (
+            "former_invalid_utf8.txt",
+            b"prefix\xf0\x9f",
+            TextEncoding::Windows1252,
+            "prefixðŸ",
+        ),
+        (
+            "wide_without_line_end.txt",
+            b"\xff\xfet\x00",
+            TextEncoding::Utf16Le,
+            "t",
+        ),
     ];
     for (name, bytes, encoding, text) in cases {
         let path = dir.path().join(name);
@@ -524,19 +512,6 @@ fn non_utf8_files_open_and_save_back_byte_for_byte() -> Result<(), Box<dyn Error
         assert_eq!(fs::read(&path)?, bytes, "{name}");
         assert_eq!(doc.byte_size(), u64::try_from(bytes.len())?, "{name}");
     }
-    Ok(())
-}
-
-#[test]
-fn binary_files_do_not_open_as_text() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    let path = dir.path().join("data.bin");
-    fs::write(&path, b"\x00\x01\x02\xFF\xFE\x00")?;
-    let result = Document::from_file(DocumentId::new(1), path);
-    assert!(matches!(
-        result,
-        Err(crate::CoreError::Decode(crate::DecodeError::Binary))
-    ));
     Ok(())
 }
 

@@ -5,12 +5,12 @@ use std::cell::Cell as StdCell;
 use std::rc::Rc;
 
 use creso_extensions::editors::{Align, Cell, CellText, Column, Input, Tone};
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Disableable as _;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::Disableable as _;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{
     AnyElement, App, Bounds, Context, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     MouseButton, ParentElement as _, Pixels, Render, SharedString, Styled as _, Window, div, px,
 };
@@ -41,7 +41,7 @@ impl Render for CustomEditorView {
             // ⌘F is also bound to Find in File, which wins over a binding of the grid. On the
             // root it also covers ⌘F typed in the prompt field.
             .on_action(
-                cx.listener(|this, _: &gpui_kit::component::input::Search, window, cx| {
+                cx.listener(|this, _: &creso_kit::component::input::Search, window, cx| {
                     this.on_find(window, cx);
                 }),
             )
@@ -354,7 +354,7 @@ impl CustomEditorView {
         char_width: f32,
         header: Option<&str>,
         cx: &App,
-    ) -> gpui_kit::Div {
+    ) -> creso_kit::Div {
         let theme = cx.theme();
         let width = self.layout.row_header_width;
         let row = div()
@@ -440,7 +440,7 @@ impl CustomEditorView {
 }
 
 /// The box of one cell: its width and alignment.
-fn cell_box(column: &Column, char_width: f32) -> gpui_kit::Div {
+fn cell_box(column: &Column, char_width: f32) -> creso_kit::Div {
     let cell = div()
         .flex()
         .flex_shrink_0()
@@ -457,11 +457,11 @@ fn cell_box(column: &Column, char_width: f32) -> gpui_kit::Div {
 
 /// `element` with the text and style of `content`. The cursor keeps its own colors.
 fn styled(
-    element: gpui_kit::Div,
+    element: creso_kit::Div,
     content: Option<&CellText>,
     cursor: bool,
     cx: &App,
-) -> gpui_kit::Div {
+) -> creso_kit::Div {
     let Some(content) = content else {
         return element;
     };

@@ -8,7 +8,7 @@
 mod job;
 
 use std::ffi::OsString;
-use std::io::{self, Read};
+use std::io::{self, Read, Write as _};
 use std::path::{Path, absolute};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,8 +33,7 @@ pub fn run_voice_guard_if_requested() -> Option<u8> {
     #[cfg(target_os = "linux")]
     if flag == tied::VOICE_PROGRAM_CLI_ARG {
         // Only comes back when the voice could not be started.
-        let _failed = tied::become_voice(args);
-        return Some(1);
+        return Some(failed(&tied::become_voice(args)));
     }
     if flag != VOICE_CLI_ARG {
         return None;
@@ -45,7 +44,13 @@ pub fn run_voice_guard_if_requested() -> Option<u8> {
     #[cfg(not(target_os = "linux"))]
     let command = voice_command(program.as_ref(), args);
     let ended = command.and_then(|command| guard(command, io::stdin()));
-    Some(u8::from(ended.is_err()))
+    Some(ended.map_or_else(|err| failed(&err), |()| 0))
+}
+
+/// Names the cause on the error output and returns the exit code.
+fn failed(err: &io::Error) -> u8 {
+    let _ = writeln!(io::stderr(), "CresoEdit voice: {err}");
+    1
 }
 
 /// The voice, run from its own folder.

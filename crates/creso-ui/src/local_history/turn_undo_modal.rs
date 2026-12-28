@@ -12,9 +12,9 @@ use std::sync::Arc;
 
 use creso_agents::LocalSessionId;
 use creso_history::{HistoryStore, RevertConflict, RevertPlan};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
     Context, Div, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
 };

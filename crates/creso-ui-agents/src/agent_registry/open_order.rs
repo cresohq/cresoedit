@@ -8,18 +8,8 @@
 //! times 1, 2, 3, … in that order, so later restarts keep it even after they get new messages.
 
 use std::cmp::Reverse;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::StoredChat;
-
-/// The current time in milliseconds since the UNIX epoch, the open time of a chat opened now.
-pub fn now_epoch_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
-}
 
 /// Orders the session list (oldest opened first) newest first for the fullscreen sidebar.
 ///

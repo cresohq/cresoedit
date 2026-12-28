@@ -1,12 +1,12 @@
 //! The line above a chat message: its author, the time, and what can be done with it.
 
 use creso_agents::{ChatMessage, ChatMessageRole};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{App, Div, ParentElement, Styled, div};
+use creso_kit::{App, Div, ParentElement, Styled, div};
 
 use super::formatting::message_time;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
@@ -127,7 +127,7 @@ impl AgentPanelView {
         let theme = cx.theme();
         let label = div()
             .text_xs()
-            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+            .font_weight(creso_kit::FontWeight::SEMIBOLD)
             .text_color(if is_user {
                 theme.primary
             } else {

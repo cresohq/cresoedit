@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use creso_core::{Document, DocumentId, DropZone};
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::workspace::projectless_probe::hooks;
@@ -20,7 +20,7 @@ fn asked_the_host(harness: &Harness, cx: &TestAppContext) -> bool {
         .is_some_and(|message| message.contains("main.rs") && message.contains("devbox"))
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn reopening_a_closed_remote_tab_asks_the_host(cx: &TestAppContext) {
     let harness = Harness::boot("reopen_remote_tab", OpenFile::Main, cx);
@@ -32,7 +32,7 @@ fn reopening_a_closed_remote_tab_asks_the_host(cx: &TestAppContext) {
     assert!(asked_the_host(&harness, cx));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn dropping_a_remote_file_on_the_editor_asks_the_host(cx: &TestAppContext) {
     let harness = Harness::boot("drop_remote_file", OpenFile::Main, cx);

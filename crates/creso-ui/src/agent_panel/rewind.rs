@@ -1,15 +1,13 @@
 //! Message actions for restoring a Codex conversation and its attributable file edits.
 
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use creso_agents::{
-    ChatMessage, ContextAttachment, LocalSessionId, RewindConflict, RewindPlan, RewindResult,
-};
+use crate::local_history::format::describe_conflicts;
+use creso_agents::{ChatMessage, ContextAttachment, LocalSessionId, RewindPlan, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{
+use creso_kit::component::input::TextareaState;
+use creso_kit::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, Entity, Focusable, WeakEntity, Window,
 };
 
@@ -276,7 +274,12 @@ impl CresoWorkspace {
                     "rewind-late-conflicts",
                     tr!("agents.rewind.some_files_changed_during_rewind"),
                 )
-                .detail(describe_conflicts(&result.late_conflicts))
+                .detail(describe_conflicts(
+                    result
+                        .late_conflicts
+                        .iter()
+                        .map(|conflict| (conflict.path.as_path(), &conflict.reason)),
+                ))
                 .primary(tr!("common.ok"))
                 .open(window, cx),
             );
@@ -423,7 +426,11 @@ fn confirm_rewind(
     }
     if !plan.conflicts().is_empty() {
         detail.push_str(tr!("agents.rewind.files_to_leave_as_they_are"));
-        detail.push_str(&describe_conflicts(plan.conflicts()));
+        detail.push_str(&describe_conflicts(
+            plan.conflicts()
+                .iter()
+                .map(|conflict| (conflict.path.as_path(), &conflict.reason)),
+        ));
     }
     let action = rewind_action(plan.file_count(), !plan.conflicts().is_empty(), edit);
     let answer = crate::modals::ConfirmDialog::new(
@@ -458,14 +465,6 @@ fn rewind_status(result: &RewindResult) -> String {
         status.push_str(tr!("agents.rewind.unrecorded_tool_changes_may_still_be"));
     }
     status
-}
-
-fn describe_conflicts(conflicts: &[RewindConflict]) -> String {
-    let mut list = String::new();
-    for conflict in conflicts {
-        let _ = writeln!(list, "{} — {}", conflict.path.display(), conflict.reason);
-    }
-    list
 }
 
 #[expect(

@@ -5,7 +5,7 @@
 //! baseline entry.
 
 use creso_i18n::tr;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::ActiveModal;
@@ -20,7 +20,7 @@ fn pilot_state(harness: &Harness, cx: &TestAppContext) -> (bool, bool) {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_pilot_shortcut_opens_creso_pilot_and_closes_it_again(cx: &mut TestAppContext) {
     let harness = Harness::boot("pilot_shortcut", OpenFile::Main, cx);
@@ -42,7 +42,7 @@ fn the_pilot_shortcut_opens_creso_pilot_and_closes_it_again(cx: &mut TestAppCont
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_pilot_shortcut_only_says_why_while_pilot_is_turned_off(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -60,7 +60,7 @@ fn the_pilot_shortcut_only_says_why_while_pilot_is_turned_off(cx: &mut TestAppCo
     assert_eq!(notice, Some(String::from(tr!("pilot.project.turned_off"))));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn quick_open_still_opens_with_its_second_default_key(cx: &mut TestAppContext) {
     let harness = Harness::boot("quick_open_second_key", OpenFile::Main, cx);

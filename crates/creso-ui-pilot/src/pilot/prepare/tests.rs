@@ -9,10 +9,7 @@ use super::{Checkout, Prepared, prepare_checkout};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-pub(in crate::pilot) fn git(
-    dir: &Path,
-    args: &[&str],
-) -> Result<String, Box<dyn std::error::Error>> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, Box<dyn std::error::Error>> {
     let out = Command::new("git")
         .args([
             "-c",
@@ -59,6 +56,29 @@ pub(in crate::pilot) fn setup(root: &Path) -> Result<Checkout, Box<dyn std::erro
         retry: false,
         chat_title: String::from("Pilot #7: Add x"),
     })
+}
+
+/// A stand-in for `gh` in `dir`. It appends its arguments to `dir/log` and answers with `arms`,
+/// the arms of a shell `case` over its first two arguments.
+#[cfg(unix)]
+pub(crate) fn fake_gh(
+    dir: &Path,
+    arms: &str,
+) -> Result<creso_github::GhCli, Box<dyn std::error::Error>> {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let binary = dir.join("gh");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" | head -1 >> '{}'\ncase \"$1 $2\" in\n{arms}\nesac\n",
+        dir.join("log").display()
+    );
+    // Written under another name: a file still open for writing cannot be started.
+    let draft = dir.join("gh.draft");
+    fs::write(&draft, script)?;
+    fs::set_permissions(&draft, fs::Permissions::from_mode(0o755))?;
+    fs::rename(&draft, &binary)?;
+    Ok(creso_github::GhCli::new(binary, Some(dir.to_path_buf())))
 }
 
 fn fresh() -> Prepared {

@@ -11,14 +11,20 @@
 //! usually lands before they come into view, and a row whose body is still parsing is reported
 //! as not ready, which keeps its height provisional in the list. Short finished bodies keep the
 //! element's own state: they are parsed in the frame that draws them.
+//!
+//! A held state is large (the parsed text and its shaped lines), so only the rows near the visible
+//! ones keep theirs ([`TimelineMarkdown::keep_near`]). Of a dropped row, the heights of its blocks
+//! are remembered. When it comes back, it is parsed before it is drawn and gets those heights
+//! ([`TimelineMarkdown::settle`]), so it is as tall as before from its first frame on and lays out
+//! only the blocks in view.
 
 use std::collections::HashMap;
 use std::ops::Range;
 
 use creso_agents::{ChatMessage, ChatMessageRole};
-use gpui_kit::base::text::MAX_SYNC_FULL_REPLACE_BYTES;
-use gpui_kit::component::text::TextViewState;
-use gpui_kit::{App, AppContext as _, Entity};
+use creso_kit::base::text::{MAX_SYNC_FULL_REPLACE_BYTES, MeasuredBlocks};
+use creso_kit::component::text::TextViewState;
+use creso_kit::{App, AppContext as _, Entity, Window};
 
 use super::super::markdown::linkify_markdown_urls;
 use super::super::user_markdown::{UserBodyDisplay, user_body_display};
@@ -113,19 +119,34 @@ struct HeldPart {
     part: MarkdownPart,
     text: String,
     state: Entity<TextViewState>,
+    /// The heights the blocks had before the row was dropped, until it is drawn again.
+    measured: Option<MeasuredBlocks>,
 }
 
 struct HeldRow {
     key: RowKey,
     streaming: bool,
     parts: Vec<HeldPart>,
+    /// The row was dropped, is held again, and was not drawn since.
+    returning: bool,
+}
+
+/// What is left of a row that went too far from the visible ones.
+struct DroppedRow {
+    key: RowKey,
+    blocks: Vec<(MarkdownPart, MeasuredBlocks)>,
 }
 
 /// The Markdown states of a timeline's rows, by message, and which message each row shows.
 #[derive(Default)]
 pub(in crate::agent_panel) struct TimelineMarkdown {
     by_message: HashMap<u64, HeldRow>,
+    dropped: HashMap<u64, DroppedRow>,
     message_at_row: HashMap<usize, u64>,
+    /// What changed in rows around the drawn ones, until the frame is drawn.
+    waiting: Vec<RowUpdate>,
+    /// The rows [`Self::keep_near`] last kept.
+    kept: Range<usize>,
 }
 
 /// A row's message and how the row shows it.
@@ -154,7 +175,7 @@ impl TimelineMarkdown {
     /// `message_at` gives the message a row shows. Unchanged finished messages cost a comparison.
     pub(super) fn updates<'a>(
         &self,
-        rows: Range<usize>,
+        rows: impl Iterator<Item = usize>,
         message_at: impl Fn(usize) -> Option<RowMessage<'a>>,
     ) -> Vec<RowUpdate> {
         rows.filter_map(|row| {
@@ -195,11 +216,42 @@ impl TimelineMarkdown {
                 Some(update) => self.sync_row(row, update, cx),
                 None => {
                     if let Some(msg_id) = self.message_at_row.remove(&row) {
-                        self.by_message.remove(&msg_id);
+                        self.forget(msg_id);
                     }
                 }
             }
         }
+    }
+
+    /// Applies the update of the row `drawn` and lets those of other rows wait. Returns whether
+    /// the caller has to run [`Self::apply_waiting`] after the frame.
+    pub(super) fn apply_drawn(
+        &mut self,
+        drawn: usize,
+        updates: Vec<RowUpdate>,
+        cx: &mut App,
+    ) -> bool {
+        let was_waiting = !self.waiting.is_empty();
+        let (now, later) = updates.into_iter().partition(|update| update.row == drawn);
+        self.apply(now, cx);
+        self.waiting.extend::<Vec<_>>(later);
+        !was_waiting && !self.waiting.is_empty()
+    }
+
+    /// Whether an update of `row` waits for the end of the frame.
+    pub(super) fn is_waiting(&self, row: usize) -> bool {
+        self.waiting.iter().any(|update| update.row == row)
+    }
+
+    pub(super) fn apply_waiting(&mut self, cx: &mut App) {
+        let updates = std::mem::take(&mut self.waiting);
+        self.apply(updates, cx);
+    }
+
+    /// Forgets a message that is gone.
+    fn forget(&mut self, msg_id: u64) {
+        self.by_message.remove(&msg_id);
+        self.dropped.remove(&msg_id);
     }
 
     /// Whether `row` already holds what `key` describes, so it needs no update.
@@ -221,23 +273,37 @@ impl TimelineMarkdown {
         if let Some(previous) = self.message_at_row.insert(row, key.msg_id)
             && previous != key.msg_id
         {
-            self.by_message.remove(&previous);
+            self.forget(previous);
         }
-        let mut old_parts = self
+        let (mut old_parts, was_returning) = self
             .by_message
             .remove(&key.msg_id)
-            .map_or_else(Vec::new, |held| held.parts);
+            .map_or_else(Default::default, |held| (held.parts, held.returning));
+        let dropped = self.dropped.remove(&key.msg_id);
+        let returning = was_returning || dropped.is_some();
+        // Another text, or the same with other parts shown, has other heights.
+        let mut blocks = dropped
+            .filter(|dropped| dropped.key == key && !streaming)
+            .map_or_else(Vec::new, |dropped| dropped.blocks);
         let parts = parts
             .into_iter()
             .map(|(part, text)| {
                 let Some(position) = old_parts.iter().position(|held| held.part == part) else {
                     let state = cx.new(|cx| TextViewState::markdown(&text, cx));
-                    return HeldPart { part, text, state };
+                    let measured = (blocks.iter().position(|(measured, _)| *measured == part))
+                        .map(|index| blocks.swap_remove(index).1);
+                    return HeldPart {
+                        part,
+                        text,
+                        state,
+                        measured,
+                    };
                 };
                 let mut held = old_parts.swap_remove(position);
                 if held.text != text {
                     held.state.update(cx, |state, cx| state.set_text(&text, cx));
                     held.text = text;
+                    held.measured = None;
                 }
                 held
             })
@@ -248,17 +314,85 @@ impl TimelineMarkdown {
                 key,
                 streaming,
                 parts,
+                returning,
             },
         );
     }
 
+    /// Readies `row` for drawing. A row that was dropped has its old height from here on: a parse
+    /// still pending is finished, and its blocks get the heights they had. Any other row is left
+    /// alone.
+    pub(super) fn settle(&mut self, row: usize, cx: &mut App) {
+        let Some(held) = (self.message_at_row.get(&row))
+            .and_then(|msg_id| self.by_message.get_mut(msg_id))
+            .filter(|held| held.returning)
+        else {
+            return;
+        };
+        held.returning = false;
+        for part in &mut held.parts {
+            let measured = part.measured.take();
+            part.state.update(cx, |state, cx| {
+                state.finish_parsing(cx);
+                if let Some(measured) = measured {
+                    state.set_measured_blocks(measured);
+                }
+            });
+        }
+    }
+
+    /// Drops the states of all rows outside `near`, the rows close to the visible ones, except
+    /// those with a selection or the focus. Costs a comparison while `near` stays the same.
+    pub(super) fn keep_near(&mut self, near: Range<usize>, window: &Window, cx: &App) {
+        if self.kept == near {
+            return;
+        }
+        for (row, msg_id) in &self.message_at_row {
+            if near.contains(row) {
+                continue;
+            }
+            let in_use = |part: &HeldPart| {
+                let state = part.state.read(cx);
+                state.is_in_selection(cx) || state.focus_handle().is_focused(window)
+            };
+            // A row without held bodies is only a key.
+            let droppable = (self.by_message.get(msg_id))
+                .is_some_and(|held| !held.parts.is_empty() && !held.parts.iter().any(in_use));
+            if !droppable {
+                continue;
+            }
+            if let Some(held) = self.by_message.remove(msg_id) {
+                let blocks = (held.parts.into_iter())
+                    .map(|part| {
+                        let measured = (part.measured)
+                            .unwrap_or_else(|| part.state.read(cx).measured_blocks());
+                        (part.part, measured)
+                    })
+                    .collect();
+                let key = held.key;
+                self.dropped.insert(*msg_id, DroppedRow { key, blocks });
+            }
+        }
+        self.kept = near;
+    }
+
+    /// How many messages hold a state.
+    #[cfg(test)]
+    pub(super) fn held_messages(&self) -> usize {
+        (self.by_message.values())
+            .filter(|held| !held.parts.is_empty())
+            .count()
+    }
+
     /// Forgets the rows from `count` on, after messages were removed.
     pub(super) fn truncate(&mut self, count: usize) {
-        let by_message = &mut self.by_message;
+        self.waiting.retain(|update| update.row < count);
+        let (by_message, dropped) = (&mut self.by_message, &mut self.dropped);
         self.message_at_row.retain(|row, msg_id| {
             let keep = *row < count;
             if !keep {
                 by_message.remove(msg_id);
+                dropped.remove(msg_id);
             }
             keep
         });
@@ -276,13 +410,15 @@ impl TimelineMarkdown {
 
     /// Whether `row` has its final height: none of its held bodies waits for a background parse.
     /// A streaming row is always ready: it is at the bottom, drawn every frame, and keeps
-    /// its previous document on screen while the next one parses.
+    /// its previous document on screen while the next one parses. So is a row coming back: the
+    /// list still has its height, and [`Self::settle`] parses it before it is drawn.
     pub(super) fn row_ready(&self, row: usize, cx: &App) -> bool {
         self.message_at_row
             .get(&row)
             .and_then(|msg_id| self.by_message.get(msg_id))
             .is_none_or(|held| {
                 held.streaming
+                    || held.returning
                     || held
                         .parts
                         .iter()

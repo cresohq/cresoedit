@@ -1,10 +1,10 @@
 //! Automatic color-literal previews (and picker) for every open editor buffer.
 //!
-//! # Layout strategy (host-side, until gpui-kit has space-taking inlays)
+//! # Layout strategy (host-side, until creso-kit has space-taking inlays)
 //!
 //! The Color Picker **extension** is a color language tool: it reports the
 //! literals (see [`crate::language_tools::colors`]) and formats picked colors.
-//! Chips are drawn by the host. True before-content inlays are not in gpui-kit yet, so we
+//! Chips are drawn by the host. True before-content inlays are not in creso-kit yet, so we
 //! reserve the measured whitespace cell immediately before a quoted (or bare)
 //! color — typically the space in `: "#rrggbb"` — and paint the chip inside
 //! that cell. Quote and hex stay fully visible; overlap with the color string
@@ -17,13 +17,12 @@ mod swatch;
 
 use creso_core::DocumentId;
 use creso_extension_api::language::ColorDecoration;
-use gpui_kit::base::HslaSliders;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::color_picker::ColorPickerState;
-use gpui_kit::component::input::{Input, InputState};
-use gpui_kit::component::slider::Slider;
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
+use creso_kit::base::{ColorPickerState, HslaSliders};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Input, InputState};
+use creso_kit::component::slider::Slider;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
     AnyElement, App, AppContext as _, AvailableSpace, Context, Entity, Hsla, InteractiveElement,
     IntoElement, MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement,
     Styled, WeakEntity, Window, canvas, div, hsla, linear_color_stop, linear_gradient,
@@ -147,7 +146,7 @@ fn color_slider_row(
                 .w(px(14.0))
                 .flex_shrink_0()
                 .text_xs()
-                .font_weight(gpui_kit::FontWeight::MEDIUM)
+                .font_weight(creso_kit::FontWeight::MEDIUM)
                 .text_color(muted)
                 .child(label),
         )
@@ -280,7 +279,7 @@ fn color_picker_header(
                 .child(
                     div()
                         .text_xs()
-                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .font_weight(creso_kit::FontWeight::MEDIUM)
                         .text_color(muted)
                         .flex_shrink_0()
                         .child(tr!("app.color_preview.hex")),

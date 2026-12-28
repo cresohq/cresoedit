@@ -3,13 +3,13 @@
 use crate::workspace::render_cx::RenderCx;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs_signed;
 use creso_core::{Document, DocumentId, PaneId};
 use creso_git::{FileBlame, LineBlame};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{
     AnyElement, AvailableSpace, Bounds, Context, IntoElement as _, ParentElement as _, Pixels,
     Styled as _, Window, canvas, div, point, px, size,
 };
@@ -171,15 +171,6 @@ pub(crate) fn format_inline_blame(blame: LineBlame<'_>, now_secs: i64) -> String
     }
 }
 
-/// Current wall-clock timestamp in Unix seconds.
-fn current_unix_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|dur| i64::try_from(dur.as_secs()).ok())
-        .unwrap_or(0)
-}
-
 /// Computes the horizontal origin and available width for the inline blame label.
 ///
 /// Returns `None` when the line anchor lies outside the visible viewport or when there is not
@@ -316,12 +307,23 @@ impl CresoWorkspace {
             let fetched = cx
                 .background_executor()
                 .spawn(async move {
-                    let head_bytes = repo.head_file_bytes(&rel_path).ok().flatten()?;
+                    let unread = |err: &creso_git::GitError| {
+                        tracing::debug!(%err, "Could not load the blame of a file");
+                    };
+                    let head_bytes = repo
+                        .head_file_bytes(&rel_path)
+                        .inspect_err(unread)
+                        .ok()
+                        .flatten()?;
                     if head_bytes.len() > MAX_BLAME_FILE_BYTES {
                         return None;
                     }
                     let head_text = encoding.decode_lossy(&head_bytes);
-                    let head_blame = repo.blame_head_file(&rel_path).ok().flatten()?;
+                    let head_blame = repo
+                        .blame_head_file(&rel_path)
+                        .inspect_err(unread)
+                        .ok()
+                        .flatten()?;
                     let shared_head: Arc<str> = match existing_head {
                         Some(existing) if *existing == *head_text => existing,
                         _ => Arc::<str>::from(head_text),
@@ -413,7 +415,7 @@ impl CresoWorkspace {
                     let anchor = editor.range_to_bounds(&(line_end..line_end))?;
                     let viewport = bounds.intersect(&editor.input_bounds());
                     let label_bounds = blame_label_bounds(viewport, anchor, ui_scale)?;
-                    let label = format_inline_blame(line_blame, current_unix_secs());
+                    let label = format_inline_blame(line_blame, unix_secs_signed());
                     let color = cx.theme().muted_foreground.opacity(0.6);
                     let label_size = px((font_size * ui_scale * 0.9).max(10.0));
 

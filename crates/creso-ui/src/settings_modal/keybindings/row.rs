@@ -1,8 +1,8 @@
 //! One row of Settings → Shortcuts: the action, a badge per key (click to record it again, ×
 //! to remove it), "+" for a further key, and ↺ back to the defaults.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };

@@ -1,8 +1,8 @@
 //! Settings → Environments: the current project's named environments.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use super::manage_page::ManagePage;
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, div};
 
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_page};
@@ -47,34 +47,21 @@ pub(super) fn render_settings_environments(
         );
         return settings_page([section.finish(muted)]);
     }
-    match &settings.environments {
-        Some(editor) if section.query().is_empty() && query.is_empty() => {
-            section.child(div().text_xs().text_color(muted).child(PRECEDENCE.text()));
-            section.child(editor.clone());
-        }
-        _ => section.row(
-            tr_key!("settings.environments.manage_environments"),
-            KEYWORDS,
-            |label| {
-                ws.render_setting_row(
-                    label,
-                    PRECEDENCE.text(),
-                    Button::new("settings-environments-manage")
-                        .small()
-                        .primary()
-                        .label(tr!("settings.shared.manage"))
-                        .on_click(cx.listener(|ws, _, window, cx| {
-                            crate::environments::choose(
-                                ws,
-                                crate::environments::EnvironmentChoice::Manage,
-                                window,
-                                cx,
-                            );
-                        })),
-                    cx,
-                )
-            },
-        ),
-    }
+    let editor = settings.environments.as_ref().filter(|_| query.is_empty());
+    let page = ManagePage {
+        about: PRECEDENCE,
+        manage: tr_key!("settings.environments.manage_environments"),
+        id: "settings-environments-manage",
+        keywords: KEYWORDS,
+        open: |ws, window, cx| {
+            crate::environments::choose(
+                ws,
+                crate::environments::EnvironmentChoice::Manage,
+                window,
+                cx,
+            );
+        },
+    };
+    page.fill(ws, &mut section, editor, cx);
     settings_page([section.finish(muted)])
 }

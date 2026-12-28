@@ -1,8 +1,8 @@
 use creso_core::LanguageId;
 use creso_core::icon_pack::FolderIconStyle;
+use creso_kit::component::{ActiveTheme, Icon, IconName};
+use creso_kit::{AnyElement, App, IntoElement, Styled, img, rems};
 use creso_projects::FlatTreeRow;
-use gpui_kit::component::{ActiveTheme, Icon, IconName};
-use gpui_kit::{AnyElement, App, IntoElement, Styled, img, rems};
 use std::path::Path;
 use std::sync::Arc;
 

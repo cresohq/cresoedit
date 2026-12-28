@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{
+use creso_kit::{
     Bounds, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
     ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
 };
@@ -17,7 +17,7 @@ fn share(image: Bounds<Pixels>, position: Point<Pixels>) -> (f32, f32) {
     )
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn zooming_and_dragging_an_image(cx: &TestAppContext) {
     let harness = Harness::boot("zooming_and_dragging_an_image", OpenFile::Main, cx);

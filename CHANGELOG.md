@@ -20,6 +20,28 @@ announcement start with these bullets.
 
 - The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
 
+### Performance
+
+- **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
+- **Less graphics memory after scrolling in large windows:** three seconds after the last scroll, a window gives back the memory it used to scroll smoothly. On Linux, that is about 32 MB after scrolling a Markdown preview in a 4K window. Archiving a chat does the same at once.
+- **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
+- **Less memory while reading long chats:** a chat now keeps only the long answers near the visible ones ready to draw, not every one you scrolled past. After scrolling over 180 messages with long answers on Linux, CresoEdit needs about 30 MB less memory, and scrolling on hardly adds any more. Answers you scroll back to look the same and stay in the same place.
+- **Less memory with a project open:** the list of symbols behind **Go to Symbol**, **Go to Definition**, and the completion menu is stored more compactly. With CresoEdit's own source code open (about 69,000 symbols), CresoEdit needs about 10 MB less memory on Linux. The results are the same.
+- **Smaller app:** CresoEdit no longer contains two versions of its WebAssembly engine, or code for image formats it never opened. On Linux, the program is about 9 MB smaller and needs about 10 MB less memory. Your extensions, language packs, and image formats work as before.
+
+### Fixes
+
+- **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
+  - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.
+  - The Git panel says when it is out of date because Git could not read the repository, and keeps the branches, commits, and stashes it had. An open diff says when it could not be refreshed. A picture that cannot be read no longer looks deleted.
+  - A pull request says when its changes or the comments on its code could not be loaded.
+  - Local History shows **changes unknown** for versions it cannot read, instead of 0 changed lines.
+  - Creso Pilot says when its results, manual tests, or `workflow.md` cannot be read, when a merged issue could not be closed, and when it could not check an agent's commits, instead of "No changes were committed".
+  - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
+  - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
+- **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
+- **More causes in the log:** many errors that left no trace before are now in the log with their cause.
+
 ## 4.6.0
 
 ### Highlights

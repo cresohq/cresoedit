@@ -6,8 +6,8 @@ use super::model::GitRepoModel;
 use super::submodules::scoped_row_id;
 use super::view::GitPanelCx;
 use creso_git::CommitNode;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     App, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
     div, prelude::FluentBuilder as _, px,
 };
@@ -135,9 +135,9 @@ impl GitPanelCx<'_> {
         repo_root: &Path,
         index: usize,
         node: &CommitNode,
-        fg: gpui_kit::Hsla,
-        muted: gpui_kit::Hsla,
-        hover: gpui_kit::Hsla,
+        fg: creso_kit::Hsla,
+        muted: creso_kit::Hsla,
+        hover: creso_kit::Hsla,
     ) -> impl IntoElement {
         let row_id = scoped_row_id(slot, index);
         let hash = node.hash.clone();

@@ -4,8 +4,7 @@ The macOS bundle and the Linux and Windows packages contain the generated
 Cargo dependency notices and these additional license texts. Check the upstream notices when
 updating the corresponding dependencies.
 
-- `Lucide.txt` comes from `LICENSE-LUCIDE` in the published `gpui-kit-assets`
-  0.12.0 crate. It covers the bundled Lucide and Feather icons.
+- `Lucide.txt` is a copy of `kit/creso-kit-assets/LICENSE-LUCIDE`. It covers the bundled Lucide and Feather icons.
 - `whisper.cpp.txt` comes from `whisper.cpp/LICENSE` in the published
   `whisper-rs-sys` 0.15.0 crate. It covers the vendored native implementation and
   `cresoedit-whisper` of the Linux and Windows packages, built from the whisper.cpp commit pinned in

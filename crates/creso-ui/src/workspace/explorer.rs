@@ -4,8 +4,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use creso_kit::{Context, ScrollStrategy, Task, Window, point, px};
 use creso_projects::{ExplorerChanges, ExplorerTree, FlatTreeRow, read_explorer_directory};
-use gpui_kit::{Context, ScrollStrategy, Task, Window, point, px};
 
 use super::CresoWorkspace;
 

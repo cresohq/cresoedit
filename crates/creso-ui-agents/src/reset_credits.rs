@@ -17,8 +17,8 @@ use creso_agents::{
     AccountProfile, ProviderId, ResetCredits, new_idempotency_key, read_codex_rate_limits,
     redeem_codex_reset_credit,
 };
+use creso_kit::{App, BorrowAppContext, Global};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::{debug, info};
 
 use crate::agent_registry::AgentRegistry;

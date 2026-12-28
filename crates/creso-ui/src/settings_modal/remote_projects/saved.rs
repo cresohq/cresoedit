@@ -8,11 +8,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::RemoteAccessConfig;
+use creso_kit::Context;
 use creso_projects::ProjectEntry;
-use gpui_kit::Context;
 
 use crate::app_state;
-use crate::modals::ActiveModal;
 use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
@@ -90,10 +89,9 @@ pub(super) fn probe_existing_roots(roots: Vec<PathBuf>) -> HashSet<PathBuf> {
 }
 
 fn saved_folders_mut(ws: &mut CresoWorkspace) -> Option<&mut SavedProjectFolders> {
-    match &mut ws.modal.active {
-        Some(ActiveModal::Settings(settings)) => Some(&mut settings.remote_saved_folders),
-        _ => None,
-    }
+    ws.modal
+        .settings_mut()
+        .map(|settings| &mut settings.remote_saved_folders)
 }
 
 /// Checks which saved project folders exist on the background executor and stores the result

@@ -1,15 +1,14 @@
 //! Rendering of extension pick lists and forms, in the Quick Open look.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, Textarea};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
-    AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
+    Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
-use super::view::{Body, Control, DialogView, FormBody, PickBody};
+use super::view::{Body, DialogView, FormBody, PickBody};
 use creso_ui_shared::actions::{ModalSelectNext, ModalSelectPrev};
 
 const CARD_WIDTH_PX: f32 = 560.0;
@@ -32,7 +31,7 @@ impl Render for DialogView {
                 Self::render_pick(body, cx),
             ),
             Body::Form(body) => (
-                body.input.title.clone(),
+                body.title.clone(),
                 tr!("extensions.extension_dialogs.enter_to_submit_esc"),
                 Self::render_form(body, cx),
             ),
@@ -221,40 +220,12 @@ impl DialogView {
     }
 
     fn render_form(body: &FormBody, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let mut column = div().flex().flex_col().gap_3().p_4();
-        for (index, (field, control)) in body.input.fields.iter().zip(&body.controls).enumerate() {
-            let label = div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(field.label.clone());
-            let widget: AnyElement = match control {
-                Control::Line(state) => Input::new(state).into_any_element(),
-                Control::Area(state) => Textarea::new(state).into_any_element(),
-                Control::Checked(checked) => Checkbox::new(("extension-dialog-check", index))
-                    .label(field.label.clone())
-                    .checked(*checked)
-                    .on_click(cx.listener(move |this, checked: &bool, _, cx| {
-                        this.set_checked(index, *checked, cx);
-                    }))
-                    .into_any_element(),
-                Control::Choice(choice) => Self::render_choice(field, index, *choice, cx),
-            };
-            let mut row = div().flex().flex_col().gap_1();
-            if !matches!(control, Control::Checked(_)) {
-                row = row.child(label);
-            }
-            row = row.child(widget);
-            if let Some(Some(error)) = body.errors.get(index) {
-                row = row.child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.danger)
-                        .child(error.clone()),
-                );
-            }
-            column = column.child(row);
-        }
+        let column = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .children(body.form.render_fields(cx));
         column.child(
             div()
                 .flex()
@@ -276,30 +247,5 @@ impl DialogView {
                         .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                 ),
         )
-    }
-
-    fn render_choice(
-        field: &creso_extension_api::dialog::Field,
-        index: usize,
-        choice: Option<usize>,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let creso_extension_api::dialog::FieldKind::Choice { options } = &field.kind else {
-            return div().into_any_element();
-        };
-        let mut row = div().flex().flex_row().flex_wrap().gap_1();
-        for (option, label) in options.iter().enumerate() {
-            let id = ("extension-dialog-choice", index * 1000 + option);
-            let button = Button::new(id)
-                .xsmall()
-                .label(label.clone())
-                .on_click(cx.listener(move |this, _, _, cx| this.choose(index, option, cx)));
-            row = row.child(if choice == Some(option) {
-                button.primary()
-            } else {
-                button.ghost()
-            });
-        }
-        row.into_any_element()
     }
 }

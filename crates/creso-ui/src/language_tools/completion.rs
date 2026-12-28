@@ -16,10 +16,10 @@ use std::sync::Arc;
 use creso_core::{DocumentId, Rope, identifier_prefix, is_word_char};
 use creso_extension_api::language::{CompleteParams, CompletionItem};
 use creso_extensions::language_tools::{CompletionRequest, LanguageTools, cursor_line};
+use creso_kit::base::input::CompletionInsertion;
 use futures_util::StreamExt as _;
 use futures_util::future::{Either, select};
 use futures_util::stream::FuturesUnordered;
-use gpui_kit::base::input::CompletionInsertion;
 use lsp_types::{CompletionItem as MenuItem, CompletionItemKind};
 use serde::{Deserialize, Serialize};
 

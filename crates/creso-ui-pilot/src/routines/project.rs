@@ -3,12 +3,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs_signed;
+use creso_kit::{Context, Task};
 use creso_pilot::PilotStore;
 use creso_pilot::routine::next_run::DuePlan;
 use creso_pilot::routine::{Routine, RunRecord, RunResult, earliest_next_run, settle_interrupted};
-use gpui_kit::{Context, Task};
 use jiff::tz::TimeZone;
 
 use super::RoutinesHub;
@@ -19,12 +19,6 @@ use crate::pilot::save_queue::CoalescedSave;
 
 /// Wait before looking again when a project's chats are still loading.
 const STORE_WAIT_SECS: i64 = 5;
-
-pub(crate) fn now_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
-}
 
 pub struct RoutineProject {
     pub(crate) project: PathBuf,
@@ -105,7 +99,7 @@ impl RoutineProject {
                         return;
                     }
                 };
-                let settled = settle_interrupted(&mut routines, now_secs());
+                let settled = settle_interrupted(&mut routines, unix_secs_signed());
                 project.routines = Some(routines);
                 if settled {
                     project.save(cx);
@@ -224,7 +218,7 @@ impl RoutineProject {
         let Some(routines) = self.routines.as_mut() else {
             return;
         };
-        routine.reschedule_from(now_secs());
+        routine.reschedule_from(unix_secs_signed());
         if let Some(existing) = routines.iter_mut().find(|r| r.id == routine.id) {
             routine.history = std::mem::take(&mut existing.history);
             routine.scheduled_runs = existing.scheduled_runs;
@@ -263,7 +257,7 @@ impl RoutineProject {
         }
         routine.paused = paused;
         if !paused {
-            routine.reschedule_from(now_secs());
+            routine.reschedule_from(unix_secs_signed());
         }
         self.save(cx);
         self.changed(cx);
@@ -274,7 +268,7 @@ impl RoutineProject {
         let Some(routines) = self.routines.as_ref() else {
             return;
         };
-        let now = now_secs();
+        let now = unix_secs_signed();
         let tz = TimeZone::system();
         let plans: Vec<(String, DuePlan)> = routines
             .iter()
@@ -352,7 +346,7 @@ impl RoutineProject {
         let Some(routines) = self.routines.as_mut() else {
             return;
         };
-        let now = now_secs();
+        let now = unix_secs_signed();
         let mut changed = false;
         for run in routines.iter_mut().filter_map(Routine::running_mut) {
             run.result = RunResult::Stopped;

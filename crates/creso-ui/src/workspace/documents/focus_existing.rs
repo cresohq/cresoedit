@@ -1,7 +1,7 @@
 //! Focusing a file that is already open instead of loading it again.
 
 use creso_core::DocumentId;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::PreviewCaret;
 use crate::workspace::CresoWorkspace;

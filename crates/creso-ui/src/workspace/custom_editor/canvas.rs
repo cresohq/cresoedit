@@ -17,7 +17,7 @@ use creso_extensions::ExtensionError;
 use creso_extensions::editors::{
     CanvasUpdate, Changed, OpenDocument, Overlay, PageSize, TilePixels, TileRequest,
 };
-use gpui_kit::{Context, RenderImage};
+use creso_kit::{Context, RenderImage};
 
 use self::cache::{Ticket, TileCache};
 use self::layout::{CanvasLayout, TileKey};

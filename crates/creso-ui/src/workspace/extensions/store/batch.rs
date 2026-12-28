@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use creso_extensions::addons::{InstalledAddon, Release, StoreCatalog};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::Change;
 use crate::workspace::CresoWorkspace;

@@ -4,14 +4,14 @@
 use std::path::Path;
 
 use creso_core::AppConfig;
+use creso_kit::{App, BorrowAppContext, WindowId};
 use creso_projects::{ProjectEntry, ProjectError, ProjectStore};
-use gpui_kit::{AnyWindowHandle, App, BorrowAppContext, WeakEntity, WindowId};
 use tracing::warn;
 
-use super::AppState;
+use super::{AppState, open_windows, open_windows_where};
 use crate::actions::rebind_keys;
 use crate::theme::{CustomThemeSet, ThemeCatalog};
-use crate::workspace::{CresoWorkspace, StartupNotice};
+use crate::workspace::StartupNotice;
 
 /// Returns a reference to the shared [`ThemeCatalog`].
 pub(crate) fn themes(cx: &App) -> &ThemeCatalog {
@@ -40,7 +40,7 @@ pub(crate) fn remember_git_commit_message(repo_root: &Path, message: &str, cx: &
 ///
 /// Sibling windows keep their own panel layout and UI zoom (sidebar / agent dock /
 /// terminal sizes, visibility, and `ui_scale`) via [`AppConfig::preserve_window_layout`]
-/// inside [`CresoWorkspace::sync_shared_config`].
+/// inside [`CresoWorkspace::sync_shared_config`](crate::workspace::CresoWorkspace::sync_shared_config).
 pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConfig, cx: &mut App) {
     persist_config_from(Some(origin_window), config, cx);
 }
@@ -72,19 +72,13 @@ fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &
     if !cx.has_global::<AppState>() {
         return;
     }
-    let siblings: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
-        .update_global::<AppState, _>(|state, _| {
-            state.config = config.clone();
-            if let Err(err) = state.config_writer.send(config.clone()) {
-                warn!(?err, "Config writer stopped");
-            }
-            state
-                .windows
-                .iter()
-                .filter(|tracked| Some(tracked.window_id) != origin_window)
-                .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-                .collect()
-        });
+    cx.update_global::<AppState, _>(|state, _| {
+        state.config = config.clone();
+        if let Err(err) = state.config_writer.send(config.clone()) {
+            warn!(?err, "Config writer stopped");
+        }
+    });
+    let siblings = open_windows_where(cx, |tracked| Some(tracked.window_id) != origin_window);
 
     apply_app_services(&config, cx);
 
@@ -93,14 +87,12 @@ fn persist_config_from(origin_window: Option<WindowId>, config: AppConfig, cx: &
     }
 
     cx.spawn(async move |cx| {
-        for (handle, weak_ws) in siblings {
-            let cfg = config.clone();
-            let _ = handle.update(cx, |_, window, cx| {
-                if let Some(entity) = weak_ws.upgrade() {
-                    entity.update(cx, |ws, cx| {
-                        ws.sync_shared_config(cfg, window, cx);
-                    });
-                }
+        for sibling in siblings {
+            let config = config.clone();
+            cx.update(|cx| {
+                sibling.update(cx, |ws, window, cx| {
+                    ws.sync_shared_config(config, window, cx);
+                });
             });
         }
     })
@@ -169,24 +161,9 @@ fn update_theme_catalog(cx: &mut App, change: impl FnOnce(&mut crate::theme::The
     if !cx.has_global::<AppState>() {
         return;
     }
-    let targets: Vec<(AnyWindowHandle, WeakEntity<CresoWorkspace>)> = cx
-        .update_global::<AppState, _>(|state, _| {
-            change(&mut state.themes);
-            state
-                .windows
-                .iter()
-                .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-                .collect()
-        });
-
-    for (handle, weak_ws) in targets {
-        let _ = handle.update(cx, |_, window, cx| {
-            if let Some(entity) = weak_ws.upgrade() {
-                entity.update(cx, |ws, cx| {
-                    ws.refresh_appearance(window, cx);
-                });
-            }
-        });
+    cx.update_global::<AppState, _>(|state, _| change(&mut state.themes));
+    for target in open_windows(cx) {
+        target.update(cx, |ws, window, cx| ws.refresh_appearance(window, cx));
     }
     crate::remote_bridge::RemoteService::sync_themes(cx);
 }
@@ -268,27 +245,15 @@ pub(crate) fn follow_folder_move(moved: &creso_core::FolderMove, cx: &mut App) {
     notify_all_windows_async(cx);
 }
 
+/// Redraws every open window, after the update that is running now.
 fn notify_all_windows_async(cx: &App) {
-    if !cx.has_global::<AppState>() {
+    let windows = open_windows(cx);
+    if windows.is_empty() {
         return;
     }
-    let targets: Vec<WeakEntity<CresoWorkspace>> = cx
-        .global::<AppState>()
-        .windows
-        .iter()
-        .map(|tracked| tracked.workspace.clone())
-        .collect();
-    if targets.is_empty() {
-        return;
-    }
-
     cx.spawn(async move |cx| {
-        for weak_ws in targets {
-            cx.update(|cx| {
-                if let Some(entity) = weak_ws.upgrade() {
-                    entity.update(cx, |_, cx| cx.notify());
-                }
-            });
+        for window in windows {
+            let _ = window.workspace.update(cx, |_, cx| cx.notify());
         }
     })
     .detach();

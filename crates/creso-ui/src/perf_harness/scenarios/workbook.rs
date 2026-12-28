@@ -5,7 +5,7 @@ use super::extension_fixture::{Extension, Fixture, wait};
 use super::extension_steps::{position, rows_ready, scroll_page, stop_and_wait};
 use super::*;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn opening_an_xlsx_sheet(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::Tables]);
@@ -26,13 +26,13 @@ fn opening_an_xlsx_sheet(cx: &mut TestAppContext) {
     check(name, &counts);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_an_xlsx_sheet(cx: &mut TestAppContext) {
     sheet(cx, false);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn editing_an_xlsx_sheet(cx: &mut TestAppContext) {
     sheet(cx, true);

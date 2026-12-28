@@ -4,6 +4,7 @@
 //! macOS Dock menu / reopen behavior, and clean multi-window session restoration across `⌘Q`.
 
 mod config_sync;
+mod open_windows;
 mod placement;
 mod profiles_sync;
 mod quit;
@@ -18,14 +19,18 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use crate::path_picker::pick_folder;
 use creso_core::{AppConfig, AppMetadata, AppSession, LoadedConfig, WindowSession};
-use creso_projects::ProjectStore;
-use gpui_kit::{
-    AnyWindowHandle, App, AppContext, AsyncApp, BorrowAppContext, Global, PathPromptOptions,
-    SharedString, Subscription, Task, WeakEntity, WindowId,
+use creso_kit::{
+    AnyWindowHandle, App, AppContext, AsyncApp, BorrowAppContext, Global, Subscription, Task,
+    WeakEntity, WindowId,
 };
+use creso_projects::ProjectStore;
 use tracing::{error, info, warn};
 
+pub(crate) use open_windows::{
+    OpenWindow, notify_open_windows, open_windows, open_windows_where, open_windows_with_ids,
+};
 pub(crate) use placement::capture_window_geometry;
 use placement::resolve_window_options;
 use quit::QuitPhase;
@@ -398,26 +403,12 @@ pub(crate) fn open_project_in_new_window(project_path: PathBuf, cx: &mut App) {
 /// Shows the native macOS folder picker and opens the chosen project folder in a new window.
 pub(crate) fn prompt_open_folder_in_new_window(cx: &App) {
     cx.activate(true);
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some(SharedString::from(tr!(
-            "app.app_state.open_project_folder_in_new_cresoedit"
-        ))),
-    });
-
+    let picked = pick_folder(
+        tr!("app.app_state.open_project_folder_in_new_cresoedit"),
+        cx,
+    );
     cx.spawn(async move |cx| {
-        let selected = match receiver.await {
-            Ok(Ok(Some(paths))) => paths.into_iter().next(),
-            Ok(Ok(None)) | Err(_) => return,
-            Ok(Err(err)) => {
-                warn!(?err, "Native folder dialog for new window failed");
-                return;
-            }
-        };
-
-        if let Some(folder) = selected {
+        if let Ok(Some(folder)) = picked.await {
             cx.update(|cx| open_project_in_new_window(folder, cx));
         }
     })
@@ -456,7 +447,7 @@ pub(crate) fn open_editor_window(
         cx,
     );
     let initial_snapshot = initial_session.clone().unwrap_or_default();
-    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opened = creso_kit::open_window(options, cx, move |window, cx| {
         cx.new(move |cx| CresoWorkspace::new(initial_session.as_ref(), window, cx))
     });
 

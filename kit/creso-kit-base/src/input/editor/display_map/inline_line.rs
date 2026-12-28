@@ -1,0 +1,327 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
+//! A visual row whose offsets remain in source UTF-8 bytes.
+use gpui::{App, Pixels, Point, ShapedLine, SharedString, TextAlign, Window, point, px};
+use std::{ops::Range, rc::Rc};
+
+use super::bidi_caret::BidiCaretMap;
+use super::cell_index::CellIndex;
+// Rows with inline hints.
+use super::hinted_line::{HintedLine, PlacedHint};
+
+pub(crate) struct InlineFragment {
+    pub(crate) range: Range<usize>,
+    pub(crate) x: Pixels,
+    pub(crate) width: Pixels,
+    pub(crate) text: Option<ShapedLine>,
+    /// An unshaped span of a windowed long line, measured cell by cell.
+    pub(crate) cells: Option<Rc<CellIndex>>,
+}
+
+impl InlineFragment {
+    fn x_for_index(&self, ix: usize) -> Pixels {
+        if let Some(cells) = &self.cells {
+            // Measured span: relative to the fragment so it joins its neighbours.
+            return self.x + cells.x_for_byte(ix.max(self.range.start))
+                - cells.x_for_byte(self.range.start);
+        }
+        self.x
+            + self.text.as_ref().map_or(
+                if ix <= self.range.start {
+                    px(0.)
+                } else {
+                    self.width
+                },
+                |line| line.x_for_index(ix.saturating_sub(self.range.start)),
+            )
+    }
+}
+
+pub(crate) struct InputLine {
+    pub(crate) len: usize,
+    pub(crate) width: Pixels,
+    pub(crate) text: SharedString,
+    content: Content,
+    /// Visual caret map for a shaped row with bidi text. `None` when logical
+    /// order and x agree, where GPUI's own lookups are exact.
+    bidi: Option<BidiCaretMap>,
+}
+// A shaped row is boxed: `ShapedLine` keeps its decoration runs inline, kilobytes
+// per row, and a long wrapped line lays out tens of thousands of unshaped rows
+// that would otherwise each be that large. Only shaped rows near the viewport
+// pay the allocation.
+enum Content {
+    Text(Box<ShapedLine>),
+    Inline(Vec<InlineFragment>),
+    /// A shaped row with inline hints between its bytes.
+    Hinted(Box<HintedLine>),
+}
+impl From<ShapedLine> for InputLine {
+    fn from(line: ShapedLine) -> Self {
+        let bidi = BidiCaretMap::new(&line, &line.text);
+        Self {
+            len: line.len,
+            width: line.width,
+            text: line.text.clone(),
+            content: Content::Text(Box::new(line)),
+            bidi,
+        }
+    }
+}
+impl InputLine {
+    pub(crate) fn inline(text: SharedString, fragments: Vec<InlineFragment>) -> Self {
+        let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
+        Self {
+            len: text.len(),
+            text,
+            width,
+            content: Content::Inline(fragments),
+            bidi: None,
+        }
+    }
+    /// A long monospace line of which only `shaped` (covering `window`) was
+    /// shaped. The bytes before and after the window keep exact cell geometry from `cells`, so
+    /// carets, selections, and hit testing work anywhere on the line without shaping all of it.
+    pub(crate) fn windowed(cells: Rc<CellIndex>, window: Range<usize>, shaped: ShapedLine) -> Self {
+        let len = cells.text().len();
+        let start_x = cells.x_for_byte(window.start);
+        let mut fragments = Vec::with_capacity(3);
+        if window.start > 0 {
+            fragments.push(InlineFragment {
+                range: 0..window.start,
+                x: px(0.),
+                width: start_x,
+                text: None,
+                cells: Some(cells.clone()),
+            });
+        }
+        let shaped_width = shaped.width;
+        let end = window.end;
+        fragments.push(InlineFragment {
+            range: window,
+            x: start_x,
+            width: shaped_width,
+            text: Some(shaped),
+            cells: None,
+        });
+        if end < len {
+            // Anchored on the cell grid (which the shaped window matches for a verified
+            // monospace line), so every unshaped byte keeps its exact column position.
+            let end_x = cells.x_for_byte(end);
+            fragments.push(InlineFragment {
+                range: end..len,
+                x: end_x,
+                width: (cells.width() - end_x).max(px(0.)),
+                text: None,
+                cells: Some(cells.clone()),
+            });
+        }
+        let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
+        Self {
+            len,
+            text: cells.text().clone(),
+            width,
+            content: Content::Inline(fragments),
+            bidi: None,
+        }
+    }
+
+    /// A shaped row with inline hints, each at a byte offset local to the row.
+    pub(crate) fn hinted(line: ShapedLine, hints: Vec<PlacedHint>, padding: Pixels) -> Self {
+        let line = HintedLine::new(line, hints, padding);
+        let text = line.text().clone();
+        Self {
+            len: text.len(),
+            width: line.width(),
+            text,
+            content: Content::Hinted(Box::new(line)),
+            // Hint offsets shift x, so hinted rows keep the logical lookups.
+            bidi: None,
+        }
+    }
+
+    /// The x, width and id of each inline hint's box on this row.
+    pub(crate) fn hint_boxes(&self) -> Vec<(Pixels, Pixels, u64)> {
+        match &self.content {
+            Content::Hinted(line) => line.hint_boxes().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether this row is a windowed long line with unshaped, cell-measured spans.
+    pub(crate) fn is_windowed(&self) -> bool {
+        matches!(&self.content, Content::Inline(fragments) if fragments.iter().any(|f| f.cells.is_some()))
+    }
+
+    /// Byte ranges of this row that are painted with shaped glyphs.
+    pub(crate) fn shaped_ranges(&self) -> Vec<Range<usize>> {
+        match &self.content {
+            Content::Text(_) | Content::Hinted(_) => vec![0..self.len],
+            Content::Inline(fragments) => fragments
+                .iter()
+                .filter(|f| f.text.is_some())
+                .map(|f| f.range.clone())
+                .collect(),
+        }
+    }
+
+    /// A row away from the viewport, keeping its length without being shaped.
+    ///
+    /// It has no glyphs and no width: it is never painted where it can be seen, and only its
+    /// length is needed to place the rows after it.
+    pub(crate) fn unshaped(len: usize) -> Self {
+        Self {
+            len,
+            width: px(0.),
+            text: SharedString::default(),
+            content: Content::Inline(Vec::new()),
+            bidi: None,
+        }
+    }
+    pub(crate) fn x_for_index(&self, ix: usize) -> Pixels {
+        if let Some(bidi) = &self.bidi {
+            return bidi.x_for_index(ix);
+        }
+        match &self.content {
+            Content::Text(line) => line.x_for_index(ix),
+            Content::Hinted(line) => line.x_for_index(ix),
+            Content::Inline(fragments) => {
+                for f in fragments {
+                    if ix < f.range.end {
+                        return f.x_for_index(ix);
+                    }
+                }
+                self.width
+            }
+        }
+    }
+    pub(crate) fn closest_index_for_x(&self, x: Pixels) -> usize {
+        if let Some(bidi) = &self.bidi {
+            return bidi.closest_index_for_x(x);
+        }
+        match &self.content {
+            Content::Text(line) => line.closest_index_for_x(x),
+            Content::Hinted(line) => line.closest_index_for_x(x),
+            Content::Inline(fragments) => {
+                for f in fragments {
+                    if let Some(cells) = &f.cells
+                        && x <= f.x + f.width
+                    {
+                        let local = x - f.x + cells.x_for_byte(f.range.start);
+                        return cells
+                            .closest_byte_for_x(local)
+                            .clamp(f.range.start, f.range.end);
+                    }
+                    if x <= f.x + f.width {
+                        return f.text.as_ref().map_or(
+                            if x - f.x < f.width / 2. {
+                                f.range.start
+                            } else {
+                                f.range.end
+                            },
+                            |line| f.range.start + line.closest_index_for_x(x - f.x),
+                        );
+                    }
+                }
+                self.len
+            }
+        }
+    }
+    /// The left and right edges of the characters in `range`, which lie in one fragment.
+    pub(crate) fn x_range_for_chars(&self, range: Range<usize>) -> (Pixels, Pixels) {
+        match &self.content {
+            Content::Text(_) => {
+                let start = self.x_for_index(range.start);
+                let end = self.x_for_index(range.end);
+                (start.min(end), start.max(end))
+            }
+            Content::Hinted(line) => line.char_x_range(range.start, range.end - range.start),
+            Content::Inline(fragments) => fragments
+                .iter()
+                .find(|f| f.range.start <= range.start && range.start < f.range.end)
+                .map_or((self.width, self.width), |f| {
+                    (f.x_for_index(range.start), f.x_for_index(range.end))
+                }),
+        }
+    }
+    pub(crate) fn index_for_x(&self, x: Pixels) -> Option<usize> {
+        if let Some(bidi) = &self.bidi {
+            return (x < bidi.width()).then(|| bidi.closest_index_for_x(x));
+        }
+        match &self.content {
+            Content::Text(line) => line.index_for_x(x),
+            Content::Hinted(line) => line.index_for_x(x),
+            Content::Inline(_) => {
+                (x >= px(0.) && x <= self.width).then(|| self.closest_index_for_x(x))
+            }
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint(
+        &self,
+        pos: Point<Pixels>,
+        height: Pixels,
+        align: TextAlign,
+        width: Option<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.paint_pass(pos, height, align, width, false, window, cx);
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_background(
+        &self,
+        pos: Point<Pixels>,
+        height: Pixels,
+        align: TextAlign,
+        width: Option<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.paint_pass(pos, height, align, width, true, window, cx);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn paint_pass(
+        &self,
+        pos: Point<Pixels>,
+        height: Pixels,
+        align: TextAlign,
+        width: Option<Pixels>,
+        background: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let paint = |line: &ShapedLine, pos, align, width, window: &mut Window, cx: &mut App| {
+            if background {
+                let _ = line.paint_background(pos, height, align, width, window, cx);
+            } else {
+                let _ = line.paint(pos, height, align, width, window, cx);
+            }
+        };
+        match &self.content {
+            Content::Text(line) => paint(line, pos, align, width, window, cx),
+            // Hinted rows are only laid out in code editors, which paint left aligned.
+            Content::Hinted(line) if background => line.paint_background(pos, height, window, cx),
+            Content::Hinted(line) => line.paint(pos, height, window, cx),
+            Content::Inline(fragments) => {
+                let remaining = (width.unwrap_or(self.width) - self.width).max(px(0.));
+                let offset = match align {
+                    TextAlign::Right => remaining,
+                    TextAlign::Center => remaining / 2.,
+                    _ => px(0.),
+                };
+                for f in fragments {
+                    if let Some(line) = &f.text {
+                        paint(
+                            line,
+                            pos + point(offset + f.x, px(0.)),
+                            TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

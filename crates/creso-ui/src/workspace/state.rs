@@ -1,11 +1,12 @@
 //! Window-local state for the workspace's Git, search, Explorer, and modal features.
 
+use crate::settings_modal::SettingsModalState;
 use creso_core::DocumentId;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
+use creso_kit::component::diff::DiffMode;
+use creso_kit::component::input::{InputState, TextareaState};
+use creso_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
 use creso_projects::{ExplorerTree, ProjectFile, ProjectWatcher, TextSearchResult};
-use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::{Entity, FocusHandle, Subscription, Task, UniformListScrollHandle};
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
@@ -57,6 +58,8 @@ pub(crate) struct GitWorkspaceState {
     pub(crate) discover_epoch: u64,
     /// Shared so periodic consumers (Remote Companion sync) clone a pointer, not every entry.
     pub(crate) summary: Option<std::sync::Arc<RepoSummary>>,
+    /// What the user was told when the last refresh could not read the repository.
+    pub(super) read_failure: Option<String>,
     pub(crate) branches: Vec<BranchInfo>,
     pub(crate) submodules: Vec<crate::git_panel::submodules::SubmoduleGitState>,
     pub(crate) worktree: git_worktree::GitWorktreeState,
@@ -104,6 +107,7 @@ impl GitWorkspaceState {
             untrusted: None,
             discover_epoch: 0,
             summary: None,
+            read_failure: None,
             branches: Vec::new(),
             submodules: Vec::new(),
             worktree: git_worktree::GitWorktreeState::default(),
@@ -152,6 +156,7 @@ impl GitWorkspaceState {
     /// Forgets the repository's status, history and pending operations before discovery.
     pub(super) fn clear_repository(&mut self) {
         self.summary = None;
+        self.read_failure = None;
         self.branches.clear();
         self.submodules.clear();
         self.commit_history_nav.clear();
@@ -251,6 +256,24 @@ impl ExplorerWorkspaceState {
     }
 }
 
+impl ModalWorkspaceState {
+    /// The state of the Settings window while it is open.
+    pub(crate) fn settings(&self) -> Option<&SettingsModalState> {
+        match &self.active {
+            Some(ActiveModal::Settings(settings)) => Some(settings),
+            _ => None,
+        }
+    }
+
+    /// Mutable counterpart of [`Self::settings`].
+    pub(crate) fn settings_mut(&mut self) -> Option<&mut SettingsModalState> {
+        match &mut self.active {
+            Some(ActiveModal::Settings(settings)) => Some(settings),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) struct ModalWorkspaceState {
     pub(crate) agent_option_picker: Option<crate::agent_panel::ActiveOptionPicker>,
     pub(crate) agent_option_picker_input: Entity<InputState>,
@@ -271,7 +294,7 @@ pub(crate) struct ModalWorkspaceState {
 
 impl ModalWorkspaceState {
     /// Drops prompts of the previous project and starts reading the new project's environments.
-    pub(super) fn reset_for_project(&mut self, root: &std::path::Path, cx: &mut gpui_kit::App) {
+    pub(super) fn reset_for_project(&mut self, root: &std::path::Path, cx: &mut creso_kit::App) {
         self.explorer_prompt = None;
         self.pending_delete.clear();
         crate::environments::load_project_environments(root, cx);

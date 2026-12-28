@@ -190,6 +190,7 @@ fn spawn_stderr_reader(child: &mut Child) -> Option<JoinHandle<String>> {
             let _ = pipe.read_to_string(&mut text);
             text
         })
+        .inspect_err(|err| warn!(%err, "Could not read the messages of ssh"))
         .ok()
 }
 
@@ -354,8 +355,11 @@ impl Connection {
             login_shell,
             ..HostInfo::default()
         };
-        if let Ok(output) = control::ssh_command().args(["-G", "--", host]).output() {
-            host_info::apply_ssh_g(&mut info, &String::from_utf8_lossy(&output.stdout));
+        match control::ssh_command().args(["-G", "--", host]).output() {
+            Ok(output) => {
+                host_info::apply_ssh_g(&mut info, &String::from_utf8_lossy(&output.stdout));
+            }
+            Err(err) => warn!(host, %err, "Could not read the SSH settings of the host"),
         }
         let probe = connection.run(
             &host_info::probe_script(helper::HELPER_PATH, helper::HELPER_VERSION_LINE),

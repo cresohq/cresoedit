@@ -13,7 +13,7 @@ use creso_agents::{
     AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, ProviderId, SessionLaunchSpec,
     WAKEUP_GRACE,
 };
-use gpui_kit::{App, BorrowAppContext, Global};
+use creso_kit::{App, BorrowAppContext, Global};
 use tracing::info;
 
 use super::AgentRegistry;

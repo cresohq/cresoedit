@@ -4,8 +4,7 @@ use creso_pilot::routine::{RoutineFolder, RunRecord};
 use serde_json::json;
 
 use super::{
-    CreateRoutineRequest, RoutineError, RoutineFields, RoutineReply, routine_id_for_request,
-    routine_version,
+    CreateRoutineRequest, RoutineError, RoutineFields, routine_id_for_request, routine_version,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -107,12 +106,4 @@ fn a_create_request_is_flat_json() -> TestResult {
     assert_eq!(request.fields.provider, ProviderId::Codex);
     assert_eq!(request.fields.profile_id, None);
     Ok(())
-}
-
-#[test]
-fn a_reply_answers_once() {
-    let (reply, result) = RoutineReply::new();
-    assert_eq!(reply, reply.clone());
-    reply.respond(Err(RoutineError::Changed));
-    assert_eq!(result.try_recv(), Ok(Err(RoutineError::Changed)));
 }

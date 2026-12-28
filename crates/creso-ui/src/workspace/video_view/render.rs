@@ -2,11 +2,11 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _};
+use creso_kit::{
     AnyElement, Bounds, Context, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement as _, Pixels, Render,
     StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px, relative,
@@ -93,7 +93,7 @@ impl VideoView {
             .min_h(px(0.0))
             .items_center()
             .justify_center()
-            .bg(gpui_kit::black())
+            .bg(creso_kit::black())
             .children(picture)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_play(cx)))
             .into_any_element()

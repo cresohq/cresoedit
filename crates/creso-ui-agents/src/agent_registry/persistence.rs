@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use creso_agents::{AgentError, ChatStorePersistSnapshot, WorkspaceChatStore};
-use gpui_kit::App;
+use creso_kit::App;
 use tracing::warn;
 
 /// Minimum gap between crash-recovery checkpoints while a turn is still streaming.
@@ -106,7 +106,7 @@ impl ChatPersistenceTracker {
         &self,
         cwd: PathBuf,
         cx: &App,
-    ) -> gpui_kit::Task<Result<(), AgentError>> {
+    ) -> creso_kit::Task<Result<(), AgentError>> {
         let slots = Arc::clone(&self.slots);
         cx.background_executor().spawn(async move {
             with_workspace_writer(&slots, &cwd, || drain_workspace_saves(&slots, &cwd))
@@ -118,7 +118,7 @@ impl ChatPersistenceTracker {
         &self,
         cwd: PathBuf,
         cx: &App,
-    ) -> gpui_kit::Task<(bool, WorkspaceChatStore)> {
+    ) -> creso_kit::Task<(bool, WorkspaceChatStore)> {
         let slots = Arc::clone(&self.slots);
         cx.background_executor().spawn(async move {
             load_workspace(&slots, &WorkspaceChatStore::default_store_dir(), &cwd)

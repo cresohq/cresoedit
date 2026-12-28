@@ -51,7 +51,9 @@ mod git_worktree;
 mod image_viewer;
 pub(crate) mod input_history;
 mod lifecycle;
+mod listener;
 pub(crate) use lifecycle::StartupNotice;
+pub(crate) use listener::workspace_listener;
 #[cfg(test)]
 pub(crate) use session::editor_state;
 pub(crate) mod markdown_preview;
@@ -64,6 +66,7 @@ mod project;
 pub(crate) mod projectless_probe;
 pub(crate) mod pull_requests;
 pub(crate) mod quick_open_index;
+mod read_failure;
 pub(crate) mod remote_project;
 mod render;
 mod search;
@@ -86,13 +89,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use creso_core::{AppConfig, AppMetadata, DocumentId, SplitTree, TabManager};
-use creso_projects::FsSnapshot;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::input::InputState;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::input::InputState;
+use creso_kit::{
     App, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement, Render, Styled,
     Subscription, Task, Window, WindowId,
 };
+use creso_projects::FsSnapshot;
 
 use crate::agent_panel::{AgentPanelLayout, AgentPanelView};
 use crate::git_panel::SidebarTab;
@@ -104,9 +107,9 @@ use state::{ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState, Sear
 /// Keeps the retained views that render from pushed models (status bar, sidebar frame) in sync
 /// with every workspace notification, starting after mount.
 fn install_view_syncs(
-    subscriptions: &mut Vec<gpui_kit::Subscription>,
-    window: &gpui_kit::Window,
-    cx: &mut gpui_kit::Context<'_, CresoWorkspace>,
+    subscriptions: &mut Vec<creso_kit::Subscription>,
+    window: &creso_kit::Window,
+    cx: &mut creso_kit::Context<'_, CresoWorkspace>,
 ) {
     status_bar::WorkspaceStatus::install(subscriptions, window, cx);
     sidebar::SidebarView::install(subscriptions, window, cx);
@@ -246,8 +249,8 @@ impl Render for CresoWorkspace {
         .child(self.render_main_horizontal_area(is_fullscreen, cx))
         .child(
             self.status.view.clone().cached(
-                gpui_kit::StyleRefinement::default()
-                    .h(gpui_kit::rems(1.75))
+                creso_kit::StyleRefinement::default()
+                    .h(creso_kit::rems(1.75))
                     .w_full()
                     .flex_shrink_0(),
             ),

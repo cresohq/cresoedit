@@ -5,11 +5,9 @@ use std::net::SocketAddr;
 
 use serde_json::{Value, json};
 
+use super::super::test_support::serve;
 use super::super::tests::{http_request, pair_device};
-use crate::{
-    RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle, RoutineAction,
-    RoutineAnswer, RoutineError,
-};
+use crate::{RemoteBridge, RemoteCommand, RoutineAction, RoutineAnswer, RoutineError};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -115,19 +113,7 @@ fn with_phone<F>(allow_approvals: bool, test: F) -> TestResult
 where
     F: AsyncFnOnce(Phone) -> TestResult,
 {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), allow_approvals);
-    let config = RemoteServerConfig {
-        bind_addr: String::from("127.0.0.1"),
-        port: 0,
-        public_url: None,
-    };
-    let handle = RemoteServerHandle::start(&config, bridge.clone())?;
-    let addr = handle.bound_addr();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let result = runtime.block_on(async {
+    serve(allow_approvals, None, async |addr, bridge| {
         let (_, token) = pair_device(addr, &bridge, "").await?;
         test(Phone {
             addr,
@@ -135,9 +121,7 @@ where
             token,
         })
         .await
-    });
-    handle.stop();
-    result
+    })
 }
 
 #[test]

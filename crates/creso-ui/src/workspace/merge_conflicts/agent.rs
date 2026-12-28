@@ -7,7 +7,7 @@ use std::rc::Rc;
 use creso_agents::LocalSessionId;
 use creso_core::merge_conflict::ConflictBlock;
 use creso_core::{Document, DocumentId, Rope};
-use gpui_kit::SharedString;
+use creso_kit::SharedString;
 
 use super::blocks::{BlockKey, Phase, Proposal};
 use super::prompt::{ConflictRequest, ReplyError, build_prompt, parse_reply};

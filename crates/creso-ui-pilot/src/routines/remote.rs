@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use creso_kit::App;
 use creso_remote::{RemoteBridge, routine_dto, workspace_id_for_path};
-use gpui_kit::App;
 use jiff::tz::TimeZone;
 
 use super::RoutinesHub;

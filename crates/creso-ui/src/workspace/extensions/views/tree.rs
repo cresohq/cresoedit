@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px, rems,
 };

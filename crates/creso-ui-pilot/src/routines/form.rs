@@ -1,14 +1,14 @@
 //! State of the create/edit form: its inputs and choices, and the routine it saves.
 
 use creso_agents::ProviderId;
+use creso_kit::component::input::{InputState, TextareaState};
+use creso_kit::{App, AppContext as _, Entity, Window};
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay, WeekdaySet};
 use creso_pilot::routine::schedule::{QuickRepeat, RepeatUnit, Schedule};
 use creso_pilot::routine::{Routine, RoutineFolder};
 use creso_remote::routine_version;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::{App, AppContext as _, Entity, Window};
 
 use super::form_fields::{CustomValues, EndsChoice, FormFields, build_schedule, validate_text};
 

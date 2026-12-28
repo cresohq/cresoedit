@@ -31,6 +31,7 @@ fn change(path: &str, turns: Vec<TurnRef>, unknown_source: bool) -> ChatFileChan
         path: path.into(),
         lines_added: 4,
         lines_removed: 2,
+        lines_incomplete: false,
         turns,
         unknown_source,
     }
@@ -83,18 +84,10 @@ fn names_turns_by_number_and_prompt_and_keeps_unknown_sources() {
             path: "gen.txt".into(),
             lines_added: 4,
             lines_removed: 2,
+            lines_incomplete: false,
             sources: Vec::new(),
             unknown_source: true,
         })
     );
     assert!(files.get(3).is_some_and(|file| file.unknown_source));
-}
-
-#[test]
-fn an_empty_history_gives_an_empty_list() {
-    let messages = [message(1, ChatMessageRole::User, "Hi")];
-    assert_eq!(
-        handoff_file_changes(Vec::new(), "c", messages.iter()),
-        Vec::new()
-    );
 }

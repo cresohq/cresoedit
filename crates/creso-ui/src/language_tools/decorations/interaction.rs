@@ -7,9 +7,9 @@
 use std::rc::Rc;
 
 use creso_extensions::language_tools::ItemData;
-use gpui_kit::component::input::{EditorState, GutterColumn, InputHitArea};
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::{
+use creso_kit::component::input::{EditorState, GutterColumn, InputHitArea};
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::{
     Action, AnyElement, AnyTooltip, Context, IntoElement as _, MouseButton, MouseDownEvent,
     MouseMoveEvent, Pixels, Point, Styled as _, Window, canvas, point, px,
 };
@@ -21,7 +21,7 @@ use creso_core::DocumentId;
 
 /// Turns one decoration set of an extension off or on again, everywhere.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ToggleDecorationSet {
     pub(crate) extension: String,
     pub(crate) set: String,
@@ -275,11 +275,10 @@ pub(crate) fn toggle_decoration_set(
 pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     ws.config.extension_decorations = !ws.config.extension_decorations;
     super::super::rebuild(ws, cx);
-    ws.persist_config_async(cx);
-    ws.set_info(if ws.config.extension_decorations {
-        tr!("language_tools.interaction.extension_decorations_on")
-    } else {
-        tr!("language_tools.interaction.extension_decorations_off")
-    });
-    cx.notify();
+    ws.persist_switch(
+        ws.config.extension_decorations,
+        tr!("language_tools.interaction.extension_decorations_on"),
+        tr!("language_tools.interaction.extension_decorations_off"),
+        cx,
+    );
 }

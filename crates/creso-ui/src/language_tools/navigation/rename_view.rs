@@ -4,11 +4,11 @@
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::collections::HashSet;
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable as _,
     InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render,
     ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, div,
@@ -194,7 +194,7 @@ impl RenamePreview {
         index: usize,
         file: &PlannedFile,
         cx: &Context<'_, Self>,
-    ) -> gpui_kit::Div {
+    ) -> creso_kit::Div {
         let theme = cx.theme();
         let expanded = self.expanded.contains(&index);
         let count = file.edits.len();

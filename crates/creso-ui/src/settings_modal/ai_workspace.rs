@@ -1,10 +1,9 @@
 //! Settings → Agents → AI workspace: which areas are on, and how the chat is laid out there.
 
 use creso_core::ai_workspace::{AiWorkspaceSettings, ChatWidth};
-use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
-use gpui_kit::{Context, Div, ParentElement, Styled};
+use creso_kit::component::{ActiveTheme, Sizable, switch::Switch};
+use creso_kit::{Context, Div};
 
-use super::controls::button_group;
 use super::routines;
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
@@ -105,39 +104,33 @@ fn render_chat_width(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let current = ws.config.ai_workspace.chat_width;
-    let choices = [
-        (
-            ChatWidth::Narrow,
-            "settings-chat-width-narrow",
-            tr!("settings.ai_workspace.narrow"),
-        ),
-        (
-            ChatWidth::Normal,
-            "settings-chat-width-normal",
-            tr!("settings.ai_workspace.normal"),
-        ),
-        (
-            ChatWidth::Wide,
-            "settings-chat-width-wide",
-            tr!("settings.ai_workspace.wide"),
-        ),
-        (
-            ChatWidth::Full,
-            "settings-chat-width-full",
-            tr!("settings.ai_workspace.full"),
-        ),
-    ]
-    .into_iter()
-    .fold(button_group().flex_wrap(), |row, (width, id, label)| {
-        row.child(CresoWorkspace::render_pill_choice(
-            id,
-            label,
-            current == width,
-            cx,
-            move |ws, _, cx| change(ws, |settings| settings.chat_width = width, cx),
-        ))
-    });
+    let choices = CresoWorkspace::render_choices(
+        ws.config.ai_workspace.chat_width,
+        [
+            (
+                ChatWidth::Narrow,
+                "settings-chat-width-narrow",
+                tr!("settings.ai_workspace.narrow"),
+            ),
+            (
+                ChatWidth::Normal,
+                "settings-chat-width-normal",
+                tr!("settings.ai_workspace.normal"),
+            ),
+            (
+                ChatWidth::Wide,
+                "settings-chat-width-wide",
+                tr!("settings.ai_workspace.wide"),
+            ),
+            (
+                ChatWidth::Full,
+                "settings-chat-width-full",
+                tr!("settings.ai_workspace.full"),
+            ),
+        ],
+        cx,
+        |ws, width, cx| change(ws, |settings| settings.chat_width = width, cx),
+    );
     ws.render_setting_row(
         label,
         tr!("settings.ai_workspace.chat_width_info"),

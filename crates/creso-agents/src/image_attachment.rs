@@ -62,6 +62,7 @@ impl<'de> Deserialize<'de> for AttachedImage {
         let wire = Wire::deserialize(deserializer)?;
         let bytes = STANDARD
             .decode(wire.data.as_ref())
+            .inspect_err(|err| tracing::warn!(%err, "A saved image attachment is damaged"))
             .map_or_else(|_| Arc::from([]), Arc::<[u8]>::from);
         Ok(Self {
             mime_type: wire.mime_type,
@@ -158,6 +159,15 @@ mod tests {
         assert_eq!(roundtrip, attachment);
         assert_eq!(roundtrip.bytes(), attachment.bytes());
         assert!(AttachedImage::from_bytes(b"not image data").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_image_still_loads_and_is_saved_unchanged() -> Result<(), serde_json::Error> {
+        let saved = r#"{"mime_type":"image/png","data":"iVBOR*damaged"}"#;
+        let image: AttachedImage = serde_json::from_str(saved)?;
+        assert_eq!(image.bytes(), [] as [u8; 0]);
+        assert_eq!(serde_json::to_string(&image)?, saved);
         Ok(())
     }
 }

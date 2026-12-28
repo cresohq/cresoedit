@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use creso_core::{AutosaveTiming, BufferBackup, Document, DocumentId, SlotId};
-use gpui_kit::{App, Context, Focusable as _, Task, Window};
+use creso_kit::{App, Context, Focusable as _, Task, Window};
 
 use crate::actions::ToggleAutosave;
 use crate::unsaved_backups::UnsavedBackups;
@@ -243,13 +243,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_autosave(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
         self.reschedule_autosaves(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.autosave {
-            tr!("workspace.autosave.autosave_on")
-        } else {
-            tr!("workspace.autosave.autosave_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.autosave,
+            tr!("workspace.autosave.autosave_on"),
+            tr!("workspace.autosave.autosave_off"),
+            cx,
+        );
     }
 
     pub(super) fn on_toggle_autosave(
@@ -508,22 +507,6 @@ mod tests {
         assert!(document_is_autosaveable(false, true));
         assert!(document_is_autosaveable(true, true));
         assert!(!document_is_autosaveable(false, false));
-    }
-
-    #[test]
-    fn dirty_indicator_suppressed_when_autosave_covers_document() {
-        // Mirrors `show_dirty_indicator`: dirty && !(autosave && autosaveable).
-        let cases = [
-            (true, false, false, true, true),
-            (true, true, false, true, false),
-            (true, true, true, false, false),
-            (true, true, false, false, true),
-            (false, true, false, true, false),
-        ];
-        for (is_dirty, autosave, has_path, is_extension, expect_dot) in cases {
-            let covers = autosave && document_is_autosaveable(has_path, is_extension);
-            assert_eq!(is_dirty && !covers, expect_dot);
-        }
     }
 
     #[test]

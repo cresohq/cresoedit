@@ -1,17 +1,15 @@
 //! Chat patches and the flow control of one session.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use creso_agents::{ChatMessage, ChatMessageRole, ProviderId, UsageSnapshot};
+use creso_agents::{ChatMessage, ChatMessageRole};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use super::{LiveChat, MAX_UNCONFIRMED, SentChat, patch};
-use crate::protocol::{
-    ChatDetailDto, ChatSummaryDto, RemoteRunState, ServerEvent, WorkspaceSnapshot,
-};
+use crate::protocol::{ChatDetailDto, RemoteRunState, ServerEvent};
 use crate::state::RemoteBridge;
+use crate::test_support::{empty_chat, show_chat};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -70,57 +68,16 @@ fn message(id: u64, text: &str) -> Arc<ChatMessage> {
 }
 
 pub(crate) fn chat(texts: &[&str]) -> ChatDetailDto {
-    ChatDetailDto {
-        summary: ChatSummaryDto {
-            chat_id: String::from("c"),
-            workspace_id: String::from("w"),
-            provider: ProviderId::Codex,
-            provider_label: String::from("Codex"),
-            profile_label: String::from("Default"),
-            title: String::from("#1"),
-            marked: false,
-            selected_model: None,
-            run_state: RemoteRunState::Working,
-            has_pending_permission: false,
-            has_pending_plan: false,
-            archived: false,
-            message_count: texts.len(),
-            updated_at_secs: 10,
-            last_error: None,
-            background_task_count: 0,
-            background_wakeup: None,
-            usage_limit_continue_at_secs: None,
-        },
-        messages: (0..)
-            .zip(texts)
-            .map(|(id, text)| message(id, text))
-            .collect(),
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
-        queued_prompts: Vec::new(),
-        queue_items: Vec::new(),
-        scheduled_items: Vec::new(),
-        connecting_prompt_id: None,
-        offers_steering: false,
-        can_steer: false,
-        background_tasks: Vec::new(),
-        supports_images: None,
-        approval_mode: None,
-        switch: None,
-        usage: UsageSnapshot::default(),
-        usage_limits: Vec::new(),
-    }
-}
-
-/// Makes `detail` the only chat of workspace `w`.
-pub(crate) fn sync(bridge: &RemoteBridge, detail: ChatDetailDto) {
-    let workspace = WorkspaceSnapshot {
-        active_chats: vec![detail],
-        ..WorkspaceSnapshot::default()
-    };
-    bridge.sync_workspaces(BTreeMap::from([(String::from("w"), workspace)]));
+    let mut chat = empty_chat();
+    chat.summary.chat_id = String::from("c");
+    chat.summary.workspace_id = String::from("w");
+    chat.summary.run_state = RemoteRunState::Working;
+    chat.summary.message_count = texts.len();
+    chat.messages = (0..)
+        .zip(texts)
+        .map(|(id, text)| message(id, text))
+        .collect();
+    chat
 }
 
 fn bridge() -> Result<(tempfile::TempDir, RemoteBridge), std::io::Error> {
@@ -152,7 +109,7 @@ fn streamed_text_sends_only_the_new_part() -> TestResult {
     let after = chat(&[&long, "Hello"]);
     let mut live = live(Some(SentChat::new(before.clone())?));
 
-    sync(&bridge, after.clone());
+    show_chat(&bridge, after.clone());
     let (seq, patch) = delta(live.next_update(&bridge))?;
     assert_eq!(seq, 1);
     assert!(patch.to_string().len() < 100, "{patch}");
@@ -168,7 +125,7 @@ fn streamed_text_sends_only_the_new_part() -> TestResult {
 fn without_a_loaded_state_the_first_update_is_the_whole_chat() -> TestResult {
     let (_dir, bridge) = bridge()?;
     let detail = chat(&["hi"]);
-    sync(&bridge, detail.clone());
+    show_chat(&bridge, detail.clone());
     let (_, patch) = delta(live(None).next_update(&bridge))?;
     assert_eq!(
         apply(&Value::Null, &patch),
@@ -184,7 +141,7 @@ fn fields_that_appear_and_disappear_are_patched() -> TestResult {
     with_images.supports_images = Some(true);
     let without = chat(&["a"]);
     for (from, to) in [(&with_images, &without), (&without, &with_images)] {
-        sync(&bridge, to.clone());
+        show_chat(&bridge, to.clone());
         let mut live = live(Some(SentChat::new(from.clone())?));
         let (_, patch) = delta(live.next_update(&bridge))?;
         assert_eq!(
@@ -202,7 +159,7 @@ fn a_slow_client_pauses_updates_until_it_confirms() -> TestResult {
     let mut text = String::new();
     while live.can_send() {
         text.push('a');
-        sync(&bridge, chat(&[&text]));
+        show_chat(&bridge, chat(&[&text]));
         delta(live.next_update(&bridge))?;
     }
     assert_eq!(live.seq, MAX_UNCONFIRMED);

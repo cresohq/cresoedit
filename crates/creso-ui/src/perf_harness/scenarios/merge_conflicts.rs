@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
-use gpui_kit::component::input::{Position, Undo};
+use creso_kit::TestAppContext;
+use creso_kit::component::input::{Position, Undo};
 
 use super::super::Counts;
 use super::super::fixture::{Harness, OpenFile, check_no_more_than, sandbox_home};
@@ -151,7 +151,7 @@ fn without_bars(mut counts: Counts) -> Counts {
     counts
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn typing_in_a_conflicted_file(cx: &mut TestAppContext) {
     let conflicted = Conflicted::boot_with_autosave("typing_in_a_conflicted_file", true, cx);
@@ -169,7 +169,7 @@ fn typing_in_a_conflicted_file(cx: &mut TestAppContext) {
     assert_eq!(conflicted.bars(cx), 2);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn scrolling_a_conflicted_file(cx: &mut TestAppContext) {
     let conflicted = Conflicted::boot("scrolling_a_conflicted_file", cx);
@@ -181,7 +181,7 @@ fn scrolling_a_conflicted_file(cx: &mut TestAppContext) {
     check_no_more_than("scrolling_the_editor", &without_bars(counts));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_file_is_staged_once_its_last_conflict_is_resolved(cx: &mut TestAppContext) {
     let conflicted = Conflicted::boot("a_file_is_staged_once_its_last_conflict_is_resolved", cx);
@@ -226,7 +226,7 @@ fn a_file_is_staged_once_its_last_conflict_is_resolved(cx: &mut TestAppContext) 
     assert_eq!(conflicted.bars(cx), 1);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_file_resolved_by_hand_is_not_staged(cx: &mut TestAppContext) {
     let conflicted = Conflicted::boot("a_file_resolved_by_hand_is_not_staged", cx);
@@ -243,7 +243,7 @@ fn a_file_resolved_by_hand_is_not_staged(cx: &mut TestAppContext) {
 }
 
 /// Text that only looks like a conflict stays plain text.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn markers_in_a_file_without_conflict_have_no_buttons(cx: &TestAppContext) {
     let conflicted = Conflicted::boot("markers_in_a_file_without_conflict_have_no_buttons", cx);

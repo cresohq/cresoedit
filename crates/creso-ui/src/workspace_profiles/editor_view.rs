@@ -1,11 +1,11 @@
 //! Rendering of the Settings → Workspace Profiles editor.
 
 use creso_core::workspace_profiles::WorkspaceProfile;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use creso_kit::component::{ActiveTheme as _, Sizable as _};
+use creso_kit::{
     Context, Div, IntoElement, ParentElement, Render, Styled, Window, div,
     prelude::FluentBuilder as _,
 };

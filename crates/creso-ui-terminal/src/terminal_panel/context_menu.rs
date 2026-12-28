@@ -4,8 +4,8 @@
 //! A right-click goes to a program that reports the mouse; with `Shift` (or `Cmd` on macOS) it
 //! opens this menu instead (see [`super::mouse_report::keeps_mouse_local`]).
 
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{ClipboardItem, Context, Pixels, Point, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{ClipboardItem, Context, Pixels, Point, Window};
 use tracing::warn;
 
 use super::TerminalView;

@@ -2,11 +2,12 @@
 
 mod relocate;
 
+use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Component, Path, PathBuf};
 
+use sha2::{Digest, Sha256};
 use tracing::warn;
 
 pub use relocate::{
@@ -128,6 +129,47 @@ pub fn global_instructions_path() -> PathBuf {
     path
 }
 
+/// Name of the folder that keeps the app's data about `project`: readable, and unique through a
+/// hash of the whole path.
+#[must_use]
+pub fn project_folder_name(project: &Path) -> String {
+    let digest = Sha256::digest(project.to_string_lossy().as_bytes());
+    let name: String = project
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(40)
+        .collect();
+    digest.iter().take(6).fold(name + "-", |mut out, byte| {
+        // Writing into a `String` cannot fail.
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
+}
+
+/// Resolves `.` and `..` by name, without asking the disk. `..` at the root stays there.
+#[must_use]
+pub fn normalize(path: &Path) -> PathBuf {
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                resolved.pop();
+            }
+            other => resolved.push(other),
+        }
+    }
+    resolved
+}
+
 /// Creates an empty file at `path` with its folders, unless there already is one.
 ///
 /// # Errors
@@ -208,9 +250,7 @@ pub fn write_crash_report_in(logs_dir: &Path, payload: &str) {
         return;
     }
     let path = logs_dir.join(CRASH_PENDING_NAME);
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let stamp = crate::clock::unix_secs();
     let body = format!("=== CresoEdit crash @ unix={stamp} ===\n{payload}\n");
     if let Err(err) = write_all_best_effort(&path, body.as_bytes()) {
         let _ = writeln!(
@@ -262,9 +302,11 @@ fn write_all_best_effort(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+mod naming_tests;
+
+#[cfg(test)]
 mod tests {
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{
         CRASH_LAST_NAME, CRASH_PENDING_NAME, take_pending_crash_notice_in, write_crash_report_in,
@@ -313,9 +355,7 @@ mod tests {
     }
 
     fn unique_temp_logs() -> std::path::PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
+        let nonce = crate::clock::unix_nanos();
         std::env::temp_dir().join(format!("creso-core-paths-{nonce}"))
     }
 

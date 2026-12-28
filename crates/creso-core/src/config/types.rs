@@ -151,11 +151,15 @@ impl LogLevel {
     /// `EnvFilter` matches targets by prefix, so `creso` covers every
     /// workspace crate (`creso_*` libraries and the `cresoedit` binary),
     /// including crates added later. Other crates stay off, and so do the
-    /// per-render `creso_render` spans, which are opt-in through
+    /// UI kit (`creso_kit*`, for errors it logs by folder `creso-kit*`) and
+    /// the per-render `creso_render` spans, which are opt-in through
     /// `CRESO_LOG`/`RUST_LOG` (`docs/performance.md`).
     #[must_use]
     pub fn default_env_filter(self) -> String {
-        format!("creso={},creso_render=off", self.as_filter_str())
+        format!(
+            "creso={},creso_render=off,creso_kit=off,creso-kit=off",
+            self.as_filter_str()
+        )
     }
 }
 
@@ -288,10 +292,7 @@ impl GitProfile {
 
 /// Lightweight UUID-ish id without pulling in an extra dependency (hex of random u128 bits).
 fn uuid_v4_simple() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let nanos = crate::clock::unix_nanos();
     format!("{nanos:032x}")
 }
 

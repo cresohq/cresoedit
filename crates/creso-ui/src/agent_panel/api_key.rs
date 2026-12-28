@@ -4,14 +4,14 @@
 //! never shown.
 
 use creso_agents::{AccountProfile, AgentError, ApiKey, CredentialStore, ProviderId};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::{
+use creso_kit::assets::IconName;
+use creso_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Styled as _, Subscription, Window,
     div, prelude::FluentBuilder as _, px,
 };
@@ -19,8 +19,6 @@ use gpui_kit::{
 mod key_state;
 
 use self::key_state::{KeyState, KeyTone, REMOVE_DETAIL};
-use super::account_login::agent_settings_mut;
-use crate::modals::ActiveModal;
 use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
@@ -43,7 +41,11 @@ pub(crate) fn open_settings_page(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if agent_settings_mut(ws).is_none_or(|settings| settings.api_key_form.is_some()) {
+    if ws
+        .modal
+        .settings_mut()
+        .is_none_or(|settings| settings.api_key_form.is_some())
+    {
         return;
     }
     let input = cx.new(|cx| {
@@ -56,7 +58,7 @@ pub(crate) fn open_settings_page(
             set_api_key(ws, window, cx);
         }
     });
-    if let Some(settings) = agent_settings_mut(ws) {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.api_key_form = Some(ApiKeyForm {
             input,
             state: KeyState::Missing,
@@ -69,7 +71,7 @@ pub(crate) fn open_settings_page(
 }
 
 fn form_mut(ws: &mut CresoWorkspace) -> Option<&mut ApiKeyForm> {
-    agent_settings_mut(ws)?.api_key_form.as_mut()
+    ws.modal.settings_mut()?.api_key_form.as_mut()
 }
 
 fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
@@ -181,9 +183,7 @@ pub(super) fn render_api_key_block(
     if provider != PROVIDER {
         return None;
     }
-    let ActiveModal::Settings(settings) = ws.modal.active.as_ref()? else {
-        return None;
-    };
+    let settings = ws.modal.settings()?;
     let form = settings.api_key_form.as_ref()?;
     let theme = cx.theme();
     let muted = theme.muted_foreground;
@@ -199,7 +199,7 @@ pub(super) fn render_api_key_block(
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(theme.foreground)
                     .child(tr!("agents.shared.api_key")),
             )
@@ -268,7 +268,7 @@ fn render_status(state: KeyState, busy: bool, cx: &Context<'_, CresoWorkspace>) 
         .text_xs()
         .text_color(color)
         .when(tone != KeyTone::Neutral, |row| {
-            row.font_weight(gpui_kit::FontWeight::MEDIUM)
+            row.font_weight(creso_kit::FontWeight::MEDIUM)
         })
         .children(icon.map(|icon| Icon::new(icon).xsmall().text_color(color)))
         .child(state.status(busy))

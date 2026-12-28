@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use creso_core::theme::TerminalAnsiPalette;
 use creso_core::{BracketDepthCache, BracketToken, LanguageId, Rope};
-use gpui_kit::base::input::VisibleStyleProvider;
-use gpui_kit::{HighlightStyle, Hsla, rgb};
+use creso_kit::base::input::VisibleStyleProvider;
+use creso_kit::{HighlightStyle, Hsla, rgb};
 
 /// Theme terminal colors used for nesting levels, in order: yellow, magenta, blue.
 const LEVEL_ANSI_INDEXES: [usize; 3] = [3, 5, 4];
@@ -117,7 +117,7 @@ impl BracketColorizer {
     /// changed, so it rescans from the top with the length `current_len` reports.
     pub(crate) fn follow_edits(
         &self,
-        edits: &[(gpui_kit::component::input::InputEdit, Rope)],
+        edits: &[(creso_kit::component::input::InputEdit, Rope)],
         current_len: impl FnOnce() -> usize,
     ) {
         let first_line = edits.iter().map(|(e, _)| e.start_position.row).min();

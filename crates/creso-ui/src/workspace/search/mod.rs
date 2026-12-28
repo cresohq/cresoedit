@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use creso_core::DocumentId;
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use creso_projects::{ProjectSearchSession, SearchOptions, SearchPattern, TextSearchResult};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{App, AppContext, Context, Entity, Focusable, Subscription, Window};
 use tracing::warn;
 
 use self::replace_all::{

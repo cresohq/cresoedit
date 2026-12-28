@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_kit::App;
 use creso_ui_pilot::automation::{
     self, AutomationHost, Readiness, RestoreCallback, TurnCallback, UnattendedChat,
 };
-use gpui_kit::App;
 
 use crate::agent_registry::runtime::StoreLoadState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};

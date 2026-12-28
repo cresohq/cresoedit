@@ -8,6 +8,7 @@ mod developer;
 mod disclosure;
 mod filter;
 mod languages;
+mod local_install;
 mod manage;
 mod recovery;
 mod remove;
@@ -25,21 +26,21 @@ use creso_extensions::addons::{
     AddonError, AddonKind, AddonManifest, AddonRuntime, AddonStore, COLOR_PICKER, InstalledAddon,
     Inventory, Release, StoreCatalog,
 };
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{
-    AppContext, Context, Div, Entity, ParentElement, PathPromptOptions, Styled, Subscription,
-    Window, div,
+use creso_kit::component::button::Button;
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::{Disableable, Sizable};
+use creso_kit::{
+    AppContext, Context, Div, Entity, ParentElement, Styled, Subscription, Window, div,
 };
 
 use super::super::CresoWorkspace;
 use super::panel::{extension_row, message};
 pub(crate) use commands::CommandOrigin;
 pub(super) use commands::{answer as answer_command, run as run_command};
-pub(super) use developer::{load_extension_folder, render_url_field, toggle_url_field};
+pub(super) use developer::{render_url_field, toggle_url_field};
 pub(super) use filter::matches_query;
 use filter::matches_type;
+pub(super) use local_install::{import_addon, load_extension_folder};
 
 /// Whether the add-on store is being changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -333,47 +334,6 @@ impl CresoWorkspace {
 
     pub(super) fn refresh_addon_catalog(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         recovery::fetch_catalog(self, true, window, cx);
-    }
-
-    pub(super) fn import_addon(window: &Window, cx: &Context<'_, Self>, trusted_native: bool) {
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some(if trusted_native {
-                tr!("extensions.extensions.install_trusted_executable_zip_runs").into()
-            } else {
-                tr!("extensions.extensions.install_cresoedit_add_on_zip").into()
-            }),
-        });
-        cx.spawn_in(window, async move |this, cx| match receiver.await {
-            Ok(Ok(Some(paths))) => {
-                if let Some(path) = paths.into_iter().next() {
-                    let _ = this.update_in(cx, |ws, window, cx| {
-                        if trusted_native {
-                            trust::prepare_trusted_install(
-                                ws,
-                                window,
-                                cx,
-                                tr!("extensions.extensions.reading_the_extension"),
-                                trust::TrustAction::Install,
-                                move |store| store.prepare_local(&path).map(Some),
-                            );
-                        } else {
-                            ws.change_addons(window, cx, move |store| store.install_local(&path));
-                        }
-                    });
-                }
-            }
-            Ok(Err(error)) => {
-                let _ = this.update(cx, |ws, cx| {
-                    ws.extensions.addons.local_error = Some(error.to_string());
-                    cx.notify();
-                });
-            }
-            _ => {}
-        })
-        .detach();
     }
 
     pub(crate) const fn addon_generation(&self) -> u64 {

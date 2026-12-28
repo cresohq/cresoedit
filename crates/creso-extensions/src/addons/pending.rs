@@ -125,7 +125,11 @@ impl AddonStore {
     /// The release repository `id` was installed from.
     pub(super) fn release_source(&self, id: &str) -> Option<ReleaseSource> {
         match fs::read(self.marker(id, "source")) {
-            Ok(bytes) => serde_json::from_slice(&bytes).ok(),
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .inspect_err(|error| {
+                    tracing::warn!(%id, %error, "the release source of an extension is damaged");
+                })
+                .ok(),
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => {
                 // Only updates depend on it; the extension itself still loads.
@@ -145,9 +149,7 @@ impl AddonStore {
         let Some(source) = source else {
             return super::remove_file(&path).map_err(AddonError::from);
         };
-        let mut file = tempfile::NamedTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(&mut file, source)?;
-        creso_core::sharing::persist(file, &path)?;
+        creso_core::sharing::replace(&path, &serde_json::to_vec(source)?)?;
         Ok(())
     }
 }

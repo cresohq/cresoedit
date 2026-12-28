@@ -1,5 +1,5 @@
-use gpui_kit::component::input::Rope;
-use gpui_kit::{Bounds, Hsla, hsla, point, px, size};
+use creso_kit::component::input::Rope;
+use creso_kit::{Bounds, Hsla, hsla, point, px, size};
 
 use super::{
     byte_channels, swatch_before_anchor, swatch_from_geometry, swatch_in_cell, swatch_slot_byte,

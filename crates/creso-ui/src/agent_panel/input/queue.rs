@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use creso_agents::ContextAttachment;
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{AppContext, Context, Entity, Window};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{AppContext, Context, Entity, Window};
 
 use crate::agent_panel::file_picker::FileMenuView;
 use crate::agent_panel::inline_attachments::{

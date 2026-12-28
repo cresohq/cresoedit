@@ -1,5 +1,5 @@
 //! Compose CresoEdit's full-color image bundle with GPUI's control icons.
-use gpui_kit::{AssetSource, Result, SharedString, assets::Assets};
+use creso_kit::{AssetSource, Result, SharedString, assets::Assets};
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
 
@@ -10,7 +10,7 @@ pub(crate) const APP_ICONS_DIR: &str = "app-icons/";
 #[folder = "assets"]
 pub(crate) struct PackAssets;
 
-gpui_kit::assets::icon_assets!(
+creso_kit::assets::icon_assets!(
     MinimalAssets,
     [
         Bookmark,

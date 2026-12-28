@@ -5,7 +5,7 @@ use std::path::Path;
 
 use creso_agents::delegation as runs;
 use creso_agents::{AgentRunState, LocalSessionId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::delegation::RunHost;

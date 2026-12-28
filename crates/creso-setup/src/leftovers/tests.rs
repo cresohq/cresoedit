@@ -6,11 +6,8 @@ use std::path::{Path, PathBuf};
 
 use super::{is_setup_folder, remove_recorded, remove_replaced, retry_in_use};
 use crate::files::IN_USE_ATTEMPTS;
-use crate::test_support::{FakeShell, setup_exe};
-use crate::{
-    FileRegistry, InstallOptions, Installed, Locations, MANIFEST_NAME, Manifest, Payload,
-    SetupError, install,
-};
+use crate::test_support::{FakeShell, run_setup as run};
+use crate::{Locations, MANIFEST_NAME, Manifest, SetupError};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -36,25 +33,6 @@ fn record(dir: &Path, files: &[&str]) -> Result<Manifest, SetupError> {
     };
     manifest.write(dir)?;
     Ok(manifest)
-}
-
-fn run(root: &Path, version: &str, shell: &FakeShell) -> Result<Installed, Box<dyn Error>> {
-    let files = [("cresoedit.exe", version), ("bin/cresoedit.exe", version)];
-    let exe = setup_exe(root, &format!("setup-{version}.exe"), &files)?;
-    let options = InstallOptions {
-        locations: Locations::sandbox(root),
-        version: version.to_owned(),
-        explorer: None,
-        path: None,
-        allow_downgrade: false,
-    };
-    let mut registry = FileRegistry::open(&root.join("registry.json"))?;
-    Ok(install(
-        &mut Payload::open(&exe)?,
-        &options,
-        &mut registry,
-        shell,
-    )?)
 }
 
 #[test]

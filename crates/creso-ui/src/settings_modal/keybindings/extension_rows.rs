@@ -1,7 +1,7 @@
 //! The sections of extension commands in Settings → Shortcuts, one per extension.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
+use creso_kit::component::ActiveTheme;
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
 
 use super::super::SettingsModalState;
 use super::conflicts::KeyConflict;

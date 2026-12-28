@@ -13,8 +13,8 @@ use std::sync::Arc;
 pub(crate) use creso_ui_shared::drag::{DragBadgeView, EmptyDragView};
 
 use creso_core::{DocumentId, DropZone, PaneId, SplitAxis, SplitNode, detect_drop_zone};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     AnyElement, AppContext, Context, Div, DragMoveEvent, InteractiveElement, IntoElement,
     ParentElement, StatefulInteractiveElement, Styled, div, px, relative,
 };
@@ -74,7 +74,7 @@ impl CresoWorkspace {
         }
     }
 
-    pub(super) fn pane_view(&self, pane_id: PaneId) -> Option<&gpui_kit::Entity<PaneView>> {
+    pub(super) fn pane_view(&self, pane_id: PaneId) -> Option<&creso_kit::Entity<PaneView>> {
         self.tab_bar.pane_views.get(&pane_id)
     }
 
@@ -107,12 +107,12 @@ impl CresoWorkspace {
         match node {
             SplitNode::Leaf(pane) => self.pane_view(pane.id).map_or_else(
                 // `sync_pane_views` runs before every render; this only guards a missed sync.
-                || gpui_kit::div().into_any_element(),
+                || creso_kit::div().into_any_element(),
                 // Cached: a pane is rebuilt only when it or something it read is notified, not
                 // because the workspace around it rendered again.
                 |view| {
                     view.clone()
-                        .cached(gpui_kit::StyleRefinement::default().size_full())
+                        .cached(creso_kit::StyleRefinement::default().size_full())
                         .into_any_element()
                 },
             ),
@@ -257,8 +257,8 @@ impl CresoWorkspace {
     pub(super) fn update_pane_drag_hover(
         &mut self,
         pane_id: PaneId,
-        bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
-        pos: gpui_kit::Point<gpui_kit::Pixels>,
+        bounds: creso_kit::Bounds<creso_kit::Pixels>,
+        pos: creso_kit::Point<creso_kit::Pixels>,
         cx: &mut Context<'_, Self>,
     ) {
         let inside = bounds.contains(&pos);

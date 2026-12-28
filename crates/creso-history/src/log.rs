@@ -1,6 +1,6 @@
 //! Append-only JSON-lines log of versions, agent claims, and turn ends.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 
@@ -108,17 +108,6 @@ pub(crate) fn rewrite(path: &Path, records: &[Record]) -> io::Result<()> {
     }
     temp.as_file().sync_all()?;
     creso_core::sharing::persist(temp, path)
-}
-
-/// Ensures `dir` exists and is private to the current user.
-pub(crate) fn ensure_private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

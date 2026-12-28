@@ -5,8 +5,8 @@ use std::path::Path;
 
 use creso_core::DocumentId;
 use creso_core::merge_conflict::ConflictChoice;
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{App, Context, Div, Focusable as _, InteractiveElement as _, Window};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{App, Context, Div, Focusable as _, InteractiveElement as _, Window};
 
 use super::bar::BarAction;
 use super::blocks::{Block, BlockKey, Blocks, Phase};

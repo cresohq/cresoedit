@@ -14,7 +14,7 @@ use creso_agents::{
     LocalSessionId, PendingUsageLimitContinue, USAGE_LIMIT_CONTINUE_PROMPT, UsageLimitDecision,
     UsageLimitTurnInput, decide_usage_limit_continue, last_non_empty_assistant_text,
 };
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 use jiff::ZonedDateTime;
 use tracing::info;
 

@@ -38,11 +38,6 @@ impl Environment {
         }
     }
 
-    /// The requested names.
-    pub fn names(&self) -> &[String] {
-        &self.names
-    }
-
     /// Clears `command`'s environment, then sets each requested variable that is set for the
     /// editor. Blocking for `PATH` on its first use: call it off the UI thread.
     pub fn apply(&self, command: &mut Command) {

@@ -1,12 +1,12 @@
 use std::time::{Duration, SystemTime};
 
 use creso_agents::{
-    BackgroundTask, BackgroundTaskState, BackgroundWork, ProviderId, ScheduledWakeup,
-    UsageSnapshot, WakeupChange,
+    BackgroundTask, BackgroundTaskState, BackgroundWork, ProviderId, ScheduledWakeup, WakeupChange,
 };
 
 use super::{BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto};
-use crate::protocol::{ChatDetailDto, ChatSummaryDto, RemoteRunState};
+use crate::protocol::ChatDetailDto;
+use crate::test_support::empty_chat;
 
 fn task(id: &str, can_stop: bool, state: BackgroundTaskState) -> BackgroundTask {
     BackgroundTask {
@@ -28,45 +28,13 @@ fn chat(
     background_tasks: Vec<BackgroundTaskDto>,
     wakeup: Option<BackgroundWakeupDto>,
 ) -> ChatDetailDto {
-    ChatDetailDto {
-        summary: ChatSummaryDto {
-            chat_id: String::from("chat-1"),
-            workspace_id: String::from("ws-1"),
-            provider: ProviderId::Claude,
-            provider_label: String::from("Claude Code"),
-            profile_label: String::new(),
-            title: String::from("Build"),
-            marked: false,
-            selected_model: None,
-            run_state: RemoteRunState::Idle,
-            has_pending_permission: false,
-            has_pending_plan: false,
-            archived: false,
-            message_count: 0,
-            updated_at_secs: 0,
-            last_error: None,
-            background_task_count: background_tasks.len(),
-            background_wakeup: wakeup,
-            usage_limit_continue_at_secs: None,
-        },
-        messages: Vec::new(),
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
-        queued_prompts: Vec::new(),
-        queue_items: Vec::new(),
-        scheduled_items: Vec::new(),
-        connecting_prompt_id: None,
-        offers_steering: false,
-        can_steer: false,
-        background_tasks,
-        supports_images: None,
-        approval_mode: None,
-        switch: None,
-        usage: UsageSnapshot::default(),
-        usage_limits: Vec::new(),
-    }
+    let mut chat = empty_chat();
+    chat.summary.provider = ProviderId::Claude;
+    chat.summary.provider_label = String::from("Claude Code");
+    chat.summary.background_task_count = background_tasks.len();
+    chat.summary.background_wakeup = wakeup;
+    chat.background_tasks = background_tasks;
+    chat
 }
 
 #[test]

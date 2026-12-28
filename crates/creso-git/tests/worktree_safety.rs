@@ -467,7 +467,7 @@ fn unstaging_staged_rename_restores_both_index_paths_and_preserves_worktree()
 
     let restore_paths = summary.unstage_paths_for(&["b c.txt"]);
     assert_eq!(restore_paths, ["b c.txt", "a.txt"]);
-    repo.unstage_paths(&restore_paths)?;
+    repo.unstage_files(&restore_paths)?;
 
     assert_eq!(git(root, &["diff", "--cached", "--name-status"])?, "");
     assert!(!root.join("a.txt").exists());
@@ -503,7 +503,7 @@ fn unstaging_staged_rename_restores_both_index_paths_and_preserves_worktree()
     let summary = repo.status()?;
     let restore_paths = summary.unstage_paths_for(&["b c.txt"]);
     assert_eq!(restore_paths, ["b c.txt", "a.txt"]);
-    repo.unstage_paths(&restore_paths)?;
+    repo.unstage_files(&restore_paths)?;
 
     assert_eq!(
         git(root, &["diff", "--cached", "--name-status"])?,
@@ -565,7 +565,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
         restore_paths,
         ["copy.txt", "new [ab].txt", "[old].txt", "other.txt"]
     );
-    repo.unstage_paths(&restore_paths)?;
+    repo.unstage_files(&restore_paths)?;
 
     let cached = git(root, &["diff", "--cached", "--name-status"])?;
     assert_eq!(cached, "M\tkeep.txt\nM\tsrc.txt");
@@ -608,7 +608,7 @@ fn unstaging_multi_selection_handles_literal_renames_and_keeps_copies_distinct()
 }
 
 #[test]
-fn unstage_paths_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
+fn unstage_files_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
 -> Result<(), Box<dyn Error>> {
     let (_dir, repo) = repository()?;
     let root = repo.root();
@@ -616,7 +616,7 @@ fn unstage_paths_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
     fs::write(root.join("b[xy].txt"), "second\n")?;
     repo.stage_all()?;
 
-    repo.unstage_paths(&["a.txt", "b[xy].txt"])?;
+    repo.unstage_files(&["a.txt", "b[xy].txt"])?;
     assert_eq!(repo.status()?.staged, []);
     assert_eq!(fs::read_to_string(root.join("a.txt"))?, "first\n");
     assert_eq!(fs::read_to_string(root.join("b[xy].txt"))?, "second\n");
@@ -627,7 +627,7 @@ fn unstage_paths_handles_unborn_repo_and_does_not_rm_cached_when_head_exists()
     repo.stage_file("a.txt")?;
 
     // Failing `git restore --staged` on a repo with HEAD must not fall back to `git rm --cached`.
-    assert!(repo.unstage_paths(&["a.txt", "missing.txt"]).is_err());
+    assert!(repo.unstage_files(&["a.txt", "missing.txt"]).is_err());
     assert_eq!(
         git(root, &["diff", "--cached", "--name-status"])?,
         "M\ta.txt"

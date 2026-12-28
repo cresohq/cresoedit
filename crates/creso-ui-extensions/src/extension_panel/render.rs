@@ -1,17 +1,16 @@
 //! Drawing of the extension panel.
 
+use super::view::{ExtensionPanel, PanelState};
+use crate::form::Form;
 use creso_extensions::ui::panel::{self, Action, Detail, Icon as PanelIcon, Row, Table, Tone};
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, Textarea};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems, uniform_list,
 };
-
-use super::view::{Control, ExtensionPanel, FormState, PanelState};
 
 const ROW_HEIGHT_REMS: f32 = 1.5;
 /// Width of a table column in the detail section; a wider table scrolls sideways.
@@ -226,7 +225,7 @@ impl ExtensionPanel {
         &self,
         detail: Option<&Detail>,
         cx: &Context<'_, Self>,
-    ) -> Option<gpui_kit::Stateful<Div>> {
+    ) -> Option<creso_kit::Stateful<Div>> {
         if detail.is_none() && self.form.is_none() {
             return None;
         }
@@ -251,8 +250,7 @@ impl ExtensionPanel {
         Some(lower)
     }
 
-    fn render_form(&self, form: &FormState, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
+    fn render_form(&self, form: &Form, cx: &Context<'_, Self>) -> Div {
         let PanelState::Ready(model) = &self.state else {
             return div();
         };
@@ -263,40 +261,7 @@ impl ExtensionPanel {
         if let Some(title) = &spec.title {
             column = column.child(div().text_sm().child(title.clone()));
         }
-        for (index, (field, control)) in form.fields.iter().zip(&form.controls).enumerate() {
-            let widget: AnyElement = match control {
-                Control::Line(state) => Input::new(state).into_any_element(),
-                Control::Area(state) => Textarea::new(state).into_any_element(),
-                Control::Checked(checked) => Checkbox::new(("extension-panel-check", index))
-                    .label(field.label.clone())
-                    .checked(*checked)
-                    .on_click(cx.listener(move |this, checked: &bool, _, cx| {
-                        this.set_checked(index, *checked, cx);
-                    }))
-                    .into_any_element(),
-                Control::Choice(choice) => render_choice(field, index, *choice, cx),
-            };
-            let mut row = div().flex().flex_col().gap_1();
-            if !matches!(control, Control::Checked(_)) {
-                row = row.child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(field.label.clone()),
-                );
-            }
-            row = row.child(widget);
-            if let Some(Some(error)) = form.errors.get(index) {
-                row = row.child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.danger)
-                        .child(error.clone()),
-                );
-            }
-            column = column.child(row);
-        }
-        column.child(
+        column.children(form.render_fields(cx)).child(
             div().flex().justify_end().child(
                 Button::new("extension-panel-submit")
                     .small()
@@ -312,7 +277,7 @@ trait WhenSelected {
     fn when_selected(self, selected: bool, color: Hsla) -> Self;
 }
 
-impl WhenSelected for gpui_kit::Stateful<Div> {
+impl WhenSelected for creso_kit::Stateful<Div> {
     fn when_selected(self, selected: bool, color: Hsla) -> Self {
         if selected { self.bg(color) } else { self }
     }
@@ -370,7 +335,7 @@ fn render_detail(detail: &Detail, cx: &Context<'_, ExtensionPanel>) -> Div {
     column
 }
 
-fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> gpui_kit::Stateful<Div> {
+fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> creso_kit::Stateful<Div> {
     let theme = cx.theme();
     let cell = |text: &str, muted: bool| {
         let cell = div()
@@ -408,28 +373,4 @@ fn render_table(table: &Table, cx: &Context<'_, ExtensionPanel>) -> gpui_kit::St
         .id("extension-panel-table")
         .overflow_x_scroll()
         .child(grid)
-}
-
-fn render_choice(
-    field: &creso_extension_api::dialog::Field,
-    index: usize,
-    choice: Option<usize>,
-    cx: &Context<'_, ExtensionPanel>,
-) -> AnyElement {
-    let creso_extension_api::dialog::FieldKind::Choice { options } = &field.kind else {
-        return div().into_any_element();
-    };
-    let mut row = div().flex().flex_row().flex_wrap().gap_1();
-    for (option, label) in options.iter().enumerate() {
-        let button = Button::new(("extension-panel-choice", index * 1000 + option))
-            .xsmall()
-            .label(label.clone())
-            .on_click(cx.listener(move |this, _, _, cx| this.choose(index, option, cx)));
-        row = row.child(if choice == Some(option) {
-            button.primary()
-        } else {
-            button.ghost()
-        });
-    }
-    row.into_any_element()
 }

@@ -48,8 +48,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_agents::{AgentHub, LocalSessionId};
+use creso_kit::{AnyWeakEntity, App, BorrowAppContext, Global, Task, WindowId};
 use creso_remote::WorkspaceSnapshot;
-use gpui_kit::{AnyWeakEntity, App, BorrowAppContext, Global, Task, WindowId};
 
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use background_follow::BackgroundFollows;

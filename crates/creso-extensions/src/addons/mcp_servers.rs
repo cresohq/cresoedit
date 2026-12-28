@@ -109,13 +109,6 @@ impl McpServerContribution {
         }
     }
 
-    /// Whether any environment value comes from a setting.
-    pub fn uses_settings(&self) -> bool {
-        self.env
-            .values()
-            .any(|source| matches!(source, EnvSource::Setting { .. }))
-    }
-
     fn validate(&self, settings: &[SettingContribution]) -> Result<(), &'static str> {
         if !valid_segment(&self.id) {
             return Err("ids use lowercase letters, digits and hyphens (at most 64)");

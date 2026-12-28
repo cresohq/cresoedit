@@ -24,6 +24,8 @@ pub struct RefsOverview {
     pub history: Vec<CommitNode>,
     /// The stash entries ([`GitRepo::stash_list`]).
     pub stashes: Vec<StashEntry>,
+    /// Why some of the lists above could not be read and are empty.
+    pub problem: Option<String>,
 }
 
 /// The last overview read through a [`GitRepo`] and the refs it belongs to, shared by its clones.
@@ -46,7 +48,7 @@ impl RefsCache {
 
 impl GitRepo {
     /// Lists the branches, the newest commits, and the stashes. A part that cannot be read is
-    /// empty.
+    /// empty, and [`RefsOverview::problem`] names the reason.
     ///
     /// Answers from memory while no ref changed since the last call on this handle or a clone
     /// of it, no matter which program changed it.
@@ -60,15 +62,24 @@ impl GitRepo {
         let branches = self.branches();
         let history = self.log_graph(HISTORY_LIMIT);
         let stashes = self.stash_list();
-        let complete = branches.is_ok() && history.is_ok() && stashes.is_ok();
+        let problem = [
+            branches.as_ref().err(),
+            history.as_ref().err(),
+            stashes.as_ref().err(),
+        ]
+        .into_iter()
+        .flatten()
+        .next()
+        .map(ToString::to_string);
         let overview = RefsOverview {
             branches: branches.unwrap_or_default(),
             history: history.unwrap_or_default(),
             stashes: stashes.unwrap_or_default(),
+            problem,
         };
         self.refs.set(
             fingerprint
-                .filter(|_| complete)
+                .filter(|_| overview.problem.is_none())
                 .map(|fingerprint| (fingerprint, overview.clone())),
         );
         overview

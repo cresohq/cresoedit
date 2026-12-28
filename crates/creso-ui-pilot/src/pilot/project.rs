@@ -7,16 +7,16 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::ProviderId;
+use creso_core::clock::unix_secs;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
+use creso_kit::{Context, EventEmitter, Task};
 use creso_pilot::{
     ArchiveOp, FailureKind, FleetEvent, FleetMode, FleetState, IssueResult, MAX_PARALLEL,
     ManualTestList, ManualTestOp, PilotProvider, PilotSettings, PilotStore, ProviderAvailability,
-    ProviderBlock, QueueEntry, SharedLimits, StopReason, UserTemplates,
+    ProviderBlock, QueueEntry, SharedLimits, StopReason, StoreError, UserTemplates,
 };
-use gpui_kit::{Context, EventEmitter, Task};
 
 use super::PilotHub;
 use super::archive::ArchiveState;
@@ -85,7 +85,7 @@ impl CurrentRun {
             base: String::new(),
             branch: String::new(),
             worktree: PathBuf::new(),
-            started_at: now_secs(),
+            started_at: unix_secs(),
             availability: vec![ProviderAvailability::Available; providers.len()],
             blocks: vec![None; providers.len()],
             limited_chats: vec![None; providers.len()],
@@ -116,6 +116,8 @@ pub struct PilotProject {
     pub(crate) settings: Option<PilotSettings>,
     /// Why `settings.json` could not be read: `settings` are defaults the user did not choose.
     pub(crate) settings_error: Option<String>,
+    /// Why the results, the manual tests, or `workflow.md` are missing.
+    pub(crate) load_problem: Option<String>,
     /// Edits left unsaved when Settings closed; the next Settings → Creso Pilot continues them.
     pub(super) unsaved_settings: Option<UnsavedSettings>,
     /// Coalesces rapid settings edits so at most one save runs at a time and the newest lands last.
@@ -186,12 +188,6 @@ impl std::fmt::Debug for PilotProject {
     }
 }
 
-pub(crate) fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
 impl PilotProject {
     pub const fn settings(&self) -> Option<&PilotSettings> {
         self.settings.as_ref()
@@ -213,6 +209,7 @@ impl PilotProject {
             store,
             settings: None,
             settings_error: None,
+            load_problem: None,
             unsaved_settings: None,
             settings_saves: CoalescedSave::new(),
             settings_save: None,
@@ -286,9 +283,11 @@ impl PilotProject {
                         pilot.error = Some(err.to_string());
                     }
                 }
-                pilot.results = results.unwrap_or_default();
-                pilot.set_manual_tests(tests.unwrap_or_default());
-                pilot.workflow = workflow.ok().flatten();
+                let problem = &mut pilot.load_problem;
+                pilot.results = or_note(results, problem);
+                pilot.workflow = or_note(workflow, problem);
+                let tests = or_note(tests, problem);
+                pilot.set_manual_tests(tests);
                 // Runs stopped before a restart continue on the next Play.
                 match resume {
                     Ok(points) => {
@@ -409,13 +408,13 @@ impl PilotProject {
     }
 
     /// `gh` bound to this project, when installed and signed in.
-    pub(crate) fn gh(&self, cx: &gpui_kit::App) -> Option<GhCli> {
+    pub(crate) fn gh(&self, cx: &creso_kit::App) -> Option<GhCli> {
         let binary = SharedGhStatus::cached(cx)?.ready_binary()?.to_path_buf();
         Some(GhCli::new(binary, Some(self.project.clone())))
     }
 
     /// Why the Pilot cannot be started without the desktop (Companion), if it cannot.
-    pub(crate) fn remote_start_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+    pub(crate) fn remote_start_blocker(&self, cx: &creso_kit::App) -> Option<&'static str> {
         if let Some(blocker) = self.play_blocker(cx) {
             return Some(blocker);
         }
@@ -427,7 +426,7 @@ impl PilotProject {
     }
 
     /// Why Play is disabled, if it is.
-    pub(crate) fn play_blocker(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+    pub(crate) fn play_blocker(&self, cx: &creso_kit::App) -> Option<&'static str> {
         if !PilotHub::enabled(cx) {
             return Some(tr!("pilot.project.turned_off"));
         }
@@ -536,15 +535,48 @@ impl PilotProject {
             .background_executor()
             .spawn(async move { store.load_manual_tests() });
         cx.spawn(async move |this, cx| {
-            if let Ok(list) = task.await {
-                let _ = this.update(cx, |pilot, cx| {
-                    if pilot.manual_tests != list {
-                        pilot.set_manual_tests(list);
-                        pilot.changed(cx);
-                    }
-                });
-            }
+            let list = task.await;
+            let _ = this.update(cx, |pilot, cx| match list {
+                Ok(list) if pilot.manual_tests != list => {
+                    pilot.set_manual_tests(list);
+                    pilot.changed(cx);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    pilot.error = Some(err.to_string());
+                    pilot.changed(cx);
+                }
+            });
         })
         .detach();
+    }
+}
+
+/// What was loaded, or nothing with the first reason in `problem`.
+fn or_note<T: Default>(loaded: Result<T, StoreError>, problem: &mut Option<String>) -> T {
+    loaded.unwrap_or_else(|err| {
+        tracing::warn!(%err, "Could not read a file of Creso Pilot");
+        problem.get_or_insert_with(|| err.to_string());
+        T::default()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StoreError, or_note};
+
+    #[test]
+    fn unreadable_files_load_empty_and_the_first_reason_is_kept() {
+        let unreadable = |reason: &str| StoreError::Io(std::io::Error::other(reason.to_owned()));
+        let mut problem = None;
+        assert_eq!(or_note(Ok(vec![1]), &mut problem), [1]);
+        assert_eq!(problem, None);
+
+        let results: Vec<u8> = or_note(Err(unreadable("first")), &mut problem);
+        assert_eq!(results.len(), 0);
+        let archive: Vec<u8> = or_note(Err(unreadable("second")), &mut problem);
+        assert_eq!(archive.len(), 0);
+        let problem = problem.unwrap_or_default();
+        assert!(problem.contains("first"), "{problem}");
     }
 }

@@ -26,10 +26,6 @@ const PHRASES: &[(&str, &str)] = &[
         "Sign in with `cresocli config account login <provider>`",
     ),
     (
-        "install it from Settings → Providers",
-        "install it, then check with `cresocli --list-providers`",
-    ),
-    (
         "nstall it in Settings → Providers",
         "nstall it, then check with `cresocli --list-providers`",
     ),
@@ -78,7 +74,9 @@ mod tests {
         let claude = ProviderId::Claude;
         for (message, command) in [
             (
-                AgentError::NotInstalled(claude).to_string(),
+                String::from(
+                    "Claude Code CLI is not installed — install it in Settings → Providers.",
+                ),
                 "cresocli --list-providers",
             ),
             (

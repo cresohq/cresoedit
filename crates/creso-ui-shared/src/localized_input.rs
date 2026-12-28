@@ -6,8 +6,8 @@
 
 use std::rc::Rc;
 
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::{AnyWeakEntity, App, BorrowAppContext as _, Context, Global, SharedString, Window};
+use creso_kit::component::input::{InputState, TextareaState};
+use creso_kit::{AnyWeakEntity, App, BorrowAppContext as _, Context, Global, SharedString, Window};
 
 struct LocalizedInput {
     input: AnyWeakEntity,

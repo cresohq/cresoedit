@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use async_channel::Receiver;
 use creso_agents::{AgentEvent, BackgroundTaskState, LocalSessionId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 use tracing::warn;
 
 use super::AgentRegistry;

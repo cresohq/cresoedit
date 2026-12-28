@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use creso_core::GitProfile;
 use creso_git::GitIdentity;
-use gpui_kit::component::input::InputState;
-use gpui_kit::{AppContext, Context, Window};
+use creso_kit::component::input::InputState;
+use creso_kit::{AppContext, Context, Window};
 
 use super::CresoWorkspace;
 use crate::agent_registry::EphemeralRequest;

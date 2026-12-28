@@ -2,7 +2,7 @@ use std::error::Error;
 use std::path::Path;
 
 use creso_agents::{AgentError, AttachedImage, ProviderId};
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::*;
 
@@ -43,7 +43,7 @@ fn chat<'a>(cwd: &Path, chat_id: &str, cx: &'a App) -> Option<&'a AgentSessionSt
 
 #[test]
 fn finishes_in_the_original_chat_without_touching_another_project() -> Result<(), Box<dyn Error>> {
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let project_a = Path::new("/nonexistent/creso-paste-a");
     let project_b = Path::new("/nonexistent/creso-paste-b");
     let image = pixel()?;
@@ -89,7 +89,7 @@ fn finishes_in_the_original_chat_without_touching_another_project() -> Result<()
 
 #[test]
 fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<dyn Error>> {
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let project = Path::new("/nonexistent/creso-paste-shared");
     let image = pixel()?;
     cx.update(|app| -> Result<(), Box<dyn Error>> {
@@ -121,7 +121,7 @@ fn overlapping_pastes_from_two_windows_finish_independently() -> Result<(), Box<
 
 #[test]
 fn a_closed_chat_or_evicted_project_is_stale() -> Result<(), Box<dyn Error>> {
-    let cx = gpui_kit::TestAppContext::single();
+    let cx = creso_kit::TestAppContext::single();
     let project = Path::new("/nonexistent/creso-paste-gone");
     cx.update(|app| -> Result<(), Box<dyn Error>> {
         AgentRegistry::init(&[], app);

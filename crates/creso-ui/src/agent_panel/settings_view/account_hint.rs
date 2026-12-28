@@ -1,8 +1,8 @@
 //! The line under an agent CLI account that says how it is signed in.
 
 use creso_agents::{AccountProfile, ProviderId};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, button::Button};
-use gpui_kit::{Context, Div, ParentElement as _, Styled as _, div};
+use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, button::Button};
+use creso_kit::{Context, Div, ParentElement as _, Styled as _, div};
 
 use crate::agent_registry::SharedCliState;
 use crate::settings_modal::setting_row_layout;

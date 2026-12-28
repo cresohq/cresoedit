@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use creso_core::Rope;
-use gpui_kit::component::input::RopeExt as _;
+use creso_kit::component::input::RopeExt as _;
 
 /// Lines of context sent before and after the selection, at most.
 const CONTEXT_LINES: usize = 60;

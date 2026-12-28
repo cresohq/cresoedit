@@ -5,11 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use creso_kit::App;
 use creso_remote::{
     Claim, HandoverPaths, RemoteBridge, RemoteServerConfig, RemoteServerHandle, RemoteServerStatus,
     ServerLease, Standby, Waiter, bind_retry_delay, standby_retry_delay,
 };
-use gpui_kit::App;
 use tracing::{info, warn};
 
 /// Commands sent from the UI thread to the background remote-server lifecycle worker.

@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use creso_agents::ProviderId;
-use gpui_kit::{App, Global};
+use creso_kit::{App, Global};
 
 /// File remembering the CLI versions the user answered with **Later**.
 const DISMISSED_FILE: &str = "cli-updates-dismissed";

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use creso_core::workspace_profiles::{ProfileError, WorkspaceProfile, WorkspaceProfiles};
-use gpui_kit::{App, BorrowAppContext as _, Global, WindowId};
+use creso_kit::{App, BorrowAppContext as _, Global, WindowId};
 
 /// Loading state of the saved profiles.
 #[derive(Debug, Clone, PartialEq, Eq)]

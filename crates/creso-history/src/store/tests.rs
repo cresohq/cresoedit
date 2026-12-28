@@ -511,3 +511,18 @@ fn clear_all_removes_every_project_and_keeps_open_stores_usable() -> TestResult 
     assert_eq!(open.timeline(&p.root.join("a.txt"), 10)?.len(), 1);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn only_the_user_can_open_the_history_folder() -> TestResult {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let p = Project::new()?;
+    p.store.start_session()?;
+    p.write("a.txt", "secret\n", 1_000)?;
+    let folder = fs::read_dir(p.data_dir.path())?
+        .next()
+        .ok_or("missing store directory")??;
+    assert_eq!(folder.metadata()?.permissions().mode() & 0o777, 0o700);
+    Ok(())
+}

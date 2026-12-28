@@ -19,6 +19,7 @@ version_s_compared_with_the_current = "{count} 个版本 · 与当前文件比�
 agent_changes_undone = "已撤销智能体的更改"
 before_the_first_recorded_change = "首次记录更改之前"
 changes_made_by_other_agents_or = "\n其他智能体或你在此之后所做的更改会保留。"
+changes_unknown = "更改未知"
 earlier_version_restored = "已恢复较早版本"
 late_conflicts = "{count} 个文件在此期间发生了更改，已保持原样。"
 left_as_they_are = "\n\n保持原样：\n"

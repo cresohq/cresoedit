@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use creso_history::ChatFileChange;
+use creso_kit::{App, Task};
 use creso_ui_agents::agent_registry::TurnActivity;
-use gpui_kit::{App, Task};
 use tracing::warn;
 
 use super::LocalHistory;

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use creso_extensions::addons::AddonRuntime;
 use creso_extensions::editors::ExtensionEditors;
-use gpui_kit::App;
+use creso_kit::App;
 
 use crate::workspace::CresoWorkspace;
 use crate::workspace::custom_editor::OfferedEditors;

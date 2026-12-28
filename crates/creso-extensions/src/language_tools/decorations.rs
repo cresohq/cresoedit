@@ -387,7 +387,7 @@ fn line_start(text: &Rope, line: usize) -> usize {
     text.line_to_byte_idx(line.min(lines.saturating_sub(1)), LineType::LF)
 }
 
-const fn shift_start(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
+pub(super) const fn shift_start(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
     if offset < edit.start {
         offset
     } else if offset >= edit.end {
@@ -397,7 +397,7 @@ const fn shift_start(offset: usize, edit: &Range<usize>, new_len: usize) -> usiz
     }
 }
 
-const fn shift_end(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
+pub(super) const fn shift_end(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
     if offset <= edit.start {
         offset
     } else if offset >= edit.end {

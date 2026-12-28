@@ -1,9 +1,9 @@
 //! A notification with buttons, shown as a corner toast until a button or × is pressed.
 
 use creso_extension_api::dialog::{Answer, Level, Notification, Response};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{
     Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, px,
 };

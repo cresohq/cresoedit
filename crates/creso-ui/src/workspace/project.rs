@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::{Document, SplitTree};
+use creso_kit::{App, Context, UniformListScrollHandle, Window};
 use creso_projects::{
     ChangedPaths, ExplorerEntry, ExplorerTree, ProjectError, ProjectSearchSession, ProjectSession,
     ProjectWatcher, read_explorer_directory,
 };
-use gpui_kit::{App, Context, UniformListScrollHandle, Window};
 use tracing::{error, warn};
 
 pub(crate) mod disk_reload;

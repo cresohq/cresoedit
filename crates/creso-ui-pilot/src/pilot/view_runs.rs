@@ -3,11 +3,11 @@
 //! Cards show when a run started (not a ticking clock), so a running Pilot redraws the view only
 //! when a run changes.
 
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Disableable as _, Icon, Sizable};
+use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, Window, div};
 use creso_pilot::{FleetEvent, FleetMode, RunStep};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, FontWeight, ParentElement, Styled, Window, div};
 
 use super::PilotProject;
 use super::fleet_view::{can_stop_run, idle_text};

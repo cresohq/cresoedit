@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gpui_kit::{App, ImageSource};
+use creso_kit::{App, ImageSource};
 
 /// Whether an image/SVG tab shows the visual preview or editable source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

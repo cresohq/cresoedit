@@ -3,13 +3,13 @@
 
 use crate::agent_panel::AgentPanelView;
 use crate::speech_models::{DictationModel, SpeechModels};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
     speech::{SpeechState, SpeechStatus},
 };
-use gpui_kit::{Context, Div, ParentElement, StyleRefinement, Styled, div, px};
+use creso_kit::{Context, Div, ParentElement, StyleRefinement, Styled, div, px};
 
 /// Height of the waveform and the texts that take its place.
 const BAR_HEIGHT: f32 = 20.;

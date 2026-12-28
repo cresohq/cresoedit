@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use creso_core::user_mcp::{UserMcpSecrets, UserMcpServer, usable};
-use gpui_kit::{App, BorrowAppContext as _, Global};
+use creso_kit::{App, BorrowAppContext as _, Global};
 
 use super::model::Secrets;
 use super::user_model::PreparedUserServer;

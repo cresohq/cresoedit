@@ -3,12 +3,12 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use creso_agents::{ALL_PROVIDERS, LocalSessionId, ProviderId};
+use creso_kit::{App, WeakEntity, Window};
 use creso_ui_git::github_actions::GitHubHost;
 use creso_ui_git::pull_requests::{
     PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback, ReviewTurnEnd,
     StartedChat,
 };
-use gpui_kit::{App, WeakEntity, Window};
 
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, UnattendedChat};
 use crate::app_state::SharedAgentProfiles;

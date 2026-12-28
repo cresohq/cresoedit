@@ -4,17 +4,18 @@
 
 use std::collections::BTreeMap;
 
+use creso_core::clock::unix_secs;
+use creso_kit::{App, Context};
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext,
     QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
     issue_branch_name, queue_stop_reason, send_desktop_notification, worktree_path,
 };
-use gpui_kit::{App, Context};
 
 use super::ModelCatalog;
 use super::ops;
 use super::prepare;
-use super::project::{CurrentRun, PilotProject, now_secs};
+use super::project::{CurrentRun, PilotProject};
 use super::retry::RetryRequest;
 use crate::automation;
 
@@ -133,7 +134,7 @@ impl PilotProject {
                         }
                         pilot.repo = Some(repo);
                         pilot.queue = queue;
-                        pilot.queue_loaded_at = Some(now_secs());
+                        pilot.queue_loaded_at = Some(unix_secs());
                         if pick {
                             pilot.dispatch(FleetEvent::QueueLoaded(ready), cx);
                         } else {
@@ -221,8 +222,9 @@ impl PilotProject {
         cx.spawn(async move |this, cx| {
             let (result, workflow) = task.await;
             let _ = this.update(cx, |pilot, cx| {
-                if let Ok(workflow) = workflow {
-                    pilot.workflow = workflow;
+                match workflow {
+                    Ok(workflow) => pilot.workflow = workflow,
+                    Err(err) => tracing::warn!(%err, "Using the last workflow.md Creso Pilot read"),
                 }
                 match result {
                     Ok(prepared) => {

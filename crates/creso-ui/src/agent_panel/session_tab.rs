@@ -2,10 +2,10 @@
 //! its chat sidebar.
 
 use creso_agents::AgentRunState;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Sizable, tooltip::Tooltip};
+use creso_kit::{
     App, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -20,7 +20,7 @@ impl AgentPanelView {
         session: &AgentSessionState,
         full_width: bool,
         selected: bool,
-        rem: gpui_kit::Pixels,
+        rem: creso_kit::Pixels,
         cx: &App,
     ) -> impl IntoElement {
         let theme = cx.theme();
@@ -87,9 +87,9 @@ impl AgentPanelView {
                     })
                     .truncate()
                     .font_weight(if is_active {
-                        gpui_kit::FontWeight::BOLD
+                        creso_kit::FontWeight::BOLD
                     } else {
-                        gpui_kit::FontWeight::NORMAL
+                        creso_kit::FontWeight::NORMAL
                     })
                     .text_color(theme.foreground)
                     .child(session.title.clone()),
@@ -118,7 +118,7 @@ impl AgentPanelView {
 
 /// Status dot color of a chat: like [`run_state_color`], but an idle chat whose agent still
 /// works in the background gets the background accent instead of the muted Ready color.
-pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> gpui_kit::Hsla {
+pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> creso_kit::Hsla {
     if session.usage_limit_continue.is_some() {
         cx.theme().warning
     } else if session.has_background_work() {
@@ -128,7 +128,7 @@ pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> gpu
     }
 }
 
-pub(crate) fn run_state_color(state: AgentRunState, cx: &App) -> gpui_kit::Hsla {
+pub(crate) fn run_state_color(state: AgentRunState, cx: &App) -> creso_kit::Hsla {
     let theme = cx.theme();
     match state {
         AgentRunState::Idle => theme.muted_foreground,

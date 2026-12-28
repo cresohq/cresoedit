@@ -1,6 +1,6 @@
 //! The language tools that follow one editor: at most one problem tool and one color tool.
 
-use gpui_kit::App;
+use creso_kit::App;
 
 use super::EditorTools;
 use crate::workspace::EditorSlot;

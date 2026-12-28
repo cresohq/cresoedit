@@ -4,17 +4,17 @@ use super::TerminalView;
 use super::frames::TerminalFrame;
 use super::row::{RowOverlays, TerminalRowStyle, render_terminal_row};
 use super::run_state::TaskTabState;
-use creso_terminal::TerminalSnapshot;
-use creso_ui_shared::actions::TERMINAL_CONTEXT;
-use creso_ui_shared::drag::{EmptyDragView, TerminalResizeDrag};
-use creso_ui_shared::render_span;
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
-use gpui_kit::{
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::{ActiveTheme, Icon, IconName, Sizable};
+use creso_kit::{
     AppContext, Context, Div, FontFeatures, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
     rems,
 };
+use creso_terminal::TerminalSnapshot;
+use creso_ui_shared::actions::TERMINAL_CONTEXT;
+use creso_ui_shared::drag::{EmptyDragView, TerminalResizeDrag};
+use creso_ui_shared::render_span;
 
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -258,7 +258,7 @@ impl TerminalView {
         id: &'static str,
         label: &'static str,
         cx: &Context<'_, Self>,
-    ) -> gpui_kit::Stateful<Div> {
+    ) -> creso_kit::Stateful<Div> {
         let theme = cx.theme();
         let default_text = theme.foreground;
         let hover_surface = theme.secondary_hover;

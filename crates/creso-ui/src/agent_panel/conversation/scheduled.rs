@@ -1,15 +1,15 @@
 //! Planned-message strip above the composer.
 
-use super::formatting::format_queue_preview;
+use super::queue::{prompt_preview, prompt_row, prompt_strip};
 use crate::agent_panel::schedule::format_send_at;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use creso_agents::ScheduledPrompt;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
+use creso_kit::{Context, Div, ParentElement, Styled, div, px};
 use jiff::ZonedDateTime;
 
 impl AgentPanelView {
@@ -18,60 +18,25 @@ impl AgentPanelView {
         session: AgentSessionRef<'_>,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let theme = cx.theme();
-        let muted = theme.muted_foreground;
         let local_id = session.state.local_id;
         let count = session.state.scheduled_prompts.len();
         let now = ZonedDateTime::now();
 
-        let mut header_actions = div().flex().items_center().gap_1();
-        if count > 1 {
-            header_actions = header_actions.child(
-                Button::new(("agent-scheduled-clear-btn", local_id))
-                    .xsmall()
-                    .ghost()
-                    .label(tr!("agents.shared.clear"))
-                    .tooltip(tr!("agents.scheduled.remove_all_planned_messages"))
-                    .on_click(self.workspace_listener(move |this, _, _, cx| {
-                        this.clear_scheduled_prompts(local_id, cx);
-                    })),
-            );
-        }
-
-        let mut box_div = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_2()
-            .py_1p5()
-            .rounded_md()
-            .bg(theme.secondary.opacity(0.45))
-            .border_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_1()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1p5()
-                            .child(Icon::new(LucideIcon::Clock).xsmall().text_color(muted))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .text_color(muted)
-                                    .child(tr!("agents.scheduled.scheduled", count)),
-                            ),
-                    )
-                    .child(header_actions),
-            );
+        let clear = (count > 1).then(|| {
+            Button::new(("agent-scheduled-clear-btn", local_id))
+                .xsmall()
+                .ghost()
+                .label(tr!("agents.shared.clear"))
+                .tooltip(tr!("agents.scheduled.remove_all_planned_messages"))
+                .on_click(self.workspace_listener(move |this, _, _, cx| {
+                    this.clear_scheduled_prompts(local_id, cx);
+                }))
+        });
+        let clock = Icon::new(LucideIcon::Clock)
+            .xsmall()
+            .text_color(cx.theme().muted_foreground);
+        let title = tr!("agents.scheduled.scheduled", count);
+        let mut box_div = prompt_strip(clock, title, clear, cx);
 
         for item in session.state.scheduled_prompts.iter() {
             box_div = box_div.child(self.render_scheduled_prompt_row(session, item, &now, cx));
@@ -87,22 +52,12 @@ impl AgentPanelView {
         now: &ZonedDateTime,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let theme = cx.theme();
         let local_id = session.state.local_id;
         let id = item.id;
         let when = format_send_at(item.send_at, now);
-        let header_attachment_count = item
-            .attachments
-            .iter()
-            .filter(|att| att.inline_range.is_none())
-            .count();
-        let preview = format_queue_preview(&item.text, header_attachment_count);
+        let preview = prompt_preview(&item.text, &item.attachments);
 
-        div()
-            .px_1p5()
-            .py_0p5()
-            .rounded_sm()
-            .bg(theme.background.opacity(0.65))
+        prompt_row(cx)
             .flex()
             .items_center()
             .gap_1p5()
@@ -112,7 +67,7 @@ impl AgentPanelView {
                     .min_w(px(0.0))
                     .truncate()
                     .text_xs()
-                    .text_color(theme.foreground)
+                    .text_color(cx.theme().foreground)
                     .child(tr!("agents.scheduled.send_at", when, preview)),
             )
             .child(

@@ -239,7 +239,7 @@ fn fills_free_slots_with_the_lowest_slot_first() {
         state.apply(E::QueueLoaded(vec![5, 7, 8, 9])),
         [A::PrepareIssue { issue: 8, slot: 2 }]
     );
-    assert_eq!(state.slot_of(8), Some(2));
+    assert_eq!(state.run(8).map(|run| run.slot), Some(2));
 }
 
 #[test]

@@ -10,13 +10,13 @@ use creso_agents::{
     ALL_PROVIDERS, ApprovalMode, ProviderId, SessionAccess, SessionLaunchSpec,
     oneshot_low_effort_config,
 };
+use creso_kit::{App, Global};
 use creso_live::{CallSetup, LiveCalls, ProjectPolicy, SpeechModel, refuse};
 use creso_remote::{
     LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
     workspace_id_for_path,
 };
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, Global};
 
 use crate::agent_registry::SharedCliState;
 use crate::app_state;

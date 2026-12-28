@@ -2,6 +2,7 @@
 
 mod file_changes;
 mod policy;
+mod reading;
 mod refresh;
 mod remote_fetch;
 mod untrusted;
@@ -10,16 +11,18 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use creso_git::{GitRepo, RepoSummary, StashEntry, StashOptions};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 pub(crate) use self::file_changes::{FileChangeRefresh, refresh_after_file_change};
 use self::policy::{
     GIT_AUTO_REFRESH_TICK, GIT_FULL_FETCH_REFRESH, GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_VISIBLE,
     git_auto_refresh_policy,
 };
+pub(super) use self::reading::apply_bound_profile;
+use self::reading::{GitReading, report_problem};
 use super::CresoWorkspace;
 use super::git_queue::{GitRefreshScope, GitUserJobKind};
-use super::git_submodules::collect_submodule_snapshots;
+use super::git_selection::optimistic::{optimistically_stage_all, optimistically_unstage_all};
 use crate::git_panel::SidebarTab;
 
 /// Queued user-initiated Git action awaiting execution in [`super::git_queue::GitOpQueue`].
@@ -158,24 +161,10 @@ impl CresoWorkspace {
                 .background_executor()
                 .spawn(async move {
                     let repo = GitRepo::discover(&probe_path)?;
-                    let root_key = repo.root().to_string_lossy().to_string();
-                    if let Some(profile) = bindings
-                        .get(&root_key)
-                        .and_then(|id| profiles.iter().find(|p| p.id == *id))
-                    {
-                        let _ = repo.set_local_identity(&profile.name, &profile.email);
-                    }
-                    let summary = repo.status().ok();
-                    let refs = repo.refs_overview();
-                    let identity = repo.identity().ok();
-                    let submodules = collect_submodule_snapshots(
-                        &repo,
-                        summary.as_ref(),
-                        &profiles,
-                        &bindings,
-                        &[],
-                    );
-                    Ok((repo, summary, refs, identity, submodules))
+                    let profile_set = apply_bound_profile(&repo, &profiles, &bindings);
+                    let reading =
+                        GitReading::complete(&repo, repo.status(), &profiles, &bindings, &[]);
+                    Ok((repo, reading, profile_set))
                 })
                 .await;
 
@@ -189,7 +178,7 @@ impl CresoWorkspace {
                     return;
                 }
                 untrusted::update_notice(&mut ws.git.untrusted, &discovered);
-                if let Ok((repo, summary, refs, identity, submodules)) = discovered {
+                if let Ok((repo, reading, profile_set)) = discovered {
                     if previous_repo
                         .as_ref()
                         .is_none_or(|old| old.root() != repo.root())
@@ -197,13 +186,18 @@ impl CresoWorkspace {
                         ws.git.commit_input = Self::create_git_commit_input(window, cx);
                     }
                     ws.git.repo = Some(repo);
-                    ws.git.summary = summary.map(std::sync::Arc::new);
-                    ws.git.branches = refs.branches;
-                    ws.git.identity = identity;
-                    ws.git.history = std::sync::Arc::new(refs.history);
-                    ws.git.stashes = std::sync::Arc::new(refs.stashes);
+                    report_problem(ws, reading.problem.as_deref());
+                    if let Err(err) = profile_set {
+                        tracing::warn!(%err, "Could not set the identity of the Git profile");
+                        ws.set_error(tr!("git.git_ops.could_not_set_the_profile", err));
+                    }
+                    ws.git.summary = reading.summary.map(std::sync::Arc::new);
+                    ws.git.branches = reading.refs.branches;
+                    ws.git.identity = reading.identity;
+                    ws.git.history = std::sync::Arc::new(reading.refs.history);
+                    ws.git.stashes = std::sync::Arc::new(reading.refs.stashes);
                     ws.restore_root_git_panel_collapse();
-                    let _ = ws.apply_submodule_snapshots(submodules, window, cx);
+                    let _ = ws.apply_submodule_snapshots(reading.submodules, window, cx);
                     ws.refresh_all_editor_gutters(window, cx);
                     ws.refresh_all_editor_blames(window, cx);
                     ws.bump_chat_changed_files_stats(window, cx);
@@ -311,7 +305,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let rollback = self.apply_optimistic_stage_all(&repo_root, cx);
+        let rollback = self.change_git_summary_early(&repo_root, optimistically_stage_all, cx);
         self.run_git_mutation(
             repo_root,
             String::from(tr!("git.git_ops.staged_all_changes")),
@@ -329,7 +323,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let rollback = self.apply_optimistic_unstage_all(&repo_root, cx);
+        let rollback = self.change_git_summary_early(&repo_root, optimistically_unstage_all, cx);
         self.run_git_mutation(
             repo_root,
             String::from(tr!("git.git_ops.unstaged_all_changes")),

@@ -1,10 +1,10 @@
 use crate::agent_panel::AgentPanelView;
 use creso_agents::{ApprovalMode, PermissionOptionKind, PermissionRequest};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 
@@ -88,7 +88,7 @@ impl AgentPanelView {
             .child(
                 div()
                     .text_xs()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
                     .text_color(fg)
                     .child(perm.title.clone()),
             );

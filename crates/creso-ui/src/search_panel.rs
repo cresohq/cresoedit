@@ -1,20 +1,34 @@
 //! Sidebar panel for project-wide full-text search (`Cmd+Shift+F`).
 
-use creso_projects::TextSearchHit;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::{Input, InputState, MoveDown, MoveUp};
-use gpui_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::{Input, InputState, MoveDown, MoveUp};
+use creso_kit::component::{ActiveTheme, Disableable, Icon, IconName, Selectable, Sizable};
+use creso_kit::{
     AnyElement, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
+use creso_projects::{TextSearchHit, TextSearchResult};
 
 use crate::actions::{
     PROJECT_SEARCH_CONTEXT, SearchToggle, ToggleSearchMatchCase, ToggleSearchRegex,
     ToggleSearchWholeWord,
 };
 use crate::workspace::CresoWorkspace;
+
+/// The match count of a finished search, and how much of the project it could not look at.
+fn finished_summary(result: &TextSearchResult) -> String {
+    let matches = match result.hits.len() {
+        count if result.truncated => tr!("app.search_panel.matches_limit_reached", count),
+        0 => String::from(tr!("app.search_panel.no_matches")),
+        count => tr_n!("app.search_panel.matches", count),
+    };
+    if result.unreadable == 0 {
+        return matches;
+    }
+    let gaps = tr_n!("app.search_panel.could_not_be_read", result.unreadable);
+    format!("{matches} · {gaps}")
+}
 
 impl CresoWorkspace {
     pub(crate) fn render_search_panel(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -137,11 +151,7 @@ impl CresoWorkspace {
                 0 => String::from(tr!("app.search_panel.searching")),
                 count => tr_n!("app.search_panel.searching_matches_so_far", count),
             },
-            Some(Ok(result)) => match result.hits.len() {
-                count if result.truncated => tr!("app.search_panel.matches_limit_reached", count),
-                0 => String::from(tr!("app.search_panel.no_matches")),
-                count => tr_n!("app.search_panel.matches", count),
-            },
+            Some(Ok(result)) => finished_summary(result),
         }
     }
 
@@ -525,5 +535,42 @@ impl CresoWorkspace {
                     .overflow_hidden()
                     .child(preview),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_projects::{TextSearchHit, TextSearchResult};
+
+    use super::finished_summary;
+
+    #[test]
+    fn the_summary_says_when_files_could_not_be_read() {
+        let mut result = TextSearchResult::default();
+        assert_eq!(finished_summary(&result), "No matches");
+        result.unreadable = 1;
+        assert_eq!(
+            finished_summary(&result),
+            "No matches · 1 file or folder could not be read"
+        );
+        let hit = TextSearchHit {
+            full_path: "/p/a.rs".into(),
+            relative_path: String::from("a.rs"),
+            line_number: 1,
+            column: 1,
+            match_chars: 1,
+            line_preview: String::from("a"),
+        };
+        result.hits = vec![hit.clone(), hit];
+        result.unreadable = 3;
+        assert_eq!(
+            finished_summary(&result),
+            "2 matches · 3 files or folders could not be read"
+        );
+        result.truncated = true;
+        assert_eq!(
+            finished_summary(&result),
+            "2+ matches (limit reached) · 3 files or folders could not be read"
+        );
     }
 }

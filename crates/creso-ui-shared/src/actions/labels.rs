@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use creso_core::{KeyOverrides, KeymapPreset};
-use gpui_kit::SharedString;
+use creso_kit::SharedString;
 
 use super::key_list::effective_keys_with;
 use super::style::{self, KeyStyle};

@@ -3,9 +3,10 @@
 use std::error::Error;
 use std::net::SocketAddr;
 
+use crate::RemoteBridge;
 use crate::protocol::RemoteCommand;
+use crate::server::test_support::serve;
 use crate::server::tests::{http_request, pair_device};
-use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -17,24 +18,10 @@ fn with_paired_server<F>(public_url: Option<&str>, test: F) -> TestResult
 where
     F: AsyncFnOnce(SocketAddr, RemoteBridge, String) -> TestResult,
 {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
-    let cfg = RemoteServerConfig {
-        bind_addr: String::from("127.0.0.1"),
-        port: 0,
-        public_url: public_url.map(str::to_owned),
-    };
-    let handle = RemoteServerHandle::start(&cfg, bridge.clone())?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let result = rt.block_on(async {
+    serve(true, public_url, async |addr, bridge| {
         let (_, token) = pair_device(addr, &bridge, "").await?;
         test(addr, bridge, token).await
-    });
-    handle.stop();
-    result
+    })
 }
 
 /// Sends a body-less request authenticated only by the session cookie, like a browser would.

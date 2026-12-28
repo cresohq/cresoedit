@@ -1,7 +1,7 @@
 //! Markers streamed in by a TODO Explorer scan, and what the Quick Open list says about them.
 //! Pure state: testable without GPUI.
 
-use creso_projects::{MarkerHit, MarkerQuery, MarkerSet};
+use creso_projects::{MarkerHit, MarkerQuery, MarkerSearchSummary, MarkerSet};
 
 /// Most markers kept from one scan.
 pub(crate) const MAX_MARKERS: usize = 2_000;
@@ -14,6 +14,8 @@ pub(crate) struct MarkerResults {
     hits: Vec<MarkerHit>,
     finished: bool,
     truncated: bool,
+    /// Files and folders the scan could not read.
+    unreadable: usize,
 }
 
 /// The markers to show for a filter.
@@ -44,9 +46,15 @@ impl MarkerResults {
     }
 
     /// Marks the scan as done.
-    pub(crate) const fn finish(&mut self, truncated: bool) {
+    pub(crate) const fn finish(&mut self, summary: &MarkerSearchSummary) {
         self.finished = true;
-        self.truncated |= truncated;
+        self.truncated |= summary.truncated;
+        self.unreadable = summary.unreadable;
+    }
+
+    /// Says that markers can be missing because files could not be read.
+    fn unreadable_note(&self) -> Option<String> {
+        (self.unreadable > 0).then(|| tr_n!("app.results.could_not_be_read", self.unreadable))
     }
 
     #[cfg(test)]
@@ -75,12 +83,16 @@ impl MarkerResults {
     /// The line shown instead of an empty list.
     pub(crate) fn empty_note(&self, markers: &MarkerSet) -> String {
         let names = marker_names(markers);
-        if !self.finished {
+        let note = if !self.finished {
             tr!("app.results.searching_the_project_for", names)
         } else if self.hits.is_empty() {
             tr!("app.results.no_markers_in_this_project", names)
         } else {
             String::from(tr!("app.results.no_markers_match_this_filter"))
+        };
+        match self.unreadable_note() {
+            Some(unreadable) => format!("{note} {unreadable}"),
+            None => note,
         }
     }
 
@@ -102,6 +114,7 @@ impl MarkerResults {
                 max_markers = MAX_MARKERS
             ));
         }
+        parts.extend(self.unreadable_note());
         (!parts.is_empty()).then(|| parts.join(" "))
     }
 }

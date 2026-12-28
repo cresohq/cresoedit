@@ -2,9 +2,9 @@
 //! action buttons (Remote Companion, Creso Pilot, Local history, Ask your agent, Settings), the GitHub star link,
 //! and the macOS shell-command checkbox.
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, Window,
     div, px,
 };
@@ -120,7 +120,7 @@ pub(super) fn render_step(
                         .child(
                             div()
                                 .text_sm()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                                 .text_color(theme.foreground)
                                 .child(item.title.text()),
                         )
@@ -155,7 +155,7 @@ pub(super) fn render_step(
         .child(
             div()
                 .text_lg()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!("onboarding.good_to_know.good_to_know")),
         )
@@ -229,15 +229,13 @@ fn run_action(
             }
         }
         GoodToKnowAction::EnableRemoteCompanion => {
-            ws.open_settings_modal(window, cx);
-            ws.set_settings_category(SettingsCategory::Remote, window, cx);
+            ws.open_settings_at(SettingsCategory::Remote, window, cx);
         }
         GoodToKnowAction::OpenCresoPilot => {
             crate::workspace::pull_requests::open_pilot_view(ws, window, cx);
         }
         GoodToKnowAction::OpenLocalHistorySettings => {
-            ws.open_settings_modal(window, cx);
-            ws.set_settings_category(SettingsCategory::Files, window, cx);
+            ws.open_settings_at(SettingsCategory::Files, window, cx);
         }
         GoodToKnowAction::OpenSettings => {
             ws.open_settings_modal(window, cx);

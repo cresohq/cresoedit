@@ -7,12 +7,12 @@
 
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile, sandbox_home};
 use crate::workspace::git_ops::refresh_after_file_change;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn saves_in_a_row_all_reach_the_git_status(cx: &TestAppContext) {
     let harness = Harness::boot("git_after_saves", OpenFile::Main, cx);

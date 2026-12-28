@@ -4,11 +4,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use creso_core::format_disk_size;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 use tracing::warn;
 
 use super::LocalHistory;
-use crate::modals::ActiveModal;
 use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
@@ -105,10 +104,9 @@ pub(crate) enum ClearScope {
 }
 
 fn settings_usage_mut(ws: &mut CresoWorkspace) -> Option<&mut LocalHistoryUsage> {
-    match &mut ws.modal.active {
-        Some(ActiveModal::Settings(settings)) => Some(&mut settings.local_history_usage),
-        _ => None,
-    }
+    ws.modal
+        .settings_mut()
+        .map(|settings| &mut settings.local_history_usage)
 }
 
 /// Measures the disk space of Local History in the background unless it is known already.

@@ -7,7 +7,8 @@ use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
     SessionLaunchSpec, StoredChat,
 };
-use gpui_kit::{App, BorrowAppContext};
+use creso_core::clock::unix_millis;
+use creso_kit::{App, BorrowAppContext};
 
 use super::archive_restore::{
     CLI_NOT_INSTALLED, RESTORE_CANCELLED, RestorePrompt, RestoreStep, answer_permission,
@@ -290,7 +291,7 @@ impl AgentRegistry {
         cx: &mut App,
     ) {
         // A restored chat counts as opened when it joins the list, so the sidebar lists it first.
-        session.opened_at_ms = super::open_order::now_epoch_ms();
+        session.opened_at_ms = unix_millis();
         let result = cx.update_global::<Self, _>(|reg, _| {
             let Some(rt) = reg.workspaces.get_mut(cwd) else {
                 return Err(String::from(tr!(
@@ -376,7 +377,7 @@ impl AgentRegistry {
                 done,
                 ..
             } = reg.archive_connections.remove(&local_id)?;
-            session.opened_at_ms = super::open_order::now_epoch_ms();
+            session.opened_at_ms = unix_millis();
             let result = if let Some(err) = failure {
                 Err(err)
             } else if let Some(rt) = reg.workspaces.get_mut(cwd)

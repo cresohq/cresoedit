@@ -5,8 +5,8 @@
     reason = "test scenario: changes a committed file on disk"
 )]
 
-use gpui_kit::TestAppContext;
-use gpui_kit::component::input::Position;
+use creso_kit::TestAppContext;
+use creso_kit::component::input::Position;
 
 use super::super::fixture::{Harness, OpenFile, sandbox_home};
 use crate::actions::GoBack;
@@ -38,7 +38,7 @@ fn move_to(harness: &Harness, line: u32, cx: &TestAppContext) {
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn open_in_the_git_panel_shows_the_first_change(cx: &mut TestAppContext) {
     let harness = Harness::boot("git_open_at_change", OpenFile::Main, cx);

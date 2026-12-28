@@ -1,10 +1,10 @@
 use super::super::{MAX_SIDEBAR_UNDO_HISTORY, SidebarUndoOp};
 use super::CresoWorkspace;
+use creso_kit::component::input::{Redo, Undo};
+use creso_kit::{Context, Window};
 use creso_projects::{
     ProjectError, SnapshotLimit, delete_entries_with_snapshots, move_entry_exact, restore_snapshot,
 };
-use gpui_kit::component::input::{Redo, Undo};
-use gpui_kit::{Context, Window};
 use std::path::{Path, PathBuf};
 
 impl CresoWorkspace {

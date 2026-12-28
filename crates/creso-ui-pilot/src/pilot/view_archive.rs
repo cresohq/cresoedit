@@ -1,19 +1,18 @@
 //! Pilot view: "Archive all" with its confirmation, and the archived results.
 
+use super::confirm::{backdrop, question};
 use creso_core::ClockFormat;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Disableable as _, Icon, Sizable};
+use creso_kit::{AnyElement, Context, Div, ParentElement, Styled, div, px};
 use creso_pilot::{IssueResult, MAX_RESULTS, ResultKind, can_restore, waiting_on_user};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, Styled, div, px,
-};
 use jiff::ZonedDateTime;
 
 use super::PilotProject;
 use super::view::PilotView;
 use creso_ui_shared::clock_format::{day_and_time_label, is_12_hour};
-use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted};
+use creso_ui_shared::view_helpers::{Tone, badge, card, muted};
 
 /// Archived results listed at first and added per "Show older".
 pub(super) const ARCHIVE_PAGE: usize = 50;
@@ -202,58 +201,29 @@ impl PilotView {
     /// Asks before "Archive all" hides results that still need the user.
     pub(super) fn render_archive_confirm(&self, cx: &Context<'_, Self>) -> AnyElement {
         let waiting = waiting_on_user(&self.pilot.read(cx).results).len();
-        let theme = cx.theme();
-        div()
-            .id("pilot-archive-confirm-backdrop")
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.background.opacity(0.85))
-            .occlude()
-            .child(
-                card(cx)
-                    .max_w(px(520.0))
-                    .p_4()
-                    .gap_2()
-                    .shadow_lg()
-                    .child(hint_row(
-                        LucideIcon::TriangleAlert,
-                        tr!("pilot.view_archive.archive_results_that_still_need_you"),
-                        cx,
-                    ))
-                    .child(div().text_sm().child(tr!(
-                        "pilot.view_archive.of_the_results_still_need_you",
-                        waiting
-                    )))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap_1()
-                            .child(
-                                Button::new("pilot-archive-confirm-cancel")
-                                    .small()
-                                    .ghost()
-                                    .label(tr!("common.cancel"))
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.confirming_archive_all = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("pilot-archive-confirm-ok")
-                                    .small()
-                                    .primary()
-                                    .label(tr!("pilot.shared.archive_all"))
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| view.confirm_archive_all(cx)),
-                                    ),
-                            ),
-                    ),
-            )
-            .into_any_element()
+        let buttons = vec![
+            Button::new("pilot-archive-confirm-cancel")
+                .small()
+                .ghost()
+                .label(tr!("common.cancel"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.confirming_archive_all = false;
+                    cx.notify();
+                })),
+            Button::new("pilot-archive-confirm-ok")
+                .small()
+                .primary()
+                .label(tr!("pilot.shared.archive_all"))
+                .on_click(cx.listener(|view, _, _, cx| view.confirm_archive_all(cx))),
+        ];
+        let card = question(
+            card(cx).max_w(px(520.0)),
+            tr!("pilot.view_archive.archive_results_that_still_need_you"),
+            tr!("pilot.view_archive.of_the_results_still_need_you", waiting),
+            None,
+            buttons,
+            cx,
+        );
+        backdrop("pilot-archive-confirm-backdrop", 0.85, card, cx)
     }
 }

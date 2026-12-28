@@ -1,21 +1,11 @@
 use std::error::Error;
 use std::fs;
-use std::path::Path;
-use std::process::Command;
 
 use tempfile::tempdir;
 
 use super::GitRepo;
 use crate::PullOptions;
-
-fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
-    let status = Command::new("git").arg("-C").arg(dir).args(args).status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("git {args:?} failed").into())
-    }
-}
+use crate::client::test_support::git;
 
 #[test]
 fn pull_with_tags_falls_back_when_a_local_tag_diverges() -> Result<(), Box<dyn Error>> {

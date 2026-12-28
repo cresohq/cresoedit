@@ -30,6 +30,7 @@ fn detail(number: u64) -> PullRequestDetail {
         checks: Vec::new(),
         reviews: Vec::new(),
         comments: Vec::new(),
+        inline_comments_error: None,
         files: Vec::new(),
         mergeable: String::new(),
     }
@@ -54,16 +55,27 @@ fn detail_reply_for_an_old_selection_is_ignored() {
     let mut model = PrViewModel::new("/repo-a");
     let old = model.select(1);
     let new = model.select(2);
-    assert!(!model.apply_detail(old, Ok((detail(1), None))));
+    assert!(!model.apply_detail(old, Ok((detail(1), Ok(String::new())))));
     assert!(model.apply_detail(
         new,
-        Ok((detail(2), Some(String::from("diff --git a/x b/x\n"))))
+        Ok((detail(2), Ok(String::from("diff --git a/x b/x\n"))))
     ));
     assert_eq!(model.selected_summary().map(|s| s.number), Some(2));
     assert!(model.file_patch("x").is_some());
     model.deselect();
     assert_eq!(model.detail, Loadable::Idle);
-    assert_eq!(model.diff, None);
+    assert_eq!(model.diff, Loadable::Idle);
+}
+
+#[test]
+fn a_detail_without_its_diff_keeps_the_reason() {
+    let mut model = PrViewModel::new("/repo-a");
+    let generation = model.select(1);
+    let reason = String::from("gh pr diff failed: diff exceeded the maximum");
+    assert!(model.apply_detail(generation, Ok((detail(1), Err(reason.clone())))));
+    assert!(model.detail.ready().is_some());
+    assert_eq!(model.diff, Loadable::Failed(reason));
+    assert!(model.file_patch("x").is_none());
 }
 
 #[test]
@@ -248,7 +260,7 @@ fn project_switch_invalidates_state_and_drops_stale_project_replies() {
     assert!(model.apply_refresh(refresh_a, Some(MergeMethod::Rebase)));
     assert!(model.apply_list(list_a, Ok(vec![pr(10)])));
     let detail_a = model.select(10);
-    assert!(model.apply_detail(detail_a, Ok((detail(10), Some(String::from("diff"))))));
+    assert!(model.apply_detail(detail_a, Ok((detail(10), Ok(String::from("diff"))))));
     assert!(!model.needs_refresh());
 
     // Start in-flight refresh/list/detail for repo-a just before switching to repo-b.
@@ -263,7 +275,7 @@ fn project_switch_invalidates_state_and_drops_stale_project_replies() {
     assert_eq!(model.list, Loadable::Idle);
     assert_eq!(model.selected, None);
     assert_eq!(model.detail, Loadable::Idle);
-    assert_eq!(model.diff, None);
+    assert_eq!(model.diff, Loadable::Idle);
     assert_eq!(model.selected_notice(), None);
     assert_eq!(model.merge_method, MergeMethod::default());
 
@@ -272,7 +284,7 @@ fn project_switch_invalidates_state_and_drops_stale_project_replies() {
     assert_eq!(model.merge_method, MergeMethod::default());
     assert!(!model.apply_list(stale_list, Ok(vec![pr(10)])));
     assert_eq!(model.list, Loadable::Idle);
-    assert!(!model.apply_detail(stale_detail, Ok((detail(10), None))));
+    assert!(!model.apply_detail(stale_detail, Ok((detail(10), Ok(String::new())))));
     assert_eq!(model.detail, Loadable::Idle);
 
     // Switching to the same project again is a no-op.

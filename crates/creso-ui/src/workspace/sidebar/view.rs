@@ -11,10 +11,11 @@
 
 use std::path::Path;
 
-use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
-use gpui_kit::{
+use crate::workspace::workspace_listener;
+use creso_kit::assets::IconName;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Icon, Selectable, Sizable};
+use creso_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
     StyleRefinement, Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder as _,
     px,
@@ -159,10 +160,7 @@ impl SidebarView {
         handler: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
         + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        let workspace = self.workspace.clone();
-        move |event, window, cx| {
-            let _ = workspace.update(cx, |ws, cx| handler(ws, event, window, cx));
-        }
+        workspace_listener(&self.workspace, handler)
     }
 
     fn render_tab_switcher(&self, chrome: &SidebarChrome) -> impl IntoElement {

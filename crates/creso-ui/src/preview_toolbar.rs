@@ -2,10 +2,10 @@
 //! controls, tab-specific actions, then the file name and a detail label. Every tab places it at
 //! the same edge (Settings → image toolbar position), so a change here moves them all.
 
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::Sizable as _;
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::{
     AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Stateful, Styled as _, Window, div, px, rems,
 };

@@ -22,10 +22,10 @@ pub(super) mod tab_box;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{
     AnyElement, App, Bounds, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
     Render, ScrollHandle, StatefulInteractiveElement, StyleRefinement, Styled, WeakEntity, Window,
     canvas, div, linear_color_stop, linear_gradient, point, prelude::FluentBuilder as _, px, rems,

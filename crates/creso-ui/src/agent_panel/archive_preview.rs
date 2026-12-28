@@ -7,10 +7,10 @@
 use std::path::Path;
 
 use creso_agents::{AgentError, ArchivedChat, LocalSessionId, StoredChat};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{
     Context, Div, FontWeight, ParentElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
 

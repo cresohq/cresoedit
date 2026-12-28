@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, Snippet};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::input::{Input, InputEvent, InputState};
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     AnyElement, App, AppContext as _, Context, Entity, EventEmitter, FontWeight, HighlightStyle,
     InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, StyleRefinement, Styled, StyledText, Subscription, Task,

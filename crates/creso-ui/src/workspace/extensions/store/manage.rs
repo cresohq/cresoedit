@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use creso_extensions::addons::InstalledAddon;
-use gpui_kit::component::Disableable;
-use gpui_kit::component::Sizable;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::{Context, IntoElement};
+use creso_kit::component::Disableable;
+use creso_kit::component::Sizable;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::{Context, IntoElement};
 
 use super::remove;
 use crate::workspace::CresoWorkspace;
@@ -50,7 +50,7 @@ pub(super) fn render_addon_manage_menu(
                         action: fn(
                 &mut CresoWorkspace,
                 &MenuModel,
-                &mut gpui_kit::Window,
+                &mut creso_kit::Window,
                 &mut Context<'_, CresoWorkspace>,
             )| {
                 let workspace = workspace.clone();

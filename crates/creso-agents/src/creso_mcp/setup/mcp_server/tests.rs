@@ -50,7 +50,6 @@ fn parses_a_server_with_plain_and_secret_variables() -> Result<(), String> {
             scope: McpServerScope::Project,
         }
     );
-    assert_eq!(parsed.area(), "MCP server");
     Ok(())
 }
 

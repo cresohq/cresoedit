@@ -140,7 +140,13 @@ fn serve_acp_session(
     event_tx: &Sender<AgentEvent>,
 ) {
     // Read from the start: a restored chat answers the agent and sees it exit while it loads.
-    let mux_rx = multiplex_session_input("acp", local_id, cmd_rx, incoming_rx);
+    let mux_rx = match multiplex_session_input("acp", local_id, cmd_rx, incoming_rx) {
+        Ok(mux_rx) => mux_rx,
+        Err(err) => {
+            rpc.shutdown();
+            return crate::server_chat::report_failure(local_id, &err.into(), event_tx);
+        }
+    };
     let opened = initialize_acp_session(local_id, spec, rpc, (&mux_rx, server.as_ref()), event_tx);
     let (session, replay) = match opened {
         Ok(opened) => opened,

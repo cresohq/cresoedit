@@ -1,17 +1,17 @@
 //! Drawing of Settings → Creso Pilot; its pages share one draft.
 
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Textarea;
+use creso_kit::component::menu::{DropdownMenu, PopupMenuItem};
+use creso_kit::component::switch::Switch;
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::{
+    App, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
+    Render, SharedString, Styled, Window, div, px,
+};
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FinishMode, MAX_PARALLEL, MergedRemoteBranch, PLACEHOLDERS,
-};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Textarea;
-use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
-    App, Context, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement, Render,
-    SharedString, Styled, Window, div, px,
 };
 
 use super::PilotProject;
@@ -371,97 +371,38 @@ impl PilotSettingsEditor {
 
     /// Parallel issues: − / count / +, within `1..=MAX_PARALLEL`.
     fn parallel_stepper(count: usize, cx: &Context<'_, Self>) -> Div {
-        let max = usize::from(MAX_PARALLEL);
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().border)
-            .gap_1()
-            .child(
-                Button::new("pilot-parallel-less")
-                    .xsmall()
-                    .ghost()
-                    .label("−")
-                    .disabled(count <= 1)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.edit_draft(
-                            |f| f.draft.max_parallel = step_parallel(&f.draft, false),
-                            cx,
-                        );
-                    })),
-            )
-            .child(
-                div()
-                    .min_w(px(48.))
-                    .text_center()
-                    .whitespace_nowrap()
-                    .text_sm()
-                    .child(count.to_string()),
-            )
-            .child(
-                Button::new("pilot-parallel-more")
-                    .debug_selector(|| String::from("pilot-parallel-more"))
-                    .xsmall()
-                    .ghost()
-                    .label("+")
-                    .disabled(count >= max)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.edit_draft(
-                            |f| f.draft.max_parallel = step_parallel(&f.draft, true),
-                            cx,
-                        );
-                    })),
-            )
+        let step = |up| {
+            cx.listener(move |view: &mut Self, _: &ClickEvent, _, cx| {
+                view.edit_draft(|f| f.draft.max_parallel = step_parallel(&f.draft, up), cx);
+            })
+        };
+        stepper(
+            Button::new("pilot-parallel-less")
+                .disabled(count <= 1)
+                .on_click(step(false)),
+            count.to_string(),
+            Button::new("pilot-parallel-more")
+                .debug_selector(|| String::from("pilot-parallel-more"))
+                .disabled(count >= usize::from(MAX_PARALLEL))
+                .on_click(step(true)),
+            cx,
+        )
     }
 
     fn retry_stepper(retry: u32, cx: &Context<'_, Self>) -> Div {
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().border)
-            .gap_1()
-            .child(
-                Button::new("pilot-retry-less")
-                    .xsmall()
-                    .ghost()
-                    .label("−")
-                    .disabled(retry <= 1)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.edit_draft(
-                            |f| {
-                                f.draft.retry_minutes =
-                                    f.draft.retry_minutes.saturating_sub(1).max(1);
-                            },
-                            cx,
-                        );
-                    })),
-            )
-            .child(
-                div()
-                    .min_w(px(48.))
-                    .text_center()
-                    .whitespace_nowrap()
-                    .text_sm()
-                    .child(tr!("pilot.pilot.min", retry)),
-            )
-            .child(
-                Button::new("pilot-retry-more")
-                    .xsmall()
-                    .ghost()
-                    .label("+")
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.edit_draft(
-                            |f| f.draft.retry_minutes = (f.draft.retry_minutes + 1).min(240),
-                            cx,
-                        );
-                    })),
-            )
+        let set = |step: fn(u32) -> u32| {
+            cx.listener(move |view: &mut Self, _: &ClickEvent, _, cx| {
+                view.edit_draft(|f| f.draft.retry_minutes = step(f.draft.retry_minutes), cx);
+            })
+        };
+        stepper(
+            Button::new("pilot-retry-less")
+                .disabled(retry <= 1)
+                .on_click(set(|minutes| minutes.saturating_sub(1).max(1))),
+            tr!("pilot.pilot.min", retry),
+            Button::new("pilot-retry-more").on_click(set(|minutes| (minutes + 1).min(240))),
+            cx,
+        )
     }
 
     /// Base branch: the repository default or one of its branches.
@@ -514,6 +455,28 @@ fn step_parallel(settings: &creso_pilot::PilotSettings, up: bool) -> u8 {
     } else {
         current.saturating_sub(1).max(1)
     }
+}
+
+/// − and + around the current value.
+fn stepper(less: Button, value: impl Into<SharedString>, more: Button, cx: &App) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .rounded_md()
+        .border_1()
+        .border_color(cx.theme().border)
+        .gap_1()
+        .child(less.xsmall().ghost().label("−"))
+        .child(
+            div()
+                .min_w(px(48.))
+                .text_center()
+                .whitespace_nowrap()
+                .text_sm()
+                .child(value.into()),
+        )
+        .child(more.xsmall().ghost().label("+"))
 }
 
 #[cfg(test)]

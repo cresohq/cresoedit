@@ -3,9 +3,9 @@
 //! only built while an extension's details are open.
 
 use creso_extensions::addons::{AddonManifest, EditorAccess};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{Context, Div, ParentElement, Styled, div};
 
 use super::disclosure::Disclosure;
 use crate::workspace::CresoWorkspace;

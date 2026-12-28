@@ -17,7 +17,7 @@ impl super::super::ExtensionSidebar {
     }
     pub(crate) fn perf_panel(
         &self,
-    ) -> Option<gpui_kit::Entity<crate::extension_panel::ExtensionPanel>> {
+    ) -> Option<creso_kit::Entity<crate::extension_panel::ExtensionPanel>> {
         self.views
             .panels
             .values()

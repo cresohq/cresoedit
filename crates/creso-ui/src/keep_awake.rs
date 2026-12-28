@@ -8,8 +8,8 @@
 use std::time::{Duration, SystemTime};
 
 use creso_core::keep_awake::{KeepAwakeMode, SleepBlocker};
+use creso_kit::{App, BorrowAppContext, Global, Subscription, Task};
 use creso_ui_pilot::activity;
-use gpui_kit::{App, BorrowAppContext, Global, Subscription, Task};
 use tracing::warn;
 
 use crate::agent_registry::{AgentRegistry, AgentWork};

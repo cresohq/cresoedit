@@ -288,18 +288,6 @@ impl TabManager {
         self.mru.clear();
         self.closed_history.clear();
     }
-
-    /// Returns IDs of all open documents matching `target` or located inside directory `target`.
-    pub fn documents_under_path(&self, target: &Path) -> Vec<DocumentId> {
-        self.documents
-            .iter()
-            .filter(|doc| {
-                doc.path()
-                    .is_some_and(|path| path == target || path.starts_with(target))
-            })
-            .map(Document::id)
-            .collect()
-    }
 }
 
 #[cfg(test)]

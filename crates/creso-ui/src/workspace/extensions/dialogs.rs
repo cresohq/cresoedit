@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use creso_extension_api::dialog::{Answer, Dialog, Level, Response};
 use creso_extensions::session::{Prompt, SessionKey, SessionRegistry};
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, Task, Window};
 
 use crate::extension_dialogs::{
     self, Arrival, Close, DialogView, ExtensionToast, Message, Messages, Modal, OpenModal, Origin,

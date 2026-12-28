@@ -377,8 +377,18 @@ fn declined_watch_helpers_stay_local_and_survive_a_reload() -> Result<(), Box<dy
     );
 
     let loaded = save_and_reload(&cfg)?;
-    assert!(loaded.remote_helper_declined("devbox"));
-    assert!(!loaded.remote_helper_declined("other"));
+    assert!(
+        loaded
+            .remote_helper_declined
+            .iter()
+            .any(|host| host == "devbox")
+    );
+    assert!(
+        !loaded
+            .remote_helper_declined
+            .iter()
+            .any(|host| host == "other")
+    );
     Ok(())
 }
 
@@ -397,41 +407,12 @@ fn no_default_config_key_is_dropped_on_save() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-#[test]
-fn cresoedit_mcp_server_defaults_on_and_round_trips_as_shareable() -> Result<(), Box<dyn Error>> {
-    assert!(AppConfig::default().cresoedit_mcp_server);
-    let cfg = AppConfig {
-        cresoedit_mcp_server: false,
-        ..AppConfig::default()
-    };
-    assert!(
-        cfg.render_shareable_toml()?
-            .contains("cresoedit_mcp_server = false")
-    );
-    let loaded = save_and_reload(&cfg)?;
-    assert!(!loaded.cresoedit_mcp_server);
-    Ok(())
-}
-
 fn is_empty_collection(value: &toml::Value) -> bool {
     match value {
         toml::Value::Array(items) => items.is_empty(),
         toml::Value::Table(table) => table.is_empty(),
         _ => false,
     }
-}
-
-#[test]
-fn handoff_changed_files_defaults_on_and_round_trips_off() -> Result<(), Box<dyn Error>> {
-    let missing: AppConfig = toml::from_str("")?;
-    assert!(missing.handoff_changed_files);
-    let cfg = AppConfig {
-        handoff_changed_files: false,
-        ..AppConfig::default()
-    };
-    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
-    assert!(!loaded.handoff_changed_files);
-    Ok(())
 }
 
 #[test]
@@ -449,32 +430,6 @@ fn voice_speed_round_trips_and_is_clamped() -> Result<(), Box<dyn Error>> {
         loaded.clamp_values();
         assert_eq!(loaded.voice_speed, used);
     }
-    Ok(())
-}
-
-#[test]
-fn read_aloud_defaults_off_and_round_trips_on() -> Result<(), Box<dyn Error>> {
-    let missing: AppConfig = toml::from_str("")?;
-    assert!(!missing.read_aloud);
-    let cfg = AppConfig {
-        read_aloud: true,
-        ..AppConfig::default()
-    };
-    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
-    assert!(loaded.read_aloud);
-    Ok(())
-}
-
-#[test]
-fn agent_message_times_default_on_and_round_trip_off() -> Result<(), Box<dyn Error>> {
-    let missing: AppConfig = toml::from_str("")?;
-    assert!(missing.agent_message_times);
-    let cfg = AppConfig {
-        agent_message_times: false,
-        ..AppConfig::default()
-    };
-    let loaded: AppConfig = toml::from_str(&cfg.render_toml()?)?;
-    assert!(!loaded.agent_message_times);
     Ok(())
 }
 

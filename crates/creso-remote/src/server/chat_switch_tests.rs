@@ -1,42 +1,20 @@
 use std::error::Error;
 use std::time::Duration;
 
-use super::queue_tests::seed_scheduled;
+use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
-use crate::{
-    AccountSwitch, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle,
-    RemoteServerStatus,
-};
+use crate::test_support::{empty_chat, show_chat};
+use crate::{AccountSwitch, RemoteCommand};
 
 fn post(chat: &str, path: &str, body: &str, token: &str) -> String {
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat}/{path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
-fn start(bridge: &RemoteBridge) -> Result<RemoteServerHandle, Box<dyn Error>> {
-    Ok(RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?)
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat}/{path}");
+    request("POST", &path, Some(token), Some(body))
 }
 
 #[test]
 fn switches_reach_the_host_and_report_a_refusal() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_scheduled(&bridge, Vec::new());
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        show_chat(&bridge, empty_chat());
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let cases = [
             ("account", r#"{"profile_id":"work"}"#, Ok(()), "202"),
@@ -79,24 +57,14 @@ fn switches_reach_the_host_and_report_a_refusal() -> Result<(), Box<dyn Error>> 
                 assert!(response.contains(message), "{response}");
             }
         }
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    assert_eq!(bridge.server_status(), RemoteServerStatus::Stopped);
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
 fn invalid_switches_never_reach_the_host() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_scheduled(&bridge, Vec::new());
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        show_chat(&bridge, empty_chat());
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let receiver = bridge.command_receiver();
         let cases = [
@@ -119,8 +87,6 @@ fn invalid_switches_never_reach_the_host() -> Result<(), Box<dyn Error>> {
             );
         }
         assert!(receiver.try_recv().is_err());
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

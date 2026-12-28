@@ -1,13 +1,7 @@
 //! Extensions search: words match name, ID, or description; `type:` filters by kind, and
 //! `id:` keeps only entries whose name or ID equals the value.
 
-pub(in crate::workspace::extensions) fn matches_query(query: &str, fields: &[&str]) -> bool {
-    query.split_whitespace().all(|word| {
-        fields
-            .iter()
-            .any(|field| field.to_lowercase().contains(word))
-    })
-}
+pub(in crate::workspace::extensions) use crate::settings_modal::section::settings_query_matches as matches_query;
 
 pub(super) fn matches_type(query: &str, kind: &str, fields: &[&str]) -> bool {
     query.split_whitespace().all(|word| {

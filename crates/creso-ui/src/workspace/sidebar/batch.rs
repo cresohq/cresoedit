@@ -25,7 +25,10 @@ pub(super) fn delete_entries_batch(targets: Vec<PathBuf>, root: &Path) -> Sideba
         if !entry_exists(&target) {
             continue;
         }
-        let snap = snapshot_entry(&target, root).ok().flatten();
+        let snap = snapshot_entry(&target, root)
+            .inspect_err(|err| tracing::warn!(%err, "A deleted entry cannot be restored with Undo"))
+            .ok()
+            .flatten();
         if let Err(err) = delete_entry(&target, root) {
             outcome.error = Some(err);
             break;

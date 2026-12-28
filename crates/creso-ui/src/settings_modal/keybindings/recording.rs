@@ -1,6 +1,6 @@
 //! Recording a key in Settings → Shortcuts: which badge records, and what a key press does.
 
-use gpui_kit::Keystroke;
+use creso_kit::Keystroke;
 
 use crate::actions::KeyEdit;
 

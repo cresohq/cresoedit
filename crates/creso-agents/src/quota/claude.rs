@@ -1,15 +1,14 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
 use tracing::{debug, warn};
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
-use super::http::{
-    HttpJsonResult, env_var, get_json, normalize_reset_value, now_unix_secs, read_json_file,
-};
+use super::http::{HttpJsonResult, get_json, normalize_reset_value, read_json_file};
 use crate::UsageWindow;
 
 const USAGE_ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
@@ -24,7 +23,7 @@ pub(super) struct ClaudeLogin {
 }
 
 pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
-    let Some(claude_dir) = resolve_claude_dir(spec) else {
+    let Some(claude_dir) = spec.config_dir("CLAUDE_CONFIG_DIR", ".claude") else {
         debug!("Claude quota probe skipped: could not resolve config directory");
         return ProbeOutcome::Unavailable;
     };
@@ -42,7 +41,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
         );
         return ProbeOutcome::Unavailable;
     }
-    let now_ms = now_unix_secs().saturating_mul(1000);
+    let now_ms = unix_secs().saturating_mul(1000);
     if login.expires_at_ms > 0 && login.expires_at_ms <= now_ms {
         debug!(
             claude_dir = %claude_dir.display(),
@@ -85,20 +84,6 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
             ProbeOutcome::Unavailable
         }
     }
-}
-
-fn resolve_claude_dir(spec: &QuotaProbeSpec) -> Option<PathBuf> {
-    if let Some(dir) = spec
-        .profile
-        .as_ref()
-        .and_then(|profile| profile.config_dir.clone())
-    {
-        return Some(dir);
-    }
-    if let Some(configured) = env_var(&spec.extra_env, "CLAUDE_CONFIG_DIR") {
-        return Some(PathBuf::from(configured));
-    }
-    dirs::home_dir().map(|home| home.join(".claude"))
 }
 
 pub(super) fn load_claude_login(claude_dir: &Path) -> Option<ClaudeLogin> {

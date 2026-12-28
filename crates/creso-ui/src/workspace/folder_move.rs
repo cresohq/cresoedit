@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use creso_core::FolderMove;
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 
 use super::CresoWorkspace;
 use crate::app_state;

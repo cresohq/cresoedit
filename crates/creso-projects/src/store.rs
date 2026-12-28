@@ -8,8 +8,9 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs;
+use creso_core::sharing::keep_copy;
 use creso_core::{EditorSession, atomic_write};
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -116,23 +117,15 @@ pub struct ProjectEntry {
     /// Split panes and each open file's caret and scroll position.
     #[serde(
         default,
-        deserialize_with = "creso_core::editor_session::deserialize_lenient",
+        deserialize_with = "creso_core::lenient::value",
         skip_serializing_if = "EditorSession::is_empty"
     )]
     pub editor: EditorSession,
 }
 
 impl ProjectEntry {
-    /// Returns `true` if the project root directory still exists on disk.
-    ///
-    /// Remote projects count as existing: their host is only asked once connected. This touches
-    /// the file system (and can hang on a disconnected volume), so never call it while rendering.
-    pub fn exists_on_disk(&self) -> bool {
-        Self::root_exists(&self.root_path)
-    }
-
-    /// Like [`Self::exists_on_disk`] for a bare project root, so callers can probe roots on a
-    /// background thread without cloning whole entries.
+    /// Whether the project at `root_path` can be opened: always for SSH projects. Checks the disk,
+    /// so call it off the UI thread.
     pub fn root_exists(root_path: &Path) -> bool {
         creso_ssh::is_remote(root_path) || root_path.is_dir()
     }
@@ -224,7 +217,9 @@ impl ProjectStore {
             }
         };
         let mut store = Self::from_file(store_path, file);
-        if damaged && let Err(err) = recovery::preserve_damaged(&store.store_path, &raw) {
+        if damaged
+            && let Err(err) = keep_copy(&store.store_path, recovery::BACKUP_PREFIX, ".toml", &raw)
+        {
             warn!(
                 path = %store.store_path.display(),
                 ?err,
@@ -420,7 +415,7 @@ impl ProjectStore {
     /// Returns [`ProjectError::InvalidDirectory`] if `dir` does not exist or is not a folder.
     pub fn add_or_open(&mut self, dir: &Path) -> Result<ProjectEntry, ProjectError> {
         let entry = self.saved_entry(dir)?;
-        entry.last_opened_unix = current_unix_seconds();
+        entry.last_opened_unix = unix_secs();
         let entry = entry.clone();
         self.active_project = Some(canonicalize_or_owned(dir));
         Ok(entry)
@@ -452,7 +447,7 @@ impl ProjectStore {
                 root_path: canonical,
                 pinned: false,
                 tags: Vec::new(),
-                last_opened_unix: current_unix_seconds(),
+                last_opened_unix: unix_secs(),
                 open_files: Vec::new(),
                 expanded_dirs: Vec::new(),
                 search: ProjectSearchSession::default(),
@@ -549,13 +544,7 @@ impl ProjectStore {
 
 fn clip_search_entry(value: &str) -> String {
     let trimmed = value.trim();
-    if trimmed.len() <= MAX_SEARCH_HISTORY_ENTRY_BYTES {
-        return trimmed.to_owned();
-    }
-    let mut end = MAX_SEARCH_HISTORY_ENTRY_BYTES;
-    while end > 0 && !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = trimmed.floor_char_boundary(MAX_SEARCH_HISTORY_ENTRY_BYTES);
     trimmed.get(..end).unwrap_or("").to_owned()
 }
 
@@ -602,12 +591,6 @@ fn read_store_file(path: &Path) -> Result<Option<Vec<u8>>, ProjectError> {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(err) => Err(err.into()),
     }
-}
-
-fn current_unix_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }
 
 #[cfg(test)]

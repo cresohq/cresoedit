@@ -2,8 +2,8 @@
 //! Mirror edits before dispatching the next input, including changes made by undo.
 use creso_core::PaneId;
 use creso_extensions::editors::{Effect, TextDelta, TextSync, validate_transaction};
-use gpui_kit::component::input::{EditorState, InputEditsEvent};
-use gpui_kit::{Context, Entity, Subscription, Window};
+use creso_kit::component::input::{EditorState, InputEditsEvent};
+use creso_kit::{Context, Entity, Subscription, Window};
 
 use super::EditorChoice;
 use super::view::{CustomEditorEvent, CustomEditorView, Phase};

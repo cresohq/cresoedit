@@ -4,8 +4,8 @@ use crate::workspace::CresoWorkspace;
 use creso_core::LogLevel;
 use creso_core::keep_awake::KeepAwakeMode;
 use creso_i18n::Language;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{ClipboardItem, Context, Div, ParentElement, Styled};
 
 #[cfg(not(target_os = "linux"))]
 const KEEP_AWAKE_INFO: creso_i18n::Key =
@@ -85,16 +85,12 @@ impl CresoWorkspace {
 
     /// One button per interface language, for Settings and the setup wizard.
     pub(crate) fn render_language_choices(cx: &Context<'_, Self>) -> Div {
-        let active = Language::active();
-        Language::all().fold(button_group().flex_wrap(), |row, language| {
-            row.child(Self::render_pill_choice(
-                language.code(),
-                language.name(),
-                active == language,
-                cx,
-                move |this, _, cx| this.set_interface_language(language, cx),
-            ))
-        })
+        Self::render_choices(
+            Language::active(),
+            Language::all().map(|language| (language, language.code(), language.name())),
+            cx,
+            Self::set_interface_language,
+        )
     }
 
     pub(crate) fn set_interface_language(
@@ -130,34 +126,28 @@ impl CresoWorkspace {
     }
 
     fn render_keep_awake_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let current = self.config.keep_awake;
-        let choices = [
-            (
-                KeepAwakeMode::Off,
-                "settings-keep-awake-off",
-                tr!("settings.shared.off"),
-            ),
-            (
-                KeepAwakeMode::Agents,
-                "settings-keep-awake-agents",
-                tr!("settings.application.while_agents_or_creso_pilot_work_2"),
-            ),
-            (
-                KeepAwakeMode::AgentsAndRemote,
-                "settings-keep-awake-remote",
-                tr!("settings.application.while_agents_or_creso_pilot_work"),
-            ),
-        ]
-        .into_iter()
-        .fold(button_group().flex_wrap(), |row, (mode, id, label)| {
-            row.child(Self::render_pill_choice(
-                id,
-                label,
-                current == mode,
-                cx,
-                move |this, _, cx| this.set_keep_awake(mode, cx),
-            ))
-        });
+        let choices = Self::render_choices(
+            self.config.keep_awake,
+            [
+                (
+                    KeepAwakeMode::Off,
+                    "settings-keep-awake-off",
+                    tr!("settings.shared.off"),
+                ),
+                (
+                    KeepAwakeMode::Agents,
+                    "settings-keep-awake-agents",
+                    tr!("settings.application.while_agents_or_creso_pilot_work_2"),
+                ),
+                (
+                    KeepAwakeMode::AgentsAndRemote,
+                    "settings-keep-awake-remote",
+                    tr!("settings.application.while_agents_or_creso_pilot_work"),
+                ),
+            ],
+            cx,
+            Self::set_keep_awake,
+        );
         self.render_setting_row(label, KEEP_AWAKE_INFO.text(), choices, cx)
     }
 
@@ -298,46 +288,38 @@ impl CresoWorkspace {
     }
 
     fn render_log_level_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let current = self.config.log_level;
-        let choices = [
-            (
-                LogLevel::Error,
-                "settings-log-level-error",
-                tr!("settings.application.error"),
-            ),
-            (
-                LogLevel::Warn,
-                "settings-log-level-warn",
-                tr!("settings.application.warn"),
-            ),
-            (
-                LogLevel::Info,
-                "settings-log-level-info",
-                tr!("settings.application.info"),
-            ),
-            (
-                LogLevel::Debug,
-                "settings-log-level-debug",
-                tr!("settings.application.debug"),
-            ),
-            (
-                LogLevel::Trace,
-                "settings-log-level-trace",
-                tr!("settings.application.trace"),
-            ),
-        ]
-        .into_iter()
-        .fold(button_group(), |row, (level, id, label)| {
-            row.child(Self::render_pill_choice(
-                id,
-                label,
-                current == level,
-                cx,
-                move |this, _, cx| {
-                    this.set_log_level(level, cx);
-                },
-            ))
-        });
+        let choices = Self::render_choices(
+            self.config.log_level,
+            [
+                (
+                    LogLevel::Error,
+                    "settings-log-level-error",
+                    tr!("settings.application.error"),
+                ),
+                (
+                    LogLevel::Warn,
+                    "settings-log-level-warn",
+                    tr!("settings.application.warn"),
+                ),
+                (
+                    LogLevel::Info,
+                    "settings-log-level-info",
+                    tr!("settings.application.info"),
+                ),
+                (
+                    LogLevel::Debug,
+                    "settings-log-level-debug",
+                    tr!("settings.application.debug"),
+                ),
+                (
+                    LogLevel::Trace,
+                    "settings-log-level-trace",
+                    tr!("settings.application.trace"),
+                ),
+            ],
+            cx,
+            Self::set_log_level,
+        );
         self.render_setting_row(
             label,
             tr!("settings.application.choose_the_detail_recorded_in_logs"),

@@ -271,11 +271,6 @@ impl FleetState {
         self.runs.get(&issue)
     }
 
-    /// Slot of `issue`, if it is in flight.
-    pub fn slot_of(&self, issue: u64) -> Option<u8> {
-        self.runs.get(&issue).map(|run| run.slot)
-    }
-
     /// `true` while an agent of `issue`'s run may be working (it counts as using its provider).
     pub fn agent_running(&self, issue: u64) -> bool {
         self.runs

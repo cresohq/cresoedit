@@ -1,8 +1,8 @@
 //! Empty space in the top rows that moves the window.
 
-use gpui_kit::base::TextSelection;
-use gpui_kit::component::GlobalState;
-use gpui_kit::{
+use creso_kit::base::TextSelection;
+use creso_kit::component::GlobalState;
+use creso_kit::{
     App, ClickEvent, Decorations, Div, ElementId, InteractiveElement as _, IntoElement,
     MouseButton, MouseMoveEvent, RenderOnce, StatefulInteractiveElement as _, Window,
     WindowControlArea, prelude::FluentBuilder as _,

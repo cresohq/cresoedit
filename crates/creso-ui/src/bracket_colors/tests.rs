@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use creso_core::theme::{DEFAULT_DARK, TerminalAnsiPalette};
 use creso_core::{BracketToken, LanguageId, Rope};
-use gpui_kit::base::input::VisibleStyleProvider as _;
-use gpui_kit::{Hsla, rgb};
+use creso_kit::base::input::VisibleStyleProvider as _;
+use creso_kit::{Hsla, rgb};
 
 use super::{BracketColorizer, BracketPalette};
 

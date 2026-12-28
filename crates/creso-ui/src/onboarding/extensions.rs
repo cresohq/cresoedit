@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use creso_core::format_disk_size;
 use creso_extensions::addons::{AddonKind, AddonManifest, Release, StoreCatalog, is_community_id};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::checkbox::Checkbox;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
 };
@@ -130,33 +130,14 @@ pub(crate) fn selected_releases_to_install(
     selected_ids: &BTreeSet<String>,
     installed_ids: &BTreeSet<String>,
 ) -> Vec<Release> {
-    let mut latest_by_id: BTreeMap<&str, &Release> = BTreeMap::new();
-    for release in releases {
-        let id = release.manifest.id.as_str();
-        if !selected_ids.contains(id)
-            || installed_ids.contains(id)
-            || release.is_community()
-            || release.manifest.kind == AddonKind::Language
-            || !release.manifest.compatible()
-        {
-            continue;
-        }
-        latest_by_id
-            .entry(id)
-            .and_modify(|current| {
-                if release.manifest.version > current.manifest.version {
-                    *current = release;
-                }
-            })
-            .or_insert(release);
-    }
-    latest_by_id.into_values().cloned().collect()
-}
-
-/// Formats a download size in bytes for the checklist pill.
-#[must_use]
-pub(crate) fn format_download_size(bytes: u64) -> String {
-    format_disk_size(bytes)
+    official_latest_releases(releases)
+        .into_iter()
+        .filter(|release| {
+            let id = &release.manifest.id;
+            selected_ids.contains(id) && !installed_ids.contains(id)
+        })
+        .cloned()
+        .collect()
 }
 
 /// Starts fetching the signed catalog (and download sizes if already fetched) when the
@@ -224,6 +205,7 @@ pub(crate) fn probe_missing_sizes_if_ready(
     .detach();
 }
 
+/// The newest compatible official release of each extension, language extensions left out.
 fn official_latest_releases(releases: &[Release]) -> Vec<&Release> {
     let mut by_id: BTreeMap<&str, &Release> = BTreeMap::new();
     for release in releases {
@@ -326,7 +308,7 @@ pub(super) fn render_step(
                 .child(
                     div()
                         .text_lg()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .child(tr!("onboarding.extensions.optional_official_extensions")),
                 )
@@ -463,7 +445,7 @@ fn render_extension_meta(item: &ExtensionChecklistItem, cx: &Context<'_, CresoWo
                 .child(
                     div()
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .font_weight(creso_kit::FontWeight::SEMIBOLD)
                         .text_color(theme.foreground)
                         .truncate()
                         .child(item.name.clone()),
@@ -479,7 +461,7 @@ fn render_extension_meta(item: &ExtensionChecklistItem, cx: &Context<'_, CresoWo
                             div()
                                 .text_xs()
                                 .text_color(theme.muted_foreground)
-                                .child(format_download_size(bytes))
+                                .child(format_disk_size(bytes))
                         }))
                         .when(item.installed, |el| {
                             el.child(
@@ -518,7 +500,7 @@ fn render_offline_state(error: Option<&str>, cx: &Context<'_, CresoWorkspace>) -
         .child(
             div()
                 .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(theme.foreground)
                 .child(tr!(
                     "onboarding.extensions.no_connection_to_the_extension_catalog"

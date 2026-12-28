@@ -1,7 +1,7 @@
 //! The width of one monospace character, for views that lay out a character grid (custom editor
 //! tabs and table views).
 
-use gpui_kit::{FontFeatures, SharedString, Window, px};
+use creso_kit::{FontFeatures, SharedString, Window, px};
 
 /// The font size the grid views draw their cells at.
 const FONT_SIZE: f32 = 13.0;
@@ -12,13 +12,13 @@ pub(in crate::workspace) fn measure_char_width(
     family: &SharedString,
 ) -> Option<f32> {
     const SAMPLE: &str = "0000000000";
-    let run = gpui_kit::TextRun {
+    let run = creso_kit::TextRun {
         len: SAMPLE.len(),
-        font: gpui_kit::Font {
+        font: creso_kit::Font {
             features: FontFeatures::disable_ligatures(),
-            ..gpui_kit::font(family.clone())
+            ..creso_kit::font(family.clone())
         },
-        color: gpui_kit::black(),
+        color: creso_kit::black(),
         background_color: None,
         underline: None,
         strikethrough: None,

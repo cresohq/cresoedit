@@ -158,7 +158,7 @@ impl JsonRpcProcess {
         let (stderr_done_tx, stderr_done) = mpsc::channel::<()>();
         if let Some(stderr_pipe) = stderr {
             let tx_err = incoming_tx.clone();
-            let _ = thread::Builder::new()
+            let started = thread::Builder::new()
                 .name(String::from("creso-rpc-stderr"))
                 .spawn(move || {
                     let _done = stderr_done_tx;
@@ -167,11 +167,14 @@ impl JsonRpcProcess {
                         let _ = tx_err.send_blocking(IncomingRpc::StderrLine(line));
                     }
                 });
+            if let Err(err) = started {
+                warn!(%err, "Could not read the messages of an agent");
+            }
         }
 
         let pending_reader = Arc::clone(&pending);
         let child_reader = Arc::clone(&child_arc);
-        let _ = thread::Builder::new()
+        let started = thread::Builder::new()
             .name(String::from("creso-rpc-stdout"))
             .spawn(move || {
                 read_stdout_loop(stdout, &pending_reader, &incoming_tx);
@@ -181,6 +184,15 @@ impl JsonRpcProcess {
                 fail_all_pending(&pending_reader, exit_code);
                 let _ = incoming_tx.send_blocking(IncomingRpc::Exited(exit_code));
             });
+        if let Err(err) = started {
+            // Nobody would read its answers.
+            let child = child_arc.lock().ok().and_then(|mut child| child.take());
+            if let Some(mut child) = child {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+            return Err(err.into());
+        }
 
         Ok((
             Self {

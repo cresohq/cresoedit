@@ -5,7 +5,7 @@ use std::path::Path;
 use creso_agents::{
     ApprovalMode, LocalSessionId, ProviderId, SessionLaunchSpec, oneshot_low_effort_config,
 };
-use gpui_kit::{App, BorrowAppContext, WindowId};
+use creso_kit::{App, BorrowAppContext, WindowId};
 use tracing::info;
 
 use super::AgentRegistry;

@@ -2,8 +2,8 @@
 
 use std::ops::Range;
 
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{Context, Entity, WeakEntity};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{Context, Entity, WeakEntity};
 
 use super::CresoWorkspace;
 use super::selection_occurrences::{matching_ranges, selectable_ranges};

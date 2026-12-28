@@ -1,11 +1,11 @@
 //! TODO Explorer rows in the Quick Open list.
 
-use creso_projects::MarkerHit;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    div, relative,
+use crate::modals::quick_open_row;
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
+    Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, relative,
 };
+use creso_projects::MarkerHit;
 
 use crate::workspace::CresoWorkspace;
 
@@ -17,7 +17,6 @@ pub(crate) fn marker_row(
     cx: &Context<'_, CresoWorkspace>,
 ) -> impl IntoElement {
     let theme = cx.theme();
-    let selected_surface = theme.sidebar_accent;
     let accent = theme.warning;
     let muted = theme.muted_foreground;
     let location = format!("{}:{}", hit.relative_path, hit.line_number);
@@ -31,28 +30,12 @@ pub(crate) fn marker_row(
     };
     let target = hit.clone();
 
-    div()
-        .id(("quick-open-marker-row", index))
+    quick_open_row("quick-open-marker-row", index, is_selected, cx)
         .flex()
         .flex_row()
         .items_center()
         .justify_between()
         .gap_2()
-        .px_3()
-        .py_1p5()
-        .rounded_md()
-        .cursor_pointer()
-        .bg(if is_selected {
-            selected_surface
-        } else {
-            theme.popover
-        })
-        .text_color(if is_selected {
-            theme.sidebar_accent_foreground
-        } else {
-            theme.popover_foreground
-        })
-        .hover(move |row| row.bg(selected_surface))
         .on_click(cx.listener(move |this, _, window, cx| {
             this.dismiss_modal(window, cx);
             super::open_marker(this, target.clone(), window, cx);

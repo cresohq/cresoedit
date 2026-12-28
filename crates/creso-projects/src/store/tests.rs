@@ -373,6 +373,15 @@ fn find_histories_are_clamped_when_saved() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[test]
+fn long_search_entries_are_cut_between_characters() {
+    let limit = super::MAX_SEARCH_HISTORY_ENTRY_BYTES;
+    let fits = "x".repeat(limit - 1);
+    assert_eq!(super::clip_search_entry(&format!(" {fits}é ")), fits);
+    let full = "é".repeat(limit / 2);
+    assert_eq!(super::clip_search_entry(&format!("{full}é")), full);
+}
+
 /// Regression for #205: a single non-UTF-8 path used to fail the whole `projects.toml` write.
 #[cfg(unix)]
 #[test]
@@ -446,7 +455,7 @@ fn remote_projects_are_stored_by_host_and_path_without_credentials() -> Result<(
     let entry = store.add_or_open(&root)?;
     assert_eq!(entry.name, "app (devbox)");
     assert!(entry.is_remote());
-    assert!(entry.exists_on_disk());
+    assert!(ProjectEntry::root_exists(&entry.root_path));
     // A local folder with the same name stays a separate project.
     let local = dir.path().join("app");
     std::fs::create_dir(&local)?;

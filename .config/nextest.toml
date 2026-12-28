@@ -1,0 +1,9 @@
+# The tests of the kit's Windows layer open real windows. Side by side they take the focus from each
+# other and miss their time limits, so only one of them runs at a time. All other tests run in parallel.
+[test-groups]
+windows-desktop = { max-threads = 1 }
+
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = 'package(creso-kit-windows)'
+test-group = 'windows-desktop'

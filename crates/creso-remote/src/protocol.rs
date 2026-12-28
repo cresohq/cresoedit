@@ -140,17 +140,8 @@ pub struct WorkspaceOverviewDto {
 #[must_use]
 pub fn workspace_id_for_path(path: &Path) -> String {
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let hash = fnv1a_64(canonical.to_string_lossy().as_bytes());
+    let hash = creso_core::hash::fnv1a(canonical.to_string_lossy().as_bytes());
     format!("ws-{hash:016x}")
-}
-
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
 }
 
 /// Lifecycle state serialized over `/api/v1`.

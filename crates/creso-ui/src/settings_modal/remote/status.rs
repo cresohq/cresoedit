@@ -1,9 +1,9 @@
 //! Remote Companion server status banner (stopped, running with URL, standing by while another
 //! CresoEdit serves the port, or failed with retry).
 
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 use creso_remote::RemoteServerStatus;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 
 use crate::remote_bridge::RemoteService;
 use crate::workspace::CresoWorkspace;

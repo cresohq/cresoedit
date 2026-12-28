@@ -55,6 +55,16 @@ impl QuotaProbeSpec {
         }
     }
 
+    /// The provider's folder with its sign-in: the profile's, the one named by the environment
+    /// variable `var`, or `default` in the home folder.
+    fn config_dir(&self, var: &str, default: &str) -> Option<PathBuf> {
+        self.profile
+            .as_ref()
+            .and_then(|profile| profile.config_dir.clone())
+            .or_else(|| http::env_var(&self.extra_env, var).map(PathBuf::from))
+            .or_else(|| dirs::home_dir().map(|home| home.join(default)))
+    }
+
     fn cache_key(&self) -> CacheKey {
         cache_key_for(self.provider, self.profile.as_ref())
     }
@@ -112,12 +122,15 @@ pub(crate) fn probe_detached(
         return;
     }
     let thread_name = format!("creso-quota-{}-{local_id}", spec.provider.as_str());
-    let _ = thread::Builder::new().name(thread_name).spawn(move || {
+    let spawned = thread::Builder::new().name(thread_name).spawn(move || {
         if let Some(report) = probe_provider_quota(&spec, force) {
             let usage = Mutex::new(base_usage);
             apply_report_and_emit(local_id, report, &usage, &event_tx, force);
         }
     });
+    if let Err(err) = spawned {
+        tracing::warn!(local_id, %err, "Could not read an account's usage");
+    }
 }
 
 /// Per-session handle for non-blocking ACP quota refreshes.
@@ -185,7 +198,8 @@ impl AcpQuotaRefresher {
             }
         });
 
-        if spawned.is_err() {
+        if let Err(err) = spawned {
+            tracing::warn!(local_id, %err, "Could not refresh an account's usage");
             self.in_flight.store(false, Ordering::Release);
         }
     }

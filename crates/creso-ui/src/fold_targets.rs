@@ -4,7 +4,7 @@
 //! them, so a range "contains" a line from its start up to (not including) its end line: the
 //! closing `}` of a block belongs to the block around it, as in VS Code.
 
-use gpui_kit::base::input::FoldRange;
+use creso_kit::base::input::FoldRange;
 
 /// `true` when `line` is inside `range` for the fold commands.
 const fn contains(range: &FoldRange, line: usize) -> bool {

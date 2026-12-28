@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use creso_core::theme::TerminalAnsiPalette;
+use creso_kit::{Div, Hsla, ParentElement, Pixels, Styled, div, px, rgb};
 use creso_terminal::{TerminalColor, TerminalRow};
-use gpui_kit::{Div, Hsla, ParentElement, Pixels, Styled, div, px, rgb};
 
 use super::find::RowHit;
 use super::grid::TerminalGridMetrics;
@@ -272,7 +272,7 @@ fn terminal_text(
         .text_color(fg)
         .bg(bg);
     if bold {
-        cell = cell.font_weight(gpui_kit::FontWeight::BOLD);
+        cell = cell.font_weight(creso_kit::FontWeight::BOLD);
     }
     if underline {
         cell = cell.underline();

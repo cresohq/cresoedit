@@ -12,24 +12,9 @@ fn connected_after_resume(
     let mut hub = AgentHub::new();
     let rx = hub.event_receiver();
     let local_id = hub.spawn_session(SessionLaunchSpec {
-        provider,
-        binary,
-        profile: None,
-        cwd: cwd.to_path_buf(),
         resume_remote_id: Some(String::from("gone")),
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: vec![(
-            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
-            String::from("1"),
-        )],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        extra_env: no_quota_probe(),
+        ..launch_spec(provider, binary, cwd.to_path_buf())
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

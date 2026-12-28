@@ -15,8 +15,8 @@ use creso_agents::{
     PermissionRequest, ProviderId, SessionLaunchSpec, ToolCallInfo, UsageSnapshot,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
+use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global, Task};
 
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};

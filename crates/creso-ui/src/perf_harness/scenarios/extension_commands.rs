@@ -1,5 +1,5 @@
 //! Commands of a real extension process (the SDK's Text Tools example) on the open document.
-use gpui_kit::component::input::Undo;
+use creso_kit::component::input::Undo;
 
 use super::extension_fixture::{Extension, Fixture, wait};
 use super::*;
@@ -20,7 +20,7 @@ fn sorted(text: &str) -> String {
     lines.join("\n") + end
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_command_edits_the_document_in_one_undo_step(cx: &mut TestAppContext) {
     let _fixture = Fixture::install(&[Extension::TextTools]);

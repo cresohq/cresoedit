@@ -3,8 +3,8 @@ use crate::app_icons::AppIconAsset;
 use crate::workspace::CresoWorkspace;
 use creso_core::UI_SCALE_STEP;
 use creso_core::app_icon::{AppIconChoice, LEGACY_ICON_ID};
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{
     Context, Div, ElementId, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, img, px, rems,
 };
@@ -60,9 +60,11 @@ impl CresoWorkspace {
                     Button::new("settings-status-items")
                         .small()
                         .label(tr!("settings.appearance.customize"))
-                        .on_click(cx.listener(|ws, event: &gpui_kit::ClickEvent, window, cx| {
-                            ws.open_status_bar_context_menu(event.position(), window, cx);
-                        })),
+                        .on_click(
+                            cx.listener(|ws, event: &creso_kit::ClickEvent, window, cx| {
+                                ws.open_status_bar_context_menu(event.position(), window, cx);
+                            }),
+                        ),
                     cx,
                 )
             },
@@ -103,37 +105,21 @@ impl CresoWorkspace {
             crate::actions::shortcut_text(tr_template!(
                 "settings.appearance.zoom_this_window_only_including_the"
             )),
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .child(Self::render_step_button(
-                    "settings-scale-dec",
-                    "−",
-                    cx,
-                    |this, window, cx| this.adjust_ui_scale(-UI_SCALE_STEP, window, cx),
-                ))
-                .child(
-                    div()
-                        .w(rems(3.25))
-                        .flex()
-                        .justify_center()
-                        .text_xs()
-                        .child(format!("{scale_pct:.0} %")),
-                )
-                .child(Self::render_step_button(
-                    "settings-scale-inc",
-                    "+",
-                    cx,
-                    |this, window, cx| this.adjust_ui_scale(UI_SCALE_STEP, window, cx),
-                ))
-                .child(Self::render_step_button(
-                    "settings-scale-reset",
-                    tr!("common.reset"),
-                    cx,
-                    Self::reset_ui_scale,
-                )),
+            Self::render_stepper(
+                ("settings-scale-dec", "settings-scale-inc"),
+                3.25,
+                format!("{scale_pct:.0} %"),
+                cx,
+                |ws, up, window, cx| {
+                    ws.adjust_ui_scale(if up { UI_SCALE_STEP } else { -UI_SCALE_STEP }, window, cx);
+                },
+            )
+            .child(Self::render_step_button(
+                "settings-scale-reset",
+                tr!("common.reset"),
+                cx,
+                Self::reset_ui_scale,
+            )),
             cx,
         )
     }
@@ -171,9 +157,7 @@ impl CresoWorkspace {
                             tr!("settings.appearance.change")
                         })
                         .on_click(cx.listener(|ws, _, _, cx| {
-                            if let Some(crate::modals::ActiveModal::Settings(state)) =
-                                &mut ws.modal.active
-                            {
+                            if let Some(state) = ws.modal.settings_mut() {
                                 state.show_icon_choices = !state.show_icon_choices;
                                 cx.notify();
                             }

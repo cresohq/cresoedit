@@ -213,25 +213,6 @@ pub enum ChangeRequest {
     },
 }
 
-impl ChangeRequest {
-    /// Area shown in the dialog.
-    #[must_use]
-    pub const fn area(&self) -> &'static str {
-        match self {
-            Self::Setting { .. } => "Setting",
-            Self::KeymapPreset { .. } | Self::Keybinding { .. } => "Keyboard shortcut",
-            Self::Extension { .. } | Self::ExtensionSetting { .. } => "Extension",
-            Self::Snippet { .. } => "Snippet",
-            Self::Skill { .. } => "Chat skill",
-            Self::AgentProfile { .. } => "Agent account",
-            Self::Task { .. } => "Task",
-            Self::Routine { .. } => "Routine",
-            Self::Pilot { .. } => "Creso Pilot",
-            Self::McpServer { .. } => "MCP server",
-        }
-    }
-}
-
 /// Reads the `changes` of a `propose_changes` call; each entry is a request or why it is
 /// malformed.
 ///

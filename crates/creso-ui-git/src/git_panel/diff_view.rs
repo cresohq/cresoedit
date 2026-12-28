@@ -15,15 +15,15 @@ use super::diff_header::{
 };
 use super::{ActiveDiffView, ActiveImageDiff};
 
-use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::{
+use creso_kit::base::ElementExt as _;
+use creso_kit::component::{
     ActiveTheme, Sizable as _,
     button::{Button, ButtonVariants as _},
     diff::{Diff, DiffLineRange, DiffMode},
     menu::{DropdownMenu as _, PopupMenuItem},
     tooltip::Tooltip,
 };
-use gpui_kit::{
+use creso_kit::{
     Anchor, AnyElement, App, Bounds, Div, Entity, EntityId, Image, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Pixels, SharedString, Stateful, StatefulInteractiveElement, Styled,
     StyledImage, TextRun, WeakEntity, Window, black, canvas, div, img, prelude::FluentBuilder as _,
@@ -227,8 +227,8 @@ fn render_diff_header(
 fn render_diff_title(
     diff: &ActiveDiffView,
     scope: DiffScope,
-    heading_text: gpui_kit::Hsla,
-    muted_text: gpui_kit::Hsla,
+    heading_text: creso_kit::Hsla,
+    muted_text: creso_kit::Hsla,
     drag: Option<AnyElement>,
 ) -> impl IntoElement {
     let title_prefix = if diff.image.is_some() {
@@ -417,8 +417,8 @@ fn render_image_diff_body(image: &ActiveImageDiff, cx: &App) -> Div {
 fn render_image_diff_side(
     label: &'static str,
     image: Arc<Image>,
-    border: gpui_kit::Hsla,
-    muted: gpui_kit::Hsla,
+    border: creso_kit::Hsla,
+    muted: creso_kit::Hsla,
 ) -> Div {
     div()
         .flex()

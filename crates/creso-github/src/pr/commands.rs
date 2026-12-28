@@ -65,9 +65,11 @@ impl GhCli {
         let number_arg = number.to_string();
         let out = self.run(&["pr", "view", &number_arg, "--json", DETAIL_FIELDS])?;
         let endpoint = format!("repos/{{owner}}/{{repo}}/pulls/{number}/comments?per_page=100");
-        // Inline comments are a nice-to-have: a failing `gh api` keeps the rest of the detail.
-        let inline = self.run(&["api", &endpoint]).ok();
-        Ok(parse_pr_detail(&out, inline.as_deref())?)
+        // A failing `gh api` keeps the rest of the detail.
+        let inline = self.run(&["api", &endpoint]);
+        let mut detail = parse_pr_detail(&out, inline.as_deref().ok())?;
+        detail.inline_comments_error = inline.err().map(|err| err.to_string());
+        Ok(detail)
     }
 
     /// Current state of a PR (open / closed / merged).

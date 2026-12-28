@@ -205,14 +205,10 @@ impl WorkspaceGitPanelState {
         let Some(to_idx) = from_idx.checked_add_signed(delta) else {
             return false;
         };
-        if to_idx >= visible_keys.len() || to_idx == from_idx {
+        let Some(target) = visible_keys.get(to_idx) else {
             return false;
-        }
-        let mut reordered = visible_keys.to_vec();
-        let moved = reordered.remove(from_idx);
-        reordered.insert(to_idx, moved);
-        self.apply_visible_order(&reordered);
-        true
+        };
+        self.move_repo_to_target(visible_keys, key, target)
     }
 
     /// Merges the newly ordered `visible_keys` into [`Self::repo_order`] while retaining any

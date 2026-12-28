@@ -89,6 +89,7 @@ pub fn handoff_file_changes<'a>(
                 path: change.path,
                 lines_added: change.lines_added,
                 lines_removed: change.lines_removed,
+                lines_incomplete: change.lines_incomplete,
                 sources: names.iter().map(TurnName::label).collect(),
                 unknown_source: change.unknown_source,
             }

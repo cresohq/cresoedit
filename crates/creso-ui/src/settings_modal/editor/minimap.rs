@@ -1,7 +1,6 @@
 //! The minimap rows of Settings → Editor.
 
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use creso_kit::{Context, Div};
 
 use crate::settings_modal::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
@@ -17,19 +16,15 @@ pub(super) fn add_minimap_rows(
         &["overview", "scroll map", "code map"],
         |label| {
             let enabled = ws.config.minimap;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.editor.show_a_scaled_down_overview_of"),
-                CresoWorkspace::render_switch(
-                    "settings-minimap",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| {
-                        this.toggle_minimap(cx);
-                    },
-                ),
+                "settings-minimap",
+                enabled,
                 cx,
+                |this, _, cx| {
+                    this.toggle_minimap(cx);
+                },
             )
         },
     );
@@ -45,34 +40,16 @@ fn render_minimap_width_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let steps = div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(CresoWorkspace::render_step_button(
-            "settings-minimap-width-dec",
-            "−",
-            cx,
-            |this, _, cx| this.step_minimap_width(false, cx),
-        ))
-        .child(
-            div()
-                .w(rems(3.25))
-                .flex()
-                .justify_center()
-                .text_xs()
-                .text_color(cx.theme().foreground)
-                .child(tr!(
-                    "settings.editor.px",
-                    minimap_width = format_args!("{:.0}", ws.config.minimap_width)
-                )),
-        )
-        .child(CresoWorkspace::render_step_button(
-            "settings-minimap-width-inc",
-            "+",
-            cx,
-            |this, _, cx| this.step_minimap_width(true, cx),
-        ));
+    let steps = CresoWorkspace::render_stepper(
+        ("settings-minimap-width-dec", "settings-minimap-width-inc"),
+        3.25,
+        tr!(
+            "settings.editor.px",
+            minimap_width = format_args!("{:.0}", ws.config.minimap_width)
+        ),
+        cx,
+        |ws, up, _, cx| ws.step_minimap_width(up, cx),
+    );
     ws.render_setting_row(
         label,
         tr!("settings.editor.width_of_the_minimap_in_pixels"),

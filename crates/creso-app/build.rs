@@ -1,5 +1,5 @@
 //! Gives the Windows `cresoedit.exe` its icon and version information (Explorer, taskbar, file
-//! properties). The application manifest comes from GPUI (`gpui-fast-windows`). Builds for other
+//! properties). The application manifest comes from GPUI (`creso-kit-windows`). Builds for other
 //! systems do nothing here.
 
 use std::error::Error;

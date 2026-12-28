@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use creso_core::{DocumentId, FileCopy, ReadOnlyPolicy, copy_file_contents};
-use gpui_kit::Context;
+use creso_kit::Context;
 use tracing::{error, info};
 
 use crate::workspace::CresoWorkspace;
@@ -65,10 +65,7 @@ pub(super) fn copy_viewer_file(
                 async move { copy_file_contents(&source, &target_for_io, ReadOnlyPolicy::Refuse) },
             )
             .await;
-        let name = target.file_name().map_or_else(
-            || target.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        let name = creso_core::text::file_label(&target);
         let _ = this.update(cx, |ws, cx| {
             match result {
                 Ok(FileCopy::Copied) => {

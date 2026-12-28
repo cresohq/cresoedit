@@ -1,8 +1,8 @@
 //! Window options, the drag areas of the top rows, and what sits in the upper window corners.
 //!
-//! CresoEdit uses [`gpui_kit::component::TitleBar::window_options`], which sets
+//! CresoEdit uses [`creso_kit::component::TitleBar::window_options`], which sets
 //! `app_owns_titlebar_drag: true`. `AppKit` therefore never moves the window from the
-//! titlebar region — the UI must call [`gpui_kit::Window::start_window_move`] on
+//! titlebar region — the UI must call [`creso_kit::Window::start_window_move`] on
 //! dedicated drag hit-targets (empty tab-bar space, the slot of the top-left corner, the top
 //! strip of a side panel).
 //!
@@ -13,10 +13,10 @@
 mod drag;
 
 use creso_core::SidebarPosition;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::tooltip::Tooltip;
+use creso_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar};
+use creso_kit::{
     AbsoluteLength, App, Div, Entity, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
     WindowButton, WindowControlArea, WindowDecorations, WindowOptions, div,
@@ -70,7 +70,7 @@ const WINDOW_BUTTON_WIDTH: f32 = 34.0;
 const BUTTON_DRAG_GAP: f32 = 24.0;
 
 /// Empty flex stretch used inside tab / top bars as a window-drag hit-target.
-pub(crate) fn window_drag_flex_fill(id: impl Into<gpui_kit::ElementId>) -> impl IntoElement {
+pub(crate) fn window_drag_flex_fill(id: impl Into<creso_kit::ElementId>) -> impl IntoElement {
     drag_area(id, div().flex_1().h_full())
 }
 
@@ -229,7 +229,7 @@ pub(crate) fn panel_strip(
 /// The button that opens the app menus where there is no system menu bar.
 ///
 /// A plain element like the buttons of the status bar: a `Button` would add a focus stop.
-fn menu_button(cx: &App) -> gpui_kit::Stateful<Div> {
+fn menu_button(cx: &App) -> creso_kit::Stateful<Div> {
     let theme = cx.theme();
     let (hover_surface, hover_text) = (theme.secondary_hover, theme.foreground);
     div()
@@ -360,7 +360,7 @@ fn close_window(workspace: &WeakEntity<CresoWorkspace>, window: &mut Window, cx:
 
 /// Keeps the press of a button from the bar below it, which would move the window or take the
 /// focus.
-fn take_press(_: &gpui_kit::MouseDownEvent, window: &mut Window, cx: &mut App) {
+fn take_press(_: &creso_kit::MouseDownEvent, window: &mut Window, cx: &mut App) {
     window.prevent_default();
     cx.stop_propagation();
 }

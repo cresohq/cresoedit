@@ -1,0 +1,106 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+_version: 2
+Input:
+  Clear:
+    en: Clear
+    zh-CN: 清除
+  Cut:
+    en: Cut
+    zh-CN: 剪切
+  Copy:
+    en: Copy
+    zh-CN: 复制
+  Paste:
+    en: Paste
+    zh-CN: 粘贴
+  Select All:
+    en: Select All
+    zh-CN: 全选
+  Go to Definition:
+    en: Go to Definition
+    zh-CN: 跳转到定义
+  Show Code Actions:
+    en: Show Code Actions
+    zh-CN: 显示代码操作
+  Show Password:
+    en: Show password
+    zh-CN: 显示密码
+  Hide Password:
+    en: Hide password
+    zh-CN: 隐藏密码
+  Fold:
+    en: Fold
+    zh-CN: 折叠
+  Unfold:
+    en: Unfold
+    zh-CN: 展开
+Diff:
+  BinaryChanges:
+    en: Binary file changed
+    zh-CN: 二进制文件已变更
+  NoTextChanges:
+    en: No text changes in this patch
+    zh-CN: 此 patch 没有文本变更
+  NoChanges:
+    en: No changes
+    zh-CN: 没有变更
+  EmptyFile:
+    en: Empty file
+    zh-CN: 空文件
+  AddedFile:
+    en: Added file
+    zh-CN: 新增文件
+  DeletedFile:
+    en: Deleted file
+    zh-CN: 已删除文件
+  RenamedFile:
+    en: Renamed
+    zh-CN: 已重命名
+  CopiedFile:
+    en: Copied
+    zh-CN: 已复制
+  ExpandAbove:
+    en: Show %{count} lines above
+    zh-CN: 显示上方 %{count} 行
+  ExpandBelow:
+    en: Show %{count} lines below
+    zh-CN: 显示下方 %{count} 行
+  CollapseFile:
+    en: Collapse %{name}
+    zh-CN: 收起 %{name}
+  ExpandFile:
+    en: Expand %{name}
+    zh-CN: 展开 %{name}
+  Original:
+    en: Original
+    zh-CN: 原版
+  Modified:
+    en: Modified
+    zh-CN: 新版
+  ExpandLines:
+    en: Expand %{count} unchanged lines
+    zh-CN: 展开 %{count} 行未变更内容
+  UnchangedLines:
+    en: "%{count} unchanged lines"
+    zh-CN: "%{count} 行未变更内容"
+  SelectLine:
+    en: Select %{side} line %{line}
+    zh-CN: 选择%{side}第 %{line} 行
+  NoNewline:
+    en: No newline at end of file
+    zh-CN: 文件末尾没有换行
+  Viewer:
+    en: Diff for %{name}
+    zh-CN: "%{name} 的差异"
+  ViewerFiles:
+    en: Diff for %{count} files
+    zh-CN: "%{count} 个文件的差异"
+  SourceLine:
+    en: "%{side} line %{line}"
+    zh-CN: "%{side}第 %{line} 行"
+  AddedLine:
+    en: "%{side} line %{line}, added"
+    zh-CN: "%{side}第 %{line} 行，新增"
+  RemovedLine:
+    en: "%{side} line %{line}, removed"
+    zh-CN: "%{side}第 %{line} 行，删除"

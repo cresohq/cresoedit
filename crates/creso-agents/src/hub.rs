@@ -521,12 +521,16 @@ impl AgentHub {
         local_id: LocalSessionId,
         cmd: SessionCommand,
     ) -> Result<(), AgentError> {
-        let Some(live) = self.sessions.get(&local_id) else {
-            return Err(AgentError::UnknownSession(local_id));
-        };
-        live.cmd_tx
-            .send_blocking(cmd)
-            .map_err(|_| AgentError::ProcessExited(format!("session #{local_id}")))
+        // Said here, because callers without a place for a message go on without the command.
+        self.sessions
+            .get(&local_id)
+            .ok_or(AgentError::UnknownSession(local_id))
+            .and_then(|live| {
+                live.cmd_tx
+                    .send_blocking(cmd)
+                    .map_err(|_| AgentError::ProcessExited(format!("session #{local_id}")))
+            })
+            .inspect_err(|err| tracing::warn!(%err, "An agent did not get a command"))
     }
 }
 

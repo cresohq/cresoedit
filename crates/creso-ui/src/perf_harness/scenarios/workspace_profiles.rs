@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use creso_kit::{AnyWindowHandle, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::QuickOpenItem;
@@ -27,7 +27,7 @@ fn profile_rows(harness: &Harness, cx: &TestAppContext, query: &str) -> Vec<Stri
     })
 }
 
-fn active_name(workspace: &CresoWorkspace, cx: &gpui_kit::App) -> Option<String> {
+fn active_name(workspace: &CresoWorkspace, cx: &creso_kit::App) -> Option<String> {
     profiles::active_profile(workspace, cx).map(|profile| profile.name.clone())
 }
 
@@ -52,11 +52,11 @@ fn run_quick_open(harness: &Harness, cx: &mut TestAppContext, query: &str) {
 fn read_other<R>(
     window: AnyWindowHandle,
     cx: &TestAppContext,
-    read: impl FnOnce(&CresoWorkspace, &gpui_kit::App) -> R,
+    read: impl FnOnce(&CresoWorkspace, &creso_kit::App) -> R,
 ) -> Option<R> {
     let result = cx.update(|cx| {
         window.update(cx, |_, window, cx| {
-            let view = gpui_kit::base::Root::read(window, cx).view().clone();
+            let view = creso_kit::base::Root::read(window, cx).view().clone();
             view.downcast::<CresoWorkspace>()
                 .ok()
                 .map(|workspace| read(workspace.read(cx), cx))
@@ -73,7 +73,7 @@ fn project_root(harness: &Harness, cx: &TestAppContext) -> PathBuf {
         .unwrap_or_default()
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn workspace_profiles_switch_restore_and_stay_isolated(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(

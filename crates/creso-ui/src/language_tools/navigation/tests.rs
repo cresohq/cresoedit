@@ -15,8 +15,8 @@ use super::definition::{
 use super::references::{Entry, build_group, entries, step, summary};
 use super::rename::same_revision;
 use super::rename_plan::{PlanError, Source, Target, content_hash, plan};
-use super::text::{FileText, LineIndex, floor_boundary, path_label, place, preview_of};
-use gpui_kit::component::input::Rope;
+use super::text::{FileText, LineIndex, path_label, place, preview_of};
+use creso_kit::component::input::Rope;
 
 fn location(path: &str, range: Range<usize>) -> Location {
     Location::new(path, range)
@@ -136,8 +136,7 @@ fn places_count_characters_and_skip_carriage_returns() {
     assert_eq!(content.get(at.line_range), Some("çd"));
     let first = place(content, &index, 1);
     assert_eq!(content.get(first.line_range), Some("ab"));
-    // Offsets inside a character or past the end are clamped.
-    assert_eq!(floor_boundary(content, 5 - 1), 4);
+    // Offsets past the end are clamped.
     let end = place(content, &index, 999);
     assert_eq!((end.line, end.column), (2, 4));
 }

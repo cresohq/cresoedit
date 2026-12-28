@@ -1,12 +1,12 @@
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 #[cfg(unix)]
 use std::thread;
 #[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::{ApprovalMode, ProviderId};
+use crate::ProviderId;
+use crate::test_fixtures::{launch_spec, no_quota_probe};
 
 // These tests run fake agents as /bin/sh scripts.
 #[cfg(unix)]
@@ -58,20 +58,12 @@ IFS= read -r set || exit 1
 case "$set" in *'"value":"hydrogen-medium"'*) ;; *) exit 1 ;; esac
 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","currentValue":"hydrogen"},{"id":"thought_level","currentValue":"medium"}]}}'
 IFS= read -r rest"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, _incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = SessionLaunchSpec {
+    let (_, received) = connect_to_fake_agent(script, |spec| SessionLaunchSpec {
         provider: ProviderId::Antigravity,
         initial_model: Some(String::from("hydrogen-medium")),
         access: crate::SessionAccess::Unattended,
-        ..fake_agent_spec(dir.path())
-    };
-    let (_tx, inputs) = std::sync::mpsc::channel();
-    let (events, received) = async_channel::unbounded();
-    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
-    rpc.shutdown();
-    assert!(result.is_ok());
+        ..spec
+    })?;
     let AgentEvent::Connected { config_options, .. } = received.try_recv()? else {
         return Err("missing connection event".into());
     };
@@ -109,24 +101,8 @@ fn sends_text_before_embedded_usage() -> Result<(), Box<dyn std::error::Error>> 
 /// Launch spec for a fake Claude agent run by `/bin/sh` in `cwd`.
 fn fake_agent_spec(cwd: &Path) -> SessionLaunchSpec {
     SessionLaunchSpec {
-        provider: ProviderId::Claude,
-        binary: PathBuf::from("/bin/sh"),
-        profile: None,
-        cwd: cwd.to_path_buf(),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: false,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: vec![(
-            String::from(crate::quota::DISABLE_QUOTA_PROBE_ENV),
-            String::from("1"),
-        )],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        extra_env: no_quota_probe(),
+        ..launch_spec(ProviderId::Claude, "/bin/sh", cwd.to_path_buf())
     }
 }
 
@@ -153,31 +129,72 @@ fn collect_until(
     Err(format!("timed out waiting for session event, saw {seen:?}").into())
 }
 
+/// The open chat `s1` of an agent without optional features.
 #[cfg(unix)]
-#[test]
-fn turn_ends_after_its_last_update_and_idle_cancel_recovers()
--> Result<(), Box<dyn std::error::Error>> {
-    // Fake agent: answers the prompt with one more update and then the result, then idles.
-    let script = r#"IFS= read -r prompt || exit 1
-printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"last words"}}}}'
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}'
-IFS= read -r next"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
-    let session = AcpSession {
+fn open_session() -> AcpSession {
+    AcpSession {
         remote_id: String::from("s1"),
         supports_images: false,
         supports_steering: false,
         claude_mode: None,
         first_message_context: None,
+    }
+}
+
+/// Opens a new chat on a fake agent that runs `script`, with `change` applied to its launch spec.
+/// Returns the session and the events of opening it.
+#[cfg(unix)]
+fn connect_to_fake_agent(
+    script: &str,
+    change: impl FnOnce(SessionLaunchSpec) -> SessionLaunchSpec,
+) -> Result<(AcpSession, Receiver<AgentEvent>), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let (rpc, _incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = change(fake_agent_spec(dir.path()));
+    let (_tx, inputs) = std::sync::mpsc::channel();
+    let (events, received) = async_channel::unbounded();
+    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
+    rpc.shutdown();
+    let (session, _) = result.map_err(|_| "session did not open")?;
+    Ok((session, received))
+}
+
+/// Closes the session when dropped, so a failed assertion ends its thread too instead of leaving the
+/// test waiting for it.
+#[cfg(unix)]
+struct CloseOnDrop<'a>(&'a Sender<SessionCommand>);
+
+#[cfg(unix)]
+impl Drop for CloseOnDrop<'_> {
+    fn drop(&mut self) {
+        let _ = self.0.send_blocking(SessionCommand::Close);
+    }
+}
+
+/// Runs the open `session` on a fake agent that runs `script`, and hands the session's command
+/// sender and events to `test`. Closes the session afterwards, also when `test` fails.
+#[cfg(unix)]
+fn run_on_fake_agent(
+    script: &str,
+    provider: ProviderId,
+    session: AcpSession,
+    test: impl FnOnce(
+        &Sender<SessionCommand>,
+        &Receiver<AgentEvent>,
+    ) -> Result<(), Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let (rpc, incoming) =
+        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
+    let spec = SessionLaunchSpec {
+        provider,
+        ..fake_agent_spec(dir.path())
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
-
-    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
+    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming)?;
+    thread::scope(|scope| {
         scope.spawn(move || {
             run_acp_event_loop(
                 7,
@@ -189,12 +206,30 @@ IFS= read -r next"#;
                 &event_tx,
             );
         });
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+        let _close = CloseOnDrop(&cmd_tx);
+        test(&cmd_tx, &events)
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn turn_ends_after_its_last_update_and_idle_cancel_recovers()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Fake agent: answers the prompt with one more update and then the result, then idles.
+    let script = r#"IFS= read -r prompt || exit 1
+printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"last words"}}}}'
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}'
+IFS= read -r next"#;
+    run_on_fake_agent(
+        script,
+        ProviderId::Claude,
+        open_session(),
+        |cmd_tx, events| {
             cmd_tx.send_blocking(SessionCommand::SendPrompt {
                 prompt: String::from("hi"),
                 attachments: Vec::new(),
             })?;
-            let turn = collect_until(&events, |event| {
+            let turn = collect_until(events, |event| {
                 matches!(event, AgentEvent::TurnCompleted { .. })
             })?;
             let delta = turn
@@ -210,7 +245,7 @@ IFS= read -r next"#;
 
             // No prompt is in flight, so cancelling ends the turn locally instead of hanging.
             cmd_tx.send_blocking(SessionCommand::CancelTurn)?;
-            let cancel = collect_until(&events, |event| {
+            let cancel = collect_until(events, |event| {
                 matches!(event, AgentEvent::TurnCompleted { .. })
             })?;
             assert!(matches!(
@@ -219,10 +254,8 @@ IFS= read -r next"#;
                     if reason == "cancelled"
             ));
             Ok(())
-        })();
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
-        result
-    })
+        },
+    )
 }
 
 #[cfg(unix)]
@@ -240,39 +273,16 @@ case "$stop" in *_session/async_task/stop*autonomous-turn-1*) ;; *) exit 3 ;; es
 printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"async_task_state_update","asyncTaskId":"autonomous-turn-1","state":"stopped"}}}'
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{}}'
 IFS= read -r next"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
-    let session = AcpSession {
-        remote_id: String::from("s1"),
-        supports_images: false,
-        supports_steering: false,
-        claude_mode: None,
-        first_message_context: None,
-    };
-    let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    let (event_tx, events) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
-
-    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(move || {
-            run_acp_event_loop(
-                7,
-                &spec,
-                &session,
-                &rpc,
-                (LoadReplay::default(), None),
-                &mux,
-                &event_tx,
-            );
-        });
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+    run_on_fake_agent(
+        script,
+        ProviderId::Claude,
+        open_session(),
+        |cmd_tx, events| {
             cmd_tx.send_blocking(SessionCommand::SendPrompt {
                 prompt: String::from("loop"),
                 attachments: Vec::new(),
             })?;
-            let turn = collect_until(&events, |event| {
+            let turn = collect_until(events, |event| {
                 matches!(event, AgentEvent::TurnCompleted { .. })
             })?;
             let tool = turn
@@ -286,7 +296,7 @@ IFS= read -r next"#;
             ));
 
             let woke = collect_until(
-                &events,
+                events,
                 |event| matches!(event, AgentEvent::TextDelta { delta, .. } if delta == "woke up"),
             )?;
             assert!(matches!(
@@ -298,7 +308,7 @@ IFS= read -r next"#;
             ));
 
             cmd_tx.send_blocking(SessionCommand::CancelTurn)?;
-            let stopped = collect_until(&events, |event| {
+            let stopped = collect_until(events, |event| {
                 matches!(event, AgentEvent::TurnCompleted { .. })
             })?;
             assert!(matches!(
@@ -307,10 +317,8 @@ IFS= read -r next"#;
                     if reason == "cancelled"
             ));
             Ok(())
-        })();
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
-        result
-    })
+        },
+    )
 }
 
 #[cfg(unix)]
@@ -329,72 +337,46 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}'
 IFS= read -r late || exit 1
 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"outcome":"promptRequired","reason":"noRunningTurn"}}'
 IFS= read -r next"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
     let session = AcpSession {
-        remote_id: String::from("s1"),
-        supports_images: false,
         supports_steering: true,
-        claude_mode: None,
-        first_message_context: None,
+        ..open_session()
     };
-    let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    let (event_tx, events) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
     let steer = |prompt_id: u64, prompt: &str| SessionCommand::SteerPrompt {
         prompt_id,
         prompt: prompt.to_owned(),
         attachments: Vec::new(),
     };
     let steer_finished = |event: &AgentEvent| matches!(event, AgentEvent::SteerFinished { .. });
+    run_on_fake_agent(script, ProviderId::Claude, session, |cmd_tx, events| {
+        cmd_tx.send_blocking(SessionCommand::SendPrompt {
+            prompt: String::from("hi"),
+            attachments: Vec::new(),
+        })?;
+        cmd_tx.send_blocking(steer(5, "Use v2"))?;
+        let injected = collect_until(events, steer_finished)?;
+        assert!(matches!(
+            injected.last(),
+            Some(AgentEvent::SteerFinished {
+                local_id: 7,
+                prompt_id: 5,
+                outcome: SteerOutcome::Injected
+            })
+        ));
+        collect_until(events, |event| {
+            matches!(event, AgentEvent::TurnCompleted { .. })
+        })?;
 
-    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(move || {
-            run_acp_event_loop(
-                7,
-                &spec,
-                &session,
-                &rpc,
-                (LoadReplay::default(), None),
-                &mux,
-                &event_tx,
-            );
-        });
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            cmd_tx.send_blocking(SessionCommand::SendPrompt {
-                prompt: String::from("hi"),
-                attachments: Vec::new(),
-            })?;
-            cmd_tx.send_blocking(steer(5, "Use v2"))?;
-            let injected = collect_until(&events, steer_finished)?;
-            assert!(matches!(
-                injected.last(),
-                Some(AgentEvent::SteerFinished {
-                    local_id: 7,
-                    prompt_id: 5,
-                    outcome: SteerOutcome::Injected
-                })
-            ));
-            collect_until(&events, |event| {
-                matches!(event, AgentEvent::TurnCompleted { .. })
-            })?;
-
-            cmd_tx.send_blocking(steer(6, "Too late"))?;
-            let late = collect_until(&events, steer_finished)?;
-            assert!(matches!(
-                late.as_slice(),
-                [AgentEvent::SteerFinished {
-                    local_id: 7,
-                    prompt_id: 6,
-                    outcome: SteerOutcome::Requeue
-                }]
-            ));
-            Ok(())
-        })();
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
-        result
+        cmd_tx.send_blocking(steer(6, "Too late"))?;
+        let late = collect_until(events, steer_finished)?;
+        assert!(matches!(
+            late.as_slice(),
+            [AgentEvent::SteerFinished {
+                local_id: 7,
+                prompt_id: 6,
+                outcome: SteerOutcome::Requeue
+            }]
+        ));
+        Ok(())
     })
 }
 

@@ -4,11 +4,15 @@
 //! notifies the workspace) does not redraw it. Its handlers reach the workspace through a weak
 //! handle, which records nothing.
 
+use creso_kit::{
+    App, ClickEvent, Context, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Stateful, Styled as _, Window, div,
+};
 use creso_ui_shared::render_span;
-use gpui_kit::{App, Context, IntoElement, ParentElement as _, Render, Styled as _, Window, div};
+use std::path::PathBuf;
 
-use super::host::GitPanelHost;
-use super::model::GitPanelModel;
+use super::host::{GitPanelAction, GitPanelHost};
+use super::model::{GitPanelModel, GitRepoModel};
 
 #[derive(Debug)]
 pub struct GitPanelView {
@@ -58,6 +62,16 @@ impl GitPanelCx<'_> {
         self.host.clone()
     }
 
+    /// Click handler that runs `action` on the repository of `view`.
+    pub(super) fn on_repo(
+        &self,
+        view: &GitRepoModel,
+        action: fn(PathBuf) -> GitPanelAction<'static>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let root = view.root();
+        self.host.on_click(move || action(root.clone()))
+    }
+
     pub(super) fn listener<E: ?Sized>(
         &self,
         handler: impl Fn(&GitPanelHost, &E, &mut Window, &mut App) + 'static,
@@ -65,4 +79,21 @@ impl GitPanelCx<'_> {
         let host = self.host.clone();
         move |event, window, cx| handler(&host, event, window, cx)
     }
+}
+
+/// A text button in the banners and questions of the panel.
+pub(super) fn small_button(
+    id: (&'static str, usize),
+    label: &'static str,
+    color: Hsla,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .px_2()
+        .py_0p5()
+        .rounded_sm()
+        .text_xs()
+        .text_color(color)
+        .cursor_pointer()
+        .child(label)
 }

@@ -1,6 +1,6 @@
 use super::{
     ClaudeModeSync, PERMISSION_OPTION_ID, PermissionChoice, claude_mode_for, is_claude_mode_option,
-    permission_option, permission_value_grants_approvals, with_permission_option,
+    permission_option, with_permission_option,
 };
 use crate::{ApprovalMode, ConfigOption, ConfigOptionChoice, ProviderId};
 
@@ -228,11 +228,11 @@ fn permission_values_parse() {
         Some(PermissionChoice::Plan)
     );
     assert_eq!(PermissionChoice::parse("bypassPermissions"), None);
-    assert!(permission_value_grants_approvals("auto"));
-    assert!(permission_value_grants_approvals("full_auto"));
-    assert!(!permission_value_grants_approvals("ask"));
-    assert!(!permission_value_grants_approvals("plan"));
-    assert!(!permission_value_grants_approvals("nonsense"));
+    let grants = |value| PermissionChoice::parse(value).map(PermissionChoice::grants_approvals);
+    assert_eq!(grants("auto"), Some(true));
+    assert_eq!(grants("full_auto"), Some(true));
+    assert_eq!(grants("ask"), Some(false));
+    assert_eq!(grants("plan"), Some(false));
     let full = PermissionChoice::Approval(ApprovalMode::AutoApprove);
     assert!(full.raises_above(ApprovalMode::Auto));
     assert!(!full.raises_above(ApprovalMode::AutoApprove));

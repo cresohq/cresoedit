@@ -14,6 +14,8 @@ pub struct HandoffFileChange {
     pub lines_added: usize,
     /// Lines removed by the chat's changes.
     pub lines_removed: usize,
+    /// Some change could not be counted, so there are more changed lines than the counts say.
+    pub lines_incomplete: bool,
     /// The turns that changed the file, e.g. `turn 2 ("Fix the parser")`.
     pub sources: Vec<String>,
     /// Some change could not be attributed to an agent turn (shell command, editor save).
@@ -40,10 +42,15 @@ pub(super) fn format_changed_files_section(files: &[HandoffFileChange]) -> Optio
         }
         let _ = writeln!(
             out,
-            "- {} (+{}/-{}): {}",
+            "- {} (+{}/-{}{}): {}",
             single_line(&file.path),
             file.lines_added,
             file.lines_removed,
+            if file.lines_incomplete {
+                ", some changes not counted"
+            } else {
+                ""
+            },
             single_line(&sources.join(", ")),
         );
     }

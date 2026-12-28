@@ -2,7 +2,7 @@
 
 use creso_core::AppConfig;
 use creso_i18n::Key;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use crate::workspace::{CresoWorkspace, fold_commands, merge_conflicts};
 

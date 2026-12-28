@@ -2,16 +2,14 @@
 
 use crate::git_panel::host::GitPanelAction;
 
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
 };
-use gpui_kit::{
-    App, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-};
+use creso_kit::{App, Div, ParentElement, StatefulInteractiveElement, Styled, div};
 
 use crate::git_panel::model::GitRepoModel;
-use crate::git_panel::view::GitPanelCx;
+use crate::git_panel::view::{GitPanelCx, small_button};
 
 impl GitPanelCx<'_> {
     pub(in crate::git_panel) fn render_conflict_review(
@@ -60,11 +58,8 @@ impl GitPanelCx<'_> {
         let theme = cx.theme();
         let panel_surface = theme.secondary;
         let danger_surface = theme.danger;
-        let danger_text = theme.danger_foreground;
         let body_text = theme.foreground;
-        let muted_text = theme.muted_foreground;
         let slot = view.ui_slot;
-        let root_confirm = view.root();
         let root_cancel = view.root();
 
         let prompt = discard_prompt(&pending.items);
@@ -86,41 +81,29 @@ impl GitPanelCx<'_> {
                         .flex_row()
                         .gap_2()
                         .child(
-                            div()
-                                .id(("git-confirm-discard", slot))
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .bg(danger_surface)
-                                .text_xs()
-                                .text_color(danger_text)
-                                .cursor_pointer()
-                                .on_click(self.listener(move |this, _, window, cx| {
-                                    this.dispatch(
-                                        GitPanelAction::ConfirmGitDiscard(root_confirm.clone()),
-                                        window,
-                                        cx,
-                                    );
-                                }))
-                                .child(tr!("git.shared.confirm")),
+                            small_button(
+                                ("git-confirm-discard", slot),
+                                tr!("git.shared.confirm"),
+                                theme.danger_foreground,
+                            )
+                            .bg(danger_surface)
+                            .on_click(self.on_repo(view, GitPanelAction::ConfirmGitDiscard)),
                         )
                         .child(
-                            div()
-                                .id(("git-cancel-discard", slot))
-                                .px_2()
-                                .py_0p5()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(muted_text)
-                                .cursor_pointer()
-                                .on_click(self.listener(move |this, _, window, cx| {
+                            small_button(
+                                ("git-cancel-discard", slot),
+                                tr!("common.cancel"),
+                                theme.muted_foreground,
+                            )
+                            .on_click(self.listener(
+                                move |this, _, window, cx| {
                                     this.dispatch(
                                         GitPanelAction::CancelDiscard(&root_cancel),
                                         window,
                                         cx,
                                     );
-                                }))
-                                .child(tr!("common.cancel")),
+                                },
+                            )),
                         ),
                 ),
         )

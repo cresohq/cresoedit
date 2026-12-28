@@ -1,8 +1,7 @@
 //! How each agent is started on Ollama: the same provider settings `ollama launch <agent>`
 //! (Ollama 0.40.19) passes. Keep this mapping here so it is easy to update.
 
-use std::fmt::Write as _;
-
+use creso_core::toml_string;
 use serde_json::{Map, Value, json};
 
 use crate::{ModelInfo, ProviderId};
@@ -154,25 +153,4 @@ pub(crate) fn claude_server_env<'a>(
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect()
-}
-
-/// `value` as a TOML basic string, so a host cannot break out of the `-c` override.
-pub(crate) fn toml_string(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            ch if ch.is_control() => {
-                let _ = write!(out, "\\u{:04X}", u32::from(ch));
-            }
-            ch => out.push(ch),
-        }
-    }
-    out.push('"');
-    out
 }

@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::reply::Reply;
 use creso_agents::ProviderId;
 use creso_pilot::routine::agent_input::{parse_schedule, schedule_value};
 use creso_pilot::routine::calendar::{CivilDate, TimeOfDay};
@@ -355,30 +356,4 @@ impl RoutineError {
 }
 
 /// Completion of a [`RoutineAction`] requested by an HTTP client.
-#[derive(Debug, Clone)]
-pub struct RoutineReply(async_channel::Sender<Result<RoutineAnswer, RoutineError>>);
-
-impl RoutineReply {
-    /// A reply and the receiver of its result.
-    #[must_use]
-    pub fn new() -> (
-        Self,
-        async_channel::Receiver<Result<RoutineAnswer, RoutineError>>,
-    ) {
-        let (sender, receiver) = async_channel::bounded(1);
-        (Self(sender), receiver)
-    }
-
-    /// Returns the result to the requesting client.
-    pub fn respond(self, result: Result<RoutineAnswer, RoutineError>) {
-        let _ = self.0.try_send(result);
-    }
-}
-
-impl PartialEq for RoutineReply {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.same_channel(&other.0)
-    }
-}
-
-impl Eq for RoutineReply {}
+pub type RoutineReply = Reply<Result<RoutineAnswer, RoutineError>>;

@@ -2,13 +2,13 @@
 //! the setup; checks the texts, not render counts.
 
 use creso_i18n::Language;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::modals::ActiveModal;
 
 fn menu_names(cx: &TestAppContext) -> Vec<String> {
-    let menus = cx.read(gpui_kit::App::get_menus).unwrap_or_default();
+    let menus = cx.read(creso_kit::App::get_menus).unwrap_or_default();
     menus.iter().map(|menu| menu.name.to_string()).collect()
 }
 
@@ -27,7 +27,7 @@ fn choose(harness: &Harness, cx: &TestAppContext, language: Language) {
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn choosing_a_language_changes_menus_and_the_setting(cx: &TestAppContext) {
     let harness = Harness::boot("interface_language", OpenFile::Main, cx);
@@ -49,7 +49,7 @@ fn choosing_a_language_changes_menus_and_the_setting(cx: &TestAppContext) {
     assert_eq!(message_placeholder(&harness, cx), english_message);
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn the_setup_changes_the_language_at_once(cx: &TestAppContext) {
     let harness = Harness::boot_with(

@@ -2,15 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_projects::ProjectEntry;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
     Styled, Window, div, prelude::FluentBuilder as _, px,
 };
+use creso_projects::ProjectEntry;
 
 use crate::app_state;
 use crate::git_panel::SidebarTab;
@@ -297,7 +297,7 @@ impl CresoWorkspace {
             })
             .hover(move |s| s.bg(hover_surface))
             .on_click(
-                cx.listener(move |this, event: &gpui_kit::ClickEvent, window, cx| {
+                cx.listener(move |this, event: &creso_kit::ClickEvent, window, cx| {
                     if crate::actions::is_command_click(event.modifiers()) {
                         app_state::open_project_in_new_window(path_open.clone(), cx);
                     } else {

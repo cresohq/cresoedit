@@ -124,7 +124,7 @@ fn every_icon_is_bundled() {
         GutterIcon::Minus,
     ] {
         let path = icon_path(icon);
-        let loaded = gpui_kit::AssetSource::load(&crate::assets::CresoAssets, path);
+        let loaded = creso_kit::AssetSource::load(&crate::assets::CresoAssets, path);
         assert!(matches!(loaded, Ok(Some(_))), "{path} is not bundled");
     }
 }

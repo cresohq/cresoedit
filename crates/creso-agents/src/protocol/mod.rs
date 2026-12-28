@@ -2,6 +2,7 @@
 
 pub(crate) mod acp;
 pub(crate) mod codex;
+mod json_text;
 pub(crate) mod jsonrpc;
 pub(crate) mod leftover;
 mod mcp_call;

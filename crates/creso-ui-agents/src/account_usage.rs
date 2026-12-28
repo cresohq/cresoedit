@@ -7,17 +7,18 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use creso_agents::{
     ALL_PROVIDERS, AccountProfile, AccountQuota, AgentProfilesConfig, ProviderId, QuotaProbeSpec,
     UsageSnapshot, cached_account_quota, read_account_quota, read_codex_rate_limits,
 };
+use creso_core::clock::unix_secs;
+use creso_kit::{App, BorrowAppContext, Global};
 use creso_remote::{
     AccountUsageDto, AccountUsageReply, AccountUsageResponse, UsageLimitDto, UsageProblem,
 };
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::debug;
 
 use crate::agent_registry::SharedCliState;
@@ -195,7 +196,7 @@ impl AccountUsageStore {
             Self::start_reads(cx);
         }
 
-        let now_secs = unix_now_secs();
+        let now_secs = unix_secs();
         let store = cx.global::<Self>();
         AccountUsageResponse {
             accounts: accounts
@@ -260,13 +261,6 @@ impl AccountUsageStore {
             .detach();
         }
     }
-}
-
-/// Current time as Unix seconds.
-pub(crate) fn unix_now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 /// Accounts of the enabled, installed providers that report limits, in provider order. Accounts

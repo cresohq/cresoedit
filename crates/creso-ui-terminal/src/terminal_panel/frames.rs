@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use creso_kit::{Context, Window};
 use creso_terminal::{TerminalSession, TerminalSnapshot};
-use gpui_kit::{Context, Window};
 
 use super::urls::{TerminalUrlHit, urls_in_row};
 use super::{TerminalTab, TerminalView};

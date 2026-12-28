@@ -1,6 +1,6 @@
 //! Layout of a settings row in a headless window.
 
-use gpui_kit::{
+use creso_kit::{
     Bounds, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
     Styled as _, TestAppContext, Window, div, px, rems,
 };
@@ -120,7 +120,7 @@ fn row_layout(width: f32, control: Control, cx: &mut TestAppContext) -> Option<L
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_control_that_fits_stays_right_of_the_text(cx: &mut TestAppContext) {
     let found = layout(600.0, "Apply", cx);
     assert!(found.is_some_and(
@@ -136,7 +136,7 @@ fn a_control_that_fits_stays_right_of_the_text(cx: &mut TestAppContext) {
     ));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_long_control_wraps_below_the_text(cx: &mut TestAppContext) {
     let one_line = layout(600.0, "Apply", cx).map(|found| found.control.size.height);
     for width in [600.0, 200.0, 120.0] {
@@ -153,7 +153,7 @@ fn a_long_control_wraps_below_the_text(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_field_keeps_its_width_in_a_wide_row(cx: &mut TestAppContext) {
     for control in [Control::Field, Control::FieldWithButton] {
         let found = row_layout(600.0, control, cx);
@@ -170,7 +170,7 @@ fn a_field_keeps_its_width_in_a_wide_row(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_field_is_never_wider_than_its_row(cx: &mut TestAppContext) {
     for width in [200.0, 120.0] {
         for control in [Control::Field, Control::FieldWithButton] {
@@ -192,7 +192,7 @@ fn a_field_is_never_wider_than_its_row(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn choices_stay_on_one_line_in_a_wide_row(cx: &mut TestAppContext) {
     let found = row_layout(600.0, Control::Choices, cx);
     assert!(found.is_some_and(|found| {
@@ -203,7 +203,7 @@ fn choices_stay_on_one_line_in_a_wide_row(cx: &mut TestAppContext) {
     }));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn choices_wrap_inside_a_narrow_row(cx: &mut TestAppContext) {
     for width in [200.0, 120.0] {
         let found = row_layout(width, Control::Choices, cx);
@@ -263,7 +263,7 @@ fn footer_layout(
     ))
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn done_stays_right_of_open_in_a_wide_footer(cx: &mut TestAppContext) {
     let found = footer_layout(600.0, cx);
     assert!(found.is_some_and(|(footer, open, done)| {
@@ -273,7 +273,7 @@ fn done_stays_right_of_open_in_a_wide_footer(cx: &mut TestAppContext) {
     }));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn done_moves_below_open_in_a_narrow_footer(cx: &mut TestAppContext) {
     for width in [150.0, 60.0] {
         let found = footer_layout(width, cx);

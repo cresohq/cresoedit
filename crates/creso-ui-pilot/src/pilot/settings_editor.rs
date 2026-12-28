@@ -3,9 +3,9 @@
 
 use creso_agents::ProviderId;
 use creso_git::GitRepo;
+use creso_kit::component::input::{InputEvent, TextareaState};
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::choices::base_branch_choices;
 use super::label_picker::{LabelMenu, LabelPicked};
@@ -261,7 +261,13 @@ impl PilotSettingsEditor {
         let task = cx.background_executor().spawn(async move {
             GitRepo::discover(&project)
                 .and_then(|repo| repo.branches())
-                .map_or_else(|_| Vec::new(), |branches| base_branch_choices(&branches))
+                .map_or_else(
+                    |err| {
+                        tracing::warn!(%err, "Could not list the base branches");
+                        Vec::new()
+                    },
+                    |branches| base_branch_choices(&branches),
+                )
         });
         cx.spawn(async move |view, cx| {
             let branches = task.await;
@@ -332,7 +338,10 @@ impl PilotSettingsEditor {
         cx.spawn_in(window, async move |_, cx| {
             let (path, workflow) = task.await;
             let _ = pilot.update(cx, |pilot, cx| {
-                pilot.workflow = workflow.ok().flatten();
+                match workflow {
+                    Ok(workflow) => pilot.workflow = workflow,
+                    Err(err) => pilot.error = Some(err.to_string()),
+                }
                 pilot.changed(cx);
             });
             match path {

@@ -1,7 +1,7 @@
 //! Common presentation helpers for GitHub, Pilot, and Routines views.
 
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{App, Div, FontWeight, Hsla, IntoElement, ParentElement, Styled, div};
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{App, Div, FontWeight, Hsla, IntoElement, ParentElement, Styled, div};
 
 /// Colors a badge uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub fn tone_color(tone: Tone, cx: &App) -> Hsla {
 }
 
 /// Rounded outline badge.
-pub fn badge(label: impl Into<gpui_kit::SharedString>, tone: Tone, cx: &App) -> Div {
+pub fn badge(label: impl Into<creso_kit::SharedString>, tone: Tone, cx: &App) -> Div {
     let color = tone_color(tone, cx);
     div()
         .px_1p5()
@@ -37,7 +37,7 @@ pub fn badge(label: impl Into<gpui_kit::SharedString>, tone: Tone, cx: &App) -> 
 }
 
 /// Section heading in caps.
-pub fn section_title(text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
+pub fn section_title(text: impl Into<creso_kit::SharedString>, cx: &App) -> Div {
     div()
         .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
@@ -47,8 +47,8 @@ pub fn section_title(text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
 
 /// Muted explanatory line with an icon.
 pub fn hint_row(
-    icon: gpui_kit::assets::IconName,
-    text: impl Into<gpui_kit::SharedString>,
+    icon: creso_kit::assets::IconName,
+    text: impl Into<creso_kit::SharedString>,
     cx: &App,
 ) -> Div {
     div()
@@ -77,7 +77,7 @@ pub fn card(cx: &App) -> Div {
 }
 
 /// Placeholder text, e.g. while loading.
-pub fn muted(text: impl Into<gpui_kit::SharedString>, cx: &App) -> impl IntoElement {
+pub fn muted(text: impl Into<creso_kit::SharedString>, cx: &App) -> impl IntoElement {
     div()
         .text_sm()
         .text_color(cx.theme().muted_foreground)

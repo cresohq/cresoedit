@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::atomic::Ordering;
 
 use creso_core::{KeyOverrides, KeymapPreset};
-use gpui_kit::{Action, App, KeyBinding, Keystroke, NoAction, OperatingSystem};
+use creso_kit::{Action, App, KeyBinding, Keystroke, NoAction, OperatingSystem};
 
 use super::bindings::{search_toggle_bindings, styled_key_bindings};
 use super::keymap::{BASE_BINDING_COUNT, is_shell_key, load_binding};
@@ -21,7 +21,7 @@ use super::{BoundShortcutKey, SHORTCUT_SPECS, TERMINAL_CONTEXT, effective_keys_i
 /// Runs an extension command: from a context menu (with the clicked item for the Explorer and
 /// tabs) or from its shortcut.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub struct RunExtensionCommand {
     pub addon: String,
     pub command: String,

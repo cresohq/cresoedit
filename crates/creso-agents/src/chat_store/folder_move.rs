@@ -6,10 +6,11 @@ use std::fs;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
+use creso_core::hash::fnv1a;
 use creso_core::{FolderMove, move_stored_data};
 use serde_json::value::RawValue;
 
-use super::{WorkspaceChatStore, fnv1a_64, write_json_atomic};
+use super::{WorkspaceChatStore, write_json_atomic};
 use crate::AgentError;
 
 /// JSON object whose values stay exactly as they are on disk.
@@ -70,7 +71,7 @@ impl WorkspaceChatStore {
 /// The name of a project's chat files. Unlike `workspace_hash` this does not ask the disk, where
 /// the old folder no longer exists.
 fn file_stem(project: &Path) -> String {
-    format!("{:016x}", fnv1a_64(project.to_string_lossy().as_bytes()))
+    format!("{:016x}", fnv1a(project.to_string_lossy().as_bytes()))
 }
 
 fn transcripts(directory: &Path) -> Result<Vec<PathBuf>, AgentError> {

@@ -90,7 +90,10 @@ pub(super) fn reconcile_reload(
             Reload::Updated { text_changed }
         }
         Err(CoreError::Io(error)) if error.kind() == ErrorKind::NotFound => Reload::Close,
-        Err(_) => Reload::Preserve,
+        Err(err) => {
+            tracing::debug!(path = %path.display(), %err, "Kept the text of a file that cannot be read");
+            Reload::Preserve
+        }
     }
 }
 

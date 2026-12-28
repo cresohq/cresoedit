@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::{Document, DocumentId};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, ClipboardItem, Context, Window};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, ClipboardItem, Context, Window};
 
 use super::CresoWorkspace;
 use crate::actions::{CopyAbsolutePath, CopyRelativePath, SidebarRevealInFinder};
@@ -35,7 +35,7 @@ pub(crate) fn add_path_items(menu: NativeMenu) -> NativeMenu {
 
 /// Copies the location of a gutter line (`path:line`) of an open document.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct CopyPathWithLine {
     pub(crate) doc_id: DocumentId,
     /// One-based logical line.

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use creso_core::DocumentId;
-use gpui_kit::{AppContext as _, Context, Focusable as _, Window};
+use creso_kit::{AppContext as _, Context, Focusable as _, Window};
 
 use super::FormatTrigger;
 use crate::formatter_install::{FormatterInstall, FormatterInstallEvent, InstallRequest};

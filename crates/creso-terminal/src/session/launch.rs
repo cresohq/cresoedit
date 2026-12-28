@@ -77,7 +77,9 @@ impl TerminalSession {
         Self::spawn_with(cmd, cwd, rows, cols, false, scrollback)
     }
 
-    /// Runs one command line through the user's shell inside a native PTY.
+    /// Runs one command line through the user's shell inside a native PTY. An empty `shell`
+    /// selects the system default (the command prompt on Windows). SSH projects always use
+    /// their remote shell.
     ///
     /// The session ends when the command exits; [`Self::exit_status`] then reports how it
     /// ended and a dimmed `[Task exited with code N]` line is appended to the output.
@@ -85,36 +87,6 @@ impl TerminalSession {
     /// # Errors
     ///
     /// Same as [`Self::spawn`].
-    pub fn spawn_command(
-        cwd: Option<&Path>,
-        rows: u16,
-        cols: u16,
-        spec: &CommandSpec,
-    ) -> Result<Self, TerminalError> {
-        Self::spawn_task(cwd, rows, cols, spec, TerminalSettings::DEFAULT_SCROLLBACK)
-    }
-
-    /// Like [`Self::spawn_command`] with a custom history limit.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn_command`].
-    pub fn spawn_task(
-        cwd: Option<&Path>,
-        rows: u16,
-        cols: u16,
-        spec: &CommandSpec,
-        scrollback: usize,
-    ) -> Result<Self, TerminalError> {
-        Self::spawn_task_in_shell(cwd, rows, cols, spec, "", scrollback)
-    }
-
-    /// Runs a task with the selected local shell. Empty selects the system default
-    /// (the command prompt on Windows). SSH projects always use their remote shell.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn_task`].
     pub fn spawn_task_in_shell(
         cwd: Option<&Path>,
         rows: u16,
@@ -150,33 +122,13 @@ impl TerminalSession {
     /// Runs `program` with `args` directly (not through the user's shell) inside a native PTY.
     ///
     /// Meant for helper programs such as a `tail` that follows a file. Unlike
-    /// [`Self::spawn_command`], no exit line is appended: the session simply ends when the
-    /// program closes the terminal. `program` is looked up on `PATH`.
+    /// [`Self::spawn_task_in_shell`], no exit line is appended: the session simply ends when
+    /// the program closes the terminal. `program` is looked up on `PATH`.
     ///
     /// # Errors
     ///
     /// Same as [`Self::spawn`].
     pub fn spawn_program<S: AsRef<OsStr>>(
-        program: &str,
-        args: &[S],
-        rows: u16,
-        cols: u16,
-    ) -> Result<Self, TerminalError> {
-        Self::spawn_program_with_history(
-            program,
-            args,
-            rows,
-            cols,
-            TerminalSettings::DEFAULT_SCROLLBACK,
-        )
-    }
-
-    /// Like [`Self::spawn_program`] with a custom history limit.
-    ///
-    /// # Errors
-    ///
-    /// Same as [`Self::spawn_program`].
-    pub fn spawn_program_with_history<S: AsRef<OsStr>>(
         program: &str,
         args: &[S],
         rows: u16,

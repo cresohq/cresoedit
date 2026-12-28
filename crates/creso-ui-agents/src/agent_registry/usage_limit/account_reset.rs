@@ -9,8 +9,8 @@ use std::time::SystemTime;
 
 use creso_agents::delegation::clear_known_limit;
 use creso_agents::{AgentProfilesConfig, ChatProfile, ProviderId, ResetTimeSource};
+use creso_kit::{App, BorrowAppContext, Global};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, BorrowAppContext, Global};
 use tracing::info;
 
 use super::super::AgentRegistry;

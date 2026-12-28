@@ -6,12 +6,12 @@
 //! continues the failed run's chat the same way ([`super::retry`]).
 
 use creso_agents::ProviderId;
+use creso_kit::{App, Context};
 use creso_pilot::{
     ChatStart, DEFAULT_WORKFLOW, NewChat, PilotSettings, StartFacts, TurnFacts, TurnVerdict,
     conflict_prompt, expand_prompt, judge_turn, limit_resume_prompt, plan_chat_start,
     with_gate_note,
 };
-use gpui_kit::{App, Context};
 
 use super::project::{CurrentRun, PilotProject};
 use crate::automation::{self, TurnEnd};

@@ -1,5 +1,6 @@
 //! Recognises the tool calls that start a subagent, per provider, and reads what they tell.
 
+use crate::protocol::json_text::trimmed_text;
 use serde_json::Value;
 
 use crate::SubagentInfo;
@@ -31,10 +32,10 @@ pub(super) fn is_launch(update: &Value) -> bool {
     }
     // Copilot, Qwen, and others: a call with a prompt and an agent type.
     let input = raw_input(update);
-    input.and_then(|i| text(i, "prompt")).is_some()
+    input.and_then(|i| trimmed_text(i, "prompt")).is_some()
         && AGENT_TYPE_FIELDS
             .iter()
-            .any(|field| input.and_then(|i| text(i, field)).is_some())
+            .any(|field| input.and_then(|i| trimmed_text(i, field)).is_some())
 }
 
 /// Subagent details this update of a launch carries. Empty fields mean "unchanged".
@@ -43,7 +44,7 @@ pub(super) fn launch_info(update: &Value) -> SubagentInfo {
     let field = |names: &[&str]| {
         names
             .iter()
-            .find_map(|name| input.and_then(|i| text(i, name)))
+            .find_map(|name| input.and_then(|i| trimmed_text(i, name)))
             .map(str::to_owned)
     };
     let label = field(&["name", "Role", "subagent_type", "agent_type", "agent"])
@@ -125,14 +126,6 @@ fn raw_input(update: &Value) -> Option<&Value> {
         .get("rawInput")
         .or_else(|| update.get("args"))
         .filter(|input| input.is_object())
-}
-
-fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
-    value
-        .get(field)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
 }
 
 /// Cursor titles its launches `Task: <description>`.

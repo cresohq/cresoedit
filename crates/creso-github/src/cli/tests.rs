@@ -154,14 +154,74 @@ fn cancelling_stops_a_command_that_hangs() -> Result<(), Box<dyn std::error::Err
     }
     let token = CancelToken::new();
     let cli = GhCli::new(binary, Some(dir.path().to_path_buf())).with_cancel(token.clone());
+    let late_token = token.clone();
     let canceller = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(300));
-        token.cancel();
+        late_token.cancel();
     });
     let started = std::time::Instant::now();
     let result = cli.run(&["pr", "list"]);
     let _ = canceller.join();
     assert!(matches!(result, Err(GhError::Cancelled(_))), "{result:?}");
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    // A cancelled token refuses new commands without starting `gh`, which would fail here.
+    let missing = GhCli::new(dir.path().join("missing"), None).with_cancel(token);
+    let result = missing.run(&["pr", "list"]);
+    assert!(matches!(result, Err(GhError::Cancelled(_))), "{result:?}");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_that_hangs_times_out() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("gh");
+    fs::write(&binary, "#!/bin/sh\nsleep 30\n")?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    let started = std::time::Instant::now();
+    let timeout = std::time::Duration::from_millis(200);
+    let result = GhCli::new(binary, None).run_with_timeout(&["pr", "list"], None, timeout);
+    assert!(
+        matches!(&result, Err(GhError::Timeout(command)) if command == "pr list"),
+        "{result:?}"
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    Ok(())
+}
+
+/// A `gh` that cannot run says nothing about the account, so it is not reported as signed out.
+#[test]
+fn a_gh_that_does_not_answer_is_not_signed_out() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("gh-that-does-not-exist");
+    assert_eq!(
+        detect_gh_at(binary.clone()),
+        GhStatus::Ready {
+            binary,
+            version: None,
+            account: None,
+        }
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn pr_details_say_why_inline_comments_are_missing() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let binary = dir.path().join("gh");
+    fs::write(
+        &binary,
+        r#"#!/bin/sh
+if [ "$1" = "pr" ]; then echo '{"number":9}'; exit 0; fi
+echo 'HTTP 502: Bad Gateway' >&2
+exit 1
+"#,
+    )?;
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o700))?;
+    let detail = GhCli::new(binary, None).pr_detail(9)?;
+    assert_eq!(detail.summary.number, 9);
+    let reason = detail.inline_comments_error.ok_or("no reason")?;
+    assert!(reason.contains("HTTP 502"), "{reason}");
     Ok(())
 }

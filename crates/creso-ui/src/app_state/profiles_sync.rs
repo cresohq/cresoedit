@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use creso_agents::{
     AgentProfilesConfig, ProfilesChange, ProfilesDiskCheck, ProfilesFileSync, ProfilesWrite,
 };
+use creso_kit::{App, AsyncApp, BorrowAppContext};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use gpui_kit::{App, AsyncApp, BorrowAppContext};
 use tracing::{info, warn};
 
 use super::config_sync::{SETTLE_DELAY, show_error};

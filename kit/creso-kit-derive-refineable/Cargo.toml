@@ -1,0 +1,44 @@
+# Modified for creso-kit; see kit/ORIGIN.md.
+[package]
+name = "creso-kit-derive-refineable"
+version = "0.1.0"
+edition = "2024"
+description = "The derive macro of creso-kit-refineable."
+license = "Apache-2.0"
+repository = "https://github.com/zed-industries/gpui"
+publish = false
+
+[lib]
+name = "creso_kit_derive_refineable"
+path = "src/derive_refineable.rs"
+test = false
+doctest = false
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0.93"
+quote = "1.0.9"
+syn = { version = "2.0", features = ["proc-macro"], default-features = true }
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

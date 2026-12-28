@@ -3,11 +3,11 @@
 use async_channel::Receiver;
 use creso_agents::BackgroundTaskState;
 use creso_core::theme::DEFAULT_DARK;
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_projects::environments::LaunchTarget;
 use creso_ui_terminal::{
     FollowedTask, TerminalHost, TerminalLayoutProps, TerminalView, TerminalViewEvent,
 };
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use crate::actions::ToggleTerminal;
 use crate::workspace::CresoWorkspace;

@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read, Seek, Write};
+use std::io::{self, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -236,10 +236,7 @@ impl ExtensionStore {
             return Err(ExtensionError::Provider("Expected a list of items".into()));
         }
         fs::create_dir_all(&self.credentials)?;
-        let mut file = tempfile::NamedTempFile::new_in(&self.credentials)?;
-        file.write_all(secret.as_bytes())?;
-        file.as_file().sync_all()?;
-        creso_core::sharing::persist(file, &self.credentials.join(&extension.id))?;
+        creso_core::sharing::replace(&self.credentials.join(&extension.id), secret.as_bytes())?;
         Ok(response)
     }
 }
@@ -394,6 +391,7 @@ fn run_capturing<T: serde::de::DeserializeOwned>(
         std::thread::Builder::new()
             .name("extension-stderr".into())
             .spawn(move || crate::logs::drain_stderr(&id, stderr))
+            .inspect_err(|error| tracing::warn!(%error, "could not read an extension's messages"))
             .ok()
     });
     let waited = crate::spawn::wait_exit(&mut child, timeout);

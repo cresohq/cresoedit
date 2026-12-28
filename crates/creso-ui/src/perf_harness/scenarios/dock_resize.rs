@@ -4,7 +4,7 @@
 //! file tree, and the status bar too, though none of them changed.
 
 use creso_core::SidebarPosition;
-use gpui_kit::{
+use creso_kit::{
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, TestAppContext,
     VisualTestContext, point, px,
 };
@@ -15,7 +15,7 @@ use super::STEPS;
 /// Window pixels per mouse move: the 50 moves stay between the dock's minimum and maximum.
 const MOVE: f32 = 4.0;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn resizing_the_agent_dock(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(

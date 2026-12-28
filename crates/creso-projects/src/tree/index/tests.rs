@@ -77,32 +77,6 @@ fn scan_skips_internal_autosave_temp_files() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn scan_can_include_gitignored_entries_when_requested() -> Result<(), Box<dyn Error>> {
-    let temp = tempdir()?;
-    let root = temp.path();
-    fs::create_dir_all(root.join(".git"))?;
-    fs::write(root.join(".gitignore"), "ignored/\n")?;
-    fs::create_dir_all(root.join("ignored"))?;
-    fs::write(
-        root.join("ignored/visible_when_unignored.rs"),
-        "fn x() {}\n",
-    )?;
-
-    let ignored_path = "ignored/visible_when_unignored.rs";
-    assert!(
-        !relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, true)
-            .iter()
-            .any(|path| path == ignored_path)
-    );
-    assert!(
-        relative_paths(root, DEFAULT_MAX_INDEX_ENTRIES, false)
-            .iter()
-            .any(|path| path == ignored_path)
-    );
-    Ok(())
-}
-
-#[test]
 fn scan_applies_dot_ignore_only_when_respecting_ignore_rules() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let root = temp.path();

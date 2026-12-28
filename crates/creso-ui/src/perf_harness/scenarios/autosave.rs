@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use creso_core::{AutosaveTiming, DocumentId};
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::{Harness, OpenFile};
 use crate::workspace::projectless_probe::hooks;
@@ -51,7 +51,7 @@ fn type_text(harness: &Harness, cx: &mut TestAppContext, text: &str) {
     cx.run_until_parked();
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn delayed_autosave_waits_for_the_last_edit(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -92,7 +92,7 @@ fn delayed_autosave_waits_for_the_last_edit(cx: &mut TestAppContext) {
 }
 
 /// Turning autosave on hides the unsaved dots, so the edits made before must be saved too.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn turning_autosave_on_saves_earlier_edits(cx: &mut TestAppContext) {
     let harness = Harness::boot_with(
@@ -113,7 +113,7 @@ fn turning_autosave_on_saves_earlier_edits(cx: &mut TestAppContext) {
 
 /// Autosave cannot save a tab whose file another program changed: the tab must look unsaved and
 /// ask before it closes, instead of staying open without a word.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_tab_autosave_cannot_save_looks_unsaved_and_can_be_closed(cx: &mut TestAppContext) {
     let harness = Harness::boot("autosave_blocked", OpenFile::MainAndLong, cx);
@@ -135,7 +135,7 @@ fn a_tab_autosave_cannot_save_looks_unsaved_and_can_be_closed(cx: &mut TestAppCo
 }
 
 /// A reload that read the file before a save must not put the older text back into the tab.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_slow_reload_never_replaces_text_saved_meanwhile(cx: &mut TestAppContext) {
     let harness = Harness::boot("slow_reload", OpenFile::Main, cx);
@@ -159,7 +159,7 @@ fn a_slow_reload_never_replaces_text_saved_meanwhile(cx: &mut TestAppContext) {
 }
 
 /// Two reloads of one file overlap: the tab ends up with the newer text.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn overlapping_reloads_show_the_newest_text(cx: &TestAppContext) {
     let harness = Harness::boot("overlapping_reloads", OpenFile::Main, cx);
@@ -179,7 +179,7 @@ fn overlapping_reloads_show_the_newest_text(cx: &TestAppContext) {
 
 /// A program rewrites the file with the same text just before the user types: the first save is
 /// refused, and autosave goes on once the reload finds the known text.
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn autosave_goes_on_after_a_rewrite_with_the_same_text(cx: &mut TestAppContext) {
     let harness = Harness::boot("same_text_rewrite", OpenFile::Main, cx);

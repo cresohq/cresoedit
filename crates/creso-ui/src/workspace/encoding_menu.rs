@@ -2,12 +2,12 @@
 //! menu that offers them. The workspace handles the actions in `editor_commands.rs`.
 
 use creso_core::{DocumentId, ENCODING_CHOICES, TextEncoding};
-use gpui_kit::Action;
-use gpui_kit::component::native_menu::NativeMenu;
+use creso_kit::Action;
+use creso_kit::component::native_menu::NativeMenu;
 
 /// Reads the tab's file again in `encoding`, discarding unsaved changes after asking.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(super) struct ReopenWithEncoding {
     pub(super) doc_id: DocumentId,
     pub(super) encoding: TextEncoding,
@@ -15,7 +15,7 @@ pub(super) struct ReopenWithEncoding {
 
 /// Saves the tab in `encoding`; the tab keeps that encoding once the save succeeded.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(super) struct SaveWithEncoding {
     pub(super) doc_id: DocumentId,
     pub(super) encoding: TextEncoding,

@@ -138,11 +138,6 @@ impl ConfigOption {
             "reasoning_effort" | "thought_level" | "thinking" | "effort"
         )
     }
-
-    /// Model and thinking knobs are remembered per provider for future new chats.
-    pub fn is_provider_preference(&self) -> bool {
-        self.is_model_option() || self.is_thought_option()
-    }
 }
 
 /// Policy controlling whether tool permission requests prompt the user, auto-decide, or auto-approve.
@@ -183,7 +178,7 @@ mod tests {
     use super::ConfigOption;
 
     #[test]
-    fn model_and_thought_options_are_provider_preferences() {
+    fn model_and_thought_options_are_found_by_category_or_id() {
         let by_category = ConfigOption {
             id: String::from("llm_id"),
             category: Some(String::from("model")),
@@ -205,19 +200,9 @@ mod tests {
             current_value: String::from("medium"),
             choices: Vec::new(),
         };
-        let mode = ConfigOption {
-            id: String::from("mode"),
-            category: Some(String::from("mode")),
-            label: String::from("Mode"),
-            current_value: String::from("agent"),
-            choices: Vec::new(),
-        };
         assert!(by_category.is_model_option());
         assert!(by_id.is_model_option());
         assert!(!effort.is_model_option());
         assert!(effort.is_thought_option());
-        assert!(effort.is_provider_preference());
-        assert!(by_id.is_provider_preference());
-        assert!(!mode.is_provider_preference());
     }
 }

@@ -1,5 +1,4 @@
 //! Assignment buttons and the inline editor for custom roles.
-use crate::modals::ActiveModal;
 use crate::settings_modal::{
     SettingsModalState,
     section::{SettingsSection, settings_query_matches},
@@ -8,17 +7,17 @@ use crate::workspace::CresoWorkspace;
 use creso_core::agent_delegation::{
     AgentDelegationSettings, BUILTIN_ROLES, DelegationRole, DelegationTarget, MAX_ROLES,
 };
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable as _, Sizable,
     button::{Button, ButtonVariants},
     input::{Input, InputState},
     switch::Switch,
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, ParentElement, Styled, Window, div,
     prelude::FluentBuilder as _,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 pub(crate) struct RoleEditor {
     original: Option<String>,
@@ -153,7 +152,7 @@ fn open(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let original = role.map(|role| role.name.clone());
@@ -184,7 +183,7 @@ fn open(
 }
 
 fn close(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.role_editor = None;
         settings.focus_handle.focus(window, cx);
         cx.notify();
@@ -192,7 +191,7 @@ fn close(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Cres
 }
 
 fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let Some(editor) = &mut settings.role_editor else {
@@ -217,7 +216,7 @@ fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Creso
 }
 
 fn remove(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let Some(editor) = &mut settings.role_editor else {
@@ -243,7 +242,7 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
         .checked(editor.read_only)
         .accessibility_label(String::from(tr!("settings.roles.read_only_role")))
         .on_change(cx.listener(|ws, checked, _, cx| {
-            if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active
+            if let Some(settings) = ws.modal.settings_mut()
                 && let Some(editor) = &mut settings.role_editor
             {
                 editor.read_only = *checked;

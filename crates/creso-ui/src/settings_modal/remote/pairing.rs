@@ -1,11 +1,11 @@
 //! Remote Companion pairing card: idle prompt, active one-time QR code, and its actions.
 
-use creso_remote::{QrMatrix, RemoteServerStatus};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::{Button, ButtonVariants},
 };
-use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px};
+use creso_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px};
+use creso_remote::{QrMatrix, RemoteServerStatus};
 
 use super::qr::render_qr_matrix;
 use crate::remote_bridge::RemoteService;

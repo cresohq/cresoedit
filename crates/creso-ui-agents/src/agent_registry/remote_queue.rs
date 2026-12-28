@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::time::SystemTime;
 
+use creso_kit::App;
 use creso_remote::{QueuedPromptEditError, SchedulePromptError, SchedulePromptRequest};
-use gpui_kit::App;
 
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;

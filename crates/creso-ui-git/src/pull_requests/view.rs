@@ -13,9 +13,9 @@ use creso_github::{
     CancelToken, GhCli, GhError, GhStatus, MergeMethod, PullRequestDetail, PullRequestState,
     PullRequestSummary, ReviewAction,
 };
+use creso_kit::component::input::{InputEvent, TextareaState};
+use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::PilotStore;
-use gpui_kit::component::input::{InputEvent, TextareaState};
-use gpui_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 
 use super::host::{PullRequestHost, PullRequestPatch};
 use super::model::{ActionKind, PrKey, PrViewModel};
@@ -260,9 +260,10 @@ impl PullRequestsView {
         };
         let task = cx.background_executor().spawn(async move {
             let detail: Result<PullRequestDetail, GhError> = gh.pr_detail(number);
-            detail
-                .map(|detail| (detail, gh.pr_diff(number).ok()))
-                .map_err(|err| err.to_string())
+            detail.map_err(|err| err.to_string()).map(|detail| {
+                let diff = gh.pr_diff(number).map_err(|err| err.to_string());
+                (detail, diff)
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

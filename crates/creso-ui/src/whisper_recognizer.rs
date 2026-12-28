@@ -11,11 +11,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use creso_speech::{SpeechLanguage, Transcriber};
-use gpui_kit::component::speech::{
+use creso_kit::component::speech::{
     AudioFormat, RecognitionSession, SpeechError, SpeechRecognizer, SpeechSink,
 };
-use gpui_kit::{App, Global};
+use creso_kit::{App, Global};
+use creso_speech::{SpeechLanguage, Transcriber};
 use tracing::warn;
 
 /// How long a model-file check stays valid. The composer asks on every render frame.

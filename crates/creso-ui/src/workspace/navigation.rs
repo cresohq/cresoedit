@@ -6,8 +6,8 @@
 
 use creso_core::DocumentId;
 use creso_core::nav_history::{NavLocation, is_far_jump};
-use gpui_kit::component::input::{EditorState, Position};
-use gpui_kit::{
+use creso_kit::component::input::{EditorState, Position};
+use creso_kit::{
     App, Context, Div, InteractiveElement as _, MouseButton, MouseDownEvent, NavigationDirection,
     Window,
 };

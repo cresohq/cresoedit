@@ -5,16 +5,16 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use creso_core::DocumentId;
-use gpui_kit::component::input::{CodeActionProvider, EditorState};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{Action, App, Context, Entity, Result, SharedString, Task, WeakEntity, Window};
+use creso_kit::component::input::{CodeActionProvider, EditorState};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{Action, App, Context, Entity, Result, SharedString, Task, WeakEntity, Window};
 use lsp_types::{CodeAction, CodeActionKind};
 
 use crate::workspace::CresoWorkspace;
 
 /// Applies a fix in the editor of document `doc`.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ApplyLanguageFix {
     pub(crate) doc: u64,
     pub(crate) fix: FixRef,

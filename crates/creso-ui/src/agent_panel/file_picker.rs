@@ -11,17 +11,17 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use creso_agents::ContextAttachment;
-use creso_projects::{MentionKind, MentionMatch, MentionSources, project_folders, rank_mentions};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::input::{
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::input::{
     Enter, Escape, IndentInline, InlineTokenError, InlineTokenSpan, MoveDown, MoveUp, TextareaState,
 };
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, Icon, Sizable};
+use creso_kit::{
     App, Context, Div, Entity, EntityId, Focusable, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, Subscription,
     WeakEntity, Window, div, px,
 };
+use creso_projects::{MentionKind, MentionMatch, MentionSources, project_folders, rank_mentions};
 
 use super::AgentPanelView;
 use super::file_mention::{MentionQuery, mention_attachment};

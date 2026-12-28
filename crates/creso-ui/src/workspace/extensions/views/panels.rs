@@ -1,6 +1,6 @@
 //! Extension views of kind `panel`: one entity per opened panel, fed with the newest model.
 
-use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
+use creso_kit::{AppContext as _, Context, Entity, Subscription, Window};
 
 use super::model::{self, ViewKey, ViewState};
 use super::{ExtensionViews, sync_extension_views};

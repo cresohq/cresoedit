@@ -12,10 +12,10 @@ use std::cell::Cell;
 use std::future::Future;
 use std::rc::Rc;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::{ActiveTheme as _, WindowExt as _, v_flex};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::dialog::DialogFooter;
+use creso_kit::component::{ActiveTheme as _, WindowExt as _, v_flex};
+use creso_kit::{
     AnyElement, App, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
@@ -173,7 +173,7 @@ trait WhenOptions: Sized {
     }
 }
 
-impl WhenOptions for gpui_kit::component::dialog::Dialog {}
+impl WhenOptions for creso_kit::component::dialog::Dialog {}
 
 /// The single answer of one dialog: the first click wins, a dismissal answers `None`.
 #[derive(Clone)]
@@ -292,7 +292,7 @@ fn render_options(
                 .child(
                     div()
                         .text_sm()
-                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .font_weight(creso_kit::FontWeight::MEDIUM)
                         .text_color(cx.theme().foreground)
                         .child(choice.label.clone()),
                 )

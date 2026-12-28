@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use creso_agents::LocalSessionId;
 use creso_core::merge_conflict::{ConflictBlock, ConflictScan, TextChange};
-use gpui_kit::SharedString;
+use creso_kit::SharedString;
 
 use crate::inline_edit::view::Note;
 

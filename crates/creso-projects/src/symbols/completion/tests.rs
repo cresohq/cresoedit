@@ -28,7 +28,7 @@ fn rust(name: &str, kind: SymbolKind, file: &str, line: usize) -> SymbolDef {
 fn index_with(files: Vec<(&str, Vec<SymbolDef>)>) -> SymbolIndex {
     let mut index = SymbolIndex::default();
     for (file, symbols) in files {
-        index.insert_file_symbols(PathBuf::from("/project").join(file), symbols);
+        index.insert_file_symbols(&PathBuf::from("/project").join(file), &symbols);
     }
     index
 }
@@ -164,8 +164,8 @@ fn incremental_updates_reach_the_prefix_lookup() {
         Vec::<String>::new()
     );
     index.insert_file_symbols(
-        PathBuf::from("/project/src/a.rs"),
-        vec![rust("fetch_team", SymbolKind::Function, "src/a.rs", 1)],
+        &PathBuf::from("/project/src/a.rs"),
+        &[rust("fetch_team", SymbolKind::Function, "src/a.rs", 1)],
     );
     assert_eq!(names(&index, "fetch", LanguageId::Rust, 10), ["fetch_team"]);
 }

@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use creso_core::DocumentId;
 use creso_core::snippets::{SnippetEdit, SnippetSession, StopMove, shrink_edit};
-use gpui_kit::component::input::{EditorState, InputEdit, Rope};
-use gpui_kit::{Context, Entity, Focusable as _, Window};
+use creso_kit::component::input::{EditorState, InputEdit, Rope};
+use creso_kit::{Context, Entity, Focusable as _, Window};
 
 use crate::workspace::CresoWorkspace;
 

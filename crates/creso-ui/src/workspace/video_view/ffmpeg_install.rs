@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use creso_core::tool_install::InstallCancel;
-use gpui_kit::{Context, Global, Task};
+use creso_kit::{Context, Global, Task};
 
 use state::{InstallPhase, InstallState};
 

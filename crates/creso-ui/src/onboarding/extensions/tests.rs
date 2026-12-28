@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use creso_extensions::addons::AddonManifest;
 
-use super::{ExtensionOffer, build_checklist_from_offers, format_download_size};
+use super::{ExtensionOffer, build_checklist_from_offers};
 
 fn host_platform() -> String {
     format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
@@ -130,7 +130,5 @@ fn builds_official_compatible_checklist_sorted_and_deduplicated()
     assert_eq!(second.id, "creso.hex-editor");
     assert_eq!(second.size_bytes, Some(750_000));
     assert!(second.installed);
-
-    assert_ne!(format_download_size(1_500_000), "");
     Ok(())
 }

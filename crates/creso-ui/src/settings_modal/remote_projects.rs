@@ -13,15 +13,13 @@ mod saved;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use gpui_kit::component::{
+use crate::path_picker::pick_folder;
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
-    Context, Div, IntoElement, ParentElement, PathPromptOptions, SharedString, Styled, div, px,
-};
-use tracing::warn;
+use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
 
 pub(crate) use self::saved::{
     SavedProjectFolders, refresh_saved_project_folders, saved_projects_section_visible,
@@ -31,7 +29,6 @@ use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::snapshot::workspace_display_name;
 use crate::app_state;
 use crate::home_path::compact_home_path;
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 /// Availability status of a pinned remote project shown in Settings.
@@ -140,10 +137,10 @@ impl CresoWorkspace {
     }
 
     fn render_remote_pinned_projects_actions(&self, cx: &Context<'_, Self>) -> Div {
-        let existing = match &self.modal.active {
-            Some(ActiveModal::Settings(settings)) => Some(settings.remote_saved_folders.existing()),
-            _ => None,
-        };
+        let existing = self
+            .modal
+            .settings()
+            .map(|settings| settings.remote_saved_folders.existing());
         let unpinned_saved = existing.map_or_default(|existing| {
             saved::unpinned_saved_projects(
                 app_state::project_store(cx).filter_projects(""),
@@ -304,31 +301,13 @@ impl CresoWorkspace {
 
     /// Opens the native folder dialog to pin any directory for Remote Companion access.
     pub(crate) fn prompt_add_remote_pinned_project(cx: &Context<'_, Self>) {
-        let receiver = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(SharedString::from(tr!(
-                "settings.remote_projects.select_project_folder_for_always"
-            ))),
-        });
-
+        let picked = pick_folder(
+            tr!("settings.remote_projects.select_project_folder_for_always"),
+            cx,
+        );
         cx.spawn(async move |weak, cx| {
-            let selected = match receiver.await {
-                Ok(Ok(Some(paths))) => paths.into_iter().next(),
-                Ok(Ok(None)) | Err(_) => return,
-                Ok(Err(err)) => {
-                    warn!(
-                        ?err,
-                        "Native folder dialog for Remote pinned project failed"
-                    );
-                    return;
-                }
-            };
-            if let Some(folder) = selected {
-                let _ = weak.update(cx, |this, cx| {
-                    this.add_remote_pinned_project(&folder, cx);
-                });
+            if let Ok(Some(folder)) = picked.await {
+                let _ = weak.update(cx, |this, cx| this.add_remote_pinned_project(&folder, cx));
             }
         })
         .detach();

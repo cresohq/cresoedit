@@ -15,8 +15,8 @@ use creso_core::formatter::{
     FormatError, LocalFormatterChoices, format_document_within, formatter_tool,
 };
 use creso_core::{Document, DocumentId, LanguageId, Rope, TextEdit, compute_minimal_edit};
-use gpui_kit::component::input::{EditorState, RopeExt as _};
-use gpui_kit::{Context, Entity, Focusable as _, Window};
+use creso_kit::component::input::{EditorState, RopeExt as _};
+use creso_kit::{Context, Entity, Focusable as _, Window};
 
 pub(crate) use self::install_modal::{
     cancel_formatter_install, remember_formatter_install_choice, reset_formatter_prompts,
@@ -118,13 +118,12 @@ impl CresoWorkspace {
 
     pub(crate) fn toggle_format_on_save(&mut self, cx: &mut Context<'_, Self>) {
         self.config.format_on_save = !self.config.format_on_save;
-        self.persist_config_async(cx);
-        self.set_info(if self.config.format_on_save {
-            tr!("workspace.formatting.format_on_save_on")
-        } else {
-            tr!("workspace.formatting.format_on_save_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.format_on_save,
+            tr!("workspace.formatting.format_on_save_on"),
+            tr!("workspace.formatting.format_on_save_off"),
+            cx,
+        );
     }
 
     /// Takes the format-on-save note for the save of `doc_id` that is completing now.

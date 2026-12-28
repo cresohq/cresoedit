@@ -3,15 +3,16 @@
 //! The coordinator lets only one run finish at a time. A merge conflict records nothing and
 //! keeps the worktree: the agent gets one chance to resolve it ([`super::agent_run`]).
 
+use creso_core::clock::unix_secs;
+use creso_kit::Context;
 use creso_pilot::{
     FleetEvent, IssueResult, ManualTestOp, ResultKind, STOPPED_REASON, StoppedRun,
     stop_resume_point,
 };
-use gpui_kit::Context;
 
 use super::kept_work::clean_up_unfinished;
 use super::ops::{self, FinishOutcome};
-use super::project::{PilotProject, now_secs};
+use super::project::PilotProject;
 use crate::automation;
 
 impl PilotProject {
@@ -82,7 +83,7 @@ impl PilotProject {
             url: Some(run.issue.url.clone()),
             detail: reason.clone(),
             provider: run.provider.filter(|_| prepared),
-            finished_at: now_secs(),
+            finished_at: unix_secs(),
             // A retry continues the run's chat (or the chat of the retried run).
             chat_id: run
                 .chat_id
@@ -202,8 +203,10 @@ impl PilotProject {
             self.save_retries(cx);
         }
         let task = cx.background_executor().spawn(async move {
-            if let Some(gh) = gh {
-                let _ = ops::requeue_stopped(&gh, issue, &pickup);
+            if let Some(gh) = gh
+                && let Err(err) = ops::requeue_stopped(&gh, issue, &pickup)
+            {
+                tracing::warn!(issue, %err, "Creso Pilot could not queue a stopped issue again");
             }
             if !keep {
                 clean_up_unfinished(&project, &run.worktree, &run.branch, &run.base);

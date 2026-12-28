@@ -6,15 +6,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::json;
 
-use super::{
-    AppRouterState, authenticate, not_found_response, shutting_down_response, unauthorized_response,
-};
+use super::{AppRouterState, SignedJson, not_found_response, shutting_down_response};
 use crate::protocol::{
     ChatSwitchReply, RemoteCommand, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
@@ -37,13 +35,9 @@ pub(super) fn routes() -> Router<Arc<AppRouterState>> {
 
 async fn handle_switch_account(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SwitchChatAccountRequest>,
+    SignedJson(req): SignedJson<SwitchChatAccountRequest>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let switch = match req.validate() {
         Ok(switch) => switch,
         Err(message) => {
@@ -63,13 +57,9 @@ async fn handle_switch_account(
 
 async fn handle_switch_provider(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SwitchChatProviderRequest>,
+    SignedJson(req): SignedJson<SwitchChatProviderRequest>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     run_switch(&state, &workspace_id, &chat_id, |reply| {
         RemoteCommand::SwitchChatProvider {
             workspace_id: workspace_id.clone(),

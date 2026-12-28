@@ -29,6 +29,26 @@ members = [
     "crates/creso-ui-shared",
     "crates/creso-ui-terminal",
     "crates/creso-app",
+    "kit/creso-kit",
+    "kit/creso-kit-apple",
+    "kit/creso-kit-assets",
+    "kit/creso-kit-base",
+    "kit/creso-kit-component",
+    "kit/creso-kit-d3d11",
+    "kit/creso-kit-derive-refineable",
+    "kit/creso-kit-engine",
+    "kit/creso-kit-engine-macros",
+    "kit/creso-kit-linux",
+    "kit/creso-kit-macos",
+    "kit/creso-kit-macros",
+    "kit/creso-kit-platform",
+    "kit/creso-kit-refineable",
+    "kit/creso-kit-scheduler",
+    "kit/creso-kit-shared-string",
+    "kit/creso-kit-sum-tree",
+    "kit/creso-kit-util",
+    "kit/creso-kit-wgpu",
+    "kit/creso-kit-windows",
     "extensions/joplin",
     "extensions/color-picker",
     "extensions/image-editor",
@@ -38,15 +58,7 @@ members = [
     "extensions/tables",
 ]
 # Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
-exclude = [
-    "vendor/gpui-base",
-    "vendor/gpui-component",
-    "vendor/gpui-fast",
-    "vendor/gpui-fast-linux",
-    "vendor/gpui-fast-wgpu",
-    "vendor/zbus",
-    "vendor/gpui-fast-windows",
-]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "4.6.0"
@@ -82,9 +94,8 @@ creso-ui-pilot = { path = "crates/creso-ui-pilot" }
 creso-ui-shared = { path = "crates/creso-ui-shared" }
 creso-ui-terminal = { path = "crates/creso-ui-terminal" }
 
-# Without default features: the defaults also enable `gpui-pre` (pulling in the unused upstream
-# `gpui` engine alongside `gpui-fast`). `web-threads` (also a default) only matters for wasm.
-gpui-kit = { version = "1.1", default-features = false, features = ["gpui-fast", "component", "assets", "x11", "speech", "tree-sitter"] }
+creso-kit-linux = { path = "kit/creso-kit-linux", default-features = false }
+creso-kit = { path = "kit/creso-kit", default-features = false, features = ["component", "assets", "x11", "speech"] }
 dirs = "6"
 globset = "0.4"
 ignore = "0.4"
@@ -97,7 +108,7 @@ num-traits = "0.2"
 nucleo-matcher = "0.3"
 portable-pty = "0.9"
 regex = "1"
-# Same exact version as gpui-base so documents share the editor rope type (O(1) sync).
+# Same exact version as creso-kit-base so documents share the editor rope type (O(1) sync).
 ropey = { version = "=2.0.0-beta.1", features = ["metric_chars", "metric_lines_lf"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -116,12 +127,13 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tree-sitter = { version = "0.27.2", features = ["wasm"] }
 ureq = "3.5"
-rodio = "0.20"
+# Plays our own PCM only: no file decoders.
+rodio = { version = "0.20", default-features = false }
 vt100 = "0.18"
 tempfile = "3"
 wait-timeout = "0.2"
 xattr = "1"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # Legacy .xls workbooks (read-only); .xlsx is read and written by creso-workbook itself.
 calamine = "0.40"
 # Builds legacy .xls fixtures in tests.
@@ -185,17 +197,74 @@ debug = "line-tables-only"
 opt-level = 2
 debug = 0
 
+# The UI kit is optimized like the third-party crates, or debug builds draw and type too slowly.
+# `"*"` does not cover workspace members. `scripts/check-kit.py` compares this list with kit/.
+[profile.dev.package.creso-kit]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-apple]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-assets]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-base]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-component]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-d3d11]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-derive-refineable]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-engine]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-engine-macros]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-linux]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-macos]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-macros]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-platform]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-refineable]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-scheduler]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-shared-string]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-sum-tree]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-util]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-wgpu]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-windows]
+opt-level = 2
+debug = 0
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# Local performance patches to upstream crates. See vendor/README.md for what changed and why.
+# Crates we patch. See vendor/README.md for their origin and our changes.
 [patch.crates-io]
-gpui-base = { path = "vendor/gpui-base" }
-gpui-component = { path = "vendor/gpui-component" }
-gpui-fast = { path = "vendor/gpui-fast" }
-gpui-fast-linux = { path = "vendor/gpui-fast-linux" }
-gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
-gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
 zbus = { path = "vendor/zbus" }

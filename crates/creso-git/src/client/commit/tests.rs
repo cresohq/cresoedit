@@ -1,22 +1,13 @@
 use std::error::Error;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use tempfile::tempdir;
 
 use super::{global_identity_with_file, without_conflict_list};
 use crate::GitError;
 use crate::client::GitRepo;
-use crate::client::test_support::commit;
-
-fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
-    let status = Command::new("git").arg("-C").arg(dir).args(args).status()?;
-    if !status.success() {
-        return Err(format!("git {args:?} failed").into());
-    }
-    Ok(())
-}
+use crate::client::test_support::{commit, git};
 
 /// A repository with an identity and one file committed per entry of `files`.
 fn repo_with_commits(root: &Path, files: &[&str]) -> Result<GitRepo, Box<dyn Error>> {

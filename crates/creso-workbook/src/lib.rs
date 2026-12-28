@@ -123,11 +123,6 @@ pub struct Workbook {
     stamp: Option<(u64, SystemTime)>,
 }
 
-/// Whether `path` names a workbook this crate opens (`.xlsx`, `.xlsm`, `.xls`).
-pub fn is_workbook_path(path: &Path) -> bool {
-    format_of(path).is_some()
-}
-
 fn format_of(path: &Path) -> Option<Format> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {

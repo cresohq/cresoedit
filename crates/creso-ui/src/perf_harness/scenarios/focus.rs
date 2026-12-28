@@ -3,7 +3,7 @@
 //! These replay the steps in a real workspace window and check where the focus lands; they do
 //! not count renders, so they have no baseline entry.
 
-use gpui_kit::{Focusable, TestAppContext};
+use creso_kit::{Focusable, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{ToggleProjectManager, ToggleSidebar};
@@ -34,7 +34,7 @@ fn sidebar_has_focus(harness: &Harness, cx: &TestAppContext) -> bool {
     harness.read_window(cx, |_, window, _| CresoWorkspace::sidebar_has_focus(window))
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn hiding_the_focused_sidebar_focuses_the_editor(cx: &mut TestAppContext) {
     let harness = Harness::boot("hiding_the_focused_sidebar", OpenFile::Main, cx);
@@ -62,7 +62,7 @@ fn hiding_the_focused_sidebar_focuses_the_editor(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn hiding_the_sidebar_keeps_the_focus_outside_it(cx: &mut TestAppContext) {
     let harness = Harness::boot("hiding_the_unfocused_sidebar", OpenFile::Main, cx);
@@ -79,7 +79,7 @@ fn hiding_the_sidebar_keeps_the_focus_outside_it(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_removed_focused_element_hands_the_focus_to_the_workspace(cx: &mut TestAppContext) {
     let harness = Harness::boot("removed_focused_element", OpenFile::Main, cx);

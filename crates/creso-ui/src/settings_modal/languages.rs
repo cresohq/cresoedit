@@ -1,9 +1,9 @@
 use super::section::{SettingsSection, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 use creso_core::language_addons::ADDONS;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::component::{Sizable, button::Button};
-use gpui_kit::{Context, Div, IntoElement};
+use creso_kit::component::ActiveTheme;
+use creso_kit::component::{Sizable, button::Button};
+use creso_kit::{Context, Div, IntoElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_languages(
@@ -29,17 +29,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.suggest_missing_language_packs"),
             &["install", "prompt", "toast", "don't ask again"],
             |label| {
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.languages.offer_to_install_the_language_pack"),
-                    Self::render_switch(
-                        "settings-suggest-language-packs",
-                        label,
-                        self.config.suggest_language_packs,
-                        cx,
-                        |ws, _, cx| crate::workspace::language_prompt::toggle_suggestions(ws, cx),
-                    ),
+                    "settings-suggest-language-packs",
+                    self.config.suggest_language_packs,
                     cx,
+                    |ws, _, cx| crate::workspace::language_prompt::toggle_suggestions(ws, cx),
                 )
             },
         );

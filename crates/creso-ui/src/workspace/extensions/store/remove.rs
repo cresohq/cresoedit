@@ -2,7 +2,7 @@
 //! settings and secrets are deleted with it.
 
 use creso_extensions::addons::settings::SecretStore;
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

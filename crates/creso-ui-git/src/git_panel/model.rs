@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use creso_core::{FileDisplay, GitSettings};
 use creso_git::{CommitNode, RepoSummary, StashEntry, UntrustedRepository};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, Entity, FocusHandle};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{App, Entity, FocusHandle};
 
 use super::{
     ActiveDiffView, AiCommitGenState, ChangeBucket, GitChangeKey, GitOperationStatus,

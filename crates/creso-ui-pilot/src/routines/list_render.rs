@@ -1,19 +1,20 @@
 //! The routines list: one card per routine with its schedule in words, next run, paused state,
 //! last result, its chats, and the actions; plus the full-auto warning.
 
-use creso_pilot::routine::{Routine, RunResult};
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{
+use crate::pilot::confirm::{backdrop, question};
+use creso_core::clock::unix_secs_signed;
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use creso_kit::prelude::FluentBuilder as _;
+use creso_kit::{
     AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
+use creso_pilot::routine::{Routine, RunResult};
 use jiff::tz::TimeZone;
 
 use super::format::{next_run_label, result_tone, run_line};
-use super::project::now_secs;
 use super::view::RoutinesView;
 use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted};
 
@@ -34,7 +35,7 @@ impl RoutinesView {
             .gap_2()
             .w_full()
             .max_w(px(MAX_WIDTH_PX));
-        if let Some(err) = &project.error {
+        for err in project.error.iter().chain(&self.chat_error) {
             body = body.child(hint_row(LucideIcon::CircleAlert, err.clone(), cx));
         }
         match project.routines.as_deref() {
@@ -49,7 +50,7 @@ impl RoutinesView {
             }
             Some(routines) => {
                 let tz = TimeZone::system();
-                let now = now_secs();
+                let now = unix_secs_signed();
                 for routine in routines {
                     body = body.child(self.render_routine(routine, &tz, now, cx));
                 }
@@ -261,10 +262,10 @@ impl RoutinesView {
     fn with_id(
         id: &SharedString,
         cx: &Context<'_, Self>,
-        f: impl Fn(&mut Self, &str, &mut gpui_kit::Window, &mut Context<'_, Self>) + 'static,
-    ) -> impl Fn(&gpui_kit::ClickEvent, &mut gpui_kit::Window, &mut App) + 'static {
+        f: impl Fn(&mut Self, &str, &mut creso_kit::Window, &mut Context<'_, Self>) + 'static,
+    ) -> impl Fn(&creso_kit::ClickEvent, &mut creso_kit::Window, &mut App) + 'static {
         let id = id.clone();
-        cx.listener(move |view, _: &gpui_kit::ClickEvent, window, cx| f(view, &id, window, cx))
+        cx.listener(move |view, _: &creso_kit::ClickEvent, window, cx| f(view, &id, window, cx))
     }
 
     fn render_delete_confirm(id: &str, cx: &Context<'_, Self>) -> Div {
@@ -364,68 +365,37 @@ impl RoutinesView {
     /// The one-time full-auto warning of the project (the same as Creso Pilot's).
     pub(super) fn render_confirm(cx: &Context<'_, Self>) -> AnyElement {
         let theme = cx.theme();
-        div()
-            .id("routines-confirm")
-            .occlude()
-            .absolute()
-            .inset_0()
+        let card = div()
             .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.background.opacity(0.7))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .w(px(460.0))
-                    .p_4()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.popover)
-                    .gap_2()
-                    .shadow_lg()
-                    .child(hint_row(
-                        LucideIcon::TriangleAlert,
-                        tr!("routines.routines.agents_run_without_asking"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .text_sm()
-                            .child(tr!("routines.routines.routines_run_agents_in_full_auto")),
-                    )
-                    .child(muted(
-                        tr!("routines.routines.this_confirmation_is_remembered_for"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap_1()
-                            .child(
-                                Button::new("routines-confirm-cancel")
-                                    .small()
-                                    .ghost()
-                                    .label(tr!("common.cancel"))
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.confirming = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("routines-confirm-ok")
-                                    .small()
-                                    .danger()
-                                    .label(tr!("routines.routines.i_understand_save_the_routine"))
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| view.confirm_full_auto(cx)),
-                                    ),
-                            ),
-                    ),
-            )
-            .into_any_element()
+            .flex_col()
+            .w(px(460.0))
+            .rounded_lg()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.popover);
+        let buttons = vec![
+            Button::new("routines-confirm-cancel")
+                .small()
+                .ghost()
+                .label(tr!("common.cancel"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.confirming = false;
+                    cx.notify();
+                })),
+            Button::new("routines-confirm-ok")
+                .small()
+                .danger()
+                .label(tr!("routines.routines.i_understand_save_the_routine"))
+                .on_click(cx.listener(|view, _, _, cx| view.confirm_full_auto(cx))),
+        ];
+        let card = question(
+            card,
+            tr!("routines.routines.agents_run_without_asking"),
+            tr!("routines.routines.routines_run_agents_in_full_auto"),
+            Some(tr!("routines.routines.this_confirmation_is_remembered_for")),
+            buttons,
+            cx,
+        );
+        backdrop("routines-confirm", 0.7, card, cx)
     }
 }

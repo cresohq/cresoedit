@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
@@ -11,9 +10,8 @@ use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 
 use super::cache::QuotaCache;
 use super::{AcpQuotaRefresher, QuotaProbeSpec, probe_provider_quota_in};
-use crate::{
-    AccountProfile, AgentEvent, ApprovalMode, ProviderId, SessionLaunchSpec, UsageSnapshot,
-};
+use crate::test_fixtures::launch_spec;
+use crate::{AccountProfile, AgentEvent, ProviderId, SessionLaunchSpec, UsageSnapshot};
 
 /// A probe that waits for the mock's background helper (`sleep 60`) counts as hung after this.
 /// Far below the helper's lifetime and far above a normal probe, also on a loaded machine.
@@ -211,8 +209,6 @@ exit 0
     )?;
 
     let launch_spec = SessionLaunchSpec {
-        provider: ProviderId::Antigravity,
-        binary: mock_agy,
         profile: Some(AccountProfile {
             id: String::from("test-inherited-stdout-refresher"),
             provider: ProviderId::Antigravity,
@@ -224,21 +220,11 @@ exit 0
             ollama: None,
             custom_server: None,
         }),
-        cwd: dir.path().to_path_buf(),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: ApprovalMode::Ask,
-        codex_network_access: false,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
         extra_env: vec![
             (String::from("STATE_FILE"), state_file.display().to_string()),
             (String::from("PID_FILE"), pid_file.display().to_string()),
         ],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(ProviderId::Antigravity, mock_agy, dir.path().to_path_buf())
     };
 
     let local_id = 77_377;

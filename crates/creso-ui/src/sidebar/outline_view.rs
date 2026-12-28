@@ -8,14 +8,14 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use creso_projects::SymbolDef;
-use gpui_kit::component::input::{EditorState, Input, InputEvent, InputState, RopeExt as _};
-use gpui_kit::component::{ActiveTheme, Sizable as _};
-use gpui_kit::{
+use creso_kit::component::input::{EditorState, Input, InputEvent, InputState, RopeExt as _};
+use creso_kit::component::{ActiveTheme, Sizable as _};
+use creso_kit::{
     AnyElement, App, AppContext as _, Context, Entity, InteractiveElement, IntoElement,
     ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, StyleRefinement, Styled,
     Subscription, UniformListScrollHandle, WeakEntity, Window, div, px, rems, uniform_list,
 };
+use creso_projects::SymbolDef;
 
 use super::depth_indent_rems;
 use super::indent::TREE_ROW_HEIGHT_REMS;

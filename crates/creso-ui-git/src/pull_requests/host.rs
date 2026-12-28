@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, ProviderId};
-use gpui_kit::{App, Window};
+use creso_kit::{App, Window};
 
 use crate::github_actions::GitHubHost;
 

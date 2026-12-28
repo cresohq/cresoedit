@@ -2,14 +2,13 @@
 //!
 //! Free functions over [`CresoWorkspace`] so the coordinator does not grow another `impl` file.
 
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use super::recording::{KeySlot, ShortcutId, ShortcutRecording};
 use crate::actions::{
     KeyEdit, KeyStyle, SHORTCUT_SPECS, edited_keys, effective_keys_in, extension_keys,
     format_shortcut_display, override_for,
 };
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 /// Records the next key press into `slot` of the row `action_id`.
@@ -20,7 +19,7 @@ pub(super) fn begin_recording(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+    if let Some(state) = ws.modal.settings_mut() {
         state.recording_shortcut = Some(ShortcutRecording { action_id, slot });
         state.focus_handle.focus(window, cx);
         cx.notify();
@@ -28,7 +27,7 @@ pub(super) fn begin_recording(
 }
 
 pub(super) fn stop_recording(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+    if let Some(state) = ws.modal.settings_mut() {
         state.recording_shortcut = None;
     }
     cx.notify();

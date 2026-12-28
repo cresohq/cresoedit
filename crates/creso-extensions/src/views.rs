@@ -231,11 +231,6 @@ impl LiveViews {
         self.state().visible.contains(view)
     }
 
-    /// Whether any view is visible.
-    pub fn any_visible(&self) -> bool {
-        !self.state().visible.is_empty()
-    }
-
     /// Shows or hides `view`. Hiding the last view lets go of the session; its process exits
     /// when nothing else uses it. Never blocks. Returns whether anything changed.
     pub fn set_visible(&self, view: &str, visible: bool) -> bool {
@@ -328,7 +323,7 @@ impl LiveViews {
         let model: ViewModel = self.request(method::RENDER, &RenderParams::new(view))?;
         model
             .validate()
-            .map_err(|_| ExtensionError::InvalidResponse)?;
+            .map_err(|reason| self.invalid(view, reason))?;
         let matches = match model {
             ViewModel::Status { .. } | ViewModel::Hidden => kind == ViewKind::Status,
             ViewModel::Tree { .. } => kind == ViewKind::Tree,
@@ -374,6 +369,13 @@ impl LiveViews {
             .find(|spec| spec.id == view)
             .map(|spec| spec.kind)
             .ok_or_else(|| ExtensionError::Provider("Unknown view".into()))
+    }
+
+    /// The error for an answer that breaks the rules of a view. The reason is for the author, so
+    /// it goes to the log.
+    pub(super) fn invalid(&self, view: &str, reason: &str) -> ExtensionError {
+        tracing::warn!(extension = %self.key.extension_id, view, reason, "an extension's view is invalid");
+        ExtensionError::InvalidResponse
     }
 
     pub(super) fn request<T: DeserializeOwned>(

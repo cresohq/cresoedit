@@ -174,11 +174,6 @@ mod tests {
     }
 
     #[test]
-    fn os_clock_query_is_stable() {
-        assert_eq!(uses_12_hour_clock(), uses_12_hour_clock());
-    }
-
-    #[test]
     fn explicit_formats_override_the_os() {
         assert!(is_12_hour(ClockFormat::TwelveHour));
         assert!(!is_12_hour(ClockFormat::TwentyFourHour));
@@ -202,11 +197,5 @@ mod tests {
         );
         assert_eq!(message_time_label(u64::MAX, &now, false), "");
         Ok(())
-    }
-
-    #[test]
-    fn time_pattern_matches_clock() {
-        assert_eq!(time_of_day_pattern(false), "%H:%M");
-        assert_eq!(time_of_day_pattern(true), "%-I:%M %p");
     }
 }

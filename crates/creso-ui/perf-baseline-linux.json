@@ -53,6 +53,12 @@
   "scrolling_extension_panel": {
     "ExtensionPanel": 45
   },
+  "scrolling_long_replies": {
+    "CresoWorkspace": 1,
+    "TimelineView": 200,
+    "render_active_modal": 1,
+    "timeline_row": 207
+  },
   "scrolling_the_editor": {
     "AgentPanelView": 1,
     "PaneView": 50,

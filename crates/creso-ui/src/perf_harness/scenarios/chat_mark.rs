@@ -1,7 +1,7 @@
 //! Marking a chat from the context menu of its tab: only that chat is marked, and no tab changes
 //! its size or place.
 
-use gpui_kit::{Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext};
+use creso_kit::{Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::actions::ToggleAgentChatMark;
@@ -9,7 +9,7 @@ use crate::actions::ToggleAgentChatMark;
 /// The chat that is right-clicked; not the active one, which is the first.
 const TARGET: usize = 1;
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn marking_a_chat_from_its_tab(cx: &mut TestAppContext) {
     let harness = Harness::boot("marking_a_chat_from_its_tab", OpenFile::Main, cx);

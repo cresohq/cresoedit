@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use creso_agents::{
     AgentProfilesConfig, AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId,
 };
-use gpui_kit::App;
+use creso_kit::App;
 
 use crate::agent_panel::AgentSessionState;
 use crate::pilot::{ModelCatalog, ModelChoice};

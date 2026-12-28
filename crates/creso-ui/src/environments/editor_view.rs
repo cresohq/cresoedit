@@ -1,13 +1,13 @@
 //! Rendering of the Settings → Environments editor.
 
-use creso_projects::environments::{ENVIRONMENT_COLORS, EnvironmentSet, LaunchTargets};
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::input::Input;
-use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::input::Input;
+use creso_kit::component::{ActiveTheme, Sizable, switch::Switch};
+use creso_kit::{
     Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px, rems,
 };
+use creso_projects::environments::{ENVIRONMENT_COLORS, EnvironmentSet, LaunchTargets};
 
 use super::editor::{EnvironmentEditor, EnvironmentForm, swatch_color};
 use super::registry::{self, EnvironmentLoad};
@@ -15,7 +15,7 @@ use super::registry::{self, EnvironmentLoad};
 /// Indicator color of `hex` (`#RRGGBB`).
 pub(crate) fn env_color(hex: &str) -> Hsla {
     let [r, g, b] = swatch_color(hex);
-    gpui_kit::rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)).into()
+    creso_kit::rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)).into()
 }
 
 impl Render for EnvironmentEditor {
@@ -216,7 +216,7 @@ impl EnvironmentEditor {
                     .bg(env_color(hex))
                     .when(chosen, |dot| dot.border_2().border_color(border))
                     .tooltip(move |window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new(*name).build(window, cx)
+                        creso_kit::component::tooltip::Tooltip::new(*name).build(window, cx)
                     })
                     .on_click(cx.listener(move |editor, _, window, cx| {
                         editor.set_color(hex, window, cx);

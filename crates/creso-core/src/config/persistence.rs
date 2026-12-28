@@ -1,9 +1,9 @@
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
 use super::{AppConfig, CONFIG_FILE_NAME, ConfigNotice, LoadedConfig, SCHEMA_VERSION};
+use crate::sharing::keep_copy;
 use crate::{CoreError, atomic_write};
 
 impl AppConfig {
@@ -96,8 +96,9 @@ impl AppConfig {
             Ok(loaded) => loaded,
             Err(err) => {
                 let backup = if path.is_file() {
-                    preserve_unreadable(path, "config-recovery")
-                        .map_err(|backup_err| {
+                    fs::read(path)
+                        .and_then(|raw| keep_copy(path, "config-recovery", ".toml", &raw))
+                        .inspect_err(|backup_err| {
                             warn!(
                                 path = %path.display(),
                                 ?backup_err,
@@ -163,23 +164,4 @@ const fn check_schema(found: u32) -> Result<(), CoreError> {
             expected: SCHEMA_VERSION,
         })
     }
-}
-
-/// Copies an unreadable settings file beside itself so the next save can replace it safely,
-/// and returns the copy's path.
-fn preserve_unreadable(path: &Path, prefix: &str) -> Result<PathBuf, CoreError> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let raw = fs::read(path)?;
-    let mut backup = tempfile::Builder::new()
-        .prefix(prefix)
-        .suffix(".toml")
-        .tempfile_in(parent)?;
-    backup.write_all(&raw)?;
-    backup.as_file().sync_all()?;
-    let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-    warn!(path = %backup_path.display(), "Preserved unreadable config file");
-    Ok(backup_path)
 }

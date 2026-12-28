@@ -2,22 +2,12 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use super::{InstallOptions, install};
-use crate::registry::{FileRegistry, Registry, Value};
-use crate::test_support::{FakeShell, FlakyRegistry, STUB, setup_exe};
+use super::install;
+use crate::registry::{Registry, Value};
+use crate::test_support::{FakeShell, FlakyRegistry, STUB, options, registry, setup_exe};
 use crate::{Integrations, Locations, Manifest, Payload, SetupError, UNINSTALL_KEY, uninstall};
 
 type TestResult = Result<(), Box<dyn Error>>;
-
-fn options(root: &Path, version: &str) -> InstallOptions {
-    InstallOptions {
-        locations: Locations::sandbox(root),
-        version: version.to_owned(),
-        explorer: None,
-        path: None,
-        allow_downgrade: false,
-    }
-}
 
 fn package(root: &Path, version: &str, extra: &[(&str, &str)]) -> Result<Payload, Box<dyn Error>> {
     let mut files = vec![
@@ -28,10 +18,6 @@ fn package(root: &Path, version: &str, extra: &[(&str, &str)]) -> Result<Payload
     files.extend_from_slice(extra);
     let exe = setup_exe(root, &format!("setup-{version}.exe"), &files)?;
     Ok(Payload::open(&exe)?)
-}
-
-fn registry(root: &Path) -> Result<FileRegistry, SetupError> {
-    FileRegistry::open(&root.join("registry.json"))
 }
 
 fn read(path: &Path) -> Result<String, std::io::Error> {

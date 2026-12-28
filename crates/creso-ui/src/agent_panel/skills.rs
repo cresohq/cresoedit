@@ -3,8 +3,8 @@ use std::{ops::Range, path::PathBuf};
 
 use creso_agents::{AgentCommand, ContextAttachment};
 use creso_core::prompt_skills::{PromptSkillCommand, PromptSkills};
-use gpui_kit::component::{ActiveTheme, input::TextareaState};
-use gpui_kit::{
+use creso_kit::component::{ActiveTheme, input::TextareaState};
+use creso_kit::{
     App, Context, Div, Entity, InteractiveElement, ParentElement, ScrollHandle,
     StatefulInteractiveElement, Styled, Window, div, px,
 };

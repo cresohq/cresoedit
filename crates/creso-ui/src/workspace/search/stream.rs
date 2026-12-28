@@ -22,7 +22,8 @@ pub(super) enum SearchFailure {
 
 pub(super) enum SearchStreamEvent {
     Batch(Vec<TextSearchHit>),
-    Done(Result<(), SearchFailure>),
+    /// The end, with the number of files and folders that could not be read.
+    Done(Result<usize, SearchFailure>),
 }
 
 pub(super) struct ProjectSearchRequest {
@@ -75,7 +76,7 @@ pub(super) fn run_search_worker(
         Ok(TextSearchResult {
             error: Some(err), ..
         }) => Err(SearchFailure::Filter(err)),
-        Ok(_) => Ok(()),
+        Ok(result) => Ok(result.unreadable),
         Err(err) => Err(SearchFailure::Filter(err.to_string())),
     };
     let _ = tx.send_blocking(SearchStreamEvent::Done(done));
@@ -98,16 +99,17 @@ pub(super) fn append_search_batch(ws: &mut CresoWorkspace, batch: Vec<TextSearch
             ws.search.results = Some(Ok(TextSearchResult {
                 hits: batch,
                 truncated: false,
+                unreadable: 0,
                 error: None,
             }));
         }
     }
 }
 
-pub(super) fn finish_search(ws: &mut CresoWorkspace, done: Result<(), SearchFailure>) {
+pub(super) fn finish_search(ws: &mut CresoWorkspace, done: Result<usize, SearchFailure>) {
     ws.search.inputs.in_progress = false;
-    match done {
-        Ok(()) => {}
+    let unreadable = match done {
+        Ok(unreadable) => unreadable,
         Err(SearchFailure::Pattern(err)) => {
             ws.search.results = None;
             ws.search.pattern_error = Some(err);
@@ -117,10 +119,14 @@ pub(super) fn finish_search(ws: &mut CresoWorkspace, done: Result<(), SearchFail
             ws.search.results = Some(Err(err));
             return;
         }
-    }
-    if let Some(Ok(result)) = &mut ws.search.results
-        && result.hits.len() >= MAX_PROJECT_SEARCH_HITS
-    {
-        result.truncated = true;
+    };
+    if let Some(Ok(result)) = &mut ws.search.results {
+        result.unreadable = unreadable;
+        if result.hits.len() >= MAX_PROJECT_SEARCH_HITS {
+            result.truncated = true;
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

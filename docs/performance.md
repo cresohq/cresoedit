@@ -49,6 +49,7 @@ scenarios marked ² only in `perf-baseline-linux.json`.
 | `typing_a_file_mention` ¹ | Types an `@` file mention in the agent composer |
 | `typing_a_chat_search` ¹ | Types a chat search in the fullscreen sidebar |
 | `scrolling_the_chat_tabs`, `paging_the_chat_tabs`, `clicking_beside_the_chat_tab_arrow`, `scrolling_the_sidebar_chats` ¹ | Scroll and page the chat tab strip and the sidebar chat list |
+| `scrolling_long_replies` ² | Scrolls up through long agent replies and back down over those the chat no longer holds |
 | `resizing_the_agent_dock` ¹ | Drags the Agent Dock's resize handle |
 
 Other scenarios check state or layout and have no baseline: Go Back and Go
@@ -211,6 +212,31 @@ The report in `target/bench/extensions-*.txt` lists both configurations and the 
 ```
 
 Installed but unused extensions must not start processes; `typing_unused_extension` guards that in the render-count check. The first measurement on an Apple Silicon Mac without window access showed +0.6 MiB RSS, 0 % idle CPU, and 0 child processes with all seven installed. The start-time budgets are conservative until a run on a machine with a display lets you tighten them.
+
+## Comparing two builds (Linux)
+
+`scripts/bench-app.py` measures two CresoEdit programs against each other and prints a Markdown table. Use it to judge a performance change: build the state before it and the state after it as release builds, copy each program away, and pass both:
+
+```bash
+python3 -I scripts/bench-app.py /tmp/before/cresoedit /tmp/after/cresoedit
+python3 -I scripts/bench-app.py BEFORE AFTER --scenario type-rust --scenario chats --runs 3 --json result.json
+```
+
+It needs `sway`, `wtype`, `grim`, `dbus-daemon`, `dbus-send`, and `git`. All scenarios with the default five runs per build take about 26 minutes, half of it for `long-chats`. Builds take turns, and nothing runs in parallel. Leave the machine alone meanwhile; the report shows the load average.
+
+| Scenario | What it measures |
+| --- | --- |
+| `no-project`, `repository`, `big-file` | Start to the first window; then memory and graphics buffers after 5 s, with no project, with a clone of this repository's `HEAD` (`README.md` open), and with a 10 MB Rust file |
+| `type-rust`, `type-text`, `type-repository` | CPU time per typed key: 120 keys at 25 per second at the top of a small Rust file, a text file, and `crates/creso-core/src/config.rs` |
+| `chats` | Memory and graphics buffers with three chats of 300 messages in the agent dock, after scrolling through one of them, and after archiving it (each after 8 s of rest) |
+| `long-chats` | The same chats with long answers (60 lines of code and a table each): memory after scrolling over 90 and over 180 messages and after archiving all chats, and the CPU time per frame while scrolling up through answers not seen before and back down |
+
+- **Isolation.** Every launch gets a throwaway profile and opens in a private headless Sway (1920×1080) with its own D-Bus session, so it works while the desktop is locked and does not touch a CresoEdit you have open. The app has no network, no extensions, and no language packs, and it does not see agent CLIs from your `PATH` (it still finds those in the system folders it searches itself, such as `/usr/bin`). A program that is already running is refused, because both would share memory: measure a copy. When the script ends, also after an error or Ctrl+C, it stops all its processes and deletes its folder. Only `kill -9` prevents that.
+- **Values.** Memory is the PSS of the app's processes and the anonymous part of it. Graphics buffers are the resident sizes in the DRM `fdinfo`; a driver that does not report them there makes the measurement fail. CPU time is the sum over all threads from `schedstat`, minus what the idle app uses. Helper processes that start and end while typing, such as `git`, are not included.
+- **Accessibility.** Typing costs more while a screen reader is active, so the script always sets that state itself: off by default, `--accessibility on` for the other case, where every launch also checks that the app registered with the accessibility service. The report names the state.
+- **Failures.** After typing, the file has to contain exactly the typed text and then its old content; CPU time counts until it does. A failed measurement is shown as `failed` with the number of runs, its reason is listed below the table, and the script ends with exit code 1.
+- **Reading the table.** Each value is the median with the smallest and largest value. A change is bold when the values of the two builds do not overlap. With five runs that happens by chance about once in 100 rows, so repeat a surprising result. Pass the same program twice to see the noise of your machine.
+- The archive buttons are clicked at fixed places (`CHAT_ARCHIVE_BUTTONS`). If a change moves them, `chats` and `long-chats` fail and say so.
 
 ## Memory under terminal load (1.4.0)
 

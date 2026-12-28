@@ -45,7 +45,6 @@ pub struct NativeExtension {
     topics: Vec<creso_extension_api::ui::Topic>,
     editors: Vec<crate::editors::EditorContribution>,
     language_tools: Vec<crate::language_tools::LanguageToolContribution>,
-    mcp_servers: Vec<super::mcp_servers::McpServerContribution>,
 }
 
 /// Validated result of a command invocation.
@@ -91,7 +90,6 @@ impl NativeExtension {
             topics: manifest.events.clone(),
             editors: manifest.editors.clone(),
             language_tools: manifest.language_tools.clone(),
-            mcp_servers: manifest.mcp_servers.clone(),
         }))
     }
 
@@ -104,11 +102,6 @@ impl NativeExtension {
     /// once, before the first command.
     pub fn attach(&self, id: u64, registry: Arc<SessionRegistry>) {
         self.runner.attach(id, registry);
-    }
-
-    /// MCP servers the package offers to agent chats.
-    pub fn mcp_servers(&self) -> &[super::mcp_servers::McpServerContribution] {
-        &self.mcp_servers
     }
 
     /// Path of the extension's executable, extracted on first use and kept while this runtime

@@ -10,6 +10,7 @@ use ignore::{WalkBuilder, WalkState};
 use super::{MarkerHit, MarkerSet, MarkerSyntax, scan_text_markers};
 use crate::content_search::{MAX_SEARCH_FILE_BYTES, is_likely_binary};
 use crate::skip::is_always_skipped_entry_name;
+use crate::unreadable::UnreadableCount;
 use crate::walk_threads::walk_threads;
 
 /// How a marker search ended.
@@ -19,6 +20,8 @@ pub struct MarkerSearchSummary {
     pub truncated: bool,
     /// `cancel` was set or `on_batch` returned `false` before the walk finished.
     pub cancelled: bool,
+    /// Files and folders that could not be read, so their markers are missing.
+    pub unreadable: usize,
 }
 
 struct Shared {
@@ -28,6 +31,7 @@ struct Shared {
     found: AtomicUsize,
     truncated: AtomicBool,
     stopped: AtomicBool,
+    unreadable: UnreadableCount,
     cancel: Arc<AtomicBool>,
 }
 
@@ -58,6 +62,7 @@ pub fn search_project_markers(
         found: AtomicUsize::new(0),
         truncated: AtomicBool::new(false),
         stopped: AtomicBool::new(false),
+        unreadable: UnreadableCount::default(),
         cancel,
     };
     WalkBuilder::new(&shared.root)
@@ -75,6 +80,7 @@ pub fn search_project_markers(
     MarkerSearchSummary {
         truncated: shared.truncated.load(Ordering::Relaxed),
         cancelled: shared.stopped.load(Ordering::Relaxed) || shared.cancel.load(Ordering::Relaxed),
+        unreadable: shared.unreadable.get(),
     }
 }
 
@@ -89,8 +95,12 @@ fn visit(
     {
         return WalkState::Quit;
     }
-    let Ok(entry) = entry else {
-        return WalkState::Continue;
+    let entry = match entry {
+        Ok(entry) => entry,
+        Err(err) => {
+            shared.unreadable.note_walk(&err);
+            return WalkState::Continue;
+        }
     };
     if !entry.file_type().is_some_and(|kind| kind.is_file()) {
         return WalkState::Continue;
@@ -99,8 +109,12 @@ fn visit(
     let Some(syntax) = MarkerSyntax::for_path(path) else {
         return WalkState::Continue;
     };
-    let Ok(bytes) = fs::read(path) else {
-        return WalkState::Continue;
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            shared.unreadable.note(path, &err);
+            return WalkState::Continue;
+        }
     };
     if is_likely_binary(&bytes) {
         return WalkState::Continue;

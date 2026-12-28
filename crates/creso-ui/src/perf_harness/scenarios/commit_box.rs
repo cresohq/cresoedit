@@ -7,7 +7,7 @@
 )]
 
 use creso_core::PostCommitCommand;
-use gpui_kit::TestAppContext;
+use creso_kit::TestAppContext;
 
 use super::super::fixture::{Harness, OpenFile};
 
@@ -50,13 +50,13 @@ fn box_after_commit(name: &str, meanwhile: Option<&str>, cx: &TestAppContext) ->
     harness.read_workspace(cx, |_, cx| input.read(cx).value().to_string())
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_commit_clears_its_message(cx: &TestAppContext) {
     assert_eq!(box_after_commit("commit_clears_box", None, cx), "");
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 #[ignore = "run through scripts/perf-check.sh"]
 fn a_message_typed_during_a_commit_stays(cx: &TestAppContext) {
     let text = box_after_commit("commit_keeps_next", Some("Second"), cx);

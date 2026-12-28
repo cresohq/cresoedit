@@ -1,8 +1,8 @@
 //! Fold command targets, and the fold ranges the JSON grammar reports.
 
-use gpui_kit::base::input::FoldRange;
-use gpui_kit::component::input::{Editor, EditorState};
-use gpui_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window};
+use creso_kit::base::input::FoldRange;
+use creso_kit::component::input::{Editor, EditorState};
+use creso_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window};
 
 use super::{fold_target, unfold_target, visible_line};
 
@@ -65,7 +65,7 @@ impl Render for EditorHost {
 
 /// The fold candidates of `source` in a JSON editor, as `(start_line, end_line)`.
 fn json_folds(source: &'static str, cx: &mut TestAppContext) -> Vec<(usize, usize)> {
-    cx.update(gpui_kit::init);
+    cx.update(creso_kit::init);
     let (host, cx) = cx.add_window_view(|window, cx| {
         let editor = cx.new(|cx| {
             EditorState::new(window, cx)
@@ -85,7 +85,7 @@ fn json_folds(source: &'static str, cx: &mut TestAppContext) -> Vec<(usize, usiz
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn json_objects_and_arrays_fold_at_every_level(cx: &mut TestAppContext) {
     let source = "{\n  \"list\": [\n    1,\n    2\n  ],\n  \"nested\": {\n    \"deep\": {\n      \"a\": true\n    }\n  },\n  \"rows\": [\n    {\n      \"id\": 1\n    }\n  ]\n}\n";
     assert_eq!(
@@ -94,7 +94,7 @@ fn json_objects_and_arrays_fold_at_every_level(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn single_line_json_values_and_brackets_in_strings_do_not_fold(cx: &mut TestAppContext) {
     let source = "{\n  \"inline\": {\"a\": [1, 2]},\n  \"text\": \"{ [ not a block\",\n  \"more\": \"] }\",\n  \"two\": [\n  ]\n}\n";
     // Only the outer object spans more than one line with content between its brackets.

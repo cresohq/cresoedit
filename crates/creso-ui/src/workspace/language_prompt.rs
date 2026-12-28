@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use creso_core::Document;
 use creso_core::language_addons::AddonSpec;
-use gpui_kit::{Context, IntoElement, StatefulInteractiveElement as _};
+use creso_kit::{Context, IntoElement, StatefulInteractiveElement as _};
 
 use super::CresoWorkspace;
 use super::toast_card::{action_button, close_button, toast_card};
@@ -179,7 +179,7 @@ pub(super) fn render_toast(
         "language-prompt",
         model.title,
         model.detail,
-        close,
+        Some(close),
         actions,
         cx,
     ))

@@ -9,10 +9,10 @@
 use std::path::{Path, PathBuf};
 
 use creso_core::workspace_profiles::{ApplyReport, ProfileSettings, WorkspaceProfile};
-use gpui_kit::{App, Context, Window, WindowId};
+use creso_kit::{App, Context, Window, WindowId};
 
 use super::registry::{self, ProfilesLoad};
-use crate::app_state::{self, AppState};
+use crate::app_state::{self, open_windows_where};
 use crate::settings_modal::SettingsCategory;
 use crate::workspace::CresoWorkspace;
 
@@ -70,24 +70,13 @@ pub(crate) fn apply_assigned(
 /// Restores the profiles of projects that opened while the profiles were still being read.
 pub(super) fn apply_after_load(pending: Vec<(WindowId, PathBuf)>, cx: &mut App) {
     for (window_id, root) in pending {
-        let Some((handle, weak)) = cx.try_global::<AppState>().and_then(|state| {
-            state
-                .windows
-                .iter()
-                .find(|tracked| tracked.window_id == window_id)
-                .map(|tracked| (tracked.handle, tracked.workspace.clone()))
-        }) else {
-            continue;
-        };
-        let _ = handle.update(cx, |_, window, cx| {
-            if let Some(entity) = weak.upgrade() {
-                entity.update(cx, |ws, cx| {
-                    if ws.explorer.root_path() == Some(root.as_path()) {
-                        apply_assigned(ws, &root, window, cx);
-                    }
-                });
-            }
-        });
+        for target in open_windows_where(cx, |tracked| tracked.window_id == window_id) {
+            target.update(cx, |ws, window, cx| {
+                if ws.explorer.root_path() == Some(root.as_path()) {
+                    apply_assigned(ws, &root, window, cx);
+                }
+            });
+        }
     }
 }
 
@@ -195,13 +184,7 @@ pub(crate) fn remove(ws: &mut CresoWorkspace, id: &str, cx: &mut WorkspaceCx<'_>
 
 /// Opens Settings → Workspace Profiles.
 pub(crate) fn open_manage(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
-    if !matches!(
-        &ws.modal.active,
-        Some(crate::modals::ActiveModal::Settings(_))
-    ) {
-        ws.open_settings_modal(window, cx);
-    }
-    ws.set_settings_category(SettingsCategory::Profiles, window, cx);
+    ws.open_settings_at(SettingsCategory::Profiles, window, cx);
 }
 
 /// Saves `id` as this project's profile, or as the window's own choice without a project.

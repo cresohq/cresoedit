@@ -1,24 +1,17 @@
 //! Usage-limit reset credits on a Codex account row: how many the account has, the
 //! **Reset limit** button, its confirmation, and what the redemption did.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use creso_agents::{AccountProfile, ProviderId};
-use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_core::clock::unix_secs;
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
     Window, div,
 };
+use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
 use jiff::tz::TimeZone;
 
 use crate::workspace::CresoWorkspace;
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
 
 /// "2 resets available · first expires …" and the result of the last redemption, under the
 /// account's name. Nothing for accounts without credits or other providers.
@@ -34,7 +27,7 @@ pub(super) fn credits_lines(
     let summary = account
         .credits
         .as_ref()
-        .and_then(|credits| credits_summary(credits, now_secs(), &TimeZone::system()));
+        .and_then(|credits| credits_summary(credits, unix_secs(), &TimeZone::system()));
     if summary.is_none() && account.notice.is_none() {
         return None;
     }
@@ -72,7 +65,7 @@ pub(super) fn reset_button(
     let available = account
         .credits
         .as_ref()
-        .is_some_and(|credits| credits.available(now_secs()) > 0);
+        .is_some_and(|credits| credits.available(unix_secs()) > 0);
     if !available && !account.redeeming {
         return None;
     }
@@ -118,7 +111,7 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut Context<'_, Cre
     };
     let credit = ResetCreditStore::account(profile_id, cx)
         .and_then(|account| account.credits.as_ref())
-        .and_then(|credits| credits.next_credit(now_secs()).cloned());
+        .and_then(|credits| credits.next_credit(unix_secs()).cloned());
     let account_name = profile.account_hint.as_ref().map_or_else(
         || profile.label.clone(),
         |hint| format!("{} ({hint})", profile.label),

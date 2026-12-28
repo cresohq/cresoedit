@@ -22,7 +22,8 @@ use tokio::time::Instant;
 use tracing::{debug, warn};
 
 use super::{
-    AppRouterState, authenticate, forbidden_response, origin_allowed, unauthorized_response,
+    AppRouterState, SignedIn, authenticate, forbidden_response, origin_allowed,
+    unauthorized_response,
 };
 use crate::auth::AuthenticatedDevice;
 use crate::live_call::{
@@ -51,26 +52,23 @@ pub(super) fn routes() -> Router<Arc<AppRouterState>> {
         )
 }
 
-async fn handle_conversations(
-    State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
-) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
+async fn handle_conversations(State(state): State<Arc<AppRouterState>>, _: SignedIn) -> Response {
     let store = state.bridge.live_conversations().clone();
-    let list = tokio::task::spawn_blocking(move || store.list()).await;
-    Json(list.unwrap_or_default()).into_response()
+    match tokio::task::spawn_blocking(move || store.list()).await {
+        Ok(list) => Json(list).into_response(),
+        Err(err) => {
+            warn!(%err, "Could not list the Live conversations");
+            let error = json!({ "error": "The conversations could not be read." });
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
+        }
+    }
 }
 
 async fn handle_delete_conversation(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path(id): Path<String>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let store = state.bridge.live_conversations().clone();
     match tokio::task::spawn_blocking(move || store.delete(&id)).await {
         Ok(Ok(())) => Json(json!({ "status": "deleted" })).into_response(),
@@ -196,7 +194,10 @@ async fn serve(
                 let message = match frame {
                     Ok(LiveFrame::Message(message)) => match serde_json::to_string(&message) {
                         Ok(text) => Message::Text(text.into()),
-                        Err(_) => continue,
+                        Err(err) => {
+                            warn!(%err, "Could not send a Live message");
+                            continue;
+                        }
                     },
                     Ok(LiveFrame::Sound { turn, pcm }) => {
                         Message::Binary(LiveFrame::sound_bytes(turn, &pcm).into())

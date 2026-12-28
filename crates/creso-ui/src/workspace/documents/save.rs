@@ -6,7 +6,7 @@ use creso_core::{
     AppConfig, ConfigNotice, CoreError, DiskStamp, Document, DocumentId, DocumentTextSnapshot,
     LoadedConfig, ReadOnlyPolicy, TextEncoding, compute_minimal_edit,
 };
-use gpui_kit::{App, Context, Window};
+use creso_kit::{App, Context, Window};
 use tracing::{error, info, warn};
 
 mod targets;
@@ -510,10 +510,7 @@ impl CresoWorkspace {
                     return;
                 }
                 ws.take_save_format_note(doc_id);
-                let name = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
+                let name = creso_core::text::file_label(&path);
                 ws.set_error(tr!("workspace.save.not_saved_is_read_only", name));
                 // Autosave no longer covers the tab, so its unsaved dot shows.
                 cx.notify();
@@ -559,10 +556,7 @@ impl CresoWorkspace {
             }
             doc.set_viewer_dirty(false);
         }
-        let name = path.file_name().map_or_else(
-            || path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        let name = creso_core::text::file_label(path);
         self.set_info(tr!("workspace.shared.saved", name));
         if path_changed {
             self.save_active_project_session(cx);

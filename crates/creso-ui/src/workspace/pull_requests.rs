@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use creso_agents::LocalSessionId;
 use creso_git::GitError;
 use creso_github::{GhCli, gh_install_command, homebrew_available};
-use gpui_kit::component::diff::{DiffFile, DiffState};
-use gpui_kit::{AppContext as _, Context, Window};
+use creso_kit::component::diff::{DiffFile, DiffState};
+use creso_kit::{AppContext as _, Context, Window};
 
 use super::CresoWorkspace;
 use super::git_diff::live_diff_content_fingerprint;
@@ -74,6 +74,7 @@ pub(crate) fn show_parsed_diff(
         untracked: false,
         commit_rev: Some(rev),
         content_fingerprint,
+        refresh_failure: None,
         hunks: Vec::new(),
         encoding: creso_core::TextEncoding::Utf8,
         state: Some(state),
@@ -149,6 +150,19 @@ pub(crate) fn run_gh_auth_login(
     );
 }
 
+/// Opens the fullscreen AI workspace and one of its views in it with `show`.
+fn show_stage(
+    ws: &mut CresoWorkspace,
+    show: fn(&mut AgentPanelView, &mut Context<'_, AgentPanelView>),
+    window: &mut Window,
+    cx: &mut Context<'_, CresoWorkspace>,
+) {
+    if !ws.agent_fullscreen_open {
+        ws.toggle_agent_fullscreen(window, cx);
+    }
+    ws.agent_panel.update(cx, show);
+}
+
 /// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click), or says where to
 /// turn it on.
 pub(crate) fn open_pilot_view(
@@ -161,10 +175,7 @@ pub(crate) fn open_pilot_view(
         cx.notify();
         return;
     }
-    if !ws.agent_fullscreen_open {
-        ws.toggle_agent_fullscreen(window, cx);
-    }
-    ws.agent_panel.update(cx, AgentPanelView::open_pilot);
+    show_stage(ws, AgentPanelView::open_pilot, window, cx);
 }
 
 /// Opens the fullscreen AI workspace on Routines (command palette, only while Routines is on).
@@ -173,10 +184,7 @@ pub(crate) fn open_routines_view(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if !ws.agent_fullscreen_open {
-        ws.toggle_agent_fullscreen(window, cx);
-    }
-    ws.agent_panel.update(cx, AgentPanelView::open_routines);
+    show_stage(ws, AgentPanelView::open_routines, window, cx);
 }
 
 /// The Open Creso Pilot shortcut: opens Creso Pilot like [`open_pilot_view`], or closes the
@@ -196,7 +204,7 @@ pub(crate) fn toggle_pilot_view(
 /// Lets the sidebar indicator follow this window's Pilot runner.
 pub(crate) fn attach_pilot_indicator(
     ws: &CresoWorkspace,
-    pilot: gpui_kit::Entity<crate::pilot::PilotProject>,
+    pilot: creso_kit::Entity<crate::pilot::PilotProject>,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     ws.sidebar_view

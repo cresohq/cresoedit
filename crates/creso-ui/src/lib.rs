@@ -1,4 +1,4 @@
-//! Native GPU-rendered UI layer for CresoEdit built on GPUI (`gpui-kit`).
+//! Native GPU-rendered UI layer for CresoEdit built on GPUI (`creso-kit`).
 // clippy.toml bans blocking I/O on the UI thread; unit tests are free to touch the filesystem.
 #![cfg_attr(
     test,
@@ -54,6 +54,8 @@ mod inline_edit;
 mod install_prompt;
 mod interface_language;
 mod keep_awake;
+#[cfg(test)]
+mod kit_tests;
 mod language_addons;
 mod language_tools;
 mod launch;
@@ -63,6 +65,7 @@ mod menu;
 mod minimap;
 mod modals;
 mod onboarding;
+mod path_picker;
 #[cfg(test)]
 mod perf_harness;
 mod pilot;
@@ -95,8 +98,6 @@ mod ui_scale;
 mod unsaved_backups;
 mod updater;
 mod user_error;
-#[cfg(test)]
-mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
 mod window_frame;
@@ -136,7 +137,7 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
     // Before anything reads them, and only in the instance that keeps running.
     creso_core::paths::relocate_legacy_files();
 
-    let app = gpui_kit::application().with_assets(assets::CresoAssets);
+    let app = creso_kit::application().with_assets(assets::CresoAssets);
     app.on_reopen(|cx| {
         app_state::handle_reopen(cx);
     });
@@ -145,7 +146,7 @@ pub fn run(mut config: creso_core::LoadedConfig) -> Result<(), UiError> {
         app.on_open_urls(launch.open_urls_handler());
     }
     app.run(move |cx| {
-        gpui_kit::init(cx);
+        creso_kit::init(cx);
         ui_scale::init(cx);
         config.config.language =
             interface_language::at_launch(config.config.language, config.first_start);

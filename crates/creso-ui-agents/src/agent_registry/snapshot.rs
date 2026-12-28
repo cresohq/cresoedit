@@ -13,6 +13,7 @@ use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
     CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
 };
+use creso_core::clock::unix_secs;
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
     ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState, ScheduledPromptDto,
@@ -21,7 +22,6 @@ use creso_remote::{
 };
 
 use super::runtime::WorkspaceAgentRuntime;
-use crate::account_usage::unix_now_secs;
 use crate::agent_panel::AgentSessionState;
 pub use switch_options::{SwitchContext, chat_switch_options};
 
@@ -522,7 +522,7 @@ fn session_to_chat_detail(
         approval_mode: approval,
         switch: None,
         usage: st.usage.clone(),
-        usage_limits: UsageLimitDto::from_windows(&st.usage.quota_windows, unix_now_secs()),
+        usage_limits: UsageLimitDto::from_windows(&st.usage.quota_windows, unix_secs()),
     }
 }
 

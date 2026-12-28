@@ -7,9 +7,9 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
 use creso_agents::{LocalSessionId, ProviderId, clamp_chat_title};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{App, AppContext, ClickEvent, Context, Focusable as _, Pixels, Point, Window};
 
 use crate::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 use crate::agent_registry::archive_restore::{RESTORE_CANCELLED, is_cli_missing};

@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::thread;
 
-use super::{collect_until, fake_agent_spec};
+use super::{CloseOnDrop, collect_until, fake_agent_spec};
 use crate::protocol::acp::session::*;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -42,8 +42,10 @@ fn restore_on_fake_agent<T>(
     let (event_tx, events) = async_channel::unbounded();
     thread::scope(|scope| {
         scope.spawn(|| serve_acp_session(7, &spec, &rpc, incoming, (&cmd_rx, None), &event_tx));
-        let result = test(&cmd_tx, &events);
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
+        let result = {
+            let _close = CloseOnDrop(&cmd_tx);
+            test(&cmd_tx, &events)
+        };
         rpc.shutdown();
         result
     })

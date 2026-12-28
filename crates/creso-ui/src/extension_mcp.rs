@@ -23,7 +23,7 @@ use creso_extensions::addons::AddonRuntime;
 use creso_extensions::addons::NativeExtension;
 use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
 use creso_extensions::addons::settings::{SecretStore, SettingType, StoredValues};
-use gpui_kit::{App, BorrowAppContext as _, Global};
+use creso_kit::{App, BorrowAppContext as _, Global};
 
 pub(crate) use self::model::chat_label;
 use self::model::{

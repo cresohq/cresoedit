@@ -280,3 +280,40 @@ fn concurrent_manual_test_updates_keep_every_append() -> Result<(), Box<dyn Erro
     assert_eq!(list.entries.len(), PER_THREAD * 2);
     Ok(())
 }
+
+#[test]
+fn damaged_files_are_errors_and_stay_as_they_are() -> Result<(), Box<dyn Error>> {
+    const DAMAGED: &str = "[{\"issue\": 7, \"title\"";
+    let temp = tempdir()?;
+    let store = PilotStore::in_base(temp.path(), Path::new("/p"));
+    store.append_result(finished(1, ResultKind::Merged))?;
+    let file = |name: &str| store.dir().join(name);
+
+    std::fs::write(file("results-archive.json"), DAMAGED)?;
+    assert!(matches!(store.load_archive(), Err(StoreError::Json(_))));
+    // Archiving must not replace the entries that could not be read.
+    let archived = store.update_archive(&ArchiveOp::Archive(vec![finished(1, ResultKind::Merged)]));
+    assert!(matches!(archived, Err(StoreError::Json(_))));
+    assert_eq!(store.load_results()?.len(), 1);
+
+    std::fs::write(file("results.json"), DAMAGED)?;
+    let appended = store.append_result(finished(2, ResultKind::Failed));
+    assert!(matches!(appended, Err(StoreError::Json(_))));
+
+    std::fs::write(file("settings.json"), DAMAGED)?;
+    assert!(matches!(store.load_settings(), Err(StoreError::Json(_))));
+
+    // Only a preference: the dialog starts with the default method again.
+    std::fs::write(file("github.json"), DAMAGED)?;
+    assert_eq!(store.merge_method(), None);
+
+    for name in [
+        "results-archive.json",
+        "results.json",
+        "settings.json",
+        "github.json",
+    ] {
+        assert_eq!(std::fs::read_to_string(file(name))?, DAMAGED, "{name}");
+    }
+    Ok(())
+}

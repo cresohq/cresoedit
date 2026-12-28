@@ -1,7 +1,7 @@
 //! Pure geometry, offset lookup, and channel helpers for editor color preview swatches.
 
-use gpui_kit::component::input::{EditorState, Rope};
-use gpui_kit::{Bounds, Hsla, Pixels, Rgba, point, px, size};
+use creso_kit::component::input::{EditorState, Rope};
+use creso_kit::{Bounds, Hsla, Pixels, Rgba, point, px, size};
 use num_traits::ToPrimitive as _;
 
 /// Gap between chip and the following quote / `#`.

@@ -21,14 +21,24 @@ pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
 /// Recomputed working-tree / index content for an open live diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LiveDiffRecompute {
-    /// Transient read/diff failure — keep the current pane.
-    Unavailable,
+    /// Git or the file could not be read, for this reason: keep the current pane.
+    Unavailable(String),
     /// Path no longer differs.
     Gone,
     /// Fresh unified diff patch for staged/unstaged/untracked views.
     Patch(String),
     /// Fresh before/after raster image bytes.
     Image(ImageDiffBytes),
+}
+
+impl LiveDiffRecompute {
+    /// Why the shown diff could not be refreshed.
+    pub(super) fn failure(&self) -> Option<&str> {
+        match self {
+            Self::Unavailable(reason) => Some(reason),
+            Self::Gone | Self::Patch(_) | Self::Image(_) => None,
+        }
+    }
 }
 
 /// How the open live diff should react to a recompute.
@@ -45,7 +55,7 @@ pub(crate) fn live_diff_apply_decision(
     source: &LiveDiffRecompute,
 ) -> LiveDiffApply {
     match source {
-        LiveDiffRecompute::Unavailable => LiveDiffApply::Keep,
+        LiveDiffRecompute::Unavailable(_) => LiveDiffApply::Keep,
         LiveDiffRecompute::Gone => LiveDiffApply::Close,
         LiveDiffRecompute::Patch(content) => {
             if live_diff_content_fingerprint(content) == current_fingerprint {

@@ -1,4 +1,4 @@
-use gpui_kit::{
+use creso_kit::{
     Bounds, Context, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
     Styled as _, TestAppContext, Window, div, px, red, rems,
 };
@@ -83,7 +83,7 @@ fn layout(width: f32, cx: &mut TestAppContext) -> Option<Layout> {
     })
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_buttons_stay_right_of_the_summary_in_a_wide_card(cx: &mut TestAppContext) {
     let found = layout(720.0, cx);
     assert!(found.is_some_and(
@@ -101,7 +101,7 @@ fn the_buttons_stay_right_of_the_summary_in_a_wide_card(cx: &mut TestAppContext)
     ));
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn a_narrow_card_wraps_its_summary_by_words(cx: &mut TestAppContext) {
     for width in [330.0, 217.0, 160.0] {
         let found = layout(width, cx);
@@ -127,7 +127,7 @@ fn a_narrow_card_wraps_its_summary_by_words(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui_kit::test]
+#[creso_kit::test]
 fn the_summary_moves_below_the_icon_when_a_word_would_not_fit_next_to_it(cx: &mut TestAppContext) {
     let found = layout(100.0, cx);
     assert!(found.is_some_and(

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use creso_agents::{
     AgentProfilesConfig, ApprovalMode, LocalSessionId, PermissionRequest, ProviderId,
 };
-use gpui_kit::{BorrowAppContext, Context, Window};
+use creso_kit::{BorrowAppContext, Context, Window};
 
 use super::events::pick_auto_approve_option;
 use crate::agent_registry::AgentRegistry;
@@ -80,10 +80,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-        cx.notify();
+        let result = AgentRegistry::set_claude_plan_mode(&cwd, local_id, plan, cx);
+        self.finish_agent_request(result, cx);
     }
 
     /// Enables or disables outbound network for Codex workspace-write sandboxes.

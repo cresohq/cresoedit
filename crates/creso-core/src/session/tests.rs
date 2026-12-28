@@ -61,6 +61,34 @@ fn invalid_sessions_fall_back_and_are_preserved_on_the_next_save() -> Result<(),
     Ok(())
 }
 
+/// Windows that could not be read must not be replaced by the ones open now.
+#[cfg(unix)]
+#[test]
+fn a_session_that_cannot_be_read_is_not_saved_over() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempdir()?;
+    let path = dir.path().join("session.toml");
+    let saved = AppSession {
+        schema_version: SCHEMA_VERSION,
+        windows: vec![WindowSession::default()],
+    };
+    saved.save_to(&path)?;
+    let before = fs::read(&path)?;
+    // Writable, so only the failed read can stop the save.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o200))?;
+    if fs::read(&path).is_ok() {
+        return Ok(()); // Root reads everything.
+    }
+    let loaded = AppSession::load_or_empty(&path);
+    let result = loaded.save_to(&path);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    assert_eq!(loaded.windows, Vec::new());
+    assert!(result.is_err());
+    assert_eq!(fs::read(&path)?, before);
+    Ok(())
+}
+
 /// Regression for #240: a window mode written by a newer version used to fail the whole file, so
 /// every window, project, and tab of the session was dropped after a downgrade.
 #[test]

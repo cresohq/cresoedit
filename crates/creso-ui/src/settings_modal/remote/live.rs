@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div, IntoElement, PathPromptOptions, SharedString, Window};
-use tracing::warn;
+use crate::path_picker::pick_folder;
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div, IntoElement, Window};
 
 use crate::home_path::compact_home_path;
 use crate::settings_modal::section::SettingsSection;
@@ -24,17 +24,13 @@ pub(super) fn render_section(
         tr_key!("settings.remote.let_paired_devices_add_projects"),
         &["create project", "new project", "security"],
         |label| {
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.remote.in_a_live_conversation_make_saved"),
-                CresoWorkspace::render_switch(
-                    "settings-remote-live-projects",
-                    label,
-                    ws.config.remote.live_project_changes,
-                    cx,
-                    toggle_live_project_changes,
-                ),
+                "settings-remote-live-projects",
+                ws.config.remote.live_project_changes,
                 cx,
+                toggle_live_project_changes,
             )
         },
     );
@@ -78,22 +74,9 @@ fn set_live_folder(ws: &mut CresoWorkspace, folder: PathBuf, cx: &mut Context<'_
 }
 
 fn choose_live_folder(cx: &Context<'_, CresoWorkspace>) {
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some(SharedString::from(tr!("settings.remote.choose_folder"))),
-    });
+    let picked = pick_folder(tr!("settings.remote.choose_folder"), cx);
     cx.spawn(async move |weak, cx| {
-        let chosen = match receiver.await {
-            Ok(Ok(Some(paths))) => paths.into_iter().next(),
-            Ok(Ok(None)) | Err(_) => None,
-            Ok(Err(err)) => {
-                warn!(?err, "Native folder dialog for Live projects failed");
-                None
-            }
-        };
-        if let Some(folder) = chosen {
+        if let Ok(Some(folder)) = picked.await {
             let _ = weak.update(cx, |ws, cx| set_live_folder(ws, folder, cx));
         }
     })

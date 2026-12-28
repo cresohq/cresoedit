@@ -1,15 +1,15 @@
 mod minimap;
 
 use super::SettingsModalState;
-use super::controls::{button_group, setting_field};
+use super::controls::setting_field;
 use super::section::{SettingsSection, settings_page};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
 use crate::workspace::formatting::reset_formatter_prompts;
 use creso_core::ImageToolbarPosition;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use creso_kit::component::button::Button;
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
+use creso_kit::{Context, Div};
 
 const EDITORCONFIG_KEYWORDS: &[&str] = &[
     "editorconfig",
@@ -47,18 +47,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.autoplay_videos"),
             &["video", "mp4", "play"],
             |label| {
-                let enabled = self.config.autoplay_videos;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.start_playing_a_video_as_soon"),
-                    Self::render_switch(
-                        "settings-autoplay-videos",
-                        label,
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_autoplay_videos(cx),
-                    ),
+                    "settings-autoplay-videos",
+                    self.config.autoplay_videos,
                     cx,
+                    |this, _, cx| this.toggle_autoplay_videos(cx),
                 )
             },
         );
@@ -72,18 +67,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.recover_unsaved_edits"),
             &["crash", "recovery", "hex", "tables", "image"],
             |label| {
-                let enabled = self.config.extension_editor_recovery;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.keep_edits_in_memory_if_a"),
-                    Self::render_switch(
-                        "settings-extension-editor-recovery",
-                        label,
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_extension_editor_recovery(cx),
-                    ),
+                    "settings-extension-editor-recovery",
+                    self.config.extension_editor_recovery,
                     cx,
+                    |this, _, cx| this.toggle_extension_editor_recovery(cx),
                 )
             },
         );
@@ -107,18 +97,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.editorconfig"),
             EDITORCONFIG_KEYWORDS,
             |label| {
-                let enabled = self.config.editorconfig;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     shortcut_text(tr_template!("settings.editor.editorconfig_hint")),
-                    Self::render_switch(
-                        "settings-editorconfig",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_editorconfig,
-                    ),
+                    "settings-editorconfig",
+                    self.config.editorconfig,
                     cx,
+                    Self::toggle_editorconfig,
                 )
             },
         );
@@ -126,18 +111,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.soft_wrap"),
             &["word wrap", "line wrapping"],
             |label| {
-                let soft_wrap = self.config.soft_wrap;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     shortcut_text(tr_template!("settings.editor.wrap_long_lines_to_fit_the")),
-                    Self::render_switch(
-                        "settings-soft-wrap",
-                        label,
-                        soft_wrap,
-                        cx,
-                        Self::toggle_soft_wrap,
-                    ),
+                    "settings-soft-wrap",
+                    self.config.soft_wrap,
                     cx,
+                    Self::toggle_soft_wrap,
                 )
             },
         );
@@ -147,18 +127,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.format_on_save"),
             &["formatter", "format document"],
             |label| {
-                let enabled = self.config.format_on_save;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.format_the_document_with_its_formatter"),
-                    Self::render_switch(
-                        "settings-format-on-save",
-                        label,
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_format_on_save(cx),
-                    ),
+                    "settings-format-on-save",
+                    self.config.format_on_save,
                     cx,
+                    |this, _, cx| this.toggle_format_on_save(cx),
                 )
             },
         );
@@ -208,17 +183,13 @@ impl CresoWorkspace {
             &["whitespace", "spaces", "tabs", "invisibles", "trailing"],
             |label| {
                 let show = self.config.show_whitespace;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.draw_faint_markers_for_spaces_and"),
-                    Self::render_switch(
-                        "settings-show-whitespace",
-                        label,
-                        show,
-                        cx,
-                        Self::toggle_show_whitespace,
-                    ),
+                    "settings-show-whitespace",
+                    show,
                     cx,
+                    Self::toggle_show_whitespace,
                 )
             },
         );
@@ -226,18 +197,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.indent_guides"),
             &["indentation", "guides", "vertical lines"],
             |label| {
-                let enabled = self.config.indent_guides;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.show_a_vertical_line_per_indentation"),
-                    Self::render_switch(
-                        "settings-indent-guides",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_indent_guides,
-                    ),
+                    "settings-indent-guides",
+                    self.config.indent_guides,
                     cx,
+                    Self::toggle_indent_guides,
                 )
             },
         );
@@ -248,18 +214,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.sticky_scroll"),
             &["sticky", "pinned", "scope", "function", "class", "header"],
             |label| {
-                let enabled = self.config.sticky_scroll;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.keep_the_first_line_of_the"),
-                    Self::render_switch(
-                        "settings-sticky-scroll",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_sticky_scroll,
-                    ),
+                    "settings-sticky-scroll",
+                    self.config.sticky_scroll,
                     cx,
+                    Self::toggle_sticky_scroll,
                 )
             },
         );
@@ -271,31 +232,15 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     tr!("settings.editor.most_scope_lines_pinned_at_once"),
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .child(Self::render_step_button(
-                            "settings-sticky-scroll-dec",
-                            "−",
-                            cx,
-                            |this, _, cx| this.adjust_sticky_scroll_max_lines(-1, cx),
-                        ))
-                        .child(
-                            div()
-                                .w(rems(3.25))
-                                .flex()
-                                .justify_center()
-                                .text_xs()
-                                .child(lines.to_string()),
-                        )
-                        .child(Self::render_step_button(
-                            "settings-sticky-scroll-inc",
-                            "+",
-                            cx,
-                            |this, _, cx| this.adjust_sticky_scroll_max_lines(1, cx),
-                        )),
+                    Self::render_stepper(
+                        ("settings-sticky-scroll-dec", "settings-sticky-scroll-inc"),
+                        3.25,
+                        lines.to_string(),
+                        cx,
+                        |ws, up, _, cx| {
+                            ws.adjust_sticky_scroll_max_lines(if up { 1 } else { -1 }, cx);
+                        },
+                    ),
                     cx,
                 )
             },
@@ -316,18 +261,13 @@ impl CresoWorkspace {
                 "color",
             ],
             |label| {
-                let enabled = self.config.bracket_pair_colors;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.color_matching_and_in_code_by"),
-                    Self::render_switch(
-                        "settings-bracket-pair-colors",
-                        label,
-                        enabled,
-                        cx,
-                        |this, _, cx| this.toggle_bracket_pair_colors(cx),
-                    ),
+                    "settings-bracket-pair-colors",
+                    self.config.bracket_pair_colors,
                     cx,
+                    |this, _, cx| this.toggle_bracket_pair_colors(cx),
                 )
             },
         );
@@ -343,18 +283,13 @@ impl CresoWorkspace {
                 "auto close",
             ],
             |label| {
-                let enabled = self.config.surround_selection;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.typing_a_quote_or_an_opening"),
-                    Self::render_switch(
-                        "settings-surround-selection",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_surround_selection,
-                    ),
+                    "settings-surround-selection",
+                    self.config.surround_selection,
                     cx,
+                    Self::toggle_surround_selection,
                 )
             },
         );
@@ -368,18 +303,13 @@ impl CresoWorkspace {
                 "templates",
             ],
             |label| {
-                let enabled = self.config.snippets;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.offer_user_and_project_snippets_in"),
-                    Self::render_switch(
-                        "settings-snippets",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_snippets,
-                    ),
+                    "settings-snippets",
+                    self.config.snippets,
                     cx,
+                    Self::toggle_snippets,
                 )
             },
         );
@@ -433,18 +363,13 @@ impl CresoWorkspace {
                 "navigation",
             ],
             |label| {
-                let enabled = self.config.symbol_navigation;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     shortcut_text(tr_template!("settings.editor.symbol_navigation_hint")),
-                    Self::render_switch(
-                        "settings-symbol-navigation",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_symbol_navigation,
-                    ),
+                    "settings-symbol-navigation",
+                    self.config.symbol_navigation,
                     cx,
+                    Self::toggle_symbol_navigation,
                 )
             },
         );
@@ -463,21 +388,17 @@ impl CresoWorkspace {
             |label| {
                 let available = self.config.symbol_navigation;
                 let enabled = available && self.config.symbol_completions;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     if available {
                         tr!("settings.editor.offer_functions_classes_types_and")
                     } else {
                         tr!("settings.editor.needs_symbol_search_go_to_definition")
                     },
-                    Self::render_switch(
-                        "settings-symbol-completions",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_symbol_completions,
-                    ),
+                    "settings-symbol-completions",
+                    enabled,
                     cx,
+                    Self::toggle_symbol_completions,
                 )
             },
         );
@@ -486,19 +407,15 @@ impl CresoWorkspace {
             &["outline", "sidebar", "symbols", "structure", "tab"],
             |label| {
                 let enabled = self.config.outline_sidebar;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     shortcut_text(tr_template!(
                         "settings.editor.offer_the_outline_tab_with_the"
                     )),
-                    Self::render_switch(
-                        "settings-outline-sidebar",
-                        label,
-                        enabled,
-                        cx,
-                        move |this, _, cx| this.set_outline_sidebar(!enabled, cx),
-                    ),
+                    "settings-outline-sidebar",
+                    enabled,
                     cx,
+                    move |this, _, cx| this.set_outline_sidebar(!enabled, cx),
                 )
             },
         );
@@ -509,29 +426,26 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let pos = self.config.image_toolbar_position;
         self.render_setting_row(
             label,
             tr!("settings.editor.place_the_image_svg_preview_bar"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-image-toolbar-top",
-                    tr!("settings.editor.top"),
-                    pos == ImageToolbarPosition::Top,
-                    cx,
-                    |this, _, cx| {
-                        this.set_image_toolbar_position(ImageToolbarPosition::Top, cx);
-                    },
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-image-toolbar-bottom",
-                    tr!("settings.editor.bottom"),
-                    pos == ImageToolbarPosition::Bottom,
-                    cx,
-                    |this, _, cx| {
-                        this.set_image_toolbar_position(ImageToolbarPosition::Bottom, cx);
-                    },
-                )),
+            Self::render_choices(
+                self.config.image_toolbar_position,
+                [
+                    (
+                        ImageToolbarPosition::Top,
+                        "settings-image-toolbar-top",
+                        tr!("settings.editor.top"),
+                    ),
+                    (
+                        ImageToolbarPosition::Bottom,
+                        "settings-image-toolbar-bottom",
+                        tr!("settings.editor.bottom"),
+                    ),
+                ],
+                cx,
+                Self::set_image_toolbar_position,
+            ),
             cx,
         )
     }
@@ -541,29 +455,22 @@ impl CresoWorkspace {
             tr_key!("settings.shared.indentation"),
             &["indent_with_tabs", "tabs", "spaces", "hard tabs"],
             |label| {
-                let choice = |id, title, tabs| {
-                    Self::render_pill_choice(
-                        id,
-                        title,
-                        self.config.indent_with_tabs == tabs,
-                        cx,
-                        move |this, _, cx| this.set_indent_with_tabs(tabs, cx),
-                    )
-                };
                 self.render_setting_row(
                     label,
                     tr!("settings.editor.use_spaces_or_tabs_unless_editorconfig"),
-                    button_group()
-                        .child(choice(
-                            "settings-indent-spaces",
-                            tr!("settings.editor.spaces"),
-                            false,
-                        ))
-                        .child(choice(
-                            "settings-indent-tabs",
-                            tr!("settings.editor.tabs"),
-                            true,
-                        )),
+                    Self::render_choices(
+                        self.config.indent_with_tabs,
+                        [
+                            (
+                                false,
+                                "settings-indent-spaces",
+                                tr!("settings.editor.spaces"),
+                            ),
+                            (true, "settings-indent-tabs", tr!("settings.editor.tabs")),
+                        ],
+                        cx,
+                        Self::set_indent_with_tabs,
+                    ),
                     cx,
                 )
             },
@@ -576,32 +483,19 @@ impl CresoWorkspace {
     }
 
     fn render_editor_tab_size_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let tab_size = self.config.tab_size;
         self.render_setting_row(
             label,
             tr!("settings.editor.columns_per_indentation_level"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-tab-2",
-                    "2",
-                    tab_size == 2,
-                    cx,
-                    |this, _, cx| this.set_tab_size(2, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-tab-4",
-                    "4",
-                    tab_size == 4,
-                    cx,
-                    |this, _, cx| this.set_tab_size(4, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-tab-8",
-                    "8",
-                    tab_size == 8,
-                    cx,
-                    |this, _, cx| this.set_tab_size(8, cx),
-                )),
+            Self::render_choices(
+                self.config.tab_size,
+                [
+                    (2, "settings-tab-2", "2"),
+                    (4, "settings-tab-4", "4"),
+                    (8, "settings-tab-8", "8"),
+                ],
+                cx,
+                Self::set_tab_size,
+            ),
             cx,
         )
     }
@@ -613,17 +507,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.preview_tabs"),
             &["temporary tabs", "reuse tabs"],
             |label| {
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.reuse_a_preview_tab_when_browsing"),
-                    Self::render_switch(
-                        "settings-preview-tabs",
-                        label,
-                        self.config.preview_tabs,
-                        cx,
-                        |this, _, cx| this.toggle_preview_tabs(cx),
-                    ),
+                    "settings-preview-tabs",
+                    self.config.preview_tabs,
                     cx,
+                    |this, _, cx| this.toggle_preview_tabs(cx),
                 )
             },
         );
@@ -631,17 +521,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.tab_icons"),
             &["file icons"],
             |label| {
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.show_file_icons_on_open_editor"),
-                    Self::render_switch(
-                        "settings-tab-icons",
-                        label,
-                        self.config.show_tab_icons,
-                        cx,
-                        |this, _, cx| this.toggle_tab_icons(cx),
-                    ),
+                    "settings-tab-icons",
+                    self.config.show_tab_icons,
                     cx,
+                    |this, _, cx| this.toggle_tab_icons(cx),
                 )
             },
         );
@@ -649,17 +535,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.tab_close_button"),
             &["close tabs"],
             |label| {
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.show_close_button_on_open_editor"),
-                    Self::render_switch(
-                        "settings-tab-close-btn",
-                        label,
-                        self.config.show_tab_close_button,
-                        cx,
-                        |this, _, cx| this.toggle_tab_close_button(cx),
-                    ),
+                    "settings-tab-close-btn",
+                    self.config.show_tab_close_button,
                     cx,
+                    |this, _, cx| this.toggle_tab_close_button(cx),
                 )
             },
         );
@@ -667,17 +549,13 @@ impl CresoWorkspace {
             tr_key!("settings.shared.new_tab_button"),
             &["plus"],
             |label| {
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.editor.show_button_in_the_editor_tab"),
-                    Self::render_switch(
-                        "settings-tab-bar-plus",
-                        label,
-                        self.config.show_tab_bar_new_button,
-                        cx,
-                        |this, _, cx| this.toggle_tab_bar_new_button(cx),
-                    ),
+                    "settings-tab-bar-plus",
+                    self.config.show_tab_bar_new_button,
                     cx,
+                    |this, _, cx| this.toggle_tab_bar_new_button(cx),
                 )
             },
         );

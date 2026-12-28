@@ -1,21 +1,11 @@
-use std::collections::BTreeMap;
-
 use serde_json::json;
 
+use crate::server::test_support::{request, serve};
 use crate::server::tests::{http_request, pair_device};
-use crate::{
-    BackgroundTaskDto, ChatDetailDto, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerHandle, WorkspaceSnapshot,
-};
+use crate::test_support::{empty_chat, show_chat};
+use crate::{BackgroundTaskDto, RemoteBridge, RemoteCommand};
 
-fn seed_chat(bridge: &RemoteBridge) -> Result<(), Box<dyn std::error::Error>> {
-    seed_chat_with_wakeup(bridge, false)
-}
-
-fn seed_chat_with_wakeup(
-    bridge: &RemoteBridge,
-    wakeup: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn seed_chat(bridge: &RemoteBridge, wakeup: bool) {
     let task = |id: &str, can_stop: bool| BackgroundTaskDto {
         id: id.to_owned(),
         name: String::from("sleep 60"),
@@ -25,61 +15,26 @@ fn seed_chat_with_wakeup(
         can_stop,
         state: crate::BackgroundTaskStateDto::Running,
     };
-    let mut chat: ChatDetailDto = serde_json::from_value(json!({
-        "summary": {
-            "chat_id": "chat-1", "workspace_id": "ws-1", "provider": "claude",
-            "provider_label": "Claude Code", "profile_label": "", "title": "Build",
-            "run_state": "idle", "has_pending_permission": false, "has_pending_plan": false,
-            "archived": false, "message_count": 0, "updated_at_secs": 0,
-            "background_task_count": 2
-        },
-        "messages": [], "models": [], "config_options": [], "queued_prompts": [],
-        "usage": creso_agents::UsageSnapshot::default()
-    }))?;
+    let mut chat = empty_chat();
     chat.background_tasks = vec![task("stoppable", true), task("fixed", false)];
+    chat.summary.background_task_count = 2;
     chat.summary.background_wakeup = wakeup.then(|| crate::BackgroundWakeupDto {
         at_secs: 1_000,
         reason: String::from("check CI"),
     });
-    bridge.sync_workspaces(BTreeMap::from([(
-        String::from("ws-1"),
-        WorkspaceSnapshot {
-            active_chats: vec![chat],
-            ..WorkspaceSnapshot::default()
-        },
-    )]));
-    Ok(())
+    show_chat(bridge, chat);
 }
 
 fn stop_request(chat_id: &str, task_id: &str, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/background/stop");
     let body = json!({ "task_id": task_id }).to_string();
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat_id}/background/stop HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    request("POST", &path, token, Some(&body))
 }
 
 #[test]
 fn stops_a_stoppable_task_and_rejects_the_rest() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_chat(&bridge)?;
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed_chat(&bridge, false);
         let status = |response: String| response.get(..12).map(str::to_owned);
         assert_eq!(
             status(http_request(addr, &stop_request("chat-1", "stoppable", None)).await?),
@@ -112,39 +67,19 @@ fn stops_a_stoppable_task_and_rejects_the_rest() -> Result<(), Box<dyn std::erro
                 task_id: String::from("stoppable"),
             }
         );
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 fn cancel_wakeup_request(chat_id: &str, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat_id}/wakeup/cancel HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/wakeup/cancel");
+    request("POST", &path, token, None)
 }
 
 #[test]
 fn cancels_a_pending_wakeup_only() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_chat(&bridge)?;
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed_chat(&bridge, false);
         let status = |response: String| response.get(..12).map(str::to_owned);
         assert_eq!(
             status(http_request(addr, &cancel_wakeup_request("chat-1", None)).await?),
@@ -162,7 +97,7 @@ fn cancels_a_pending_wakeup_only() -> Result<(), Box<dyn std::error::Error>> {
             Some(String::from("HTTP/1.1 404"))
         );
         assert!(bridge.command_receiver().is_empty());
-        seed_chat_with_wakeup(&bridge, true)?;
+        seed_chat(&bridge, true);
         assert_eq!(
             status(http_request(addr, &cancel_wakeup_request("chat-1", auth)).await?),
             Some(String::from("HTTP/1.1 202"))
@@ -174,8 +109,6 @@ fn cancels_a_pending_wakeup_only() -> Result<(), Box<dyn std::error::Error>> {
                 chat_id: String::from("chat-1"),
             }
         );
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

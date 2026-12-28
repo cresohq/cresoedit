@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use creso_core::DocumentId;
 use creso_extension_api::language::Severity;
-use gpui_kit::component::input::RopeExt as _;
-use gpui_kit::{AppContext as _, Context, Window};
+use creso_kit::component::input::RopeExt as _;
+use creso_kit::{AppContext as _, Context, Window};
 
 use super::problems_view::ProblemsEvent;
 pub(crate) use super::problems_view::ProblemsView;
@@ -66,7 +66,7 @@ pub(crate) fn summary(rows: &[ProblemRow]) -> String {
 }
 
 /// Problems of every open editor that has a language tool.
-pub(crate) fn collect(ws: &CresoWorkspace, cx: &gpui_kit::App) -> Vec<ProblemRow> {
+pub(crate) fn collect(ws: &CresoWorkspace, cx: &creso_kit::App) -> Vec<ProblemRow> {
     let mut rows = Vec::new();
     for (&doc_id, slot) in &ws.editors {
         let Some(tools) = slot.language.as_ref() else {

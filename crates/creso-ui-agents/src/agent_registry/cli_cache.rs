@@ -16,7 +16,7 @@ use creso_agents::{
     ProviderId, detect_clis, find_standalone_claude_cli, probe_account_hint, spawn_account_login,
     spawn_install_cli, spawn_update_cli,
 };
-use gpui_kit::{App, BorrowAppContext, Global, Task};
+use creso_kit::{App, BorrowAppContext, Global, Task};
 
 use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
@@ -300,11 +300,16 @@ impl SharedCliState {
                                     .then(|| claude_cli_path.as_ref().and_then(Option::as_deref))
                                     .flatten()
                             });
-                        if let Some(bin) = binary
-                            && let Ok(hint) =
-                                probe_account_hint(profile.provider, bin, &profile, &cwd)
-                        {
-                            hints.push((profile, hint));
+                        let Some(bin) = binary else {
+                            continue;
+                        };
+                        match probe_account_hint(profile.provider, bin, &profile, &cwd) {
+                            Ok(hint) => hints.push((profile, hint)),
+                            Err(err) => tracing::warn!(
+                                %err,
+                                profile = %profile.id,
+                                "Could not check which account a CLI uses"
+                            ),
                         }
                     }
                     (statuses, claude_cli_path, hints)
@@ -384,38 +389,34 @@ impl SharedCliState {
 
     /// Starts the official standalone CLI installer for `provider`.
     pub fn install_cli(provider: ProviderId, cx: &mut App) -> bool {
-        if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
-            return false;
-        }
-        let custom = cx
-            .global::<SharedAgentProfiles>()
-            .config
-            .custom_binaries
-            .get(&provider)
-            .cloned();
-        let started = cx.update_global::<Self, _>(|state, _| {
-            let entry = state.cli_tasks.entry(provider).or_default();
-            if entry.running {
-                return false;
-            }
-            entry.running = true;
-            entry.action_label = tr!(
-                "agents.cli_cache.installing",
-                provider = provider.display_name()
-            );
-            entry.logs.clear();
-            entry.last_result = None;
-            spawn_install_cli(provider, custom, state.cli_task_tx.clone());
-            true
-        });
-        if started {
-            notify_all_windows(cx);
-        }
-        started
+        let label = tr!(
+            "agents.cli_cache.installing",
+            provider = provider.display_name()
+        );
+        Self::start_cli_task(provider, label, cx, |_, custom, events| {
+            spawn_install_cli(provider, custom, events);
+        })
     }
 
     /// Starts the in-app CLI updater for `provider`.
     pub fn update_cli(provider: ProviderId, cx: &mut App) -> bool {
+        let label = tr!(
+            "agents.cli_cache.updating",
+            provider = provider.display_name()
+        );
+        Self::start_cli_task(provider, label, cx, |status, custom, events| {
+            spawn_update_cli(provider, status, custom, events);
+        })
+    }
+
+    /// Runs `spawn` with the known status and the custom binary of `provider`, unless a task for
+    /// it is running. Returns whether it started.
+    fn start_cli_task(
+        provider: ProviderId,
+        action_label: String,
+        cx: &mut App,
+        spawn: impl FnOnce(Option<&CliStatus>, Option<PathBuf>, async_channel::Sender<CliTaskEvent>),
+    ) -> bool {
         if !cx.has_global::<Self>() || !cx.has_global::<SharedAgentProfiles>() {
             return false;
         }
@@ -426,19 +427,19 @@ impl SharedCliState {
             .get(&provider)
             .cloned();
         let started = cx.update_global::<Self, _>(|state, _| {
-            let status = state.cli_statuses.get(&provider).cloned();
             let entry = state.cli_tasks.entry(provider).or_default();
             if entry.running {
                 return false;
             }
             entry.running = true;
-            entry.action_label = tr!(
-                "agents.cli_cache.updating",
-                provider = provider.display_name()
-            );
+            entry.action_label = action_label;
             entry.logs.clear();
             entry.last_result = None;
-            spawn_update_cli(provider, status.as_ref(), custom, state.cli_task_tx.clone());
+            spawn(
+                state.cli_statuses.get(&provider),
+                custom,
+                state.cli_task_tx.clone(),
+            );
             true
         });
         if started {

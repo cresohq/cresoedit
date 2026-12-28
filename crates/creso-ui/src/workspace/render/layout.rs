@@ -1,8 +1,8 @@
 //! Workspace layout and resize handlers for the editor and side panels.
 
 use creso_core::{AppConfig, SidebarPosition};
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Axis, Context, Div, DragMoveEvent, InteractiveElement, IntoElement, ParentElement,
     StyleRefinement, Styled, div, px, rems,
 };
@@ -257,7 +257,7 @@ impl CresoWorkspace {
         )
     }
 
-    fn render_workspace_row() -> gpui_kit::Stateful<Div> {
+    fn render_workspace_row() -> creso_kit::Stateful<Div> {
         div()
             .id("workspace-main-row")
             .flex()
@@ -272,8 +272,8 @@ impl CresoWorkspace {
     fn render_dock_resizer(
         panel: ResizablePanel,
         on_left: bool,
-        border_color: gpui_kit::Hsla,
-        accent_color: gpui_kit::Hsla,
+        border_color: creso_kit::Hsla,
+        accent_color: creso_kit::Hsla,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let id = match panel {

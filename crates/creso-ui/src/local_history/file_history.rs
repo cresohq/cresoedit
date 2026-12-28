@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use creso_history::{HistoryStore, TimelineEntry};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::diff::{Diff, DiffFile, DiffMode, DiffState};
+use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
+use creso_kit::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div, px,
 };
@@ -117,7 +117,7 @@ impl CresoWorkspace {
                 .spawn(async move { reader.timeline(&lookup, TIMELINE_LIMIT) })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
-                let file_name = file_display_name(&path);
+                let file_name = creso_core::text::file_label(&path);
                 match entries {
                     Ok(entries) if !entries.is_empty() => {
                         ws.present_local_history_modal(
@@ -168,7 +168,7 @@ impl CresoWorkspace {
                 if !still_matching {
                     return;
                 }
-                let file_name = file_display_name(&abs_path);
+                let file_name = creso_core::text::file_label(&abs_path);
                 match entries {
                     Ok(entries) if !entries.is_empty() => {
                         let return_to = match ws.modal.active.take() {
@@ -644,14 +644,7 @@ impl CresoWorkspace {
     }
 }
 
-fn file_display_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
-fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {
+fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> creso_kit::Div {
     div()
         .size_full()
         .flex()
@@ -663,11 +656,11 @@ fn preview_note(note: &str, cx: &Context<'_, CresoWorkspace>) -> gpui_kit::Div {
 }
 
 trait SelectedSurface {
-    fn when_selected(self, selected: bool, surface: gpui_kit::Hsla) -> Self;
+    fn when_selected(self, selected: bool, surface: creso_kit::Hsla) -> Self;
 }
 
-impl SelectedSurface for gpui_kit::Stateful<gpui_kit::Div> {
-    fn when_selected(self, selected: bool, surface: gpui_kit::Hsla) -> Self {
+impl SelectedSurface for creso_kit::Stateful<creso_kit::Div> {
+    fn when_selected(self, selected: bool, surface: creso_kit::Hsla) -> Self {
         if selected { self.bg(surface) } else { self }
     }
 }

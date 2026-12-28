@@ -19,6 +19,7 @@ version_s_compared_with_the_current = "{count} version(s) · compared with the c
 agent_changes_undone = "Agent changes undone"
 before_the_first_recorded_change = "Before the first recorded change"
 changes_made_by_other_agents_or = "\nChanges made by other agents or by you afterwards are kept."
+changes_unknown = "changes unknown"
 earlier_version_restored = "Earlier version restored"
 late_conflicts = "{count} file(s) changed in the meantime and were left as they are."
 left_as_they_are = "\n\nLeft as they are:\n"

@@ -11,14 +11,14 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use creso_terminal::{TerminalMatch, TerminalSession, TerminalText, find_matches};
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{InputEvent, InputState, MoveDown, MoveUp};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::input::{InputEvent, InputState, MoveDown, MoveUp};
+use creso_kit::{
     AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
     div, rems,
 };
+use creso_terminal::{TerminalMatch, TerminalSession, TerminalText, find_matches};
 
 use super::TerminalView;
 use creso_ui_shared::actions::{
@@ -299,7 +299,7 @@ impl TerminalView {
             .map_or_else(Vec::new, |find| find.matches.hits_on_row(text_row))
     }
 
-    pub(super) fn render_find_bar(&self, cx: &Context<'_, Self>) -> Option<gpui_kit::AnyElement> {
+    pub(super) fn render_find_bar(&self, cx: &Context<'_, Self>) -> Option<creso_kit::AnyElement> {
         let find = self.find.as_ref()?;
         let theme = cx.theme();
         Some(
@@ -401,8 +401,8 @@ impl TerminalView {
     }
 
     /// Whether the find bar's field has the keyboard focus.
-    pub fn find_has_focus(&self, window: &Window, cx: &gpui_kit::App) -> bool {
-        use gpui_kit::Focusable as _;
+    pub fn find_has_focus(&self, window: &Window, cx: &creso_kit::App) -> bool {
+        use creso_kit::Focusable as _;
         self.find
             .as_ref()
             .is_some_and(|find| find.query.focus_handle(cx).is_focused(window))

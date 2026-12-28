@@ -10,9 +10,9 @@ use super::{CresoWorkspace, inline_prompt_placement};
 use crate::actions::SidebarDuplicateSelected;
 use crate::workspace::unsaved::plan::LeaveReason;
 use creso_core::{Document, DocumentId, DropZone, OpenOutcome, PaneId};
+use creso_kit::component::input::{InputEvent, InputState};
+use creso_kit::{AppContext, Context, Window};
 use creso_projects::{create_directory, create_file, move_entry_into_dir, rename_entry};
-use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext, Context, Window};
 use tracing::error;
 
 /// Computes the byte length of the filename stem (before the last `.` extension) so inline rename

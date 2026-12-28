@@ -3,7 +3,7 @@
 
 use creso_core::snippets::{ensure_user_snippet_file, user_snippets_dir};
 use creso_core::{Document, LanguageId};
-use gpui_kit::{Context, Window};
+use creso_kit::{Context, Window};
 
 use crate::workspace::CresoWorkspace;
 

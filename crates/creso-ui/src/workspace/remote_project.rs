@@ -6,10 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_ssh::registry;
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _, Task, Window,
 };
+use creso_ssh::registry;
 
 use super::CresoWorkspace;
 use super::session::RestoredTabs;

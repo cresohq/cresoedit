@@ -25,6 +25,7 @@ mod keybindings;
 pub(crate) use keybindings::ShortcutLookup;
 mod language_tools;
 mod languages;
+mod manage_page;
 mod mcp_servers;
 mod message_times;
 mod modified;
@@ -48,16 +49,16 @@ mod speech;
 mod tasks;
 mod updates;
 
-use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme,
     input::{Input, InputEvent, InputState},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, StatefulInteractiveElement, Styled, Subscription, div,
     prelude::FluentBuilder as _, px, relative, rems,
 };
+use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
@@ -144,7 +145,7 @@ pub(crate) struct SettingsModalState {
 pub(crate) fn page_opened(
     ws: &mut CresoWorkspace,
     category: SettingsCategory,
-    window: &mut gpui_kit::Window,
+    window: &mut creso_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     match category {
@@ -178,7 +179,7 @@ pub(crate) fn page_opened(
 
 /// The search field, which prepares the sections a search shows (lazy reads, the API key form).
 pub(crate) fn search_input(
-    window: &mut gpui_kit::Window,
+    window: &mut creso_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) -> (Entity<InputState>, Subscription) {
     let search_input = cx.new(|cx| {
@@ -195,7 +196,7 @@ pub(crate) fn search_input(
             if !matches!(event, InputEvent::Change) {
                 return;
             }
-            if let Some(crate::modals::ActiveModal::Settings(state)) = &mut ws.modal.active {
+            if let Some(state) = ws.modal.settings_mut() {
                 state.search_scope = None;
                 if state.show_modified {
                     cx.notify();
@@ -212,7 +213,7 @@ pub(crate) fn search_input(
 fn prepare_search(
     ws: &mut CresoWorkspace,
     input: &Entity<InputState>,
-    window: &mut gpui_kit::Window,
+    window: &mut creso_kit::Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
     let query = input.read(cx).value();

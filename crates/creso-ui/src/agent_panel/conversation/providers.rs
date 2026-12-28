@@ -1,10 +1,10 @@
 use creso_agents::{LocalSessionId, ProviderId};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
+use creso_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_registry::AgentRegistry;
@@ -26,7 +26,7 @@ impl AgentPanelView {
         if targets.is_empty() {
             return div()
                 .text_xs()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(creso_kit::FontWeight::SEMIBOLD)
                 .text_color(cx.theme().foreground)
                 .child(current.display_name())
                 .into_any_element();

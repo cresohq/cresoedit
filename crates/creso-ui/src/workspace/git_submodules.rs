@@ -2,14 +2,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use creso_core::{ROOT_REPO_KEY, WorkspaceGitPanelState};
 use creso_git::{BranchInfo, GitRepo, RepoSummary};
-use gpui_kit::component::input::TextareaState;
-use gpui_kit::{App, Context, Entity, Window};
+use creso_kit::component::input::TextareaState;
+use creso_kit::{App, Context, Entity, Window};
 
 use super::CresoWorkspace;
 use super::git_selection::ordered_git_keys;
+use super::state::GitWorkspaceState;
 use crate::git_panel::submodules::{
     SubmoduleGitState, SubmoduleRefreshSnapshot, pick_repo_root_for_file,
     total_workspace_git_changes,
@@ -36,26 +38,53 @@ impl CresoWorkspace {
             .is_some_and(|repo| repo.root() == root)
     }
 
-    /// Returns `true` if `root` matches either the primary repository or any discovered submodule.
-    pub(crate) fn has_git_repo(&self, root: &Path) -> bool {
-        self.is_root_git_repo(root)
-            || self
-                .git
-                .submodules
-                .iter()
-                .any(|sub| sub.repo.root() == root)
-    }
-
-    /// Resolves a cloned [`GitRepo`] handle for either the primary repo or a submodule by root.
-    pub(crate) fn git_repo_for_root(&self, root: &Path) -> Option<GitRepo> {
-        if self.is_root_git_repo(root) {
-            return self.git.repo.clone();
-        }
+    /// The discovered submodule rooted at `root`.
+    pub(crate) fn submodule_for_root(&self, root: &Path) -> Option<&SubmoduleGitState> {
         self.git
             .submodules
             .iter()
             .find(|sub| sub.repo.root() == root)
-            .map(|sub| sub.repo.clone())
+    }
+
+    /// The part of the state of the repository rooted at `root`, read with `primary` from the
+    /// workspace's own repository or with `submodule` from a submodule.
+    pub(super) fn git_state_for_root<'a, T>(
+        &'a self,
+        root: &Path,
+        primary: impl FnOnce(&'a GitWorkspaceState) -> T,
+        submodule: impl FnOnce(&'a SubmoduleGitState) -> T,
+    ) -> Option<T> {
+        if self.is_root_git_repo(root) {
+            return Some(primary(&self.git));
+        }
+        self.submodule_for_root(root).map(submodule)
+    }
+
+    /// Mutable counterpart of [`Self::git_state_for_root`].
+    pub(super) fn git_state_mut_for_root<'a, T>(
+        &'a mut self,
+        root: &Path,
+        primary: impl FnOnce(&'a mut GitWorkspaceState) -> T,
+        submodule: impl FnOnce(&'a mut SubmoduleGitState) -> T,
+    ) -> Option<T> {
+        if self.is_root_git_repo(root) {
+            return Some(primary(&mut self.git));
+        }
+        self.git
+            .submodules
+            .iter_mut()
+            .find(|sub| sub.repo.root() == root)
+            .map(submodule)
+    }
+
+    /// Returns `true` if `root` matches either the primary repository or any discovered submodule.
+    pub(crate) fn has_git_repo(&self, root: &Path) -> bool {
+        self.is_root_git_repo(root) || self.submodule_for_root(root).is_some()
+    }
+
+    /// Resolves a cloned [`GitRepo`] handle for either the primary repo or a submodule by root.
+    pub(crate) fn git_repo_for_root(&self, root: &Path) -> Option<GitRepo> {
+        self.git_state_for_root(root, |git| git.repo.clone(), |sub| Some(sub.repo.clone()))?
     }
 
     /// Resolves the deepest Git repository (submodule before parent) that owns `file_path`.
@@ -76,77 +105,55 @@ impl CresoWorkspace {
 
     /// Returns the status summary for the repository rooted at `root`.
     pub(crate) fn git_summary_for_root(&self, root: &Path) -> Option<&RepoSummary> {
-        if self.is_root_git_repo(root) {
-            return self.git.summary.as_deref();
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| &*sub.summary)
+        self.git_state_for_root(
+            root,
+            |git| git.summary.as_deref(),
+            |sub| Some(&*sub.summary),
+        )?
     }
 
     /// Mutable status summary for the repository rooted at `root` (optimistic UI updates).
     pub(crate) fn git_summary_mut_for_root(&mut self, root: &Path) -> Option<&mut RepoSummary> {
-        if self.is_root_git_repo(root) {
-            // Copy-on-write: only clones while a remote snapshot still shares the summary.
-            return self.git.summary.as_mut().map(std::sync::Arc::make_mut);
-        }
-        self.git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| std::sync::Arc::make_mut(&mut sub.summary))
+        // Copy-on-write: only clones while a remote snapshot still shares the summary.
+        self.git_state_mut_for_root(
+            root,
+            |git| git.summary.as_mut().map(Arc::make_mut),
+            |sub| Some(Arc::make_mut(&mut sub.summary)),
+        )?
     }
 
     /// Replaces the status summary for the repository rooted at `root`.
     pub(crate) fn set_git_summary_for_root(&mut self, root: &Path, summary: RepoSummary) {
+        let summary = Arc::new(summary);
         if self.is_root_git_repo(root) {
-            self.git.summary = Some(std::sync::Arc::new(summary));
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.summary = std::sync::Arc::new(summary);
+            self.git.summary = Some(summary);
+        } else {
+            self.git_state_mut_for_root(root, |_| (), |sub| sub.summary = summary);
         }
     }
 
     /// Returns the branch list for the repository rooted at `root`.
     pub(crate) fn git_branches_for_root(&self, root: &Path) -> &[BranchInfo] {
-        if self.is_root_git_repo(root) {
-            return &self.git.branches;
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .map_or(&[], |sub| sub.branches.as_slice())
+        self.git_state_for_root(
+            root,
+            |git| git.branches.as_slice(),
+            |sub| sub.branches.as_slice(),
+        )
+        .unwrap_or_default()
     }
 
     /// Returns the commit message [`TextareaState`] entity for the repository rooted at `root`.
     pub(crate) fn git_commit_input_for_root(&self, root: &Path) -> Option<&Entity<TextareaState>> {
-        if self.is_root_git_repo(root) {
-            return Some(&self.git.commit_input);
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| &sub.commit_input)
+        self.git_state_for_root(root, |git| &git.commit_input, |sub| &sub.commit_input)
     }
 
     /// Returns the operation status for the repository rooted at `root`.
     pub(crate) fn git_operation_status_for_root(&self, root: &Path) -> Option<&GitOperationStatus> {
-        if self.is_root_git_repo(root) {
-            return self.git.operation_status.as_ref();
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .and_then(|sub| sub.operation_status.as_ref())
+        self.git_state_for_root(
+            root,
+            |git| git.operation_status.as_ref(),
+            |sub| sub.operation_status.as_ref(),
+        )?
     }
 
     /// Updates the operation status for the repository rooted at `root`.
@@ -155,29 +162,21 @@ impl CresoWorkspace {
         root: &Path,
         status: Option<GitOperationStatus>,
     ) {
-        if self.is_root_git_repo(root) {
-            self.git.operation_status = status;
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.operation_status = status;
+        if let Some(slot) = self.git_state_mut_for_root(
+            root,
+            |git| &mut git.operation_status,
+            |sub| &mut sub.operation_status,
+        ) {
+            *slot = status;
         }
     }
 
     /// Switches Changes vs History tab for the repository rooted at `root`.
     pub(crate) fn set_git_panel_section_for_root(&mut self, root: &Path, section: GitPanelSection) {
-        if self.is_root_git_repo(root) {
-            self.git.section = section;
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
+        if let Some(slot) =
+            self.git_state_mut_for_root(root, |git| &mut git.section, |sub| &mut sub.section)
         {
-            sub.section = section;
+            *slot = section;
         }
     }
 
@@ -197,14 +196,11 @@ impl CresoWorkspace {
 
     /// Returns the per-repo key (`""` for root, relative forward-slash path for a submodule).
     fn git_repo_state_key(&self, root: &Path) -> Option<String> {
-        if self.is_root_git_repo(root) {
-            return Some(ROOT_REPO_KEY.to_owned());
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| sub.rel_path.clone())
+        self.git_state_for_root(
+            root,
+            |_| ROOT_REPO_KEY.to_owned(),
+            |sub| sub.rel_path.clone(),
+        )
     }
 
     /// Restores the saved root collapse flags for the currently discovered workspace repository.
@@ -240,52 +236,49 @@ impl CresoWorkspace {
         self.persist_config_async(cx);
     }
 
+    /// Flips the collapse flag `flag` of the repository rooted at `root` and persists it per
+    /// workspace with `save`.
+    fn toggle_git_collapse(
+        &mut self,
+        root: &Path,
+        flag: impl FnOnce(&mut GitPanelCollapseState) -> &mut bool,
+        save: impl FnOnce(&mut WorkspaceGitPanelState, &str, bool),
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(repo_key) = self.git_repo_state_key(root) else {
+            return;
+        };
+        let Some(collapse) =
+            self.git_state_mut_for_root(root, |git| &mut git.collapse, |sub| &mut sub.collapse)
+        else {
+            return;
+        };
+        let flag = flag(collapse);
+        *flag = !*flag;
+        let collapsed = *flag;
+        self.update_workspace_git_panel_state(cx, |state| save(state, &repo_key, collapsed));
+    }
+
     /// Toggles collapsed state for a repository section in multi-repo Git view and persists it per
     /// workspace.
     pub(crate) fn toggle_git_repo_collapsed(&mut self, root: &Path, cx: &mut Context<'_, Self>) {
-        let collapsed = if self.is_root_git_repo(root) {
-            self.git.collapse.root_collapsed = !self.git.collapse.root_collapsed;
-            Some(self.git.collapse.root_collapsed)
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.collapse.root_collapsed = !sub.collapse.root_collapsed;
-            Some(sub.collapse.root_collapsed)
-        } else {
-            None
-        };
-        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
-            self.update_workspace_git_panel_state(cx, |state| {
-                state.set_repo_collapsed(&repo_key, collapsed);
-            });
-        }
+        self.toggle_git_collapse(
+            root,
+            |collapse| &mut collapse.root_collapsed,
+            WorkspaceGitPanelState::set_repo_collapsed,
+            cx,
+        );
     }
 
     /// Toggles the Stashes drawer collapse state for the repository rooted at `root` and persists
     /// it per workspace.
     pub(crate) fn toggle_git_stashes_collapsed(&mut self, root: &Path, cx: &mut Context<'_, Self>) {
-        let collapsed = if self.is_root_git_repo(root) {
-            self.git.collapse.stashes_collapsed = !self.git.collapse.stashes_collapsed;
-            Some(self.git.collapse.stashes_collapsed)
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.collapse.stashes_collapsed = !sub.collapse.stashes_collapsed;
-            Some(sub.collapse.stashes_collapsed)
-        } else {
-            None
-        };
-        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
-            self.update_workspace_git_panel_state(cx, |state| {
-                state.set_stashes_collapsed(&repo_key, collapsed);
-            });
-        }
+        self.toggle_git_collapse(
+            root,
+            |collapse| &mut collapse.stashes_collapsed,
+            WorkspaceGitPanelState::set_stashes_collapsed,
+            cx,
+        );
     }
 
     /// Toggles the inline `SUBMODULES (n)` group collapse state for the repository rooted at
@@ -295,25 +288,12 @@ impl CresoWorkspace {
         root: &Path,
         cx: &mut Context<'_, Self>,
     ) {
-        let collapsed = if self.is_root_git_repo(root) {
-            self.git.collapse.submodules_collapsed = !self.git.collapse.submodules_collapsed;
-            Some(self.git.collapse.submodules_collapsed)
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.collapse.submodules_collapsed = !sub.collapse.submodules_collapsed;
-            Some(sub.collapse.submodules_collapsed)
-        } else {
-            None
-        };
-        if let (Some(repo_key), Some(collapsed)) = (self.git_repo_state_key(root), collapsed) {
-            self.update_workspace_git_panel_state(cx, |state| {
-                state.set_submodules_collapsed(&repo_key, collapsed);
-            });
-        }
+        self.toggle_git_collapse(
+            root,
+            |collapse| &mut collapse.submodules_collapsed,
+            WorkspaceGitPanelState::set_submodules_collapsed,
+            cx,
+        );
     }
 
     /// Reorders repository sections in multi-repo view by dropping `source_key` onto `target_key`,
@@ -354,14 +334,7 @@ impl CresoWorkspace {
 
     /// Returns the current Changes selection set for the repository rooted at `root`.
     pub(crate) fn git_selected_for_root(&self, root: &Path) -> Option<&HashSet<GitChangeKey>> {
-        if self.is_root_git_repo(root) {
-            return Some(&self.git.selected);
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| &sub.selected)
+        self.git_state_for_root(root, |git| &git.selected, |sub| &sub.selected)
     }
 
     /// Returns mutable access to the Changes selection set for the repository rooted at `root`.
@@ -369,26 +342,16 @@ impl CresoWorkspace {
         &mut self,
         root: &Path,
     ) -> Option<&mut HashSet<GitChangeKey>> {
-        if self.is_root_git_repo(root) {
-            return Some(&mut self.git.selected);
-        }
-        self.git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-            .map(|sub| &mut sub.selected)
+        self.git_state_mut_for_root(root, |git| &mut git.selected, |sub| &mut sub.selected)
     }
 
     /// Returns the selection anchor for the repository rooted at `root`.
     pub(crate) fn git_selection_anchor_for_root(&self, root: &Path) -> Option<&GitChangeKey> {
-        if self.is_root_git_repo(root) {
-            return self.git.selection_anchor.as_ref();
-        }
-        self.git
-            .submodules
-            .iter()
-            .find(|sub| sub.repo.root() == root)
-            .and_then(|sub| sub.selection_anchor.as_ref())
+        self.git_state_for_root(
+            root,
+            |git| git.selection_anchor.as_ref(),
+            |sub| sub.selection_anchor.as_ref(),
+        )?
     }
 
     /// Updates the selection anchor for the repository rooted at `root`.
@@ -397,15 +360,12 @@ impl CresoWorkspace {
         root: &Path,
         anchor: Option<GitChangeKey>,
     ) {
-        if self.is_root_git_repo(root) {
-            self.git.selection_anchor = anchor;
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.selection_anchor = anchor;
+        if let Some(slot) = self.git_state_mut_for_root(
+            root,
+            |git| &mut git.selection_anchor,
+            |sub| &mut sub.selection_anchor,
+        ) {
+            *slot = anchor;
         }
     }
 
@@ -415,28 +375,22 @@ impl CresoWorkspace {
         root: &Path,
         pending: Option<PendingDiscard>,
     ) {
-        if self.is_root_git_repo(root) {
-            self.git.pending_discard = pending;
-        } else if let Some(sub) = self
-            .git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-        {
-            sub.pending_discard = pending;
+        if let Some(slot) = self.git_state_mut_for_root(
+            root,
+            |git| &mut git.pending_discard,
+            |sub| &mut sub.pending_discard,
+        ) {
+            *slot = pending;
         }
     }
 
     /// Takes the pending discard confirmation for the repository rooted at `root`.
     pub(crate) fn take_pending_discard_for_root(&mut self, root: &Path) -> Option<PendingDiscard> {
-        if self.is_root_git_repo(root) {
-            return self.git.pending_discard.take();
-        }
-        self.git
-            .submodules
-            .iter_mut()
-            .find(|sub| sub.repo.root() == root)
-            .and_then(|sub| sub.pending_discard.take())
+        self.git_state_mut_for_root(
+            root,
+            |git| git.pending_discard.take(),
+            |sub| sub.pending_discard.take(),
+        )?
     }
 
     /// Returns `true` if either the primary repository or any submodule has a configured upstream.
@@ -553,13 +507,13 @@ impl CresoWorkspace {
                 existing.identity = snap.identity;
                 // Replaced only on change: the Git panel redraws when these pointers change.
                 if summary_changed {
-                    existing.summary = std::sync::Arc::new(snap.summary);
+                    existing.summary = Arc::new(snap.summary);
                 }
                 if history_changed {
-                    existing.history = std::sync::Arc::new(snap.history);
+                    existing.history = Arc::new(snap.history);
                 }
                 if stashes_changed {
-                    existing.stashes = std::sync::Arc::new(snap.stashes);
+                    existing.stashes = Arc::new(snap.stashes);
                 }
                 existing.selected.retain(|key| valid.contains(key));
                 if existing
@@ -587,11 +541,11 @@ impl CresoWorkspace {
                 next.push(SubmoduleGitState {
                     rel_path: snap.rel_path,
                     repo: snap.repo,
-                    summary: std::sync::Arc::new(snap.summary),
+                    summary: Arc::new(snap.summary),
                     branches: snap.branches,
                     identity: snap.identity,
-                    history: std::sync::Arc::new(snap.history),
-                    stashes: std::sync::Arc::new(snap.stashes),
+                    history: Arc::new(snap.history),
+                    stashes: Arc::new(snap.stashes),
                     section: GitPanelSection::Changes,
                     collapse,
                     commit_input,

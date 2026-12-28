@@ -5,14 +5,12 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use creso_agents::ProviderId;
 use serde_json::json;
 
-use super::{
-    AppRouterState, authenticate, dispatch_command, shutting_down_response, unauthorized_response,
-};
+use super::{AppRouterState, SignedIn, SignedJson, dispatch_command, shutting_down_response};
 
 #[cfg(test)]
 mod tests;
@@ -23,13 +21,9 @@ const MODELS_TIMEOUT: Duration = Duration::from_secs(45);
 
 pub(super) async fn handle_create_chat(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
     Path(workspace_id): Path<String>,
-    Json(req): Json<CreateChatRequest>,
+    SignedJson(req): SignedJson<CreateChatRequest>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     dispatch_command(
         &state.bridge,
         RemoteCommand::CreateChat {
@@ -47,12 +41,9 @@ pub(super) async fn handle_create_chat(
 /// once on the host; later ones reuse the cached list.
 pub(super) async fn handle_provider_models(
     State(state): State<Arc<AppRouterState>>,
-    headers: HeaderMap,
+    _: SignedIn,
     Path((workspace_id, provider)): Path<(String, ProviderId)>,
 ) -> Response {
-    if authenticate(&state.bridge, &headers).is_none() {
-        return unauthorized_response();
-    }
     let (reply, result) = ProviderModelsReply::new();
     let sent = state
         .bridge

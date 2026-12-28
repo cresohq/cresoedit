@@ -256,23 +256,6 @@ fn maps_available_commands_update() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
-fn raw_output_content_blocks_show_their_text() {
-    let blocks = json!([{ "type": "text", "text": "line one" }, { "type": "text", "text": "two" }]);
-    assert_eq!(
-        crate::protocol::mcp_call::result_preview(&blocks),
-        "line one\ntwo"
-    );
-    assert_eq!(
-        crate::protocol::mcp_call::result_preview(&json!("plain")),
-        "plain"
-    );
-    assert_eq!(
-        crate::protocol::mcp_call::result_preview(&json!({ "exit": 0 })),
-        r#"{"exit":0}"#
-    );
-}
-
-#[test]
 fn documented_permission_request_without_kind_does_not_auto_approve()
 -> Result<(), Box<dyn std::error::Error>> {
     let frame: Value =

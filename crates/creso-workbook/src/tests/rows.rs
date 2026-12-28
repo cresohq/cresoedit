@@ -115,6 +115,17 @@ fn inserts_rows_and_shifts_the_rest() -> TestResult {
         !session.insert_row(0, 50, false)?,
         "nothing below row 50 moves"
     );
+    session.undo();
+    assert_eq!(
+        column(&session, 0, 0..6),
+        ["Name", "Cherry", "Apple", "Banana", "apricot", ""]
+    );
+    assert!(!session.is_dirty());
+    session.redo();
+    assert_eq!(
+        column(&session, 0, 0..6),
+        ["Name", "Cherry", "", "Apple", "Banana", "apricot"]
+    );
     session.set_cells(0, &[(2, 0, "Date".into())])?;
     let bytes = session.save_job()?.build()?;
     let xml = entry(&bytes, "xl/worksheets/sheet1.xml").ok_or("sheet")?;

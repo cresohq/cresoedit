@@ -96,7 +96,7 @@ impl GitRepo {
 
         let tracked_specs: Vec<String> = stats.keys().map(|path| literal_pathspec(path)).collect();
         if !tracked_specs.is_empty() {
-            let numstat = self.read_tracked_numstat(&tracked_specs);
+            let numstat = self.read_tracked_numstat(&tracked_specs)?;
             for (path, (additions, deletions, is_binary)) in numstat {
                 if let Some(stat) = stats.get_mut(&path) {
                     stat.additions = additions;
@@ -129,12 +129,15 @@ impl GitRepo {
         Ok(stats)
     }
 
-    fn read_tracked_numstat(&self, pathspecs: &[String]) -> BTreeMap<String, (usize, usize, bool)> {
+    fn read_tracked_numstat(
+        &self,
+        pathspecs: &[String],
+    ) -> Result<BTreeMap<String, (usize, usize, bool)>, GitError> {
         let mut head_args: Vec<&str> =
             vec!["diff", "--numstat", "--no-renames", "-z", "HEAD", "--"];
         head_args.extend(pathspecs.iter().map(String::as_str));
         if let Ok(raw) = self.run_git(&head_args) {
-            return parse_numstat_z(&raw);
+            return Ok(parse_numstat_z(&raw));
         }
 
         // Unborn repository (no HEAD yet): combine staged and unstaged numstat.
@@ -146,20 +149,18 @@ impl GitRepo {
             }
             args.push("--");
             args.extend(pathspecs.iter().map(String::as_str));
-            if let Ok(raw) = self.run_git(&args) {
-                for (path, (add, del, bin)) in parse_numstat_z(&raw) {
-                    combined
-                        .entry(path)
-                        .and_modify(|(a, d, b)| {
-                            *a = a.saturating_add(add);
-                            *d = d.saturating_add(del);
-                            *b |= bin;
-                        })
-                        .or_insert((add, del, bin));
-                }
+            for (path, (add, del, bin)) in parse_numstat_z(&self.run_git(&args)?) {
+                combined
+                    .entry(path)
+                    .and_modify(|(a, d, b)| {
+                        *a = a.saturating_add(add);
+                        *d = d.saturating_add(del);
+                        *b |= bin;
+                    })
+                    .or_insert((add, del, bin));
             }
         }
-        combined
+        Ok(combined)
     }
 }
 

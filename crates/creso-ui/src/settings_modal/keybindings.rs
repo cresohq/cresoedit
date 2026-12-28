@@ -4,10 +4,9 @@ use crate::actions::{
     KeyStyle, SHORTCUT_SPECS, ShortcutSpec, effective_keys, keystroke_to_binding_string,
     resolve_binding, same_binding,
 };
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
+use creso_kit::component::ActiveTheme;
+use creso_kit::{
     Context, Div, Focusable, InputPreference, KeystrokeEvent, ParentElement, Styled, Subscription,
     Window, div,
 };
@@ -79,7 +78,7 @@ impl CresoWorkspace {
                 if this.capture_settings_shortcut_recording(event, window, cx) {
                     return;
                 }
-                if let Some(ActiveModal::Settings(settings)) = &mut this.modal.active
+                if let Some(settings) = this.modal.settings_mut()
                     && settings.shortcut_lookup.active()
                     && settings.focus_handle.is_rendered(window)
                     && settings.shortcut_lookup.intercept(&event.keystroke, cx)
@@ -99,7 +98,7 @@ impl CresoWorkspace {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(ActiveModal::Settings(settings)) = &self.modal.active else {
+        let Some(settings) = self.modal.settings() else {
             return false;
         };
         let Some(recording) = settings.recording_shortcut.as_ref() else {
@@ -130,7 +129,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(ActiveModal::Settings(settings)) = &self.modal.active else {
+        let Some(settings) = self.modal.settings() else {
             return;
         };
         let search = &settings.search_input;

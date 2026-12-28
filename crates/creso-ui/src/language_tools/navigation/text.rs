@@ -13,15 +13,6 @@ const PREVIEW_LEAD_BYTES: usize = 60;
 /// Marks a line cut at the start.
 const ELLIPSIS: &str = "…";
 
-/// `offset` clamped to `text` and moved back to a character boundary.
-pub(crate) fn floor_boundary(text: &str, offset: usize) -> usize {
-    let mut offset = offset.min(text.len());
-    while offset > 0 && !text.is_char_boundary(offset) {
-        offset -= 1;
-    }
-    offset
-}
-
 /// Start offsets of the lines of one text, for many lookups in the same file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LineIndex {
@@ -74,7 +65,7 @@ pub(crate) struct Place {
 
 /// The place of `offset` in `text`, clamped to the text and to a character boundary.
 pub(crate) fn place(text: &str, index: &LineIndex, offset: usize) -> Place {
-    let offset = floor_boundary(text, offset);
+    let offset = text.floor_char_boundary(offset);
     let line = index.line(offset);
     let line_range = index.line_range(text, line);
     let start = line_range.start.min(offset);
@@ -101,8 +92,10 @@ pub(crate) struct LinePreview {
 pub(crate) fn line_preview(text: &str, place: &Place, range: &Range<usize>) -> LinePreview {
     let line = text.get(place.line_range.clone()).unwrap_or_default();
     let base = place.line_range.start;
-    let start = floor_boundary(line, range.start.saturating_sub(base));
-    let end = floor_boundary(line, range.end.saturating_sub(base)).max(start);
+    let start = line.floor_char_boundary(range.start.saturating_sub(base));
+    let end = line
+        .floor_char_boundary(range.end.saturating_sub(base))
+        .max(start);
     preview_of(line, start..end)
 }
 
@@ -111,9 +104,9 @@ pub(crate) fn preview_of(line: &str, mark: Range<usize>) -> LinePreview {
     let indent = line.len() - line.trim_start().len();
     let mut from = indent.min(mark.start);
     if mark.start.saturating_sub(from) > MAX_PREVIEW_BYTES - PREVIEW_LEAD_BYTES {
-        from = floor_boundary(line, mark.start.saturating_sub(PREVIEW_LEAD_BYTES));
+        from = line.floor_char_boundary(mark.start.saturating_sub(PREVIEW_LEAD_BYTES));
     }
-    let to = floor_boundary(line, from + MAX_PREVIEW_BYTES).max(from);
+    let to = line.floor_char_boundary(from + MAX_PREVIEW_BYTES).max(from);
     let shown = line.get(from..to).unwrap_or_default().trim_end();
     let prefix = if from > indent { ELLIPSIS } else { "" };
     let text = format!("{prefix}{shown}");
@@ -128,8 +121,10 @@ pub(crate) fn preview_of(line: &str, mark: Range<usize>) -> LinePreview {
 
 /// Characters of `range` on its first line, to select when a row opens.
 pub(crate) fn selected_chars(text: &str, place: &Place, range: &Range<usize>) -> u32 {
-    let start = floor_boundary(text, range.start);
-    let end = floor_boundary(text, range.end.min(place.line_range.end)).max(start);
+    let start = text.floor_char_boundary(range.start);
+    let end = text
+        .floor_char_boundary(range.end.min(place.line_range.end))
+        .max(start);
     text.get(start..end).map_or(0, |part| {
         u32::try_from(part.chars().count()).unwrap_or(u32::MAX)
     })

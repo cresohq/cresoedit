@@ -2,11 +2,11 @@
 //!
 //! Programs that asked for the mouse get it first (see [`super::mouse_report`]).
 
-use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSnapshot};
-use gpui_kit::{
+use creso_kit::{
     Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent,
     Window,
 };
+use creso_terminal::{TerminalCellPos, TerminalSelectionRange, TerminalSnapshot};
 
 use super::grid::clamp_f32_to_scroll_lines;
 use super::mouse_report::{PressRoute, wheel_lines};

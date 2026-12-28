@@ -100,6 +100,25 @@ fn the_archive_replaces_the_program_folder_and_nothing_else() -> TestResult {
 }
 
 #[test]
+fn the_rest_of_an_interrupted_update_does_not_block_the_next_one() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let prefix = dir.path().join("prefix");
+    install_old(&prefix)?;
+    write(&prefix.join("lib/.cresoedit.previous/cresoedit"), "older")?;
+
+    let tree = dir.path().join("tree");
+    write(&tree.join("cresoedit/lib/cresoedit/cresoedit"), "new")?;
+    let (staging, archive) = pack(dir.path(), &tree)?;
+
+    let payload = prefix.join("lib/cresoedit");
+    replace_payload(&archive, &staging, &payload)?;
+
+    assert_eq!(fs::read_to_string(payload.join("cresoedit"))?, "new");
+    assert!(!prefix.join("lib/.cresoedit.previous").exists());
+    Ok(())
+}
+
+#[test]
 fn an_archive_without_the_program_leaves_the_installation_alone() -> TestResult {
     let dir = tempfile::tempdir()?;
     let prefix = dir.path().join("prefix");

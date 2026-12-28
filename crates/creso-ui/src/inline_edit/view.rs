@@ -1,10 +1,10 @@
 //! The prompt field of an inline edit: the instruction, progress, notes, and the Accept and
 //! Reject buttons. A thin view: the workspace keeps the state and pushes a [`ViewModel`].
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Enter, Escape, Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, spinner::Spinner};
-use gpui_kit::{
+use creso_kit::component::button::{Button, ButtonVariants as _};
+use creso_kit::component::input::{Enter, Escape, Input, InputEvent, InputState};
+use creso_kit::component::{ActiveTheme as _, IconName, Sizable as _, spinner::Spinner};
+use creso_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, Styled as _, Subscription, Window, div,
     px, rems,
@@ -117,7 +117,7 @@ impl InlineEditView {
         self.input.update(cx, |input, cx| input.focus(window, cx));
     }
 
-    fn status(&self, cx: &Context<'_, Self>) -> gpui_kit::AnyElement {
+    fn status(&self, cx: &Context<'_, Self>) -> creso_kit::AnyElement {
         let theme = cx.theme();
         let agent = &self.model.agent;
         let line = div()
@@ -166,7 +166,7 @@ impl InlineEditView {
         line.child(div().truncate().child(text)).into_any_element()
     }
 
-    fn buttons(&self, cx: &Context<'_, Self>) -> gpui_kit::Div {
+    fn buttons(&self, cx: &Context<'_, Self>) -> creso_kit::Div {
         let escape = shortcut_text("{key:escape}");
         let row = div().flex().items_center().gap_1().flex_shrink_0();
         match self.model.phase {

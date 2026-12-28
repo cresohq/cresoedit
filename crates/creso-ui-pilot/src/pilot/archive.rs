@@ -5,8 +5,8 @@
 //! background one after another, in click order. A failed save shows the error and reloads
 //! both lists from disk.
 
+use creso_kit::Context;
 use creso_pilot::{ArchiveOp, IssueResult, MAX_RESULTS, apply_archive_op};
-use gpui_kit::Context;
 
 use super::project::PilotProject;
 
@@ -123,8 +123,9 @@ impl PilotProject {
         cx.spawn(async move |this, cx| {
             let (results, archive) = task.await;
             let _ = this.update(cx, |pilot, cx| {
-                if let Ok(results) = results {
-                    pilot.results = results;
+                match results {
+                    Ok(results) => pilot.results = results,
+                    Err(err) => tracing::warn!(%err, "Could not read the Pilot results"),
                 }
                 pilot.archive = archive.map_or(ArchiveState::Failed, ArchiveState::Loaded);
                 pilot.changed(cx);

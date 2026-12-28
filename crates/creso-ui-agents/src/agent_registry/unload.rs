@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{App, BorrowAppContext, Task};
+use creso_kit::{App, BorrowAppContext, Task};
 
 use super::delegation::RunHost;
 use super::{AgentRegistry, StoreLoadState, WorkspaceAgentRuntime, normalize_workspace_path};

@@ -57,7 +57,7 @@ fn parses_every_change_type() -> Result<(), String> {
             ..
         }
     ));
-    assert_eq!(at(10)?.area(), "Routine");
+    assert!(matches!(at(10)?, ChangeRequest::Routine { .. }));
     Ok(())
 }
 

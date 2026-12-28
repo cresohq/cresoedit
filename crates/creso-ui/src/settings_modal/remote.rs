@@ -13,13 +13,13 @@ pub(crate) use self::firewall::{
 };
 
 use creso_core::{MIN_REMOTE_PORT, RemoteBindMode};
-use gpui_kit::component::{
+use creso_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu, PopupMenuItem},
 };
-use gpui_kit::{
+use creso_kit::{
     AppContext, Context, Div, Entity, IntoElement, ParentElement, Styled, Subscription, Window, div,
 };
 
@@ -93,17 +93,13 @@ impl CresoWorkspace {
             &["remote server", "mobile", "phone", "toggle"],
             |label| {
                 let enabled = self.config.remote.enabled;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.remote.serve_the_mobile_web_companion_for"),
-                    Self::render_switch(
-                        "settings-remote-enabled",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_remote_enabled,
-                    ),
+                    "settings-remote-enabled",
+                    enabled,
                     cx,
+                    Self::toggle_remote_enabled,
                 )
             },
         );
@@ -244,17 +240,13 @@ impl CresoWorkspace {
             &["permissions", "plans", "security", "read only"],
             |label| {
                 let allow = self.config.remote.allow_approvals;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.remote.allow_paired_phones_to_approve_or"),
-                    Self::render_switch(
-                        "settings-remote-allow-approvals",
-                        label,
-                        allow,
-                        cx,
-                        Self::toggle_remote_allow_approvals,
-                    ),
+                    "settings-remote-allow-approvals",
+                    allow,
                     cx,
+                    Self::toggle_remote_allow_approvals,
                 )
             },
         );
@@ -399,7 +391,7 @@ impl CresoWorkspace {
     }
 
     pub(crate) fn apply_remote_inputs(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(crate::modals::ActiveModal::Settings(settings)) = &self.modal.active else {
+        let Some(settings) = self.modal.settings() else {
             return;
         };
         let raw_port = settings.remote_port_input.read(cx).value().to_string();

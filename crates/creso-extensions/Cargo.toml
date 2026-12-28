@@ -50,7 +50,6 @@ test-support = []
 async-channel.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
-dirs.workspace = true
 image.workspace = true
 jiff.workspace = true
 ring = "0.17"
@@ -65,7 +64,8 @@ toml.workspace = true
 tracing.workspace = true
 ureq.workspace = true
 wait-timeout.workspace = true
-wasmtime = { version = "36.0.25", default-features = false, features = ["cranelift", "runtime", "std"] }
+# Same version as tree-sitter's `wasm` feature, so the app contains one Wasmtime.
+wasmtime = { version = "48.0.12", default-features = false, features = ["cranelift", "runtime", "std"] }
 zip.workspace = true
 
 [target.'cfg(unix)'.dependencies]
@@ -76,5 +76,8 @@ rustix.workspace = true
 creso-extensions = { path = ".", features = ["test-support"] }
 # Pins the JSON schema of the general extension API (`addons/extension/compat`).
 creso-extension-api = { workspace = true, features = ["schema"] }
+dirs.workspace = true
 proptest.workspace = true
-wasm-encoder = "0.236"
+wasm-encoder = "0.254"
+# The features tree-sitter turns on in the app, so the sandbox is tested as it ships.
+wasmtime = { version = "48.0.12", default-features = false, features = ["gc", "gc-null"] }

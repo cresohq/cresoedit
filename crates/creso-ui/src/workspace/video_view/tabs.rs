@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use gpui_kit::{App, AppContext as _, Entity, RenderImage};
+use creso_kit::{App, AppContext as _, Entity, RenderImage};
 
 use super::VideoView;
 

@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use creso_core::DocumentId;
-use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::input::{BufferPoint, DisplayPoint, EditorState, RopeExt as _};
-use gpui_kit::{
+use creso_kit::component::ActiveTheme as _;
+use creso_kit::component::input::{BufferPoint, DisplayPoint, EditorState, RopeExt as _};
+use creso_kit::{
     AnyElement, App, Bounds, Corners, DispatchPhase, Entity, Hitbox, HitboxBehavior, Hsla,
     IntoElement as _, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, RenderImage, ScrollEvent, Styled as _, Window, canvas, div, fill,
@@ -190,7 +190,7 @@ fn paint(bounds: Bounds<Pixels>, frame: &MinimapFrame, window: &mut Window, cx: 
 }
 
 /// Left lane for Git changes, right lane for search hits.
-fn marker_lane(kind: MarkerKind, width: f32, theme: &gpui_kit::component::Theme) -> (f32, Hsla) {
+fn marker_lane(kind: MarkerKind, width: f32, theme: &creso_kit::component::Theme) -> (f32, Hsla) {
     match kind {
         MarkerKind::Added => (0.0, theme.success),
         MarkerKind::Modified => (0.0, theme.info),
@@ -370,7 +370,7 @@ fn cached_markers(
 }
 
 /// The editor's background: the syntax theme's, or the window background.
-fn editor_background(theme: &gpui_kit::component::Theme) -> Hsla {
+fn editor_background(theme: &creso_kit::component::Theme) -> Hsla {
     theme
         .highlight_theme
         .style

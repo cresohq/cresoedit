@@ -4,23 +4,22 @@
 #[cfg(test)]
 mod tests;
 
+use creso_core::clock::unix_secs_signed;
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_kit::{
+    Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
+};
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
 use creso_pilot::routine::{Routine, new_routine_id};
 use creso_remote::routine_version;
-use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
-};
 use jiff::tz::TimeZone;
 
 use super::RoutineProject;
 use super::form::RoutineForm;
 use super::form_fields::{Conflict, conflict};
-use super::project::now_secs;
 use crate::automation;
 use crate::pilot::{ModelCatalog, PilotHub};
 use crate::{WindowAction, WindowActions};
@@ -31,6 +30,8 @@ pub struct RoutinesView {
     pub(super) project: Entity<RoutineProject>,
     host: WindowActions,
     pub(super) form: Option<RoutineForm>,
+    /// Why the chat of a run could not be opened.
+    pub(super) chat_error: Option<String>,
     /// The full-auto warning is open (before the project's first routine is saved).
     pub(super) confirming: bool,
     /// Routine whose delete waits for confirmation.
@@ -61,6 +62,7 @@ impl RoutinesView {
             project,
             host,
             form: None,
+            chat_error: None,
             confirming: false,
             confirm_delete: None,
             expanded: HashSet::new(),
@@ -95,7 +97,7 @@ impl RoutinesView {
             |r| r.provider.clone(),
         );
         ModelCatalog::ensure(provider.provider, cx);
-        let Some(today) = local_date(now_secs(), &TimeZone::system()) else {
+        let Some(today) = local_date(unix_secs_signed(), &TimeZone::system()) else {
             tracing::warn!("routines: the system clock is outside the supported date range");
             return;
         };
@@ -117,7 +119,7 @@ impl RoutinesView {
 
     /// Whether the project's full-auto warning was confirmed (shared with Creso Pilot);
     /// `None` while the Pilot settings load.
-    fn full_auto_confirmed(&self, cx: &gpui_kit::App) -> Option<bool> {
+    fn full_auto_confirmed(&self, cx: &creso_kit::App) -> Option<bool> {
         let project = &self.project.read(cx).project;
         let pilot = PilotHub::get(project, cx)?;
         pilot
@@ -129,7 +131,7 @@ impl RoutinesView {
 
     /// Why the edited routine cannot be saved yet: it was changed or deleted elsewhere (on a
     /// phone, by an agent) while the form was open. Saving again then does what the user wants.
-    fn changed_elsewhere(&mut self, cx: &gpui_kit::App) -> Option<String> {
+    fn changed_elsewhere(&mut self, cx: &creso_kit::App) -> Option<String> {
         let form = self.form.as_mut()?;
         let id = form.editing.as_deref()?;
         let current = self.project.read(cx).routine(id).map(routine_version);
@@ -209,11 +211,11 @@ impl RoutinesView {
             }
         };
         let editing = form.editing.clone();
-        let now = now_secs();
+        let now = unix_secs_signed();
         self.project.update(cx, |project, cx| {
             let id = editing.unwrap_or_else(|| {
                 let ids = project.routines.iter().flatten().map(|r| r.id.as_str());
-                new_routine_id(now_millis(), ids)
+                new_routine_id(creso_core::clock::unix_millis().into(), ids)
             });
             project.upsert(
                 Routine {
@@ -238,7 +240,12 @@ impl RoutinesView {
     }
 
     /// Opens a run's chat in the fullscreen workspace (restored first when it was archived).
-    pub(super) fn open_chat(&self, chat_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_chat(
+        &mut self,
+        chat_id: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let project = self.project.read(cx).project.clone();
         if show_chat(&self.host, &project, chat_id, window, cx) {
             return;
@@ -248,7 +255,11 @@ impl RoutinesView {
         else {
             return;
         };
+        if self.chat_error.take().is_some() {
+            cx.notify();
+        }
         let host = self.host.clone();
+        let view = cx.weak_entity();
         let handle = window.window_handle();
         let wanted = chat_id.to_owned();
         let target = project.clone();
@@ -256,7 +267,14 @@ impl RoutinesView {
             &project,
             chat_id,
             Box::new(move |result, cx| {
-                if result.is_err() {
+                if let Err(err) = result {
+                    let message = tr!("routines.view.could_not_open_the_chat", err);
+                    cx.defer(move |cx| {
+                        let _ = view.update(cx, |view, cx| {
+                            view.chat_error = Some(message);
+                            cx.notify();
+                        });
+                    });
                     return;
                 }
                 // The callback may run inside the restore call: show the chat afterwards.
@@ -272,7 +290,7 @@ impl RoutinesView {
 }
 
 /// Provider, account, and model of a new chat in `project` (the current defaults).
-pub(super) fn default_provider(project: &std::path::Path, cx: &gpui_kit::App) -> PilotProvider {
+pub(super) fn default_provider(project: &std::path::Path, cx: &creso_kit::App) -> PilotProvider {
     let project = canonicalize_project_path(project);
     let Some(profiles) = cx.try_global::<SharedAgentProfiles>() else {
         return PilotProvider::new(creso_agents::ProviderId::Claude);
@@ -296,7 +314,7 @@ fn show_chat(
     project: &std::path::Path,
     chat_id: &str,
     window: &mut Window,
-    cx: &mut gpui_kit::App,
+    cx: &mut creso_kit::App,
 ) -> bool {
     let local_id = automation::host(cx).and_then(|host| host.active_chat(project, chat_id, cx));
     let Some(local_id) = local_id else {
@@ -304,12 +322,6 @@ fn show_chat(
     };
     host.dispatch(WindowAction::ShowChat(local_id), window, cx);
     true
-}
-
-fn now_millis() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis())
 }
 
 impl Render for RoutinesView {

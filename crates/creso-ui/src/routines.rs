@@ -1,6 +1,6 @@
 //! Workspace wiring for Routines.
 
-use gpui_kit::App;
+use creso_kit::App;
 
 pub(crate) use creso_ui_pilot::routines::{RoutinesHub, RoutinesView};
 
@@ -10,9 +10,9 @@ pub(crate) fn twelve_hour(cx: &App) -> bool {
 }
 
 pub(crate) mod remote {
+    use creso_kit::App;
     use creso_remote::RemoteBridge;
     use creso_ui_pilot::routines::remote;
-    use gpui_kit::App;
 
     pub(crate) use remote::RoutinesSent;
 

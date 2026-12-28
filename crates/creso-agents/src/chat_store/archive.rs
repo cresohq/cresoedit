@@ -9,12 +9,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::hash::fnv1a;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tracing::warn;
 
 use super::foreign::{Entry, WithForeign, parse_entry};
-use super::{StoredChat, WorkspaceChatStore, clamp_chat_title, fnv1a_64, write_json_atomic};
+use super::{StoredChat, WorkspaceChatStore, clamp_chat_title, write_json_atomic};
 use crate::{AgentError, ChatMessageRole, ProviderId};
 
 const INDEX_VERSION: u32 = 1;
@@ -31,7 +32,7 @@ struct TranscriptId {
 impl TranscriptId {
     fn new(chat_id: &str) -> Self {
         Self {
-            chat_hash: fnv1a_64(chat_id.as_bytes()),
+            chat_hash: fnv1a(chat_id.as_bytes()),
             timestamp: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .ok()
@@ -319,7 +320,7 @@ pub(super) fn stage_legacy_chat(
     from_split_archive: bool,
 ) -> Result<ArchivedChat, AgentError> {
     let transcript = TranscriptId {
-        chat_hash: fnv1a_64(chat.id.as_bytes()),
+        chat_hash: fnv1a(chat.id.as_bytes()),
         timestamp: chat.updated_at_secs,
         process: 0,
         sequence: u64::from(from_split_archive),

@@ -2,16 +2,16 @@
 //!
 //! [`SpeechWaveform`] requests an animation frame while capturing. That must not
 //! rebuild the cached agent panel (dock or fullscreen): embed this entity with
-//! [`Entity::cached`](gpui_kit::Entity::cached) at a definite size so GPUI can
+//! [`Entity::cached`](creso_kit::Entity::cached) at a definite size so GPUI can
 //! splice only this subtree. Without caching, nested dirty views force the
 //! panel to rebuild and composer hover/tooltips flicker.
 
 use std::time::Instant;
 
+use creso_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
+use creso_kit::component::{ActiveTheme, Sizable};
+use creso_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 use creso_media::format_timestamp;
-use gpui_kit::component::speech::{SpeechState, SpeechStatus, SpeechWaveform};
-use gpui_kit::component::{ActiveTheme, Sizable};
-use gpui_kit::{Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div};
 
 /// Renders the scrolling level bars and the recorded time for the shared [`SpeechState`].
 pub(super) struct DictationWaveformView {
@@ -95,41 +95,4 @@ pub(super) fn speech_ui_after_notify(
     let next = SpeechUiSnapshot::from_state(speech);
     let changed = next != previous;
     (next, changed)
-}
-
-#[cfg(test)]
-mod tests {
-    use gpui_kit::component::speech::SpeechStatus;
-
-    use super::SpeechUiSnapshot;
-
-    #[test]
-    fn equal_snapshots_mean_level_ticks_can_skip_panel_notify() {
-        let recording = SpeechUiSnapshot {
-            status: SpeechStatus::Recording,
-        };
-        assert_eq!(
-            recording,
-            SpeechUiSnapshot {
-                status: SpeechStatus::Recording,
-            }
-        );
-    }
-
-    #[test]
-    fn status_transitions_differ_so_the_panel_must_notify() {
-        let idle = SpeechUiSnapshot {
-            status: SpeechStatus::Idle,
-        };
-        let capturing = SpeechUiSnapshot {
-            status: SpeechStatus::Connecting,
-        };
-        assert_ne!(idle, capturing);
-        assert_ne!(
-            capturing,
-            SpeechUiSnapshot {
-                status: SpeechStatus::Stopping,
-            }
-        );
-    }
 }

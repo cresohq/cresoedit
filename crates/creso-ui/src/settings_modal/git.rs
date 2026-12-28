@@ -1,7 +1,7 @@
 use super::section::{SettingsSection, settings_page};
 use crate::workspace::CresoWorkspace;
-use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
-use gpui_kit::{Context, Div};
+use creso_kit::component::{ActiveTheme, Sizable, button::Button};
+use creso_kit::{Context, Div};
 
 pub(super) fn render_settings_git(
     ws: &CresoWorkspace,
@@ -34,17 +34,13 @@ pub(super) fn render_settings_git(
         &["git", "blame", "author", "history", "commit"],
         |label| {
             let inline_blame = ws.config.git.inline_blame;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.git.show_author_relative_date_and_commit"),
-                CresoWorkspace::render_switch(
-                    "settings-git-inline-blame",
-                    label,
-                    inline_blame,
-                    cx,
-                    CresoWorkspace::toggle_inline_blame,
-                ),
+                "settings-git-inline-blame",
+                inline_blame,
                 cx,
+                CresoWorkspace::toggle_inline_blame,
             )
         },
     );

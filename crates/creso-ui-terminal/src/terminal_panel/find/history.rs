@@ -4,7 +4,7 @@
 //! `workspace_bridge.rs`. A query is recorded when it is used (a match step or closing the
 //! bar), never per keystroke; with the bar closed, nothing here runs.
 
-use gpui_kit::{Context, Focusable as _, Window};
+use creso_kit::{Context, Focusable as _, Window};
 
 use super::super::{TerminalView, TerminalViewEvent};
 use creso_ui_shared::search_history::{record_history_entry, step_history};

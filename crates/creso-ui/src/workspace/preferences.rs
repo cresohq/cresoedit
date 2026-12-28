@@ -14,9 +14,9 @@ use crate::theme::pack_directory;
 use creso_core::{
     AppConfig, Document, DocumentId, ImageToolbarPosition, LanguageId, language_addons::AddonSpec,
 };
-use gpui_kit::component::input::{EditorState, InputEvent, InputState};
-use gpui_kit::component::native_menu::NativeMenu;
-use gpui_kit::{AppContext, Context, Entity, Pixels, Point, Window};
+use creso_kit::component::input::{EditorState, InputEvent, InputState};
+use creso_kit::component::native_menu::NativeMenu;
+use creso_kit::{AppContext, Context, Entity, Pixels, Point, Window};
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
@@ -159,6 +159,20 @@ impl CresoWorkspace {
         }
     }
 
+    /// Shows the Settings page `category`. An open Settings window stays open: it may hold edits
+    /// that are not saved.
+    pub(crate) fn open_settings_at(
+        &mut self,
+        category: SettingsCategory,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.modal.settings().is_none() {
+            self.open_settings_modal(window, cx);
+        }
+        self.set_settings_category(category, window, cx);
+    }
+
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.cancel_theme_preview(window, cx);
         // Settings → Speech lists which Whisper models are on disk.
@@ -269,7 +283,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let search = if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
+        let search = if let Some(state) = self.modal.settings_mut() {
             state.category = category;
             state.recording_shortcut = None;
             state.shortcut_lookup = ShortcutLookup::default();
@@ -291,13 +305,12 @@ impl CresoWorkspace {
         if !self.config.snippets {
             self.explorer.snippets.borrow_mut().invalidate();
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.snippets {
-            tr!("workspace.preferences.snippets_in_completion_on")
-        } else {
-            tr!("workspace.preferences.snippets_in_completion_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.snippets,
+            tr!("workspace.preferences.snippets_in_completion_on"),
+            tr!("workspace.preferences.snippets_in_completion_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_symbol_navigation(
@@ -307,13 +320,12 @@ impl CresoWorkspace {
     ) {
         self.config.symbol_navigation = !self.config.symbol_navigation;
         self.apply_symbol_navigation_setting(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.symbol_navigation {
-            tr!("workspace.preferences.symbol_search_go_to_definition_on")
-        } else {
-            tr!("workspace.preferences.symbol_search_go_to_definition_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.symbol_navigation,
+            tr!("workspace.preferences.symbol_search_go_to_definition_on"),
+            tr!("workspace.preferences.symbol_search_go_to_definition_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_symbol_completions(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -325,13 +337,12 @@ impl CresoWorkspace {
             return;
         }
         self.config.symbol_completions = !self.config.symbol_completions;
-        self.persist_config_async(cx);
-        self.set_info(if self.config.symbol_completions {
-            tr!("workspace.preferences.project_symbols_in_completions_on")
-        } else {
-            tr!("workspace.preferences.project_symbols_in_completions_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.symbol_completions,
+            tr!("workspace.preferences.project_symbols_in_completions_on"),
+            tr!("workspace.preferences.project_symbols_in_completions_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
@@ -339,13 +350,12 @@ impl CresoWorkspace {
         if !self.config.confirm_delete {
             self.modal.pending_delete.clear();
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.confirm_delete {
-            tr!("workspace.preferences.confirm_file_deletion_on")
-        } else {
-            tr!("workspace.preferences.confirm_file_deletion_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.confirm_delete,
+            tr!("workspace.preferences.confirm_file_deletion_on"),
+            tr!("workspace.preferences.confirm_file_deletion_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_auto_check_updates(&mut self, cx: &mut Context<'_, Self>) {
@@ -412,12 +422,13 @@ impl CresoWorkspace {
     pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {
         self.config.tab_size = size.clamp(1, 16);
         self.sync_all_editor_indentation(cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.tab_size",
-            tab_size = self.config.tab_size
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.tab_size",
+                tab_size = self.config.tab_size
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn set_image_toolbar_position(
@@ -426,12 +437,13 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.config.image_toolbar_position = position;
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.preview_toolbar",
-            position = creso_i18n::library_text(position.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.preview_toolbar",
+                position = creso_i18n::library_text(position.display_name())
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn open_image_toolbar_context_menu(
@@ -535,13 +547,12 @@ impl CresoWorkspace {
                 self.save_active_project_session(cx);
             }
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.preview_tabs {
-            tr!("workspace.preferences.preview_tabs_on")
-        } else {
-            tr!("workspace.preferences.preview_tabs_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.preview_tabs,
+            tr!("workspace.preferences.preview_tabs_on"),
+            tr!("workspace.preferences.preview_tabs_off"),
+            cx,
+        );
     }
 
     pub(crate) fn adjust_ui_scale(
@@ -553,21 +564,20 @@ impl CresoWorkspace {
         let scale = self.config.adjust_ui_scale(delta);
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.interface_zoom",
-            scale = format_args!("{:.0}", scale * 100.0)
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.interface_zoom",
+                scale = format_args!("{:.0}", scale * 100.0)
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let scale = self.config.reset_ui_scale();
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!("workspace.preferences.interface_zoom_reset_to_100"));
-        cx.notify();
+        self.persist_config_with_info(tr!("workspace.preferences.interface_zoom_reset_to_100"), cx);
     }
 
     /// Applies the `symbol_navigation` preference live: clears index/caches when turned off,
@@ -628,13 +638,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_indent_guides(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.indent_guides = !self.config.indent_guides;
         self.sync_all_editor_indent_guides(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.indent_guides {
-            tr!("workspace.preferences.indent_guides_on")
-        } else {
-            tr!("workspace.preferences.indent_guides_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.indent_guides,
+            tr!("workspace.preferences.indent_guides_on"),
+            tr!("workspace.preferences.indent_guides_off"),
+            cx,
+        );
     }
 
     /// Applies the indent guide setting to every open editor.

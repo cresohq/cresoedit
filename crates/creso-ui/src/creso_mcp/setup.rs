@@ -18,8 +18,8 @@ use creso_agents::creso_mcp::setup::{
 };
 use creso_agents::creso_mcp::transport::SOCKET_IO_TIMEOUT;
 use creso_core::snippets::{load_user_snippets, user_snippets_dir};
+use creso_kit::App;
 use creso_pilot::PilotStore;
-use gpui_kit::App;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};

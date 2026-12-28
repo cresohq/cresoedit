@@ -5,7 +5,9 @@ use std::sync::OnceLock;
 pub use creso_extension_api::extension::{Document, FocusedFile, Target};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder};
+use wasmtime::{
+    Config, Engine, Instance, Module, Store, StoreLimits, StoreLimitsBuilder, WasmFeatures,
+};
 
 /// Version of the command API understood by this host.
 pub(crate) const VERSION: u32 = 1;
@@ -168,6 +170,14 @@ fn shared_engine() -> Result<&'static Engine, CommandError> {
         .get_or_init(|| {
             let mut config = Config::new();
             config.consume_fuel(true);
+            // Tree-sitter builds Wasmtime with garbage collection, which turns these on by default.
+            config.wasm_features(
+                WasmFeatures::GC_TYPES
+                    | WasmFeatures::GC
+                    | WasmFeatures::FUNCTION_REFERENCES
+                    | WasmFeatures::EXCEPTIONS,
+                false,
+            );
             Engine::new(&config).map_err(|err| err.to_string())
         })
         .as_ref()

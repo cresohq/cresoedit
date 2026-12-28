@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use creso_agents::AgentProfilesConfig;
 use creso_agents::creso_mcp::setup::ExtensionAction;
 use creso_core::snippets::user_snippets_dir;
+use creso_kit::{Context, Task, Window};
 use creso_pilot::routine::Routine;
 use creso_pilot::{PilotSettings, PilotStore};
-use gpui_kit::{Context, Task, Window};
 use serde_json::Value;
 
 use super::edits::{apply_config, apply_profile, apply_snippet, apply_task};
@@ -321,11 +321,7 @@ fn write_routines(store: &PilotStore, changes: Vec<(usize, Routine)>, results: &
             return;
         }
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
-        });
+    let now = creso_core::clock::unix_secs_signed();
     let rows: Vec<usize> = changes.iter().map(|(row, _)| *row).collect();
     for (_, mut routine) in changes {
         routine.reschedule_from(now);

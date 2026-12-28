@@ -1,4 +1,4 @@
-gpui_kit::actions!(
+creso_kit::actions!(
     video_view,
     [
         #[derive(Eq)]

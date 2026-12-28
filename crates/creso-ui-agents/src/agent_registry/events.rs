@@ -10,7 +10,7 @@ use creso_agents::{
     AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
     SteerOutcome,
 };
-use gpui_kit::{App, BorrowAppContext};
+use creso_kit::{App, BorrowAppContext};
 
 use super::AgentRegistry;
 use super::delegation::RunHost;

@@ -2,9 +2,9 @@
 
 use std::rc::Rc;
 
+use creso_kit::component::{ActiveTheme as _, Colorize as _, Theme, ThemeColor, ThemeConfig};
+use creso_kit::{App, Hsla};
 use creso_remote::HostThemeDto;
-use gpui_kit::component::{ActiveTheme as _, Colorize as _, Theme, ThemeColor, ThemeConfig};
-use gpui_kit::{App, Hsla};
 
 use super::RemoteService;
 
@@ -121,9 +121,9 @@ impl RemoteService {
 
 #[cfg(test)]
 mod tests {
+    use creso_kit::component::ThemeSet;
+    use creso_kit::rgb;
     use creso_remote::is_hex_color;
-    use gpui_kit::component::ThemeSet;
-    use gpui_kit::rgb;
 
     use super::*;
 

@@ -1,14 +1,15 @@
 //! The "Creso Pilot" view of the fullscreen AI workspace.
 
-use creso_pilot::FleetEvent;
-use creso_ui_shared::render_span;
-use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{
+use super::confirm::{backdrop, question};
+use creso_kit::assets::IconName as LucideIcon;
+use creso_kit::component::button::{Button, ButtonVariants};
+use creso_kit::component::{Disableable as _, Icon, Sizable};
+use creso_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
+use creso_pilot::FleetEvent;
+use creso_ui_shared::render_span;
 
 use super::PilotProject;
 use super::label_picker::{LabelMenu, LabelPicked};
@@ -255,64 +256,30 @@ impl PilotView {
     }
 
     fn render_confirm(cx: &Context<'_, Self>) -> AnyElement {
-        let theme = cx.theme();
-        div()
-            .id("pilot-confirm-backdrop")
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.background.opacity(0.85))
-            .occlude()
-            .child(
-                card(cx)
-                    .max_w(px(520.0))
-                    .p_4()
-                    .gap_2()
-                    .shadow_lg()
-                    .child(hint_row(
-                        LucideIcon::TriangleAlert,
-                        tr!("pilot.pilot.agents_run_without_asking"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .text_sm()
-                            .child(tr!("pilot.pilot.creso_pilot_runs_agents_in_full")),
-                    )
-                    .child(muted(
-                        tr!("pilot.pilot.this_confirmation_is_remembered_for"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap_1()
-                            .child(
-                                Button::new("pilot-confirm-cancel")
-                                    .small()
-                                    .ghost()
-                                    .label(tr!("common.cancel"))
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.confirming = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("pilot-confirm-ok")
-                                    .small()
-                                    .danger()
-                                    .label(tr!("pilot.pilot.i_understand_start_the_pilot"))
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| view.confirm_full_auto(cx)),
-                                    ),
-                            ),
-                    ),
-            )
-            .into_any_element()
+        let buttons = vec![
+            Button::new("pilot-confirm-cancel")
+                .small()
+                .ghost()
+                .label(tr!("common.cancel"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.confirming = false;
+                    cx.notify();
+                })),
+            Button::new("pilot-confirm-ok")
+                .small()
+                .danger()
+                .label(tr!("pilot.pilot.i_understand_start_the_pilot"))
+                .on_click(cx.listener(|view, _, _, cx| view.confirm_full_auto(cx))),
+        ];
+        let card = question(
+            card(cx).max_w(px(520.0)),
+            tr!("pilot.pilot.agents_run_without_asking"),
+            tr!("pilot.pilot.creso_pilot_runs_agents_in_full"),
+            Some(tr!("pilot.pilot.this_confirmation_is_remembered_for")),
+            buttons,
+            cx,
+        );
+        backdrop("pilot-confirm-backdrop", 0.85, card, cx)
     }
 }
 
@@ -324,7 +291,7 @@ impl Render for PilotView {
         if let Some(hint) = Self::render_gh_hint(cx) {
             body = body.child(hint);
         }
-        if let Some(err) = &pilot.error {
+        if let Some(err) = pilot.error.as_ref().or(pilot.load_problem.as_ref()) {
             let copied = err.clone();
             body = body.child(
                 div()
@@ -340,7 +307,7 @@ impl Render for PilotView {
                             .icon(Icon::new(LucideIcon::Copy).xsmall())
                             .label(tr!("common.copy"))
                             .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                cx.write_to_clipboard(creso_kit::ClipboardItem::new_string(
                                     copied.clone(),
                                 ));
                             }),
