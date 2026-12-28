@@ -552,3 +552,21 @@ fn skip_permissions_auto_approves_logged_allow_once_and_prompts_for_ambiguous() 
     assert_eq!(manual, Vec::new());
     assert!(app.prompts.front().is_some());
 }
+
+#[test]
+fn delegate_and_agents_commands_toggle_and_report() {
+    let mut app = test_app();
+    app.composer.set_text(String::from("/delegate on"));
+    let on = app.handle_key(key(KeyCode::Enter));
+    assert_eq!(on, vec![AppAction::SetDelegation(true)]);
+    assert!(app.delegation_enabled);
+
+    app.composer.set_text(String::from("/delegate off"));
+    let off = app.handle_key(key(KeyCode::Enter));
+    assert_eq!(off, vec![AppAction::SetDelegation(false)]);
+    assert!(!app.delegation_enabled);
+
+    app.composer.set_text(String::from("/agents"));
+    let show = app.handle_key(key(KeyCode::Enter));
+    assert_eq!(show, vec![AppAction::ShowAgents]);
+}

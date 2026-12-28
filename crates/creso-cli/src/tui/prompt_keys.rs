@@ -1,15 +1,66 @@
-//! Keyboard handling for permission and plan approval overlays.
+//! Key handling for permission, plan, picker, and usage-limit overlays in the TUI.
 
 use std::time::Instant;
 
-use creso_agents::{AgentPlan, PLAN_CONTINUE_PROMPT, PermissionRequest};
+use creso_agents::{AgentPlan, PLAN_CONTINUE_PROMPT, PermissionRequest, ProviderId};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::app::{AppAction, TuiApp};
+use super::picker::PickerKind;
 use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_id};
 use crate::prompts::PendingPrompt;
 
 impl TuiApp {
+    pub(super) fn handle_limit_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+        match key.code {
+            KeyCode::Char('p' | 'P') => {
+                self.usage_limit_notice = None;
+                vec![AppAction::OpenPicker(PickerKind::Provider)]
+            }
+            KeyCode::Char('r' | 'R') | KeyCode::Esc | KeyCode::Enter => {
+                self.usage_limit_notice = None;
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn handle_picker_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+        match key.code {
+            KeyCode::Esc => {
+                self.picker = None;
+                Vec::new()
+            }
+            KeyCode::Up => {
+                if let Some(picker) = &mut self.picker {
+                    picker.move_up();
+                }
+                Vec::new()
+            }
+            KeyCode::Down => {
+                if let Some(picker) = &mut self.picker {
+                    picker.move_down();
+                }
+                Vec::new()
+            }
+            KeyCode::Enter => {
+                let Some(picker) = self.picker.take() else {
+                    return Vec::new();
+                };
+                let Some(choice) = picker.current().cloned() else {
+                    return Vec::new();
+                };
+                match picker.kind {
+                    PickerKind::Provider => ProviderId::parse(&choice.value)
+                        .map_or_default(|provider| vec![AppAction::SwitchProvider(provider)]),
+                    PickerKind::Profile => vec![AppAction::SwitchProfile(choice.value)],
+                    PickerKind::Model => vec![AppAction::SwitchModel(choice.value)],
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub(super) fn handle_prompt_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
         if key.modifiers.contains(KeyModifiers::CONTROL)
             || key.modifiers.contains(KeyModifiers::ALT)

@@ -43,6 +43,7 @@ fn chat_options_support_space_and_equals_forms() {
             model: Some(String::from("gpt-5.4")),
             plain: false,
             skip_permissions: false,
+            delegate: false,
         }))
     );
     assert_eq!(
@@ -52,6 +53,7 @@ fn chat_options_support_space_and_equals_forms() {
             "--model=sonnet",
             "--plain",
             "--dangerously-skip-permissions",
+            "--delegate",
         ]),
         Ok(CliAction::Chat(ChatOptions {
             provider: Some(ProviderId::Claude),
@@ -59,6 +61,7 @@ fn chat_options_support_space_and_equals_forms() {
             model: Some(String::from("sonnet")),
             plain: true,
             skip_permissions: true,
+            delegate: true,
         }))
     );
 }

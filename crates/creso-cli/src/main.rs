@@ -1,6 +1,7 @@
 //! Headless CLI binary (`creso`) for CresoEdit agent sessions.
 
 mod args;
+mod delegation;
 mod events;
 mod permissions;
 mod prompts;
@@ -83,7 +84,7 @@ where
             }
             let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
             let result = if use_tui {
-                tui::run_tui(spec, opts.skip_permissions)
+                tui::run_tui(spec, opts.skip_permissions, opts.delegate)
             } else {
                 session::run_chat(spec, stdin, out, err, opts.skip_permissions)
             };

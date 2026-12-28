@@ -25,8 +25,13 @@ use futures_util::StreamExt as _;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
+use creso_core::agent_delegation::AgentDelegationSettings;
+
 use self::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
 use self::picker::{PickerKind, PickerState};
+use crate::delegation::{
+    CliDelegationHost, CliSessionRecord, format_agents_summary, label_child_permission,
+};
 use crate::switching::{
     HandoffKind, available_model_entries, available_profile_entries, available_provider_entries,
     build_switch_spec,
@@ -61,7 +66,11 @@ impl Drop for TerminalGuard {
 }
 
 /// Runs the full-screen `ratatui` TUI in the current terminal.
-pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result<(), String> {
+pub(crate) fn run_tui(
+    spec: SessionLaunchSpec,
+    skip_permissions: bool,
+    delegate: bool,
+) -> Result<(), String> {
     let meta = SessionMeta {
         provider: spec.provider,
         profile: spec
@@ -77,6 +86,11 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
 
     let cwd_path = spec.cwd.clone();
     let profiles = AgentProfilesConfig::load_read_only_default();
+    let delegation_settings = creso_core::Config::load_default_or_default()
+        .config
+        .agent_delegation;
+    let initial_provider = spec.provider;
+    let initial_profile_id = spec.profile.as_ref().map(|p| p.id.clone());
     let mut hub =
         AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
     let mut local_id = hub.spawn_session(spec).map_err(|spawn_err| {
@@ -85,17 +99,26 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
             meta.provider.display_name()
         )
     })?;
-
-    let guard = TerminalGuard::enter().map_err(|err| format!("failed to start TUI: {err}"))?;
-    let backend = CrosstermBackend::new(io::stdout());
-    let mut terminal =
-        Terminal::new(backend).map_err(|err| format!("failed to initialize terminal: {err}"))?;
-
     let (tx, rx) = mpsc::channel();
     spawn_signal_listener(tx.clone());
     spawn_event_forwarder(&hub, tx.clone());
     spawn_term_reader(tx.clone());
     spawn_ticker(tx);
+
+    let mut delegation =
+        CliDelegationHost::new(&mut hub, cwd_path.clone(), &profiles, delegation_settings);
+    delegation.register_session(CliSessionRecord::primary(
+        local_id,
+        initial_provider,
+        initial_profile_id,
+        cwd_path.clone(),
+        delegate,
+    ));
+
+    let guard = TerminalGuard::enter().map_err(|err| format!("failed to start TUI: {err}"))?;
+    let backend = CrosstermBackend::new(io::stdout());
+    let mut terminal =
+        Terminal::new(backend).map_err(|err| format!("failed to initialize terminal: {err}"))?;
 
     let mut app = TuiApp::new(meta);
     app.skip_permissions = skip_permissions;
@@ -105,6 +128,7 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
         )));
     }
     let mut pending_switch: Option<PendingSwitch> = None;
+    app.delegation_enabled = delegate;
     let mut user_quit = false;
 
     loop {
@@ -116,11 +140,11 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
             break;
         };
         let actions = match msg {
-            LoopMessage::Agent(agent_event) => handle_agent_message(
-                &mut hub,
+            LoopMessage::Agent(agent_event) => handle_loop_agent_event(
+                &mut app,
+                &mut delegation,
                 local_id,
                 &mut pending_switch,
-                &mut app,
                 &agent_event,
             ),
             LoopMessage::Term(Event::Key(key)) => app.handle_key(key),
@@ -131,6 +155,8 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
             LoopMessage::Term(_) => Vec::new(),
             LoopMessage::Tick => {
                 app.tick();
+                delegation.poll_timers();
+                app.active_subagents = delegation.active_children();
                 Vec::new()
             }
             LoopMessage::Signal => {
@@ -141,20 +167,23 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
 
         let should_quit = dispatch_actions(
             actions,
-            &mut hub,
+            &mut delegation,
             local_id,
             &mut pending_switch,
             &profiles,
             &cwd_path,
             &mut app,
         );
-        finish_ready_switch(&mut hub, &mut local_id, &mut pending_switch, &mut app);
+        finish_ready_switch(&mut delegation, &mut local_id, &mut pending_switch, &mut app);
+        app.active_subagents = delegation.active_children();
         if should_quit || app.exited {
             user_quit |= should_quit;
             break;
         }
     }
 
+    delegation.cancel_all_children();
+    drop(delegation);
     hub.shutdown_all();
     drop(terminal);
     drop(guard);
@@ -168,6 +197,7 @@ pub(crate) fn run_tui(spec: SessionLaunchSpec, skip_permissions: bool) -> Result
 struct PendingSwitch {
     new_id: LocalSessionId,
     provider: creso_agents::ProviderId,
+    profile_id: Option<String>,
     profile_label: String,
     model: String,
     handoff: HandoffKind,
@@ -177,7 +207,7 @@ struct PendingSwitch {
 
 /// Moves the chat to a connected new session, once the current answer has ended.
 fn finish_ready_switch(
-    hub: &mut AgentHub,
+    delegation: &mut CliDelegationHost<'_>,
     local_id: &mut LocalSessionId,
     pending_switch: &mut Option<PendingSwitch>,
     app: &mut TuiApp,
@@ -189,10 +219,12 @@ fn finish_ready_switch(
         return;
     };
     let old_id = std::mem::replace(local_id, done.new_id);
-    hub.close_session(old_id);
+    delegation.hub.close_session(old_id);
+    delegation.sync_primary_session(old_id, done.new_id, done.provider, done.profile_id);
     app.history.mark_handoff(done.handoff);
     app.reset_for_switch(done.provider, done.profile_label, done.model);
     if let Some(event) = done.connected {
+        delegation.handle_primary_event(done.new_id, &event);
         app.handle_agent_event(&event);
     }
 }
@@ -214,15 +246,16 @@ const fn event_local_id(event: &AgentEvent) -> Option<LocalSessionId> {
     }
 }
 
-fn handle_agent_message(
-    hub: &mut AgentHub,
+fn handle_loop_agent_event(
+    app: &mut TuiApp,
+    delegation: &mut CliDelegationHost<'_>,
     local_id: LocalSessionId,
     pending_switch: &mut Option<PendingSwitch>,
-    app: &mut TuiApp,
     event: &AgentEvent,
 ) -> Vec<AppAction> {
+    let ev_id = event_local_id(event);
     if let Some(pending) = pending_switch.as_mut()
-        && event_local_id(event) == Some(pending.new_id)
+        && ev_id == Some(pending.new_id)
     {
         match event {
             AgentEvent::Connected { .. } => {
@@ -237,7 +270,7 @@ fn handle_agent_message(
             }
             AgentEvent::Error { message, .. } => {
                 if let Some(failed) = pending_switch.take() {
-                    hub.close_session(failed.new_id);
+                    delegation.hub.close_session(failed.new_id);
                     app.items.push(TranscriptItem::Error(format!(
                         "Failed to switch to {}: {} (kept current session)",
                         failed.provider.display_name(),
@@ -248,7 +281,7 @@ fn handle_agent_message(
             }
             AgentEvent::Exited { .. } => {
                 if let Some(failed) = pending_switch.take() {
-                    hub.close_session(failed.new_id);
+                    delegation.hub.close_session(failed.new_id);
                     app.items.push(TranscriptItem::Error(format!(
                         "Failed to switch to {}: agent exited (kept current session)",
                         failed.provider.display_name()
@@ -259,15 +292,21 @@ fn handle_agent_message(
             _ => return Vec::new(),
         }
     }
-    if event_local_id(event).is_some_and(|id| id != local_id) {
+    if let Some(id) = ev_id
+        && id != local_id
+    {
+        if let Some(labeled) = delegation.handle_child_event(event) {
+            return app.handle_agent_event(&labeled);
+        }
         return Vec::new();
     }
+    delegation.handle_primary_event(local_id, event);
     app.handle_agent_event(event)
 }
 
 fn dispatch_actions(
     actions: Vec<AppAction>,
-    hub: &mut AgentHub,
+    delegation: &mut CliDelegationHost<'_>,
     local_id: LocalSessionId,
     pending_switch: &mut Option<PendingSwitch>,
     profiles: &AgentProfilesConfig,
@@ -277,36 +316,59 @@ fn dispatch_actions(
     for action in actions {
         match action {
             AppAction::SendPrompt(prompt) => {
-                if let Err(err) = hub.send_prompt(local_id, prompt, Vec::new()) {
+                if let Err(err) = delegation.hub.send_prompt(local_id, prompt, Vec::new()) {
                     app.items.push(TranscriptItem::Error(err.to_string()));
                 }
             }
             AppAction::CancelTurn => {
-                let _ = hub.cancel_turn(local_id);
+                let _ = delegation.hub.cancel_turn(local_id);
+                let stopped = delegation.cancel_all_children();
+                if stopped > 0 {
+                    app.items.push(TranscriptItem::Notice(format!(
+                        "Cancelled {stopped} subagent run(s)."
+                    )));
+                }
             }
             AppAction::RespondPermission {
                 request_id,
                 option_id,
             } => {
-                let _ = hub.respond_permission(local_id, request_id, option_id);
+                if creso_agents::delegation::answer_routed_permission(
+                    delegation,
+                    cwd,
+                    local_id,
+                    &request_id,
+                    option_id.clone(),
+                )
+                .is_none()
+                {
+                    let _ = delegation
+                        .hub
+                        .respond_permission(local_id, request_id, option_id);
+                }
             }
             AppAction::RespondPlan {
                 request_id,
                 accepted,
             } => {
-                let _ = hub.respond_plan(local_id, request_id, accepted, None);
+                let _ = delegation
+                    .hub
+                    .respond_plan(local_id, request_id, accepted, None);
             }
             AppAction::LeavePlanMode => {
-                let _ =
-                    hub.set_config_option(local_id, String::from("mode"), String::from("agent"));
+                let _ = delegation.hub.set_config_option(
+                    local_id,
+                    String::from("mode"),
+                    String::from("agent"),
+                );
             }
             AppAction::RefreshUsage => {
-                let _ = hub.refresh_usage(local_id);
+                let _ = delegation.hub.refresh_usage(local_id);
             }
             AppAction::OpenPicker(kind) => open_picker(kind, profiles, app),
             AppAction::SwitchProvider(provider) => {
                 switch_session(
-                    hub,
+                    delegation.hub,
                     pending_switch,
                     profiles,
                     cwd,
@@ -319,7 +381,7 @@ fn dispatch_actions(
             AppAction::SwitchProfile(profile_name) => {
                 let provider = app.meta.provider;
                 switch_session(
-                    hub,
+                    delegation.hub,
                     pending_switch,
                     profiles,
                     cwd,
@@ -330,29 +392,48 @@ fn dispatch_actions(
                 );
             }
             AppAction::SwitchModel(model_id) => {
-                if !app.models.is_empty() && !app.models.iter().any(|m| m.id == model_id) {
-                    app.items.push(TranscriptItem::Error(format!(
-                        "Unknown model '{model_id}'."
-                    )));
-                } else if let Err(err) =
-                    hub.set_config_option(local_id, String::from("model"), model_id.clone())
+                switch_model(delegation.hub, local_id, &model_id, app);
+            }
+            AppAction::SetDelegation(enabled) => {
+                if let Some(record) = delegation
+                    .sessions
+                    .iter_mut()
+                    .find(|s| s.local_id == local_id)
                 {
-                    app.items.push(TranscriptItem::Error(err.to_string()));
-                } else if !app.models.is_empty() {
-                    app.meta.model.clone_from(&model_id);
-                    app.items.push(TranscriptItem::Notice(format!(
-                        "Model switched to {model_id}."
-                    )));
-                } else {
-                    app.items.push(TranscriptItem::Notice(format!(
-                        "Requested model change to {model_id}."
-                    )));
+                    record.delegation.enabled = enabled;
                 }
+            }
+            AppAction::ShowAgents => {
+                let rows = delegation.child_rows();
+                let summary =
+                    format_agents_summary(app.delegation_enabled, &rows, &delegation.settings);
+                app.items.push(TranscriptItem::Notice(summary));
             }
             AppAction::Quit => return true,
         }
     }
     false
+}
+
+fn switch_model(hub: &AgentHub, local_id: LocalSessionId, model_id: &str, app: &mut TuiApp) {
+    if !app.models.is_empty() && !app.models.iter().any(|m| m.id == model_id) {
+        app.items.push(TranscriptItem::Error(format!(
+            "Unknown model '{model_id}'."
+        )));
+    } else if let Err(err) =
+        hub.set_config_option(local_id, String::from("model"), model_id.to_owned())
+    {
+        app.items.push(TranscriptItem::Error(err.to_string()));
+    } else if !app.models.is_empty() {
+        model_id.clone_into(&mut app.meta.model);
+        app.items.push(TranscriptItem::Notice(format!(
+            "Model switched to {model_id}."
+        )));
+    } else {
+        app.items.push(TranscriptItem::Notice(format!(
+            "Requested model change to {model_id}."
+        )));
+    }
 }
 
 fn open_picker(kind: PickerKind, profiles: &AgentProfilesConfig, app: &mut TuiApp) {
@@ -393,6 +474,7 @@ fn switch_session(
             return;
         }
     };
+    let profile_id = spec.profile.as_ref().map(|p| p.id.clone());
     let profile_label = spec
         .profile
         .as_ref()
@@ -406,6 +488,7 @@ fn switch_session(
             if let Some(prev) = pending_switch.replace(PendingSwitch {
                 new_id,
                 provider,
+                profile_id,
                 profile_label,
                 model,
                 handoff,

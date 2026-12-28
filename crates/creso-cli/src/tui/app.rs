@@ -26,6 +26,8 @@ pub(crate) const SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/profile", "Switch account profile"),
     ("/model", "Switch model for this chat"),
     ("/usage", "Show tokens and quota windows"),
+    ("/delegate", "Toggle subagent delegation (on/off)"),
+    ("/agents", "Show running and completed subagents"),
     ("/cancel", "Cancel the active turn and deny open prompts"),
     ("/clear", "Clear the transcript view"),
     ("/thinking", "Toggle thinking block visibility (Ctrl+T)"),
@@ -80,6 +82,10 @@ pub(crate) enum AppAction {
     SwitchProfile(String),
     /// Switch the active model live via `set_config_option`.
     SwitchModel(String),
+    /// Toggle cross-provider subagent delegation for this chat.
+    SetDelegation(bool),
+    /// Print the current delegated subagent summary (`/agents`).
+    ShowAgents,
     /// Exit the TUI cleanly and shut down the agent.
     Quit,
 }
@@ -125,6 +131,8 @@ pub(crate) struct TuiApp {
     pub(crate) usage: Option<UsageSnapshot>,
     pub(crate) usage_limit_notice: Option<String>,
     pub(crate) history: HistoryTracker,
+    pub(crate) delegation_enabled: bool,
+    pub(crate) active_subagents: usize,
     last_assistant_buf: String,
 }
 
@@ -157,6 +165,8 @@ impl TuiApp {
             usage: None,
             usage_limit_notice: None,
             history: HistoryTracker::default(),
+            delegation_enabled: false,
+            active_subagents: 0,
             last_assistant_buf: String::new(),
         }
     }
@@ -425,56 +435,6 @@ impl TuiApp {
             .is_some_and(|shown| shown.elapsed() < PROMPT_GUARD_DURATION)
     }
 
-    fn handle_limit_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
-        match key.code {
-            KeyCode::Char('p' | 'P') => {
-                self.usage_limit_notice = None;
-                vec![AppAction::OpenPicker(PickerKind::Provider)]
-            }
-            KeyCode::Char('r' | 'R') | KeyCode::Esc | KeyCode::Enter => {
-                self.usage_limit_notice = None;
-                Vec::new()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn handle_picker_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
-        match key.code {
-            KeyCode::Esc => {
-                self.picker = None;
-                Vec::new()
-            }
-            KeyCode::Up => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_up();
-                }
-                Vec::new()
-            }
-            KeyCode::Down => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_down();
-                }
-                Vec::new()
-            }
-            KeyCode::Enter => {
-                let Some(picker) = self.picker.take() else {
-                    return Vec::new();
-                };
-                let Some(choice) = picker.current().cloned() else {
-                    return Vec::new();
-                };
-                match picker.kind {
-                    PickerKind::Provider => ProviderId::parse(&choice.value)
-                        .map_or_default(|provider| vec![AppAction::SwitchProvider(provider)]),
-                    PickerKind::Profile => vec![AppAction::SwitchProfile(choice.value)],
-                    PickerKind::Model => vec![AppAction::SwitchModel(choice.value)],
-                }
-            }
-            _ => Vec::new(),
-        }
-    }
-
     fn handle_composer_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
         let matches = self.matching_slash_commands();
         match key.code {
@@ -584,6 +544,28 @@ impl TuiApp {
             } else {
                 vec![AppAction::SwitchModel(id.to_owned())]
             };
+        }
+
+        if let Some(arg) = trimmed.strip_prefix("/delegate") {
+            let next = match arg.trim().to_ascii_lowercase().as_str() {
+                "on" | "true" | "1" => true,
+                "off" | "false" | "0" => false,
+                "" => !self.delegation_enabled,
+                _ => {
+                    self.items.push(TranscriptItem::Notice(String::from(
+                        "Usage: /delegate [on|off]",
+                    )));
+                    return Vec::new();
+                }
+            };
+            self.delegation_enabled = next;
+            let state = if next { "on" } else { "off" };
+            self.items
+                .push(TranscriptItem::Notice(format!("Delegation {state}.")));
+            return vec![AppAction::SetDelegation(next)];
+        }
+        if trimmed == "/agents" {
+            return vec![AppAction::ShowAgents];
         }
 
         match trimmed {

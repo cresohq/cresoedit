@@ -33,6 +33,8 @@ pub(crate) struct ChatOptions {
     pub(crate) plain: bool,
     /// Explicitly opt in to auto-approving unique `AllowOnce` permission requests for this chat.
     pub(crate) skip_permissions: bool,
+    /// Enable cross-provider subagent delegation for this chat.
+    pub(crate) delegate: bool,
 }
 
 /// Error returned when CLI arguments are invalid.
@@ -106,6 +108,7 @@ where
             }
             "--plain" => opts.plain = true,
             "--dangerously-skip-permissions" => opts.skip_permissions = true,
+            "--delegate" => opts.delegate = true,
             other => {
                 if let Some(value) = other.strip_prefix("--provider=") {
                     opts.provider = Some(parse_provider(value)?);
@@ -183,8 +186,15 @@ Options:
       --dangerously-skip-permissions
                          Auto-approve unique allow-once permission requests for this run only
                          (prints a warning and logs every approval; plans still ask)
+      --delegate         Enable cross-provider subagent delegation for this chat
 
 Interactive commands:
+  /provider [id]         Switch provider (with in-memory history handoff)
+  /profile [name]        Switch account profile
+  /model [id]            Switch model for this chat
+  /usage                 Show tokens and quota windows
+  /delegate [on|off]     Toggle subagent delegation for this chat
+  /agents                Show running and completed subagents
   /cancel                Cancel the active turn (and deny any pending prompt)
   /clear                 Clear the transcript view
   /thinking              Toggle thinking block visibility (Ctrl+T)
