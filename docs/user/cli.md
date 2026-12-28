@@ -88,7 +88,7 @@ creso --provider claude     # start a chat
 | `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (prints a warning and logs every approval; plans and unrecognized requests still ask) |
 | `--help`, `--version` | Show the help or the version |
 
-In an interactive terminal, `creso` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
+In an interactive terminal, `creso` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/provider [id]`, `/profile [name]`, and `/model [id]` switch agents, accounts, or models in place (the current session stays until the new one is connected and a running answer has ended; the next message hands over the chat history). `/usage` displays reported tokens and quota windows. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
 
 ## Permissions and plans
 

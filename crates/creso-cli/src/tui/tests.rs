@@ -106,10 +106,10 @@ fn composer_sends_multiline_prompt_and_supports_history() {
     let _ = app.handle_key(key(KeyCode::Char('!')));
     let actions = app.handle_key(key(KeyCode::Enter));
     assert_eq!(actions, vec![AppAction::SendPrompt(String::from("hi\n!"))]);
-    assert_eq!(app.composer, "");
+    assert_eq!(app.composer.text, "");
 
     let _ = app.handle_key(key(KeyCode::Up));
-    assert_eq!(app.composer, "hi\n!");
+    assert_eq!(app.composer.text, "hi\n!");
 }
 
 #[test]
@@ -162,14 +162,13 @@ fn permission_overlay_queues_and_renders_queued_badge() -> Result<(), Box<dyn st
 #[test]
 fn permission_overlay_preselects_deny_and_ignores_ctrl_combos_in_composer() {
     let mut app = test_app();
-    app.composer = String::from("hello world");
-    app.cursor = app.composer.len();
+    app.composer.set_text(String::from("hello world"));
     let _ = app.handle_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
-    assert_eq!(app.composer, "hello ");
+    assert_eq!(app.composer.text, "hello ");
     let _ = app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
-    assert_eq!(app.cursor, 0);
+    assert_eq!(app.composer.cursor, 0);
     let _ = app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
-    assert_eq!(app.composer, "hello ");
+    assert_eq!(app.composer.text, "hello ");
 }
 
 #[test]
@@ -202,8 +201,7 @@ fn transcript_scrolls_to_end_after_wrapping_long_lines() -> Result<(), Box<dyn s
 fn composer_grows_and_shows_tail_of_wrapped_input() -> Result<(), Box<dyn std::error::Error>> {
     let mut app = test_app();
     let long = format!("{} COMPOSER_END", "a".repeat(120));
-    app.cursor = long.len();
-    app.composer = long;
+    app.composer.set_text(long);
 
     let backend = TestBackend::new(40, 16);
     let mut terminal = Terminal::new(backend)?;
@@ -346,7 +344,179 @@ fn slash_popup_matches_and_tab_completes() {
     let matches = app.matching_slash_commands();
     assert_eq!(matches.len(), 1);
     let _ = app.handle_key(key(KeyCode::Tab));
-    assert_eq!(app.composer, "/thinking");
+    assert_eq!(app.composer.text, "/thinking");
+}
+
+#[test]
+fn provider_command_and_picker_switch_cleanly() {
+    let mut app = test_app();
+    app.composer.set_text(String::from("/provider"));
+    let actions = app.handle_key(key(KeyCode::Enter));
+    assert_eq!(
+        actions,
+        vec![AppAction::OpenPicker(super::picker::PickerKind::Provider)]
+    );
+
+    app.picker = Some(super::picker::PickerState::new(
+        super::picker::PickerKind::Provider,
+        vec![
+            crate::switching::PickerOption {
+                value: String::from("antigravity"),
+                label: String::from("Antigravity"),
+                detail: String::from("current"),
+            },
+            crate::switching::PickerOption {
+                value: String::from("opencode"),
+                label: String::from("OpenCode"),
+                detail: String::from("installed"),
+            },
+        ],
+    ));
+    let _ = app.handle_key(key(KeyCode::Down));
+    let picked = app.handle_key(key(KeyCode::Enter));
+    assert_eq!(
+        picked,
+        vec![AppAction::SwitchProvider(ProviderId::OpenCode)]
+    );
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn usage_limit_error_prompts_explicit_switch_without_auto_switching() {
+    let mut app = test_app();
+    let actions = app.handle_agent_event(&AgentEvent::Error {
+        local_id: 1,
+        message: String::from("Usage limit reached. Try again later."),
+    });
+    assert_eq!(actions, Vec::new());
+    assert!(app.usage_limit_notice.is_some());
+
+    let next = app.handle_key(key(KeyCode::Char('p')));
+    assert_eq!(
+        next,
+        vec![AppAction::OpenPicker(super::picker::PickerKind::Provider)]
+    );
+    assert!(app.usage_limit_notice.is_none());
+}
+
+#[test]
+fn prose_mentioning_429_does_not_open_usage_limit_overlay() {
+    let mut app = test_app();
+    let _ = app.handle_agent_event(&AgentEvent::TextDelta {
+        local_id: 1,
+        delta: String::from("Error handling retries HTTP 429 rate_limit responses."),
+    });
+    let _ = app.handle_agent_event(&AgentEvent::TurnCompleted {
+        local_id: 1,
+        stop_reason: Some(String::from("end_turn")),
+    });
+    assert!(app.usage_limit_notice.is_none());
+}
+
+#[test]
+fn limit_reported_as_a_reply_opens_the_usage_limit_overlay() {
+    let mut app = test_app();
+    let _ = app.handle_agent_event(&AgentEvent::TextDelta {
+        local_id: 1,
+        delta: String::from("You've hit your limit · resets 5pm (Europe/Berlin)"),
+    });
+    let _ = app.handle_agent_event(&AgentEvent::TurnCompleted {
+        local_id: 1,
+        stop_reason: Some(String::from("end_turn")),
+    });
+    assert!(app.usage_limit_notice.is_some());
+}
+
+#[test]
+fn switch_waits_for_the_running_answer() {
+    let mut app = test_app();
+    let mut hub = creso_agents::AgentHub::new();
+    let mut local_id = 1;
+    let mut pending = Some(super::PendingSwitch {
+        new_id: 2,
+        provider: ProviderId::Codex,
+        profile_label: String::from("default"),
+        model: String::from("default"),
+        handoff: crate::switching::HandoffKind::Provider,
+        connected: None,
+    });
+    app.start_turn();
+    let mut step = |app: &mut TuiApp, event: &AgentEvent| {
+        super::handle_agent_message(&mut hub, local_id, &mut pending, app, event);
+        super::finish_ready_switch(&mut hub, &mut local_id, &mut pending, app);
+        local_id
+    };
+
+    let connected = AgentEvent::Connected {
+        local_id: 2,
+        remote_session_id: String::from("new"),
+        account_label: None,
+        models: Vec::new(),
+        config_options: Vec::new(),
+        supports_images: false,
+        supports_steering: false,
+        resume_failed: None,
+    };
+    assert_eq!(step(&mut app, &connected), 1);
+    let rest = AgentEvent::TextDelta {
+        local_id: 1,
+        delta: String::from("the whole answer"),
+    };
+    assert_eq!(step(&mut app, &rest), 1);
+    assert!(
+        app.items
+            .contains(&TranscriptItem::Assistant(String::from("the whole answer")))
+    );
+    let ended = AgentEvent::TurnCompleted {
+        local_id: 1,
+        stop_reason: Some(String::from("end_turn")),
+    };
+    assert_eq!(step(&mut app, &ended), 2);
+    assert_eq!(app.meta.provider, ProviderId::Codex);
+    assert!(app.connected);
+    assert!(
+        app.history
+            .prepare_wire_prompt("next")
+            .contains("the whole answer")
+    );
+}
+
+#[test]
+fn picker_preselects_current_entry() {
+    let picker = super::picker::PickerState::new(
+        super::picker::PickerKind::Provider,
+        vec![
+            crate::switching::PickerOption {
+                value: String::from("claude"),
+                label: String::from("Claude"),
+                detail: String::from("installed"),
+            },
+            crate::switching::PickerOption {
+                value: String::from("codex"),
+                label: String::from("Codex"),
+                detail: String::from("current · installed"),
+            },
+        ],
+    );
+    assert_eq!(picker.selected, 1);
+}
+
+#[test]
+fn handoff_after_switch_does_not_duplicate_new_message() {
+    let mut app = test_app();
+    app.history.record_user("first question");
+    app.history
+        .record_assistant(ProviderId::Claude, "first answer");
+    app.history
+        .mark_handoff(crate::switching::HandoffKind::Provider);
+    app.composer.set_text(String::from("UNIQUE_FOLLOWUP_42"));
+    let actions = app.handle_key(key(KeyCode::Enter));
+    let Some(AppAction::SendPrompt(wire)) = actions.first() else {
+        assert_eq!(actions.len(), 1);
+        return;
+    };
+    assert_eq!(wire.matches("UNIQUE_FOLLOWUP_42").count(), 1);
+    assert!(wire.contains("first question"));
 }
 
 #[test]
