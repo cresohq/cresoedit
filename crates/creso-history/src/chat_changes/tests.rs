@@ -221,3 +221,30 @@ fn says_when_a_version_cannot_be_read() -> TestResult {
     ));
     Ok(())
 }
+
+#[test]
+fn says_when_the_content_before_a_change_is_unknown() -> TestResult {
+    let p = Project::new(&[("x.txt", "1\n")])?;
+    p.agent_edit(&turn("a", 1), "x.txt", "1\n2\n", 10_000)?;
+
+    // After a restart the file may have changed in between, so the next write has no known
+    // content before it.
+    let store = HistoryStore::new(&p.root, p.data_dir.path(), HistoryLimits::default());
+    let path = p.root.join("x.txt");
+    fs::write(&path, "1\n2\n3\n4\n")?;
+    store.record_changes(&[(path.clone(), ms(20_100))])?;
+    let paths = [path.clone()];
+    store.record_claim(&turn("a", 2), "a", ms(20_000), ms(20_120), &paths)?;
+
+    let changes = store.chat_changes("a")?;
+    let x = changes.first().ok_or("missing x.txt")?;
+    assert_eq!((x.lines_added, x.lines_removed), (1, 0));
+    assert!(x.lines_incomplete);
+
+    // The version itself can be read, so the timeline does not call it unreadable.
+    let timeline = store.timeline(&path, 1)?;
+    let entry = timeline.first().ok_or("missing entry")?;
+    assert_eq!((entry.lines_added, entry.lines_removed), (0, 0));
+    assert!(!entry.unreadable);
+    Ok(())
+}

@@ -244,26 +244,17 @@ fn assert_default_is_free(
 }
 
 #[test]
-fn the_pilot_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
-    for &style in STYLES {
-        assert_default_is_free("open_creso_pilot", "secondary-alt-p", style)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn the_edit_with_agent_default_is_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
-    for &style in STYLES {
-        assert_default_is_free("edit_with_agent", "secondary-shift-i", style)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn the_navigation_defaults_are_free_in_every_style() -> Result<(), Box<dyn std::error::Error>> {
-    for &style in STYLES {
-        assert_default_is_free("find_references", "shift-f12", style)?;
-        assert_default_is_free("rename_symbol", "f2", style)?;
+fn the_agent_and_navigation_defaults_are_free_in_every_style()
+-> Result<(), Box<dyn std::error::Error>> {
+    for (id, key) in [
+        ("open_creso_pilot", "secondary-alt-p"),
+        ("edit_with_agent", "secondary-shift-i"),
+        ("find_references", "shift-f12"),
+        ("rename_symbol", "f2"),
+    ] {
+        for &style in STYLES {
+            assert_default_is_free(id, key, style)?;
+        }
     }
     Ok(())
 }

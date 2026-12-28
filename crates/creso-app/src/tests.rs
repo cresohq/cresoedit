@@ -94,25 +94,12 @@ fn default_filter_covers_every_workspace_crate() -> Result<(), Box<dyn Error>> {
                 assert!(passes(config_level, name, Level::ERROR), "{name}");
             }
         }
+        assert!(!passes(LogLevel::Error, &module, Level::WARN), "{module}");
         assert!(passes(LogLevel::Info, &module, Level::INFO), "{module}");
         assert!(!passes(LogLevel::Info, &module, Level::DEBUG), "{module}");
         assert!(passes(LogLevel::Trace, &module, Level::TRACE), "{module}");
     }
     Ok(())
-}
-
-#[test]
-fn default_filter_passes_errors_from_late_added_crates() {
-    for target in [
-        "creso_update::install",
-        "creso_remote::server",
-        "creso_history::store",
-        "creso_pilot::queue",
-        "creso_github::gh",
-    ] {
-        assert!(passes(LogLevel::Info, target, Level::ERROR), "{target}");
-        assert!(!passes(LogLevel::Error, target, Level::WARN), "{target}");
-    }
 }
 
 #[test]

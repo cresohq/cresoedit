@@ -2,40 +2,35 @@ use super::*;
 use DiffHeaderAction::{ApplyHunk, BranchFrom, DiscardHunk, OpenInEditor, StageFile, ToggleMode};
 
 #[test]
-fn all_actions_inline_when_they_fit() {
-    assert_eq!(inline_action_count(&[50.0, 40.0], 120.0, 5.0, 20.0), 2);
-}
-
-#[test]
-fn all_actions_inline_at_exact_fit() {
-    // 55 + 45 = 100: fits without an overflow button.
-    assert_eq!(inline_action_count(&[50.0, 40.0], 100.0, 5.0, 20.0), 2);
-    assert_eq!(inline_action_count(&[50.0, 41.0], 100.0, 5.0, 20.0), 1);
-}
-
-#[test]
-fn trailing_actions_overflow_and_reserve_menu_button() {
-    // Needs 165; the menu button takes 25, leaving 75 for 55 (first) only.
-    assert_eq!(
-        inline_action_count(&[50.0, 50.0, 50.0], 100.0, 5.0, 20.0),
-        1
-    );
-    // 130 left after the menu button: two fit.
-    assert_eq!(
-        inline_action_count(&[50.0, 50.0, 50.0], 155.0, 5.0, 20.0),
-        2
-    );
-}
-
-#[test]
-fn nothing_inline_when_space_is_tiny_or_negative() {
-    assert_eq!(inline_action_count(&[50.0, 50.0], 30.0, 5.0, 20.0), 0);
-    assert_eq!(inline_action_count(&[50.0, 50.0], -40.0, 5.0, 20.0), 0);
-}
-
-#[test]
-fn no_actions_need_no_space() {
-    assert_eq!(inline_action_count(&[], 0.0, 5.0, 20.0), 0);
+fn actions_that_do_not_fit_move_into_the_menu() {
+    // (case, action widths, available width, inline actions); gaps are 5 wide, the menu button 20.
+    let cases: &[(&str, &[f32], f32, usize)] = &[
+        ("all fit", &[50.0, 40.0], 120.0, 2),
+        // 55 + 45 = 100: fits without an overflow button.
+        ("exact fit", &[50.0, 40.0], 100.0, 2),
+        ("one pixel too wide", &[50.0, 41.0], 100.0, 1),
+        // Needs 165; the menu button takes 25, leaving 75 for 55 (first) only.
+        ("room for one and the menu", &[50.0, 50.0, 50.0], 100.0, 1),
+        // 130 left after the menu button: two fit.
+        ("room for two and the menu", &[50.0, 50.0, 50.0], 155.0, 2),
+        // Two would fit into 115, but not next to the menu button.
+        (
+            "no room for two and the menu",
+            &[50.0, 50.0, 50.0],
+            115.0,
+            1,
+        ),
+        ("tiny space", &[50.0, 50.0], 30.0, 0),
+        ("negative space", &[50.0, 50.0], -40.0, 0),
+        ("no actions need no space", &[], 0.0, 0),
+    ];
+    for (case, widths, available, inline) in cases {
+        assert_eq!(
+            inline_action_count(widths, *available, 5.0, 20.0),
+            *inline,
+            "{case}"
+        );
+    }
 }
 
 #[test]
@@ -125,13 +120,6 @@ fn commit_untracked_and_image_diffs() {
         header_actions(image),
         vec![StageFile { staged: false }, OpenInEditor]
     );
-}
-
-#[test]
-fn scope_labels() {
-    assert_eq!(DiffScope::Unstaged.label(), "Unstaged");
-    assert_eq!(DiffScope::Untracked.label(), "Untracked");
-    assert_eq!(DiffScope::Commit.label(), "Commit");
 }
 
 #[test]

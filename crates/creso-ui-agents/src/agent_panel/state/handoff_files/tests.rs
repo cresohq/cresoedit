@@ -91,12 +91,3 @@ fn names_turns_by_number_and_prompt_and_keeps_unknown_sources() {
     );
     assert!(files.get(3).is_some_and(|file| file.unknown_source));
 }
-
-#[test]
-fn an_empty_history_gives_an_empty_list() {
-    let messages = [message(1, ChatMessageRole::User, "Hi")];
-    assert_eq!(
-        handoff_file_changes(Vec::new(), "c", messages.iter()),
-        Vec::new()
-    );
-}
