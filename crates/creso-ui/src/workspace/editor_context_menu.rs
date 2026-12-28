@@ -3,9 +3,7 @@
 
 use creso_core::{Document, DocumentId, PaneId};
 use gpui_kit::WeakEntity;
-use gpui_kit::component::input::{
-    Editor, InputHit, InputHitArea, default_context_menu,
-};
+use gpui_kit::component::input::{Editor, InputHit, InputHitArea, default_context_menu};
 use gpui_kit::component::native_menu::NativeMenu;
 
 use super::CresoWorkspace;

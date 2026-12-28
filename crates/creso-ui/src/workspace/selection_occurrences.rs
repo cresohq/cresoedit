@@ -3,9 +3,7 @@
 use std::ops::Range;
 
 use creso_core::DocumentId;
-use gpui_kit::component::input::{
-    EditorState, RangeDecoration, RangeDecorationCollection,
-};
+use gpui_kit::component::input::{EditorState, RangeDecoration, RangeDecorationCollection};
 use gpui_kit::{Context, Focusable as _, Task, Window};
 
 use super::select_all_occurrences::{
@@ -58,7 +56,7 @@ impl SelectionOccurrences {
             matches
                 .into_iter()
                 .take(creso_core::MAX_SELECTION_OCCURRENCES)
-                .map(|range| RangeDecoration::new(range))
+                .map(RangeDecoration::new)
                 .collect(),
             cx,
         );
