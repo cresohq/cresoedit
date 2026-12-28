@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -27,15 +29,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -48,9 +58,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.logic.Address
 import dev.creso.edit.logic.PairingLink
+import dev.creso.edit.logic.tallestFitting
 import dev.creso.edit.resources.Res
 import dev.creso.edit.resources.logo
 import dev.creso.edit.session.PairingProblem
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
@@ -91,8 +103,26 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
         }
         return
     }
+    val scroll = rememberScrollState()
+    val form = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    var formWidth by remember { mutableIntStateOf(0) }
+    var formHeight by remember { mutableIntStateOf(0) }
+    var connectBottom by remember { mutableIntStateOf(0) }
+    // The keyboard would cover the buttons below the fields, so the form moves up with it.
+    LaunchedEffect(Unit) {
+        // With the viewport in the value, every step of the opening keyboard scrolls again.
+        snapshotFlow {
+            val moves = typing && problem == null
+            scroll.viewportSize to if (moves) tallestFitting(scroll.viewportSize, formHeight, connectBottom) else null
+        }.collectLatest { (_, height) ->
+            if (height != null) form.bringIntoView(Rect(0f, 0f, formWidth.toFloat(), height.toFloat()))
+        }
+    }
+    // The problem is shown at the top and stays in view until the next change to a field.
+    LaunchedEffect(problem) { if (problem != null) scroll.animateScrollTo(0) }
     Column(
-        Modifier.fillMaxSize().closesKeyboard().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().closesKeyboard().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(scroll).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (canLeave) IconAction(Icons.Back, "Back", onLeave, Modifier.align(Alignment.Start))
@@ -121,33 +151,49 @@ fun PairScreen(address: String, onLeave: () -> Unit, canLeave: Boolean) {
                 Muted("or type it in")
                 HorizontalDivider(Modifier.weight(1f), color = Creso.colors.border)
             }
-            OutlinedTextField(
-                typedAddress, { typedAddress = it }, Modifier.fillMaxWidth(),
-                label = { Text("Address") }, placeholder = { Text("192.168.1.20:4789") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                code, { code = formatCode(it) }, Modifier.fillMaxWidth(),
-                label = { Text("One-time code") }, placeholder = { Text("XXXX-XXXX-XXXX") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Password, imeAction = ImeAction.Go,
-                ),
-                keyboardActions = KeyboardActions(onGo = { pair(typedAddress, code.text) }),
-            )
-            OutlinedTextField(
-                deviceName, { deviceName = it.take(48) }, Modifier.fillMaxWidth(),
-                label = { Text("Name of this device") }, singleLine = true,
-            )
-            QuietAction("Connect", { pair(typedAddress, code.text) }, Modifier.fillMaxWidth(), enabled = !busy)
-            Spacer(Modifier.height(4.dp))
-            Card {
-                Text("No computer at hand?", fontWeight = FontWeight.SemiBold)
-                Muted("The demo shows the app with sample chats. Nothing leaves your phone.")
-                QuietAction("Try the Demo", {
-                    app.openDemo()
-                    onLeave()
-                }, Modifier.fillMaxWidth(), enabled = !busy)
+            Column(
+                Modifier.bringIntoViewRequester(form).onFocusChanged { typing = it.hasFocus }
+                    .onSizeChanged { formWidth = it.width; formHeight = it.height },
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                OutlinedTextField(
+                    typedAddress, { typedAddress = it; problem = null }, Modifier.fillMaxWidth(),
+                    label = { Text("Address") }, placeholder = { Text("192.168.1.20:4789") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                )
+                OutlinedTextField(
+                    code,
+                    {
+                        // Moving the cursor calls this too.
+                        if (it.text != code.text) problem = null
+                        code = formatCode(it)
+                    },
+                    Modifier.fillMaxWidth(),
+                    label = { Text("One-time code") }, placeholder = { Text("XXXX-XXXX-XXXX") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password, imeAction = ImeAction.Go,
+                    ),
+                    keyboardActions = KeyboardActions(onGo = { pair(typedAddress, code.text) }),
+                )
+                OutlinedTextField(
+                    deviceName, { deviceName = it.take(48); problem = null }, Modifier.fillMaxWidth(),
+                    label = { Text("Name of this device") }, singleLine = true,
+                )
+                QuietAction(
+                    "Connect", { pair(typedAddress, code.text) },
+                    Modifier.fillMaxWidth().onPlaced { connectBottom = it.positionInParent().y.toInt() + it.size.height },
+                    enabled = !busy,
+                )
+                Spacer(Modifier.height(4.dp))
+                Card {
+                    Text("No computer at hand?", fontWeight = FontWeight.SemiBold)
+                    Muted("The demo shows the app with sample chats. Nothing leaves your phone.")
+                    QuietAction("Try the Demo", {
+                        app.openDemo()
+                        onLeave()
+                    }, Modifier.fillMaxWidth(), enabled = !busy)
+                }
             }
         }
     }

@@ -6,6 +6,10 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ## Unreleased
 
+### Fixes
+
+- **Pair a computer:** the keyboard no longer covers **Connect** while you type, and on most phones **Try the Demo** stays visible too.
+
 ## 1.1.0
 
 ### Highlights
