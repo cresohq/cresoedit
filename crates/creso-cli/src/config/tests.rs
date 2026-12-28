@@ -95,7 +95,7 @@ fn accounts_are_added_picked_and_removed() -> TestResult {
     home.run("account use claude default")?;
     assert_eq!(active(&home)?.as_deref(), Some("claude-default"));
     let removed = home.run("account remove claude work")?;
-    let folder = home.paths.accounts.join("claude/claude-work");
+    let folder = home.paths.accounts.join("claude").join("claude-work");
     assert!(removed.contains(&folder.display().to_string()), "{removed}");
     assert!(folder.is_dir(), "the sign-in is never deleted");
     assert!(home.agents()?.profile_by_id("claude-work").is_none());
