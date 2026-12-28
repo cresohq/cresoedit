@@ -161,7 +161,7 @@ fn session_tab_tooltip(
 /// breaks of a shell script would still make it as tall as the script.
 pub(super) fn one_line_capped(text: &str, max_chars: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    crate::git_blame::truncate_summary(&flat, max_chars)
+    creso_ui_shared::text::truncate_summary(&flat, max_chars)
 }
 
 #[cfg(test)]

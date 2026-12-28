@@ -5,20 +5,20 @@
 //! corner; elsewhere that corner holds the app menu button, and the window buttons sit in the
 //! top-right corner while the app draws the window frame itself ([`crate::window_chrome`]).
 
+use std::rc::Rc;
+
 use creso_core::{AppConfig, SidebarPosition};
 use creso_kit::{
-    AppContext as _, Context, Decorations, Entity, MAX_BUTTONS_PER_SIDE, Subscription, WeakEntity,
-    Window, WindowButton, WindowControls,
+    App, AppContext as _, Context, Decorations, Entity, MAX_BUTTONS_PER_SIDE, Pixels, Point,
+    Subscription, Window, WindowButton, WindowControls,
 };
 
-use crate::workspace::CresoWorkspace;
-
 /// The window buttons at one end of the top rows, outermost order as the system wants it.
-pub(crate) type ButtonGroup = [Option<WindowButton>; MAX_BUTTONS_PER_SIDE];
+pub type ButtonGroup = [Option<WindowButton>; MAX_BUTTONS_PER_SIDE];
 
 /// The top row that reaches an upper corner of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TopRow {
+pub enum TopRow {
     /// The strip above the sidebar.
     Sidebar,
     /// The row of the agent dock.
@@ -29,22 +29,22 @@ pub(crate) enum TopRow {
 
 /// Which upper corners of the window a bar holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct HeldCorners {
-    pub(crate) left: bool,
-    pub(crate) right: bool,
+pub struct HeldCorners {
+    pub left: bool,
+    pub right: bool,
 }
 
 /// The top rows at the two upper corners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct CornerRows {
-    pub(crate) left: TopRow,
-    pub(crate) right: TopRow,
+pub struct CornerRows {
+    pub left: TopRow,
+    pub right: TopRow,
 }
 
 impl CornerRows {
     /// The rows of a window that shows its side panels as `config` says. The agent dock is
     /// hidden while the agent panel fills the center area.
-    pub(crate) fn of(config: &AppConfig, agent_fullscreen: bool) -> Self {
+    pub fn of(config: &AppConfig, agent_fullscreen: bool) -> Self {
         let sidebar = config.sidebar_visible.then_some(config.sidebar_position);
         let dock =
             (config.agent_dock_visible && !agent_fullscreen).then(|| config.agent_dock_position());
@@ -64,7 +64,7 @@ impl CornerRows {
     }
 
     /// The corners the bar above the center area holds.
-    pub(crate) fn center(self) -> HeldCorners {
+    pub fn center(self) -> HeldCorners {
         HeldCorners {
             left: self.left == TopRow::Center,
             right: self.right == TopRow::Center,
@@ -75,16 +75,16 @@ impl CornerRows {
 /// The state of the window frame the top rows show. Compared on every move or resize, so a bar
 /// is only redrawn when one of these changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct FrameState {
-    pub(crate) maximized: bool,
+pub struct FrameState {
+    pub maximized: bool,
     /// Window buttons in the top-left corner (some Linux desktops).
-    pub(crate) left: ButtonGroup,
+    pub left: ButtonGroup,
     /// Window buttons in the top-right corner.
-    pub(crate) right: ButtonGroup,
+    pub right: ButtonGroup,
 }
 
 impl FrameState {
-    fn read(window: &Window, cx: &creso_kit::App) -> Self {
+    fn read(window: &Window, cx: &App) -> Self {
         let maximized = window.is_maximized();
         // The app hides the system title bar on Windows, so it always draws the buttons there.
         let decorations = if cfg!(windows) {
@@ -114,7 +114,7 @@ impl FrameState {
     }
 
     /// Whether any window button is drawn by the app.
-    pub(crate) fn has_buttons(self) -> bool {
+    pub fn has_buttons(self) -> bool {
         self.left.iter().chain(&self.right).any(Option::is_some)
     }
 }
@@ -149,11 +149,26 @@ fn supported_buttons(group: ButtonGroup, supported: WindowControls) -> ButtonGro
     std::array::from_fn(|_| kept.next())
 }
 
+/// What the buttons in the upper corners do that only the app knows.
+pub struct FrameActions {
+    /// Closes the window as File → Close Window does.
+    pub close: Box<dyn Fn(&mut Window, &mut App)>,
+    /// Opens the app menus at a position.
+    pub show_menu: fn(Point<Pixels>, &mut Window, &mut App),
+}
+
+impl std::fmt::Debug for FrameActions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FrameActions").finish_non_exhaustive()
+    }
+}
+
 /// Tells the bars at the upper corners about the window frame. It is notified only when the
 /// [`FrameState`] changes, and only a bar that holds a corner reads it.
-pub(crate) struct WindowFrame {
+#[derive(Debug)]
+pub struct WindowFrame {
     state: FrameState,
-    workspace: WeakEntity<CresoWorkspace>,
+    actions: Rc<FrameActions>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -161,26 +176,27 @@ impl WindowFrame {
     /// The frame of `window`. On macOS the system draws the window buttons, so nothing is
     /// observed there. `title` is the window title until the workspace sets one: Linux and Windows
     /// show it in the task switcher and the taskbar.
-    pub(crate) fn create(
+    pub fn create(
         title: &str,
+        actions: FrameActions,
         window: &mut Window,
-        cx: &mut Context<'_, CresoWorkspace>,
+        cx: &mut App,
     ) -> Entity<Self> {
         if !cfg!(target_os = "macos") {
             window.set_window_title(title);
         }
-        let workspace = cx.weak_entity();
+        let actions = Rc::new(actions);
         cx.new(|cx| {
             if cfg!(target_os = "macos") {
                 return Self {
                     state: FrameState::default(),
-                    workspace,
+                    actions,
                     _subscriptions: Vec::new(),
                 };
             }
             Self {
                 state: FrameState::read(window, cx),
-                workspace,
+                actions,
                 _subscriptions: vec![
                     cx.observe_window_bounds(window, Self::sync),
                     // Also reports a change between client- and server-side decorations.
@@ -200,8 +216,8 @@ impl WindowFrame {
     }
 
     /// Puts window buttons where the desktop of the test does not.
-    #[cfg(test)]
-    pub(crate) fn set_buttons_for_test(
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_buttons_for_test(
         &mut self,
         left: ButtonGroup,
         right: ButtonGroup,
@@ -212,12 +228,12 @@ impl WindowFrame {
         cx.notify();
     }
 
-    pub(crate) const fn state(&self) -> FrameState {
+    pub const fn state(&self) -> FrameState {
         self.state
     }
 
-    pub(crate) const fn workspace(&self) -> &WeakEntity<CresoWorkspace> {
-        &self.workspace
+    pub const fn actions(&self) -> &Rc<FrameActions> {
+        &self.actions
     }
 }
 

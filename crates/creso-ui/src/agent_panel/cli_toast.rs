@@ -3,7 +3,7 @@ use creso_kit::{Context, IntoElement, StatefulInteractiveElement};
 
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;
-use crate::workspace::toast_card::{action_button, close_button, toast_card};
+use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 mod later;
 

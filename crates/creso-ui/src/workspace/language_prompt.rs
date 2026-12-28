@@ -10,8 +10,8 @@ use creso_core::language_addons::AddonSpec;
 use creso_kit::{Context, IntoElement, StatefulInteractiveElement as _};
 
 use super::CresoWorkspace;
-use super::toast_card::{action_button, close_button, toast_card};
 use crate::language_addons::{AddonState, LanguageAddons};
+use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 /// Language packs this window does not offer again until the next start.
 #[derive(Debug, Default)]

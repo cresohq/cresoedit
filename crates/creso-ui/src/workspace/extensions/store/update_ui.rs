@@ -4,7 +4,7 @@ use creso_kit::component::button::Button;
 use creso_kit::component::{Disableable, Sizable};
 use creso_kit::{Context, IntoElement, StatefulInteractiveElement, Window};
 
-use crate::workspace::toast_card::{action_button, close_button, toast_card};
+use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 use super::{Change, CresoWorkspace, recovery, update_all};
 

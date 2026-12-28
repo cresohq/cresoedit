@@ -1,7 +1,10 @@
 //! Common presentation helpers for GitHub, Pilot, and Routines views.
 
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
-use creso_kit::{App, Div, FontWeight, Hsla, IntoElement, ParentElement, Styled, div};
+use creso_kit::{
+    App, ClickEvent, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, rgba,
+};
 
 /// Colors a badge uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,4 +85,29 @@ pub fn muted(text: impl Into<creso_kit::SharedString>, cx: &App) -> impl IntoEle
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
+}
+
+/// Builds the canonical full-window modal backdrop shared by every floating overlay in CresoEdit.
+///
+/// Guarantees `.occlude()`, vertical/horizontal centering, plus scroll-wheel and mouse-down
+/// propagation blocking so hovering or scrolling anywhere inside an overlay can never bleed
+/// through to background editors or sidebars. Window buttons the app draws itself stay above it
+/// ([`crate::window_chrome::buttons_above_modal`]).
+pub fn modal_backdrop(
+    id: impl Into<ElementId>,
+    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .occlude()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgba(0x0000_0088))
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_click(on_dismiss)
 }

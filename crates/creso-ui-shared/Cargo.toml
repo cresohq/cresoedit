@@ -9,6 +9,10 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# What tests of other crates need of the window frame.
+test-support = []
+
 [dependencies]
 async-channel.workspace = true
 creso-agents.workspace = true
@@ -17,13 +21,17 @@ creso-extensions.workspace = true
 creso-github.workspace = true
 creso-i18n.workspace = true
 creso-projects.workspace = true
+creso-ssh.workspace = true
 creso-kit.workspace = true
 jiff.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDateFormatter", "NSFormatter", "NSLocale", "NSString", "std"] }
+objc2 = { version = "0.6.5", default-features = false, features = ["std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSData", "NSDateFormatter", "NSFormatter", "NSLocale", "NSString", "NSURL", "std"] }
 
 [dev-dependencies]
 creso-kit = { workspace = true, features = ["test-support"] }

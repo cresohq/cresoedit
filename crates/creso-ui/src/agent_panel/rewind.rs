@@ -3,13 +3,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::local_history::format::describe_conflicts;
 use creso_agents::{ChatMessage, ContextAttachment, LocalSessionId, RewindPlan, RewindResult};
 use creso_core::{CoreError, Document, DocumentId};
 use creso_kit::component::input::TextareaState;
 use creso_kit::{
     App, AppContext, AsyncApp, AsyncWindowContext, Context, Entity, Focusable, WeakEntity, Window,
 };
+use creso_ui_shared::text::describe_conflicts;
 
 use super::SessionViewUi;
 use super::file_picker::FileMenuView;

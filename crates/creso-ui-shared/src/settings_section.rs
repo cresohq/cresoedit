@@ -1,7 +1,13 @@
-use creso_i18n::Key;
-use creso_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div};
+//! The groups of rows on a settings page, and which of them the search finds.
 
-pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
+mod preferences;
+
+use creso_i18n::Key;
+use creso_kit::{Div, Hsla, IntoElement, ParentElement, Styled, div, px, rems};
+
+pub use preferences::{PREFERENCES, Preference};
+
+pub fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
     query.split_whitespace().all(|word| {
         labels
             .iter()
@@ -10,7 +16,7 @@ pub(crate) fn settings_query_matches(query: &str, labels: &[&str]) -> bool {
 }
 
 /// Like [`settings_query_matches`] for names from the language files, shown or English.
-pub(crate) fn settings_names_match(query: &str, names: &[Key]) -> bool {
+pub fn settings_names_match(query: &str, names: &[Key]) -> bool {
     query
         .split_whitespace()
         .all(|word| names.iter().any(|name| Label::from(*name).matches(word)))
@@ -18,8 +24,8 @@ pub(crate) fn settings_names_match(query: &str, names: &[Key]) -> bool {
 
 /// The name of a section or row: the text shown, and the English one the search also finds, because
 /// the documentation and agents use it.
-#[derive(Clone, Copy)]
-pub(crate) struct Label {
+#[derive(Debug, Clone, Copy)]
+pub struct Label {
     text: &'static str,
     english: &'static str,
 }
@@ -48,14 +54,24 @@ impl From<&'static str> for Label {
     }
 }
 
-pub(crate) struct SettingsSection<'a> {
+/// The rows of one section that the search finds.
+pub struct SettingsSection<'a> {
     title: &'static str,
     query: &'a str,
     rows: Option<Div>,
 }
 
+impl std::fmt::Debug for SettingsSection<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsSection")
+            .field("title", &self.title)
+            .field("query", &self.query)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> SettingsSection<'a> {
-    pub(crate) fn new(title: impl Into<Label>, query: &'a str, keywords: &[&str]) -> Self {
+    pub fn new(title: impl Into<Label>, query: &'a str, keywords: &[&str]) -> Self {
         let title = title.into();
         let query = if title.matches(query) || settings_query_matches(query, keywords) {
             ""
@@ -69,11 +85,11 @@ impl<'a> SettingsSection<'a> {
         }
     }
 
-    pub(crate) const fn query(&self) -> &'a str {
+    pub const fn query(&self) -> &'a str {
         self.query
     }
 
-    pub(crate) fn row<E: IntoElement>(
+    pub fn row<E: IntoElement>(
         &mut self,
         label: impl Into<Label>,
         keywords: &[&str],
@@ -82,13 +98,13 @@ impl<'a> SettingsSection<'a> {
         let label = label.into();
         if label.matches(self.query)
             || settings_query_matches(self.query, keywords)
-            || super::modified::search_label(self.query) == Some(label.text)
+            || preferences::search_label(self.query) == Some(label.text)
         {
             self.child(render(label.text));
         }
     }
 
-    pub(crate) fn child(&mut self, row: impl IntoElement) {
+    pub fn child(&mut self, row: impl IntoElement) {
         let rows = self
             .rows
             .take()
@@ -96,7 +112,7 @@ impl<'a> SettingsSection<'a> {
         self.rows = Some(rows.child(row));
     }
 
-    pub(crate) fn finish(self, muted: Hsla) -> Option<Div> {
+    pub fn finish(self, muted: Hsla) -> Option<Div> {
         self.rows.map(|rows| {
             div()
                 .flex()
@@ -114,10 +130,34 @@ impl<'a> SettingsSection<'a> {
     }
 }
 
-pub(crate) fn settings_page(sections: impl IntoIterator<Item = Option<Div>>) -> Option<Div> {
+pub fn settings_page(sections: impl IntoIterator<Item = Option<Div>>) -> Option<Div> {
     let mut sections = sections.into_iter().flatten().peekable();
     sections.peek()?;
     Some(div().flex().flex_col().gap_4().children(sections))
+}
+
+/// Width the text of a settings row keeps next to the control.
+pub const ROW_TEXT_MIN_REMS: f32 = 10.0;
+
+/// Places the text of a settings row on the left and its control on the right.
+///
+/// The text keeps at least [`ROW_TEXT_MIN_REMS`]. A control that does not fit next to it moves
+/// below it and is at most as wide as the row, so that long text inside the control wraps.
+pub fn setting_row_layout(text: impl IntoElement + Styled, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_x_3()
+        .gap_y_1p5()
+        .child(
+            text.flex_1()
+                .flex_basis(rems(ROW_TEXT_MIN_REMS))
+                .min_w(px(0.0)),
+        )
+        .child(div().flex_shrink_0().max_w_full().child(control))
 }
 
 #[cfg(test)]

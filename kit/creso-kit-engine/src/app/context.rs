@@ -35,7 +35,11 @@ impl<'a, T> ops::DerefMut for Context<'a, T> {
 }
 
 impl<'a, T: 'static> Context<'a, T> {
-    pub(crate) fn new_context(app: &'a mut App, entity_state: WeakEntity<T>) -> Self {
+    /// The context of an entity that is being updated, for code that holds the entity's state
+    /// (`&mut T`) but was only given the [`App`]: a method of a trait that does not name `T`.
+    ///
+    /// Outside an update of that entity, use [`WeakEntity::update`] instead.
+    pub fn new_context(app: &'a mut App, entity_state: WeakEntity<T>) -> Self {
         Self { app, entity_state }
     }
 

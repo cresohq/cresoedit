@@ -5,10 +5,8 @@ use creso_kit::{
     Styled as _, TestAppContext, Window, div, px, rems,
 };
 
-use super::{
-    ROW_TEXT_MIN_REMS, button_group, setting_field, setting_field_with_button, setting_row_layout,
-    settings_footer_layout,
-};
+use super::{button_group, setting_field, setting_field_with_button, settings_footer_layout};
+use crate::settings_modal::section::{ROW_TEXT_MIN_REMS, setting_row_layout};
 
 const TITLE: &str = "Ollama host";
 const LONG_STATUS: &str = "Ollama is not reachable at http://127.0.0.1:9. Start it (for example with `ollama serve`) or check the host in Settings → Providers.";

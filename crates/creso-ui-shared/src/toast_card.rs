@@ -13,7 +13,7 @@ const TOAST_WIDTH_REMS: f32 = 18.4;
 
 /// A toast card; without `close` it cannot be dismissed. The caller positions it (see
 /// `render_corner_toasts`).
-pub(crate) fn toast_card(
+pub fn toast_card(
     id: &'static str,
     title: impl IntoElement,
     detail: impl Into<SharedString>,
@@ -82,7 +82,7 @@ pub(crate) fn toast_card(
 }
 
 /// The × of a toast.
-pub(crate) fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
+pub fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (fg, hover) = (theme.popover_foreground, theme.secondary_hover);
     div()
@@ -97,7 +97,7 @@ pub(crate) fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
 }
 
 /// A button of a toast; `primary` for the one it is about.
-pub(crate) fn action_button(
+pub fn action_button(
     id: impl Into<ElementId>,
     label: &'static str,
     primary: bool,

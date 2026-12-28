@@ -1,12 +1,12 @@
 //! Pure helpers for local history views (no GPUI).
 
-use std::fmt::{Display, Write as _};
-use std::path::Path;
+use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::{ChatMessage, ChatMessageRole, ToolCallStatus};
 use creso_history::{RevertOutcome, RevertPlan, TimelineEntry, VersionSource};
+use creso_ui_shared::text::describe_conflicts;
 use jiff::tz::TimeZone;
 
 /// Whether the turn started by the user prompt `prompt_id` ran file-edit tool calls.
@@ -51,17 +51,6 @@ pub(crate) fn describe_undo_plan(plan: &RevertPlan) -> String {
         ));
     }
     detail
-}
-
-/// One line per skipped file with its reason.
-pub(crate) fn describe_conflicts<'a, R: Display>(
-    conflicts: impl IntoIterator<Item = (&'a Path, R)>,
-) -> String {
-    let mut list = String::new();
-    for (path, reason) in conflicts {
-        let _ = writeln!(list, "{} — {reason}", path.display());
-    }
-    list
 }
 
 /// Status line and chat note after undoing a turn.

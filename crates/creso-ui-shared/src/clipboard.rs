@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use creso_kit::{App, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths};
 
-pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
+pub fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &PathBuf> {
     item.entries().iter().flat_map(|entry| match entry {
         ClipboardEntry::ExternalPaths(paths) => paths.paths(),
         _ => &[],
@@ -12,7 +12,7 @@ pub(crate) fn clipboard_paths(item: &ClipboardItem) -> impl Iterator<Item = &Pat
 }
 
 /// The text form of copied files: one path per line.
-pub(crate) fn paths_as_text(paths: &[PathBuf]) -> String {
+pub fn paths_as_text(paths: &[PathBuf]) -> String {
     paths
         .iter()
         .map(|path| creso_ssh::path::plain(path))
@@ -22,7 +22,7 @@ pub(crate) fn paths_as_text(paths: &[PathBuf]) -> String {
 
 /// Copied files as a clipboard item: the paths as text for text fields, then the files for file
 /// managers (the Linux backend offers them as `text/uri-list` and `x-special/gnome-copied-files`).
-pub(crate) fn files_item(paths: &[PathBuf]) -> ClipboardItem {
+pub fn files_item(paths: &[PathBuf]) -> ClipboardItem {
     ClipboardItem {
         entries: vec![
             ClipboardEntry::String(ClipboardString::new(paths_as_text(paths))),
@@ -38,12 +38,12 @@ pub(crate) fn files_item(paths: &[PathBuf]) -> ClipboardItem {
 }
 
 /// Whether `item` is what [`write_files`] wrote for `paths`, read back from the clipboard.
-pub(crate) fn holds_copied_files(item: &ClipboardItem, paths: &[PathBuf]) -> bool {
+pub fn holds_copied_files(item: &ClipboardItem, paths: &[PathBuf]) -> bool {
     !paths.is_empty() && item.text().is_some_and(|text| text == paths_as_text(paths))
 }
 
 /// Puts `paths` on the clipboard as files that a file manager can paste, and as text.
-pub(crate) fn write_files(cx: &App, paths: &[PathBuf]) {
+pub fn write_files(cx: &App, paths: &[PathBuf]) {
     #[cfg(target_os = "macos")]
     {
         // GPUI writes only the text of an item with several entries on macOS.
@@ -56,7 +56,7 @@ pub(crate) fn write_files(cx: &App, paths: &[PathBuf]) {
     cx.write_to_clipboard(files_item(paths));
 }
 
-pub(crate) fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
+pub fn read_clipboard(cx: &App) -> Option<ClipboardItem> {
     let item = cx.read_from_clipboard();
     #[cfg(target_os = "macos")]
     {

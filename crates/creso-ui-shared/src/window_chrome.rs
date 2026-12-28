@@ -12,35 +12,36 @@
 
 mod drag;
 
+use std::rc::Rc;
+
 use creso_core::SidebarPosition;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::tooltip::Tooltip;
 use creso_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, TitleBar};
 use creso_kit::{
     AbsoluteLength, App, Div, Entity, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window,
+    ParentElement as _, Pixels, Point, Role, StatefulInteractiveElement as _, Styled as _, Window,
     WindowButton, WindowControlArea, WindowDecorations, WindowOptions, div,
     prelude::FluentBuilder as _, px, relative, rems,
 };
 
-use crate::window_frame::{ButtonGroup, FrameState, WindowFrame};
-use crate::workspace::CresoWorkspace;
+use crate::window_frame::{ButtonGroup, FrameActions, FrameState, WindowFrame};
 use drag::drag_area;
 
 /// Application id of the windows on Linux: the Wayland `app_id` and the X11 `WM_CLASS`. It is
 /// the name of `cresoedit.desktop`, which lets the desktop match windows to the launcher.
-pub(crate) const LINUX_APP_ID: &str = "cresoedit";
+pub const LINUX_APP_ID: &str = "cresoedit";
 
 /// Whether the window has macOS traffic lights in its top-left corner. Elsewhere that corner
 /// holds the app menu button.
-pub(crate) const fn has_traffic_lights() -> bool {
+pub const fn has_traffic_lights() -> bool {
     cfg!(target_os = "macos")
 }
 
 /// The options every editor window starts from: no system title bar, the app moves the window
 /// itself. Linux additionally asks for client-side decorations; a desktop that cannot provide
 /// them answers with its own title bar, which the app then leaves alone.
-pub(crate) fn base_window_options() -> WindowOptions {
+pub fn base_window_options() -> WindowOptions {
     let mut options = TitleBar::window_options();
     if !cfg!(target_os = "macos") {
         options.window_decorations = Some(WindowDecorations::Client);
@@ -50,11 +51,11 @@ pub(crate) fn base_window_options() -> WindowOptions {
 }
 
 /// Horizontal inset reserved for macOS traffic lights in the editor tab bar.
-pub(crate) const TRAFFIC_LIGHT_INSET: f32 = 76.0;
+pub const TRAFFIC_LIGHT_INSET: f32 = 76.0;
 
 /// Height of the strip above the sidebar when it holds an upper window corner. The traffic lights
 /// keep their size at any interface zoom, the menu button and the window buttons grow with it.
-pub(crate) fn panel_strip_height() -> AbsoluteLength {
+pub fn panel_strip_height() -> AbsoluteLength {
     if has_traffic_lights() {
         px(30.0).into()
     } else {
@@ -74,7 +75,7 @@ const MENU_SLOT_REMS: f32 = 1.875;
 
 /// Width in pixels of what [`left_corner`] or [`right_corner`] draws for a bar that holds the
 /// corner on `side`, at `rem` pixels per rem.
-pub(crate) fn corner_width(side: SidebarPosition, frame: FrameState, rem: f32) -> f32 {
+pub fn corner_width(side: SidebarPosition, frame: FrameState, rem: f32) -> f32 {
     let buttons = |group: ButtonGroup| {
         group
             .iter()
@@ -94,13 +95,13 @@ pub(crate) fn corner_width(side: SidebarPosition, frame: FrameState, rem: f32) -
 }
 
 /// Empty flex stretch used inside tab / top bars as a window-drag hit-target.
-pub(crate) fn window_drag_flex_fill(id: impl Into<creso_kit::ElementId>) -> impl IntoElement {
+pub fn window_drag_flex_fill(id: impl Into<creso_kit::ElementId>) -> impl IntoElement {
     drag_area(id, div().flex_1().h_full())
 }
 
 /// Lies above the title of the diff header and moves the window, like the empty space of a tab
 /// bar. macOS moves the window from the room of the traffic lights only.
-pub(crate) fn diff_title_drag() -> Option<impl IntoElement> {
+pub fn diff_title_drag() -> Option<impl IntoElement> {
     (!has_traffic_lights()).then(|| {
         drag_area(
             "diff-title-drag",
@@ -113,7 +114,7 @@ pub(crate) fn diff_title_drag() -> Option<impl IntoElement> {
 }
 
 /// The start of a bar that reaches the top-left window corner, or `None` if it does not (`held`).
-pub(crate) fn left_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> Option<Div> {
+pub fn left_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> Option<Div> {
     if !held {
         return None;
     }
@@ -131,10 +132,10 @@ pub(crate) fn left_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> 
             .child(window_buttons(
                 state.left,
                 state.maximized,
-                frame.workspace(),
+                frame.actions(),
                 cx,
             ))
-            .child(menu_button(cx).mx_1()),
+            .child(menu_button(frame.actions().show_menu, cx).mx_1()),
     )
 }
 
@@ -142,7 +143,7 @@ pub(crate) fn left_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> 
 /// app draws them.
 ///
 /// In a bar too narrow for all of it, the close button is the last to go.
-pub(crate) fn right_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> Option<Div> {
+pub fn right_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) -> Option<Div> {
     if !held || has_traffic_lights() {
         return None;
     }
@@ -165,7 +166,7 @@ pub(crate) fn right_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) ->
             .child(window_buttons(
                 state.right,
                 state.maximized,
-                frame.workspace(),
+                frame.actions(),
                 cx,
             )),
     )
@@ -174,7 +175,7 @@ pub(crate) fn right_corner(held: bool, frame: &Entity<WindowFrame>, cx: &App) ->
 /// The window buttons again, for the layer above a modal: its backdrop covers the top rows, and the
 /// window can still be moved, minimized, maximized, and closed. `heights` are those of the rows at
 /// the left and the right corner. `None` without buttons of the app.
-pub(crate) fn buttons_above_modal(
+pub fn buttons_above_modal(
     heights: (AbsoluteLength, AbsoluteLength),
     frame: &Entity<WindowFrame>,
     cx: &App,
@@ -183,7 +184,7 @@ pub(crate) fn buttons_above_modal(
     if !state.has_buttons() {
         return None;
     }
-    let left = window_buttons(state.left, state.maximized, frame.read(cx).workspace(), cx);
+    let left = window_buttons(state.left, state.maximized, frame.read(cx).actions(), cx);
     Some(
         div()
             .absolute()
@@ -218,7 +219,7 @@ pub(crate) fn buttons_above_modal(
 /// The strip above the sidebar on `side` when its top corner holds something: the traffic
 /// lights or the menu button on the left, the window buttons on the right. Its empty space moves
 /// the window.
-pub(crate) fn panel_strip(
+pub fn panel_strip(
     id: &'static str,
     side: SidebarPosition,
     window_fullscreen: bool,
@@ -253,7 +254,10 @@ pub(crate) fn panel_strip(
 /// The button that opens the app menus where there is no system menu bar.
 ///
 /// A plain element like the buttons of the status bar: a `Button` would add a focus stop.
-fn menu_button(cx: &App) -> creso_kit::Stateful<Div> {
+fn menu_button(
+    show_menu: fn(Point<Pixels>, &mut Window, &mut App),
+    cx: &App,
+) -> creso_kit::Stateful<Div> {
     let theme = cx.theme();
     let (hover_surface, hover_text) = (theme.secondary_hover, theme.foreground);
     div()
@@ -271,10 +275,10 @@ fn menu_button(cx: &App) -> creso_kit::Stateful<Div> {
         .hover(move |style| style.bg(hover_surface).text_color(hover_text))
         .tooltip(|window, cx| Tooltip::new(tr!("app.window_chrome.menu")).build(window, cx))
         .on_mouse_down(MouseButton::Left, take_press)
-        .on_click(|event, window, cx| {
+        .on_click(move |event, window, cx| {
             // At the pointer, or under the button when the keyboard opened them.
             cx.stop_propagation();
-            crate::menu::compact_app_menu().show(event.position(), window, cx);
+            show_menu(event.position(), window, cx);
         })
         .child(Icon::new(LucideIcon::Menu).small())
 }
@@ -283,21 +287,21 @@ fn menu_button(cx: &App) -> creso_kit::Stateful<Div> {
 fn window_buttons(
     buttons: ButtonGroup,
     maximized: bool,
-    workspace: &WeakEntity<CresoWorkspace>,
+    actions: &Rc<FrameActions>,
     cx: &App,
 ) -> Div {
     div().flex().flex_row().h_full().flex_shrink_0().children(
         buttons
             .into_iter()
             .flatten()
-            .map(|button| window_button(button, maximized, workspace.clone(), cx)),
+            .map(|button| window_button(button, maximized, actions.clone(), cx)),
     )
 }
 
 fn window_button(
     button: WindowButton,
     maximized: bool,
-    workspace: WeakEntity<CresoWorkspace>,
+    actions: Rc<FrameActions>,
     cx: &App,
 ) -> impl IntoElement {
     let theme = cx.theme();
@@ -362,24 +366,11 @@ fn window_button(
                     match button {
                         WindowButton::Minimize => window.minimize_window(),
                         WindowButton::Maximize => window.zoom_window(),
-                        WindowButton::Close => close_window(&workspace, window, cx),
+                        WindowButton::Close => (actions.close)(window, cx),
                     }
                 })
         })
         .child(Icon::new(icon).small())
-}
-
-/// The same path as File → Close Window: ask about edits no backup covers, save the session,
-/// then close.
-fn close_window(workspace: &WeakEntity<CresoWorkspace>, window: &mut Window, cx: &mut App) {
-    let close_now = workspace
-        .update(cx, |workspace, cx| {
-            workspace.request_window_close(window, cx)
-        })
-        .unwrap_or(true);
-    if close_now {
-        window.remove_window();
-    }
 }
 
 /// Keeps the press of a button from the bar below it, which would move the window or take the

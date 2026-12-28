@@ -1,3 +1,4 @@
+use super::section::setting_row_layout;
 use crate::theme::pack_directory;
 use crate::workspace::CresoWorkspace;
 use creso_kit::component::{
@@ -8,11 +9,8 @@ use creso_kit::component::{
 };
 use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, px, rems,
+    Styled, Window, div, rems,
 };
-
-/// Width the text of a settings row keeps next to the control.
-pub(super) const ROW_TEXT_MIN_REMS: f32 = 10.0;
 
 impl CresoWorkspace {
     pub(super) fn choice_menu(
@@ -272,30 +270,6 @@ impl CresoWorkspace {
             }))
             .child(label)
     }
-}
-
-/// Places the text of a settings row on the left and its control on the right.
-///
-/// The text keeps at least [`ROW_TEXT_MIN_REMS`]. A control that does not fit next to it moves
-/// below it and is at most as wide as the row, so that long text inside the control wraps.
-pub(crate) fn setting_row_layout(
-    text: impl IntoElement + Styled,
-    control: impl IntoElement,
-) -> Div {
-    div()
-        .flex()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_x_3()
-        .gap_y_1p5()
-        .child(
-            text.flex_1()
-                .flex_basis(rems(ROW_TEXT_MIN_REMS))
-                .min_w(px(0.0)),
-        )
-        .child(div().flex_shrink_0().max_w_full().child(control))
 }
 
 /// A group of buttons next to each other (such as [`CresoWorkspace::render_pill_choice`]

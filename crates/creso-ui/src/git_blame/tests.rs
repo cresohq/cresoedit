@@ -5,7 +5,7 @@ use creso_kit::{Bounds, point, px, size};
 
 use super::{
     EditorBlameCache, InlineBlameTransition, blame_label_bounds, format_inline_blame,
-    format_relative_time, inline_blame_transition, truncate_summary,
+    format_relative_time, inline_blame_transition,
 };
 
 #[test]
@@ -24,13 +24,6 @@ fn formats_relative_times_across_all_ranges() {
     assert_eq!(format_relative_time(now - 90 * 86_400, now), "3 months ago");
     assert_eq!(format_relative_time(now - 365 * 86_400, now), "1 year ago");
     assert_eq!(format_relative_time(now - 800 * 86_400, now), "2 years ago");
-}
-
-#[test]
-fn truncates_long_commit_summaries_cleanly() {
-    assert_eq!(truncate_summary("  short msg  ", 20), "short msg");
-    assert_eq!(truncate_summary("hello world", 8), "hello w…");
-    assert_eq!(truncate_summary("hello   world", 8), "hello…");
 }
 
 #[test]

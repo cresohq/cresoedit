@@ -27,7 +27,6 @@ mod assets;
 mod bracket_colors;
 mod breadcrumbs;
 mod bug_report;
-mod clipboard;
 mod clock_format;
 mod color_preview;
 mod command_palette;
@@ -99,12 +98,11 @@ mod unsaved_backups;
 mod updater;
 mod user_error;
 mod whisper_recognizer;
-mod window_chrome;
-mod window_frame;
 mod workspace;
 mod workspace_profiles;
 
 use creso_core::AppMetadata;
+use creso_ui_shared::{clipboard, window_chrome, window_frame};
 use thiserror::Error;
 use tracing::info;
 

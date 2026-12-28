@@ -76,7 +76,6 @@ mod selection_occurrences;
 pub(crate) mod sidebar;
 pub(crate) mod support_file;
 mod tab_selection;
-pub(crate) mod toast_card;
 mod toasts;
 mod unsaved;
 pub(crate) mod video_view;

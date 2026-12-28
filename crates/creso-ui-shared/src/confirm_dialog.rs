@@ -22,7 +22,7 @@ use creso_kit::{
 
 /// How a footer button is styled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ChoiceStyle {
+pub enum ChoiceStyle {
     /// Cancel / Close / Later: outlined, never the emphasized action.
     Secondary,
     /// A non-destructive confirmation.
@@ -48,7 +48,7 @@ struct Choice {
 
 /// A centered in-app dialog with a title, an optional detail text, and choices.
 #[derive(Clone, Debug)]
-pub(crate) struct ConfirmDialog {
+pub struct ConfirmDialog {
     id: &'static str,
     title: SharedString,
     detail: Option<SharedString>,
@@ -58,7 +58,7 @@ pub(crate) struct ConfirmDialog {
 
 impl ConfirmDialog {
     /// A dialog titled `title`; `id` keeps the element ids of its buttons unique.
-    pub(crate) fn new(id: &'static str, title: impl Into<SharedString>) -> Self {
+    pub fn new(id: &'static str, title: impl Into<SharedString>) -> Self {
         Self {
             id,
             title: title.into(),
@@ -70,39 +70,39 @@ impl ConfirmDialog {
 
     /// Body text. Blank lines separate paragraphs; single line breaks are kept.
     #[must_use]
-    pub(crate) fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
         self
     }
 
     /// A verbatim block (a command, a URL) shown in the monospace font under the detail text.
     #[must_use]
-    pub(crate) fn code(mut self, code: impl Into<SharedString>) -> Self {
+    pub fn code(mut self, code: impl Into<SharedString>) -> Self {
         self.code = Some(code.into());
         self
     }
 
     /// Adds an outlined footer button (Cancel, Close, Later).
     #[must_use]
-    pub(crate) fn secondary(self, label: impl Into<SharedString>) -> Self {
+    pub fn secondary(self, label: impl Into<SharedString>) -> Self {
         self.button(label, ChoiceStyle::Secondary)
     }
 
     /// Adds a primary footer button for a non-destructive confirmation.
     #[must_use]
-    pub(crate) fn primary(self, label: impl Into<SharedString>) -> Self {
+    pub fn primary(self, label: impl Into<SharedString>) -> Self {
         self.button(label, ChoiceStyle::Primary)
     }
 
     /// Adds a danger footer button for a destructive confirmation.
     #[must_use]
-    pub(crate) fn danger(self, label: impl Into<SharedString>) -> Self {
+    pub fn danger(self, label: impl Into<SharedString>) -> Self {
         self.button(label, ChoiceStyle::Danger)
     }
 
     /// Adds a selectable option row with `description` under its label.
     #[must_use]
-    pub(crate) fn option(
+    pub fn option(
         mut self,
         label: impl Into<SharedString>,
         description: impl Into<SharedString>,
@@ -133,7 +133,7 @@ impl ConfirmDialog {
     /// Opens the dialog above everything else in `window`.
     ///
     /// Resolves to the index of the clicked choice, or `None` when it was dismissed.
-    pub(crate) fn open(
+    pub fn open(
         self,
         window: &mut Window,
         cx: &mut App,

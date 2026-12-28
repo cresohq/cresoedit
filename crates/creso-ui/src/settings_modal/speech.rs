@@ -2,7 +2,8 @@
 
 mod live_voice;
 
-use super::controls::{setting_field, setting_row_layout};
+use super::controls::setting_field;
+use super::section::setting_row_layout;
 use super::section::{SettingsSection, settings_page};
 use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;

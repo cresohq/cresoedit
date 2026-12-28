@@ -107,7 +107,12 @@ impl CresoWorkspace {
         let window_id = window.window_handle().window_id();
         let mut window_subscriptions = Self::build_window_subscriptions(window, cx);
         let terminal = Self::create_terminal_view(&mut window_subscriptions, window, cx);
-        let window_frame = WindowFrame::create(&metadata.window_title(None), window, cx);
+        let window_frame = WindowFrame::create(
+            &metadata.window_title(None),
+            super::lifecycle::frame_actions(cx.weak_entity()),
+            window,
+            cx,
+        );
         let agent_mount = AgentPanelMount::default();
         let agent_panel = Self::create_agent_panel(
             &config,

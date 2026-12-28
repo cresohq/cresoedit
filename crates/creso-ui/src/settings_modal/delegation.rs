@@ -12,7 +12,7 @@ use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, swi
 use creso_kit::{AnyElement, Context, Div, IntoElement as _, ParentElement, Styled, div, px, rems};
 
 use super::SettingsModalState;
-use super::controls::ROW_TEXT_MIN_REMS;
+use super::section::ROW_TEXT_MIN_REMS;
 use super::section::{SettingsSection, settings_page, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 

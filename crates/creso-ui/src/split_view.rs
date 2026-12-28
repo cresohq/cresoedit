@@ -7,12 +7,11 @@ mod pane;
 mod pane_body;
 mod pane_view;
 
-use std::path::PathBuf;
-use std::sync::Arc;
+pub(crate) use creso_ui_shared::drag::{
+    DragBadgeView, DraggedEditorTab, DraggedSidebarFiles, EmptyDragView,
+};
 
-pub(crate) use creso_ui_shared::drag::{DragBadgeView, EmptyDragView};
-
-use creso_core::{DocumentId, DropZone, PaneId, SplitAxis, SplitNode, detect_drop_zone};
+use creso_core::{DropZone, PaneId, SplitAxis, SplitNode, detect_drop_zone};
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
     AnyElement, AppContext, Context, Div, DragMoveEvent, InteractiveElement, IntoElement,
@@ -25,22 +24,6 @@ use layout::split_ratio_at;
 pub(crate) use pane::TAB_BAR_REMS;
 pub(crate) use pane_view::PaneView;
 use pane_view::{shown_in_earlier_pane, top_left_pane, top_right_pane};
-
-/// Drag payload emitted when dragging one or more files from the sidebar explorer.
-///
-/// Every selected Explorer row carries the same shared selection, so it is an `Arc`.
-#[derive(Debug, Clone)]
-pub(crate) struct DraggedSidebarFiles {
-    pub(crate) paths: Arc<[PathBuf]>,
-}
-
-/// Drag payload emitted when dragging an open tab from any pane's tab bar.
-#[derive(Debug, Clone)]
-pub(crate) struct DraggedEditorTab {
-    pub(crate) source_pane: PaneId,
-    pub(crate) doc_id: DocumentId,
-    pub(crate) label: String,
-}
 
 /// Drag token for resizing a split container divider.
 #[derive(Debug, Clone, Copy)]
