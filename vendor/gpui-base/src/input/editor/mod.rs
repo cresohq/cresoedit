@@ -129,14 +129,6 @@ impl InputModeKind for EditorMode {
         state.extras.lsp.reset();
     }
 
-    fn reset_annotations(state: &mut InputBaseState<Self>) {
-        state.extras.hover_popover = None;
-        state.extras.decorations.clear();
-        state.extras.range_decorations.clear();
-        state.extras.gutter_decorations.clear();
-        state.extras.overview_ruler_decorations.clear();
-    }
-
     fn editing_syntax_context(state: &InputBaseState<Self>, offset: usize) -> super::SyntaxContext {
         state.syntax_context_at(offset)
     }

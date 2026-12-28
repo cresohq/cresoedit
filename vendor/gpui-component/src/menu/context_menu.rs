@@ -241,9 +241,7 @@ struct DeferredMenu {
 impl DeferredMenu {
     /// The menu is shown beyond the window, in a layer of its own; the scroll
     /// blocker stays over the window in another.
-    fn build_menu(&self, window: &mut Window, cx: &App) -> AnyElement {
-        use crate::beyond_window::ExtendBeyondWindow as _;
-
+    fn build_menu(&self, window: &mut Window) -> AnyElement {
         div()
             .child(
                 deferred(anchored().child(self.scroll_blocker(window)))
@@ -252,7 +250,7 @@ impl DeferredMenu {
             .child(
                 deferred(self.menu())
                     .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
-                    .extend_beyond_window(cx),
+                    .beyond_window(),
             )
             .into_any_element()
     }
@@ -318,7 +316,7 @@ impl Element for DeferredMenu {
         if !self.draws.get() {
             return;
         }
-        let mut menu = self.build_menu(window, cx);
+        let mut menu = self.build_menu(window);
         menu.prepaint_as_root(bounds.origin, window.viewport_size().into(), window, cx);
         self.menu = Some(menu);
     }

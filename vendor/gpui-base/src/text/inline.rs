@@ -1,7 +1,6 @@
 mod selection_paint;
 
 use super::state::ParagraphRows;
-use gpui::Corners;
 use smol::channel::bounded;
 use std::{
     cell::{Cell, RefCell},
@@ -16,7 +15,7 @@ use std::{
 };
 
 use gpui::{
-    AnyTooltip, App, BorderStyle, Bounds, ClickEvent, CursorStyle, Edges, Element, ElementId,
+    AnyTooltip, App, Bounds, ClickEvent, CursorStyle, Edges, Element, ElementId,
     ForegroundExecutor, Global, GlobalElementId, Half, HighlightStyle, Hitbox, HitboxBehavior,
     Hsla, InspectorElementId, LayoutId, MouseButton, MouseClickEvent, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, StyleRefinement, StyledText, Task,
@@ -29,7 +28,7 @@ use crate::{
     input::Selection,
     text::TextViewMultiClickKind,
     text::caret,
-    text::editor_host::{Caret, CaretAffinity},
+    text::caret::{Caret, CaretAffinity},
     text::node::LinkMark,
     text::range_highlight::{RangePaint, RevealAt},
     text::selection::word_range_at,
@@ -437,9 +436,6 @@ pub(super) struct Inline {
     /// The shaped text is in the table, not in `styled_text`, until paint
     /// takes it back.
     handed_over: bool,
-    /// A fragment of an editor leaf laid out by `InlineFlow`: the leaf's key
-    /// and the leaf byte offset of this text's index 0.
-    editor_piece: Option<(u64, usize)>,
     /// A focusable stand-in over each link, painted after the text: the
     /// link's tab stop, accessibility node and keyboard activation.
     link_targets: Vec<gpui::AnyElement>,
@@ -454,10 +450,6 @@ pub(crate) struct InlineState {
     pub(super) text: SharedString,
     pub(super) selection: Option<Selection>,
     pub(super) selection_rows: Option<Box<selection_paint::Rows>>,
-    /// Set only through the editor host API (`Paragraph::with_leaf_key`):
-    /// the leaf reports its geometry to the collector installed by
-    /// `editor_host::collect_leaf_geometry`. `None` for every plain `TextView`.
-    pub(crate) editor_key: Option<u64>,
     /// UI owners of retained layouts; cleanup metadata is not document state.
     pub(super) cleanup_senders: Vec<Sender<()>>,
     /// The link under the pointer and the color it is laid out in, when the
@@ -471,9 +463,7 @@ pub(crate) struct InlineState {
 
 impl PartialEq for InlineState {
     fn eq(&self, other: &Self) -> bool {
-        self.text == other.text
-            && self.selection == other.selection
-            && self.editor_key == other.editor_key
+        self.text == other.text && self.selection == other.selection
     }
 }
 
@@ -797,42 +787,6 @@ impl InlineSelectionProjection {
 }
 
 impl Inline {
-    /// Editor seam (design D3): report this leaf's layout and take the
-    /// editor's backgrounds. Inert unless the state carries an editor key
-    /// and an editor sink is installed.
-    fn report_to_editor(&mut self) {
-        // The sink (a thread-local read) is checked first: outside an
-        // editor's prepaint no lock is taken.
-        let Some(sink) = super::editor_seam::current() else {
-            return;
-        };
-        if let Some((key, start)) = self.editor_piece {
-            let layout = self.styled_text.layout();
-            let end = start + layout.len();
-            sink.report_text_piece(key, start, layout);
-            self.range_backgrounds
-                .extend(
-                    sink.backgrounds(key)
-                        .into_iter()
-                        .filter_map(|(range, color)| {
-                            let (lo, hi) = (range.start.max(start), range.end.min(end));
-                            (lo < hi)
-                                .then(|| (lo - start..hi - start, RangePaint::background(color)))
-                        }),
-                );
-            return;
-        }
-        let Some(key) = self.state.lock().ok().and_then(|state| state.editor_key) else {
-            return;
-        };
-        sink.report(key, self.styled_text.layout());
-        self.range_backgrounds.extend(
-            sink.backgrounds(key)
-                .into_iter()
-                .map(|(range, color)| (range, RangePaint::background(color))),
-        );
-    }
-
     /// Hands the shaped text to the next frame (see [`RetainedLayout`]).
     /// Called after prepaint, so an element that is laid out but never
     /// painted (scrolled out of view) keeps its layout too; paint takes it
@@ -907,7 +861,6 @@ impl Inline {
             link_tooltip: false,
             retained_key: None,
             handed_over: false,
-            editor_piece: None,
             link_targets: Vec::new(),
             state,
         }
@@ -916,13 +869,6 @@ impl Inline {
     /// Use the resolved style captured by a deferred parent layout.
     pub(super) fn text_style(mut self, text_style: TextStyle) -> Self {
         self.text_style = Some(text_style);
-        self
-    }
-
-    /// Report this text as a fragment of the editor leaf `key`, starting at
-    /// the leaf's byte `start` (see `report_to_editor`).
-    pub(super) fn editor_piece(mut self, piece: Option<(u64, usize)>) -> Self {
-        self.editor_piece = piece;
         self
     }
 
@@ -1224,19 +1170,6 @@ impl Inline {
             .map(|(range, _)| range.clone())
     }
 
-    /// Paint selected bounds for debug.
-    #[allow(unused)]
-    fn paint_selected_bounds(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        window.paint_quad(gpui::PaintQuad {
-            bounds,
-            background: gpui::hsla(0.58, 0.85, 0.62, 0.01).into(),
-            corner_radii: Corners::default(),
-            border_color: gpui::transparent_black(),
-            border_style: BorderStyle::default(),
-            border_widths: gpui::Edges::all(px(0.)),
-        });
-    }
-
     fn layout_selections(
         &self,
         text_layout: &TextLayout,
@@ -1495,7 +1428,6 @@ impl Element for Inline {
         let bounds = Bounds::new(self.paint_origin.unwrap_or(bounds.origin), bounds.size);
         self.styled_text
             .prepaint(id, inspector_id, bounds, &mut (), window, cx);
-        self.report_to_editor();
 
         // Report this element's laid-out extent so an ancestor TextView with
         // `max_lines` can snap its clip to a whole-line boundary. The state

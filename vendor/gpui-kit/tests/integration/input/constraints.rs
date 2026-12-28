@@ -57,6 +57,10 @@ impl Render for Constraints {
     }
 }
 
+fn pattern(pattern: &str) -> regex::Regex {
+    regex::Regex::new(pattern).unwrap()
+}
+
 fn fixture(
     cx: &mut TestAppContext,
     configure: impl FnOnce(InputState) -> InputState,
@@ -344,9 +348,7 @@ fn validation_rejects_typing_without_moving_the_selection_or_notifying_owner(
     cx: &mut TestAppContext,
 ) {
     let (handle, view) = fixture(cx, |input| {
-        input
-            .default_value("12")
-            .validate(|value, _| value.bytes().all(|c| c.is_ascii_digit()))
+        input.default_value("12").pattern(pattern("^[0-9]*$"))
     });
     ui(handle, cx, |window, cx| {
         window.click("constrained", cx);
@@ -368,9 +370,7 @@ fn validation_rejects_typing_without_moving_the_selection_or_notifying_owner(
 
 #[gpui_kit::test]
 fn invalid_paste_is_atomic_and_does_not_add_an_undo_entry(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| {
-        input.validate(|value, _| value.len() <= 3 && value.bytes().all(|c| c.is_ascii_digit()))
-    });
+    let (handle, view) = fixture(cx, |input| input.pattern(pattern("^[0-9]{0,3}$")));
     ui(handle, cx, |window, cx| {
         window.click("constrained", cx);
         clipboard(cx, "12");
@@ -395,51 +395,9 @@ fn invalid_paste_is_atomic_and_does_not_add_an_undo_entry(cx: &mut TestAppContex
 }
 
 #[gpui_kit::test]
-fn mask_formats_paste_rejects_overflow_and_round_trips_history(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| input.mask_pattern("99-99"));
-    ui(handle, cx, |window, cx| {
-        window.click("constrained", cx);
-        clipboard(cx, "1234");
-        shortcut(window, "v", cx);
-        assert_eq!(window.find("constrained").value(), Some("12-34"));
-    });
-    assert_owner(handle, &view, cx, "12-34", 1);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        assert_eq!(view.input.read(cx).unmask_value(), "1234");
-        assert_eq!(view.input.read(cx).cursor(), 5);
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        window.input("5x", cx);
-        assert_eq!(window.find("constrained").value(), Some("12-34"));
-    });
-    assert_owner(handle, &view, cx, "12-34", 1);
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "z", cx);
-        assert_eq!(window.find("constrained").value(), Some(""));
-    });
-    assert_owner(handle, &view, cx, "", 2);
-    ui(handle, cx, |window, cx| {
-        shortcut(
-            window,
-            if cfg!(target_os = "macos") {
-                "shift-z"
-            } else {
-                "y"
-            },
-            cx,
-        );
-        assert_eq!(window.find("constrained").value(), Some("12-34"));
-    });
-    assert_owner(handle, &view, cx, "12-34", 3);
-}
-
-#[gpui_kit::test]
 fn invalid_initial_value_can_be_repaired_then_validation_applies(cx: &mut TestAppContext) {
     let (handle, view) = fixture(cx, |input| {
-        input
-            .default_value("bad")
-            .validate(|value, _| value.bytes().all(|c| c.is_ascii_digit()))
+        input.default_value("bad").pattern(pattern("^[0-9]*$"))
     });
     ui(handle, cx, |window, cx| {
         window.click("constrained", cx);
@@ -657,9 +615,7 @@ fn masked_mouse_selection_replaces_whole_secret_and_reveal_keeps_history(cx: &mu
 #[gpui_kit::test]
 fn validation_rejects_partial_deletion_but_allows_clear_and_reentry(cx: &mut TestAppContext) {
     let (handle, view) = fixture(cx, |input| {
-        input
-            .default_value("12")
-            .validate(|value, _| value.len() >= 2)
+        input.default_value("12").pattern(pattern("^.{2,}$"))
     });
     common::update_content(handle, &view, cx, |view, _, cx| {
         view.cleanable = true;
@@ -693,59 +649,6 @@ fn validation_rejects_partial_deletion_but_allows_clear_and_reentry(cx: &mut Tes
         shortcut(window, "v", cx);
     });
     assert_owner(handle, &view, cx, "34", 2);
-}
-
-#[gpui_kit::test]
-fn validation_policy_changes_apply_to_the_existing_selection(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| {
-        input
-            .default_value("12")
-            .validate(|value, _| value.bytes().all(|c| c.is_ascii_digit()))
-    });
-    ui(handle, cx, |window, cx| {
-        window.click("constrained", cx);
-        shortcut(window, "a", cx);
-        window.input("letters", cx);
-    });
-    assert_owner(handle, &view, cx, "12", 0);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.input
-            .update(cx, |input, cx| input.set_validator(|_, _| true, cx));
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| window.input("letters", cx));
-    assert_owner(handle, &view, cx, "letters", 7);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.input.update(cx, |input, cx| {
-            input.set_validator(|value, _| value.bytes().all(|c| c.is_ascii_digit()), cx);
-        });
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "a", cx);
-        clipboard(cx, "bad");
-        shortcut(window, "v", cx);
-        // Existing invalid text stays editable so the user can repair it.
-        assert_eq!(window.find("constrained").value(), Some("bad"));
-    });
-    assert_owner(handle, &view, cx, "bad", 8);
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "a", cx);
-        clipboard(cx, "34");
-        shortcut(window, "v", cx);
-    });
-    assert_owner(handle, &view, cx, "34", 9);
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "a", cx);
-        clipboard(cx, "bad");
-        shortcut(window, "v", cx);
-        assert_eq!(window.find("constrained").value(), Some("34"));
-    });
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        assert_eq!(view.input.read(cx).selected_range(), 0..2);
-    })
-    .unwrap();
-    assert_owner(handle, &view, cx, "34", 9);
 }
 
 #[gpui_kit::test]
@@ -898,9 +801,7 @@ fn masked_word_delete_takes_the_secret_and_undo_preserves_privacy(cx: &mut TestA
 #[gpui_kit::test]
 fn validation_rejection_preserves_redo_and_replacement_selection(cx: &mut TestAppContext) {
     let (handle, view) = fixture(cx, |input| {
-        input
-            .default_value("12")
-            .validate(|value, _| value.len() <= 3 && value.bytes().all(|c| c.is_ascii_digit()))
+        input.default_value("12").pattern(pattern("^[0-9]{0,3}$"))
     });
     ui(handle, cx, |window, cx| {
         window.click("constrained", cx);

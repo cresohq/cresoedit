@@ -11,29 +11,6 @@ pub enum StepPosition {
     JumpBoth,
 }
 
-/// One output and its optional input position in a CSS-like `linear()` curve.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LinearStop {
-    pub output: f32,
-    pub input: Option<f32>,
-}
-
-impl LinearStop {
-    pub const fn new(output: f32) -> Self {
-        Self {
-            output,
-            input: None,
-        }
-    }
-
-    pub const fn at(output: f32, input: f32) -> Self {
-        Self {
-            output,
-            input: Some(input),
-        }
-    }
-}
-
 /// Invalid easing configuration.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EasingError {
@@ -130,49 +107,6 @@ impl Easing {
             return Err(EasingError::InvalidStepCount);
         }
         Ok(Self::Steps { count, position })
-    }
-
-    pub fn linear_stops(stops: impl IntoIterator<Item = LinearStop>) -> Result<Self, EasingError> {
-        let mut stops: Vec<_> = stops.into_iter().collect();
-        if stops.len() < 2
-            || stops
-                .iter()
-                .any(|stop| !stop.output.is_finite() || stop.input.is_some_and(|v| !v.is_finite()))
-        {
-            return Err(EasingError::InvalidLinearStops);
-        }
-
-        if stops[0].input.is_none() {
-            stops[0].input = Some(0.0);
-        }
-        let last = stops.len() - 1;
-        if stops[last].input.is_none() {
-            stops[last].input = Some(1.0);
-        }
-
-        let mut anchor = 0;
-        while anchor < last {
-            let Some(next) = ((anchor + 1)..=last).find(|&ix| stops[ix].input.is_some()) else {
-                return Err(EasingError::InvalidLinearStops);
-            };
-            let from = stops[anchor].input.unwrap();
-            let to = stops[next].input.unwrap();
-            if !(0.0..=1.0).contains(&from) || !(0.0..=1.0).contains(&to) || to < from {
-                return Err(EasingError::InvalidLinearStops);
-            }
-            let span = (next - anchor) as f32;
-            for (offset, stop) in stops[(anchor + 1)..next].iter_mut().enumerate() {
-                stop.input = Some(from + (to - from) * (offset + 1) as f32 / span);
-            }
-            anchor = next;
-        }
-
-        Ok(Self::LinearStops(
-            stops
-                .into_iter()
-                .map(|stop| (stop.input.unwrap(), stop.output))
-                .collect(),
-        ))
     }
 
     /// Map elapsed `progress`, clamped to `0..=1`, through the curve.

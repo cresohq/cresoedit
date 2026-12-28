@@ -12,7 +12,6 @@ use gpui_base::{A11yDisabledExt as _, TestSupportExt as _};
 const MAX_MENU_WIDTH: Pixels = px(320.);
 const MAX_MENU_HEIGHT: Pixels = px(480.);
 
-use crate::beyond_window::{ExtendBeyondWindow as _, beyond_window_area};
 use crate::{
     ActiveTheme, IndexPath, Selectable, actions, h_flex,
     input::{
@@ -342,7 +341,8 @@ impl Render for CodeActionMenu {
         deferred(CaretAnchoredPopup::new(
             self.state.clone(),
             move |anchor, window, cx| {
-                let right = beyond_window_area(window)
+                let right = window
+                    .beyond_window_area()
                     .map_or(window.bounds().size.width, |area| area.right());
                 let max_width = MAX_MENU_WIDTH.min(right - anchor.x);
 
@@ -369,7 +369,7 @@ impl Render for CodeActionMenu {
             },
         ))
         .with_priority(gpui_base::layer_priority(gpui_base::POPUP_PRIORITY))
-        .extend_beyond_window(cx)
+        .beyond_window()
         .into_any_element()
     }
 }

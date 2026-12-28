@@ -23,8 +23,8 @@ use crate::{
         CodeBlockActionsFn, CodeBlockHighlighterFn, LinkClickHandlerFn, LinkFn, MarkdownExtensions,
         RangeHighlight, RangeHighlightError, RenderedText, SourceHit, TableActionsFn,
         TaskToggleHandlerFn, TextViewStyle,
+        caret::CaretAffinity,
         document::ParsedDocument,
-        editor_host::CaretAffinity,
         format, hit_test,
         node::{self, NodeContext},
         offscreen_blocks::{LayoutContext, SharedBlockHeights},
@@ -336,12 +336,6 @@ impl TextViewState {
         self
     }
 
-    /// Set whether the text is selectable, default false.
-    pub fn set_selectable(&mut self, selectable: bool, cx: &mut Context<Self>) {
-        self.selectable = selectable;
-        cx.notify();
-    }
-
     /// Set whether the view keeps where it painted its text, which
     /// [`Self::source_offset_for_point`] and [`Self::bounds_for_source_offset`]
     /// read, default false.
@@ -353,15 +347,6 @@ impl TextViewState {
     pub fn hit_testable(mut self, hit_testable: bool) -> Self {
         self.hit_testable = hit_testable;
         self
-    }
-
-    /// Set whether the view keeps where it painted its text; see
-    /// [`Self::hit_testable`]. Takes effect from the next paint.
-    pub fn set_hit_testable(&mut self, hit_testable: bool, cx: &mut Context<Self>) {
-        if self.hit_testable != hit_testable {
-            self.hit_testable = hit_testable;
-            cx.notify();
-        }
     }
 
     /// Set the [`SelectionFormat`], default is [`SelectionFormat::Plain`].
@@ -384,15 +369,6 @@ impl TextViewState {
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.scrollable = scrollable;
         self
-    }
-
-    /// Set whether the text view scrolls internally, default false.
-    pub fn set_scrollable(&mut self, scrollable: bool, cx: &mut Context<Self>) {
-        if !scrollable {
-            self.reset_selection_and_adapter(cx);
-        }
-        self.scrollable = scrollable;
-        cx.notify();
     }
 
     /// Whether the last painted frame clipped content because of
@@ -1532,7 +1508,6 @@ impl Render for TextViewState {
             markdown_extensions: self.markdown_extensions.clone(),
             stream_fade,
             range_highlights: self.range_highlights.clone(),
-            foregrounds: Default::default(),
             reveal,
             body_font_size,
         };

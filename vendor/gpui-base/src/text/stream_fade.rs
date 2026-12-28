@@ -59,18 +59,6 @@ impl TextViewMotion {
         self
     }
 
-    pub fn stream_fade(&self) -> Duration {
-        self.stream_fade
-    }
-
-    pub fn stream_fade_stagger(&self) -> Duration {
-        self.stream_fade_stagger
-    }
-
-    pub fn stream_fade_easing(&self) -> &Easing {
-        &self.stream_fade_easing
-    }
-
     /// The start offset between consecutive words of an update `words` long:
     /// the configured stagger, compressed to `stream_fade / (words - 1)` when
     /// a long update would otherwise push the last word past

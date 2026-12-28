@@ -289,9 +289,6 @@ pub trait InputModeKind: sealed::Sealed + Sized + 'static {
     /// Drops cached language-server results, e.g. after the text is replaced.
     fn reset_language_features(_state: &mut InputBaseState<Self>) {}
 
-    /// Drops decorations and hover state when the text is replaced wholesale.
-    fn reset_annotations(_state: &mut InputBaseState<Self>) {}
-
     /// Syntax context at `offset` for editing decisions.
     ///
     /// Only a code editor can have a provider installed; the default answer
@@ -438,10 +435,6 @@ impl InputModeKind for InputMode {
     /// field colouring the terms it parsed.
     type Extras = TextareaExtras;
 
-    fn reset_annotations(state: &mut InputBaseState<Self>) {
-        state.extras.decorations.clear();
-    }
-
     fn adjust_annotations(
         state: &mut InputBaseState<Self>,
         range: &std::ops::Range<usize>,
@@ -462,10 +455,6 @@ impl InputModeKind for TextareaMode {
 
     /// Ordinary multi-line text, with decorations its owner sets.
     type Extras = TextareaExtras;
-
-    fn reset_annotations(state: &mut InputBaseState<Self>) {
-        state.extras.decorations.clear();
-    }
 
     fn adjust_annotations(
         state: &mut InputBaseState<Self>,

@@ -4,6 +4,7 @@ use gpui_component::{
     button::Button,
     input::{Input, InputState, Textarea, TextareaState},
     popover::Popover,
+    progress::ProgressCircle,
 };
 use gpui_kit::test::{TestQueryExt, TestSupportExt, TestWindowExt};
 use gpui_kit::{AppContext, Context, Entity, TestAppContext, Window, div, prelude::*, px, size};
@@ -258,6 +259,32 @@ fn title_bar_and_window_controls_are_observable(cx: &mut TestAppContext) {
             assert!(window.try_find("window-controls").is_some());
             assert!(window.try_find("close").is_none());
         }
+    })
+    .unwrap();
+}
+
+struct NamedProgress;
+
+impl Render for NamedProgress {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(240.)).flex().flex_col().gap_4().child(
+            ProgressCircle::new("sync")
+                .loading(true)
+                .accessibility_label("Syncing library"),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_progress_circle_is_observable(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    let (handle, _) = common::open_window(cx, None, |_, cx| cx.new(|_| NamedProgress));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let progress = window.find("sync");
+        assert_eq!(progress.role(), Some(gpui_kit::Role::ProgressIndicator));
+        assert_eq!(progress.label(), Some("Syncing library"));
+        assert!(progress.visible());
     })
     .unwrap();
 }

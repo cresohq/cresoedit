@@ -123,18 +123,9 @@ impl GlobalState {
         self.table_cell_stack.borrow().last().copied()
     }
 
-    #[doc(hidden)]
-    // Kept for compatibility; automatic order now belongs to the window's selection state.
-    pub fn begin_selection_frame(&self) {}
-
     /// Returns the application menus.
     pub fn app_menus(&self) -> &[OwnedMenu] {
         &self.app_menus
-    }
-
-    /// Replaces the application menus.
-    pub fn set_app_menus(&mut self, menus: Vec<OwnedMenu>) {
-        self.app_menus = menus;
     }
 
     /// Returns whether any deferred popup currently owns an open interaction

@@ -23,7 +23,7 @@ use sum_tree::Bias;
 
 use super::{
     DiagnosticSet, DisplayMap, FoldPlaceholderRenderer, GutterColumn, InputContextMenuCapabilities,
-    InputEditorStyle, InputHighlighterFactory, MASK_CHAR, MaskPattern, NativeMenu, NumberStep,
+    InputEditorStyle, InputHighlighterFactory, MASK_CHAR, NativeMenu,
     WrappingIndent,
     blink_cursor::BlinkCursor,
     change::Change,
@@ -33,7 +33,6 @@ use super::{
         clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
     },
     kind::InputModeKind,
-    mask_pattern::normalize_number_input,
     mode::LayoutMode,
     selection::SelectionUnit,
     undo_manager::{EditIntent, UndoManager},
@@ -52,7 +51,7 @@ use crate::input::{
     layout::{InputHit, InputHitArea, LastLayout},
 };
 use crate::overscroll::Overscroll;
-use crate::{AutoScroll, StepAction, TestSupportExt as _};
+use crate::{AutoScroll, TestSupportExt as _};
 
 pub(super) const EDITOR_ELEMENT_ID: &str = "input-state";
 
@@ -550,14 +549,6 @@ pub struct InputBaseState<M: InputModeKind> {
     /// This flag tells the renderer to prefer the end of the current visual line.
     pub(crate) cursor_line_end_affinity: bool,
     pub(super) pattern: Option<regex::Regex>,
-    pub(super) validate: Option<Box<dyn Fn(&str, &mut App) -> bool + 'static>>,
-    /// The step strategy for [`super::NumberInput`] to increment/decrement.
-    /// See [`Self::step`] and [`Self::step_by`].
-    pub(crate) number_step: Option<NumberStep>,
-    /// The minimum value for [`super::NumberInput`]. See [`Self::min`].
-    pub(crate) number_min: Option<f64>,
-    /// The maximum value for [`super::NumberInput`]. See [`Self::max`].
-    pub(crate) number_max: Option<f64>,
     pub(crate) scroll_handle: ScrollHandle,
     /// Whether the text stretches past its ends, see [`Self::scroll_bounce`].
     scroll_bounce: bool,
@@ -613,12 +604,6 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
     pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
 
-    /// The mask pattern for formatting the input text
-    pub(crate) mask_pattern: MaskPattern,
-    /// Whether the `mask_pattern` was explicitly set (via [`Self::mask_pattern`]
-    /// or [`Self::set_mask_pattern`]), to let [`super::NumberInput`] only apply
-    /// its default mask when the user has not made an explicit choice.
-    pub(super) mask_pattern_set: bool,
     pub(super) placeholder: SharedString,
 
     /// Diagnostic currently requested by pointer hover; applications render it.
@@ -762,7 +747,6 @@ pub struct InputPresentation {
     gutter_side: Side,
     text_align: TextAlign,
     placeholder: SharedString,
-    mask_placeholder: Option<String>,
 }
 
 impl InputPresentation {
@@ -813,10 +797,6 @@ impl InputPresentation {
         &self.placeholder
     }
 
-    /// The placeholder derived from the mask pattern, e.g.: `(___) ___-____`.
-    pub fn mask_placeholder(&self) -> Option<&str> {
-        self.mask_placeholder.as_deref()
-    }
 }
 
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
@@ -857,17 +837,6 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     pub fn text_bounds(&self) -> Option<Bounds<Pixels>> {
         self.last_bounds
-    }
-
-    /// The width the gutter reserved for line numbers in the last layout.
-    ///
-    /// Zero when line numbers are off or before the first frame is laid out.
-    /// Overlays that align to the text (page guides, column rulers) can add it
-    /// to `text_bounds().origin.x` instead of guessing the gutter.
-    pub fn line_number_width(&self) -> Pixels {
-        self.last_layout
-            .as_ref()
-            .map_or(px(0.), |layout| layout.line_number_width)
     }
 
     /// The cached display map for querying wrapped rows and display positions.
@@ -947,7 +916,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             gutter_side: self.gutter_side,
             text_align: self.text_align,
             placeholder: self.placeholder.clone(),
-            mask_placeholder: self.mask_pattern.placeholder(),
         }
     }
 
@@ -1139,10 +1107,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             show_whitespaces: false,
             loading: false,
             pattern: None,
-            validate: None,
-            number_step: Some(NumberStep::Fixed(1.)),
-            number_min: None,
-            number_max: None,
             mode: LayoutMode::default(),
             last_layout: None,
             prepaint_caret_geometry: None,
@@ -1175,8 +1139,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             editor_paddings: Edges::default(),
             deferred_scroll_offset: None,
             placeholder: SharedString::default(),
-            mask_pattern: MaskPattern::default(),
-            mask_pattern_set: false,
             editor_style: InputEditorStyle::default(),
             projected_editor_style: InputEditorStyle::default(),
             fold_placeholder_renderer: None,
@@ -1213,10 +1175,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub fn context_menu(mut self, enable: bool) -> Self {
         self.enable_context_menu = enable;
         self
-    }
-
-    pub fn set_context_menu_enabled(&mut self, enabled: bool) {
-        self.enable_context_menu = enabled;
     }
 
     /// Set whether search UI allows replacement, default is true.
@@ -1339,13 +1297,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx: &mut Context<Self>,
     ) {
         self.fold_placeholder_renderer = renderer;
-        cx.notify();
-    }
-
-    /// Fills each folded line across the editor, as VS Code's
-    /// `editor.foldBackground`.
-    pub fn set_fold_background(&mut self, color: Option<Hsla>, cx: &mut Context<Self>) {
-        self.fold_background = color;
         cx.notify();
     }
 
@@ -1692,10 +1643,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         self
     }
 
-    pub fn set_clean_on_escape(&mut self, clean: bool) {
-        self.clean_on_escape = clean;
-    }
-
     /// Set true to treat `Enter` as a submit action in multi-line mode,
     /// while `Shift+Enter` inserts a newline.
     ///
@@ -1704,11 +1651,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub fn submit_on_enter(mut self, submit: bool) -> Self {
         self.submit_on_enter = submit;
         self
-    }
-
-    pub fn set_submit_on_enter(&mut self, submit: bool, cx: &mut Context<Self>) {
-        self.submit_on_enter = submit;
-        cx.notify();
     }
 
     /// Set the action a software keyboard shows on its enter key, like Search
@@ -1777,20 +1719,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
-    /// Empty rows reserved below the last line of content ("scroll
-    /// beyond last line"), code-editor mode only. Mirrors VSCode's
-    /// `editor.scrollBeyondLastLine` / Zed's `scroll_beyond_last_line`.
-    ///
-    /// - `None` (default): half the viewport, floored at
-    ///   [`BOTTOM_MARGIN_ROWS`] line-heights.
-    /// - `Some(0)`: no trailing space; the cursor sits flush with the
-    ///   last row at scroll-max.
-    /// - `Some(n)`: exactly `n` rows.
-    pub fn scroll_beyond_last_line(mut self, rows: Option<usize>) -> Self {
-        self.scroll_beyond_last_line = rows;
-        self
-    }
-
     /// Update [`Self::scroll_beyond_last_line`] after construction.
     pub fn set_scroll_beyond_last_line(
         &mut self,
@@ -1854,11 +1782,9 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// The editor shares the rope's chunks with the caller (for example the document model of an
     /// open file), so opening a large file keeps one copy of its text in memory. Inputs that
-    /// normalize their text (single-line fields, number masks) fall back to [`Self::default_value`].
+    /// normalize their text (single-line fields) fall back to [`Self::default_value`].
     pub fn default_rope(mut self, rope: Rope) -> Self {
-        let normalizes = self.is_single_line()
-            || matches!(self.mask_pattern, MaskPattern::Number { .. });
-        if normalizes {
+        if self.is_single_line() {
             return self.default_value(rope.to_string());
         }
         self.text = rope;
@@ -1884,11 +1810,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// for the same selection borrowed out of the [`Rope`] the state owns.
     pub fn selected_value(&self) -> SharedString {
         SharedString::new(self.selected_text().to_string())
-    }
-
-    /// Return the value without mask.
-    pub fn unmask_value(&self) -> SharedString {
-        self.mask_pattern.unmask(&self.text.to_string()).into()
     }
 
     /// Kept so existing render paths keep compiling.
@@ -3821,14 +3742,9 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         if !self.is_multi_line() {
             // Each line break in pasted text becomes one space, as browsers do
-            // for a one-line field, so `12\n34` stays two words. A number field
-            // keeps dropping them: a space is not a digit. Tabs are still
+            // for a one-line field, so `12\n34` stays two words. Tabs are still
             // dropped by `normalize_input`. See issue #4718.
-            if !matches!(self.mask_pattern, MaskPattern::Number { .. }) {
-                new_text = new_text.replace("\r\n", " ").replace(['\r', '\n'], " ");
-            } else {
-                new_text = new_text.replace('\n', "");
-            }
+            new_text = new_text.replace("\r\n", " ").replace(['\r', '\n'], " ");
             self.replace_text_in_range_silent(None, &new_text, window, cx);
             return;
         }
@@ -4959,45 +4875,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.blink_cursor.update(cx, |cursor, cx| {
             cursor.stop(cx);
         });
-        self.clamp_number_value(window, cx);
         cx.emit(InputEvent::Blur);
         cx.notify();
-    }
-
-    /// Clamp the number value to the `min`/`max` range, used on blur.
-    ///
-    /// Out-of-range values are allowed while typing (e.g. `1` is an
-    /// intermediate state of `15` when min is 10), and clamped on blur.
-    fn clamp_number_value(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.is_single_line() {
-            return;
-        }
-        if !matches!(self.mask_pattern, MaskPattern::Number { .. }) {
-            return;
-        }
-        if self.number_min.is_none() && self.number_max.is_none() {
-            return;
-        }
-
-        let Ok(value) = self.unmask_value().parse::<f64>() else {
-            return;
-        };
-
-        let clamped = match (self.number_min, self.number_max) {
-            (Some(min), _) if value < min => min,
-            (_, Some(max)) if value > max => max,
-            _ => return,
-        };
-
-        // The clamped value must pass the `pattern`/`validate` check,
-        // otherwise keep the value as is.
-        let new_text = clamped.to_string();
-        if !self.is_valid_input(&new_text, cx) {
-            return;
-        }
-
-        let range = self.range_to_utf16(&(0..self.text.len()));
-        self.replace_text_in_range_silent(Some(range), &new_text, window, cx);
     }
 
     pub(super) fn pause_blink_cursor(&mut self, cx: &mut Context<Self>) {
@@ -5074,39 +4953,19 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Normalize the inserted text before applying it to the input.
     ///
-    /// For number inputs (with [`MaskPattern::Number`]), this converts
-    /// full-width number characters into their ASCII equivalents,
-    /// e.g. `12。5` -> `12.5`.
-    ///
     /// A single-line input drops line breaks and tabs: a one-line field has
     /// no line to break and no column to indent, and a tab in it is invisible.
     pub(super) fn normalize_input<'a>(&self, new_text: &'a str) -> Cow<'a, str> {
-        let normalized = if matches!(self.mask_pattern, MaskPattern::Number { .. }) {
-            normalize_number_input(new_text)
+        if self.is_single_line() && new_text.contains(['\n', '\r', '\t']) {
+            Cow::Owned(new_text.replace(['\n', '\r', '\t'], ""))
         } else {
             Cow::Borrowed(new_text)
-        };
-
-        if self.is_single_line() && normalized.contains(['\n', '\r', '\t']) {
-            Cow::Owned(normalized.replace(['\n', '\r', '\t'], ""))
-        } else {
-            normalized
         }
     }
 
-    pub(crate) fn is_valid_input(&self, new_text: &str, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn is_valid_input(&self, new_text: &str) -> bool {
         if new_text.is_empty() {
             return true;
-        }
-
-        if let Some(validate) = &self.validate {
-            if !validate(new_text, cx) {
-                return false;
-            }
-        }
-
-        if !self.mask_pattern.is_valid(new_text) {
-            return false;
         }
 
         let Some(pattern) = &self.pattern else {
@@ -5114,49 +4973,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         };
 
         pattern.is_match(new_text)
-    }
-
-    /// Set the mask pattern for formatting the input text.
-    ///
-    /// The pattern can contain:
-    /// - 9: Any digit or dot
-    /// - A: Any letter
-    /// - *: Any character
-    /// - Other characters will be treated as literal mask characters
-    ///
-    /// Example: "(999)999-999" for phone numbers
-    pub fn mask_pattern(mut self, pattern: impl Into<MaskPattern>) -> Self {
-        self.mask_pattern = pattern.into();
-        self.mask_pattern_set = true;
-        if let Some(placeholder) = self.mask_pattern.placeholder() {
-            self.placeholder = placeholder.into();
-        }
-        self
-    }
-
-    pub fn set_mask_pattern(
-        &mut self,
-        pattern: impl Into<MaskPattern>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.mask_pattern = pattern.into();
-        self.mask_pattern_set = true;
-        if let Some(placeholder) = self.mask_pattern.placeholder() {
-            self.placeholder = placeholder.into();
-        }
-        cx.notify();
-    }
-
-    /// Apply the default numeric mask unless the caller explicitly selected a mask.
-    pub fn ensure_number_mask(&mut self) {
-        if self.mask_pattern_set {
-            return;
-        }
-        self.mask_pattern = MaskPattern::Number {
-            separator: None,
-            fraction: None,
-        };
     }
 
     pub(super) fn set_input_bounds(&mut self, new_bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
@@ -5932,11 +5748,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         self.mode.adjust_auto_closed_pair(&range, new_text.len());
         self.text.replace(range.clone(), new_text);
 
-        let mut new_offset = (range.start + new_text.len()).min(self.text.len());
-
-        // True if the mask has changed the text, e.g. regrouping the
-        // separators or completing a leading dot.
-        let mut mask_changed = false;
+        let new_offset = (range.start + new_text.len()).min(self.text.len());
 
         if self.is_single_line() {
             let pending_text = self.text.to_string();
@@ -5947,52 +5759,23 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
             // that does not conform), the user can still edit to fix it.
             if !self.replaying_history
                 && !self.validated_token_edit
-                && !self.is_valid_input(&pending_text, cx)
-                && self.is_valid_input(&old_text.to_string(), cx)
+                && !self.is_valid_input(&pending_text)
+                && self.is_valid_input(&old_text.to_string())
             {
                 self.text = old_text;
                 return;
             }
-
-            if !self.replaying_history && !self.mask_pattern.is_none() {
-                let (mask_text, masked_offset) = self
-                    .mask_pattern
-                    .mask_with_cursor(&pending_text, new_offset);
-                mask_changed = mask_text.as_str() != pending_text;
-                self.text = Rope::from(mask_text.as_str());
-                new_offset = masked_offset;
-            }
         }
 
-        if mask_changed {
-            // Masking rewrites the whole document, so ranges recorded against
-            // the old text no longer point at anything.
-            M::reset_annotations(self);
-        } else {
-            M::adjust_annotations(self, &range, new_text.len());
-        }
-        if mask_changed {
-            // A segment-based history entry no longer matches the masked
-            // document, record a whole-document change instead, so that
-            // undo/redo can restore the text exactly.
-            self.push_history(
-                &old_text,
-                &(0..old_text.len()),
-                &self.text.to_string(),
-                Some(EditIntent::Atomic),
-                selection_before,
-                Some((new_offset..new_offset).into()),
-            );
-        } else {
-            self.push_history(
-                &old_text,
-                &range,
-                &new_text,
-                requested_intent,
-                selection_before,
-                None,
-            );
-        }
+        M::adjust_annotations(self, &range, new_text.len());
+        self.push_history(
+            &old_text,
+            &range,
+            &new_text,
+            requested_intent,
+            selection_before,
+            None,
+        );
         if let Some(diagnostics) = self.mode.diagnostics_mut() {
             diagnostics.reset(&self.text)
         }
@@ -6002,11 +5785,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         self.display_map
             .on_text_changed(&self.text, &range, &Rope::from(new_text), cx);
 
-        let edit = if mask_changed {
-            Self::full_input_edit(&old_text, &self.text)
-        } else {
-            super::mode::replacement_input_edit(&old_text, &self.text, &range, new_text)
-        };
+        let edit = super::mode::replacement_input_edit(&old_text, &self.text, &range, new_text);
         if self.emit_events || self.replaying_history {
             self.last_input_edits.push((edit, self.text.clone()));
         }
@@ -6114,8 +5893,8 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
             // See the same NOTE in `replace_text_in_range`.
             if !self.replaying_history
                 && !self.validated_token_edit
-                && !self.is_valid_input(&pending_text, cx)
-                && self.is_valid_input(&old_text.to_string(), cx)
+                && !self.is_valid_input(&pending_text)
+                && self.is_valid_input(&old_text.to_string())
             {
                 self.text = old_text;
                 if opens_transaction {
@@ -6359,28 +6138,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             self._pending_update = false;
         }
 
-        // A single-line editor inside a select root is that root's control:
-        // it takes the combo box role, expanded state and activation. An
-        // editor with a list of its own already is a combo box and keeps it.
-        let trigger = crate::select::editable_trigger()
-            .filter(|trigger| {
-                !trigger.disabled()
-                    && self.is_editable()
-                    && self.accessibility.as_ref().is_some_and(|accessibility| {
-                        accessibility.expanded.is_none()
-                            && accessibility.role != Some(gpui::Role::MultilineTextInput)
-                    })
-            })
-            .filter(|trigger| trigger.claim());
-        let has_label = self
-            .accessibility
-            .as_ref()
-            .is_some_and(|accessibility| accessibility.label.is_some());
-        let has_accessibility_id = self
-            .accessibility
-            .as_ref()
-            .is_some_and(|accessibility| accessibility.accessibility_id.is_some());
-
         let element = div()
             .id(EDITOR_ELEMENT_ID)
             .key_context(CONTEXT)
@@ -6420,49 +6177,6 @@ impl<M: InputModeKind> InputBaseState<M> {
                             }
                         })
                     })
-            })
-            .when_some(trigger, |this, trigger| {
-                let open = trigger.open();
-                // Windows offers ExpandCollapse instead of Invoke for a combo
-                // box; only the action that changes the state activates it.
-                let (change, unchanged) = if open {
-                    (
-                        gpui::AccessibleAction::Collapse,
-                        gpui::AccessibleAction::Expand,
-                    )
-                } else {
-                    (
-                        gpui::AccessibleAction::Expand,
-                        gpui::AccessibleAction::Collapse,
-                    )
-                };
-                this.role(gpui::Role::EditableComboBox)
-                    .aria_expanded(open)
-                    .when(!has_label, |this| {
-                        this.when_some(trigger.label().cloned(), |this, label| {
-                            this.aria_label(label)
-                        })
-                    })
-                    .when(!has_accessibility_id, |this| {
-                        this.when_some(trigger.accessibility_id().cloned(), |this, id| {
-                            this.accessibility_id(id)
-                        })
-                    })
-                    .on_a11y_action(gpui::AccessibleAction::Click, {
-                        let trigger = trigger.clone();
-                        move |_, window, cx| trigger.activate(window, cx)
-                    })
-                    .on_a11y_action(change, {
-                        let mut pending = Some(trigger);
-                        move |_, window, cx| {
-                            // Coalesce duplicate requests until the next frame.
-                            if let Some(trigger) = pending.take() {
-                                trigger.activate(window, cx);
-                                window.refresh();
-                            }
-                        }
-                    })
-                    .on_a11y_action(unchanged, |_, _, _| {})
             })
             .when(self.is_editable(), |this| {
                 this.on_action(window.listener_for(&entity, InputBaseState::backspace))
@@ -7915,16 +7629,29 @@ mod tests {
         provider: Rc<dyn crate::input::SyntaxContextProvider>,
         cx: &mut App,
     ) {
-        struct TestLanguages(Rc<dyn crate::input::SyntaxContextProvider>);
+        struct TestLanguages {
+            syntax: Rc<dyn crate::input::SyntaxContextProvider>,
+            languages: Rc<dyn crate::input::LanguageProvider>,
+        }
         impl crate::input::LanguageProvider for TestLanguages {
+            fn config(&self, name: &str) -> Rc<LanguageConfig> {
+                self.languages.config(name)
+            }
             fn syntax_context_provider(
                 &self,
                 _: &str,
             ) -> Option<Rc<dyn crate::input::SyntaxContextProvider>> {
-                Some(self.0.clone())
+                Some(self.syntax.clone())
             }
         }
-        crate::input::set_language_provider(Rc::new(TestLanguages(provider)), cx);
+        let languages = crate::input::language_provider(cx);
+        crate::input::set_language_provider(
+            Rc::new(TestLanguages {
+                syntax: provider,
+                languages,
+            }),
+            cx,
+        );
     }
 
     struct TestRoot<M: InputModeKind>(Entity<InputBaseState<M>>);
@@ -8269,7 +7996,7 @@ mod tests {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 crate::input::InputBase::new("frame")
                     .h(px(60.))
-                    .child(crate::input::Input::new(&self.0))
+                    .child(self.0.clone())
             }
         }
 
@@ -9376,287 +9103,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_number_step(cx: &mut TestAppContext) {
-        let input = InputView::build(cx, |state| state).input;
-
-        cx.update(|cx| {
-            input.update(cx, |_state, cx| {
-                assert_eq!(
-                    NumberStep::from(5.).value(123., StepAction::Increment, cx),
-                    5.
-                );
-
-                // The step can differ by direction at a boundary: at 1.0 it
-                // is 0.1 going down and 0.5 going up.
-                let step = NumberStep::by_value(|value, action, _cx| {
-                    let below = match action {
-                        StepAction::Increment => value < 1.0,
-                        StepAction::Decrement => value <= 1.0,
-                    };
-                    if below { 0.1 } else { 0.5 }
-                });
-                assert_eq!(step.value(0.5, StepAction::Increment, cx), 0.1);
-                assert_eq!(step.value(1.0, StepAction::Increment, cx), 0.5);
-                assert_eq!(step.value(1.0, StepAction::Decrement, cx), 0.1);
-                assert_eq!(step.value(2.0, StepAction::Decrement, cx), 0.5);
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_number_input_normalization(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: None,
-                fraction: None,
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        // Full-width digits and the ideographic full stop are normalized,
-        // and the cursor is at the end (in normalized bytes, not the
-        // original 12 bytes).
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "12。5", window, cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            input.read_with(cx, |state, _| {
-                assert_eq!(state.value(), "12.5");
-                let cursor: Range<usize> = state.selected_range();
-                assert_eq!(cursor, 4..4);
-            });
-        });
-
-        // Non-numeric input is rejected.
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "abc", window, cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            input.read_with(cx, |state, _| {
-                assert_eq!(state.value(), "12.5");
-            });
-        });
-
-        // A bare leading dot is kept as-is (normalized from the ideographic
-        // full stop), not completed to "0.", so it stays editable.
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                let range = state.range_to_utf16(&(0..state.text.len()));
-                state.replace_text_in_range(Some(range), "。", window, cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            input.read_with(cx, |state, _| {
-                assert_eq!(state.value(), ".");
-                let cursor: Range<usize> = state.selected_range();
-                assert_eq!(cursor, 1..1);
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_mask_pattern_accepts_non_ascii_text(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state.mask_pattern("9999年99月"));
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "2024年12月", window, cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            input.read_with(cx, |state, _| {
-                assert_eq!(state.value(), "2024年12月");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_number_input_normalization_with_separator(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: Some(','),
-                fraction: Some(2),
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "1234", window, cx);
-            });
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| {
-            input.read_with(cx, |state, _| {
-                assert_eq!(state.value(), "1,234");
-                assert_eq!(state.unmask_value(), "1234");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_number_input_clamp_on_blur(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state
-                .mask_pattern(MaskPattern::Number {
-                    separator: None,
-                    fraction: None,
-                })
-                .min(10.)
-                .max(100.)
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        // Out-of-range values are allowed while typing, and clamped on blur.
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "1000", window, cx);
-                assert_eq!(state.value(), "1000");
-                state.clamp_number_value(window, cx);
-                assert_eq!(state.value(), "100");
-
-                let range = state.range_to_utf16(&(0..state.text.len()));
-                state.replace_text_in_range(Some(range), "1", window, cx);
-                assert_eq!(state.value(), "1");
-                state.clamp_number_value(window, cx);
-                assert_eq!(state.value(), "10");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_number_input_cursor_counts_digits_across_separators(cx: &mut TestAppContext) {
-        // Separator, value, UTF-16 selection, replacement, masked value, cursor.
-        let cases = [
-            (
-                '\u{2019}',
-                "1\u{2019}234\u{2019}567",
-                2..3,
-                "",
-                "134\u{2019}567",
-                1,
-            ),
-            (
-                '\u{2019}',
-                "1\u{2019}234\u{2019}567",
-                2..4,
-                "9",
-                "194\u{2019}567",
-                2,
-            ),
-            (
-                '\u{2019}',
-                "1\u{2019}234\u{2019}567",
-                3..4,
-                "",
-                "124\u{2019}567",
-                2,
-            ),
-            ('\u{a0}', "1\u{a0}234\u{a0}567", 2..4, "", "14\u{a0}567", 1),
-            (
-                '\u{a0}',
-                "1\u{a0}234\u{a0}567",
-                3..5,
-                "9",
-                "129\u{a0}567",
-                3,
-            ),
-            (',', "1,234,567", 2..3, "", "134,567", 1),
-            (',', "234", 0..0, "9", "9,234", 1),
-        ];
-        for (separator, value, selection, replacement, masked, cursor) in cases {
-            let input_view = InputView::build(cx, move |state| {
-                state.mask_pattern(MaskPattern::number(Some(separator)))
-            });
-            input_view
-                .window_handle
-                .update(cx, |_, window, cx| {
-                    input_view.input.update(cx, |state, cx| {
-                        state.set_value(value, window, cx);
-                        state.set_selected_text_range(selection.clone(), window, cx);
-                        state.replace_text_in_range(None, replacement, window, cx);
-                        assert_eq!(state.value(), masked, "{value:?} {selection:?}");
-                        assert_eq!(
-                            state.selected_range(),
-                            cursor..cursor,
-                            "{value:?} {selection:?}"
-                        );
-                    });
-                })
-                .unwrap();
-        }
-
-        // Backspace over a separator the mask puts back moves past it,
-        // instead of deleting it again on every press.
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::number(Some(',')))
-        });
-        input_view
-            .window_handle
-            .update(cx, |_, window, cx| {
-                input_view.input.update(cx, |state, cx| {
-                    state.set_value("1,234", window, cx);
-                    state.set_selected_range(2..2, cx);
-                    state.backspace(&Backspace, window, cx);
-                    assert_eq!(state.value(), "1,234");
-                    assert_eq!(state.selected_range(), 1..1);
-                    state.backspace(&Backspace, window, cx);
-                    assert_eq!(state.value(), "234");
-                    assert_eq!(state.selected_range(), 0..0);
-                });
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn test_number_input_undo_with_mask(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: Some(','),
-                fraction: None,
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        // When the mask changes the text (regrouping separators), a
-        // whole-document change is recorded, so undo/redo can restore it.
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "1234", window, cx);
-                assert_eq!(state.value(), "1,234");
-                state.replace_text_in_range(None, "5", window, cx);
-                assert_eq!(state.value(), "12,345");
-
-                // Each whole-document mask rewrite is an atomic undo step.
-                // Before the whole-document history fix, undo produced a
-                // corrupted value like "1,2344".
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "1,234");
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-                state.redo(&Redo, window, cx);
-                assert_eq!(state.value(), "1,234");
-                state.redo(&Redo, window, cx);
-                assert_eq!(state.value(), "12,345");
-            });
-        });
-    }
-
-    #[gpui::test]
     fn test_undo_manager_coalesces_adjacent_typing_transactions(cx: &mut TestAppContext) {
         let input_view = InputView::build(cx, |state| state);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
@@ -10721,71 +10167,6 @@ mod tests {
         });
     }
 
-    #[gpui::test]
-    fn test_number_input_leading_dot_editable(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: None,
-                fraction: None,
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "1.2", window, cx);
-
-                // Delete the integer part "1": the value keeps the leading dot
-                // (".2"), not completed to "0.2", so the digits before the dot
-                // stay editable.
-                let range = state.range_to_utf16(&(0..1));
-                state.replace_text_in_range(Some(range), "", window, cx);
-                assert_eq!(state.value(), ".2");
-                let cursor: Range<usize> = state.selected_range();
-                assert_eq!(cursor, 0..0);
-
-                // The user can type a new integer part.
-                state.replace_text_in_range(Some(0..0), "3", window, cx);
-                assert_eq!(state.value(), "3.2");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_number_input_escape_invalid_text(cx: &mut TestAppContext) {
-        // A pre-existing invalid text (e.g. a `default_value` that does not
-        // conform) must not trap the user, the edit is allowed to fix it.
-        let input_view = InputView::build(cx, |state| {
-            state
-                .mask_pattern(MaskPattern::Number {
-                    separator: None,
-                    fraction: None,
-                })
-                .default_value("1,234")
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                // Delete the last char, the pending text "1,23" is still
-                // invalid, but the edit is allowed since the old text was
-                // already invalid.
-                let range = state.range_to_utf16(&(4..5));
-                state.replace_text_in_range(Some(range), "", window, cx);
-                assert_eq!(state.value(), "1,23");
-
-                // Once the text becomes valid, the validation works as usual.
-                let range = state.range_to_utf16(&(1..2));
-                state.replace_text_in_range(Some(range), "", window, cx);
-                assert_eq!(state.value(), "123");
-                state.replace_text_in_range(None, "a", window, cx);
-                assert_eq!(state.value(), "123");
-            });
-        });
-    }
-
     /// After `set_value` on a single-line input the caret sits at the end (like
     /// HTML `<input>`), yet the view is scrolled back to the start so a long
     /// value shows its beginning instead of its tail.
@@ -10969,31 +10350,6 @@ mod tests {
                     assert_eq!(state.value(), expected, "{clip:?}");
                 });
             }
-        });
-
-        cx.run_until_parked();
-    }
-
-    /// A number field keeps dropping pasted line breaks: a space is not a
-    /// digit, so `12\n34` still pastes as `1234`. See issue #4718.
-    #[gpui::test]
-    fn test_single_line_number_paste_still_drops_line_breaks(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: None,
-                fraction: None,
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_value("", window, cx);
-                cx.write_to_clipboard(ClipboardItem::new_string("12\n34".to_string()));
-                state.paste(&Paste, window, cx);
-                assert_eq!(state.value(), "1234");
-            });
         });
 
         cx.run_until_parked();
@@ -11876,38 +11232,6 @@ mod tests {
         assert_eq!(text, "x");
     }
 
-    #[gpui::test]
-    fn input_edits_event_replays_mask_rewrite(cx: &mut TestAppContext) {
-        let view = InputView::build(cx, |state| {
-            state
-                .mask_pattern(MaskPattern::Number {
-                    separator: Some(','),
-                    fraction: None,
-                })
-                .default_value("999")
-        });
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        let input = view.input;
-        let observed = Rc::new(std::cell::RefCell::new(Vec::<InputEditsEvent>::new()));
-        let seen = observed.clone();
-        let _subscription = cx.update(|_, cx| {
-            cx.subscribe(&input, move |_, event: &InputEditsEvent, _| {
-                seen.borrow_mut().push(event.clone());
-            })
-        });
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_cursor_to(3);
-                state.replace_text_in_range(None, "9", window, cx)
-            });
-        });
-        let events = observed.borrow();
-        assert_eq!(events.len(), 1);
-        let mut text = "999".to_string();
-        replay_input_edits(&mut text, &events[0]);
-        assert_eq!(text, "9,999");
-    }
-
     /// An IME composition (marking then commit) undoes as a single unit.
     #[gpui::test]
     fn test_ime_composition_undoes_as_one_unit(cx: &mut TestAppContext) {
@@ -12486,32 +11810,6 @@ mod tests {
                 assert_eq!(state.value(), "alpha");
                 state.undo(&Undo, window, cx);
                 assert_eq!(state.value(), "");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_manager_masked_redo_restores_actual_cursor(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| {
-            state.mask_pattern(MaskPattern::Number {
-                separator: Some(','),
-                fraction: None,
-            })
-        });
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_value("12345", window, cx);
-                state.set_selected_range(2..2, cx);
-                state.replace_text_in_range(None, "9", window, cx);
-                let selection_after_edit = state.selected_range();
-                assert_ne!(selection_after_edit.end, state.value().len());
-
-                state.undo(&Undo, window, cx);
-                state.redo(&Redo, window, cx);
-                assert_eq!(state.selected_range(), selection_after_edit);
             });
         });
     }
@@ -13887,7 +13185,7 @@ mod tests {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 div()
                     .size_full()
-                    .child(crate::input::Textarea::new(&self.0))
+                    .child(self.0.clone())
             }
         }
         cx.update(crate::init);
@@ -17103,25 +16401,6 @@ impl InputBaseState<crate::input::InputMode> {
         Self::new_in_mode(window, cx)
     }
 
-    /// Set a custom step function of the [`super::NumberInput`].
-    ///
-    /// The `f` receives the current value and the [`StepAction`], and returns
-    /// the step to apply, so the step can vary with the value.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// // At the boundary 1.0 the step is 0.1 going down and 0.5 going up.
-    /// InputState::new(window, cx).step_by(|value, action, _cx| match action {
-    ///     StepAction::Increment => if value < 1.0 { 0.1 } else { 0.5 },
-    ///     StepAction::Decrement => if value <= 1.0 { 0.1 } else { 0.5 },
-    /// })
-    /// ```
-    pub fn step_by(mut self, f: impl Fn(f64, StepAction, &mut App) -> f64 + 'static) -> Self {
-        self.number_step = Some(NumberStep::by_value(f));
-        self
-    }
-
     /// Set with password masked state.
     pub fn masked(mut self, masked: bool) -> Self {
         self.masked = masked;
@@ -17138,93 +16417,6 @@ impl InputBaseState<crate::input::InputMode> {
     pub fn pattern(mut self, pattern: regex::Regex) -> Self {
         self.pattern = Some(pattern);
         self
-    }
-
-    /// Set the regular expression pattern of the input field with reference.
-    pub fn set_pattern(
-        &mut self,
-        pattern: regex::Regex,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) {
-        self.pattern = Some(pattern);
-    }
-
-    /// Set the validation function of the input field.
-    pub fn validate(mut self, f: impl Fn(&str, &mut App) -> bool + 'static) -> Self {
-        self.validate = Some(Box::new(f));
-        self
-    }
-
-    pub fn set_validator(
-        &mut self,
-        validate: impl Fn(&str, &mut App) -> bool + 'static,
-        _cx: &mut Context<Self>,
-    ) {
-        self.validate = Some(Box::new(validate));
-    }
-
-    /// Set the step value of the [`super::NumberInput`] for increment/decrement.
-    ///
-    /// If any of `step`, `min`, `max` is set, the [`super::NumberInput`] will
-    /// update the value internally (step by `step`, default 1, clamp to the
-    /// `min`/`max` range and emit [`InputEvent::Change`]) instead of emitting
-    /// [`super::NumberInputEvent::Step`].
-    ///
-    /// See also [`Self::step_by`] to calculate the step value
-    /// based on the current value.
-    pub fn step(mut self, step: impl Into<NumberStep>) -> Self {
-        self.number_step = Some(step.into());
-        self
-    }
-
-    /// Set the minimum value of the [`super::NumberInput`].
-    ///
-    /// The value will be clamped to the minimum value on stepping and on
-    /// blur (only if the clamped value passes the `pattern`/`validate` check).
-    /// See also [`Self::step`].
-    pub fn min(mut self, min: f64) -> Self {
-        self.number_min = Some(min);
-        self
-    }
-
-    /// Set the maximum value of the [`super::NumberInput`].
-    ///
-    /// The value will be clamped to the maximum value on stepping and on
-    /// blur (only if the clamped value passes the `pattern`/`validate` check).
-    /// See also [`Self::step`].
-    pub fn max(mut self, max: f64) -> Self {
-        self.number_max = Some(max);
-        self
-    }
-
-    /// Update the step value after construction, `None` to fall back to
-    /// emitting [`super::NumberInputEvent::Step`] (if `min`, `max` are unset).
-    ///
-    /// See [`Self::step`] and [`Self::step_by`].
-    pub fn set_step(
-        &mut self,
-        step: impl Into<Option<NumberStep>>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.number_step = step.into();
-        // The step is reported to assistive technology, so re-render it.
-        cx.notify();
-    }
-
-    /// Update the minimum value after construction. See [`Self::min`].
-    pub fn set_min(&mut self, min: Option<f64>, _: &mut Window, cx: &mut Context<Self>) {
-        self.number_min = min;
-        // The step buttons are disabled at the bound, so re-render them.
-        cx.notify();
-    }
-
-    /// Update the maximum value after construction. See [`Self::max`].
-    pub fn set_max(&mut self, max: Option<f64>, _: &mut Window, cx: &mut Context<Self>) {
-        self.number_max = max;
-        // The step buttons are disabled at the bound, so re-render them.
-        cx.notify();
     }
 
     /// Set true to show spinner at the input right.
@@ -17272,23 +16464,6 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
         self
     }
 
-    /// See [`InputBaseState::searchable`].
-    pub fn set_searchable(&mut self, searchable: bool, cx: &mut Context<Self>) {
-        self.searchable = searchable;
-        cx.notify();
-    }
-
-    /// The placement of the scrollbars, default is [`ScrollbarPlacement::BottomRight`].
-    ///
-    /// On the left, the vertical scrollbar sits on the input's left edge, over
-    /// the gutter when that is on the left too; otherwise the text keeps clear
-    /// of it. At the top, the horizontal scrollbar overlays the first line, as
-    /// at the bottom it overlays the last.
-    pub fn scrollbar_placement(mut self, placement: ScrollbarPlacement) -> Self {
-        self.scrollbar_placement = placement;
-        self
-    }
-
     /// See [`InputBaseState::scrollbar_placement`].
     pub fn set_scrollbar_placement(
         &mut self,
@@ -17317,17 +16492,6 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
     pub fn set_gutter_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.gutter_side = side;
         cx.notify();
-    }
-
-    /// The order of the gutter's columns from the text outward, default is
-    /// `[GutterColumn::FoldIcons, GutterColumn::LineNumbers, GutterColumn::Icons,
-    /// GutterColumn::Decorations]`.
-    ///
-    /// A column left out follows the listed ones in its default order, and a
-    /// repeated one is ignored. The order holds on either side.
-    pub fn gutter_order(mut self, columns: impl IntoIterator<Item = GutterColumn>) -> Self {
-        self.gutter_order = GutterColumn::order(columns);
-        self
     }
 
     /// See [`InputBaseState::gutter_order`].
@@ -17367,15 +16531,6 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
             self.display_map.on_layout_changed(None, cx);
         }
         cx.notify();
-    }
-
-    /// Whether the Tab key inserts a literal tab instead of indenting.
-    ///
-    /// CotEditor exposes this as *Indent with Tab key*; when off, Tab is a plain
-    /// character and Shift-Tab still outdents. Defaults to `true`.
-    pub fn indent_with_tab(mut self, indent_with_tab: bool) -> Self {
-        self.indent_with_tab = indent_with_tab;
-        self
     }
 
     /// See [`Self::indent_with_tab`].

@@ -125,6 +125,8 @@ impl LanguageConfig {
         self.auto_closing_pairs = Some(pairs.into_iter().collect());
         self
     }
+
+    #[cfg(test)]
     pub fn auto_close_before(mut self, characters: impl Into<SharedString>) -> Self {
         self.auto_close_before = characters.into();
         self

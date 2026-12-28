@@ -168,30 +168,6 @@ where
     virtual_list(view, id, Axis::Vertical, item_sizes, f)
 }
 
-/// Create a [`VirtualList`] in horizontal direction.
-///
-/// The `item_sizes` is the size of each column. Only the `width` is used; `height` is inferred
-/// by measuring the item selected with [`VirtualList::with_item_to_measure_index`], defaulting
-/// to the first item.
-///
-/// Columns are laid out independently. Set `.h_full()` on the column root
-/// to fill the viewport height.
-///
-/// See also [`v_virtual_list`]
-#[inline]
-pub fn h_virtual_list<R, V>(
-    view: Entity<V>,
-    id: impl Into<ElementId>,
-    item_sizes: Rc<Vec<Size<Pixels>>>,
-    f: impl 'static + Fn(&mut V, Range<usize>, &mut Window, &mut Context<V>) -> Vec<R>,
-) -> VirtualList
-where
-    R: IntoElement,
-    V: Render,
-{
-    virtual_list(view, id, Axis::Horizontal, item_sizes, f)
-}
-
 #[doc(hidden)]
 pub fn virtual_list<R, V>(
     view: Entity<V>,
@@ -274,22 +250,6 @@ impl VirtualList {
     /// Set the item index used to infer the list's cross-axis size.
     pub fn with_item_to_measure_index(mut self, index: usize) -> Self {
         self.item_to_measure_index = index;
-        self
-    }
-
-    /// Specify for table.
-    ///
-    /// Table is special, because the `scroll_handle` is based on Table head (That is not a virtual list).
-    ///
-    /// Such a list only follows the shared handle along its axis and never
-    /// scrolls across it: it fills the size its parent gives it, so the
-    /// cross-axis content size is not measured. That saves rendering and
-    /// laying out one extra item per list every frame, i.e. one per table row.
-    #[doc(hidden)]
-    pub fn with_scroll_handle(mut self, scroll_handle: &VirtualListScrollHandle) -> Self {
-        self.base = div().id(self.id.clone()).size_full();
-        self.scroll_handle = scroll_handle.clone();
-        self.measure_cross_axis = false;
         self
     }
 

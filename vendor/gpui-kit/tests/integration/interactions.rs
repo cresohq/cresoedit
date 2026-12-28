@@ -393,85 +393,6 @@ async fn wait_for_has_a_bounded_failure(cx: &mut TestAppContext) {
     .await;
 }
 
-struct ChoiceStates {
-    checkbox: gpui_kit::base::CheckboxState,
-    radio: bool,
-    pressed: bool,
-}
-impl Render for ChoiceStates {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let checkbox = cx.entity();
-        let radio = cx.entity();
-        let toggle = cx.entity();
-        div()
-            .flex()
-            .gap_4()
-            .child(
-                gpui_kit::base::Checkbox::new("mixed")
-                    .state(self.checkbox)
-                    .size(px(40.))
-                    .on_change(move |state, _, _, cx| {
-                        checkbox.update(cx, |this, cx| {
-                            this.checkbox = state;
-                            cx.notify();
-                        })
-                    }),
-            )
-            .child(
-                gpui_kit::base::Radio::new("radio")
-                    .checked(self.radio)
-                    .size(px(40.))
-                    .on_change(move |checked, _, _, cx| {
-                        radio.update(cx, |this, cx| {
-                            this.radio = checked;
-                            cx.notify();
-                        })
-                    }),
-            )
-            .child(
-                gpui_kit::base::Toggle::new("toggle")
-                    .pressed(self.pressed)
-                    .size(px(40.))
-                    .on_change(move |pressed, _, _, cx| {
-                        toggle.update(cx, |this, cx| {
-                            this.pressed = pressed;
-                            cx.notify();
-                        })
-                    }),
-            )
-    }
-}
-#[gpui_kit::test]
-fn mixed_checkbox_radio_and_toggle_report_distinct_states(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    let (handle, _) = common::open_window(cx, None, |_, cx| {
-        cx.new(|_| ChoiceStates {
-            checkbox: gpui_kit::base::CheckboxState::Indeterminate,
-            radio: false,
-            pressed: false,
-        })
-    });
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert_eq!(window.find("mixed").checked(), Some(false));
-        assert_eq!(window.find("mixed").indeterminate(), Some(true));
-        window.click("mixed", cx);
-        assert_eq!(window.find("mixed").checked(), Some(true));
-        assert_eq!(window.find("mixed").indeterminate(), Some(false));
-        window.click("radio", cx);
-        assert_eq!(window.find("radio").checked(), Some(true));
-        assert_eq!(window.find("radio").selected(), Some(true));
-        window.click("toggle", cx);
-        assert_eq!(window.find("toggle").checked(), Some(true));
-        assert_eq!(
-            window.find("toggle").expanded(),
-            None,
-            "unsupported properties remain unknown"
-        );
-    })
-    .unwrap();
-}
-
 struct VirtualRows {
     scroll: gpui_kit::base::VirtualListScrollHandle,
 }
@@ -840,6 +761,51 @@ fn scoped_keyboard_refreshes_without_extra_renders(cx: &mut TestAppContext) {
         window.press("backspace", cx);
         assert_eq!(renders.get(), scoped_renders);
         assert_eq!(keys.borrow().len(), 20);
+    })
+    .unwrap();
+}
+
+struct ChoiceStates {
+    checkbox: gpui_kit::base::CheckboxState,
+}
+
+impl Render for ChoiceStates {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let checkbox = cx.entity();
+        div().flex().gap_4().child(
+            gpui_kit::base::Checkbox::new("mixed")
+                .state(self.checkbox)
+                .size(px(40.))
+                .on_change(move |state, _, _, cx| {
+                    checkbox.update(cx, |this, cx| {
+                        this.checkbox = state;
+                        cx.notify();
+                    })
+                }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_mixed_checkbox_reports_its_states(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    let (handle, _) = common::open_window(cx, None, |_, cx| {
+        cx.new(|_| ChoiceStates {
+            checkbox: gpui_kit::base::CheckboxState::Indeterminate,
+        })
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("mixed").checked(), Some(false));
+        assert_eq!(window.find("mixed").indeterminate(), Some(true));
+        window.click("mixed", cx);
+        assert_eq!(window.find("mixed").checked(), Some(true));
+        assert_eq!(window.find("mixed").indeterminate(), Some(false));
+        assert_eq!(
+            window.find("mixed").expanded(),
+            None,
+            "unsupported properties remain unknown"
+        );
     })
     .unwrap();
 }

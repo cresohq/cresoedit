@@ -30,17 +30,16 @@ pub use gpui_base::input::{
     GutterDecorationCollection, HighlightStyleResolver, HoverPopoverState, HoverProvider, Indent,
     IndentInline, InlayHintProvider, InputEdit, InputEditsEvent, InputEvent, InputHighlighter,
     InputHighlighterFactory, InputHit, InputHitArea, InputState, LineDecoration,
-    LineDecorationCollection, LineDecorationProvider, Lsp, MaskPattern, MoveDown, MoveEnd,
-    MoveHome, MoveLeft, MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToEndOfLine,
-    MoveToNextWord, MoveToPreviousWord, MoveToStart, MoveToStartOfLine, MoveUp, Outdent,
-    OutdentInline, OverviewRulerDecoration, OverviewRulerDecorationCollection, OverviewRulerLane,
-    Paste, Point, PrepaintCaretGeometry, RangeDecoration, RangeDecorationCollection,
-    RangeDecorationStyle, Redo, Replace, Rope, RopeExt, RopeLines, Search, SelectAll, SelectToEnd,
-    SelectToEndOfLine, SelectToNextWordEnd, SelectToPreviousWordStart, SelectToStart,
-    SelectToStartOfLine, Selection, ShowCharacterPalette, ShowCompletions, ShowDocumentHandler,
-    ShowHover, Spacer, SpacerProvider, TabSize, TextDecoration, TextDecorationCollection,
-    TextareaState, ToggleCodeActions, Undo, WrappingIndent, highlight_characters,
-    highlight_contains, highlight_prefix,
+    LineDecorationCollection, LineDecorationProvider, Lsp, MoveDown, MoveEnd, MoveHome, MoveLeft,
+    MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToEndOfLine, MoveToNextWord,
+    MoveToPreviousWord, MoveToStart, MoveToStartOfLine, MoveUp, Outdent, OutdentInline,
+    OverviewRulerDecoration, OverviewRulerDecorationCollection, OverviewRulerLane, Paste, Point,
+    PrepaintCaretGeometry, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Redo,
+    Replace, Rope, RopeExt, RopeLines, Search, SelectAll, SelectToEnd, SelectToEndOfLine,
+    SelectToNextWordEnd, SelectToPreviousWordStart, SelectToStart, SelectToStartOfLine, Selection,
+    ShowCharacterPalette, ShowCompletions, ShowDocumentHandler, ShowHover, Spacer, SpacerProvider,
+    TabSize, TextDecoration, TextDecorationCollection, TextareaState, ToggleCodeActions, Undo,
+    WrappingIndent, highlight_characters, highlight_contains, highlight_prefix,
 };
 pub use gpui_base::input::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use gpui_base::input::{EditorMode, InputMode, InputModeKind, TextareaMode};
@@ -52,7 +51,7 @@ mod textarea;
 pub use editor::Editor;
 pub use gpui_base::input::{
     AutoClosingPair, BracketPair, IndentationRules, LanguageProvider, SyntaxContext,
-    SyntaxContextProvider, set_language_config, set_language_provider,
+    SyntaxContextProvider, set_language_provider,
 };
 pub use input::*;
 pub use lsp_types::Position;

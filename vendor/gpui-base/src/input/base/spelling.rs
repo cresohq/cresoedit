@@ -74,16 +74,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         self
     }
 
-    /// Check the input's spelling with `checker`, or with `None` not at all.
-    pub fn set_spell_checker(
-        &mut self,
-        checker: Option<Rc<dyn SpellChecker>>,
-        cx: &mut Context<Self>,
-    ) {
-        self.spelling = checker.map(Spelling::new);
-        cx.notify();
-    }
-
     /// The UTF-8 byte ranges of the misspelled words, checked again only
     /// when the text has changed. None while the input is masked.
     pub(crate) fn misspelled_words(&self, cx: &App) -> Rc<[Range<usize>]> {

@@ -338,11 +338,6 @@ impl TextSelectionRegistration {
         self
     }
 
-    /// Returns the participant hitbox.
-    pub fn hitbox(&self) -> &Hitbox {
-        &self.hitbox
-    }
-
     /// Returns the participant's window-coordinate bounds.
     pub const fn bounds(&self) -> Bounds<Pixels> {
         self.bounds
@@ -366,11 +361,6 @@ impl TextSelectionRegistration {
     /// Returns the glyph-bearing bounds used to reject blank-only gestures.
     pub fn text_bounds(&self) -> &[Bounds<Pixels>] {
         &self.text_bounds
-    }
-
-    /// Returns the caret line boxes at the participant's selection ends.
-    pub const fn selection_edges(&self) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
-        self.selection_edges
     }
 }
 

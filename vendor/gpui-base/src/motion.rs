@@ -1,5 +1,5 @@
 use std::time::Instant;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
     App, Bounds, ElementId, Pixels, SharedString, Size, SpringConfig, SpringState, SpringTarget,
@@ -9,19 +9,13 @@ use gpui::{
 use crate::animation::{Lerp, ease_out_cubic};
 
 mod easing;
-mod keyframes;
 mod presence;
-mod reveal;
 mod sequence;
-mod stagger;
 mod timing;
 
-pub use easing::{Easing, EasingError, LinearStop, StepPosition};
-pub use keyframes::{Discrete, DiscreteError, Keyframe, KeyframeError, Keyframes};
+pub use easing::{Easing, EasingError, StepPosition};
 pub use presence::{Presence, PresencePhase, PresenceSample};
-pub use reveal::MotionReveal;
 pub use sequence::{Sequence, SequenceSample, SequenceStep};
-pub use stagger::{Stagger, StaggerOrigin};
 pub use timing::{
     IterationCount, MotionPhase, PlaybackDirection, SignedDuration, Timing, TimingSample,
 };
@@ -55,48 +49,6 @@ impl Interpolate for Bounds<Pixels> {
             self.origin.lerp(&target.origin, progress),
             self.size.interpolate(&target.size, progress),
         )
-    }
-}
-
-/// A presentation-neutral bundle for coordinated paint transforms.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MotionTransform {
-    pub translation: gpui::Point<Pixels>,
-    pub scale: gpui::Point<f32>,
-    pub rotation_radians: f32,
-    pub opacity: f32,
-}
-
-impl MotionTransform {
-    pub fn identity() -> Self {
-        Self {
-            translation: gpui::point(gpui::px(0.0), gpui::px(0.0)),
-            scale: gpui::point(1.0, 1.0),
-            rotation_radians: 0.0,
-            opacity: 1.0,
-        }
-    }
-}
-
-impl Default for MotionTransform {
-    fn default() -> Self {
-        Self::identity()
-    }
-}
-
-impl Interpolate for MotionTransform {
-    fn interpolate(&self, target: &Self, progress: f32) -> Self {
-        Self {
-            translation: self.translation.lerp(&target.translation, progress),
-            scale: gpui::point(
-                self.scale.x.lerp(&target.scale.x, progress),
-                self.scale.y.lerp(&target.scale.y, progress),
-            ),
-            rotation_radians: self
-                .rotation_radians
-                .lerp(&target.rotation_radians, progress),
-            opacity: self.opacity.lerp(&target.opacity, progress),
-        }
     }
 }
 
@@ -161,12 +113,6 @@ impl Transition {
 
     fn sample(&self, progress: f32) -> f32 {
         self.easing.sample(progress)
-    }
-
-    /// The easing curve, for a caller that samples one timeline at several
-    /// offsets, such as a staggered plot appear.
-    pub(crate) fn curve(&self) -> &Easing {
-        &self.easing
     }
 
     fn progress(&self, elapsed: Duration, duration: Duration) -> (f32, MotionStatus) {
@@ -281,77 +227,6 @@ pub enum MotionStatus {
 pub struct MotionValue<T> {
     pub value: T,
     pub status: MotionStatus,
-}
-
-/// Caller-owned state for one target-value transition, independent of mounting.
-///
-/// Keyed state lives only while its element renders, so a virtualized row that
-/// scrolls out and back restarts at its target. Keep a `TransitionState` with the
-/// row's data instead and sample it while rendering:
-///
-/// ```ignore
-/// let opacity = row.highlight.sample(target, policy, window, cx).value;
-/// ```
-///
-/// Clones share its clock and interruption/reversal history. The first sample
-/// adopts its target immediately; later samples use the same algorithm as
-/// [`transition_with_status`]. No view or window is retained. A new handle
-/// resets it.
-#[derive(Clone)]
-pub struct TransitionState<T> {
-    state: Rc<RefCell<Option<ValueTransition<T>>>>,
-}
-
-impl<T> Default for TransitionState<T> {
-    fn default() -> Self {
-        Self {
-            state: Rc::new(RefCell::new(None)),
-        }
-    }
-}
-
-impl<T: Interpolate + PartialEq + 'static> TransitionState<T> {
-    /// Returns the current value toward `target`, as [`transition_with_status`]
-    /// does, and requests the next animation frame while the status is
-    /// `Delayed` or `Running`.
-    ///
-    /// Call this while rendering an element. A target that changes while the
-    /// element is not rendered starts transitioning at the next sample.
-    pub fn sample(
-        &self,
-        target: T,
-        policy: Transition,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> MotionValue<T> {
-        let now = cx.background_executor().now();
-        let mut state = self.state.borrow_mut();
-        let state = state.get_or_insert_with(|| ValueTransition {
-            from: target.clone(),
-            reversing_adjusted_start: target.clone(),
-            policy: policy.clone(),
-            target: target.clone(),
-            started_at: now,
-            reversing_factor: 1.0,
-            duration: policy.duration,
-        });
-        let snapshot = state.clone();
-        let sampled = sample_transition(
-            &snapshot,
-            target,
-            policy,
-            now,
-            cx.reduce_motion(),
-            |update| update(state),
-        );
-        if matches!(
-            sampled.status,
-            MotionStatus::Delayed | MotionStatus::Running
-        ) {
-            window.request_animation_frame();
-        }
-        sampled
-    }
 }
 
 /// Returns the current value for a CSS-like transition toward `target`.
@@ -497,55 +372,6 @@ where
         )
     };
     MotionValue { value, status }
-}
-
-#[derive(Clone, Copy)]
-struct KeyframePlayback {
-    started_at: Instant,
-}
-
-/// Samples a keyed keyframe playback and requests frames while it is active.
-///
-/// The stable `id` owns the playback's start time. Re-rendering with the same
-/// ID continues that playback; it does not restart when `keyframes` or `timing`
-/// is reconstructed. To replay a sequence, include an application-owned
-/// generation in the ID, for example `("notification-enter", generation)`.
-pub fn animate_keyframes<T>(
-    id: impl Into<TransitionId>,
-    keyframes: &Keyframes<T>,
-    timing: Timing,
-    window: &mut Window,
-    cx: &mut App,
-) -> MotionValue<T>
-where
-    T: Interpolate + 'static,
-{
-    let id: TransitionId = id.into();
-    let id = ElementId::NamedChild(ElementId::from(id).into(), "__keyframes".into());
-    let now = cx.background_executor().now();
-    let state = window.use_keyed_state(id, cx, |_, _| KeyframePlayback { started_at: now });
-    let started_at = state.read(cx).started_at;
-
-    if cx.reduce_motion() {
-        return MotionValue {
-            value: keyframes.sample(1.0),
-            status: MotionStatus::Finished,
-        };
-    }
-
-    let sample = timing.sample(now.saturating_duration_since(started_at));
-    let status = match sample.phase {
-        MotionPhase::Before => MotionStatus::Delayed,
-        MotionPhase::Active => MotionStatus::Running,
-        MotionPhase::After => MotionStatus::Finished,
-    };
-    if matches!(status, MotionStatus::Delayed | MotionStatus::Running) {
-        window.request_animation_frame();
-    }
-    MotionValue {
-        value: keyframes.sample(sample.directed_progress),
-        status,
-    }
 }
 
 /// A physical spring policy for [`spring`].
@@ -794,8 +620,8 @@ where
 #[cfg(test)]
 mod css_timing_tests {
     use super::{
-        Easing, IterationCount, LinearStop, MotionPhase, PlaybackDirection, SignedDuration,
-        StepPosition, Timing,
+        Easing, IterationCount, MotionPhase, PlaybackDirection, SignedDuration, StepPosition,
+        Timing,
     };
     use std::{num::NonZeroU32, sync::Arc, time::Duration};
 
@@ -851,23 +677,6 @@ mod css_timing_tests {
         assert_eq!(both.sample(0.0), 0.2);
         assert_eq!(both.sample(1.0), 1.0);
         assert!(Easing::steps(1, StepPosition::JumpNone).is_err());
-    }
-
-    #[test]
-    fn linear_stops_fill_omitted_positions_before_sampling() {
-        let easing = Easing::linear_stops([
-            LinearStop::at(0.0, 0.0),
-            LinearStop::new(0.2),
-            LinearStop::new(0.8),
-            LinearStop::at(1.0, 1.0),
-        ])
-        .unwrap();
-
-        assert!((easing.sample(1.0 / 3.0) - 0.2).abs() < 1e-6);
-        assert!((easing.sample(0.5) - 0.5).abs() < 1e-6);
-        assert!(
-            Easing::linear_stops([LinearStop::at(0.0, 0.8), LinearStop::at(1.0, 0.2)]).is_err()
-        );
     }
 
     #[test]
@@ -948,119 +757,6 @@ mod css_timing_tests {
             assert!(sample.finished, "{direction:?}");
             assert!(!sample.active, "{direction:?}");
         }
-    }
-}
-
-#[cfg(test)]
-mod motion_track_tests {
-    use super::{
-        Discrete, Easing, Interpolate as _, Keyframe, KeyframeError, Keyframes, MotionTransform,
-        Stagger, StaggerOrigin,
-    };
-    use gpui::{Bounds, Point, Size, point, px, size};
-    use std::time::Duration;
-
-    #[test]
-    fn keyframes_validate_offsets_and_sample_each_segments_easing() {
-        assert!(matches!(
-            Keyframes::try_new([Keyframe::new(0.2, 0.0_f32), Keyframe::new(1.0, 1.0_f32),]),
-            Err(KeyframeError::MissingEndpoint)
-        ));
-        assert!(matches!(
-            Keyframes::try_new([
-                Keyframe::new(0.0, 0.0_f32),
-                Keyframe::new(0.8, 1.0_f32),
-                Keyframe::new(0.7, 2.0_f32),
-                Keyframe::new(1.0, 3.0_f32),
-            ]),
-            Err(KeyframeError::OffsetsNotMonotonic)
-        ));
-
-        let track = Keyframes::try_new([
-            Keyframe::new(0.0, 0.0_f32)
-                .ease(Easing::steps(2, super::StepPosition::JumpEnd).unwrap()),
-            Keyframe::new(0.5, 10.0_f32).ease(Easing::Linear),
-            Keyframe::new(1.0, 20.0_f32),
-        ])
-        .unwrap();
-
-        assert_eq!(track.sample(0.2), 0.0);
-        assert_eq!(track.sample(0.3), 5.0);
-        assert_eq!(track.sample(0.75), 15.0);
-        assert_eq!(track.sample(1.0), 20.0);
-    }
-
-    #[test]
-    fn a_duplicate_keyframe_offset_keeps_its_last_frame() {
-        let track = Keyframes::try_new([
-            Keyframe::new(0.0, 0.0_f32),
-            Keyframe::new(0.5, 10.0_f32),
-            Keyframe::new(0.5, 20.0_f32),
-            Keyframe::new(1.0, 30.0_f32),
-        ])
-        .unwrap();
-
-        // The last frame at a repeated offset overrides the earlier ones, as
-        // in CSS, so the first segment interpolates toward 20, not 10.
-        assert_eq!(track.sample(0.25), 10.0);
-        assert_eq!(track.sample(0.5), 20.0);
-        assert_eq!(track.sample(0.75), 25.0);
-    }
-
-    #[test]
-    fn discrete_values_switch_only_at_the_requested_progress() {
-        let value = Discrete::new("old", "new").switch_at(0.75).unwrap();
-        assert_eq!(value.sample(0.749), "old");
-        assert_eq!(value.sample(0.75), "new");
-        assert!(Discrete::new(0, 1).switch_at(f32::NAN).is_err());
-    }
-
-    #[test]
-    fn stagger_origins_produce_stable_delays_without_allocating_a_schedule() {
-        let interval = Duration::from_millis(20);
-        let first = Stagger::new(interval, StaggerOrigin::First);
-        let last = Stagger::new(interval, StaggerOrigin::Last);
-        let center = Stagger::new(interval, StaggerOrigin::Center);
-
-        assert_eq!(first.delay(3, 5), Duration::from_millis(60));
-        assert_eq!(last.delay(3, 5), Duration::from_millis(20));
-        assert_eq!(center.delay(2, 5), Duration::ZERO);
-        assert_eq!(center.delay(0, 5), Duration::from_millis(40));
-        assert_eq!(first.delay(7, 0), Duration::ZERO);
-    }
-
-    #[test]
-    fn common_gpui_geometry_interpolates_channel_by_channel() {
-        let from_size = size(px(10.0), px(20.0));
-        let to_size = size(px(30.0), px(60.0));
-        assert_eq!(
-            from_size.interpolate(&to_size, 0.25),
-            size(px(15.0), px(30.0))
-        );
-
-        let from = Bounds::new(point(px(0.0), px(10.0)), from_size);
-        let to = Bounds::new(point(px(40.0), px(50.0)), to_size);
-        assert_eq!(
-            from.interpolate(&to, 0.5),
-            Bounds::new(point(px(20.0), px(30.0)), size(px(20.0), px(40.0)))
-        );
-
-        let _: Point<gpui::Pixels> = from.origin;
-        let _: Size<gpui::Pixels> = from.size;
-
-        let transform = MotionTransform::identity().interpolate(
-            &MotionTransform {
-                translation: point(px(20.0), px(40.0)),
-                scale: point(2.0, 0.5),
-                rotation_radians: std::f32::consts::PI,
-                opacity: 0.0,
-            },
-            0.5,
-        );
-        assert_eq!(transform.translation, point(px(10.0), px(20.0)));
-        assert_eq!(transform.scale, point(1.5, 0.75));
-        assert_eq!(transform.rotation_radians, std::f32::consts::FRAC_PI_2);
-        assert_eq!(transform.opacity, 0.5);
     }
 }
 
@@ -1330,266 +1026,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(fixture.render(cx, 0.0).value, 0.0);
-    }
-
-    struct PairView {
-        target: f32,
-        policy: Transition,
-        state: TransitionState<f32>,
-        samples: Rc<RefCell<Vec<(MotionValue<f32>, MotionValue<f32>)>>>,
-    }
-
-    impl Render for PairView {
-        fn render(
-            &mut self,
-            window: &mut Window,
-            cx: &mut gpui::Context<Self>,
-        ) -> impl IntoElement {
-            let keyed = transition_with_status(
-                ("pair-test", "value"),
-                self.target,
-                self.policy.clone(),
-                window,
-                cx,
-            );
-            let owned = self
-                .state
-                .sample(self.target, self.policy.clone(), window, cx);
-            self.samples.borrow_mut().push((keyed, owned));
-            Empty
-        }
-    }
-
-    #[gpui::test]
-    fn transition_state_matches_keyed_transition_retarget_reverse_and_delay(
-        cx: &mut TestAppContext,
-    ) {
-        for policy in [
-            Transition::new(Duration::from_millis(100)).easing(Easing::Linear),
-            Transition::new(Duration::from_millis(100))
-                .easing(Easing::Ease)
-                .delay(SignedDuration::negative(Duration::from_millis(10))),
-        ] {
-            let samples = Rc::new(RefCell::new(Vec::new()));
-            let (view, cx) = cx.add_window_view(|_, _| PairView {
-                target: 0.,
-                policy,
-                state: TransitionState::default(),
-                samples: samples.clone(),
-            });
-            for (millis, target) in [(0, 1.), (40, 1.), (0, 0.), (20, 0.), (0, 1.), (100, 1.)] {
-                cx.executor().advance_clock(Duration::from_millis(millis));
-                cx.update(|window, cx| {
-                    view.update(cx, |view, _| view.target = target);
-                    window.refresh();
-                    window.draw(cx).clear(cx);
-                });
-                let (expected, actual) = *samples.borrow().last().unwrap();
-                assert_eq!(actual.status, expected.status);
-                assert!((actual.value - expected.value).abs() < 0.00001);
-            }
-        }
-    }
-
-    struct PersistentTransitionView {
-        state: TransitionState<f32>,
-        policy: Transition,
-        mounted: bool,
-        target: f32,
-        sampled: Rc<Cell<Option<MotionValue<f32>>>>,
-    }
-
-    impl Render for PersistentTransitionView {
-        fn render(
-            &mut self,
-            window: &mut Window,
-            cx: &mut gpui::Context<Self>,
-        ) -> impl IntoElement {
-            if self.mounted {
-                self.sampled.set(Some(self.state.sample(
-                    self.target,
-                    self.policy.clone(),
-                    window,
-                    cx,
-                )));
-            }
-            Empty
-        }
-    }
-
-    struct Persistent {
-        view: gpui::Entity<PersistentTransitionView>,
-        sampled: Rc<Cell<Option<MotionValue<f32>>>>,
-    }
-
-    impl Persistent {
-        fn open(cx: &mut TestAppContext, policy: Transition) -> (Self, &mut VisualTestContext) {
-            let sampled = Rc::new(Cell::new(None));
-            let (view, cx) = cx.add_window_view(|_, _| PersistentTransitionView {
-                state: TransitionState::default(),
-                policy,
-                mounted: true,
-                target: 0.,
-                sampled: sampled.clone(),
-            });
-            (Self { view, sampled }, cx)
-        }
-
-        /// Draws once with `update` applied, returning the sample (if mounted)
-        /// and how many animation frames that draw requested.
-        fn draw(
-            &self,
-            cx: &mut VisualTestContext,
-            update: impl FnOnce(&mut PersistentTransitionView),
-        ) -> (Option<MotionValue<f32>>, usize) {
-            self.sampled.set(None);
-            cx.update(|window, cx| {
-                window.simulate_next_frame(cx);
-                self.view.update(cx, |view, _| update(view));
-                window.refresh();
-                window.draw(cx).clear(cx);
-                (self.sampled.get(), window.simulate_next_frame(cx))
-            })
-        }
-    }
-
-    #[gpui::test]
-    fn transition_state_requests_frames_only_while_delayed_or_running(cx: &mut TestAppContext) {
-        let (fixture, cx) = Persistent::open(
-            cx,
-            Transition::new(Duration::from_millis(100)).delay(Duration::from_millis(20)),
-        );
-        let (adopted, frames) = fixture.draw(cx, |_| {});
-        assert_eq!(adopted.unwrap().status, MotionStatus::Idle);
-        assert_eq!(frames, 0, "the first sample adopts its target");
-
-        let (delayed, frames) = fixture.draw(cx, |view| view.target = 1.);
-        assert_eq!(delayed.unwrap().status, MotionStatus::Delayed);
-        assert!(frames > 0, "a delayed transition requests the next frame");
-
-        cx.executor().advance_clock(Duration::from_millis(70));
-        let (running, frames) = fixture.draw(cx, |_| {});
-        assert_eq!(running.unwrap().status, MotionStatus::Running);
-        assert!(frames > 0, "a running transition requests the next frame");
-
-        cx.executor().advance_clock(Duration::from_millis(50));
-        let (finished, frames) = fixture.draw(cx, |_| {});
-        assert_eq!(finished.unwrap().status, MotionStatus::Finished);
-        assert_eq!(frames, 0, "a settled transition requests no frame");
-    }
-
-    #[gpui::test]
-    fn transition_state_survives_unmount_and_reverses_on_remount(cx: &mut TestAppContext) {
-        let (fixture, cx) = Persistent::open(
-            cx,
-            Transition::new(Duration::from_millis(100)).easing(Easing::Linear),
-        );
-        fixture.draw(cx, |view| view.target = 1.);
-        cx.executor().advance_clock(Duration::from_millis(40));
-        let (sample, _) = fixture.draw(cx, |_| {});
-        assert!((sample.unwrap().value - 0.4).abs() < 0.00001);
-
-        let (sample, frames) = fixture.draw(cx, |view| view.mounted = false);
-        assert_eq!(sample, None);
-        assert_eq!(frames, 0, "an unmounted state requests no frames");
-
-        // The target changes while the element is not rendered; the clock keeps
-        // the forward transition, and the reversal starts at the next sample.
-        cx.executor().advance_clock(Duration::from_millis(30));
-        fixture.draw(cx, |view| view.target = 0.);
-        let (sample, frames) = fixture.draw(cx, |view| view.mounted = true);
-        let sample = sample.unwrap();
-        assert_eq!(sample.status, MotionStatus::Running);
-        assert!((sample.value - 0.7).abs() < 0.00001);
-        assert!(frames > 0);
-
-        cx.executor().advance_clock(Duration::from_millis(35));
-        let (sample, _) = fixture.draw(cx, |_| {});
-        assert!(
-            (sample.unwrap().value - 0.35).abs() < 0.00001,
-            "the 70ms shortened reversal continues after remount"
-        );
-        cx.executor().advance_clock(Duration::from_millis(35));
-        let (sample, frames) = fixture.draw(cx, |_| {});
-        assert_eq!(
-            sample.unwrap(),
-            MotionValue {
-                value: 0.,
-                status: MotionStatus::Finished
-            }
-        );
-        assert_eq!(frames, 0);
-    }
-
-    struct KeyframeView {
-        track: Keyframes<f32>,
-        timing: Timing,
-        samples: Rc<RefCell<Vec<MotionValue<f32>>>>,
-    }
-
-    impl Render for KeyframeView {
-        fn render(
-            &mut self,
-            window: &mut Window,
-            cx: &mut gpui::Context<Self>,
-        ) -> impl IntoElement {
-            self.samples.borrow_mut().push(animate_keyframes(
-                "keyframe-test",
-                &self.track,
-                self.timing.clone(),
-                window,
-                cx,
-            ));
-            Empty
-        }
-    }
-
-    #[gpui::test]
-    fn keyed_keyframes_follow_timing_and_stop_after_completion(cx: &mut TestAppContext) {
-        let samples = Rc::new(RefCell::new(Vec::new()));
-        let window = cx.open_window(size(px(100.), px(100.)), {
-            let samples = samples.clone();
-            move |_, _| KeyframeView {
-                track: Keyframes::try_new([Keyframe::new(0.0, 0.0), Keyframe::new(1.0, 10.0)])
-                    .unwrap(),
-                timing: Timing::new(Duration::from_millis(100)),
-                samples,
-            }
-        });
-        cx.run_until_parked();
-        assert_eq!(samples.borrow().last().unwrap().value, 0.0);
-        assert_eq!(
-            samples.borrow().last().unwrap().status,
-            MotionStatus::Running
-        );
-
-        cx.executor().advance_clock(Duration::from_millis(50));
-        assert_eq!(
-            window
-                .update(cx, |_, window, cx| window.simulate_next_frame(cx))
-                .unwrap(),
-            1
-        );
-        cx.run_until_parked();
-        assert_eq!(samples.borrow().last().unwrap().value, 5.0);
-
-        cx.executor().advance_clock(Duration::from_millis(50));
-        window.update(cx, |_, window, _| window.refresh()).unwrap();
-        cx.run_until_parked();
-        assert_eq!(
-            samples.borrow().last().unwrap().status,
-            MotionStatus::Finished
-        );
-        window
-            .update(cx, |_, window, cx| window.simulate_next_frame(cx))
-            .unwrap();
-        cx.run_until_parked();
-        assert_eq!(
-            window
-                .update(cx, |_, window, cx| window.simulate_next_frame(cx))
-                .unwrap(),
-            0
-        );
     }
 
     struct PresenceView {

@@ -54,7 +54,7 @@ pub trait WindowExt: Sized {
 
     /// Return the currently focused input state.
     ///
-    /// Covers `Input`, `Textarea`, `Editor` and `OtpInput`, use
+    /// Covers `Input`, `Textarea` and `Editor`, use
     /// [`AnyInputState::as_input`] and friends to get the concrete state.
     /// A registration whose focus handle is no longer focused (e.g. the input
     /// was removed from the tree while focused) is treated as `None`.

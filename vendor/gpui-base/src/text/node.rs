@@ -24,7 +24,7 @@ use crate::{
         document::{NodeRenderOptions, PrevBlock, flow_position},
         inline::{
             Inline, InlineHighlight, InlineState, code_insets, combine_highlights, fade_highlights,
-            foreground_highlights, point_in_text_selection, text_runs, text_size_ranges,
+            point_in_text_selection, text_runs, text_size_ranges,
         },
         inline_flow::{InlineFlow, InlineFlowItem, slice_ranges},
         range_highlight::{RangeHighlightFrame, RangePaint, RevealAt, RevealRequest},
@@ -1168,24 +1168,6 @@ impl PartialEq for InlineNode {
     }
 }
 
-fn set_leaf_key(state: &mut Arc<Mutex<InlineState>>, key: u64) {
-    let text = state
-        .lock()
-        .map(|state| state.text.clone())
-        .unwrap_or_default();
-    // Rekeying creates a new rendered identity. Do not mutate the state of
-    // another AST clone (or carry its transient selection into this instance).
-    *state = Arc::new(Mutex::new(InlineState {
-        text,
-        editor_key: Some(key),
-        selection_rows: None,
-        cleanup_senders: Vec::new(),
-        hovered_link: None,
-        selection: None,
-        link_focus: Vec::new(),
-    }));
-}
-
 /// Wrap `text` with the Markdown syntax implied by `mark`.
 ///
 /// This mirrors the per-mark formatting in [`Paragraph::to_markdown`] but
@@ -1668,6 +1650,15 @@ fn list_selected_source(
 }
 
 impl InlineNode {
+    /// The Markdown soft breaks as UTF-8 byte ranges in [Self::text].
+    ///
+    /// Each range covers the space displayed for the break, or is empty at
+    /// the join when the break displays no space. Hard breaks are excluded.
+    #[cfg(test)]
+    pub(crate) fn soft_break_ranges(&self) -> &[Range<usize>] {
+        &self.soft_break_ranges
+    }
+
     /// A run of text with no marks.
     pub fn new(text: impl Into<SharedString>) -> Self {
         Self {
@@ -1707,14 +1698,6 @@ impl InlineNode {
         &self.text
     }
 
-    /// The Markdown soft breaks as UTF-8 byte ranges in [Self::text].
-    ///
-    /// Each range covers the space displayed for the break, or is empty at
-    /// the join when the break displays no space. Hard breaks are excluded.
-    pub fn soft_break_ranges(&self) -> &[Range<usize>] {
-        &self.soft_break_ranges
-    }
-
     /// The image, when this run is an image.
     pub fn as_image(&self) -> Option<&ImageNode> {
         self.image.as_ref()
@@ -1723,11 +1706,6 @@ impl InlineNode {
     /// The custom node, when this run is one.
     pub fn as_custom(&self) -> Option<&MarkdownNode> {
         self.custom.as_ref()
-    }
-
-    /// The marks, each a byte range of the text and its style.
-    pub fn mark_runs(&self) -> &[(Range<usize>, TextMark)] {
-        &self.marks
     }
 
     pub(crate) fn source_segments(mut self, source_segments: Vec<SourceSegment>) -> Self {
@@ -1834,8 +1812,8 @@ impl ParagraphRender {
 /// was ~15% of a frame that changed nothing. Only the text is kept: objects
 /// and images are built every frame, since a paragraph has few of them and
 /// they are drawn through the view's image resolver and Markdown extensions,
-/// which cannot be compared. Fades, range backgrounds, the reveal and host
-/// foregrounds are layered on every frame, as on the plain path.
+/// which cannot be compared. Fades, range backgrounds and the reveal
+/// are layered on every frame, as on the plain path.
 struct FlowRender {
     style: RenderStyle,
     /// The paragraph's text, split at each object and image, in order.
@@ -1942,12 +1920,7 @@ impl Paragraph {
         {
             return (
                 cached.text.clone(),
-                foreground_highlights(
-                    cached.highlights.clone(),
-                    &cached.text,
-                    0,
-                    node_cx.foregrounds(self.leaf_key()),
-                ),
+                cached.highlights.clone(),
                 cached.drawn_links(),
             );
         }
@@ -1990,8 +1963,6 @@ impl Paragraph {
         if let Ok(mut cache) = self.render_cache.plain.lock() {
             *cache = Some(render);
         }
-        let highlights =
-            foreground_highlights(highlights, &text, 0, node_cx.foregrounds(self.leaf_key()));
         (text, highlights, links)
     }
 
@@ -2426,38 +2397,6 @@ pub struct TableData {
 }
 
 impl Table {
-    /// A table of `rows` (one paragraph per cell) with the column alignments.
-    pub fn new(rows: Vec<Vec<Paragraph>>, column_aligns: Vec<ColumnumnAlign>) -> Self {
-        Self {
-            children: rows
-                .into_iter()
-                .map(|row| TableRow {
-                    children: row
-                        .into_iter()
-                        .map(|children| TableCell {
-                            children,
-                            width: None,
-                        })
-                        .collect(),
-                })
-                .collect(),
-            column_aligns,
-            ..Default::default()
-        }
-    }
-
-    /// The rows, each an iterator over its cells' paragraphs.
-    pub fn rows(&self) -> impl Iterator<Item = impl Iterator<Item = &Paragraph>> {
-        self.children
-            .iter()
-            .map(|row| row.children.iter().map(|cell| &cell.children))
-    }
-
-    /// The alignment of each column.
-    pub fn column_aligns(&self) -> &[ColumnumnAlign] {
-        &self.column_aligns
-    }
-
     pub(crate) fn column_align(&self, index: usize) -> ColumnumnAlign {
         self.column_aligns.get(index).copied().unwrap_or_default()
     }
@@ -2615,15 +2554,6 @@ impl Paragraph {
         &self.children
     }
 
-    /// Marks this paragraph as a leaf of an external editor: while a
-    /// [`collect_leaf_geometry`](super::editor_host::collect_leaf_geometry)
-    /// scope is active, it reports its geometry under `key` and paints the
-    /// decorations given for `key`. Rekeying detaches runtime state from clones.
-    pub fn with_leaf_key(mut self, key: u64) -> Self {
-        set_leaf_key(&mut self.state, key);
-        self
-    }
-
     pub(crate) fn push_image(&mut self, image: ImageNode) {
         self.children.push(InlineNode::image(image));
         self.invalidate_render_cache();
@@ -2696,22 +2626,10 @@ impl CodeBlock {
         self.lang.clone()
     }
 
-    /// The rest of the fence's info string after the language, when any.
-    pub fn meta(&self) -> Option<SharedString> {
-        self.meta.clone()
-    }
-
     /// Sets the fence's info string after the language. It is kept for
     /// round trips and is not rendered.
     pub fn with_meta(mut self, meta: Option<SharedString>) -> Self {
         self.meta = meta;
-        self
-    }
-
-    /// Marks this code block as a leaf of an external editor, like
-    /// [`Paragraph::with_leaf_key`]. Rekeying detaches runtime state from clones.
-    pub fn with_leaf_key(mut self, key: u64) -> Self {
-        set_leaf_key(&mut self.state, key);
         self
     }
 
@@ -3045,8 +2963,6 @@ pub(crate) struct NodeContext {
     pub(crate) stream_fade: Option<Arc<StreamFadeFrame>>,
     /// The application's range highlights, when there are any.
     pub(crate) range_highlights: Option<Arc<RangeHighlightFrame>>,
-    /// Render-local glyph colors supplied by an external editor, keyed by leaf.
-    pub(crate) foregrounds: Option<Arc<HashMap<u64, Vec<(Range<usize>, Hsla)>>>>,
     /// The line being scrolled into view, when there is one.
     pub(crate) reveal: Option<RevealRequest>,
     /// The font size the text view inherits this frame, or zero when not
@@ -3079,11 +2995,6 @@ impl NodeContext {
             identifier: None,
             title: replaced.title,
         })
-    }
-
-    fn foregrounds(&self, key: Option<u64>) -> &[(Range<usize>, Hsla)] {
-        key.and_then(|key| self.foregrounds.as_ref()?.get(&key))
-            .map_or(&[], Vec::as_slice)
     }
 
     fn image_source(&self, image: &ImageNode) -> ImageSource {
@@ -3288,7 +3199,6 @@ impl Paragraph {
                 self.inline_flow_items(fade_key, fades, backgrounds, node_cx, cx),
                 node_cx.link_click_handler.clone(),
             )
-            .editor_key(self.leaf_key())
             .into_any_element();
         }
 
@@ -3296,9 +3206,7 @@ impl Paragraph {
         // text, highlights and links are cached across frames. A paragraph
         // with an image always takes the flow above.
         let (text, highlights, links) = self.plain_render(node_cx, cx);
-        // An editor leaf is laid out even when empty, so the editor gets
-        // a line box for the caret.
-        if text.is_empty() && self.leaf_key().is_none() {
+        if text.is_empty() {
             return div().into_any_element();
         }
         let highlights = fade_highlights(highlights, &slice_fades(fades, 0, text.len()));
@@ -3333,11 +3241,6 @@ impl Paragraph {
                 Arc::as_ptr(&self.state) as *const () as usize as u64,
             ),
         }
-    }
-
-    /// The key an external editor gave this leaf, if any.
-    fn leaf_key(&self) -> Option<u64> {
-        self.state.lock().ok().and_then(|state| state.editor_key)
     }
 
     fn should_render_inline_flow(&self) -> bool {
@@ -3444,33 +3347,6 @@ impl Paragraph {
             }
         }
 
-        let foregrounds = node_cx.foregrounds(self.leaf_key());
-        if !foregrounds.is_empty() {
-            let mut offset = 0;
-            for item in &mut items {
-                match item {
-                    InlineFlowItem::Text {
-                        text, highlights, ..
-                    } => {
-                        *highlights =
-                            foreground_highlights(highlights.clone(), text, offset, foregrounds);
-                        offset += text.len();
-                    }
-                    InlineFlowItem::Object { style, .. } => {
-                        let end = offset + '\u{FFFC}'.len_utf8();
-                        if let Some((_, color)) = foregrounds
-                            .iter()
-                            .rev()
-                            .find(|(range, _)| range.start <= offset && end <= range.end)
-                        {
-                            style.color = Some(*color);
-                        }
-                        offset = end;
-                    }
-                    InlineFlowItem::Image { .. } => offset += '\u{FFFC}'.len_utf8(),
-                }
-            }
-        }
         items
     }
 
@@ -5175,166 +5051,6 @@ mod tests {
     }
 
     #[test]
-    fn host_foregrounds_follow_the_render_context_without_entering_the_paragraph_cache() {
-        let mut app = gpui::TestApp::new();
-        let mut window = app.open_window(|_, _| gpui::Empty);
-        window.update(|_, _, cx| {
-            cx.set_global(crate::Theme::default());
-            let link = LinkMark {
-                url: "https://example.com".into(),
-                ..Default::default()
-            };
-            let mut paragraph = Paragraph::default().with_leaf_key(7);
-            paragraph.push(InlineNode::new("a中😀link").marks(vec![
-                (0..12, TextMark::default().bold()),
-                (1..12, TextMark::default().italic().link(link.clone())),
-            ]));
-            let original = paragraph.clone();
-            let base = NodeContext::default();
-            let (_, inherited, _) = paragraph.plain_render(&base, cx);
-            let cached = paragraph
-                .render_cache
-                .plain
-                .lock()
-                .unwrap()
-                .clone()
-                .unwrap();
-            for color in [gpui::red(), gpui::blue()] {
-                let context = NodeContext {
-                    foregrounds: Some(Arc::new(HashMap::from([(7, vec![(0..12, color)])]))),
-                    ..base.clone()
-                };
-                let (text, highlights, links) = paragraph.plain_render(&context, cx);
-                assert_eq!(text.as_ref(), "a中😀link");
-                assert_eq!(links, vec![(1..12, link.clone())]);
-                assert!(highlights.iter().all(|(_, h)| h.style.color == Some(color)));
-                assert!(
-                    highlights
-                        .iter()
-                        .all(|(_, h)| h.style.font_weight == Some(FontWeight::BOLD))
-                );
-                assert!(
-                    highlights
-                        .iter()
-                        .filter(|(r, _)| r.start >= 1)
-                        .all(|(_, h)| h.style.font_style == Some(FontStyle::Italic)
-                            && h.style.underline.is_some())
-                );
-                assert!(Arc::ptr_eq(
-                    &cached,
-                    paragraph
-                        .render_cache
-                        .plain
-                        .lock()
-                        .unwrap()
-                        .as_ref()
-                        .unwrap()
-                ));
-            }
-            // Clearing a context's ranges restores inherited mark/link colors,
-            // even though the document and cached mark styles are unchanged.
-            let context = NodeContext {
-                foregrounds: Some(Arc::new(HashMap::from([(7, vec![])]))),
-                ..base.clone()
-            };
-            assert_eq!(paragraph.plain_render(&context, cx).1, inherited);
-            let invalid = NodeContext {
-                foregrounds: Some(Arc::new(HashMap::from([(7, vec![(2..3, gpui::red())])]))),
-                ..base.clone()
-            };
-            assert_eq!(paragraph.plain_render(&invalid, cx).1, inherited);
-            let other_leaf = NodeContext {
-                foregrounds: Some(Arc::new(HashMap::from([(8, vec![(0..12, gpui::red())])]))),
-                ..base
-            };
-            assert_eq!(paragraph.plain_render(&other_leaf, cx).1, inherited);
-            assert_eq!(paragraph, original);
-        });
-    }
-
-    #[test]
-    fn host_foregrounds_override_mixed_links_and_preserve_atom_byte_coordinates() {
-        let mut app = gpui::TestApp::new();
-        let mut window = app.open_window(|_, _| gpui::Empty);
-        window.update(|_, _, cx| {
-            cx.set_global(crate::Theme::default());
-            let link = LinkMark {
-                url: "https://example.com".into(),
-                ..Default::default()
-            };
-            let mut paragraph = Paragraph::default().with_leaf_key(7);
-            paragraph.push(InlineNode::new("a中😀link").marks(vec![
-                (0..12, TextMark::default().bold()),
-                (1..12, TextMark::default().link(link.clone())),
-                (4..8, TextMark::default().code()),
-            ]));
-            paragraph.push(
-                InlineNode::custom(MarkdownNode::new("atom", ()).text("long fallback"))
-                    .marks(vec![(0..13, TextMark::default().link(link.clone()))]),
-            );
-            paragraph.push(InlineNode::new("尾"));
-            paragraph.push(InlineNode::image(ImageNode::default()));
-            paragraph.push(InlineNode::new("z"));
-            let context = NodeContext {
-                foregrounds: Some(Arc::new(HashMap::from([(
-                    7,
-                    vec![
-                        (0..22, gpui::red()),
-                        (15..18, gpui::blue()),
-                        (21..22, gpui::blue()),
-                    ],
-                )]))),
-                ..Default::default()
-            };
-            let items = paragraph.inline_flow_items(None, &[], &[], &context, cx);
-            assert_eq!(items.len(), 5);
-            let InlineFlowItem::Text {
-                text,
-                highlights,
-                links,
-                ..
-            } = &items[0]
-            else {
-                panic!("text");
-            };
-            assert_eq!(text.as_ref(), "a中😀link");
-            assert_eq!(**links, [(1..12, link.clone())]);
-            assert!(
-                highlights
-                    .iter()
-                    .all(|(_, h)| h.style.color == Some(gpui::red()))
-            );
-            assert!(
-                highlights
-                    .iter()
-                    .any(|(r, h)| r.start == 4 && h.code_style.is_some())
-            );
-            let InlineFlowItem::Object {
-                style,
-                link: actual_link,
-                ..
-            } = &items[1]
-            else {
-                panic!("object");
-            };
-            assert_eq!(style.color, Some(gpui::red()));
-            assert_eq!(actual_link.as_ref(), Some(&link));
-            assert!(style.underline.is_some());
-            for ix in [2, 4] {
-                let InlineFlowItem::Text { highlights, .. } = &items[ix] else {
-                    panic!("trailing text");
-                };
-                assert!(
-                    highlights
-                        .iter()
-                        .all(|(_, h)| h.style.color == Some(gpui::blue()))
-                );
-                assert!(!highlights.is_empty());
-            }
-        });
-    }
-
-    #[test]
     fn block_plugin_selection_copies_both_formats_and_clears_synchronously() {
         let source = "$$\nx\n$$";
         let mut node = MarkdownNode::new("math", ()).text("x").markdown(source);
@@ -5789,7 +5505,7 @@ mod tests {
                 url: "https://example.com".into(),
                 ..Default::default()
             });
-            let mut paragraph = Paragraph::default().with_leaf_key(7);
+            let mut paragraph = Paragraph::default();
             paragraph.push(InlineNode::new("see ").marks(vec![(0..3, link)]));
             paragraph
                 .push(InlineNode::new("run()").marks(vec![(0..5, TextMark::default().code())]));
@@ -5808,15 +5524,9 @@ mod tests {
                     && Arc::ptr_eq(links, &flow.texts[0].links)
             };
 
-            // Frame after frame, and with a host foreground on another part
-            // of the leaf, which does not reach this text.
-            let foreground_elsewhere = NodeContext {
-                foregrounds: Some(Arc::new(HashMap::from([(7, vec![(20..30, gpui::red())])]))),
-                ..Default::default()
-            };
+            // Frame after frame.
             assert!(shares_cache(&NodeContext::default(), cx));
             assert!(shares_cache(&NodeContext::default(), cx));
-            assert!(shares_cache(&foreground_elsewhere, cx));
         });
     }
 

@@ -5,13 +5,11 @@ use gpui::{
     KeyUpEvent, Keystroke, ParentElement as _, Render, Styled as _, TestAppContext,
     VisualTestContext, Window, div,
 };
-use gpui_base::{Button, Checkbox, Radio, Root, Switch, Toggle};
+use gpui_base::{Button, Checkbox, Root, Switch};
 
 #[derive(Clone, Copy, Debug)]
 enum Control {
-    Toggle,
     Checkbox,
-    Radio,
     Switch,
 }
 
@@ -31,17 +29,7 @@ impl Render for DisableDuringFocus {
             cx.notify();
         });
         let control = match self.control {
-            Control::Toggle => Toggle::new("control")
-                .disabled(self.disabled)
-                .track_focus(focus)
-                .on_change(move |_, event, window, cx| on_change(event, window, cx))
-                .into_any_element(),
             Control::Checkbox => Checkbox::new("control")
-                .disabled(self.disabled)
-                .track_focus(focus)
-                .on_change(move |_, event, window, cx| on_change(event, window, cx))
-                .into_any_element(),
-            Control::Radio => Radio::new("control")
                 .disabled(self.disabled)
                 .track_focus(focus)
                 .on_change(move |_, event, window, cx| on_change(event, window, cx))
@@ -130,18 +118,8 @@ fn check_disabled_focus(cx: &mut TestAppContext, control: Control) {
 }
 
 #[gpui::test]
-fn disabling_focused_toggle_preserves_tab_exit(cx: &mut TestAppContext) {
-    check_disabled_focus(cx, Control::Toggle);
-}
-
-#[gpui::test]
 fn disabling_focused_checkbox_preserves_tab_exit(cx: &mut TestAppContext) {
     check_disabled_focus(cx, Control::Checkbox);
-}
-
-#[gpui::test]
-fn disabling_focused_radio_preserves_tab_exit(cx: &mut TestAppContext) {
-    check_disabled_focus(cx, Control::Radio);
 }
 
 #[gpui::test]

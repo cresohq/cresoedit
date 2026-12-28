@@ -36,14 +36,7 @@ pub(super) struct InlineFlow {
     id: ElementId,
     items: Vec<InlineFlowItem>,
     link_click_handler: Option<Arc<LinkClickHandlerFn>>,
-    /// The block editor leaf this flow renders (design D3): its fragments
-    /// and atoms are reported to the editor sink as pieces.
-    editor_key: Option<u64>,
 }
-
-/// Bytes an image or custom inline node occupies in an editor leaf (one
-/// U+FFFC).
-const EDITOR_ATOM_LEN: usize = '\u{FFFC}'.len_utf8();
 
 pub(super) type InlineRenderer = dyn Fn(&super::InlineRenderContext, &mut Window, &mut App) -> Option<super::InlineElement>
     + Send
@@ -205,7 +198,6 @@ struct InlineFlowLayout {
     /// Each line's number of fragments and the width of its text, laid out
     /// from the left for `text_align` to move within the flow's bounds.
     lines: Vec<(usize, Pixels)>,
-    empty_lines: Vec<(usize, Bounds<Pixels>)>,
     size: Size<Pixels>,
     wrap_width: Option<Pixels>,
 }
@@ -395,7 +387,6 @@ impl CodeBox {
 pub(super) struct FlowPaintItem {
     element: AnyElement,
     background: Option<CodeBox>,
-    overlays: Vec<(Bounds<Pixels>, Hsla)>,
     /// Where an image is drawn and the source it was drawn from.
     image: Option<(Bounds<Pixels>, Range<usize>)>,
 }
@@ -410,16 +401,7 @@ impl InlineFlow {
             id: id.into(),
             items,
             link_click_handler,
-            editor_key: None,
         }
-    }
-
-    pub(super) fn editor_key(mut self, key: Option<u64>) -> Self {
-        if let Some(key) = key {
-            self.id = ("editor-leaf", key).into();
-        }
-        self.editor_key = key;
-        self
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -625,73 +607,6 @@ impl Element for InlineFlow {
             .reduce(|found, next| if found.1 { found } else { next })
             .map(|(ix, _)| ix);
 
-        // Editor leaf byte offset where each item starts: text items count
-        // their bytes, images and custom nodes one U+FFFC.
-        let editor = self.editor_key.zip(super::editor_seam::current());
-        // Ordinary TextViews do not allocate editor bookkeeping.
-        let item_starts: Vec<usize> = if let Some((key, sink)) = &editor {
-            sink.begin_pieces(*key);
-            let mut at = 0;
-            self.items
-                .iter()
-                .map(|item| {
-                    let start = at;
-                    at += match item {
-                        InlineFlowItem::Text { text, .. } => text.len(),
-                        _ => EDITOR_ATOM_LEN,
-                    };
-                    start
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if let Some((key, sink)) = &editor {
-            for (start, line_bounds) in &layout.empty_lines {
-                // Flow layout uses a one-byte object placeholder; the public
-                // leaf coordinate space uses the three-byte U+FFFC instead.
-                let mut flow_start = 0;
-                let mut leaf_start = 0;
-                for item in &self.items {
-                    let len = match item {
-                        InlineFlowItem::Text { text, .. } => text.len(),
-                        _ => IMAGE_LEN,
-                    };
-                    if flow_start + len > *start {
-                        break;
-                    }
-                    flow_start += len;
-                    leaf_start += match item {
-                        InlineFlowItem::Text { text, .. } => text.len(),
-                        _ => EDITOR_ATOM_LEN,
-                    };
-                }
-                sink.report_empty_piece(
-                    *key,
-                    leaf_start + start - flow_start,
-                    Bounds::new(
-                        bounds.origin + line_bounds.origin + point(line_left(Pixels::ZERO), px(0.)),
-                        line_bounds.size,
-                    ),
-                );
-            }
-        }
-        let decorations = editor.as_ref().map(|(key, sink)| sink.backgrounds(*key));
-        let report_box = |item_ix: usize, bounds: Bounds<Pixels>| {
-            let mut overlays = Vec::new();
-            if let Some((key, sink)) = &editor {
-                let start = item_starts[item_ix];
-                let end = start + EDITOR_ATOM_LEN;
-                sink.report_box_piece(*key, start..end, bounds);
-                for (range, color) in decorations.as_deref().unwrap_or_default() {
-                    if range.start < range.end && range.start < end && range.end > start {
-                        overlays.push((bounds, *color));
-                    }
-                }
-            }
-            overlays
-        };
-
         // A triple click anywhere in the flow selects the line between hard
         // breaks it lands on, every row of it, as it does in a paragraph of
         // plain text: the whole paragraph when it has no hard break.
@@ -722,8 +637,6 @@ impl Element for InlineFlow {
                         continue;
                     };
                     let object_size = object.metrics.size;
-                    let overlays =
-                        report_box(*item_ix, Bounds::new(flow_origin + *origin, object_size));
                     let mut element = InlineObject::new(
                         ("inline-object", *id),
                         text.clone(),
@@ -747,7 +660,6 @@ impl Element for InlineFlow {
                     elements.push(FlowPaintItem {
                         element,
                         background: None,
-                        overlays,
                         image: None,
                     });
                 }
@@ -812,11 +724,6 @@ impl Element for InlineFlow {
                             .map(|reveal| reveal.clamp(source_range.start, source_range.end)),
                     )
                     .text_style(fragment_style.clone());
-                    let element = element.editor_piece(
-                        editor
-                            .as_ref()
-                            .map(|(key, _)| (*key, item_starts[*item_ix] + source_range.start)),
-                    );
                     let mut element = element
                         .selection_bounds(Bounds::new(
                             point(bounds.left(), bounds.top() + selection_bounds.top()),
@@ -851,7 +758,6 @@ impl Element for InlineFlow {
                     elements.push(FlowPaintItem {
                         element,
                         background,
-                        overlays: Vec::new(),
                         image: None,
                     });
                 }
@@ -873,7 +779,6 @@ impl Element for InlineFlow {
                     };
                     let (origin, fragment_size) = (*origin, *fragment_size);
                     let image_bounds = Bounds::new(flow_origin + origin, fragment_size);
-                    let overlays = report_box(*item_ix, image_bounds);
                     let mut element = Self::image_element(
                         elements.len(),
                         source,
@@ -897,7 +802,6 @@ impl Element for InlineFlow {
                     elements.push(FlowPaintItem {
                         element,
                         background: None,
-                        overlays,
                         image: span.clone().map(|span| (image_bounds, span)),
                     });
                 }
@@ -940,7 +844,6 @@ impl Element for InlineFlow {
         for FlowPaintItem {
             element,
             background,
-            overlays,
             image,
         } in prepaint
         {
@@ -961,9 +864,6 @@ impl Element for InlineFlow {
                 style.paint(code.bounds, window, cx, |_, _| {});
             }
             element.paint(window, cx);
-            for (bounds, color) in overlays {
-                window.paint_quad(gpui::fill(*bounds, *color));
-            }
         }
     }
 }
@@ -1238,7 +1138,6 @@ fn layout_measured_flow(
     );
     let mut fragments = Vec::new();
     let mut lines = Vec::with_capacity(line_ranges.len());
-    let mut empty_lines = Vec::new();
     let mut max_width = Pixels::ZERO;
     let mut y = Pixels::ZERO;
 
@@ -1418,15 +1317,6 @@ fn layout_measured_flow(
             };
         }
 
-        if line_range.is_empty() {
-            empty_lines.push((
-                line_range.start,
-                Bounds::new(
-                    point(Pixels::ZERO, y),
-                    size(Pixels::ZERO, line_ascent + line_descent),
-                ),
-            ));
-        }
         lines.push((line_fragments.len(), line_width));
         let mut x = Pixels::ZERO;
         for mut fragment in line_fragments {
@@ -1503,7 +1393,6 @@ fn layout_measured_flow(
     InlineFlowLayout {
         fragments,
         lines,
-        empty_lines,
         size: size(max_width, y),
         wrap_width,
     }

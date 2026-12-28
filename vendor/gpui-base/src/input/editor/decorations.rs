@@ -770,13 +770,6 @@ impl<T: TrackedDecoration> DecorationCollections<T> {
         }
     }
 
-    pub(super) fn clear(&mut self) {
-        for entry in self.entries.values_mut() {
-            *entry = DecorationEntries::new(Vec::new());
-        }
-        self.revision += 1;
-    }
-
     /// Whether any collection exists, even an empty one.
     pub(super) fn has_collections(&self) -> bool {
         !self.entries.is_empty()
@@ -1132,14 +1125,6 @@ impl InputBaseState<EditorMode> {
     pub fn gutter_decorations_width(mut self, width: Pixels) -> Self {
         self.extras.gutter_decorations_width = width;
         self
-    }
-
-    /// Set the width of the strip that gutter decorations draw in.
-    pub fn set_gutter_decorations_width(&mut self, width: Pixels, cx: &mut Context<Self>) {
-        if self.extras.gutter_decorations_width != width {
-            self.extras.gutter_decorations_width = width;
-            cx.notify();
-        }
     }
 }
 

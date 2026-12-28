@@ -733,8 +733,11 @@ pub(crate) struct RangePaint {
     pub(crate) foreground: Option<Hsla>,
 }
 
+impl RangePaint {}
+
+#[cfg(test)]
 impl RangePaint {
-    /// Just a background, as an editor host's decorations are.
+    /// Just a background.
     pub(crate) fn background(background: Hsla) -> Self {
         Self {
             background,

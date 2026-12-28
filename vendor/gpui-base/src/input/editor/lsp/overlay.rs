@@ -283,11 +283,6 @@ impl InputBaseState<EditorMode> {
             .as_ref()
             .filter(|hover| hover.tooltip)
     }
-
-    pub fn dismiss_lsp_overlays(&mut self, cx: &mut Context<Self>) {
-        self.hide_context_menu(cx);
-        self.clear_hover_state(cx);
-    }
 }
 
 #[cfg(test)]

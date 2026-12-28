@@ -51,16 +51,6 @@ impl TextViewDefaults {
         self
     }
 
-    /// The style every text view starts from, when set.
-    pub(crate) fn style(&self) -> Option<&TextViewStyle> {
-        self.style.as_ref()
-    }
-
-    /// The syntax highlighter for fenced code blocks, when set.
-    pub(crate) fn code_block_highlighter(&self) -> Option<Arc<CodeBlockHighlighterFn>> {
-        self.code_block_highlighter.clone()
-    }
-
     /// Sets the syntax highlighter used for fenced code blocks.
     pub fn with_code_block_highlighter<F>(mut self, highlighter: F) -> Self
     where
@@ -96,11 +86,6 @@ impl TextViewDefaults {
     /// Whether a syntax highlighter was installed.
     pub fn has_code_block_highlighter(&self) -> bool {
         self.code_block_highlighter.is_some()
-    }
-
-    /// Whether text views follow the text color their container sets.
-    pub fn inherit_text_color(&self) -> bool {
-        self.inherit_text_color
     }
 }
 
@@ -739,24 +724,6 @@ impl TextView {
         self
     }
 
-    /// Enable MDX JSX/expression parsing.
-    ///
-    /// This disables raw HTML parsing because `markdown-rs` gives HTML
-    /// priority over MDX when both are enabled.
-    pub fn markdown_mdx(mut self) -> Self {
-        let extensions = Arc::make_mut(&mut self.markdown_extensions);
-        *extensions = extensions.clone().mdx();
-        self
-    }
-
-    /// Set whether raw HTML in Markdown renders as HTML (the default) or
-    /// shows as the text it is written as. See [`MarkdownExtensions::raw_html`].
-    pub fn markdown_raw_html(mut self, enabled: bool) -> Self {
-        let extensions = Arc::make_mut(&mut self.markdown_extensions);
-        *extensions = extensions.clone().raw_html(enabled);
-        self
-    }
-
     /// Register a custom block-level Markdown parser.
     ///
     /// The parser runs during Markdown AST conversion and must be independent
@@ -1388,65 +1355,6 @@ mod tests {
         text_view: Entity<TextViewState>,
     }
 
-    struct InlineHoverTestRoot {
-        view: Entity<TextViewState>,
-        builds: Arc<AtomicUsize>,
-        format: crate::text::SelectionFormat,
-    }
-
-    struct InlineHoverCard;
-    impl Render for InlineHoverCard {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .debug_selector(|| "inline-test-card".into())
-                .w(px(120.))
-                .h(px(40.))
-                .child("Member profile")
-        }
-    }
-
-    impl Render for InlineHoverTestRoot {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let builds = self.builds.clone();
-            div()
-                .pl(px(150.))
-                .w(px(300.))
-                .text_size(px(16.))
-                .child(crate::TextSelectionLayer)
-                .child(
-                    TextView::new(&self.view)
-                        .selection_format(self.format)
-                        .plugin(
-                            crate::text::markdown_ext::TestInlinePlugin::new("mention")
-                                .parse_with(|node, _| {
-                                    let markdown::mdast::Node::Link(link) = node else {
-                                        return None;
-                                    };
-                                    let handle = link.url.strip_prefix("mention:")?;
-                                    Some(
-                                        crate::text::MarkdownNode::new("mention", ())
-                                            .text(format!("@{handle}")),
-                                    )
-                                })
-                                .render_with(move |_, _, _, _| {
-                                    let builds = builds.clone();
-                                    Some(crate::text::InlineElement::new(
-                                        crate::HoverCard::new("mention-hover")
-                                            .anchor(gpui::Anchor::TopCenter)
-                                            .trigger(div().child("@member"))
-                                            .content(move |_, _, cx| {
-                                                builds.fetch_add(1, Ordering::Relaxed);
-                                                div()
-                                                    .id("hover-content")
-                                                    .child(cx.new(|_| InlineHoverCard))
-                                            }),
-                                    ))
-                                }),
-                        ),
-                )
-        }
-    }
-
     #[gpui::test]
     fn text_view_follows_the_text_color_of_its_container(cx: &mut TestAppContext) {
         struct Root {
@@ -1568,65 +1476,6 @@ mod tests {
             });
         }
         assert_eq!(*captured.lock().unwrap(), vec!["one", "two"]);
-    }
-
-    #[gpui::test]
-    fn inline_hover_card_is_lazy_and_retains_atomic_copy(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let builds = Arc::new(AtomicUsize::new(0));
-        let source = "[@member](mention:member)";
-        let (root, cx) = cx.add_window_view(|_, cx| InlineHoverTestRoot {
-            view: cx.new(|cx| TextViewState::markdown(source, cx)),
-            builds: builds.clone(),
-            format: crate::text::SelectionFormat::Plain,
-        });
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(builds.load(Ordering::Relaxed), 0);
-        let view = root.read_with(cx, |root, _| root.view.clone());
-        let bounds = view.read_with(cx, |view, _| view.selection_adapter.text_bounds()[0]);
-        cx.update(|window, cx| {
-            window.simulate_mouse_move(point(bounds.right() - px(1.), bounds.center().y), cx)
-        });
-        cx.run_until_parked();
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        assert!(
-            builds.load(Ordering::Relaxed) > 0,
-            "hover did not build the card"
-        );
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        let card = cx
-            .debug_bounds("inline-test-card")
-            .expect("hover card should be painted");
-        assert!(
-            (card.center().x - bounds.center().x).abs() < px(1.),
-            "card {card:?} must be centered on mention {bounds:?}"
-        );
-        assert!(
-            card.top() >= bounds.bottom(),
-            "card should be below the mention"
-        );
-        for (format, expected) in [
-            (crate::text::SelectionFormat::Plain, "@member"),
-            (crate::text::SelectionFormat::Source, source),
-        ] {
-            root.update(cx, |root, cx| {
-                root.format = format;
-                cx.notify();
-            });
-            view.update(cx, |view, cx| {
-                view.set_selection_format(format, cx);
-                view.select_all(cx);
-            });
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            assert_eq!(
-                view.read_with(cx, |view, _| view.selected_text()).trim(),
-                expected
-            );
-        }
     }
 
     struct InlinePluginTestRoot {
@@ -2166,15 +2015,6 @@ mod tests {
                 TextView::markdown("stateless-markdown", include_str!("../../../../README.md"))
                     .markdown_block_parser(|_, _| None),
             )
-        }
-    }
-
-    struct DummyTextViewPlugin;
-
-    impl TextViewPlugin for DummyTextViewPlugin {
-        fn setup(self, mut text_view: TextView) -> TextView {
-            text_view.selectable = true;
-            text_view
         }
     }
 
@@ -3115,9 +2955,11 @@ mod tests {
                 _cx: &mut Context<Self>,
             ) -> impl IntoElement {
                 div().w(px(840.)).h(px(400.)).child(
-                    crate::h_resizable("markdown-width-test")
-                        .child(crate::resizable_panel().child(div()))
-                        .child(crate::resizable_panel().child(
+                    div()
+                        .flex()
+                        .size_full()
+                        .child(div().flex_1().min_w_0())
+                        .child(div().flex_1().min_w_0().child(
                             TextView::markdown(
                                 "list-with-code",
                                 "1. List item\n   ```rust\n   nested code\n   ```\n\n```rust\ntop-level code\n```",
@@ -3575,13 +3417,6 @@ mod tests {
             TASK_LABELS.len() + 1,
             "every click, including those on a checkbox, reaches the container"
         );
-    }
-
-    #[test]
-    fn plugin_accepts_text_view_plugins_beyond_markdown() {
-        let view = TextView::markdown("plugin-test", "").plugin(DummyTextViewPlugin);
-
-        assert!(view.selectable);
     }
 
     #[test]

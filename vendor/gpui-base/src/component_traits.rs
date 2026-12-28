@@ -65,10 +65,6 @@ pub trait Collapsible {
 mod tests {
     use super::{FocusableExt, Selectable};
 
-    struct CustomControl {
-        focus_ring_enabled: bool,
-    }
-
     /// A trigger that only knows about selection, the way every trigger did
     /// before `open` existed.
     struct SelectedOnlyTrigger {
@@ -95,26 +91,5 @@ mod tests {
         let trigger = SelectedOnlyTrigger { selected: true }.open(false);
         assert!(!trigger.is_selected());
         assert!(!trigger.is_open());
-    }
-
-    impl FocusableExt for CustomControl {
-        fn focus_ring(mut self, enabled: bool) -> Self {
-            self.focus_ring_enabled = enabled;
-            self
-        }
-
-        fn is_focus_ring_enabled(&self) -> bool {
-            self.focus_ring_enabled
-        }
-    }
-
-    #[test]
-    fn focus_ring_api_carries_state_without_visuals() {
-        let control = CustomControl {
-            focus_ring_enabled: true,
-        }
-        .focus_ring(false);
-
-        assert!(!control.is_focus_ring_enabled());
     }
 }

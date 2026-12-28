@@ -11,7 +11,6 @@ use crate::input::{Position, RopeExt as _};
 
 pub type DiagnosticRelatedInformation = lsp_types::DiagnosticRelatedInformation;
 pub(super) type CodeDescription = lsp_types::CodeDescription;
-pub type RelatedInformation = lsp_types::DiagnosticRelatedInformation;
 pub type DiagnosticTag = lsp_types::DiagnosticTag;
 
 #[derive(Debug, Eq, PartialEq, Clone, Default)]
@@ -110,11 +109,6 @@ impl Diagnostic {
 
     pub fn with_code(mut self, code: impl Into<SharedString>) -> Self {
         self.code = Some(code.into());
-        self
-    }
-
-    pub fn with_source(mut self, source: impl Into<SharedString>) -> Self {
-        self.source = Some(source.into());
         self
     }
 }

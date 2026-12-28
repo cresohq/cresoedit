@@ -124,6 +124,7 @@ pub(crate) struct InlineTokenPresentation {
     secret: bool,
 }
 impl InlineTokenPresentation {
+    #[cfg(test)]
     pub(crate) fn token<R: IntoElement>(
         mut self,
         render: impl Fn(&InlineTokenContext, &mut Window, &mut App) -> R + 'static,
@@ -133,6 +134,7 @@ impl InlineTokenPresentation {
         }));
         self
     }
+    #[cfg(test)]
     pub(crate) fn on_token_click(
         mut self,
         listener: impl Fn(&InlineTokenClickEvent, &mut Window, &mut App) + 'static,
@@ -140,6 +142,7 @@ impl InlineTokenPresentation {
         self.listener = Some(Rc::new(listener));
         self
     }
+    #[cfg(test)]
     pub(crate) fn on_token_hover(
         mut self,
         listener: impl Fn(&InlineTokenHoverEvent, &mut Window, &mut App) + 'static,
@@ -181,6 +184,7 @@ pub(super) struct TokenLayoutCache {
 
 impl<M: InputModeKind> InputBaseState<M> {
     /// Inject presentation from a view without editing or notifying the document.
+    #[cfg(test)]
     pub(crate) fn set_token_presentation(&mut self, presentation: InlineTokenPresentation) {
         self.token_presentation = presentation;
     }
@@ -211,10 +215,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.token_presentation.hover_listener = hover_listener;
     }
     pub(super) fn tokens_visible(&self) -> bool {
-        !self.masked
-            && !self.token_presentation.secret
-            && self.mask_pattern.is_none()
-            && !self.token_spans().is_empty()
+        !self.masked && !self.token_presentation.secret && !self.token_spans().is_empty()
     }
     pub(super) fn token_context(
         &self,

@@ -847,14 +847,7 @@ impl RenderOnce for Input {
 
         let placeholder = Some(presentation.placeholder().clone()).filter(|p| !p.is_empty());
 
-        // Don't use a mask-derived placeholder ("(___)___-___") as an aria_label fallback.
-        let placeholder_is_mask = presentation.mask_placeholder() == placeholder.as_deref();
-
-        let aria_label = match self.aria_label {
-            Some(label) => Some(label),
-            None if placeholder_is_mask => None,
-            None => placeholder.clone(),
-        };
+        let aria_label = self.aria_label.or_else(|| placeholder.clone());
         state.set_accessibility(
             gpui_base::input::InputAccessibility::new(accessibility_role)
                 .with_label(aria_label)
@@ -1536,6 +1529,94 @@ mod tests {
         assert!(!exposes_accessibility_value(Some(
             InputContentType::NewPassword
         )));
+    }
+
+    #[gpui::test]
+    fn focused_input_registry_tracks_focus_and_blur(cx: &mut gpui::TestAppContext) {
+        use crate::{Root, WindowExt as _};
+        use gpui::{AppContext as _, Render};
+
+        struct Probe {
+            input: Entity<InputState>,
+            textarea: Entity<crate::input::TextareaState>,
+            editor: Entity<crate::input::EditorState>,
+            other: gpui::FocusHandle,
+        }
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+                div()
+                    .child(div().track_focus(&self.other))
+                    .child(Input::new(&self.input))
+                    .child(crate::input::Textarea::new(&self.textarea))
+                    .child(crate::input::Editor::new(&self.editor))
+            }
+        }
+
+        cx.update(crate::init);
+        let editor_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let input_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let other_focus_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let textarea_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let window = cx.update(|cx| {
+            cx.open_window(Default::default(), {
+                let editor_slot = editor_slot.clone();
+                let input_slot = input_slot.clone();
+                let other_focus_slot = other_focus_slot.clone();
+                let textarea_slot = textarea_slot.clone();
+                move |window, cx| {
+                    let state = cx.new(|cx| InputState::new(window, cx));
+                    let textarea_state = cx.new(|cx| crate::input::TextareaState::new(window, cx));
+                    let editor_state =
+                        cx.new(|cx| crate::input::EditorState::new(window, cx).language("rust"));
+                    *input_slot.borrow_mut() = Some(state.clone());
+                    *textarea_slot.borrow_mut() = Some(textarea_state.clone());
+                    *editor_slot.borrow_mut() = Some(editor_state.clone());
+                    let other = cx.focus_handle();
+                    *other_focus_slot.borrow_mut() = Some(other.clone());
+                    let probe = cx.new(|_| Probe {
+                        input: state,
+                        textarea: textarea_state,
+                        editor: editor_state,
+                        other,
+                    });
+                    cx.new(|cx| Root::new(probe, window, cx))
+                }
+            })
+        });
+        let window = cx.foreground_executor().block_test(window).unwrap();
+        let editor = editor_slot.take();
+        let input = input_slot.take();
+        let other_focus = other_focus_slot.take();
+        let textarea = textarea_slot.take();
+        let input = input.unwrap();
+        let textarea = textarea.unwrap();
+        let editor = editor.unwrap();
+        let other_focus = other_focus.unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+
+        // Focusing each kind of input registers it, and blurring clears it.
+        let cases: Vec<AnyInputState> = vec![input.into(), textarea.into(), editor.into()];
+        for expected in cases {
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            cx.update(|window, cx| expected.focus_handle(cx).focus(window, cx));
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            assert_eq!(
+                cx.update(|window, cx| window.focused_input(cx)),
+                Some(expected)
+            );
+
+            cx.update(|window, cx| other_focus.clone().focus(window, cx));
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            assert_eq!(cx.update(|window, cx| window.focused_input(cx)), None);
+        }
     }
 
     #[gpui::test]

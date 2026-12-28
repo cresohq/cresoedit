@@ -95,13 +95,6 @@ impl SelectableText {
         self
     }
 
-    /// Overrides the selection background, which defaults to the theme's
-    /// `colors.selection` token.
-    pub fn selection_color(mut self, color: Hsla) -> Self {
-        self.selection_color = Some(color);
-        self
-    }
-
     /// Request that the visual line containing the start of this UTF-8 byte
     /// range scroll into view. The line is revealed once when the range is
     /// first supplied or changes, matching `TextViewState::reveal_range`, so

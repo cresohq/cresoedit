@@ -137,6 +137,9 @@ version = "1.0"
 version = "0.97.0"
 features = ["proposed"]
 
+[dev-dependencies.regex]
+version = "1"
+
 [dev-dependencies.serde_json]
 version = "1"
 

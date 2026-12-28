@@ -10,7 +10,7 @@ use gpui::{
     Position, Size, Style, Window, point, px,
 };
 
-use crate::{LayoutDirection, Placement, beyond_window::beyond_window_area};
+use crate::{LayoutDirection, Placement};
 use std::{cell::Cell, rc::Rc};
 
 /// Alignment of a popup along the side it is placed on.
@@ -430,14 +430,11 @@ impl Element for Positioner {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        // A popup is never its select root's trigger, even though `deferred`
-        // lays it out inside the root.
-        let child_layout_ids = crate::select::outside_triggers(|| {
-            self.children
-                .iter_mut()
-                .map(|child| child.request_layout(window, cx))
-                .collect::<Vec<_>>()
-        });
+        let child_layout_ids = self
+            .children
+            .iter_mut()
+            .map(|child| child.request_layout(window, cx))
+            .collect::<Vec<_>>();
         let layout_id = window.request_layout(
             Style {
                 position: Position::Absolute,
@@ -481,7 +478,7 @@ impl Element for Positioner {
         }
         // A layer shown beyond the window fits the area around it instead,
         // where the window's frame takes no room.
-        let (viewport_size, margin) = match beyond_window_area(window) {
+        let (viewport_size, margin) = match window.beyond_window_area() {
             Some(area) => area_limits(area, self.margin),
             None => (
                 window.viewport_size(),

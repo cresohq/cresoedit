@@ -1,6 +1,5 @@
 use crate::root::WindowState;
 use gpui::{App, Bounds, Entity, FocusHandle, Focusable as _, Pixels, SharedString, Window};
-use gpui_base::OtpState;
 use ropey::Rope;
 use std::rc::Rc;
 
@@ -9,7 +8,7 @@ use super::{EditorState, InputState, TextareaState};
 
 /// Any input-like state, regardless of which input element renders it.
 ///
-/// [`InputState`], [`TextareaState`], [`EditorState`] and [`OtpState`] are
+/// [`InputState`], [`TextareaState`] and [`EditorState`] are
 /// separate types, so an API that refers to “whatever input is here” takes this
 /// enum instead of one of them. [`crate::WindowExt::focused_input`] returns it.
 ///
@@ -23,14 +22,9 @@ pub enum AnyInputState {
     Textarea(Entity<TextareaState>),
     /// A source-code [`crate::input::Editor`] state.
     Editor(Entity<EditorState>),
-    /// A one-time-code [`crate::input::OtpInput`] state.
-    Otp(Entity<OtpState>),
 }
 
 /// The three states the [`crate::input::Input`] element can render.
-///
-/// [`AnyInputState`] also covers `OtpState`, which is a different engine with
-/// none of these methods, so the element takes this narrower enum instead.
 ///
 /// The shared methods forward to each mode's editing engine, allowing the
 /// element to stay non-generic.
@@ -306,7 +300,6 @@ impl AnyInputState {
             Self::Input(state) => Some(state.read(cx).input_bounds()),
             Self::Textarea(state) => Some(state.read(cx).input_bounds()),
             Self::Editor(state) => Some(state.read(cx).input_bounds()),
-            Self::Otp(_) => None,
         }
     }
 
@@ -321,7 +314,6 @@ impl AnyInputState {
             Self::Editor(state) => {
                 state.update(cx, |state, cx| state.set_selection_focus(focus, cx))
             }
-            Self::Otp(_) => {}
         }
     }
 
@@ -341,7 +333,6 @@ impl AnyInputState {
             Self::Input(state) => state.read(cx).value(),
             Self::Textarea(state) => state.read(cx).value(),
             Self::Editor(state) => state.read(cx).value(),
-            Self::Otp(state) => state.read(cx).value().clone(),
         }
     }
 
@@ -351,7 +342,6 @@ impl AnyInputState {
             Self::Input(state) => state.focus_handle(cx),
             Self::Textarea(state) => state.focus_handle(cx),
             Self::Editor(state) => state.focus_handle(cx),
-            Self::Otp(state) => state.focus_handle(cx),
         }
     }
 }
@@ -371,12 +361,6 @@ impl From<Entity<TextareaState>> for AnyInputState {
 impl From<Entity<EditorState>> for AnyInputState {
     fn from(state: Entity<EditorState>) -> Self {
         Self::Editor(state)
-    }
-}
-
-impl From<Entity<OtpState>> for AnyInputState {
-    fn from(state: Entity<OtpState>) -> Self {
-        Self::Otp(state)
     }
 }
 

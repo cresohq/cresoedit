@@ -63,10 +63,6 @@ path = "tests/html_paragraph_ids.rs"
 name = "selection_focus"
 path = "tests/selection_focus.rs"
 
-[[test]]
-name = "text_host"
-path = "tests/text_host.rs"
-
 [dependencies.aho-corasick]
 version = "1.1.3"
 

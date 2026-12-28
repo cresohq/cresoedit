@@ -178,11 +178,6 @@ impl TextSnapshot {
     pub fn visible(&self) -> bool {
         self.visible
     }
-    /// Whether the text stands in for an image, as an `<img alt>` does,
-    /// rather than being drawn.
-    pub fn is_alternative(&self) -> bool {
-        self.alternative
-    }
 }
 
 // Each Window owns a distinct Arc<WindowTextSystem>, stable even during initial

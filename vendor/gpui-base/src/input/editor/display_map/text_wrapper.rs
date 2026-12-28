@@ -1775,11 +1775,6 @@ impl TextWrapper {
         let offset = self.display_point_to_offset(point);
         self.text.offset_to_point(offset)
     }
-
-    pub(crate) fn point_to_display_point(&self, point: TreeSitterPoint) -> WrapDisplayPoint {
-        let offset = self.text.point_to_offset(point);
-        self.offset_to_display_point(offset)
-    }
 }
 
 /// Lines of a rope from a row on, with their start offsets and without their `\n`.

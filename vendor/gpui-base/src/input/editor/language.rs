@@ -15,8 +15,7 @@ pub trait LanguageProvider {
         name.to_lowercase().into()
     }
 
-    /// Editing defaults for a canonical identifier; application registrations
-    /// take precedence over these defaults.
+    /// Editing defaults for a canonical identifier.
     fn config(&self, _name: &str) -> Rc<LanguageConfig> {
         Rc::new(LanguageConfig::default())
     }
@@ -39,15 +38,12 @@ impl LanguageProvider for DefaultLanguages {
 
 struct LanguageSettings {
     provider: Rc<dyn LanguageProvider>,
-    // Registration order preserves precedence when a replacement service resolves aliases.
-    configs: Vec<(SharedString, Rc<LanguageConfig>)>,
 }
 
 impl Default for LanguageSettings {
     fn default() -> Self {
         Self {
             provider: Rc::new(DefaultLanguages::default()),
-            configs: Vec::new(),
         }
     }
 }
@@ -67,23 +63,55 @@ impl Languages {
 
 /// Install the application's language service. Existing editors use the new
 /// service on their next editing operation, without waiting for a render.
-/// Registered configurations are retained and resolved through the new service.
 pub fn set_language_provider(provider: Rc<dyn LanguageProvider>, cx: &mut App) {
     Languages::global(cx).0.borrow_mut().provider = provider;
 }
 
-/// Replace a language's editing configuration for this application.
-/// Existing editors read the replacement on their next edit. Aliases follow the
-/// installed language provider; Base alone treats names case-insensitively.
-/// This does not change `auto_close` or `smart_indent` preferences.
-pub fn set_language_config(language: impl AsRef<str>, config: LanguageConfig, cx: &mut App) {
-    let languages = Languages::global(cx);
-    let name: SharedString = language.as_ref().to_string().into();
-    let mut settings = languages.0.borrow_mut();
-    settings
-        .configs
-        .retain(|(registered, _)| *registered != name);
-    settings.configs.push((name, Rc::new(config)));
+/// The language service of a test, with another configuration for one language.
+#[cfg(test)]
+struct ConfiguredLanguage {
+    language: SharedString,
+    config: Rc<LanguageConfig>,
+    provider: Rc<dyn LanguageProvider>,
+}
+
+/// The language service a test installed so far.
+#[cfg(test)]
+pub(crate) fn language_provider(cx: &mut App) -> Rc<dyn LanguageProvider> {
+    Languages::global(cx).0.borrow().provider.clone()
+}
+
+#[cfg(test)]
+impl LanguageProvider for ConfiguredLanguage {
+    fn language_name(&self, name: &str) -> SharedString {
+        self.provider.language_name(name)
+    }
+
+    fn config(&self, name: &str) -> Rc<LanguageConfig> {
+        if self.provider.language_name(&self.language).as_ref() == name {
+            self.config.clone()
+        } else {
+            self.provider.config(name)
+        }
+    }
+
+    fn syntax_context_provider(&self, name: &str) -> Option<Rc<dyn SyntaxContextProvider>> {
+        self.provider.syntax_context_provider(name)
+    }
+}
+
+/// Replaces a language's editing configuration for the rest of a test.
+#[cfg(test)]
+pub(crate) fn set_language_config(language: impl AsRef<str>, config: LanguageConfig, cx: &mut App) {
+    let provider = language_provider(cx);
+    set_language_provider(
+        Rc::new(ConfiguredLanguage {
+            language: language.as_ref().to_string().into(),
+            config: Rc::new(config),
+            provider,
+        }),
+        cx,
+    );
 }
 
 struct LanguageSyntax {
@@ -121,16 +149,7 @@ impl EditorLanguage {
     pub(crate) fn config(&self) -> Rc<LanguageConfig> {
         let source = self.languages.0.borrow().provider.clone();
         let name = source.language_name(&self.name);
-        let configured = self
-            .languages
-            .0
-            .borrow()
-            .configs
-            .iter()
-            .rev()
-            .find(|(registered, _)| source.language_name(registered) == name)
-            .map(|(_, config)| config.clone());
-        configured.unwrap_or_else(|| source.config(&name))
+        source.config(&name)
     }
 
     pub(crate) fn context_at(&self, text: &Rope, offset: usize) -> SyntaxContext {

@@ -1,7 +1,6 @@
 use gpui::App;
 use std::ops::Deref;
 
-mod beyond_window;
 mod component_traits;
 pub mod global_state;
 mod icon;
@@ -51,7 +50,7 @@ pub use gpui_base::ElementExt;
 pub use gpui_base::Root;
 pub use gpui_base::animation;
 pub use gpui_base::{
-    AxisExt, Edges, FocusTrapElement, InteractiveElementExt, LengthExt, Measure, OngoingScrollExt,
+    AxisExt, FocusTrapElement, InteractiveElementExt, LengthExt, Measure, OngoingScrollExt,
     Placement, SelectionChange, SelectionEvents, SelectionKey, Side, measure, measure_if,
 };
 pub use gpui_component_macros::icon_named;
@@ -61,7 +60,7 @@ pub use input::{Rope, RopeExt, RopeLines};
 pub use styled::*;
 pub use theme::*;
 pub use title_bar::*;
-pub use virtual_list::{VirtualList, VirtualListScrollHandle, h_virtual_list, v_virtual_list};
+pub use virtual_list::{VirtualList, VirtualListScrollHandle, v_virtual_list};
 pub use window_border::{WindowBorder, window_border, window_corner_radii, window_paddings};
 pub use window_ext::WindowExt;
 

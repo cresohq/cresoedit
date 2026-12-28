@@ -64,8 +64,6 @@ mod line_decorations;
 mod long_lines;
 #[path = "editor/lsp/mod.rs"]
 mod lsp;
-#[path = "base/mask_pattern.rs"]
-mod mask_pattern;
 #[path = "base/mode.rs"]
 mod mode;
 mod task_window;
@@ -109,7 +107,6 @@ pub(crate) fn init(cx: &mut App) {
     state::init(cx);
 }
 
-pub use crate::number_input::{NumberInputEvent, NumberStep};
 pub use base::{InputBase, InputContextMenuCapabilities, InputStyles};
 pub use blink_cursor::CursorBlink;
 pub use cursor::Selection;
@@ -120,7 +117,7 @@ pub use decorations::{
 };
 pub use diagnostics::{
     Diagnostic, DiagnosticEntry, DiagnosticRelatedInformation, DiagnosticSet, DiagnosticSeverity,
-    DiagnosticSummary, DiagnosticTag, RelatedInformation,
+    DiagnosticSummary, DiagnosticTag,
 };
 pub use display_map::{BufferPoint, DisplayMap, DisplayPoint, FoldRange, WrappingIndent};
 pub use editor::{Editor, EditorLineNumberRenderer, EditorState};
@@ -130,13 +127,15 @@ pub use highlighting::{
     SyntaxContext, SyntaxContextProvider,
 };
 pub use indent::TabSize;
-pub use input::{Input, InputState};
+pub use input::{ InputState};
 pub use kind::{
     EditorExtras, EditorMode, InputExtras, InputMode, InputModeKind, MultiLineMode, TextareaExtras,
     TextareaMode,
 };
 pub(crate) use language::EditorLanguage;
-pub use language::{LanguageProvider, set_language_config, set_language_provider};
+pub use language::{LanguageProvider, set_language_provider};
+#[cfg(test)]
+pub(crate) use language::{language_provider, set_language_config};
 pub(crate) use language_config::LanguageConfig;
 pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
 pub use layout::{GutterColumn, InputHit, InputHitArea};
@@ -153,7 +152,6 @@ pub use lsp::{
     pointer_modifiers,
 };
 pub use lsp_types::Position;
-pub use mask_pattern::MaskPattern;
 #[cfg(target_os = "macos")]
 #[doc(hidden)]
 pub use native::set_text_content_type;
@@ -172,4 +170,4 @@ pub use state::*;
 pub use sticky_scroll::{
     StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider, StickyScrollQuery,
 };
-pub use textarea::{Textarea, TextareaState};
+pub use textarea::{ TextareaState};

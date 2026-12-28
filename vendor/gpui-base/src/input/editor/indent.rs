@@ -233,18 +233,6 @@ pub(crate) struct IndentGuidePaths {
 
 /// Indent guides are a code-editor affordance.
 impl InputBaseState<crate::input::EditorMode> {
-    /// Set whether to show indent guides, default is true.
-    #[doc(hidden)]
-    pub fn indent_guides(mut self, indent_guides: bool) -> Self {
-        if let LayoutMode::CodeEditor {
-            indent_guides: l, ..
-        } = &mut self.mode
-        {
-            *l = indent_guides;
-        }
-        self
-    }
-
     /// Set indent guides at runtime.
     pub fn set_indent_guides(
         &mut self,

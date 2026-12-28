@@ -1,4 +1,4 @@
-pub use gpui_base::{VirtualList, VirtualListScrollHandle, h_virtual_list, v_virtual_list};
+pub use gpui_base::{VirtualList, VirtualListScrollHandle, v_virtual_list};
 
 #[cfg(test)]
 mod tests {

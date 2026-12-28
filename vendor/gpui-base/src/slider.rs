@@ -1,5 +1,4 @@
 use crate::TestSupportExt as _;
-use crate::ValueMapping;
 use std::ops::Range;
 
 use gpui::{
@@ -126,39 +125,6 @@ impl SliderValue {
     }
 }
 
-/// Deprecated: use [`ValueMapping`] and [`SliderState::mapping`] instead.
-#[deprecated(note = "use `ValueMapping` with `SliderState::mapping`")]
-#[allow(deprecated)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SliderScale {
-    #[default]
-    Linear,
-    Logarithmic,
-}
-
-#[allow(deprecated)]
-impl SliderScale {
-    #[inline]
-    pub fn is_linear(&self) -> bool {
-        matches!(self, SliderScale::Linear)
-    }
-
-    #[inline]
-    pub fn is_logarithmic(&self) -> bool {
-        matches!(self, SliderScale::Logarithmic)
-    }
-}
-
-#[allow(deprecated)]
-impl From<SliderScale> for ValueMapping {
-    fn from(scale: SliderScale) -> Self {
-        match scale {
-            SliderScale::Linear => Self::Linear,
-            SliderScale::Logarithmic => Self::Logarithmic,
-        }
-    }
-}
-
 /// State of the [`Slider`].
 pub struct SliderState {
     min: f32,
@@ -169,7 +135,6 @@ pub struct SliderState {
     percentage: Range<f32>,
     /// The bounds of the slider after rendered.
     bounds: Bounds<Pixels>,
-    mapping: ValueMapping,
     /// Tracks whether the user is currently interacting with the slider so we
     /// only emit [`SliderEvent::Release`] after a real press/drag.
     dragging: bool,
@@ -196,7 +161,6 @@ impl SliderState {
             value: SliderValue::default(),
             percentage: (0.0..0.0),
             bounds: Bounds::default(),
-            mapping: ValueMapping::default(),
             dragging: false,
             touch_drag: None,
         }
@@ -215,27 +179,11 @@ impl SliderState {
     }
 
     fn put_min(&mut self, min: f32) {
-        if self.mapping.is_logarithmic() {
-            assert!(
-                min > 0.0,
-                "`min` must be greater than 0 for a logarithmic mapping"
-            );
-            assert!(
-                min < self.max,
-                "`min` must be less than `max` for a logarithmic mapping"
-            );
-        }
         self.min = min;
         self.update_thumb_pos();
     }
 
     fn put_max(&mut self, max: f32) {
-        if self.mapping.is_logarithmic() {
-            assert!(
-                max > self.min,
-                "`max` must be greater than `min` for a logarithmic mapping"
-            );
-        }
         self.max = max;
         self.update_thumb_pos();
     }
@@ -244,51 +192,6 @@ impl SliderState {
     pub fn step(mut self, step: f32) -> Self {
         self.step = step;
         self
-    }
-
-    /// Set how the slider maps its position to a value, default:
-    /// [`ValueMapping::Linear`].
-    ///
-    /// A logarithmic mapping asserts that `min` is greater than zero and below
-    /// `max`.
-    ///
-    /// # Example
-    ///
-    /// A frequency slider over 20 Hz to 20 kHz, even across three decades:
-    ///
-    /// ```
-    /// use gpui_base::{ValueMapping, slider::SliderState};
-    ///
-    /// let slider = SliderState::new()
-    ///     .min(20.0)
-    ///     .max(20_000.0)
-    ///     .mapping(ValueMapping::custom(
-    ///         |hz| (hz / 20.0).log(1000.0),
-    ///         |percentage| 20.0 * 1000.0_f32.powf(percentage),
-    ///     ));
-    /// ```
-    pub fn mapping(mut self, mapping: impl Into<ValueMapping>) -> Self {
-        let mapping = mapping.into();
-        if mapping.is_logarithmic() {
-            assert!(
-                self.min > 0.0,
-                "`min` must be greater than 0 for a logarithmic mapping"
-            );
-            assert!(
-                self.max > self.min,
-                "`max` must be greater than `min` for a logarithmic mapping"
-            );
-        }
-        self.mapping = mapping;
-        self.update_thumb_pos();
-        self
-    }
-
-    /// Deprecated: use [`mapping`](Self::mapping) with [`ValueMapping`].
-    #[deprecated(note = "use `mapping` with `ValueMapping`")]
-    #[allow(deprecated)]
-    pub fn scale(self, scale: SliderScale) -> Self {
-        self.mapping(scale)
     }
 
     /// Set the default value of the slider, default: 0.0
@@ -317,9 +220,6 @@ impl SliderState {
     /// The thumb moves to its value's place in the new range. A value outside
     /// the range stays as it is and its thumb stands at the nearer end, as
     /// with [`Self::set_value`]. Emits no event.
-    ///
-    /// Under a logarithmic mapping this asserts as [`Self::min`] does: to move
-    /// the range above its current `max`, call [`Self::set_max`] first.
     pub fn set_min(&mut self, min: f32, _: &mut Window, cx: &mut Context<Self>) {
         self.put_min(min);
         cx.notify();
@@ -327,9 +227,6 @@ impl SliderState {
 
     /// Update the maximum value after construction. See [`Self::max`] and
     /// [`Self::set_min`].
-    ///
-    /// Under a logarithmic mapping this asserts as [`Self::max`] does: to move
-    /// the range below its current `min`, call [`Self::set_min`] first.
     pub fn set_max(&mut self, max: f32, _: &mut Window, cx: &mut Context<Self>) {
         self.put_max(max);
         cx.notify();
@@ -358,11 +255,6 @@ impl SliderState {
         self.max
     }
 
-    /// Get the step value.
-    pub fn step_value(&self) -> f32 {
-        self.step
-    }
-
     /// The amount an assistive technology's Increment and Decrement move a thumb, and the
     /// step reported to it: the step, or a hundredth of the range for a step that is not a
     /// positive finite number (a continuous slider).
@@ -374,69 +266,18 @@ impl SliderState {
         }
     }
 
-    /// Converts a value between 0.0 and 1.0 to a value between the minimum and maximum value,
-    /// depending on the chosen mapping.
+    /// Converts a value between 0.0 and 1.0 to a value between the minimum and maximum value.
     fn percentage_to_value(&self, percentage: f32) -> f32 {
-        match &self.mapping {
-            ValueMapping::Linear => self.min + (self.max - self.min) * percentage,
-            ValueMapping::Logarithmic => {
-                // when percentage is 0, this simplifies to (max/min)^0 * min = 1 * min = min
-                // when percentage is 1, this simplifies to (max/min)^1 * min = (max*min)/min = max
-                // we clamp just to make sure we don't have issue with floating point precision
-                let base = self.max / self.min;
-                (base.powf(percentage) * self.min).clamp(self.min, self.max)
-            }
-            ValueMapping::Custom {
-                from_normalized, ..
-            } => {
-                let percentage = if percentage.is_finite() {
-                    percentage.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let value = from_normalized(percentage);
-                if value.is_finite() {
-                    // Not `clamp`: while a builder is between its `min` and `max`,
-                    // `min` can stand above `max`.
-                    value.min(self.max).max(self.min)
-                } else {
-                    self.min
-                }
-            }
-        }
+        self.min + (self.max - self.min) * percentage
     }
 
-    /// Converts a value between the minimum and maximum value to a value between 0.0 and 1.0,
-    /// depending on the chosen mapping.
+    /// Converts a value between the minimum and maximum value to a value between 0.0 and 1.0.
     fn value_to_percentage(&self, value: f32) -> f32 {
-        match &self.mapping {
-            ValueMapping::Linear => {
-                let range = self.max - self.min;
-                if range <= 0.0 {
-                    0.0
-                } else {
-                    (value - self.min) / range
-                }
-            }
-            ValueMapping::Logarithmic => {
-                let base = self.max / self.min;
-                (value / self.min).log(base).clamp(0.0, 1.0)
-            }
-            ValueMapping::Custom { to_normalized, .. } => {
-                // Not `clamp`: while a builder is between its `min` and `max`,
-                // `min` can stand above `max`.
-                let value = if value.is_finite() {
-                    value.min(self.max).max(self.min)
-                } else {
-                    self.min
-                };
-                let percentage = to_normalized(value);
-                if percentage.is_finite() {
-                    percentage.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                }
-            }
+        let range = self.max - self.min;
+        if range <= 0.0 {
+            0.0
+        } else {
+            (value - self.min) / range
         }
     }
 
@@ -731,11 +572,6 @@ impl Slider {
 
     pub fn horizontal(mut self) -> Self {
         self.axis = Axis::Horizontal;
-        self
-    }
-
-    pub fn vertical(mut self) -> Self {
-        self.axis = Axis::Vertical;
         self
     }
 
@@ -1223,97 +1059,6 @@ mod tests {
             .default_value((50., 150.));
         assert_eq!(state.value(), SliderValue::Range(50., 150.));
         assert_eq!(state.percentage(), 0.25..0.75);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn legacy_logarithmic_state_keeps_mapping() {
-        let state = SliderState::new()
-            .min(1.)
-            .max(1000.)
-            .scale(SliderScale::Logarithmic)
-            .default_value(10.);
-        let percentage = state.percentage().end;
-        assert!((percentage - (1. / 3.)).abs() < 0.0001);
-    }
-
-    #[test]
-    #[allow(deprecated)]
-    fn scale_and_mapping_set_the_same_value_mapping() {
-        let by_scale = SliderState::new()
-            .min(1.)
-            .max(1000.)
-            .scale(SliderScale::Logarithmic)
-            .default_value(10.);
-        let by_mapping = SliderState::new()
-            .min(1.)
-            .max(1000.)
-            .mapping(ValueMapping::Logarithmic)
-            .default_value(10.);
-
-        assert_eq!(by_scale.percentage(), by_mapping.percentage());
-        assert!((by_mapping.percentage().end - (1. / 3.)).abs() < 0.0001);
-    }
-
-    #[test]
-    fn custom_mapping_round_trips_a_value_and_its_position() {
-        let state = SliderState::new()
-            .min(0.)
-            .max(100.)
-            .mapping(ValueMapping::custom(
-                |value| (value / 100.).sqrt(),
-                |percentage| percentage * percentage * 100.,
-            ))
-            .default_value(25.);
-
-        assert!((state.percentage().end - 0.5).abs() < 0.0001);
-        assert!((state.percentage_to_value(0.5) - 25.).abs() < 0.0001);
-    }
-
-    #[test]
-    fn custom_mapping_clamps_its_inputs_and_outputs() {
-        let state = SliderState::new()
-            .min(0.)
-            .max(10.)
-            .mapping(ValueMapping::custom(|_| 2., |_| 1000.))
-            .default_value(5.);
-
-        assert_eq!(state.percentage().end, 1.);
-        assert_eq!(state.percentage_to_value(0.5), 10.);
-    }
-
-    #[test]
-    fn custom_mapping_falls_back_from_non_finite_results() {
-        let state = SliderState::new()
-            .min(2.)
-            .max(8.)
-            .mapping(ValueMapping::custom(|_| f32::NAN, |_| f32::INFINITY))
-            .default_value(5.);
-
-        assert_eq!(state.percentage().end, 0.);
-        assert_eq!(state.percentage_to_value(0.5), 2.);
-    }
-
-    #[test]
-    fn custom_mapping_tolerates_builder_bounds_in_any_order() {
-        // The builder can stand between its `min` and `max`; the custom path
-        // must not call `f32::clamp`, which panics on an inverted range.
-        let state = SliderState::new()
-            .max(0.)
-            .min(10.)
-            .mapping(ValueMapping::custom(
-                |value| value / 10.,
-                |percentage| percentage * 10.,
-            ))
-            .default_value(5.);
-
-        assert!(state.percentage().end.is_finite());
-    }
-
-    #[test]
-    #[should_panic(expected = "`min` must be greater than 0")]
-    fn logarithmic_mapping_validation_is_preserved() {
-        let _ = SliderState::new().mapping(ValueMapping::Logarithmic);
     }
 
     #[gpui::test]
@@ -1874,13 +1619,6 @@ mod tests {
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert_eq!(reported.get(), Some(1.), "a hundredth of 0..100");
-    }
-
-    #[test]
-    #[should_panic(expected = "`min` must be greater than 0")]
-    #[allow(deprecated)]
-    fn legacy_logarithmic_validation_is_preserved() {
-        let _ = SliderState::new().scale(SliderScale::Logarithmic);
     }
 
     /// A slider's bar beside a view that reads its state, under retained views.

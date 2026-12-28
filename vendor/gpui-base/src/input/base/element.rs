@@ -4104,38 +4104,6 @@ fn snap_caret_to_device_pixels(bounds: Bounds<Pixels>, scale_factor: f32) -> Bou
     Bounds::new(point(x, bounds.origin.y), size(width, bounds.size.height))
 }
 
-/// A debug function to print points as SVG path.
-#[allow(unused)]
-fn print_points_as_svg_path(
-    line_corners: &Vec<gpui::Corners<Pixels>>,
-    points: &Vec<Point<Pixels>>,
-) {
-    for corners in line_corners {
-        println!(
-            "tl: ({}, {}), tr: ({}, {}), bl: ({}, {}), br: ({}, {})",
-            corners.top_left.as_f32() as i32,
-            corners.top_left.as_f32() as i32,
-            corners.top_right.as_f32() as i32,
-            corners.top_right.as_f32() as i32,
-            corners.bottom_left.as_f32() as i32,
-            corners.bottom_left.as_f32() as i32,
-            corners.bottom_right.as_f32() as i32,
-            corners.bottom_right.as_f32() as i32,
-        );
-    }
-
-    if points.len() > 0 {
-        println!(
-            "M{},{}",
-            points[0].x.as_f32() as i32,
-            points[0].y.as_f32() as i32
-        );
-        for p in points.iter().skip(1) {
-            println!("L{},{}", p.x.as_f32() as i32, p.y.as_f32() as i32);
-        }
-    }
-}
-
 fn frame_outline_points(corners: &[Corners<Point<Pixels>>]) -> Vec<Point<Pixels>> {
     let rects = corners
         .iter()
@@ -5912,123 +5880,6 @@ mod tests {
         Render, TestAppContext, VisualTestContext, div, list,
     };
 
-    struct FontSizeHarness(Entity<crate::input::TextareaState>, Pixels);
-
-    impl Render for FontSizeHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().text_size(self.1).child(
-                div()
-                    .w(px(240.))
-                    .child(crate::input::Textarea::new(&self.0)),
-            )
-        }
-    }
-
-    /// A larger font at the same width re-wraps the text into more rows: an
-    /// auto-growing field takes their height without any other redraw.
-    #[gpui::test]
-    fn auto_grow_textarea_follows_rewrap_at_unchanged_width(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let long = "5277e49f-ad10-4d1c-9ce1-0123456789ab-5277e49f-ad10-4d1c-9ce1-0123456789ab";
-        let (view, cx) = cx.add_window_view(move |window, cx| {
-            FontSizeHarness(
-                cx.new(|cx| {
-                    crate::input::TextareaState::new(window, cx)
-                        .auto_grow(1, 20)
-                        .default_value(long)
-                }),
-                px(12.),
-            )
-        });
-        let field = view.read_with(cx, |view, _| view.0.clone());
-        for _ in 0..2 {
-            cx.update(|window, cx| {
-                window.refresh();
-                window.draw(cx).clear(cx);
-            });
-        }
-        view.update(cx, |view, cx| {
-            view.1 = px(24.);
-            cx.notify();
-        });
-        // Only the event loop and the frames the input itself asks for.
-        cx.run_until_parked();
-        while cx.update(|window, cx| window.simulate_next_frame(cx)) > 0 {
-            cx.run_until_parked();
-        }
-        let (height, line, wrapped) = field.read_with(cx, |f, _| {
-            (
-                f.text_bounds().unwrap().size.height,
-                f.line_height().unwrap(),
-                f.display_map().wrap_row_count(),
-            )
-        });
-        assert!(wrapped > 4, "{wrapped} rows");
-        assert!(
-            height >= line * wrapped as f32 - px(0.01),
-            "{height:?} for {wrapped} rows of {line:?}"
-        );
-    }
-
-    struct FirstFrameHarness(Option<Entity<crate::input::TextareaState>>);
-
-    impl Render for FirstFrameHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().child(
-                div().w(px(240.)).children(
-                    self.0
-                        .clone()
-                        .map(|field| crate::input::Textarea::new(&field)),
-                ),
-            )
-        }
-    }
-
-    /// A field added to a window already on screen (a new row, a screen that
-    /// opens) is laid out at its wrapped height in its first frame, so what
-    /// sits below it doesn't move in the next one.
-    #[gpui::test]
-    fn auto_grow_textarea_has_its_wrapped_height_in_the_first_frame(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let long = "5277e49f-ad10-4d1c-9ce1-0123456789ab-5277e49f-ad10-4d1c-9ce1-0123456789ab";
-        let (view, cx) = cx.add_window_view(|_, _| FirstFrameHarness(None));
-        let draw = |cx: &mut VisualTestContext| {
-            cx.update(|window, cx| {
-                window.refresh();
-                window.draw(cx).clear(cx);
-            })
-        };
-        draw(cx);
-        // The field arrives in a window already on screen, as a new row does.
-        let field = cx.update(|window, cx| {
-            let field = cx.new(|cx| {
-                crate::input::TextareaState::new(window, cx)
-                    .auto_grow(1, 20)
-                    .default_value(long)
-            });
-            view.update(cx, |view, _| view.0 = Some(field.clone()));
-            field
-        });
-        let mut heights = Vec::new();
-        for _ in 0..2 {
-            draw(cx);
-            heights.push(field.read_with(cx, |f, _| f.text_bounds().unwrap().size.height));
-        }
-        let (line, wrapped) = field.read_with(cx, |f, _| {
-            (f.line_height().unwrap(), f.display_map().wrap_row_count())
-        });
-        assert!(wrapped > 1, "{wrapped} rows");
-        assert!(
-            heights[0] >= line * wrapped as f32 - px(0.01),
-            "first frame {:?} for {wrapped} rows of {line:?}",
-            heights[0]
-        );
-        assert_eq!(
-            heights[0], heights[1],
-            "the height moved after the first frame"
-        );
-    }
-
     #[test]
     fn line_number_column_stays_at_three_digits_then_grows_up_to_nine() {
         assert_eq!(line_number_len(1), 3);
@@ -6111,17 +5962,124 @@ mod tests {
         assert_eq!((f32::from(h) * 5. / 3.).round(), 34.);
     }
 
-    struct ScaledTextareaHarness(Entity<crate::input::TextareaState>);
+    struct FontSizeHarness(Entity<crate::input::TextareaState>, Pixels);
 
-    impl Render for ScaledTextareaHarness {
+    /// A larger font at the same width re-wraps the text into more rows: an
+    /// auto-growing field takes their height without any other redraw.
+    #[gpui::test]
+    fn auto_grow_textarea_follows_rewrap_at_unchanged_width(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let long = "5277e49f-ad10-4d1c-9ce1-0123456789ab-5277e49f-ad10-4d1c-9ce1-0123456789ab";
+        let (view, cx) = cx.add_window_view(move |window, cx| {
+            FontSizeHarness(
+                cx.new(|cx| {
+                    crate::input::TextareaState::new(window, cx)
+                        .auto_grow(1, 20)
+                        .default_value(long)
+                }),
+                px(12.),
+            )
+        });
+        let field = view.read_with(cx, |view, _| view.0.clone());
+        for _ in 0..2 {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+        }
+        view.update(cx, |view, cx| {
+            view.1 = px(24.);
+            cx.notify();
+        });
+        // Only the event loop and the frames the input itself asks for.
+        cx.run_until_parked();
+        while cx.update(|window, cx| window.simulate_next_frame(cx)) > 0 {
+            cx.run_until_parked();
+        }
+        let (height, line, wrapped) = field.read_with(cx, |f, _| {
+            (
+                f.text_bounds().unwrap().size.height,
+                f.line_height().unwrap(),
+                f.display_map().wrap_row_count(),
+            )
+        });
+        assert!(wrapped > 4, "{wrapped} rows");
+        assert!(
+            height >= line * wrapped as f32 - px(0.01),
+            "{height:?} for {wrapped} rows of {line:?}"
+        );
+    }
+
+    struct FirstFrameHarness(Option<Entity<crate::input::TextareaState>>);
+
+    impl Render for FirstFrameHarness {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().child(
-                div()
-                    .w(px(240.))
-                    .child(crate::input::Textarea::new(&self.0)),
+                div().w(px(240.)).children(
+                    self.0
+                        .clone()
+                        ,
+                ),
             )
         }
     }
+
+    /// A field added to a window already on screen (a new row, a screen that
+    /// opens) is laid out at its wrapped height in its first frame, so what
+    /// sits below it doesn't move in the next one.
+    #[gpui::test]
+    fn auto_grow_textarea_has_its_wrapped_height_in_the_first_frame(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let long = "5277e49f-ad10-4d1c-9ce1-0123456789ab-5277e49f-ad10-4d1c-9ce1-0123456789ab";
+        let (view, cx) = cx.add_window_view(|_, _| FirstFrameHarness(None));
+        let draw = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+        };
+        draw(cx);
+        // The field arrives in a window already on screen, as a new row does.
+        let field = cx.update(|window, cx| {
+            let field = cx.new(|cx| {
+                crate::input::TextareaState::new(window, cx)
+                    .auto_grow(1, 20)
+                    .default_value(long)
+            });
+            view.update(cx, |view, _| view.0 = Some(field.clone()));
+            field
+        });
+        let mut heights = Vec::new();
+        for _ in 0..2 {
+            draw(cx);
+            heights.push(field.read_with(cx, |f, _| f.text_bounds().unwrap().size.height));
+        }
+        let (line, wrapped) = field.read_with(cx, |f, _| {
+            (f.line_height().unwrap(), f.display_map().wrap_row_count())
+        });
+        assert!(wrapped > 1, "{wrapped} rows");
+        assert!(
+            heights[0] >= line * wrapped as f32 - px(0.01),
+            "first frame {:?} for {wrapped} rows of {line:?}",
+            heights[0]
+        );
+        assert_eq!(
+            heights[0], heights[1],
+            "the height moved after the first frame"
+        );
+    }
+
+    impl Render for FontSizeHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().text_size(self.1).child(
+                div()
+                    .w(px(240.))
+                    .child(self.0.clone()),
+            )
+        }
+    }
+
+    struct ScaledTextareaHarness(Entity<crate::input::TextareaState>);
 
     fn textarea_layout(
         cx: &mut TestAppContext,
@@ -6187,6 +6145,16 @@ mod tests {
         let (height, scroll, line) = textarea_layout(cx, 5. / 3., "1\n2\n3\n4\n5", 1, 3);
         assert!(height < line * 4., "{height:?}");
         assert!(scroll > height, "scrollable {scroll:?} in {height:?}");
+    }
+
+    impl Render for ScaledTextareaHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().child(
+                div()
+                    .w(px(240.))
+                    .child(self.0.clone()),
+            )
+        }
     }
 
     impl Render for DecorationHarness {
@@ -8300,7 +8268,7 @@ mod tests {
                 div().size_full().pt(px(self.top.get())).child(
                     div()
                         .w(px(self.width.get()))
-                        .child(crate::input::Input::new(&self.input)),
+                        .child(self.input.clone()),
                 )
             }
         }
@@ -8367,7 +8335,7 @@ mod tests {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 div()
                     .size_full()
-                    .child(div().w(px(200.)).child(crate::input::Input::new(&self.0)))
+                    .child(div().w(px(200.)).child(self.0.clone()))
                     .child(
                         div()
                             .id("list")
@@ -10319,28 +10287,6 @@ mod tests {
                 mark.bounds.bottom() >= state.input_bounds.top()
                     && mark.bounds.top() <= state.input_bounds.bottom()
             }));
-        });
-    }
-
-    #[gpui::test]
-    fn default_decoration_collections_address_no_editor(cx: &mut TestAppContext) {
-        assert_eq!(GutterDecoration::default().range(), &(0..0));
-        assert_eq!(
-            OverviewRulerDecoration::default().lane(),
-            OverviewRulerLane::Center
-        );
-        cx.update(|cx| {
-            let gutter = GutterDecorationCollection::default();
-            gutter.set(vec![GutterDecoration::new(0..1)], cx);
-            gutter.append(vec![GutterDecoration::new(1..2)], cx);
-            assert!(gutter.get_ranges(cx).is_empty());
-            gutter.clear(cx);
-            gutter.dispose(cx);
-
-            let ruler = OverviewRulerDecorationCollection::default();
-            ruler.set(vec![OverviewRulerDecoration::new(0..1)], cx);
-            assert!(ruler.get_ranges(cx).is_empty());
-            ruler.dispose(cx);
         });
     }
 

@@ -140,18 +140,6 @@ impl Button {
         self
     }
 
-    /// Sets whether pressing the button moves focus onto it. The default is `true`.
-    ///
-    /// A non-focusable button leaves focus wherever it already is, which keeps a
-    /// composed control from flickering its focus ring on every press. It also
-    /// gives up Enter and Space activation, so only use it for a button that a
-    /// focused sibling already exposes to the keyboard, such as a number input's
-    /// step buttons.
-    pub fn focusable(mut self, focusable: bool) -> Self {
-        self.focusable = focusable;
-        self
-    }
-
     fn focus_handle(&self, window: &mut Window, cx: &mut App) -> FocusHandle {
         self.provided_focus_handle.clone().unwrap_or_else(|| {
             window

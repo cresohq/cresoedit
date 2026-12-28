@@ -324,26 +324,6 @@ fn parse_table_cell(
     row.children.push(table_cell);
 }
 
-/// Trim text but leave at least one space.
-///
-/// - Before: " \r\n Hello world \t "
-/// - After: " Hello world "
-#[allow(dead_code)]
-fn trim_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-
-    for (i, c) in text.chars().enumerate() {
-        if c.is_whitespace() {
-            if i > 0 && out.ends_with(' ') {
-                continue;
-            }
-        }
-        out.push(c);
-    }
-
-    out
-}
-
 fn parse_paragraph(paragraph: &mut HtmlParagraph, node: &Rc<Node>) {
     fn push_merged(
         paragraph: &mut HtmlParagraph,
@@ -932,8 +912,6 @@ mod tests {
         node::{BlockNode, ImageNode, InlineNode, NodeContext, Paragraph, TextScript},
     };
 
-    use super::trim_text;
-
     #[test]
     fn test_cleanup_html() {
         let html = r#"<p>
@@ -1073,11 +1051,6 @@ mod tests {
 
         // Outside `<pre>`, whitespace is collapsed as before.
         assert_eq!(paragraph_text("<p><code>one\n   two</code></p>"), "one two");
-    }
-
-    #[test]
-    fn test_trim_text() {
-        assert_eq!(trim_text("  \n\tHello world \t\r "), " Hello world ",);
     }
 
     #[test]

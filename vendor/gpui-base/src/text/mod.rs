@@ -2,8 +2,6 @@
 mod block_surface_tests;
 mod caret;
 mod document;
-pub mod editor_host;
-mod editor_seam;
 mod format;
 mod hit_test;
 mod inline;
@@ -24,7 +22,7 @@ mod style;
 mod text_view;
 mod utils;
 
-pub use editor_host::CaretAffinity;
+pub use caret::CaretAffinity;
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
 pub use hit_test::SourceHit;
 pub use inline_element::*;

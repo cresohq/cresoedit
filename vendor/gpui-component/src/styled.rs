@@ -5,7 +5,7 @@ use gpui::{
     ParentElement, Pixels, StyleRefinement, Styled, Window, canvas, div, hsla,
     prelude::FluentBuilder as _, px,
 };
-pub use gpui_base::{FocusableExt, RoleOverride, StyledExt, box_shadow, h_flex, v_flex};
+pub use gpui_base::{FocusableExt, RoleOverride, StyledExt, h_flex, v_flex};
 use std::{cell::RefCell, rc::Rc};
 
 use crate::ActiveTheme as _;

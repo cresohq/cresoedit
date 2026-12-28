@@ -7,7 +7,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::{Placement, Positioner, beyond_window::ExtendBeyondWindow as _};
+use crate::{Placement, Positioner};
 
 const TOOLTIP_PRIORITY: usize = crate::TOP_PRIORITY + 1;
 const WINDOW_MARGIN: Pixels = px(4.);
@@ -80,15 +80,6 @@ impl TooltipDefaults {
         self
     }
 
-    /// Sets how long a tooltip stays after the pointer leaves its trigger.
-    ///
-    /// Entering another trigger within this period switches to its tooltip
-    /// without waiting for the show delay.
-    pub fn with_grace_period(mut self, period: Duration) -> Self {
-        self.grace_period = period;
-        self
-    }
-
     /// Sets whether a tooltip that takes over from another one moves and
     /// resizes from it, or shows in its own place at once.
     ///
@@ -96,16 +87,6 @@ impl TooltipDefaults {
     pub fn with_move_transition(mut self, enabled: bool) -> Self {
         self.move_transition = enabled;
         self
-    }
-
-    /// How long the pointer must rest on a trigger before its tooltip shows.
-    pub fn show_delay(&self) -> Duration {
-        self.show_delay
-    }
-
-    /// How long a tooltip stays after the pointer leaves its trigger.
-    pub fn grace_period(&self) -> Duration {
-        self.grace_period
     }
 
     /// Whether a tooltip that takes over from another one moves from it.
@@ -365,7 +346,7 @@ impl Render for TooltipOverlay {
                 )),
         )
         .with_priority(TOOLTIP_PRIORITY)
-        .extend_beyond_window(cx)
+        .beyond_window()
         .into_any_element()
     }
 }

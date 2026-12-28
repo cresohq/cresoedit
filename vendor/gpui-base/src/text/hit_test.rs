@@ -19,7 +19,7 @@ use gpui::{Bounds, Pixels, Point, point, size};
 
 use super::{
     RenderedText,
-    editor_host::CaretAffinity,
+    caret::CaretAffinity,
     inline::InlineSelectionProjection,
     range_highlight::{RenderedIndex, RunSpan},
     selection_adapter::{CopyProjection, PaintedHitTest, PaintedText},

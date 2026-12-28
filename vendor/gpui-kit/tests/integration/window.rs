@@ -621,62 +621,6 @@ fn try_focused_reports_a_missed_binding_without_panicking(cx: &mut TestAppContex
     .unwrap();
 }
 
-struct FocusParts {
-    handles: Vec<gpui_kit::FocusHandle>,
-}
-impl Render for FocusParts {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                gpui_kit::base::AccordionTrigger::new("disclosure")
-                    .track_focus(&self.handles[0])
-                    .size_8(),
-            )
-            .child(
-                gpui_kit::base::TableRow::new("row", 1)
-                    .track_focus(&self.handles[1])
-                    .size_8(),
-            )
-            .child(
-                gpui_kit::base::TableCell::new("cell", 1)
-                    .track_focus(&self.handles[2])
-                    .size_8(),
-            )
-            .child(
-                gpui_kit::base::TableHeader::new("header")
-                    .track_focus(&self.handles[3])
-                    .size_8(),
-            )
-    }
-}
-#[gpui_kit::test]
-fn native_parts_forward_their_public_focus_binding(cx: &mut TestAppContext) {
-    let (handle, handle_content) = common::open_window(cx, None, |_, cx| {
-        cx.new(|cx| FocusParts {
-            handles: (0..4).map(|_| cx.focus_handle()).collect(),
-        })
-    });
-    let handles = common::update_content(handle, &handle_content, cx, |view, _, _| {
-        view.handles.clone()
-    })
-    .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        for (id, focus) in ["disclosure", "row", "cell", "header"]
-            .into_iter()
-            .zip(&handles)
-        {
-            assert_eq!(window.find(id).focused(), Some(false));
-            window.focus(focus, cx);
-            window.render_frame(cx);
-            assert_eq!(window.find(id).focused(), Some(true));
-        }
-    })
-    .unwrap();
-}
-
 struct RenamedFocus {
     focus: gpui_kit::FocusHandle,
 }
@@ -712,6 +656,56 @@ fn renaming_observed_elements_preserves_focus_binding(cx: &mut TestAppContext) {
         window.blur(cx);
         window.render_frame(cx);
         assert_eq!(window.find("final").focused(), Some(false));
+    })
+    .unwrap();
+}
+
+struct FocusParts {
+    handles: Vec<gpui_kit::FocusHandle>,
+}
+
+impl Render for FocusParts {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                gpui_kit::base::TableRow::new("row", 1)
+                    .track_focus(&self.handles[0])
+                    .size_8(),
+            )
+            .child(
+                gpui_kit::base::TableCell::new("cell", 1)
+                    .track_focus(&self.handles[1])
+                    .size_8(),
+            )
+            .child(
+                gpui_kit::base::TableHeader::new("header")
+                    .track_focus(&self.handles[2])
+                    .size_8(),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn native_parts_forward_their_public_focus_binding(cx: &mut TestAppContext) {
+    let (handle, handle_content) = common::open_window(cx, None, |_, cx| {
+        cx.new(|cx| FocusParts {
+            handles: (0..3).map(|_| cx.focus_handle()).collect(),
+        })
+    });
+    let handles = common::update_content(handle, &handle_content, cx, |view, _, _| {
+        view.handles.clone()
+    })
+    .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        for (id, focus) in ["row", "cell", "header"].into_iter().zip(&handles) {
+            assert_eq!(window.find(id).focused(), Some(false));
+            window.focus(focus, cx);
+            window.render_frame(cx);
+            assert_eq!(window.find(id).focused(), Some(true));
+        }
     })
     .unwrap();
 }

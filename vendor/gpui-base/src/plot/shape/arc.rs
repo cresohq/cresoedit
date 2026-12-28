@@ -4,8 +4,6 @@ use std::{f32::consts::PI, fmt::Debug};
 
 use gpui::{Background, Bounds, Path, PathBuilder, Pixels, Point, Window, point, px};
 
-use crate::plot::{PathCache, ShapeKey};
-
 const EPSILON: f32 = 1e-12;
 const HALF_PI: f32 = PI / 2.;
 
@@ -206,36 +204,6 @@ impl Arc {
         // Screen angle -> pie angle (0 at 12 o'clock, clockwise), in [0, TAU).
         let angle = (dy.atan2(dx) + HALF_PI).rem_euclid(2. * PI);
         (arc.start_angle..arc.end_angle).contains(&angle)
-    }
-
-    /// Paint the Arc, reusing the path tessellated by an earlier paint while its
-    /// angles, radii and the bounds size are unchanged; see
-    /// [`Line::paint_cached`](super::Line::paint_cached).
-    ///
-    /// To paint one slice at other radii (e.g. lifted on hover), build another
-    /// `Arc` with those radii.
-    pub fn paint_cached<T>(
-        &self,
-        arc: &ArcData<T>,
-        fill: impl Into<Background>,
-        bounds: &Bounds<Pixels>,
-        cache: &mut PathCache,
-        window: &mut Window,
-    ) {
-        let key = ShapeKey::new((
-            bounds.size.width.as_f32().to_bits(),
-            bounds.size.height.as_f32().to_bits(),
-        ))
-        .f32(arc.start_angle)
-        .f32(arc.end_angle)
-        .f32(arc.pad_angle)
-        .f32(self.inner_radius)
-        .f32(self.outer_radius)
-        .finish();
-        let path = cache.get(key, bounds.origin, || self.path(arc, bounds));
-        if let Some(path) = path {
-            window.paint_path(path, fill);
-        }
     }
 
     /// Paint the Arc.

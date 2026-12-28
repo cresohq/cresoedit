@@ -265,13 +265,6 @@ impl EffectTransition {
 
 impl FluentBuilder for EffectTransition {}
 
-/// Former name of [`EffectTransition`].
-///
-/// Renamed because `motion::Transition` and this type were two different
-/// concepts sharing one name.
-#[deprecated(since = "0.5.2", note = "renamed to `EffectTransition`")]
-pub type Transition = EffectTransition;
-
 #[cfg(test)]
 mod tests {
     use super::{cubic_bezier, unclamped_cubic_bezier};

@@ -19,7 +19,6 @@ const CONTEXT: &str = "Dialog";
 type Decision = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool>;
 type Closed = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type CloseRequest = Rc<dyn Fn(bool, &mut Window, &mut App)>;
-type OpenRequest = Rc<dyn Fn(&mut Window, &mut App)>;
 type OpenChange = Rc<dyn Fn(bool, DialogChangeReason, &mut Window, &mut App)>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -177,47 +176,6 @@ pub struct Dialog {
     on_open_change: Option<OpenChange>,
 }
 
-/// Unstyled trigger that owns pointer activation for opening a dialog.
-#[derive(IntoElement)]
-pub struct DialogTrigger {
-    trigger: AnyElement,
-    open: OpenRequest,
-    handle: Option<DialogHandle>,
-}
-
-impl DialogTrigger {
-    pub fn new(trigger: impl IntoElement) -> Self {
-        Self {
-            trigger: trigger.into_any_element(),
-            open: Rc::new(|_, _| {}),
-            handle: None,
-        }
-    }
-    pub fn handle(mut self, handle: DialogHandle) -> Self {
-        self.handle = Some(handle);
-        self
-    }
-
-    pub fn on_open(mut self, open: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.open = Rc::new(open);
-        self
-    }
-}
-
-impl RenderOnce for DialogTrigger {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                if let Some(handle) = self.handle.as_ref() {
-                    handle.set_open(true, DialogChangeReason::TriggerPress, window, cx);
-                }
-                (self.open)(window, cx);
-                cx.stop_propagation();
-            })
-            .child(self.trigger)
-    }
-}
-
 macro_rules! dialog_part {
     ($(#[$meta:meta])* $name:ident, $id:literal) => {
         dialog_part!($(#[$meta])* $name, $id, false);
@@ -321,48 +279,6 @@ impl RenderOnce for DialogTitle {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         self.base
             .id("dialog-title")
-            .children(self.children)
-            .refine_style(&self.style)
-    }
-}
-
-/// Unstyled descriptive-content slot for a dialog surface.
-#[derive(IntoElement)]
-pub struct DialogDescription {
-    base: gpui::Div,
-    style: StyleRefinement,
-    children: SmallVec<[AnyElement; 2]>,
-}
-
-impl DialogDescription {
-    pub fn new() -> Self {
-        Self {
-            base: div(),
-            style: StyleRefinement::default(),
-            children: SmallVec::new(),
-        }
-    }
-}
-
-impl Default for DialogDescription {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-impl Styled for DialogDescription {
-    fn style(&mut self) -> &mut StyleRefinement {
-        &mut self.style
-    }
-}
-impl ParentElement for DialogDescription {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-impl RenderOnce for DialogDescription {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.base
-            .id("dialog-description")
             .children(self.children)
             .refine_style(&self.style)
     }
@@ -552,19 +468,9 @@ impl Dialog {
         self.dismiss_below_y = value;
         self
     }
-    pub(crate) fn role(mut self, role: Role) -> Self {
-        self.role = role;
-        self
-    }
     /// Names the dialog for accessibility clients (its title, typically).
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
-        self
-    }
-    /// Describes the dialog for accessibility clients, read after its name.
-    #[doc(hidden)]
-    pub fn accessibility_description(mut self, description: impl Into<SharedString>) -> Self {
-        self.accessibility_description = Some(description.into());
         self
     }
     #[doc(hidden)]
@@ -1009,37 +915,6 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(attempts.get(), 2);
         assert!(!handle.is_open(), "Space uses the same cancel decision");
-    }
-
-    struct TriggerHarness {
-        handle: DialogHandle,
-    }
-    impl Render for TriggerHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            DialogTrigger::new(div().size(px(100.))).handle(self.handle.clone())
-        }
-    }
-
-    #[gpui::test]
-    fn trigger_opens_shared_handle_and_reports_reason(cx: &mut gpui::TestAppContext) {
-        let handle = DialogHandle::new(false);
-        let changes = Rc::new(RefCell::new(Vec::new()));
-        *handle.on_open_change.borrow_mut() = Some({
-            let changes = changes.clone();
-            Rc::new(move |open, reason, _, _| changes.borrow_mut().push((open, reason)))
-        });
-        let (_, cx) = cx.add_window_view({
-            let handle = handle.clone();
-            move |_, _| TriggerHarness { handle }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_click(point(px(20.), px(20.)), Default::default());
-
-        assert!(handle.is_open());
-        assert_eq!(
-            &*changes.borrow(),
-            &[(true, DialogChangeReason::TriggerPress)]
-        );
     }
 
     /// The backdrop is the dimming surface every caller hands over as an

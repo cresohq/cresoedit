@@ -1,12 +1,50 @@
 //! Carets in text laid out by an earlier frame: the caret nearest a window
-//! point, and where a caret is drawn. The editor host's leaf geometry and a
-//! text view's hit testing share them, so both read a layout the same way.
+//! point, and where a caret is drawn.
 
 use std::sync::Arc;
 
 use gpui::{Bounds, Pixels, Point, WrappedLineLayout, point, px};
 
-use super::editor_host::{Caret, CaretAffinity};
+/// Which side of a soft wrap a caret sits on.
+///
+/// At a soft wrap one byte offset names two caret positions: the end of the
+/// upper visual line and the start of the lower one. Same terms as AppKit's
+/// `NSSelectionAffinity` and Flutter's `TextAffinity`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CaretAffinity {
+    /// The end of the visual line before the offset.
+    Upstream,
+    /// The start of the visual line after the offset.
+    #[default]
+    Downstream,
+}
+
+/// A caret position: a byte offset plus the side of a soft wrap it is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Caret {
+    /// The byte offset into the leaf's text.
+    pub index: usize,
+    /// The visual line the caret is on when `index` is at a soft wrap.
+    pub affinity: CaretAffinity,
+}
+
+impl Caret {
+    /// A caret at `index`, at the start of a line at a soft wrap.
+    pub fn new(index: usize) -> Self {
+        Self {
+            index,
+            affinity: CaretAffinity::Downstream,
+        }
+    }
+
+    /// A caret at `index`, at the end of a line at a soft wrap.
+    pub fn upstream(index: usize) -> Self {
+        Self {
+            index,
+            affinity: CaretAffinity::Upstream,
+        }
+    }
+}
 
 /// The shaped lines of one text element as a frame painted them.
 pub(super) trait PaintedLines {
