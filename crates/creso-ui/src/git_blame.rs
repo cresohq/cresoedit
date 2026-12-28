@@ -77,11 +77,18 @@ impl EditorBlameCache {
     /// `head_blame` of a [`Self::head_snapshot`].
     ///
     /// Ignored when this cache was rebuilt in the meantime (for example after a branch switch),
-    /// so a late remap of the old blame cannot replace the new one.
-    pub(crate) fn apply_remapped(&mut self, head_blame: &Arc<FileBlame>, mapped: FileBlame) {
-        if Arc::ptr_eq(&self.head_blame, head_blame) {
+    /// so a late remap of the old blame cannot replace the new one. Returns whether the shown
+    /// blame changed.
+    pub(crate) fn apply_remapped(
+        &mut self,
+        head_blame: &Arc<FileBlame>,
+        mapped: FileBlame,
+    ) -> bool {
+        let changed = Arc::ptr_eq(&self.head_blame, head_blame) && self.mapped != mapped;
+        if changed {
             self.mapped = mapped;
         }
+        changed
     }
 
     /// Shared `HEAD` text allocation backing this cache.

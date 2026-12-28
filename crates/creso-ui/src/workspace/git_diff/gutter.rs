@@ -3,7 +3,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use creso_core::{Document, DocumentId};
+use creso_core::{Document, DocumentId, Rope};
 use creso_git::{GutterChangeKind, compute_gutter_marks};
 use creso_kit::component::ActiveTheme;
 use creso_kit::component::input::GutterDecoration;
@@ -109,18 +109,21 @@ impl CresoWorkspace {
         .detach();
     }
 
+    /// Shows `marks` in the gutter, whose editor redraws itself, and the minimap. Returns whether
+    /// the minimap's changed.
     pub(in crate::workspace) fn apply_editor_gutter_marks(
         slot: &EditorSlot,
         marks: Vec<creso_git::GutterMark>,
         cx: &mut Context<'_, Self>,
-    ) {
+    ) -> bool {
         let minimap_marks: Vec<(GutterChangeKind, Range<usize>)> = marks
             .into_iter()
             .map(|mark| (mark.kind, mark.byte_range))
             .collect();
         slot.git_gutter
             .set(gutter_decorations(&minimap_marks, cx), cx);
-        slot.minimap.set_git_marks(minimap_marks);
+        slot.minimap
+            .set_git_marks(minimap_marks, slot.state.read(cx).text())
     }
 
     /// Repaints the Git gutter in the current theme's colors.
@@ -173,6 +176,6 @@ impl EditorSlot {
     /// Removes the Git change markers from the gutter and the minimap.
     pub(in crate::workspace) fn clear_git_marks(&self, cx: &mut creso_kit::App) {
         self.git_gutter.clear(cx);
-        self.minimap.set_git_marks(Vec::new());
+        self.minimap.set_git_marks(Vec::new(), &Rope::default());
     }
 }

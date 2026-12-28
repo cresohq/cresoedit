@@ -11,7 +11,8 @@
 //! compositor may flip, slide or resize into view
 //! (`gpui::AnchoredPlacement`); any other popup exactly where it is. Nothing
 //! is drawn before the first configure; each configure tells GPUI where the
-//! popup went, which moves its content there in the frame it asks for.
+//! popup went, which moves its content there in the frame it asks for. One
+//! that leaves the popup where it was drawn for asks for no frame.
 //!
 //! Its input region is what can be hit in it, and its pointer input is the
 //! window's, moved by where its content is in the window. The window losing
@@ -548,6 +549,17 @@ impl Dispatch<xdg_surface::XdgSurface, PopupKey> for WaylandClientStatePtr {
             // placement only.
             host.placements
                 .insert(key.popup, (popup.asked.geometry, placed));
+            if popup.renderer.is_some()
+                && shows_placement(
+                    popup.presented.anchored().map(|anchored| anchored.shift),
+                    popup.asked.geometry,
+                    placed,
+                )
+            {
+                // The answer to a reposition takes effect with a commit.
+                popup.surface.commit();
+                return None;
+            }
             Some(host.window.clone())
         });
         // Drawn, at the place it got, in the frame this asks for.
@@ -555,6 +567,17 @@ impl Dispatch<xdg_surface::XdgSurface, PopupKey> for WaylandClientStatePtr {
             window.request_redraw();
         }
     }
+}
+
+/// Whether the frame a popup shows was already drawn for the place the
+/// compositor gave it, `asked` for by the layout: then GPUI has nothing to
+/// move. A popup nothing anchored does not follow its placement.
+fn shows_placement(
+    anchored_shift: Option<gpui::Point<Pixels>>,
+    asked: Bounds<Pixels>,
+    placed: Bounds<Pixels>,
+) -> bool {
+    anchored_shift.is_none_or(|shift| shift == placed.origin - asked.origin)
 }
 
 /// Forwarded to by `WaylandWindowStatePtr::set_focused`: a window that lost
@@ -595,5 +618,33 @@ pub(crate) fn window_closed(window: &WaylandWindowStatePtr) {
     }
     for mut renderer in host.spare.drain(..) {
         renderer.destroy();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_popup_is_drawn_again_only_when_placed_elsewhere_than_drawn() {
+        let at = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), size(px(200.), px(100.)));
+        let shift = |x: f32, y: f32| Some(point(px(x), px(y)));
+        // Where it was asked for, and drawn there.
+        assert!(shows_placement(shift(0., 0.), at(10., 20.), at(10., 20.)));
+        // Moved along with what it is attached to, still flipped above it.
+        assert!(shows_placement(
+            shift(0., -120.),
+            at(10., 40.),
+            at(10., -80.)
+        ));
+        // Flipped just now, and back.
+        assert!(!shows_placement(shift(0., 0.), at(10., 40.), at(10., -80.)));
+        assert!(!shows_placement(
+            shift(0., -120.),
+            at(10., 20.),
+            at(10., 20.)
+        ));
+        // Nothing anchored it: its content stays where it was laid out.
+        assert!(shows_placement(None, at(10.4, 20.), at(10., 20.)));
     }
 }

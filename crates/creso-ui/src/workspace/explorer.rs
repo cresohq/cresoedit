@@ -163,7 +163,10 @@ impl CresoWorkspace {
         };
         let outline = tree.visible_rows(&self.explorer.expanded_dirs);
         let rows = &mut self.explorer.visible_rows;
-        rows.listing = Arc::new(ExplorerListing::new(outline.rows, tree));
+        let listing = ExplorerListing::new(outline.rows, tree);
+        if *rows.listing != listing {
+            rows.listing = Arc::new(listing);
+        }
         rows.open_directories = outline.open_directories;
         self.load_explorer_directories(cx);
     }
@@ -221,9 +224,24 @@ impl CresoWorkspace {
                         }
                     }
                 }
-                ws.update_explorer(cx);
-                cx.notify();
+                if ws.explorer.visible_rows.reveal.is_some() {
+                    cx.notify();
+                }
+                ws.redraw_if_files_changed(cx, |ws, cx| ws.update_explorer(cx));
             });
         }));
+    }
+
+    /// Runs `update`, and draws the workspace again only if other files are listed afterwards.
+    pub(super) fn redraw_if_files_changed(
+        &mut self,
+        cx: &mut Context<'_, Self>,
+        update: impl FnOnce(&mut Self, &mut Context<'_, Self>),
+    ) {
+        let shown = Arc::clone(self.explorer.visible_rows.listing());
+        update(self, cx);
+        if !Arc::ptr_eq(&shown, self.explorer.visible_rows.listing()) {
+            cx.notify();
+        }
     }
 }
