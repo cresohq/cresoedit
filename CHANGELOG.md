@@ -31,6 +31,7 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.
   - Project Search and the TODO list say how many files or folders could not be read. Replace All also lists files it could not read, and files with matches that are not UTF-8 text.
   - The Git panel says when it is out of date because Git could not read the repository, and keeps the branches, commits, and stashes it had. An open diff says when it could not be refreshed. A picture that cannot be read no longer looks deleted.

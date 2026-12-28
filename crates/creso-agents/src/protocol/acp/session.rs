@@ -2,6 +2,7 @@ mod claude_mode;
 mod load;
 mod options;
 mod setup;
+mod steer;
 mod tasks;
 
 use std::collections::{HashMap, HashSet};
@@ -22,7 +23,7 @@ use super::mapping::{
     map_permission_request, map_session_update, parse_cursor_create_plan, parse_plan_todos,
     session_usage_update, todos_to_json,
 };
-use super::steering::{STEERING_METHOD, steering_outcome, steering_params};
+use super::steering::steering_outcome;
 use super::subagents::{Route, SubagentRouter};
 use super::transport::spawn;
 use crate::claude_mode::ClaudeModeSync;
@@ -35,14 +36,14 @@ use crate::protocol::transport::{SessionInput, multiplex_session_input};
 use crate::quota::AcpQuotaRefresher;
 use crate::server_chat::ServerChat;
 use crate::{
-    AgentError, AgentEvent, AgentProfilesConfig, ContextAttachment, LocalSessionId, SteerOutcome,
-    UsageSnapshot,
+    AgentError, AgentEvent, AgentProfilesConfig, ContextAttachment, LocalSessionId, UsageSnapshot,
 };
 
 use claude_mode::{change_approval_mode, observe_current_mode, resync_claude_mode};
 use load::{LoadReplay, STDERR_TAIL_LINES};
 use options::set_acp_config_option;
 use setup::{SetupFailure, initialize_acp_session};
+use steer::steer_acp_prompt;
 use tasks::{cancel_acp_turn, finish_task_stop, forward_async_task_event, stop_background_task};
 
 struct AcpSession {
@@ -296,47 +297,19 @@ fn handle_acp_command(
             prompt,
             attachments,
         } => {
-            if spec.access == crate::SessionAccess::ReadOnly
-                && let Err(error) = claude_mode::require_plan_mode(rpc, remote_session_id)
-            {
-                report_acp_turn_error(local_id, &error, event_tx);
-                return false;
-            }
-            if let Some(sync) = state.claude_mode.as_mut() {
-                sync.new_turn();
-            }
-            // A slash command cannot carry the context; it then waits for the next message.
-            let with_context = state
-                .pending_context
-                .as_deref()
-                .and_then(|context| prompt_with_context(&prompt, context));
-            let wire = with_context.as_deref().unwrap_or(&prompt);
-            let sent = acp_prompt_content(wire, &attachments, session.supports_images).and_then(
-                |content| {
-                    rpc.send_ordered(
-                        "session/prompt",
-                        &json!({ "sessionId": remote_session_id, "prompt": content }),
-                    )
-                },
-            );
-            match sent {
-                Ok(id) => {
-                    if with_context.is_some() {
-                        state.pending_context = None;
-                    }
-                    state.prompts_in_flight.insert(id);
-                }
-                Err(err) => report_acp_turn_error(local_id, &err, event_tx),
+            if let Err(err) = send_acp_prompt(spec, session, rpc, (&prompt, &attachments), state) {
+                report_acp_turn_error(local_id, &err, event_tx);
             }
         }
         SessionCommand::SteerPrompt {
             prompt_id,
             prompt,
             attachments,
-        } => match send_acp_steer(session, rpc, &prompt, &attachments) {
-            Some(id) => _ = state.steers.insert(id, prompt_id),
-            None => report_requeued_steer(local_id, prompt_id, event_tx),
-        },
+        } => {
+            let message = (prompt.as_str(), attachments.as_slice());
+            let target = (local_id, spec, session);
+            steer_acp_prompt(target, rpc, prompt_id, message, state, event_tx);
+        }
         SessionCommand::SetConfigOption { option_id, value } => {
             let target = (local_id, remote_session_id);
             set_acp_config_option(target, rpc, state, (&option_id, &value), event_tx);
@@ -415,28 +388,36 @@ fn answer_agent_request(
     None
 }
 
-/// Sends `_session/steering` without waiting; returns its request ID, or `None` when the agent
-/// cannot take the message.
-fn send_acp_steer(
+/// Sends a message as `session/prompt` without waiting for the turn it starts or joins.
+fn send_acp_prompt(
+    spec: &SessionLaunchSpec,
     session: &AcpSession,
     rpc: &JsonRpcProcess,
-    prompt: &str,
-    attachments: &[ContextAttachment],
-) -> Option<u64> {
-    if !session.supports_steering {
-        return None;
+    (prompt, attachments): (&str, &[ContextAttachment]),
+    state: &mut AcpEventLoopState,
+) -> Result<(), AgentError> {
+    if spec.access == crate::SessionAccess::ReadOnly {
+        claude_mode::require_plan_mode(rpc, &session.remote_id)?;
     }
-    let content = acp_prompt_content(prompt, attachments, session.supports_images).ok()?;
-    let params = steering_params(&session.remote_id, &content);
-    rpc.send_ordered(STEERING_METHOD, &params).ok()
-}
-
-fn report_requeued_steer(local_id: LocalSessionId, prompt_id: u64, event_tx: &Sender<AgentEvent>) {
-    let _ = event_tx.send_blocking(AgentEvent::SteerFinished {
-        local_id,
-        prompt_id,
-        outcome: SteerOutcome::Requeue,
-    });
+    if let Some(sync) = state.claude_mode.as_mut() {
+        sync.new_turn();
+    }
+    // A slash command cannot carry the context; it then waits for the next message.
+    let with_context = state
+        .pending_context
+        .as_deref()
+        .and_then(|context| prompt_with_context(prompt, context));
+    let wire = with_context.as_deref().unwrap_or(prompt);
+    let content = acp_prompt_content(wire, attachments, session.supports_images)?;
+    let id = rpc.send_ordered(
+        "session/prompt",
+        &json!({ "sessionId": session.remote_id, "prompt": content }),
+    )?;
+    if with_context.is_some() {
+        state.pending_context = None;
+    }
+    state.prompts_in_flight.insert(id);
+    Ok(())
 }
 
 fn acp_prompt_content(
