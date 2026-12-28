@@ -1,11 +1,12 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::protocol::json_text::trimmed_text;
 use async_channel::{Receiver, Sender, TryRecvError};
 use serde_json::{Value, json};
 use tracing::debug;
 
-use super::super::mapping::{name_field, thread_name};
+use super::super::mapping::thread_name;
 use super::super::transport::{initialize_codex_client, spawn_chat};
 use super::CodexSessionState;
 use crate::hub::SessionLaunchSpec;
@@ -275,7 +276,7 @@ fn parse_title(text: &str) -> Option<String> {
         return None;
     }
     let result: Value = serde_json::from_str(text).ok()?;
-    let title = name_field(&result, "title")?;
+    let title = trimmed_text(&result, "title")?;
     if title.chars().any(char::is_control)
         || title.chars().count() > MAX_TITLE_CHARS
         || !title.chars().any(char::is_alphabetic)

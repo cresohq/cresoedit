@@ -25,6 +25,14 @@ pub const APPIMAGE_VARS: [&str; 4] = ["ARGV0", "APPIMAGE", "APPDIR", "OWD"];
 /// behind by the window manager instead of coming to the front.
 pub const LAUNCH_TOKEN_VARS: [&str; 2] = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"];
 
+/// Whether `name` is a portable environment variable name (`[A-Za-z_][A-Za-z0-9_]*`), which every
+/// shell can export.
+pub fn is_valid_name(name: &str) -> bool {
+    !name.starts_with(|c: char| c.is_ascii_digit())
+        && !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// `CREATE_NO_WINDOW` (Windows process creation flag).
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;

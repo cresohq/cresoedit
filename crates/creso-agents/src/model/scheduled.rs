@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-use super::message::{ContextAttachment, preserve_inline_attachments};
+use super::message::{ContextAttachment, edit_prompt_text};
 
 /// User prompt scheduled to send at a future wall-clock time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,18 +76,10 @@ impl ScheduledPromptQueue {
 
     /// Updates scheduled text in place, preserving attachments and `send_at`.
     pub fn edit_text(&mut self, id: u64, text: &str) -> bool {
-        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
-            return false;
-        };
-        let text = text.trim();
-        if text.is_empty() && item.attachments.is_empty() {
-            return false;
-        }
-        if item.text != text {
-            preserve_inline_attachments(&item.text, text, &mut item.attachments);
-        }
-        text.clone_into(&mut item.text);
-        true
+        self.items
+            .iter_mut()
+            .find(|item| item.id == id)
+            .is_some_and(|item| edit_prompt_text(&mut item.text, &mut item.attachments, text))
     }
 
     /// Removes a specific scheduled prompt by ID.

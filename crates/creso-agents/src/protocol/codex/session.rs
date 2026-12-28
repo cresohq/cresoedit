@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::protocol::json_text::trimmed_text;
 use async_channel::{Receiver, Sender};
 use serde_json::{Value, json};
 use tracing::warn;
@@ -17,7 +18,7 @@ use tracing::warn;
 use super::background::{BackgroundTerminals, output_dir_for};
 use super::mapping::{
     ELICITATION_METHOD, apply_codex_token_usage, approval_response, map_elicitation_request,
-    map_notification, map_permission_request, name_field, parse_codex_models, thread_name,
+    map_notification, map_permission_request, parse_codex_models, thread_name,
 };
 use super::models::{build_codex_config_options, initial_codex_model};
 use super::rate_limits::CodexUsage;
@@ -224,7 +225,7 @@ fn apply_session_notification(
     match method {
         "thread/name/updated" => {
             if params.get("threadId").and_then(Value::as_str) == Some(&state.thread_id)
-                && let Some(name) = name_field(params, "threadName")
+                && let Some(name) = trimmed_text(params, "threadName")
             {
                 state.title_requested = true;
                 title::emit(local_id, &state.thread_id, name, event_tx);

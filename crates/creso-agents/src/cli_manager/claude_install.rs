@@ -9,13 +9,11 @@ use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread;
 use std::time::Duration;
 
 use async_channel::Sender;
 
-use super::detect_cli_after_task;
-use super::task_runner::report_not_started;
+use super::task_runner;
 use crate::{CliTaskEvent, ProviderId};
 
 pub(super) mod publish;
@@ -94,43 +92,13 @@ pub(super) fn spawn_standalone_install(
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
 ) {
-    let failed = tx.clone();
-    let started = thread::Builder::new()
-        .name(String::from("creso-cli-claude-install"))
-        .spawn(move || {
-            let (ok_prefix, err_prefix) = labels;
-            let outcome = run_standalone_install(installed.as_deref(), &tx);
-            let status = detect_cli_after_task(ProviderId::Claude, custom_override.as_deref());
-            match outcome {
-                Ok(()) => {
-                    let ver = status
-                        .version
-                        .as_deref()
-                        .map_or_else(String::new, |v| format!(" ({v})"));
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider: ProviderId::Claude,
-                        success: true,
-                        status,
-                        message: format!("{ok_prefix} {}{ver}", ProviderId::Claude.display_name()),
-                    });
-                }
-                Err(err) => {
-                    let _ = tx.send_blocking(CliTaskEvent::LogLine {
-                        provider: ProviderId::Claude,
-                        line: err.clone(),
-                    });
-                    let _ = tx.send_blocking(CliTaskEvent::Finished {
-                        provider: ProviderId::Claude,
-                        success: false,
-                        status,
-                        message: format!("{err_prefix}: {err}"),
-                    });
-                }
-            }
-        });
-    if let Err(err) = started {
-        report_not_started(ProviderId::Claude, labels.1, &err, &failed);
-    }
+    task_runner::spawn_standalone_install(
+        ProviderId::Claude,
+        custom_override,
+        labels,
+        tx,
+        move |tx| run_standalone_install(installed.as_deref(), tx),
+    );
 }
 
 fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {

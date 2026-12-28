@@ -268,13 +268,9 @@ impl DelegationOutcome {
     #[must_use]
     pub fn failed(target: &ResolvedTarget, error: impl Into<String>) -> Self {
         Self {
-            status: DelegationStatus::Failed,
             agent: target.label(),
             target: target.id.clone(),
-            answer: None,
-            changed_files: Vec::new(),
-            error: Some(error.into()),
-            details: RunDetails::default(),
+            ..Self::rejected(error)
         }
     }
 

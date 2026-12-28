@@ -40,6 +40,7 @@ pub use tool_call::{
     McpCall, PermissionOption, PermissionOptionKind, PermissionRequest, ToolCallInfo,
     ToolCallStatus, is_safe_workspace_path,
 };
+pub(crate) use tool_call::{has_parent_or_tilde, normalize_lexical_path};
 pub(crate) use usage::parse_reset_epoch_secs;
 pub use usage::{UsageCost, UsageSnapshot, UsageWindow};
 pub use usage_limit::{

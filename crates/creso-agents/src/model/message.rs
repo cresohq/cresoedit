@@ -68,18 +68,10 @@ impl PromptQueue {
     /// Updates queued text in place, preserving its attachments and position.
     /// Returns false if the prompt does not exist or would be empty.
     pub fn edit_text(&mut self, id: u64, text: &str) -> bool {
-        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
-            return false;
-        };
-        let text = text.trim();
-        if text.is_empty() && item.attachments.is_empty() {
-            return false;
-        }
-        if item.text != text {
-            preserve_inline_attachments(&item.text, text, &mut item.attachments);
-        }
-        text.clone_into(&mut item.text);
-        true
+        self.items
+            .iter_mut()
+            .find(|item| item.id == id)
+            .is_some_and(|item| edit_prompt_text(&mut item.text, &mut item.attachments, text))
     }
 
     /// Updates queued text and attachments in place while preserving queue position.
@@ -133,6 +125,24 @@ impl PromptQueue {
     pub fn iter(&self) -> impl Iterator<Item = &QueuedPrompt> {
         self.items.iter()
     }
+}
+
+/// Replaces the text of a waiting prompt and keeps its attachments. Returns `false` and changes
+/// nothing when the prompt would be empty.
+pub(super) fn edit_prompt_text(
+    current: &mut String,
+    attachments: &mut Vec<ContextAttachment>,
+    text: &str,
+) -> bool {
+    let text = text.trim();
+    if text.is_empty() && attachments.is_empty() {
+        return false;
+    }
+    if current != text {
+        preserve_inline_attachments(current, text, attachments);
+    }
+    text.clone_into(current);
+    true
 }
 
 pub(super) fn preserve_inline_attachments(

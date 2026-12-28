@@ -3,6 +3,8 @@
 //! Enables instant Go-to-Definition into `vendor/` packages (e.g. `Psr\Http\Message\ServerRequestInterface`,
 //! TYPO3, Symfony, Laravel) without indexing `vendor/` into memory.
 
+use creso_core::text::strip_prefix_ignore_ascii_case;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -246,18 +248,6 @@ fn normalize_ns_prefix(prefix: &str) -> String {
         clean.to_owned()
     } else {
         format!("{clean}\\")
-    }
-}
-
-fn strip_prefix_ignore_ascii_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
-    if text.len() < prefix.len() {
-        return None;
-    }
-    let head = text.get(..prefix.len())?;
-    if head.eq_ignore_ascii_case(prefix) {
-        text.get(prefix.len()..)
-    } else {
-        None
     }
 }
 

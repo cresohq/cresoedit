@@ -401,29 +401,7 @@ pub(super) fn is_safe_pytest_args(args: &[String]) -> bool {
         "--confcutdir",
     ];
 
-    let mut after_double_dash = false;
-    for arg in args {
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                continue;
-            }
-            if FORBIDDEN_LONG.iter().any(|flag| flag_matches(arg, flag))
-                || short_flags_contain(arg, 'c', "kmrW")
-                || short_flags_contain(arg, 'o', "kmrW")
-                || short_flags_contain(arg, 'p', "kmrW")
-            {
-                return false;
-            }
-            if arg.starts_with('-') {
-                continue;
-            }
-        }
-        if is_external_path_arg(arg) {
-            return false;
-        }
-    }
-    true
+    is_safe_test_args(args, FORBIDDEN_LONG, &['c', 'o', 'p'], "kmrW")
 }
 
 /// Blocks `vitest` / `jest` flags that load arbitrary configs/hooks, write arbitrary output files,
@@ -453,6 +431,18 @@ pub(super) fn is_safe_js_test_args(args: &[String]) -> bool {
         "--preset",
     ];
 
+    is_safe_test_args(args, FORBIDDEN_LONG, &['c', 'r'], "tw")
+}
+
+/// Whether no argument before `--` is one of the forbidden flags and no path leaves the
+/// workspace. `short_with_value` lists the short flags that take the rest of their cluster as
+/// their value.
+fn is_safe_test_args(
+    args: &[String],
+    forbidden_long: &[&str],
+    forbidden_short: &[char],
+    short_with_value: &str,
+) -> bool {
     let mut after_double_dash = false;
     for arg in args {
         if !after_double_dash {
@@ -460,9 +450,10 @@ pub(super) fn is_safe_js_test_args(args: &[String]) -> bool {
                 after_double_dash = true;
                 continue;
             }
-            if FORBIDDEN_LONG.iter().any(|flag| flag_matches(arg, flag))
-                || short_flags_contain(arg, 'c', "tw")
-                || short_flags_contain(arg, 'r', "tw")
+            if forbidden_long.iter().any(|flag| flag_matches(arg, flag))
+                || forbidden_short
+                    .iter()
+                    .any(|flag| short_flags_contain(arg, *flag, short_with_value))
             {
                 return false;
             }

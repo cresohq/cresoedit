@@ -8,9 +8,6 @@ use super::calendar::CivilDate;
 use crate::fallback::FailureKind;
 use crate::settings::PilotProvider;
 
-/// Longest slug taken from the routine name for branch names.
-const MAX_SLUG_CHARS: usize = 40;
-
 /// Providers a run tries in order: the routine's own entry, then the project's Pilot list by
 /// priority (list order within a priority).
 ///
@@ -39,18 +36,7 @@ pub fn chat_title(name: &str, date: CivilDate) -> String {
 /// Branch of a run in its own worktree: `routine/<slug-of-name>-<stamp>`, e.g.
 /// `routine/triage-issues-20261213-0800`, so every run's commits stay on their own branch.
 pub fn branch_name(name: &str, stamp: &str) -> String {
-    let mut slug = String::new();
-    for ch in name.chars().flat_map(char::to_lowercase) {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch);
-        } else if !slug.ends_with('-') && !slug.is_empty() {
-            slug.push('-');
-        }
-        if slug.len() >= MAX_SLUG_CHARS {
-            break;
-        }
-    }
-    let slug = slug.trim_matches('-');
+    let slug = crate::naming::slug(name);
     if slug.is_empty() {
         format!("routine/{stamp}")
     } else {

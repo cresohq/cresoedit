@@ -3,6 +3,8 @@ mod tests;
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::model::has_parent_or_tilde;
+use crate::protocol::json_text::trimmed_text;
 use serde_json::Value;
 
 use crate::{PermissionOption, PermissionOptionKind, PermissionRequest};
@@ -458,17 +460,6 @@ fn merge_relative_and_absolute(left: &Path, right: &Path) -> Option<PathBuf> {
     clean_abs.ends_with(&clean_rel).then_some(clean_abs)
 }
 
-/// Returns `true` if `path` contains a `..` component or starts with a `~` segment.
-fn has_parent_or_tilde(path: &Path) -> bool {
-    if path.components().any(|c| matches!(c, Component::ParentDir)) {
-        return true;
-    }
-    matches!(
-        path.components().find(|c| !matches!(c, Component::CurDir)),
-        Some(Component::Normal(first)) if first.to_string_lossy().starts_with('~')
-    )
-}
-
 /// Strips redundant `.` components without collapsing `..`.
 fn strip_cur_dir(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
@@ -482,11 +473,5 @@ fn strip_cur_dir(path: &Path) -> PathBuf {
 
 /// Returns the first non-empty trimmed string value among `keys` on `value`.
 fn first_non_empty_str<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
-    keys.iter().find_map(|key| {
-        value
-            .get(*key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-    })
+    keys.iter().find_map(|key| trimmed_text(value, key))
 }

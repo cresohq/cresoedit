@@ -55,6 +55,16 @@ impl QuotaProbeSpec {
         }
     }
 
+    /// The provider's folder with its sign-in: the profile's, the one named by the environment
+    /// variable `var`, or `default` in the home folder.
+    fn config_dir(&self, var: &str, default: &str) -> Option<PathBuf> {
+        self.profile
+            .as_ref()
+            .and_then(|profile| profile.config_dir.clone())
+            .or_else(|| http::env_var(&self.extra_env, var).map(PathBuf::from))
+            .or_else(|| dirs::home_dir().map(|home| home.join(default)))
+    }
+
     fn cache_key(&self) -> CacheKey {
         cache_key_for(self.provider, self.profile.as_ref())
     }

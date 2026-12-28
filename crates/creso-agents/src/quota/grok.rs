@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
-use super::http::{HttpJsonResult, env_var, get_json, normalize_reset_value, read_json_file};
+use super::http::{HttpJsonResult, get_json, normalize_reset_value, read_json_file};
 use crate::UsageWindow;
 use crate::model::parse_reset_epoch_secs;
 
@@ -22,7 +22,7 @@ pub(super) struct GrokLogin {
 }
 
 pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
-    let Some(home) = resolve_grok_home(spec) else {
+    let Some(home) = spec.config_dir("GROK_HOME", ".grok") else {
         return ProbeOutcome::Unavailable;
     };
     let Some(login) = load_grok_login(&home) else {
@@ -67,20 +67,6 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
 
     parse_grok_billing(&credits, monthly_payload.as_ref(), &login, now_secs)
         .map_or(ProbeOutcome::Unavailable, ProbeOutcome::Success)
-}
-
-fn resolve_grok_home(spec: &QuotaProbeSpec) -> Option<PathBuf> {
-    if let Some(dir) = spec
-        .profile
-        .as_ref()
-        .and_then(|profile| profile.config_dir.clone())
-    {
-        return Some(dir);
-    }
-    if let Some(configured) = env_var(&spec.extra_env, "GROK_HOME") {
-        return Some(PathBuf::from(configured));
-    }
-    dirs::home_dir().map(|home| home.join(".grok"))
 }
 
 pub(super) fn load_grok_login(home: &Path) -> Option<GrokLogin> {

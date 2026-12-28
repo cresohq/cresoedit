@@ -1,13 +1,11 @@
 //! Cue scanning, ISO-8601/epoch extraction, and relative-duration parsing for quota reset text.
 
+use creso_core::text::strip_prefix_ignore_ascii_case;
 use jiff::ZonedDateTime;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 
-use super::clock::{
-    is_dotted_date_prefix, parse_absolute_clause, parse_timezone_token,
-    strip_prefix_ignore_ascii_case,
-};
+use super::clock::{is_dotted_date_prefix, parse_absolute_clause, parse_timezone_token};
 use super::{USAGE_LIMIT_MAX_WAIT_SECS, is_valid_reset_epoch, now_unix_secs};
 
 /// Parses a quota reset time (Unix seconds) from an agent error or reply relative to `now`.

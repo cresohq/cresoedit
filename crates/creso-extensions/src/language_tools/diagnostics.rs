@@ -3,6 +3,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
+use super::decorations::{shift_end, shift_start};
 use creso_core::Rope;
 use creso_extension_api::language::{Diagnostic, Report};
 
@@ -224,26 +225,6 @@ pub fn check_report(report: &Report, text: &Rope) -> Result<(), &'static str> {
         .colors
         .as_deref()
         .map_or(Ok(()), |colors| super::colors::check_colors(colors, text))
-}
-
-const fn shift_start(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
-    if offset < edit.start {
-        offset
-    } else if offset >= edit.end {
-        offset - (edit.end - edit.start) + new_len
-    } else {
-        edit.start
-    }
-}
-
-const fn shift_end(offset: usize, edit: &Range<usize>, new_len: usize) -> usize {
-    if offset <= edit.start {
-        offset
-    } else if offset >= edit.end {
-        offset - (edit.end - edit.start) + new_len
-    } else {
-        edit.start + new_len
-    }
 }
 
 #[cfg(test)]

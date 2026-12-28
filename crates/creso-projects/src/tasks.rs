@@ -11,6 +11,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use creso_core::child_env::is_valid_name;
 use creso_core::{CoreError, atomic_write};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -296,7 +297,7 @@ fn validate_task(task: &ProjectTask) -> Result<(), TaskError> {
     if task.command.trim().is_empty() {
         return Err(TaskError::EmptyCommand);
     }
-    if let Some(key) = task.env.keys().find(|key| !is_valid_env_key(key)) {
+    if let Some(key) = task.env.keys().find(|key| !is_valid_name(key)) {
         return Err(TaskError::InvalidEnv(key.clone()));
     }
     Ok(())
@@ -304,15 +305,6 @@ fn validate_task(task: &ProjectTask) -> Result<(), TaskError> {
 
 fn same_name(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
-}
-
-/// `true` for portable environment variable names (`[A-Za-z_][A-Za-z0-9_]*`).
-pub fn is_valid_env_key(key: &str) -> bool {
-    let mut chars = key.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Splits the env field into entries at unescaped `;` and newlines, resolving `\;` and `\\`.
@@ -362,7 +354,7 @@ pub fn parse_env_assignments(text: &str) -> Result<BTreeMap<String, String>, Tas
             return Err(TaskError::InvalidEnv(entry.to_owned()));
         };
         let key = key.trim();
-        if !is_valid_env_key(key) {
+        if !is_valid_name(key) {
             return Err(TaskError::InvalidEnv(entry.to_owned()));
         }
         env.insert(key.to_owned(), value.trim().to_owned());

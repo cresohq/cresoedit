@@ -46,6 +46,7 @@ pub mod prompt_skills;
 pub mod remote_settings;
 pub mod search_path;
 pub mod sharing;
+pub mod text;
 pub mod theme;
 pub mod tool_install;
 pub use folder_move::{FolderMove, move_stored_data};

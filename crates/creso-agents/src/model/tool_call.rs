@@ -324,9 +324,11 @@ pub fn is_safe_workspace_path(path: &Path, workspace_root: &Path) -> bool {
 
 /// Rejects NUL bytes, `..` traversal components, and unexpanded leading `~` home prefixes.
 fn has_disallowed_path_syntax(path: &Path) -> bool {
-    if path.to_string_lossy().contains('\0') {
-        return true;
-    }
+    path.to_string_lossy().contains('\0') || has_parent_or_tilde(path)
+}
+
+/// Whether `path` has a `..` or starts in a home folder (`~`).
+pub(crate) fn has_parent_or_tilde(path: &Path) -> bool {
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
         return true;
     }
@@ -337,7 +339,7 @@ fn has_disallowed_path_syntax(path: &Path) -> bool {
 }
 
 /// Lexically normalizes `.` and `..` components without touching the filesystem.
-fn normalize_lexical_path(path: &Path) -> PathBuf {
+pub(crate) fn normalize_lexical_path(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {

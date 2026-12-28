@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::protocol::json_text::trimmed_text;
 use num_traits::AsPrimitive as _;
 use serde_json::{Value, json};
 use tracing::debug;
@@ -225,16 +226,8 @@ pub(super) fn approval_response(elicitation: bool, option_id: &str) -> Value {
     }
 }
 
-pub(super) fn name_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value
-        .get(key)?
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-}
-
 pub(super) fn thread_name(value: &Value) -> Option<&str> {
-    name_field(value, "name").or_else(|| name_field(value, "title"))
+    trimmed_text(value, "name").or_else(|| trimmed_text(value, "title"))
 }
 
 pub(super) fn parse_codex_models(val: &Value) -> Vec<ModelInfo> {

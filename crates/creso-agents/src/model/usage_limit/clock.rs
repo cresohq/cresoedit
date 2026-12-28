@@ -1,5 +1,6 @@
 //! Clock-time, calendar-date, and timezone parsing for quota reset clauses.
 
+use creso_core::text::strip_prefix_ignore_ascii_case;
 use jiff::civil::{Date, Time};
 use jiff::tz::{Offset, TimeZone};
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
@@ -96,13 +97,6 @@ pub(super) fn is_dotted_date_prefix(before_dot: &str) -> bool {
         .next()
         .unwrap_or_default();
     parse_month(word).is_some() || parse_day_of_month(word).is_some()
-}
-
-pub(super) fn strip_prefix_ignore_ascii_case<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
-    let head = s.get(..prefix.len())?;
-    head.eq_ignore_ascii_case(prefix)
-        .then(|| s.get(prefix.len()..))
-        .flatten()
 }
 
 pub(super) fn parse_timezone_token(token: &str) -> Option<TimeZone> {

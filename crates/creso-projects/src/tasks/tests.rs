@@ -199,10 +199,10 @@ fn env_assignments_parse_and_format() -> Result<(), Box<dyn Error>> {
 #[test]
 fn env_key_validation() {
     for key in ["A", "_x", "RUST_LOG", "a1"] {
-        assert!(is_valid_env_key(key), "{key}");
+        assert!(is_valid_name(key), "{key}");
     }
     for key in ["", "1A", "A-B", "A B", "Ä"] {
-        assert!(!is_valid_env_key(key), "{key}");
+        assert!(!is_valid_name(key), "{key}");
     }
 }
 

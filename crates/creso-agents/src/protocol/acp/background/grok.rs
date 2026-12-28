@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::protocol::json_text::trimmed_text;
 use serde_json::{Value, json};
 
 use crate::{BackgroundTask, BackgroundTaskState, ProviderId};
@@ -109,25 +110,27 @@ impl GrokTaskTracker {
     }
 
     fn backgrounded(&mut self, params: &Value, update: &Value) -> Option<BackgroundTask> {
-        let kind = text(update, "kind").or_else(|| text(update, "task_type"));
+        let kind = trimmed_text(update, "kind").or_else(|| trimmed_text(update, "task_type"));
         if kind.is_some_and(|kind| kind != BASH_KIND) {
             return None;
         }
-        let id = text(update, "task_id")?;
+        let id = trimmed_text(update, "task_id")?;
         if self.running.contains_key(id) {
             return None;
         }
-        let command = text(update, "command")?;
+        let command = trimmed_text(update, "command")?;
         let task = BackgroundTask {
             id: id.to_owned(),
-            name: text(update, "description").unwrap_or(command).to_owned(),
+            name: trimmed_text(update, "description")
+                .unwrap_or(command)
+                .to_owned(),
             kind: String::from(BackgroundTask::SHELL_KIND),
             description: command.to_owned(),
             can_stop: true,
             state: BackgroundTaskState::Running,
             output_file: output_file(update),
         };
-        let session_id = text(params, "sessionId").map(ToOwned::to_owned);
+        let session_id = trimmed_text(params, "sessionId").map(ToOwned::to_owned);
         self.running.insert(
             id.to_owned(),
             RunningTask {
@@ -139,7 +142,7 @@ impl GrokTaskTracker {
     }
 
     fn completed(&mut self, snapshot: &Value) -> Option<BackgroundTask> {
-        let id = text(snapshot, "task_id")?;
+        let id = trimmed_text(snapshot, "task_id")?;
         let mut task = self.end(id, final_state(snapshot))?;
         if task.output_file.is_none() {
             task.output_file = output_file(snapshot);
@@ -164,7 +167,7 @@ fn final_state(snapshot: &Value) -> BackgroundTaskState {
         .get("exit_code")
         .and_then(Value::as_i64)
         .is_some_and(|code| code != 0);
-    if failed_exit || text(snapshot, "signal").is_some() {
+    if failed_exit || trimmed_text(snapshot, "signal").is_some() {
         BackgroundTaskState::Failed
     } else {
         BackgroundTaskState::Completed
@@ -172,15 +175,7 @@ fn final_state(snapshot: &Value) -> BackgroundTaskState {
 }
 
 fn output_file(value: &Value) -> Option<PathBuf> {
-    text(value, "output_file").map(PathBuf::from)
-}
-
-fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
+    trimmed_text(value, "output_file").map(PathBuf::from)
 }
 
 #[cfg(test)]

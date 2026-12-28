@@ -2,13 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
-/// Longest slug taken from the issue title.
+/// Longest slug taken from an issue title or a routine name.
 const MAX_SLUG_CHARS: usize = 40;
 
-/// `pilot/<number>-<slug-of-title>`.
-pub fn issue_branch_name(number: u64, title: &str) -> String {
+/// `text` as lowercase words joined by `-`, cut to [`MAX_SLUG_CHARS`]; empty when no letter or
+/// digit is left.
+pub(crate) fn slug(text: &str) -> String {
     let mut slug = String::new();
-    for ch in title.chars().flat_map(char::to_lowercase) {
+    for ch in text.chars().flat_map(char::to_lowercase) {
         if ch.is_ascii_alphanumeric() {
             slug.push(ch);
         } else if !slug.ends_with('-') && !slug.is_empty() {
@@ -18,7 +19,12 @@ pub fn issue_branch_name(number: u64, title: &str) -> String {
             break;
         }
     }
-    let slug = slug.trim_matches('-');
+    slug.trim_matches('-').to_owned()
+}
+
+/// `pilot/<number>-<slug-of-title>`.
+pub fn issue_branch_name(number: u64, title: &str) -> String {
+    let slug = slug(title);
     if slug.is_empty() {
         format!("pilot/{number}")
     } else {
