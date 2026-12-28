@@ -20,7 +20,7 @@ use crate::git_panel::ActiveDiffView;
 pub(crate) use live::live_diff_content_fingerprint;
 use live::{
     LiveDiffApply, LiveDiffRecompute, LiveDiffTarget, apply_hunk_in, decoded_diff,
-    live_diff_apply_decision, same_live_diff_target,
+    live_diff_apply_decision, new_refresh_failure, same_live_diff_target,
 };
 
 impl CresoWorkspace {
@@ -71,6 +71,7 @@ impl CresoWorkspace {
                                     untracked,
                                     commit_rev: None,
                                     content_fingerprint: image_diff_content_fingerprint(&bytes),
+                                    refresh_failed: false,
                                     hunks: Vec::new(),
                                     encoding: TextEncoding::Utf8,
                                     state: None,
@@ -117,6 +118,7 @@ impl CresoWorkspace {
                                 untracked,
                                 commit_rev: None,
                                 content_fingerprint,
+                                refresh_failed: false,
                                 hunks,
                                 encoding,
                                 state: Some(state),
@@ -168,7 +170,7 @@ impl CresoWorkspace {
                                 LiveDiffRecompute::Gone
                             }
                             Ok(bytes) => LiveDiffRecompute::Image(bytes),
-                            Err(_) => LiveDiffRecompute::Unavailable,
+                            Err(err) => LiveDiffRecompute::Unavailable(err.to_string()),
                         };
                         (recompute, TextEncoding::Utf8)
                     } else {
@@ -177,7 +179,10 @@ impl CresoWorkspace {
                                 (LiveDiffRecompute::Gone, encoding)
                             }
                             Ok((patch, encoding)) => (LiveDiffRecompute::Patch(patch), encoding),
-                            Err(_) => (LiveDiffRecompute::Unavailable, TextEncoding::Utf8),
+                            Err(err) => (
+                                LiveDiffRecompute::Unavailable(err.to_string()),
+                                TextEncoding::Utf8,
+                            ),
                         }
                     }
                 })
@@ -207,11 +212,24 @@ impl CresoWorkspace {
         encoding: TextEncoding,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(fingerprint) = self.git.active_diff.as_ref().and_then(|diff| {
-            same_live_diff_target(diff, target).then_some(diff.content_fingerprint)
-        }) else {
+        let Some(diff) = self
+            .git
+            .active_diff
+            .as_mut()
+            .filter(|diff| same_live_diff_target(diff, target))
+        else {
             return;
         };
+        let fingerprint = diff.content_fingerprint;
+        if let Some(reason) = new_refresh_failure(&mut diff.refresh_failed, recomputed) {
+            tracing::warn!(reason, "Could not refresh the open diff");
+            self.set_error(tr!(
+                "git.git_diff.the_open_diff_is_out_of_date",
+                rel_path = target.rel_path,
+                reason
+            ));
+            cx.notify();
+        }
 
         match live_diff_apply_decision(fingerprint, recomputed) {
             LiveDiffApply::Keep => {}
@@ -230,7 +248,7 @@ impl CresoWorkspace {
                 LiveDiffRecompute::Image(bytes) => {
                     self.replace_live_image_diff(target.rel_path, bytes.clone(), cx);
                 }
-                LiveDiffRecompute::Unavailable | LiveDiffRecompute::Gone => {}
+                LiveDiffRecompute::Unavailable(_) | LiveDiffRecompute::Gone => {}
             },
         }
     }
@@ -476,6 +494,7 @@ impl CresoWorkspace {
                                 untracked: false,
                                 commit_rev: Some(rev),
                                 content_fingerprint: live_diff_content_fingerprint(&patch),
+                                refresh_failed: false,
                                 hunks: Vec::new(),
                                 encoding: TextEncoding::Utf8,
                                 state: Some(state),

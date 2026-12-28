@@ -55,6 +55,7 @@ fn assert_noticed(repo: &GitRepo, change: impl FnOnce() -> TestResult) -> TestRe
             branches: repo.branches()?,
             history: repo.log_graph(super::HISTORY_LIMIT)?,
             stashes: repo.stash_list()?,
+            problem: None,
         }
     );
     Ok(())
@@ -161,5 +162,28 @@ fn unknown_layouts_are_left_to_git() -> TestResult {
     fs::write(temp.path().join(".git"), "gitdir: missing\n")?;
     assert_eq!(GitDirs::of(temp.path()), None);
     assert_eq!(GitDirs::of(Path::new("ssh://devbox/srv/app")), None);
+    Ok(())
+}
+
+/// A branch list that cannot be read is empty like one without branches, so the reason comes
+/// along, and the next call asks Git again.
+#[test]
+fn an_unreadable_part_names_its_reason_and_is_not_remembered() -> TestResult {
+    let temp = tempdir()?;
+    let root = temp.path().join("main");
+    init(&root)?;
+    let repo = GitRepo::discover(&root)?;
+    assert_eq!(repo.refs_overview().problem, None);
+
+    let head = root.join(".git/HEAD");
+    let before = fs::read(&head)?;
+    fs::write(&head, "damaged\n")?;
+    let broken = repo.refs_overview();
+    assert_eq!(broken.branches, []);
+    assert!(broken.problem.is_some());
+
+    fs::write(&head, before)?;
+    let fixed = repo.refs_overview();
+    assert_eq!((fixed.branches.len(), fixed.problem), (1, None));
     Ok(())
 }

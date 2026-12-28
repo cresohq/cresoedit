@@ -354,7 +354,11 @@ impl ActionsView {
         self.input_fields.clear();
         let task = cx.background_executor().spawn(async move {
             let workflows = gh.list_workflows(&repo).map_err(|err| err.to_string())?;
-            let default_branch = gh.repo_info().ok().map(|info| info.default_branch);
+            let default_branch = gh
+                .repo_info()
+                .inspect_err(|err| tracing::warn!(%err, "Could not read the default branch"))
+                .ok()
+                .map(|info| info.default_branch);
             Ok((workflows, default_branch))
         });
         cx.spawn_in(window, async move |this, cx| {

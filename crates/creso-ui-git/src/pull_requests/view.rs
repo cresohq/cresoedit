@@ -260,9 +260,10 @@ impl PullRequestsView {
         };
         let task = cx.background_executor().spawn(async move {
             let detail: Result<PullRequestDetail, GhError> = gh.pr_detail(number);
-            detail
-                .map(|detail| (detail, gh.pr_diff(number).ok()))
-                .map_err(|err| err.to_string())
+            detail.map_err(|err| err.to_string()).map(|detail| {
+                let diff = gh.pr_diff(number).map_err(|err| err.to_string());
+                (detail, diff)
+            })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;

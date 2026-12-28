@@ -71,6 +71,8 @@ check_out = "签出"
 checks = "检查（{count}）"
 close_the_log = "关闭日志"
 comment = "评论"
+could_not_load_the_changes = "无法加载文件的更改：{err}"
+could_not_load_the_comments_on_the = "无法加载代码上的评论：{err}"
 could_not_load_the_pull_request = "无法加载拉取请求：{err}"
 could_not_load_the_run = "无法加载此次运行：{err}"
 delete_branch_after_merge = "合并后删除分支"
@@ -189,6 +191,7 @@ git_image_diff_failed = "Git 图片 diff 失败：{err}"
 git_show_failed = "git show 失败：{err}"
 in = "{verb}：{rel_path}"
 no_differences_for = "{rel_path} 没有差异"
+the_open_diff_is_out_of_date = "无法刷新 {rel_path} 当前打开的差异，内容可能已过时：{reason}"
 no_hunk_available_for_this_view = "此视图没有可用的更改块"
 no_hunk_found_for_selection = "所选内容中没有更改块"
 staged_hunk = "已暂存更改块"
@@ -198,6 +201,7 @@ unstaged_hunk = "已取消暂存更改块"
 
 [git_ops]
 applied_stash = "已应用 stash@{{index}}"
+could_not_set_the_profile = "无法为此仓库设置 Git 身份，提交可能会使用其他名称：{err}"
 deleted_branch = "已删除分支“{branch}”"
 deleted_remote_branch = "已删除远程分支“{remote_branch}”"
 discarded = "已放弃更改：{path}"
@@ -401,6 +405,7 @@ this_project_is_not_a_git = "此项目不是 Git 仓库。"
 updated = "{author} · {head} → {base} · 更新于 {updated_at}"
 
 [refresh]
+could_not_read_the_repository = "Git 面板的内容已过时。Git 无法读取仓库：{reason}"
 waiting_for_git = "正在等待 Git…"
 
 [review]

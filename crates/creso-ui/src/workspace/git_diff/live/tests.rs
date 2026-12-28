@@ -6,7 +6,7 @@ use creso_core::{DecodedText, TextEncoding};
 
 use super::{
     LiveDiffApply, LiveDiffRecompute, decode_diff_bytes, live_diff_apply_decision,
-    live_diff_content_fingerprint,
+    live_diff_content_fingerprint, new_refresh_failure,
 };
 
 fn shown(text: &str, encoding: TextEncoding) -> DecodedText {
@@ -58,12 +58,32 @@ fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
     let patch = String::from("diff --git a/a b/a\n+one\n");
     let fingerprint = live_diff_content_fingerprint(&patch);
     assert_eq!(
-        live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Unavailable),
+        live_diff_apply_decision(
+            fingerprint,
+            &LiveDiffRecompute::Unavailable(String::from("no access"))
+        ),
         LiveDiffApply::Keep
     );
     assert_eq!(
         live_diff_apply_decision(fingerprint, &LiveDiffRecompute::Patch(patch)),
         LiveDiffApply::Keep
+    );
+}
+
+#[test]
+fn a_failing_refresh_is_reported_once_until_it_works_again() {
+    let failure = LiveDiffRecompute::Unavailable(String::from("no access"));
+    let mut failed = false;
+    assert_eq!(
+        new_refresh_failure(&mut failed, &failure),
+        Some("no access")
+    );
+    assert_eq!(new_refresh_failure(&mut failed, &failure), None);
+    let fresh = LiveDiffRecompute::Patch(String::from("new"));
+    assert_eq!(new_refresh_failure(&mut failed, &fresh), None);
+    assert_eq!(
+        new_refresh_failure(&mut failed, &failure),
+        Some("no access")
     );
 }
 

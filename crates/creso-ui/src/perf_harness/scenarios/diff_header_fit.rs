@@ -59,6 +59,7 @@ fn diff_header_keeps_its_buttons_reachable(cx: &TestAppContext) {
             untracked: false,
             commit_rev: None,
             content_fingerprint: 0,
+            refresh_failed: false,
             hunks: creso_git::parse_unified_hunks(PATCH),
             encoding: creso_core::TextEncoding::Utf8,
             state: Some(state),

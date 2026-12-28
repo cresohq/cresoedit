@@ -21,8 +21,8 @@ pub(crate) fn live_diff_content_fingerprint(content: &str) -> u64 {
 /// Recomputed working-tree / index content for an open live diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LiveDiffRecompute {
-    /// Transient read/diff failure — keep the current pane.
-    Unavailable,
+    /// Git or the file could not be read, for this reason: keep the current pane.
+    Unavailable(String),
     /// Path no longer differs.
     Gone,
     /// Fresh unified diff patch for staged/unstaged/untracked views.
@@ -45,7 +45,7 @@ pub(crate) fn live_diff_apply_decision(
     source: &LiveDiffRecompute,
 ) -> LiveDiffApply {
     match source {
-        LiveDiffRecompute::Unavailable => LiveDiffApply::Keep,
+        LiveDiffRecompute::Unavailable(_) => LiveDiffApply::Keep,
         LiveDiffRecompute::Gone => LiveDiffApply::Close,
         LiveDiffRecompute::Patch(content) => {
             if live_diff_content_fingerprint(content) == current_fingerprint {
@@ -64,6 +64,20 @@ pub(crate) fn live_diff_apply_decision(
             }
         }
     }
+}
+
+/// Remembers in `failed` whether the shown diff could not be refreshed. Returns the reason to
+/// tell the user: only for the first of several failures in a row, since every change on disk
+/// starts a refresh.
+pub(super) fn new_refresh_failure<'a>(
+    failed: &mut bool,
+    source: &'a LiveDiffRecompute,
+) -> Option<&'a str> {
+    let LiveDiffRecompute::Unavailable(reason) = source else {
+        *failed = false;
+        return None;
+    };
+    (!std::mem::replace(failed, true)).then_some(reason.as_str())
 }
 
 /// Identity of the live (non-commit) diff currently open in the center pane.

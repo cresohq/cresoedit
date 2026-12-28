@@ -42,7 +42,7 @@ impl PullRequestsView {
                     .child(self.render_actions(cx))
                     .child(self.render_composer(cx))
                     .child(render_description(detail, cx))
-                    .child(Self::render_files(detail, cx))
+                    .child(Self::render_files(detail, &self.model.diff, cx))
                     .child(render_checks(detail, cx))
                     .child(render_conversation(detail, cx));
             }
@@ -315,12 +315,22 @@ impl PullRequestsView {
             )
     }
 
-    fn render_files(detail: &Arc<PullRequestDetail>, cx: &Context<'_, Self>) -> Div {
+    fn render_files(
+        detail: &Arc<PullRequestDetail>,
+        diff: &Loadable<Arc<str>>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let theme = cx.theme();
         let mut section = div().flex().flex_col().gap_0p5().child(section_title(
             tr!("git.detail.files", count = detail.files.len()),
             cx,
         ));
+        if let Loadable::Failed(err) = diff {
+            section = section.child(render_gap(
+                tr!("git.detail.could_not_load_the_changes", err),
+                cx,
+            ));
+        }
         for (index, file) in detail.files.iter().enumerate() {
             let path = file.path.clone();
             section = section.child(
@@ -394,6 +404,14 @@ fn render_checks(detail: &PullRequestDetail, cx: &App) -> Div {
     section
 }
 
+/// Says that a part of the pull request is missing.
+fn render_gap(message: String, cx: &App) -> Div {
+    div()
+        .text_xs()
+        .text_color(cx.theme().warning)
+        .child(message)
+}
+
 fn render_conversation(detail: &PullRequestDetail, cx: &App) -> Div {
     let theme = cx.theme();
     let count = detail.reviews.len() + detail.comments.len();
@@ -402,6 +420,12 @@ fn render_conversation(detail: &PullRequestDetail, cx: &App) -> Div {
         .flex_col()
         .gap_1p5()
         .child(section_title(tr!("git.detail.reviews_comments", count), cx));
+    if let Some(err) = &detail.inline_comments_error {
+        section = section.child(render_gap(
+            tr!("git.detail.could_not_load_the_comments_on_the", err),
+            cx,
+        ));
+    }
     let number = detail.summary.number;
     let entry = |key: usize, meta: String, body: &str| {
         card(cx)

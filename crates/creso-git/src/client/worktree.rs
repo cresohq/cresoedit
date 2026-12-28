@@ -1,6 +1,5 @@
 use super::{GitRepo, literal_pathspec};
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Component, Path};
 
 use crate::GitError;
@@ -243,8 +242,7 @@ impl GitRepo {
         untracked: bool,
     ) -> Result<ImageDiffBytes, GitError> {
         if untracked {
-            let full = self.root.join(rel_path);
-            let new = super::remote::read_file(&full).ok();
+            let new = working_tree_bytes(&self.root.join(rel_path))?;
             return Ok(ImageDiffBytes { old: None, new });
         }
 
@@ -258,14 +256,7 @@ impl GitRepo {
             Some(bytes) => Some(bytes),
             None => self.show_blob_bytes(&format!("HEAD:{rel_path}"))?,
         };
-        let full = self.root.join(rel_path);
-        let new = if creso_ssh::is_remote(&full) {
-            super::remote::read_file(&full).ok()
-        } else if full.is_file() {
-            Some(fs::read(&full)?)
-        } else {
-            None
-        };
+        let new = working_tree_bytes(&self.root.join(rel_path))?;
         Ok(ImageDiffBytes { old, new })
     }
 
@@ -454,6 +445,15 @@ impl GitRepo {
                 && self.show_blob_bytes(&format!(":{rel_path}"))?.is_none()
                 || adds_every_line && self.head_file_bytes(rel_path)?.is_none()),
         }
+    }
+}
+
+/// The bytes of a working-tree file, or `None` when there is no such file.
+fn working_tree_bytes(path: &Path) -> Result<Option<Vec<u8>>, GitError> {
+    match super::remote::read_file(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(_) if !super::remote::exists(path) || path.is_dir() => Ok(None),
+        Err(err) => Err(err.into()),
     }
 }
 

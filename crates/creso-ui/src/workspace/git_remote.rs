@@ -112,7 +112,13 @@ impl CresoWorkspace {
         cx.spawn_in(window, async move |this, cx| {
             let maybe_rebased = cx
                 .background_executor()
-                .spawn(async move { repo.check_if_maybe_rebased(&branch_check).unwrap_or(false) })
+                .spawn(async move {
+                    repo.check_if_maybe_rebased(&branch_check)
+                        .inspect_err(|err| {
+                            tracing::warn!(%err, "Could not check whether the branch was rebased");
+                        })
+                        .unwrap_or(false)
+                })
                 .await;
             let _ = this.update_in(cx, |ws, window, cx| {
                 if !ws.has_git_repo(&root) {

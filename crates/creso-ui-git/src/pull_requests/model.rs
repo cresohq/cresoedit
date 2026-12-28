@@ -116,7 +116,7 @@ pub struct PrViewModel {
     pub selected: Option<u64>,
     pub detail: Loadable<Arc<PullRequestDetail>>,
     /// Unified diff of the selected PR, loaded with the detail.
-    pub diff: Option<Arc<str>>,
+    pub diff: Loadable<Arc<str>>,
     notice: Option<Notice>,
     pub merge_method: MergeMethod,
     pub delete_branch: bool,
@@ -161,7 +161,7 @@ impl PrViewModel {
         self.list = Loadable::Idle;
         self.selected = None;
         self.detail = Loadable::Idle;
-        self.diff = None;
+        self.diff = Loadable::Idle;
         self.notice = None;
         self.merge_method = MergeMethod::default();
         self.delete_branch = false;
@@ -233,7 +233,7 @@ impl PrViewModel {
     pub fn select(&mut self, number: u64) -> u64 {
         if self.selected != Some(number) {
             self.notice = None;
-            self.diff = None;
+            self.diff = Loadable::Idle;
         }
         self.selected = Some(number);
         self.detail = Loadable::Loading;
@@ -245,7 +245,7 @@ impl PrViewModel {
     pub fn deselect(&mut self) {
         self.selected = None;
         self.detail = Loadable::Idle;
-        self.diff = None;
+        self.diff = Loadable::Idle;
         self.notice = None;
         self.detail_generation += 1;
     }
@@ -254,7 +254,7 @@ impl PrViewModel {
     pub fn apply_detail(
         &mut self,
         generation: u64,
-        result: Result<(PullRequestDetail, Option<String>), String>,
+        result: Result<(PullRequestDetail, Result<String, String>), String>,
     ) -> bool {
         if generation != self.detail_generation {
             return false;
@@ -262,7 +262,8 @@ impl PrViewModel {
         match result {
             Ok((detail, diff)) => {
                 self.detail = Loadable::Ready(Arc::new(detail));
-                self.diff = diff.map(Arc::from);
+                self.diff =
+                    diff.map_or_else(Loadable::Failed, |diff| Loadable::Ready(Arc::from(diff)));
             }
             Err(err) => self.detail = Loadable::Failed(err),
         }
@@ -448,7 +449,7 @@ impl PrViewModel {
 
     /// One file's patch from the loaded diff.
     pub fn file_patch(&self, path: &str) -> Option<String> {
-        let diff = self.diff.as_deref()?;
+        let diff = self.diff.ready()?;
         split_patch_by_file(diff)
             .into_iter()
             .find(|file| file.path == path)
