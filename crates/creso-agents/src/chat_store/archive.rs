@@ -150,6 +150,8 @@ impl ArchivedChat {
                 self.id
             )));
         }
+        // Archived while a subagent worked: it ended with the chat.
+        chat.messages = crate::delegation::settle_interrupted_runs(chat.messages);
         chat.archived = true;
         chat.title.clone_from(&self.title);
         chat.title_locked = self.title_locked;

@@ -176,7 +176,7 @@ pub(in crate::agent_panel) fn background_accent(cx: &creso_kit::App) -> Hsla {
 }
 
 /// Status that replaces "Ready" while the agent still has work in the background:
-/// `Background · 2 tasks · wakes 21:36` or `Waiting · wakes 21:36`.
+/// `Background · 2 tasks · wakes 21:36` or `Waiting · wakes 21:36`. A subagent counts as a task.
 pub(in crate::agent_panel) fn background_status_label(
     work: &BackgroundWork,
     now: SystemTime,
@@ -188,7 +188,7 @@ pub(in crate::agent_panel) fn background_status_label(
             |time| tr!("agents.background.wakes", time),
         )
     });
-    match (work.tasks().len(), wakes) {
+    match (work.running_count(), wakes) {
         (0, None) => None,
         (0, Some(wakes)) => Some(tr!("agents.background.waiting", wakes)),
         (count, wakes) => {

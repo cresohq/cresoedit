@@ -44,6 +44,12 @@ impl AgentSessionState {
         );
     }
 
+    /// The CLI process ended, and with it its background work, wake-up timer, and subagents.
+    pub(crate) fn end_background_work(&mut self) {
+        self.background.clear();
+        creso_agents::stop_orphaned_subagents(&mut self.messages);
+    }
+
     pub(super) fn reset_for_fresh_session(&mut self) {
         self.forget_remote_session();
         self.model_restart = super::ModelRestart::default();
@@ -58,7 +64,7 @@ impl AgentSessionState {
         self.plan_handoff = PlanHandoff::None;
         self.last_error = None;
         self.usage_limit_continue = None;
-        self.background.clear();
+        self.end_background_work();
         self.autonomous_notice = None;
         self.needs_history_handoff = self.has_handoff_history();
         if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {

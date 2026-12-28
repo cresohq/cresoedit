@@ -281,7 +281,7 @@ fn launches_left_unlinked_at_turn_end_take_no_later_work() {
     };
     assert_eq!(router.route(&launch, "root"), Route::Main);
     router.annotate(launch.pointer("/update").unwrap_or(&Value::Null), &mut tool);
-    router.end_turn();
+    router.end_turn(true);
 
     // Without a launch to attach to, the spawn event becomes the block.
     let Route::Launches(updates) = router.route(&spawned, "root") else {

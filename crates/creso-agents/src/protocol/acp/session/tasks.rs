@@ -10,7 +10,7 @@ use crate::protocol::acp::background::{
     ASYNC_TASK_STOP_METHOD, AsyncTaskEvent, TASK_KILL_METHOD, autonomous_stop_reason,
 };
 use crate::protocol::jsonrpc::JsonRpcProcess;
-use crate::{AgentEvent, LocalSessionId};
+use crate::{AgentEvent, LocalSessionId, ToolCallInfo};
 
 /// Interrupts our prompt, or the turn the agent started itself, or ends a stuck turn locally.
 pub(super) fn cancel_acp_turn(
@@ -117,4 +117,35 @@ pub(super) fn forward_async_task_event(
         },
     };
     let _ = event_tx.send_blocking(event);
+}
+
+pub(super) fn forward_tool_calls(
+    local_id: LocalSessionId,
+    tool_calls: impl IntoIterator<Item = ToolCallInfo>,
+    event_tx: &Sender<AgentEvent>,
+) {
+    for tool_call in tool_calls {
+        let _ = event_tx.send_blocking(AgentEvent::ToolCallUpdated {
+            local_id,
+            tool_call,
+        });
+    }
+}
+
+/// A prompt was answered with `result` (`None`: it failed): the subagents that only end with
+/// the turn end.
+pub(super) fn end_subagent_turn(
+    local_id: LocalSessionId,
+    result: Option<&Value>,
+    state: &mut AcpEventLoopState,
+    event_tx: &Sender<AgentEvent>,
+) {
+    let stop_reason = result
+        .and_then(|result| result.get("stopReason"))
+        .and_then(Value::as_str);
+    let finished = result.is_some() && !matches!(stop_reason, Some("cancelled" | "canceled"));
+    forward_tool_calls(local_id, state.subagents.end_turn(finished), event_tx);
+    if !state.prompts_in_flight.is_empty() {
+        state.subagents.begin_turn();
+    }
 }

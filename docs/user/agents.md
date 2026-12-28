@@ -116,7 +116,7 @@ Permission and plan requests appear in the chat; you can also answer them from y
 
 ## Background work and wake-ups
 
-When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work.
+When Claude schedules a wake-up or starts background work, its chat keeps running and shows when it wakes up or what still runs. The wake-up time is the one Claude names for its wake-up, shown in your local time. **Stop** next to the wake-up time cancels it. Switching projects does not end that work. Subagents that go on in the background count as well.
 
 While only such work is left, the chat's status is **Background** instead of Ready or Idle, also in the Remote Companion. The status bar then shows how many chats work in the background, for example `✦ AI (1 background)`, unless another chat is working or needs an approval.
 
@@ -146,6 +146,8 @@ Ask a follow-up within ten minutes of a successful run to reuse that subagent’
 All subagents share the project folder. Give parallel editors separate files and check their results. The chat receives a warning if concurrent runs report edits to the same file. Writable agents follow the chat’s approval mode and ask for permission in the chat. Subagents cannot delegate further. Stop one with **■** on its card or stop the chat’s turn to cancel its active tasks.
 
 A subagent card's status reads **Queued**, **Running**, **Done**, **Failed** (an error or the time limit), **Stopped** (stopped with its ■ button, with the chat's Stop button, or by its provider), or **Skipped**. **Skipped** means no agent could run the task, for example because every agent with that role is in its usage limit. The card shows the reason (such as "No agent ready for `review`: Codex · Work (Usage limit, resets at 14:30)"). The chat's agent then does the task itself, with its own subagent if it wants, and tells you the cross-provider review was skipped. The Remote Companion shows the same status.
+
+**Background subagents of the provider itself.** Claude, for example, can start a subagent and go on without waiting for it. The subagent stays in the strip above the message box, and its card shows **Running**, until it is done, also between its tool calls and after the main answer has ended. Then the card shows **Done**, **Failed**, or **Stopped**. If the agent gives it more work, its card shows **Running** again. When the agent's process ends, for example because you close CresoEdit, subagents that were still working show **Stopped**. Antigravity, Cursor, and OpenCode do not report when a background subagent ends, so CresoEdit shows it as **Running** until the agent's turn ends.
 
 ## MCP servers
 

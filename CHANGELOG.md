@@ -43,6 +43,7 @@ announcement start with these bullets.
   - A CLI installation, a chat, or a search for references that cannot start or stops halfway says so instead of waiting forever.
   - `cresocli` skips a line you type that is not UTF-8 text and says so, instead of ending the chat.
 - **Paired phones:** if the list of paired devices is damaged, CresoEdit keeps a copy of it (`remote-devices.unreadable.json`) before you pair again.
+- **Background subagents stay visible while they work:** a subagent that Claude, Copilot, or another agent runs in the background no longer disappears from the strip above the message box between its tool calls, and its card shows **Running** until it is done, failed, or stopped, also after the main answer has ended. The Remote Companion shows the same status.
 - **More causes in the log:** many errors that left no trace before are now in the log with their cause.
 
 ## 4.6.0

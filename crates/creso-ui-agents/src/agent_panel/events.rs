@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use creso_agents::{
     AgentEvent, AgentPlan, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
-    PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ToolCallInfo,
+    PermissionOptionKind, PermissionRequest, PlanDecision, PlanTodo, ProviderId, ToolCallInfo,
     clamp_chat_title, place_in_launch_message,
 };
 
@@ -401,6 +401,10 @@ fn apply_todos(session: &mut AgentSessionState, todos: Vec<PlanTodo>, merge: boo
 }
 
 fn apply_tool_call(session: &mut AgentSessionState, incoming: ToolCallInfo) {
+    // Codex and Grok are not known to report an end after every start.
+    if !matches!(session.provider, ProviderId::Codex | ProviderId::Grok) {
+        session.background.observe_subagent(&incoming);
+    }
     mark_text_break(session);
     // A tool that ran when a message was steered in stays above that message.
     if let Some(existing) = session.steered_turn_tool_call(&incoming.call_id) {
@@ -491,8 +495,7 @@ pub fn mark_exited(session: &mut AgentSessionState) {
     session.hub_connected = false;
     session.settle_model_restart();
     session.send_now = None;
-    // Background work and wake-ups end with the CLI process.
-    session.background.clear();
+    session.end_background_work();
     session.autonomous_notice = None;
     // The CLI that would answer pending steers is gone: send them as normal prompts later.
     session.requeue_pending_steers();

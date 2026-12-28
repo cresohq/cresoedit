@@ -1,7 +1,7 @@
 //! Background work that outlives a prompt turn, as the Claude ACP adapter reports it.
 //!
 //! - `async_task_*` session updates (AIR `asyncTasks` capability): background shell commands,
-//!   monitors, subagents, and the "turn" task that marks a turn Claude Code started on its own.
+//!   monitors, and the "turn" task that marks a turn Claude Code started on its own.
 //! - `ScheduleWakeup` tool calls: a wake-up the agent set for itself.
 //!
 //! Other agents' background shell commands are read from their own tool calls ([`shells`]), and
@@ -23,6 +23,7 @@ pub(super) use self::grok::{
 use self::output::{OUTPUT_SUFFIX, output_file_field, task_output_paths};
 pub(super) use self::shells::ShellTaskTracker;
 use super::mapping::acp_update_kind;
+use super::subagents::{claude_raw_messages, copilot_client_meta};
 use crate::mcp::acp_mcp_servers;
 use crate::{
     AutonomousTurnCause, BackgroundTask, BackgroundTaskState, McpServer, ProviderId,
@@ -47,16 +48,19 @@ const MAX_UNCLAIMED_OUTPUTS: usize = 32;
 /// Client capabilities sent in ACP `initialize`.
 ///
 /// The Claude adapter publishes background tasks and agent-started turns only to a client that
-/// declares the AIR `asyncTasks` capability (`_meta.jetbrains.air`).
+/// declares the AIR `asyncTasks` capability (`_meta.jetbrains.air`), and Copilot its subagent
+/// events only to one that names them.
 pub(super) fn acp_client_capabilities(provider: ProviderId) -> Value {
     let mut capabilities = json!({ "fs": { "readTextFile": false, "writeTextFile": false } });
-    if provider == ProviderId::Claude
-        && let Some(object) = capabilities.as_object_mut()
-    {
-        object.insert(
-            String::from("_meta"),
-            json!({ "jetbrains": { "air": { "version": 1, "capabilities": ["asyncTasks"] } } }),
-        );
+    let meta = match provider {
+        ProviderId::Claude => {
+            json!({ "jetbrains": { "air": { "version": 1, "capabilities": ["asyncTasks"] } } })
+        }
+        ProviderId::Copilot => copilot_client_meta(),
+        _ => return capabilities,
+    };
+    if let Some(object) = capabilities.as_object_mut() {
+        object.insert(String::from("_meta"), meta);
     }
     capabilities
 }
@@ -69,7 +73,8 @@ pub(super) const WAKEUP_FALLBACK_INSTRUCTION: &str = "If you schedule a wake-up 
 ///
 /// For Claude they append [`WAKEUP_FALLBACK_INSTRUCTION`] to the system prompt through the
 /// adapter's `_meta.systemPrompt` extension; a loaded session gets it again, as the adapter
-/// starts a new Claude Code process for it. A `oneshot` Claude session (commit message, inline
+/// starts a new Claude Code process for it. They also ask for the messages that tell when a
+/// subagent starts and ends. A `oneshot` Claude session (commit message, inline
 /// edit) also turns off Claude Code's built-in tools (`_meta.disableBuiltInTools`), so it can
 /// neither write files nor run commands, and gets no MCP servers.
 pub(super) fn acp_session_params(
@@ -87,8 +92,13 @@ pub(super) fn acp_session_params(
         }
         if provider == ProviderId::Claude {
             let mut meta = json!({ "systemPrompt": { "append": WAKEUP_FALLBACK_INSTRUCTION } });
-            if oneshot && let Some(meta) = meta.as_object_mut() {
-                meta.insert(String::from("disableBuiltInTools"), json!(true));
+            if let Some(meta) = meta.as_object_mut() {
+                if oneshot {
+                    meta.insert(String::from("disableBuiltInTools"), json!(true));
+                } else {
+                    let messages = json!({ "emitRawSDKMessages": claude_raw_messages() });
+                    meta.insert(String::from("claudeCode"), messages);
+                }
             }
             object.insert(String::from("_meta"), meta);
         }

@@ -380,14 +380,15 @@ fn hash_session_remote_state(session: &AgentSessionState, hasher: &mut DefaultHa
     hash_background_remote_state(&session.background, hasher);
 }
 
-/// Hashes what the companion shows of background work: a task starting, changing, or ending, or
+/// Hashes what the companion shows of background work: a task or subagent starting, changing, or ending, or
 /// the wake-up changing or expiring. A task's output never reaches the hash.
 fn hash_background_remote_state(work: &BackgroundWork, hasher: &mut DefaultHasher) {
-    if work.is_empty() {
+    if work.is_empty() && !work.is_running() {
         0_u8.hash(hasher);
         return;
     }
     1_u8.hash(hasher);
+    work.running_count().hash(hasher);
     work.tasks().len().hash(hasher);
     for task in work.tasks() {
         task.id.hash(hasher);
@@ -491,7 +492,7 @@ fn session_to_chat_detail(
         message_count: st.messages.len(),
         updated_at_secs,
         last_error: st.last_error.clone(),
-        background_task_count: background_tasks.len(),
+        background_task_count: st.background.running_count(),
         background_wakeup: BackgroundWakeupDto::from_work(&st.background, SystemTime::now()),
         usage_limit_continue_at_secs: st
             .usage_limit_continue

@@ -51,7 +51,7 @@ pub struct ChatSummaryDto {
     pub updated_at_secs: u64,
     /// Last error string if `run_state == Error`.
     pub last_error: Option<String>,
-    /// Number of background tasks the agent still runs (`0` when none or for older hosts).
+    /// Number of background tasks and subagents the agent still runs (`0` when none or for older hosts).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub background_task_count: usize,
     /// Wake-up the agent scheduled for itself, while it is pending.

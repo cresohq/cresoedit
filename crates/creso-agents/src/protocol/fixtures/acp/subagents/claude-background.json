@@ -1,0 +1,795 @@
+[
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Agent"
+     },
+     "jetbrains": {
+      "air": {
+       "version": 1,
+       "subagent": true
+      }
+     }
+    },
+    "toolCallId": "toolu_a",
+    "sessionUpdate": "tool_call",
+    "name": "Agent",
+    "status": "pending",
+    "title": "Task",
+    "kind": "think"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_a",
+    "sessionUpdate": "tool_call_update",
+    "title": "Read f1 then f2"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_a",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {
+     "description": "Read f1 then f2",
+     "prompt": "Do the steps.",
+     "subagent_type": "general-purpose",
+     "run_in_background": true
+    }
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Agent"
+     },
+     "jetbrains": {
+      "air": {
+       "version": 1,
+       "subagent": true
+      }
+     }
+    },
+    "toolCallId": "toolu_b",
+    "sessionUpdate": "tool_call",
+    "name": "Agent",
+    "status": "pending",
+    "title": "Task",
+    "kind": "think"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_b",
+    "sessionUpdate": "tool_call_update",
+    "title": "Run sleep 300"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_b",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {
+     "description": "Run sleep 300",
+     "prompt": "Do the steps.",
+     "subagent_type": "general-purpose",
+     "run_in_background": true
+    }
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "ToolSearch"
+     }
+    },
+    "toolCallId": "toolu_1",
+    "sessionUpdate": "tool_call",
+    "name": "ToolSearch",
+    "status": "pending",
+    "title": "ToolSearch",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_1",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {}
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_1",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "agent_a",
+    "run_id": "run_01",
+    "tool_use_id": "toolu_a",
+    "description": "Read f1 then f2",
+    "subagent_type": "general-purpose",
+    "is_backgrounded": true,
+    "task_type": "local_agent"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "agent_b",
+    "run_id": "run_02",
+    "tool_use_id": "toolu_b",
+    "description": "Run sleep 300",
+    "subagent_type": "general-purpose",
+    "is_backgrounded": true,
+    "task_type": "local_agent"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolResponse": {
+       "status": "async_launched",
+       "isAsync": true
+      }
+     }
+    },
+    "toolCallId": "toolu_a",
+    "sessionUpdate": "tool_call_update"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolResponse": {
+       "status": "async_launched",
+       "isAsync": true
+      }
+     }
+    },
+    "toolCallId": "toolu_b",
+    "sessionUpdate": "tool_call_update"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_a",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_b",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Read",
+      "parentToolUseId": "toolu_a"
+     }
+    },
+    "toolCallId": "toolu_4",
+    "sessionUpdate": "tool_call",
+    "name": "Read",
+    "rawInput": {},
+    "status": "pending",
+    "title": "Read f1.txt",
+    "kind": "read"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_4",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Bash",
+      "parentToolUseId": "toolu_b"
+     },
+     "jetbrains": {
+      "air": {
+       "version": 1,
+       "commandTitle": "Wait for five minutes"
+      }
+     }
+    },
+    "toolCallId": "toolu_5",
+    "sessionUpdate": "tool_call",
+    "name": "Bash",
+    "rawInput": {
+     "command": "sleep 300",
+     "description": "Wait for five minutes"
+    },
+    "status": "pending",
+    "title": "sleep 300",
+    "kind": "execute"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Bash",
+      "parentToolUseId": "toolu_a"
+     },
+     "jetbrains": {
+      "air": {
+       "version": 1,
+       "commandTitle": "Wait six seconds, then print the second file"
+      }
+     }
+    },
+    "toolCallId": "toolu_6",
+    "sessionUpdate": "tool_call",
+    "name": "Bash",
+    "rawInput": {
+     "command": "sleep 6 && cat f2.txt",
+     "description": "Wait six seconds, then print the second file"
+    },
+    "status": "pending",
+    "title": "sleep 6 && cat f2.txt",
+    "kind": "execute"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "x7",
+    "run_id": "run_03",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_6",
+    "description": "Wait six seconds, then print the second file",
+    "is_backgrounded": false,
+    "parent_task_id": "agent_a",
+    "task_type": "local_bash"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "x9",
+    "run_id": "run_04",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_5",
+    "description": "Wait for five minutes",
+    "is_backgrounded": false,
+    "parent_task_id": "agent_b",
+    "task_type": "local_bash"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "x7",
+    "run_id": "run_03",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_6",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_6",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "SubagentHandback",
+      "parentToolUseId": "toolu_a"
+     }
+    },
+    "toolCallId": "toolu_11",
+    "sessionUpdate": "tool_call",
+    "name": "SubagentHandback",
+    "rawInput": {
+     "message": "Report."
+    },
+    "status": "pending",
+    "title": "SubagentHandback",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_11",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_updated",
+    "task_id": "agent_a",
+    "run_id": "run_01",
+    "patch": {
+     "status": "completed"
+    }
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "agent_a",
+    "run_id": "run_01",
+    "description": "Read f1 then f2",
+    "tool_use_id": "toolu_a",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "TaskStop"
+     }
+    },
+    "toolCallId": "toolu_12",
+    "sessionUpdate": "tool_call",
+    "name": "TaskStop",
+    "status": "pending",
+    "title": "TaskStop",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_12",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {
+     "task_id": "agent_b"
+    }
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_updated",
+    "task_id": "agent_b",
+    "run_id": "run_02",
+    "patch": {
+     "status": "killed"
+    }
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "agent_b",
+    "run_id": "run_02",
+    "tool_use_id": "toolu_b",
+    "status": "stopped"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_12",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "x9",
+    "run_id": "run_04",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_5",
+    "status": "stopped"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_5",
+    "sessionUpdate": "tool_call_update",
+    "status": "failed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "ToolSearch"
+     }
+    },
+    "toolCallId": "toolu_13",
+    "sessionUpdate": "tool_call",
+    "name": "ToolSearch",
+    "status": "pending",
+    "title": "ToolSearch",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_13",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {}
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_13",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "SendMessage"
+     }
+    },
+    "toolCallId": "toolu_resume",
+    "sessionUpdate": "tool_call",
+    "name": "SendMessage",
+    "status": "pending",
+    "title": "SendMessage",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_resume",
+    "sessionUpdate": "tool_call_update",
+    "rawInput": {
+     "to": "agent_a",
+     "message": "Report."
+    }
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "agent_a",
+    "run_id": "run_05",
+    "tool_use_id": "toolu_resume",
+    "description": "Read f1 then f2",
+    "subagent_type": "general-purpose",
+    "is_backgrounded": true,
+    "task_type": "local_agent"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_resume",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "Bash",
+      "parentToolUseId": "toolu_a"
+     },
+     "jetbrains": {
+      "air": {
+       "version": 1,
+       "commandTitle": "Wait three seconds, then print the first file"
+      }
+     }
+    },
+    "toolCallId": "toolu_15",
+    "sessionUpdate": "tool_call",
+    "name": "Bash",
+    "rawInput": {
+     "command": "sleep 3 && cat f1.txt",
+     "description": "Wait three seconds, then print the first file"
+    },
+    "status": "pending",
+    "title": "sleep 3 && cat f1.txt",
+    "kind": "execute"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_started",
+    "task_id": "x16",
+    "run_id": "run_06",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_15",
+    "description": "Wait three seconds, then print the first file",
+    "is_backgrounded": false,
+    "parent_task_id": "agent_a",
+    "task_type": "local_bash"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "x16",
+    "run_id": "run_06",
+    "owned_by_subagent": true,
+    "tool_use_id": "toolu_15",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_15",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "_meta": {
+     "claudeCode": {
+      "toolName": "SubagentHandback",
+      "parentToolUseId": "toolu_a"
+     }
+    },
+    "toolCallId": "toolu_18",
+    "sessionUpdate": "tool_call",
+    "name": "SubagentHandback",
+    "rawInput": {
+     "message": "Report."
+    },
+    "status": "pending",
+    "title": "SubagentHandback",
+    "kind": "other"
+   }
+  }
+ },
+ {
+  "method": "session/update",
+  "params": {
+   "sessionId": "root",
+   "update": {
+    "toolCallId": "toolu_18",
+    "sessionUpdate": "tool_call_update",
+    "status": "completed"
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_updated",
+    "task_id": "agent_a",
+    "run_id": "run_05",
+    "patch": {
+     "status": "completed"
+    }
+   }
+  }
+ },
+ {
+  "method": "_claude/sdkMessage",
+  "params": {
+   "sessionId": "root",
+   "message": {
+    "type": "system",
+    "subtype": "task_notification",
+    "task_id": "agent_a",
+    "run_id": "run_05",
+    "description": "Read f1 then f2",
+    "tool_use_id": "toolu_resume",
+    "status": "completed"
+   }
+  }
+ }
+]
