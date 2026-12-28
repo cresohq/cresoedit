@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use creso_agents::delegation::{
     ChildSession, DelegationBook, DelegationHost, DelegationKnowledge, DelegationSession,
-    SessionDelegation, Timer, child_change, fail_child, finish_child_turn, mirror_child_change,
-    on_timer,
+    SessionDelegation, Timer, cancel_runs_of, child_change, dispatch_wake, fail_child,
+    finish_child_turn, mirror_child_change, on_timer, surface_prompt_of,
 };
 use creso_agents::{
     AgentError, AgentEvent, AgentHub, AgentProfilesConfig, AgentRunState, ApprovalMode,
@@ -48,6 +48,7 @@ pub(crate) struct CliSessionRecord {
     pub(crate) messages: Vec<Arc<ChatMessage>>,
     pub(crate) permission: Option<PermissionRequest>,
     pub(crate) delegation: SessionDelegation,
+    pub(crate) pending_prompt: Option<String>,
 }
 
 impl CliSessionRecord {
@@ -75,6 +76,7 @@ impl CliSessionRecord {
             messages: Vec::new(),
             permission: None,
             delegation: SessionDelegation::enabled(delegation_enabled),
+            pending_prompt: None,
         }
     }
 }
@@ -168,7 +170,37 @@ impl DelegationSession for CliSessionRecord {
         &mut self.messages
     }
 
-    fn add_call(&mut self, _call: ToolCallInfo) {}
+    fn add_call(&mut self, call: ToolCallInfo) {
+        for msg in self.messages.iter_mut().rev() {
+            if let Some(existing) = Arc::make_mut(msg)
+                .tool_calls
+                .iter_mut()
+                .find(|tc| tc.call_id == call.call_id)
+            {
+                *existing = call;
+                return;
+            }
+        }
+        if let Some(last) = self.messages.last_mut()
+            && last.role == ChatMessageRole::Assistant
+        {
+            Arc::make_mut(last).tool_calls.push(call);
+            return;
+        }
+        self.messages.push(Arc::new(ChatMessage {
+            id: u64::try_from(self.messages.len() + 1).unwrap_or(1),
+            role: ChatMessageRole::Assistant,
+            text: String::new(),
+            thinking: String::new(),
+            tool_calls: vec![call],
+            context_chips: Vec::new(),
+            checkpoint: None,
+            plan: None,
+            is_streaming: false,
+            created_at_secs: None,
+            provider: Some(self.provider),
+        }));
+    }
 
     fn permission(&self) -> Option<&PermissionRequest> {
         self.permission.as_ref()
@@ -275,8 +307,11 @@ impl<'a> CliDelegationHost<'a> {
             .count()
     }
 
-    /// Cancels and discards all hidden child subagent sessions.
-    pub(crate) fn cancel_all_children(&mut self) -> usize {
+    /// Cancels all delegation runs for `primary_id`, freeing `DelegationBook` slots, and closes
+    /// all hidden child subagent sessions.
+    pub(crate) fn cancel_all_children(&mut self, primary_id: LocalSessionId) -> usize {
+        let project = self.project.clone();
+        cancel_runs_of(self, &project, primary_id);
         let child_ids: Vec<LocalSessionId> = self
             .sessions
             .iter()
@@ -291,6 +326,107 @@ impl<'a> CliDelegationHost<'a> {
         }
         self.timers.clear();
         count
+    }
+
+    /// Updates the primary session record after a provider/profile switch completes.
+    pub(crate) fn sync_primary_session(
+        &mut self,
+        old_id: LocalSessionId,
+        new_id: LocalSessionId,
+        provider: ProviderId,
+        profile_id: Option<String>,
+    ) {
+        if let Some(record) = self.sessions.iter_mut().find(|s| s.local_id == old_id) {
+            record.local_id = new_id;
+            record.provider = provider;
+            record.profile_id = profile_id;
+            record.connected = false;
+            record.turn_running = false;
+            record.permission = None;
+            record.run_state = AgentRunState::Idle;
+        }
+    }
+
+    /// Records whether the primary session has an active turn running.
+    pub(crate) fn set_primary_turn_running(&mut self, local_id: LocalSessionId, running: bool) {
+        if let Some(record) = self.sessions.iter_mut().find(|s| s.local_id == local_id) {
+            record.turn_running = running;
+            if running {
+                record.run_state = AgentRunState::Working;
+            } else if !matches!(
+                record.run_state,
+                AgentRunState::Error | AgentRunState::WaitingForApproval
+            ) {
+                record.run_state = AgentRunState::Idle;
+            }
+        }
+    }
+
+    /// Clears a settled permission prompt on the primary session record.
+    pub(crate) fn settle_primary_permission(&mut self, local_id: LocalSessionId, request_id: &str) {
+        if let Some(record) = self.sessions.iter_mut().find(|s| s.local_id == local_id)
+            && record.settle_permission(request_id)
+            && record.permission.is_none()
+            && record.turn_running
+        {
+            record.run_state = AgentRunState::Working;
+        }
+    }
+
+    /// Mirrors primary session events into its [`CliSessionRecord`] so `continue_task` and wake
+    /// messages see accurate connected/busy/tool-call state.
+    pub(crate) fn handle_primary_event(&mut self, local_id: LocalSessionId, event: &AgentEvent) {
+        let Some(pos) = self.sessions.iter().position(|s| s.local_id == local_id) else {
+            return;
+        };
+        match event {
+            AgentEvent::Connected { .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.connected = true;
+                }
+            }
+            AgentEvent::TextDelta { delta, .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    append_child_text(rec, delta);
+                }
+            }
+            AgentEvent::ToolCallUpdated { tool_call, .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.add_call(tool_call.clone());
+                }
+            }
+            AgentEvent::UsageUpdated { usage, .. } | AgentEvent::AccountUpdated { usage, .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.usage = usage.clone();
+                }
+            }
+            AgentEvent::PermissionRequested { request, .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.permission = Some(request.clone());
+                    rec.run_state = AgentRunState::WaitingForApproval;
+                }
+            }
+            AgentEvent::TurnCompleted { .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.turn_running = false;
+                    rec.permission = None;
+                    if rec.run_state != AgentRunState::Error {
+                        rec.run_state = AgentRunState::Idle;
+                    }
+                }
+                let project = self.project.clone();
+                surface_prompt_of(self, &project, local_id);
+                dispatch_wake(self, &project, local_id);
+            }
+            AgentEvent::Error { message, .. } => {
+                if let Some(rec) = self.sessions.get_mut(pos) {
+                    rec.last_error = Some(message.clone());
+                    rec.run_state = AgentRunState::Error;
+                    rec.turn_running = false;
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Fires any delegation timers whose deadline has passed.
@@ -309,22 +445,26 @@ impl<'a> CliDelegationHost<'a> {
 
     /// Routes an event emitted by a hidden child subagent into `creso_agents::delegation`.
     ///
-    /// Returns a labeled [`AgentEvent::PermissionRequested`] for the primary chat UI when the
-    /// child requests approval so the user sees which agent is asking and replies route back to
-    /// the child session.
+    /// When the child requests permission, returns the **routed**
+    /// [`AgentEvent::PermissionRequested`] placed onto the parent chat record so replies flow
+    /// through `answer_routed_permission` back to the owning child session.
     pub(crate) fn handle_child_event(&mut self, event: &AgentEvent) -> Option<AgentEvent> {
         let child_id = child_event_id(event)?;
         let pos = self.sessions.iter().position(|s| s.local_id == child_id)?;
-        let label = self
+        let parent_chat_id = self
             .sessions
             .get(pos)
-            .map(|s| format!("{} · {}", s.provider.display_name(), s.title));
-        let mut permission_to_surface: Option<PermissionRequest> = None;
+            .and_then(|s| s.delegation.child.as_ref())
+            .map(|link| link.parent_chat_id.clone());
 
         match event {
             AgentEvent::Connected { .. } => {
-                if let Some(child) = self.sessions.get_mut(pos) {
+                let prompt = self.sessions.get_mut(pos).and_then(|child| {
                     child.connected = true;
+                    child.pending_prompt.take()
+                });
+                if let Some(prompt) = prompt {
+                    let _ = self.hub.send_prompt(child_id, prompt, Vec::new());
                 }
             }
             AgentEvent::TextDelta { delta, .. } => {
@@ -347,9 +487,6 @@ impl<'a> CliDelegationHost<'a> {
                     child.permission = Some(request.clone());
                     child.run_state = AgentRunState::WaitingForApproval;
                 }
-                let labeled =
-                    label_child_permission(request.clone(), label.as_deref().unwrap_or("subagent"));
-                permission_to_surface = Some(labeled);
             }
             AgentEvent::TurnCompleted { .. } => {
                 if let Some(child) = self.sessions.get_mut(pos) {
@@ -393,10 +530,20 @@ impl<'a> CliDelegationHost<'a> {
             mirror_child_change(self, &project, child_id, &change);
         }
 
-        permission_to_surface.map(|request| AgentEvent::PermissionRequested {
-            local_id: child_id,
-            request,
-        })
+        if matches!(event, AgentEvent::PermissionRequested { .. })
+            && let Some(parent_chat) = parent_chat_id
+            && let Some(parent) = self
+                .sessions
+                .iter()
+                .find(|s| s.chat_id == parent_chat && !s.hidden)
+            && let Some(routed) = parent.permission.clone()
+        {
+            return Some(AgentEvent::PermissionRequested {
+                local_id: parent.local_id,
+                request: routed,
+            });
+        }
+        None
     }
 }
 
@@ -529,6 +676,7 @@ impl DelegationHost for CliDelegationHost<'_> {
             messages: Vec::new(),
             permission: None,
             delegation: SessionDelegation::default(),
+            pending_prompt: Some(child.prompt),
         };
         self.sessions.push(record);
         Ok(local_id)
@@ -573,18 +721,6 @@ impl DelegationHost for CliDelegationHost<'_> {
     fn clear_timer(&mut self, timer: Timer) {
         self.timers.remove(&timer);
     }
-}
-
-/// Labels a child subagent's permission request so the user sees which agent is asking.
-pub(crate) fn label_child_permission(
-    mut request: PermissionRequest,
-    agent_label: &str,
-) -> PermissionRequest {
-    let prefix = format!("[{agent_label}] ");
-    if !request.title.starts_with(&prefix) {
-        request.title = format!("{prefix}{}", request.title);
-    }
-    request
 }
 
 /// Formats the `/agents` view summary.

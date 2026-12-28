@@ -431,10 +431,18 @@ fn limit_reported_as_a_reply_opens_the_usage_limit_overlay() {
 fn switch_waits_for_the_running_answer() {
     let mut app = test_app();
     let mut hub = creso_agents::AgentHub::new();
+    let profiles = creso_agents::AgentProfilesConfig::default();
+    let mut delegation = crate::delegation::CliDelegationHost::new(
+        &mut hub,
+        std::path::PathBuf::from("/tmp/project"),
+        &profiles,
+        creso_core::agent_delegation::AgentDelegationSettings::default(),
+    );
     let mut local_id = 1;
     let mut pending = Some(super::PendingSwitch {
         new_id: 2,
         provider: ProviderId::Codex,
+        profile_id: None,
         profile_label: String::from("default"),
         model: String::from("default"),
         handoff: crate::switching::HandoffKind::Provider,
@@ -442,8 +450,8 @@ fn switch_waits_for_the_running_answer() {
     });
     app.start_turn();
     let mut step = |app: &mut TuiApp, event: &AgentEvent| {
-        super::handle_agent_message(&mut hub, local_id, &mut pending, app, event);
-        super::finish_ready_switch(&mut hub, &mut local_id, &mut pending, app);
+        super::handle_loop_agent_event(app, &mut delegation, local_id, &mut pending, event);
+        super::finish_ready_switch(&mut delegation, &mut local_id, &mut pending, app);
         local_id
     };
 

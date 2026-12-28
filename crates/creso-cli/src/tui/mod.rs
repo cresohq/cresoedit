@@ -433,22 +433,7 @@ fn dispatch_actions(
             AppAction::RespondPermission {
                 request_id,
                 option_id,
-            } => {
-                if creso_agents::delegation::answer_routed_permission(
-                    delegation,
-                    cwd,
-                    local_id,
-                    &request_id,
-                    option_id.clone(),
-                )
-                .is_none()
-                {
-                    delegation.settle_primary_permission(local_id, &request_id);
-                    let _ = delegation
-                        .hub
-                        .respond_permission(local_id, request_id, option_id);
-                }
-            }
+            } => respond_permission(delegation, cwd, local_id, request_id, option_id),
             AppAction::RespondPlan {
                 request_id,
                 accepted,
@@ -499,18 +484,7 @@ fn dispatch_actions(
                 switch_model(delegation.hub, local_id, &model_id, app);
             }
             AppAction::SetDelegation(enabled) => {
-                if enabled && mcp_bridge.is_none() {
-                    app.delegation_enabled = false;
-                    app.items.push(TranscriptItem::Notice(String::from(
-                        "Delegation tools are only attached at startup. Restart with `creso --delegate` to enable subagents.",
-                    )));
-                } else if let Some(record) = delegation
-                    .sessions
-                    .iter_mut()
-                    .find(|s| s.local_id == local_id)
-                {
-                    record.delegation.enabled = enabled;
-                }
+                set_delegation(delegation, local_id, enabled, mcp_bridge.is_some(), app);
             }
             AppAction::ShowAgents => {
                 let rows = delegation.child_rows();
@@ -522,6 +496,50 @@ fn dispatch_actions(
         }
     }
     false
+}
+
+fn respond_permission(
+    delegation: &mut CliDelegationHost<'_>,
+    cwd: &Path,
+    local_id: LocalSessionId,
+    request_id: String,
+    option_id: String,
+) {
+    if creso_agents::delegation::answer_routed_permission(
+        delegation,
+        cwd,
+        local_id,
+        &request_id,
+        option_id.clone(),
+    )
+    .is_none()
+    {
+        delegation.settle_primary_permission(local_id, &request_id);
+        let _ = delegation
+            .hub
+            .respond_permission(local_id, request_id, option_id);
+    }
+}
+
+fn set_delegation(
+    delegation: &mut CliDelegationHost<'_>,
+    local_id: LocalSessionId,
+    enabled: bool,
+    has_bridge: bool,
+    app: &mut TuiApp,
+) {
+    if enabled && !has_bridge {
+        app.delegation_enabled = false;
+        app.items.push(TranscriptItem::Notice(String::from(
+            "Delegation tools are only attached at startup. Restart with `creso --delegate` to enable subagents.",
+        )));
+    } else if let Some(record) = delegation
+        .sessions
+        .iter_mut()
+        .find(|s| s.local_id == local_id)
+    {
+        record.delegation.enabled = enabled;
+    }
 }
 
 fn switch_model(hub: &AgentHub, local_id: LocalSessionId, model_id: &str, app: &mut TuiApp) {
