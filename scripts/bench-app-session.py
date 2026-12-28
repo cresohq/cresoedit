@@ -246,10 +246,10 @@ class Pointer:
             self.event(2, "II", self.LEFT_BUTTON, state)
             time.sleep(0.05)
 
-    def scroll_up(self) -> None:
-        """One notch of the mouse wheel."""
+    def scroll(self, notches: int) -> None:
+        """Turns the mouse wheel, up when `notches` is negative."""
         self.request(self.POINTER, 5, struct.pack("=I", 0))
-        self.event(7, "Iii", 0, -15 * 256, -1)
+        self.event(7, "Iii", 0, notches * 15 * 256, notches)
 
     def close(self) -> None:
         self.socket.close()

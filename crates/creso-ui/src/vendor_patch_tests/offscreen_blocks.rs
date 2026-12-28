@@ -277,6 +277,63 @@ fn another_code_font_measures_the_blocks_again(cx: &mut TestAppContext) {
     });
 }
 
+/// A host that dropped the state of an answer and makes another one for the same text shows it as
+/// before in the first frame, without laying out the blocks out of view.
+#[gpui_kit::test]
+fn another_state_of_the_same_text_takes_over_the_heights(cx: &mut TestAppContext) {
+    let mut chat = Fixture::open(true, cx);
+    chat.stream(&answer());
+    chat.scroll(2600.0);
+    while chat.shown().code_blocks.is_empty() {
+        chat.scroll(50.0);
+    }
+    let before = chat.shown();
+    let text = chat.text.clone();
+    chat.code_blocks_built.store(0, Ordering::Relaxed);
+    chat.chat.update(&mut chat.cx, |chat, cx| {
+        let measured = chat.answer.read(cx).measured_blocks();
+        chat.answer = cx.new(|cx| {
+            let mut state = TextViewState::markdown(&text, cx);
+            assert!(state.is_parsing(), "the text is parsed in the background");
+            state.finish_parsing(cx);
+            assert!(!state.is_parsing());
+            state.set_measured_blocks(measured);
+            state
+        });
+        cx.notify();
+    });
+    chat.cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let built = chat.code_blocks_built.load(Ordering::Relaxed);
+    assert!((1..SECTIONS / 2).contains(&built), "{built} blocks built");
+    assert_eq!(chat.shown(), before);
+
+    // The result of the background parse, which lands now, changes nothing.
+    chat.cx.run_until_parked();
+    assert!(chat.built_in_next_frame() < SECTIONS / 2);
+    assert_eq!(chat.shown(), before);
+}
+
+/// Heights of a longer text than the state has must not reach past its blocks.
+#[gpui_kit::test]
+fn heights_of_a_longer_text_do_not_break_a_shorter_one(cx: &mut TestAppContext) {
+    let mut chat = Fixture::open(true, cx);
+    chat.stream(&answer());
+    chat.chat.update(&mut chat.cx, |chat, cx| {
+        let measured = chat.answer.read(cx).measured_blocks();
+        chat.answer = cx.new(|cx| {
+            let mut state = TextViewState::markdown(&section(0), cx);
+            state.set_measured_blocks(measured);
+            state
+        });
+        cx.notify();
+    });
+    chat.cx.run_until_parked();
+    assert_eq!(chat.shown().code_blocks.len(), 1);
+}
+
 #[gpui_kit::test]
 fn tab_reaches_every_code_block_from_a_focused_one(cx: &mut TestAppContext) {
     let mut chat = Fixture::open(true, cx);

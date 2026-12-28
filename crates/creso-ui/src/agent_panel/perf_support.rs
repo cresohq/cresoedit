@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use creso_agents::{AgentRunState, ChatMessage, ChatMessageRole};
-use gpui_kit::{BorrowAppContext as _, Context};
+use gpui_kit::component::text::TextViewState;
+use gpui_kit::{App, BorrowAppContext as _, Context, WeakEntity};
 
 use super::{AgentPanelView, AgentSessionState};
 use crate::agent_registry::AgentRegistry;
@@ -55,6 +56,31 @@ impl AgentPanelView {
     /// Appends `count` replies to every chat of this window's project: the first names the
     /// chat, the others are long filler.
     pub(crate) fn add_replies_to_chats_for_perf(&self, count: usize, cx: &mut Context<'_, Self>) {
+        self.add_filler_to_chats_for_perf(count, &"Filler line of a long reply.\n".repeat(20), cx);
+    }
+
+    /// Like [`Self::add_replies_to_chats_for_perf`] with replies too long to be parsed in the
+    /// frame that draws them, so the timeline holds their Markdown.
+    pub(crate) fn add_long_replies_for_perf(&self, count: usize, cx: &mut Context<'_, Self>) {
+        let section = "A paragraph of a long reply.\n\n```rust\nfn step() {}\n```\n\n| a | b |\n\
+                       |---|---|\n| 1 | 2 |\n\n";
+        self.add_filler_to_chats_for_perf(count, &section.repeat(60), cx);
+    }
+
+    /// The Markdown of long replies that the shown chat holds.
+    pub(crate) fn held_markdown_for_perf(&self, cx: &App) -> Vec<WeakEntity<TextViewState>> {
+        let Some(session) = (self.active_agent_session_id(cx))
+            .and_then(|local_id| self.agent_session_ref(local_id, cx))
+        else {
+            return Vec::new();
+        };
+        (session.state.messages.iter())
+            .flat_map(|message| session.ui.timeline.markdown_states(message.id))
+            .map(|(_, state)| state.downgrade())
+            .collect()
+    }
+
+    fn add_filler_to_chats_for_perf(&self, count: usize, filler: &str, cx: &mut Context<'_, Self>) {
         let Some(cwd) = self.state.attached_cwd.clone() else {
             return;
         };
@@ -66,7 +92,7 @@ impl AgentPanelView {
                     let text = if index == 0 {
                         format!("A reply in {}", session.title)
                     } else {
-                        "Filler line of a long reply.\n".repeat(20)
+                        filler.to_owned()
                     };
                     session.messages.push(Arc::new(ChatMessage {
                         id,

@@ -871,6 +871,25 @@ impl ListState {
         self.0.borrow().last_layout_bounds.unwrap_or_default()
     }
 
+    /// CresoEdit patch: the items of which a part lies in the viewport of the last layout or at
+    /// most `margin` above or below it. An item without a known height counts as empty.
+    ///
+    /// The position read is not recorded as a dependency: this is for releasing what a host keeps
+    /// for items far away, not for what is drawn.
+    pub fn items_near_viewport(&self, margin: Pixels) -> Range<usize> {
+        let state = self.0.borrow();
+        let count = state.items.summary().count;
+        let Some(bounds) = state.last_layout_bounds else {
+            return 0..count;
+        };
+        let top = state.scroll_top(&state.logical_scroll_top());
+        let first = state.list_offset_at_y((top - margin).max(px(0.))).item_ix;
+        let last = state
+            .list_offset_at_y(top + bounds.size.height + margin)
+            .item_ix;
+        first.min(count)..last.saturating_add(1).min(count)
+    }
+
     /// Returns whether the item is entirely above the viewport, or `None` if
     /// the list has not measured enough layout to know.
     ///

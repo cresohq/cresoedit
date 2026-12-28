@@ -48,9 +48,12 @@ TYPING_SETTLE = 3.0
 TYPING_LIMIT = 20.0  # typing itself takes 5 seconds
 # Rest after using a chat. Long enough to see memory that the app frees once it has been idle.
 CHAT_REST = 8.0
+ROUND_FRAMES = 20  # wheel events of one round of scrolling, one per frame
+LONG_CHAT_ROUNDS = 30  # with six notches per frame they go over 90 messages of `long-chats`
 KEY_MS = 40  # 25 keys per second
 TYPED = ("the quick brown fox jumps over the lazy dog " * 3)[:120]
 CHATS, MESSAGES = 3, 300
+CODE_LINES, TABLE_ROWS = 60, 12  # of a long answer
 BIG_FILE_BYTES = 10_000_000
 PROJECT_FILE = "crates/creso-core/src/config.rs"
 
@@ -68,7 +71,7 @@ agent_dock_width = 320.0
 """
 
 # Where the generated chats appear in the 320 px wide dock on the left (see `measure_chats`).
-CHAT_ARCHIVE_BUTTON = (175, 244)
+CHAT_ARCHIVE_BUTTONS = ((175, 176), (175, 210), (175, 244))  # by the number of older chats
 CHAT_TIMELINE = (0, 330, 310, 480)  # x, y, width, height; without the blinking message box
 
 
@@ -92,6 +95,12 @@ TYPING = (Metric("cpu_per_key", "CPU time per typed key, ms", 2),)
 CHAT = (*memory_metrics("open_", ", chats open"),
         *memory_metrics("scrolled_", ", scrolled through"),
         *memory_metrics("archived_", ", chat archived"))
+LONG_CHAT = (*memory_metrics("open_", ", chats open"),
+             *memory_metrics("scrolled_", ", scrolled over 90 messages"),
+             *memory_metrics("further_", ", scrolled over 180 messages"),
+             *memory_metrics("archived_", ", all chats archived"),
+             Metric("up_cpu", "CPU time per frame, scrolling up, ms", 2),
+             Metric("down_cpu", "CPU time per frame, scrolling back down, ms", 2))
 
 
 @dataclass(frozen=True)
@@ -110,6 +119,8 @@ SCENARIOS = (
     Scenario("type-text", "Typing, text file", TYPING, "small/plain.txt"),
     Scenario("type-repository", "Typing, file of this repository", TYPING, f"project/{PROJECT_FILE}"),
     Scenario("chats", f"{CHATS} chats with {MESSAGES} messages each", CHAT, "small/plain.txt"),
+    Scenario("long-chats", f"{CHATS} chats with {MESSAGES} messages each, long answers", LONG_CHAT,
+             "small/plain.txt"),
 )
 
 
@@ -216,14 +227,27 @@ def chat_message(number: int) -> dict:
             "context_chips": [], "is_streaming": False}
 
 
-def chat_store(folder: Path) -> dict:
+def long_chat_message(number: int) -> dict:
+    """Like `chat_message`, but an answer has a long code block and a table."""
+    message = chat_message(number)
+    if number % 2:
+        code = "".join(f"    let value_{number}_{line} = compute(value, {line} * {number}); // step {line} of {number}\n"
+                       for line in range(CODE_LINES))
+        rows = "".join(f"| `src/file_{number}_{row}.rs` | {row * number} | {row + number} |\n"
+                       for row in range(TABLE_ROWS))
+        message["text"] += (f"\n```rust\nfn long_step_{number}(value: usize) -> usize {{\n{code}}}\n```\n\n"
+                            f"| File | Before | After |\n|---|---:|---:|\n{rows}")
+    return message
+
+
+def chat_store(folder: Path, message=chat_message) -> dict:
     """The saved chats of a project (`WorkspaceChatStore`). The last one opens."""
     usage = {"input_tokens": 0, "output_tokens": 0, "cached_input_tokens": 0,
              "context_window_tokens": None, "plan_label": None, "quota_windows": []}
     chats = [{
         "id": f"bench-{index}", "provider": "codex", "profile_id": None, "profile_label": "Default",
         "account_label": None, "remote_session_id": None, "title": f"Chat {index}",
-        "cwd": str(folder), "messages": [chat_message(number) for number in range(MESSAGES)],
+        "cwd": str(folder), "messages": [message(number) for number in range(MESSAGES)],
         "usage": usage, "archived": False, "updated_at_secs": 1000 + index,
         "opened_at_ms": 1000 + index,
     } for index in range(CHATS)]
@@ -306,18 +330,27 @@ def typed_arrived(file: Path, original: bytes) -> bool:
     return file.read_bytes() == TYPED.encode() + original
 
 
-def scroll_to_top(session, max_rounds: int = 200) -> None:
-    """Turns the mouse wheel over the chat until its picture no longer changes."""
+def flick(session, notches: int) -> None:
+    """One round of quick scrolling: so many notches of the wheel per frame, up when negative."""
+    for _ in range(ROUND_FRAMES):
+        for _ in range(abs(notches)):
+            session.pointer.scroll(1 if notches > 0 else -1)
+        time.sleep(1 / 60)
+    time.sleep(0.2)
+
+
+def point_at_chat(session) -> None:
     x, y, width, height = CHAT_TIMELINE
     session.pointer.move(x + width // 2, y + height // 2)
     time.sleep(0.5)
+
+
+def scroll_to_top(session, max_rounds: int = 200) -> None:
+    """Turns the mouse wheel over the chat until its picture no longer changes."""
+    point_at_chat(session)
     last, moved, still = session.screenshot(CHAT_TIMELINE), 0, 0
     for _ in range(max_rounds):
-        for _ in range(20):
-            for _ in range(3):  # a quick flick: three notches per frame
-                session.pointer.scroll_up()
-            time.sleep(1 / 60)
-        time.sleep(0.2)
+        flick(session, -3)
         picture = session.screenshot(CHAT_TIMELINE)
         still = still + 1 if picture == last else 0
         moved += picture != last
@@ -338,13 +371,29 @@ def archived_ids(app) -> list[str]:
     return ids
 
 
-def measure_chats(session, app, got: dict, _file: Path) -> None:
+def measure_chats(session, app, got: dict, _file: Path, use=None) -> None:
     try:
-        use_chats(session, app, got)
+        (use or use_chats)(session, app, got)
     except BaseException:
         # Only the later steps prove that the chats were on screen, so no value stands alone.
         got.clear()
         raise
+
+
+def archive_open_chat(session, app, index: int) -> None:
+    """Archives the chat `index`, which is the open one: the newest of those left."""
+    before = archived_ids(app)
+    session.pointer.move(*CHAT_ARCHIVE_BUTTONS[index])
+    time.sleep(0.5)
+    session.pointer.click()
+    deadline = time.monotonic() + 5
+    while len(ids := archived_ids(app)) == len(before):
+        if time.monotonic() > deadline:
+            raise BenchError("the click on the archive button did not archive the chat; if the "
+                             "dock looks different now, adjust CHAT_ARCHIVE_BUTTONS")
+        time.sleep(0.05)
+    if set(ids) - set(before) != {f"bench-{index}"}:
+        raise BenchError(f"the click archived {ids}, not the open chat bench-{index}")
 
 
 def use_chats(session, app, got: dict) -> None:
@@ -353,17 +402,41 @@ def use_chats(session, app, got: dict) -> None:
     scroll_to_top(session)
     time.sleep(CHAT_REST)
     read_memory(session, app, "scrolled_", got)
-    session.pointer.move(*CHAT_ARCHIVE_BUTTON)
-    time.sleep(0.5)
-    session.pointer.click()
-    deadline = time.monotonic() + 5
-    while not (ids := archived_ids(app)):
-        if time.monotonic() > deadline:
-            raise BenchError("the click on the archive button did not archive the chat; if the "
-                             "dock looks different now, adjust CHAT_ARCHIVE_BUTTON")
-        time.sleep(0.05)
-    if ids != [f"bench-{CHATS - 1}"]:
-        raise BenchError(f"the click archived {ids}, not the chat that was scrolled")
+    archive_open_chat(session, app, CHATS - 1)
+    time.sleep(CHAT_REST)
+    read_memory(session, app, "archived_", got)
+
+
+def measure_long_chats(session, app, got: dict, file: Path) -> None:
+    measure_chats(session, app, got, file, use_long_chats)
+
+
+def scroll_long_chat(session, app, notches: int) -> float:
+    """Scrolls over 90 messages. Returns the milliseconds of CPU time per frame."""
+    pids = session.pids(app)
+    before = session.screenshot(CHAT_TIMELINE)
+    meter = desk.CpuMeter(desk.thread_cpu(pids))
+    for _ in range(LONG_CHAT_ROUNDS):
+        flick(session, notches)
+        meter.add(desk.thread_cpu(pids))
+    if session.screenshot(CHAT_TIMELINE) == before:
+        raise BenchError("the chat did not scroll")
+    return meter.used / 1e6 / (LONG_CHAT_ROUNDS * ROUND_FRAMES)
+
+
+def use_long_chats(session, app, got: dict) -> None:
+    time.sleep(SETTLE)
+    read_memory(session, app, "open_", got)
+    point_at_chat(session)
+    up = []
+    for prefix in ("scrolled_", "further_"):
+        up.append(scroll_long_chat(session, app, -6))
+        time.sleep(CHAT_REST)
+        read_memory(session, app, prefix, got)
+    got["up_cpu"] = statistics.mean(up)
+    got["down_cpu"] = scroll_long_chat(session, app, 6)
+    for index in reversed(range(CHATS)):
+        archive_open_chat(session, app, index)
     time.sleep(CHAT_REST)
     read_memory(session, app, "archived_", got)
 
@@ -372,7 +445,7 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
     """One launch: the values it got and what went wrong."""
     base = session.root / "app"
     session.make_profile(base)
-    chats = scenario.name == "chats"
+    chats = scenario.metrics in (CHAT, LONG_CHAT)
     (base / "config" / "cresoedit").mkdir()
     (base / "config" / "cresoedit" / "config.toml").write_text(
         CONFIG.format(dock="true" if chats else "false"))
@@ -381,7 +454,8 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
         store = base / "data" / "cresoedit" / "agent-chats"
         store.mkdir(parents=True)
         name = f"{workspace_hash(str(file.parent)):016x}.json"
-        (store / name).write_text(json.dumps(chat_store(file.parent)))
+        (store / name).write_text(json.dumps(chat_store(
+            file.parent, chat_message if scenario.metrics is CHAT else long_chat_message)))
     project = files / "project" if file and scenario.file.startswith("project/") else None
     targets = [project or file.parent, file] if file else []
     session.pointer.move(desk.WIDTH - 1, desk.HEIGHT - 1)
@@ -392,7 +466,8 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
         if scenario.metrics is STARTUP:
             got["startup"] = startup
         session.check_accessibility(app)
-        kind = {STARTUP: measure_startup, TYPING: measure_typing, CHAT: measure_chats}
+        kind = {STARTUP: measure_startup, TYPING: measure_typing, CHAT: measure_chats,
+                LONG_CHAT: measure_long_chats}
         kind[scenario.metrics](session, app, got, file)
         got.setdefault("drivers", session.memory(app).get("drivers", []))
     except (BenchError, OSError) as error:

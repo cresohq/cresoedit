@@ -23,7 +23,7 @@ use gpui::{
 };
 
 use super::{
-    TextViewStyle,
+    TextViewState, TextViewStyle,
     document::{NodeRenderOptions, ParsedDocument, flow_position},
     node::{BlockNode, NodeContext, Paragraph},
 };
@@ -67,19 +67,21 @@ impl LayoutContext {
         })
     }
 
+    /// The style is compared by value when the pointers differ, which happens once when heights
+    /// moved to another state ([`TextViewState::set_measured_blocks`]).
     fn lays_out_like(&self, other: &Self) -> bool {
         self.row_width == other.row_width
             && self.rem_size == other.rem_size
             && self.scale_factor == other.scale_factor
             && self.code_block_actions == other.code_block_actions
-            && Arc::ptr_eq(&self.style, &other.style)
+            && (Arc::ptr_eq(&self.style, &other.style) || self.style == other.style)
             && self.text_style == other.text_style
             && self.typography == other.typography
     }
 }
 
 /// The heights of the first blocks of a document, as laid out in one [`LayoutContext`].
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct BlockHeights {
     context: Option<LayoutContext>,
     /// `None` for a block that is always laid out (see [`keeps_height`]).
@@ -100,8 +102,8 @@ impl BlockHeights {
     pub(super) fn prepare(&mut self, context: LayoutContext) {
         if !(self.context.as_ref()).is_some_and(|previous| previous.lays_out_like(&context)) {
             self.heights.clear();
-            self.context = Some(context);
         }
+        self.context = Some(context);
     }
 
     /// Remembers the height of the block at `ix`, unless it is known or a block before it is not.
@@ -109,6 +111,44 @@ impl BlockHeights {
         if ix == self.heights.len() {
             self.heights.push(height());
         }
+    }
+}
+
+/// The block heights a view remembered, kept by a host that drops the view's state and makes
+/// another one for the same text later. It holds none of the text.
+#[derive(Clone)]
+pub struct MeasuredBlocks(BlockHeights);
+
+impl std::fmt::Debug for MeasuredBlocks {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (formatter.debug_struct("MeasuredBlocks"))
+            .field("heights", &self.0.heights)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TextViewState {
+    /// The block heights remembered with [`super::TextView::skip_offscreen_blocks`].
+    pub fn measured_blocks(&self) -> MeasuredBlocks {
+        MeasuredBlocks(self.block_heights.borrow().clone())
+    }
+
+    /// Takes over the heights another state measured for the same text, so the next layout only
+    /// lays out the blocks in view. Call it once the text is parsed: a parse forgets all heights.
+    /// They are not used when the width, the fonts or the style changed since.
+    pub fn set_measured_blocks(&mut self, blocks: MeasuredBlocks) {
+        let MeasuredBlocks(mut heights) = blocks;
+        // The last block is never remembered, and a run must not reach past the document.
+        heights.truncate(self.parsed_content.document.blocks.len().saturating_sub(1));
+        *self.block_heights.borrow_mut() = heights;
+    }
+
+    /// Whether text of this view is selected or being selected, alone or as part of a selection
+    /// over several views. A host that drops states out of view must keep such a state.
+    pub fn is_in_selection(&self, cx: &App) -> bool {
+        self.is_selecting
+            || self.has_view_selection()
+            || self.selection_adapter.has_selected_range(cx)
     }
 }
 

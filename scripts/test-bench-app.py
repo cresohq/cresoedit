@@ -122,6 +122,25 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual([len(chat["messages"]) for chat in store["chats"]], [300] * 3)
         newest = max(store["chats"], key=lambda chat: chat["opened_at_ms"])
         self.assertEqual(newest["id"], "bench-2")
+        answer = bench.chat_store(Path("/p"), bench.long_chat_message)["chats"][0]["messages"][1]["text"]
+        self.assertGreater(len(answer), 4096)  # the app keeps parsed text only of answers over 4 KB
+        self.assertGreaterEqual(answer[answer.index("```rust"):answer.rindex("```")].count("\n"), 60)
+        self.assertEqual(answer.count("\n| `src/"), bench.TABLE_ROWS)
+
+    def test_archive_clicks_have_to_hit_the_open_chat(self):
+        for archived, error in ((["bench-1"], None), (["bench-0"], "not the open chat bench-1"),
+                                ([], "did not archive")):
+            session, clicked = Mock(), []
+            session.pointer.click.side_effect = lambda clicked=clicked, ids=archived: clicked.extend(ids)
+            clock = iter(range(100))
+            with patch.object(bench, "archived_ids", lambda _app, clicked=clicked: ["bench-2", *clicked]), \
+                    patch("time.sleep"), patch("time.monotonic", lambda clock=clock: next(clock)):
+                if error:
+                    with self.assertRaisesRegex(bench.BenchError, error):
+                        bench.archive_open_chat(session, Mock(), 1)
+                else:
+                    bench.archive_open_chat(session, Mock(), 1)
+            session.pointer.move.assert_called_once_with(*bench.CHAT_ARCHIVE_BUTTONS[1])
 
     def test_typed_text_has_to_arrive(self):
         with tempfile.TemporaryDirectory() as folder:

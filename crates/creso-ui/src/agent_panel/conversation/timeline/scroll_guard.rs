@@ -12,7 +12,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{DispatchPhase, IntoElement, ListState, Pixels, ScrollEvent, Styled, canvas, px};
+use gpui_kit::{
+    App, DispatchPhase, IntoElement, ListState, Pixels, ScrollEvent, Styled, Window, canvas, px,
+};
 
 /// How long wheel steps are held back at most before they scroll by the provisional heights.
 pub(super) const HOLD_LIMIT: Duration = Duration::from_millis(300);
@@ -79,12 +81,18 @@ impl ScrollGuard {
     }
 
     /// An invisible element over the timeline, drawn after its list: it ends the list's layout
-    /// and holds back wheel steps while that layout had a row that was not ready.
-    pub(super) fn element(&self, list: ListState) -> impl IntoElement {
+    /// and holds back wheel steps while that layout had a row that was not ready. `after_layout`
+    /// runs once the list is laid out.
+    pub(super) fn element<F: FnOnce(&ListState, &Window, &App) + 'static>(
+        &self,
+        list: ListState,
+        after_layout: F,
+    ) -> impl IntoElement + use<F> {
         let prepaint_guard = self.clone();
         let paint_guard = self.clone();
         canvas(
             move |_, window, cx| {
+                after_layout(&list, window, cx);
                 if let Some(held) = prepaint_guard.0.borrow_mut().finish_layout() {
                     // After this draw: the list scrolls by the heights it measured in it.
                     let view = window.current_view();

@@ -16,28 +16,28 @@ use gpui_kit::{
     px,
 };
 
+use super::Timeline;
 use super::markdown_rows::RowMessage;
-use super::{PREPARED_ROWS_ABOVE, Timeline};
 
-const VIEWPORT: f32 = 300.0;
+pub(super) const VIEWPORT: f32 = 300.0;
 /// The message header the host draws above a body.
 const HEADER: f32 = 40.0;
 
-enum Row {
+pub(super) enum Row {
     Fixed(f32),
     Message(Box<ChatMessage>),
 }
 
-struct Host {
-    timeline: Timeline,
-    rows: Rc<Vec<Row>>,
+pub(super) struct Host {
+    pub(super) timeline: Timeline,
+    pub(super) rows: Rc<Vec<Row>>,
 }
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         self.timeline.sync_message_count(self.rows.len());
         let rows = self.rows.clone();
-        let markdown = self.timeline.1.markdown.clone();
+        let measurement = self.timeline.1.clone();
         div()
             .w(px(400.0))
             .h(px(VIEWPORT))
@@ -52,18 +52,19 @@ impl Render for Host {
                         }),
                         _ => None,
                     };
-                    let prepared = index.saturating_sub(PREPARED_ROWS_ABOVE)..index + 1;
-                    let updates = markdown.borrow().updates(prepared, message_at);
-                    markdown.borrow_mut().apply(updates, cx);
+                    let updates = measurement.prepare_row(index, message_at);
+                    measurement.apply(index, updates, cx);
                     let states = rows.get(index).and_then(|row| match row {
-                        Row::Message(msg) => Some((&**msg, markdown.borrow().states(msg.id))),
+                        Row::Message(msg) => {
+                            Some((&**msg, measurement.markdown.borrow().states(msg.id)))
+                        }
                         Row::Fixed(_) => None,
                     });
                     render_row(rows.get(index), states)
                 })
                 .size_full(),
             )
-            .child(self.timeline.1.guard.element(self.timeline.0.clone()))
+            .child(self.timeline.1.after_list(self.timeline.0.clone()))
     }
 }
 
@@ -73,7 +74,11 @@ fn render_row(row: Option<&Row>, states: Option<(&ChatMessage, super::HeldStates
         (Some(Row::Message(_)), Some((msg, states))) => {
             let body = states.first().map_or_else(
                 || TextView::markdown(("message", msg.id), msg.text.clone()),
-                |(_, state)| TextView::new(state),
+                |(_, state)| {
+                    TextView::new(state)
+                        .selectable(true)
+                        .skip_offscreen_blocks(true)
+                },
             );
             div()
                 .child(div().h(px(HEADER)))
@@ -84,7 +89,7 @@ fn render_row(row: Option<&Row>, states: Option<(&ChatMessage, super::HeldStates
     }
 }
 
-fn assistant(id: u64, text: String) -> ChatMessage {
+pub(super) fn assistant(id: u64, text: String) -> ChatMessage {
     ChatMessage {
         id,
         role: ChatMessageRole::Assistant,
@@ -101,7 +106,10 @@ fn assistant(id: u64, text: String) -> ChatMessage {
 }
 
 /// Opens the host and draws its first frame without running background tasks.
-fn open(rows: Vec<Row>, cx: &mut TestAppContext) -> (WindowHandle<Host>, VisualTestContext) {
+pub(super) fn open(
+    rows: Vec<Row>,
+    cx: &mut TestAppContext,
+) -> (WindowHandle<Host>, VisualTestContext) {
     cx.update(gpui_kit::init);
     let rows = Rc::new(rows);
     let window = cx.add_window(|_, _| Host {
@@ -113,13 +121,17 @@ fn open(rows: Vec<Row>, cx: &mut TestAppContext) -> (WindowHandle<Host>, VisualT
     (window, window_cx)
 }
 
-fn scroll_top(window: WindowHandle<Host>, cx: &VisualTestContext) -> ListOffset {
+pub(super) fn scroll_top(window: WindowHandle<Host>, cx: &VisualTestContext) -> ListOffset {
     window
         .read_with(cx, |host, _| host.timeline.0.logical_scroll_top())
         .unwrap_or_default()
 }
 
-fn item_height(window: WindowHandle<Host>, index: usize, cx: &VisualTestContext) -> Pixels {
+pub(super) fn item_height(
+    window: WindowHandle<Host>,
+    index: usize,
+    cx: &VisualTestContext,
+) -> Pixels {
     window
         .read_with(cx, |host, _| host.timeline.0.bounds_for_item(index))
         .ok()

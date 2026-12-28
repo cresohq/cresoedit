@@ -136,7 +136,7 @@ pub struct TextViewState {
     pub(super) max_lines: Option<usize>,
     /// CresoEdit patch: see [`super::TextView::skip_offscreen_blocks`].
     pub(super) skip_offscreen_blocks: bool,
-    block_heights: SharedBlockHeights,
+    pub(super) block_heights: SharedBlockHeights,
     /// Line spans reported by `Inline` during prepaint (collected only while
     /// [`Self::max_lines`] is set); cleared by `TextView` at each frame start.
     pub(super) line_spans: Arc<Mutex<Vec<LineSpan>>>,
@@ -686,10 +686,13 @@ impl TextViewState {
     /// the current text and is committed; one from before that replacement,
     /// or older than what is already committed, is discarded.
     fn commit_parsed_update(&mut self, parsed_update: ParsedUpdate, cx: &mut Context<Self>) {
-        if !self.commits(&parsed_update) {
-            return;
+        if self.commits(&parsed_update) {
+            self.apply_parsed_update(parsed_update, cx);
+            cx.notify();
         }
+    }
 
+    fn apply_parsed_update(&mut self, parsed_update: ParsedUpdate, cx: &mut Context<Self>) {
         match parsed_update.result {
             Ok(content) => {
                 let append = parsed_update.selection_compatible && !parsed_update.full_parse;
@@ -735,7 +738,6 @@ impl TextViewState {
         if !parsed_update.selection_compatible && !self.is_selecting {
             self.reset_selection_and_adapter(cx);
         }
-        cx.notify();
     }
 
     /// The text this view renders, which [`RangeHighlight`] ranges index.
@@ -937,6 +939,25 @@ impl TextViewState {
     /// and its height is final.
     pub fn is_parsing(&self) -> bool {
         self.committed_revision < self.full_update_revision && self.parsed_error.is_none()
+    }
+
+    /// CresoEdit patch: finishes a pending background parse ([`Self::is_parsing`]) in this call,
+    /// for a host that is about to show the document and cannot wait for its height. The result
+    /// of the background parse is discarded when it lands. Does not notify: the host draws the
+    /// view next, and a notification would draw it a second time.
+    pub fn finish_parsing(&mut self, cx: &mut Context<Self>) {
+        if !self.is_parsing() {
+            return;
+        }
+        let options = UpdateOptions {
+            revision: self.revision,
+            append: false,
+            mode: ParseMode::Replace,
+            pending_text: self.text.clone(),
+            markdown_extensions: self.markdown_extensions.clone(),
+        };
+        let result = parse_content(self.format, ParsedContent::default(), &options);
+        self.apply_parsed_update(ParsedUpdate::new(&options, result), cx);
     }
 
     /// Remove all range highlights.

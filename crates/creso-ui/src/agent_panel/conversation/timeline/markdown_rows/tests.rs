@@ -161,3 +161,66 @@ fn a_streaming_row_keeps_its_state_and_stays_ready(cx: &TestAppContext) {
     cx.update(|cx| held.apply(updates, cx));
     assert_eq!(held.states(5).len(), 0);
 }
+
+/// Far from the visible rows a message drops its states; back near them it gets new ones, parsed
+/// before the row is drawn, for exactly the parts it shows by then.
+#[gpui_kit::test]
+fn a_dropped_row_comes_back_with_the_parts_it_shows(cx: &mut TestAppContext) {
+    use MarkdownPart::{Body, Thinking};
+
+    cx.update(gpui_kit::init);
+    let cx = cx.add_empty_window();
+    let mut msg = message(3, ChatMessageRole::Assistant, &long_markdown());
+    msg.thinking = long_markdown();
+    let mut held = TimelineMarkdown::default();
+    // Thinking expanded and message edited, before the row is dropped and after it is back.
+    for (name, before, after, parts) in [
+        (
+            "expanded",
+            (true, false),
+            (true, false),
+            vec![Thinking, Body(0)],
+        ),
+        (
+            "collapsed meanwhile",
+            (true, false),
+            (false, false),
+            vec![Body(0)],
+        ),
+        (
+            "expanded meanwhile",
+            (false, false),
+            (true, false),
+            vec![Thinking, Body(0)],
+        ),
+        ("edited", (true, true), (true, true), vec![Thinking]),
+    ] {
+        for (step, (thinking_expanded, editing)) in [before, after].into_iter().enumerate() {
+            let updates = held.updates(0..1, |_| {
+                Some(RowMessage {
+                    msg: &msg,
+                    thinking_expanded,
+                    editing,
+                })
+            });
+            cx.update(|_, cx| held.apply(updates, cx));
+            if step == 0 {
+                cx.run_until_parked();
+                cx.update(|window, cx| {
+                    held.keep_near(0..1, window, cx);
+                    held.keep_near(8..9, window, cx);
+                });
+                assert_eq!(held.held_messages(), 0, "{name}: far away");
+            }
+        }
+        let back: Vec<_> = held.states(3).iter().map(|(part, _)| *part).collect();
+        assert_eq!(back, parts, "{name}");
+        cx.update(|_, cx| {
+            assert!(held.row_ready(0, cx), "{name}: the list has its height");
+            held.settle(0, cx);
+            for (part, state) in held.states(3) {
+                assert!(!state.read(cx).is_parsing(), "{name}: {part:?}");
+            }
+        });
+    }
+}
