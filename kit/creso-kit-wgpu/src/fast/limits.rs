@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The device limits GPUI asks of an adapter.
 //!
 //! `WgpuContext::create_device` starts from `Limits::downlevel_defaults()` on
@@ -38,6 +39,26 @@ pub(crate) fn clamp_unused_limits(
         max_compute_workgroups_per_dimension,
     );
     required
+}
+
+/// How large the blocks are that wgpu takes from the driver to place textures and buffers in.
+///
+/// Both presets of wgpu double the size with every block, whether or not the one before is
+/// full. A window's textures are few and large, so most of those blocks stay empty: 64 MiB of
+/// them for the 20 MiB a window needs. Of this size, the smallest wgpu takes, a block holds a
+/// few scroll layer tiles or many small buffers, and what is larger gets a block that fits it.
+const MEMORY_BLOCK: u64 = 4 << 20;
+
+pub(crate) fn memory_hints() -> wgpu::MemoryHints {
+    wgpu::MemoryHints::Manual {
+        suballocated_device_memory_block_size: MEMORY_BLOCK..MEMORY_BLOCK,
+    }
+}
+
+/// wgpu's flags for this build without the checks of indirect draws: the renderer has none, and
+/// wgpu translates and compiles shaders for them whenever it creates a device.
+pub(crate) fn instance_flags() -> wgpu::InstanceFlags {
+    wgpu::InstanceFlags::default() - wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL
 }
 
 #[cfg(test)]

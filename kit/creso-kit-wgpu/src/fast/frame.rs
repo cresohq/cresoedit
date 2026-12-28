@@ -134,6 +134,12 @@ impl FrameHost for WgpuRendererCore {
         if size > self.instance_data_capacity {
             self.grow_instance_data(size)?;
         }
+        if let Some(capacity) = self
+            .instance_sizing
+            .shrink_to(size, self.instance_data_capacity)
+        {
+            self.resize_instance_data(capacity);
+        }
         Ok(())
     }
 

@@ -164,7 +164,7 @@ fn create_instance(libraries: &[PathBuf]) -> Result<wgpu::Instance> {
     ensure!(loader >= FIRST_LOADER, "the Vulkan loader is too old");
 
     // Debug builds use the validation layer when it is installed, which only wgpu sets up.
-    let mut flags = wgpu::InstanceFlags::default();
+    let mut flags = crate::fast::limits::instance_flags();
     if flags.contains(wgpu::InstanceFlags::VALIDATION) {
         // SAFETY: No preconditions beyond a loaded entry.
         let layers = unsafe { entry.enumerate_instance_layer_properties() }?;

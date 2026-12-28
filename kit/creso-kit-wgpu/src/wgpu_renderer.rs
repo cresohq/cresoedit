@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::fast::instance_sizing::{self, InstanceSizing};
 pub(crate) use crate::fast::pipelines::{WgpuBindGroupLayouts, WgpuPipelines, WgpuShaderModules};
 
 const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
@@ -85,6 +86,7 @@ pub(crate) struct WgpuRendererCore {
     pub(crate) atlas: Arc<WgpuAtlas>,
     pub(crate) gamma_offset: u64,
     pub(crate) instance_data_capacity: u64,
+    pub(crate) instance_sizing: InstanceSizing,
     max_instance_data_size: u64,
     pub(crate) instance_data_alignment: u64,
     pub(crate) uses_texture_instance_data: bool,
@@ -680,7 +682,7 @@ impl WgpuRendererCore {
             let max_instance_data_size = (u64::from(max_texture_dimension).pow(2)
                 * INSTANCE_TEXTURE_TEXEL_SIZE)
                 .min(MAX_INSTANCE_BUFFER_SIZE);
-            let initial_capacity = (2 * 1024 * 1024).min(max_instance_data_size);
+            let initial_capacity = instance_sizing::INITIAL_CAPACITY.min(max_instance_data_size);
             let (instance_data, capacity) =
                 Self::create_instance_texture(&device, initial_capacity, max_texture_dimension);
             (
@@ -695,7 +697,7 @@ impl WgpuRendererCore {
                 .max_buffer_size
                 .min(device.limits().max_storage_buffer_binding_size)
                 .min(MAX_INSTANCE_BUFFER_SIZE);
-            let initial_capacity = (2 * 1024 * 1024).min(max_buffer_size);
+            let initial_capacity = instance_sizing::INITIAL_CAPACITY.min(max_buffer_size);
             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("instance_buffer"),
                 size: initial_capacity,
@@ -724,6 +726,7 @@ impl WgpuRendererCore {
             atlas,
             gamma_offset,
             instance_data_capacity,
+            instance_sizing: InstanceSizing::default(),
             max_instance_data_size,
             instance_data_alignment,
             uses_texture_instance_data,
@@ -948,9 +951,13 @@ impl WgpuRendererCore {
             "instance data grown from {} to {capacity}",
             self.instance_data_capacity
         );
-        // Bind groups created earlier in the frame keep the previous buffer or
-        // texture alive, so allocations written before the grow remain valid;
-        // only subsequent writes land in the new allocation.
+        self.resize_instance_data(capacity);
+        Ok(())
+    }
+
+    /// Replaces the instance buffer or texture by one of `capacity`. The bind groups of earlier
+    /// frames keep the previous one alive.
+    pub(crate) fn resize_instance_data(&mut self, capacity: u64) {
         let uses_texture_instance_data = self.uses_texture_instance_data;
         let resources = self.resources_mut();
         if uses_texture_instance_data {
@@ -969,7 +976,6 @@ impl WgpuRendererCore {
                 }));
             self.instance_data_capacity = capacity;
         }
-        Ok(())
     }
 }
 

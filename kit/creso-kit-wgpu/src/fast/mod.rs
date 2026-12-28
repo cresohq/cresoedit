@@ -16,6 +16,7 @@ pub(crate) mod composition;
 pub(crate) mod dynamic_textures;
 pub(crate) mod frame;
 pub(crate) mod globals;
+pub(crate) mod instance_sizing;
 pub(crate) mod layers;
 pub(crate) mod limits;
 pub(crate) mod parallel;
