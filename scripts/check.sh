@@ -197,6 +197,11 @@ lint_sources() {
     python3 -I scripts/test-check-ui-texts.py
     python3 -I scripts/check-ui-texts.py
 
+    echo "==> Checking the feature list and testing the reference screenshots script"
+    python3 -I scripts/test-check-features.py
+    python3 -I scripts/check-features.py
+    python3 -I scripts/test-reference-screenshots.py
+
     echo "==> Testing the Python lookup"
     python3 -I scripts/test-modern-python.py
 
