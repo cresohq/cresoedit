@@ -10,28 +10,7 @@ pub struct Confirm {
     pub secondary: bool,
 }
 
-actions!(
-    ui,
-    [
-        Cancel,
-        SelectUp,
-        SelectDown,
-        SelectLeft,
-        SelectRight,
-        SelectFirst,
-        SelectLast,
-        SelectPrevColumn,
-        SelectNextColumn,
-        SelectPageUp,
-        SelectPageDown,
-        ExtendSelectionUp,
-        ExtendSelectionDown,
-        ExtendSelectionToFirst,
-        ExtendSelectionToLast,
-        ExtendSelectionPageUp,
-        ExtendSelectionPageDown
-    ]
-);
+actions!(ui, [Cancel, SelectUp, SelectDown, SelectLeft, SelectRight]);
 
 /// Key-down listener that keeps an unmodified Enter for the element it is on,
 /// such as a control GPUI clicks when Enter is released.

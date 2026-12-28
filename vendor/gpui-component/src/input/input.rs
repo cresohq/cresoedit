@@ -9,7 +9,6 @@ use gpui::{
 
 use crate::button::{Button, ButtonRounded, ButtonVariants as _};
 use crate::input::clear_button;
-use crate::list::{ListDelegate, ListState};
 use crate::native_menu::NativeMenu;
 use crate::spinner::Spinner;
 use crate::touch_selection::{EditMenuItem, TouchSelectionOverlay};
@@ -241,9 +240,6 @@ pub struct Input {
     /// An optional paste handler. If set, it is invoked with the clipboard item
     /// before the default text insertion. Return `true` if handled.
     paste_handler: Option<Rc<dyn Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool>>,
-
-    /// The list offered under the field while typing; see [`Input::list`].
-    list: Option<Rc<dyn super::list_popup::InputList>>,
 }
 
 impl Sizable for Input {
@@ -353,35 +349,11 @@ impl Input {
             token_renderer: None,
             token_click_listener: None,
             token_hover_listener: None,
-            list: None,
         }
     }
 
     pub(crate) fn gutter_style(mut self, style: GutterStyle) -> Self {
         self.gutter_style = style;
-        self
-    }
-
-    /// Offer a [`List`](crate::list::List) under the field while the user
-    /// types, as an HTML `<input list>` does. The input still accepts any
-    /// text: the list only helps type it.
-    ///
-    /// The list searches with the field's text through
-    /// [`ListDelegate::perform_search`], so the delegate decides what matches,
-    /// how long to wait and how rows look. Nothing is highlighted until the
-    /// user presses Down, so Enter on the typed text emits
-    /// [`InputEvent::PressEnter`](super::InputEvent::PressEnter). Write the
-    /// accepted value in [`ListDelegate::confirm`], for example with
-    /// [`InputState::replace_all`]. The popup shows while there are rows or
-    /// [`ListDelegate::loading`] is true, and only while the input has focus.
-    /// A disabled or read-only input offers none.
-    ///
-    /// ```ignore
-    /// let hosts = cx.new(|cx| ListState::new(HostDelegate::new(&input), window, cx));
-    /// Input::new(&input).list(&hosts)
-    /// ```
-    pub fn list<D: ListDelegate>(mut self, list: &Entity<ListState<D>>) -> Self {
-        self.list = Some(Rc::new(list.clone()));
         self
     }
 
@@ -615,10 +587,9 @@ impl Input {
     fn render_editor(
         input_state: TextInputState,
         gutter_style: GutterStyle,
-        search_panel: Option<AnyElement>,
         _: &Window,
     ) -> impl IntoElement {
-        v_flex().size_full().children(search_panel).child(
+        v_flex().size_full().child(
             div().relative().flex_1().child(match input_state {
                 TextInputState::Editor { state, .. } => BaseEditor::new(&state)
                     .with_line_number_renderer(gutter_style)
@@ -645,7 +616,7 @@ fn start_text_align(cx: &App) -> TextAlign {
 }
 
 impl RenderOnce for Input {
-    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         const LINE_HEIGHT: Rems = Rems(1.25);
         // Unless the caller aligns the text, it starts on the start edge.
         let text_align = self
@@ -762,47 +733,21 @@ impl RenderOnce for Input {
             .clone()
             .filter(|_| state.presentation(cx).is_editable());
         let mut overlays = state.render_overlays(window, cx);
-        let search_open = overlays.search.is_some();
-        overlays
-            .floating
-            .extend(Self::render_touch_selection(&state, window, cx));
+        overlays.extend(Self::render_touch_selection(&state, window, cx));
 
         let presentation = state.presentation(cx);
         let content_type = self.content_type;
         let disabled = self.disabled;
-        // A list belongs to a single-line input, like an HTML `<input list>`.
-        let list_popup = match (&state, self.list.take()) {
-            (TextInputState::Input(input), Some(list)) => Some(super::list_popup::ListPopup::new(
-                input,
-                list,
-                !self.disabled && !self.readonly,
-                self.size,
-                window,
-                cx,
-            )),
-            _ => None,
-        };
         let is_multi_line = presentation.is_multi_line();
         // Without a content type, a masked input is a password field to screen
         // readers, so they announce it as one.
-        // An input with a list is a combo box, which tells whether its popup
-        // is open, as an HTML `<input list>` is.
-        let list_expanded = list_popup.as_ref().map(|popup| popup.is_visible());
-        let accessibility_role = match (list_expanded, self.role) {
-            // The editor is the control for an editable field with a list, so
-            // assistive technology reaches its text and popup on one node.
-            (Some(_), RoleOverride::Implicit) if presentation.is_editable() => {
-                Some(Role::EditableComboBox)
-            }
-            (Some(_), RoleOverride::Implicit) => Some(Role::ComboBox),
-            _ => accessibility_role(
-                is_multi_line,
-                content_type.or(presentation
-                    .is_masked()
-                    .then_some(InputContentType::Password)),
-                self.role,
-            ),
-        };
+        let accessibility_role = accessibility_role(
+            is_multi_line,
+            content_type.or(presentation
+                .is_masked()
+                .then_some(InputContentType::Password)),
+            self.role,
+        );
         let input_focused =
             presentation.focus_handle().is_focused(window) && !presentation.is_disabled();
         if input_focused {
@@ -853,7 +798,6 @@ impl RenderOnce for Input {
                 .with_label(aria_label)
                 .with_placeholder(placeholder)
                 .with_accessibility_id(self.accessibility_id)
-                .with_expanded(list_expanded)
                 .with_value_exposed(exposes_accessibility_value(content_type)),
             cx,
         );
@@ -942,7 +886,6 @@ impl RenderOnce for Input {
                 this.child(Self::render_editor(
                     state.clone(),
                     self.gutter_style,
-                    overlays.search,
                     window,
                 ))
             })
@@ -980,38 +923,22 @@ impl RenderOnce for Input {
             // Floating popovers place themselves from window geometry in
             // their deferred prepaint. Keep them out of the row's flow so the
             // row's gap does not narrow the text area while one is shown.
-            .when(!overlays.floating.is_empty(), |this| {
+            .when(!overlays.is_empty(), |this| {
                 this.child(
                     div()
                         .absolute()
                         .top_0()
                         .left_0()
                         .size_0()
-                        .children(overlays.floating),
+                        .children(overlays),
                 )
             })
-            .when_some(list_popup, |this, popup| popup.attach(this, cx))
             .when_some(paste_handler, |this, handler| {
                 this.capture_action(move |_: &gpui_base::input::Paste, window, cx| {
                     if let Some(clipboard) = cx.read_from_clipboard() {
                         if handler(&clipboard, window, cx) {
                             cx.stop_propagation();
                         }
-                    }
-                })
-            })
-            // The frame holds both the editor and its search panel, so these
-            // reach the panel from either one.
-            .when(search_open, |this| {
-                let replace_all = state.clone();
-                this.on_action(move |_: &super::ReplaceNext, window, cx| {
-                    if !state.replace_next(window, cx) {
-                        cx.propagate();
-                    }
-                })
-                .on_action(move |_: &super::ReplaceAll, window, cx| {
-                    if !replace_all.replace_all(window, cx) {
-                        cx.propagate();
                     }
                 })
             })

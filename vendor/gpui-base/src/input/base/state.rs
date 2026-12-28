@@ -132,7 +132,6 @@ actions!(
         ShowCompletions,
         ShowHover,
         Search,
-        Replace,
         GoToDefinition,
     ]
 );
@@ -358,10 +357,6 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("cmd-f", Search, Some(CONTEXT)),
         #[cfg(not(target_os = "macos"))]
         KeyBinding::new("ctrl-f", Search, Some(CONTEXT)),
-        #[cfg(target_os = "macos")]
-        KeyBinding::new("cmd-shift-f", Replace, Some(CONTEXT)),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("ctrl-h", Replace, Some(CONTEXT)),
     ]);
 }
 
@@ -486,11 +481,6 @@ pub struct InputBaseState<M: InputModeKind> {
     /// pointer position at the press.
     pub(super) pressed_token: Option<(usize, u64, Point<Pixels>)>,
     pub(super) search_session: super::SearchSession,
-    /// Advances every time search is explicitly invoked. See
-    /// [`InputBaseState::search_activation_revision`].
-    pub(super) search_activation_revision: u64,
-    pub(super) searchable: bool,
-    pub(super) replaceable: bool,
     pub(super) soft_wrap: bool,
     pub(super) wrapping_indent: WrappingIndent,
     /// When false, Tab inserts a literal tab instead of indenting.
@@ -1066,9 +1056,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             display_map: DisplayMap::new(text_style.font(), window.rem_size(), None),
             spacers_asked: None,
             search_session: super::SearchSession::default(),
-            search_activation_revision: 0,
-            searchable: false,
-            replaceable: true,
             soft_wrap: true,
             wrapping_indent: WrappingIndent::default(),
             indent_with_tab: true,
@@ -1174,13 +1161,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// to show only your own items.
     pub fn context_menu(mut self, enable: bool) -> Self {
         self.enable_context_menu = enable;
-        self
-    }
-
-    /// Set whether search UI allows replacement, default is true.
-    #[doc(hidden)]
-    pub fn replaceable(mut self, allow: bool) -> Self {
-        self.replaceable = allow;
         self
     }
 
@@ -1619,7 +1599,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         if readonly {
             M::hide_context_menu(self, cx);
             M::clear_inline_completion(self, cx);
-            self.search_session.replace_mode = false;
         }
         cx.notify();
     }
@@ -6256,8 +6235,6 @@ impl<M: InputModeKind> InputBaseState<M> {
                 }
             })
             .on_action(window.listener_for(&entity, InputBaseState::copy))
-            .on_action(window.listener_for(&entity, InputBaseState::on_action_search))
-            .on_action(window.listener_for(&entity, InputBaseState::on_action_replace))
             .on_mouse_down(
                 MouseButton::Left,
                 window.listener_for(&entity, InputBaseState::on_mouse_down),
@@ -8643,7 +8620,6 @@ mod tests {
         cx.update(|_, cx| {
             input.read_with(cx, |state, _| {
                 assert!(!state.is_editable());
-                assert!(!state.is_replaceable());
             });
         });
 
@@ -8954,11 +8930,10 @@ mod tests {
     }
 
     /// Opens an editor inside [`SearchHost`], focused, and presses the search
-    /// shortcut once. Returns the editor and the host's request count.
+    /// shortcut once. Returns the host's request count.
     fn press_search_shortcut(
         cx: &mut TestAppContext,
-        searchable: bool,
-    ) -> (Entity<InputBaseState<EditorMode>>, Rc<Cell<usize>>) {
+    ) -> Rc<Cell<usize>> {
         let search_requests = Rc::new(Cell::new(0));
         let editor_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
         let window = cx.update(|cx| {
@@ -8969,7 +8944,7 @@ mod tests {
                     cx.set_global(Theme::default());
                     super::super::init(cx);
                     let state = cx.new(|cx| {
-                        crate::input::EditorState::new(window, cx).searchable(searchable)
+                        crate::input::EditorState::new(window, cx)
                     });
                     *editor_slot.borrow_mut() = Some(state.clone());
                     cx.new(|_| SearchHost {
@@ -8992,32 +8967,18 @@ mod tests {
         #[cfg(not(target_os = "macos"))]
         cx.simulate_keystrokes("ctrl-f");
         cx.run_until_parked();
-        (editor, search_requests)
+        search_requests
     }
 
     #[gpui::test]
-    fn test_search_shortcut_reaches_the_host_when_not_searchable(cx: &mut TestAppContext) {
-        let (editor, search_requests) = press_search_shortcut(cx, false);
+    fn test_search_shortcut_reaches_the_host(cx: &mut TestAppContext) {
+        let search_requests = press_search_shortcut(cx);
         assert_eq!(search_requests.get(), 1);
-        editor.read_with(cx, |state, _| {
-            assert!(!state.search_session().open);
-            assert!(!state.search_session().is_active());
-        });
     }
 
     #[gpui::test]
-    fn test_search_shortcut_opens_the_panel_when_searchable(cx: &mut TestAppContext) {
-        let (editor, search_requests) = press_search_shortcut(cx, true);
-        assert_eq!(search_requests.get(), 0);
-        editor.read_with(cx, |state, _| {
-            assert!(state.search_session().open);
-            assert!(state.search_session().is_active());
-        });
-    }
-
-    #[gpui::test]
-    fn test_set_search_query_highlights_without_the_panel(cx: &mut TestAppContext) {
-        let input_view = InputView::build_editor(cx, |state| state.searchable(false));
+    fn test_set_search_query_highlights(cx: &mut TestAppContext) {
+        let input_view = InputView::build_editor(cx, |state| state);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
         cx.update(|window, cx| {
@@ -9030,7 +8991,6 @@ mod tests {
         input.read_with(&cx, |state, _| {
             let session = state.search_session();
             assert!(session.is_active());
-            assert!(!session.open);
             assert_eq!(session.matcher.len(), 2);
         });
         cx.update(|_, cx| {
@@ -9045,7 +9005,7 @@ mod tests {
     /// the matches again must see the edited text, not the text at close.
     #[gpui::test]
     fn test_closed_search_resyncs_matches_after_edits(cx: &mut TestAppContext) {
-        let input_view = InputView::build_editor(cx, |state| state.searchable(false));
+        let input_view = InputView::build_editor(cx, |state| state);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
         cx.update(|window, cx| {
@@ -10773,8 +10733,7 @@ mod tests {
                     cx,
                 ));
 
-                s.open_search(false, cx);
-                s.search_session.matcher.update_query("fn ", false);
+                s.set_search_query("fn ", false, cx);
                 s.update_search(cx);
                 assert_eq!(s.search_session.matcher.len(), 4);
 
@@ -16452,18 +16411,6 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
         }
     }
 
-    /// Whether the built-in search panel and its shortcut are enabled. Off by
-    /// default, on for the code editor.
-    ///
-    /// This only concerns the panel. An input that is not searchable still
-    /// answers [`InputBaseState::set_search_query`] and the other search
-    /// methods, and lets `Ctrl-F` / `Cmd-F` bubble up to its ancestors, so an
-    /// application can put its own search UI on top of the same engine.
-    pub fn searchable(mut self, searchable: bool) -> Self {
-        self.searchable = searchable;
-        self
-    }
-
     /// See [`InputBaseState::scrollbar_placement`].
     pub fn set_scrollbar_placement(
         &mut self,
@@ -16629,7 +16576,7 @@ impl InputBaseState<crate::input::EditorMode> {
     /// Create a source-code editor state.
     ///
     /// Default options: line numbers on, tab size 2 with soft tabs, indent
-    /// guides on, multi-line, and search enabled. Set the language for syntax
+    /// guides on, and multi-line. Set the language for syntax
     /// highlighting with [`Self::language`]; without one the text is shown
     /// unhighlighted.
     ///
@@ -16639,7 +16586,6 @@ impl InputBaseState<crate::input::EditorMode> {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut state = Self::new_in_mode(window, cx);
         state.mode = LayoutMode::code_editor(super::EditorLanguage::new(cx));
-        state.searchable = true;
         state
     }
 

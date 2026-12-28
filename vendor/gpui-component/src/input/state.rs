@@ -3,8 +3,9 @@ use gpui::{App, Bounds, Entity, FocusHandle, Focusable as _, Pixels, SharedStrin
 use ropey::Rope;
 use std::rc::Rc;
 
-use super::overlay::{self, InputOverlays};
+use super::overlay;
 use super::{EditorState, InputState, TextareaState};
+use gpui::AnyElement;
 
 /// Any input-like state, regardless of which input element renders it.
 ///
@@ -36,7 +37,7 @@ pub(super) enum TextInputState {
         state: Entity<EditorState>,
         // Only editor construction references the language-feature renderer.
         // Plain inputs can then link without its rich text parsers.
-        render_overlays: fn(&Entity<EditorState>, &mut Window, &mut App) -> InputOverlays,
+        render_overlays: fn(&Entity<EditorState>, &mut Window, &mut App) -> Vec<AnyElement>,
     },
 }
 
@@ -229,7 +230,7 @@ impl TextInputState {
     }
 
     /// Builds and syncs this input's overlays. See [`super::overlay`].
-    pub(super) fn render_overlays(&self, window: &mut Window, cx: &mut App) -> InputOverlays {
+    pub(super) fn render_overlays(&self, window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
         match self {
             Self::Input(state) => overlay::render_overlays(state, window, cx),
             Self::Textarea(state) => overlay::render_overlays(state, window, cx),
@@ -238,22 +239,6 @@ impl TextInputState {
                 render_overlays,
             } => render_overlays(state, window, cx),
         }
-    }
-
-    /// Clicks the search panel's Replace button. Returns `false` unless the
-    /// panel is open in replace mode.
-    pub(super) fn replace_next(&self, window: &mut Window, cx: &mut App) -> bool {
-        dispatch!(self, |state| super::overlay::replace_panel(state, cx)
-            .map(|panel| panel.update(cx, |panel, cx| panel.replace_next(window, cx)))
-            .is_some())
-    }
-
-    /// Clicks the search panel's Replace All button. Returns `false` unless
-    /// the panel is open in replace mode.
-    pub(super) fn replace_all(&self, window: &mut Window, cx: &mut App) -> bool {
-        dispatch!(self, |state| super::overlay::replace_panel(state, cx)
-            .map(|panel| panel.update(cx, |panel, cx| panel.replace_all(window, cx)))
-            .is_some())
     }
 
     /// The text element itself, as a child to place in the frame.

@@ -4,9 +4,7 @@ use gpui::{Context, Window};
 use ropey::Rope;
 use std::{borrow::Cow, ops::Range, rc::Rc};
 
-use super::{
-    InputBaseState, Replace, RopeExt as _, Search, movement::MoveDirection, state::ScrollPadding,
-};
+use super::{InputBaseState, RopeExt as _, movement::MoveDirection, state::ScrollPadding};
 
 /// CresoEdit patch: matches found by the host instead of the built-in literal
 /// search (regular expressions, whole words). Set it with
@@ -38,38 +36,29 @@ pub struct SearchMatcher {
     matched_ranges: Rc<Vec<Range<usize>>>,
     current_match_ix: usize,
     replacing: bool,
-    whole_word: bool,
 }
 
-/// One search over an input: the query, how the built-in panel shows it, and
-/// its matches. Read it through [`InputBaseState::search_session`]; it is
+/// One search over an input: the query and its matches. Read it through [`InputBaseState::search_session`]; it is
 /// written only through the input state's search methods, and it grows, so
 /// build it with `Default` and do not destructure it exhaustively.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct SearchSession {
-    /// The built-in search panel is showing.
-    pub open: bool,
-    pub replace_mode: bool,
     pub case_insensitive: bool,
     pub query: String,
-    pub replacement: String,
     pub anchor_offset: Option<usize>,
     pub matcher: SearchMatcher,
-    /// A search is in progress and its matches are highlighted: the panel is
-    /// open, or a query was set without it and not closed since.
+    /// A search is in progress and its matches are highlighted: a query was set
+    /// and not closed since.
     active: bool,
 }
 
 impl Default for SearchSession {
     fn default() -> Self {
         Self {
-            open: false,
             active: false,
-            replace_mode: false,
             case_insensitive: true,
             query: String::new(),
-            replacement: String::new(),
             anchor_offset: None,
             matcher: SearchMatcher::new(),
         }
@@ -77,43 +66,24 @@ impl Default for SearchSession {
 }
 
 impl SearchSession {
-    pub(crate) fn open(&mut self, replace_mode: bool, replaceable: bool) {
-        self.open = true;
-        self.active = true;
-        self.replace_mode = replace_mode && replaceable;
-    }
-
-    /// Start a search without the built-in panel. A custom search UI drives
-    /// the session through [`InputBaseState::set_search_query`], and the
-    /// editor highlights the matches the same way it does for the panel.
+    /// Start a search. A search UI drives the session through
+    /// [`InputBaseState::set_search_query`], and the editor highlights the
+    /// matches.
     pub(crate) fn activate(&mut self) {
         self.active = true;
     }
 
     pub(crate) fn close(&mut self) {
-        self.open = false;
         self.active = false;
     }
 
-    /// Whether a search is in progress: the built-in panel is open, or a
-    /// query was set without it and [`InputBaseState::close_search`] has not
-    /// run since. Matches are highlighted while this holds.
+    /// Whether a search is in progress: a query was set and
+    /// [`InputBaseState::close_search`] has not run since. Matches are highlighted while this holds.
     pub fn is_active(&self) -> bool {
         self.active
     }
 
-    /// Whether matches must be whole words. Set through the input state's
-    /// [`InputBaseState::set_search_whole_word`] or the panel's toggle.
-    pub fn is_whole_word(&self) -> bool {
-        self.matcher.is_whole_word()
-    }
-
-    pub(crate) fn update_query(&mut self, query: impl Into<String>, case_insensitive: bool) {
-        let custom = self.matcher.custom.clone();
-        self.update_query_with_matcher(query, case_insensitive, custom);
-    }
-
-    /// CresoEdit patch: [`Self::update_query`] with a host matcher (`None`
+    /// CresoEdit patch: changes the query, with a host matcher (`None`
     /// for the built-in literal search).
     pub(crate) fn update_query_with_matcher(
         &mut self,
@@ -137,79 +107,13 @@ impl SearchSession {
 }
 
 impl<M: InputModeKind> InputBaseState<M> {
-    /// Open the search session, or re-invoke it if it is already open.
-    ///
-    /// This is not idempotent: every call advances
-    /// [`InputBaseState::search_activation_revision`], and the presentation
-    /// layer answers that by re-focusing the search field and selecting its
-    /// contents, the same as pressing the shortcut a second time. Call it from
-    /// an action or another user gesture, never from a render pass or an
-    /// observer that runs every frame — that would re-select the field under
-    /// the user on every frame and make it impossible to type.
-    pub fn open_search(&mut self, replace_mode: bool, cx: &mut Context<Self>) {
-        if !self.searchable {
-            return;
-        }
-        self.search_activation_revision = self.search_activation_revision.wrapping_add(1);
-        self.search_session
-            .open(replace_mode, self.is_replaceable());
-        let selected = self.selected_text().to_string();
-        let query = if selected.is_empty() {
-            self.search_session.query.clone()
-        } else {
-            selected
-        };
-        let query_changed = query != self.search_session.query;
-        // A retained query resumes its previous occurrence. Only a new query
-        // is anchored to the current viewport.
-        self.search_session.anchor_offset = if query_changed {
-            self.last_layout
-                .as_ref()
-                .map(|layout| layout.visible_range_offset.start)
-        } else {
-            None
-        };
-        let case_insensitive = self.search_session.case_insensitive;
-        self.search_session.update_query(query, case_insensitive);
-        self.search_session.matcher.update(&self.text);
-        if query_changed && let Some(anchor) = self.search_session.anchor_offset {
-            self.search_session.matcher.update_cursor_by_offset(anchor);
-        }
-        cx.notify();
-    }
-
     pub fn search_session(&self) -> &SearchSession {
         &self.search_session
     }
 
-    /// A counter that advances every time [`InputBaseState::open_search`] runs,
-    /// including while the session is already open.
-    ///
-    /// Re-invoking search leaves the session itself identical, so a presentation
-    /// layer that decides what to rebuild by comparing session state cannot see
-    /// the second request. Fold this into that comparison to notice it.
-    pub fn search_activation_revision(&self) -> u64 {
-        self.search_activation_revision
-    }
-
-    #[doc(hidden)]
-    pub fn set_search_replace_mode(&mut self, replace_mode: bool, cx: &mut Context<Self>) {
-        self.search_session.replace_mode = replace_mode && self.is_replaceable();
-        cx.notify();
-    }
-
-    /// Returns true if the search panel can replace the matches.
-    ///
-    /// This is false when the input is not `replaceable`, or when it is
-    /// `disabled` or `readonly`.
-    pub fn is_replaceable(&self) -> bool {
-        self.replaceable && self.is_editable()
-    }
-
     /// Set the search query and highlight its matches.
     ///
-    /// This is the entry point for a custom search UI: it needs neither
-    /// `searchable` nor the built-in panel. Navigate the matches with
+    /// This is the entry point for a search UI. Navigate the matches with
     /// [`InputBaseState::next_search_match`] and
     /// [`InputBaseState::previous_search_match`], read the count and the
     /// current index from [`InputBaseState::search_session`], and end the
@@ -260,37 +164,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
-    /// Require search matches to be whole words.
-    ///
-    /// A match is a whole word when the character immediately before it and
-    /// the character immediately after it are not word characters
-    /// (`char::is_alphanumeric()` or `_`). The bounds are evaluated on whole
-    /// Unicode characters, so a match adjacent to an accented letter or a CJK
-    /// character is not a whole word.
-    ///
-    /// The option is off by default and stays in effect across query and case
-    /// changes, like [`InputBaseState::set_search_query`]'s case mode. The
-    /// built-in search panel toggles it with
-    /// [`InputBaseState::search_session`]'s current value, and a custom search
-    /// UI can set it through this method.
-    pub fn set_search_whole_word(&mut self, whole_word: bool, cx: &mut Context<Self>) {
-        if self.search_session.is_whole_word() == whole_word {
-            return;
-        }
-        self.search_session.anchor_offset = self
-            .last_layout
-            .as_ref()
-            .map(|layout| layout.visible_range_offset.start);
-        self.search_session.matcher.set_whole_word(whole_word);
-        self.sync_search_matcher();
-        if let Some(anchor) = self.search_session.anchor_offset {
-            self.search_session.matcher.update_cursor_by_offset(anchor);
-        }
-        cx.notify();
-    }
-
-    /// End the search: hide the built-in panel and the match highlights. The
-    /// query is kept so the next [`InputBaseState::open_search`] resumes it.
+    /// End the search: hide the match highlights. The
+    /// query is kept, so the next search can resume it.
     pub fn close_search(&mut self, cx: &mut Context<Self>) {
         self.search_session.close();
         cx.notify();
@@ -322,7 +197,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.is_replaceable() {
+        if !self.is_editable() {
             return false;
         }
         self.sync_search_matcher();
@@ -367,7 +242,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> usize {
-        if !self.is_replaceable() {
+        if !self.is_editable() {
             return 0;
         }
         self.sync_search_matcher();
@@ -401,29 +276,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     fn sync_search_matcher(&mut self) {
         self.search_session.matcher.update(&self.text);
     }
-
-    /// An input that is not `searchable` leaves the shortcut to its
-    /// ancestors, so a custom search UI can take it.
-    pub(super) fn on_action_search(&mut self, _: &Search, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.searchable {
-            cx.propagate();
-            return;
-        }
-        self.open_search(false, cx);
-    }
-
-    pub(super) fn on_action_replace(
-        &mut self,
-        _: &Replace,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.searchable {
-            cx.propagate();
-            return;
-        }
-        self.open_search(true, cx);
-    }
 }
 
 impl Default for SearchMatcher {
@@ -441,7 +293,6 @@ impl SearchMatcher {
             matched_ranges: Rc::new(Vec::new()),
             current_match_ix: 0,
             replacing: false,
-            whole_word: false,
         }
     }
 
@@ -463,26 +314,6 @@ impl SearchMatcher {
                 .expect("failed to build input search query")
         });
         self.update_matches();
-    }
-
-    /// Require matches to be whole words, filtering the current text again.
-    ///
-    /// The setting is off by default and stays in effect when
-    /// [`SearchMatcher::update_query`] changes the query, so a search UI only
-    /// sets it when the user toggles the option. A match is kept when the
-    /// characters around it on both sides are not word characters
-    /// (`char::is_alphanumeric()` or `_`).
-    pub fn set_whole_word(&mut self, whole_word: bool) {
-        if self.whole_word == whole_word {
-            return;
-        }
-        self.whole_word = whole_word;
-        self.update_matches();
-    }
-
-    /// Whether matches must be whole words.
-    pub fn is_whole_word(&self) -> bool {
-        self.whole_word
     }
 
     pub fn matched_ranges(&self) -> Rc<Vec<Range<usize>>> {
@@ -558,26 +389,11 @@ impl SearchMatcher {
             ranges = custom.find_ranges(&self.text.to_string());
         } else if let Some(query) = &self.query {
             let text = self.text.to_string();
-            if self.whole_word {
-                // Filter overlapping matches before enforcing non-overlap, so an
-                // earlier match that fails the boundary check cannot consume a
-                // later match that passes it.
-                let mut previous_end = 0;
-                for found in query.find_overlapping_iter(text.as_bytes()) {
-                    let range = found.range();
-                    if range.start < previous_end || !has_whole_word_boundaries(&text, &range) {
-                        continue;
-                    }
-                    previous_end = range.end;
-                    ranges.push(range);
-                }
-            } else {
-                ranges.extend(
-                    query
-                        .stream_find_iter(text.as_bytes())
-                        .map(|result| result.expect("input search match").range()),
-                );
-            }
+            ranges.extend(
+                query
+                    .stream_find_iter(text.as_bytes())
+                    .map(|result| result.expect("input search match").range()),
+            );
         }
         self.matched_ranges = Rc::new(ranges);
         if !self.replacing || self.is_empty() {
@@ -587,16 +403,6 @@ impl SearchMatcher {
         }
         self.replacing = false;
     }
-}
-
-fn has_whole_word_boundaries(text: &str, range: &Range<usize>) -> bool {
-    let before = text[..range.start].chars().next_back();
-    let after = text[range.end..].chars().next();
-    !before.is_some_and(is_word_character) && !after.is_some_and(is_word_character)
-}
-
-fn is_word_character(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
 }
 
 impl Iterator for SearchMatcher {
@@ -651,20 +457,14 @@ mod tests {
     }
 
     #[test]
-    fn a_query_set_without_the_panel_keeps_the_session_active_until_closed() {
+    fn a_set_query_keeps_the_session_active_until_closed() {
         let mut session = SearchSession::default();
         assert!(!session.is_active());
 
-        session.open(false, true);
-        assert!(session.is_active());
-        session.close();
-        assert!(!session.is_active());
-
-        // A custom search UI never opens the panel; setting a query is what
-        // turns the match highlights on, and closing turns them off again.
+        // Setting a query is what turns the match highlights on, and closing
+        // turns them off again.
         session.activate();
         assert!(session.is_active());
-        assert!(!session.open);
         session.close();
         assert!(!session.is_active());
     }
@@ -672,15 +472,15 @@ mod tests {
     #[test]
     fn identical_query_keeps_the_current_match() {
         let mut session = SearchSession::default();
-        session.update_query("foo", true);
+        session.update_query_with_matcher("foo", true, None);
         session.matcher.update(&Rope::from("foo bar foo baz foo"));
         session.matcher.update_cursor_by_offset(12);
         assert_eq!(session.matcher.current_match_index(), 2);
 
-        // Reopening Find and the styled search panel's initial query echo both
-        // update the session with the same query. Neither should reset the
+        // Reopening Find updates the session with the same query. That must not
+        // reset the
         // previously active occurrence.
-        session.update_query("foo", true);
+        session.update_query_with_matcher("foo", true, None);
 
         assert_eq!(session.matcher.current_match_index(), 2);
         assert_eq!(session.matcher.label(), "3/3");
@@ -725,65 +525,6 @@ mod tests {
         assert_eq!(matcher.label(), "2/2");
     }
 
-    fn whole_word_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
-        let mut matcher = SearchMatcher::new();
-        matcher.update(&Rope::from(text));
-        matcher.update_query(query, false);
-        matcher.set_whole_word(true);
-        matcher.matched_ranges().as_ref().clone()
-    }
-
-    #[test]
-    fn whole_word_filters_ascii_separators_digits_and_underscores() {
-        assert_eq!(whole_word_ranges("cat catalog", "cat"), vec![0..3]);
-        assert_eq!(whole_word_ranges("catalog cat", "cat"), vec![8..11]);
-        assert_eq!(whole_word_ranges("cat, cat.", "cat"), vec![0..3, 5..8]);
-        assert_eq!(whole_word_ranges("cat_2 cat2 cat", "cat"), vec![11..14]);
-        assert_eq!(whole_word_ranges("2cat cat3 cat", "cat"), vec![10..13]);
-    }
-
-    #[test]
-    fn whole_word_checks_whole_unicode_characters_on_both_sides() {
-        let text = "caté écat cat 猫cat cat猫 cat";
-        assert_eq!(whole_word_ranges(text, "cat"), vec![12..15, 30..33]);
-
-        // The same boundaries hold when the query itself is non-ASCII.
-        assert_eq!(whole_word_ranges("猫 猫猫 猫", "猫"), vec![0..3, 11..14]);
-    }
-
-    #[test]
-    fn whole_word_keeps_later_valid_overlapping_match() {
-        // "a-a-" overlaps itself. The first occurrence ends before a word
-        // character, but the second is a whole word; filtering only the
-        // non-overlapping scan would miss it.
-        assert_eq!(whole_word_ranges("a-a-a-", "a-a-"), vec![2..6]);
-    }
-
-    #[test]
-    fn whole_word_persists_across_query_edits_and_combines_with_case_mode() {
-        let text = "Cat cat CAT catalog";
-        let mut matcher = SearchMatcher::new();
-        matcher.update(&Rope::from(text));
-        matcher.update_query("cat", true);
-        assert_eq!(matcher.len(), 4);
-        matcher.set_whole_word(true);
-        assert!(matcher.is_whole_word());
-        assert_eq!(matcher.matched_ranges().as_ref(), &[0..3, 4..7, 8..11]);
-
-        matcher.update_query("Cat", false);
-        assert!(matcher.is_whole_word());
-        assert_eq!(matcher.matched_ranges().as_ref(), &[0..3]);
-
-        matcher.update_query("cat", true);
-        assert_eq!(matcher.matched_ranges().as_ref(), &[0..3, 4..7, 8..11]);
-
-        matcher.set_whole_word(false);
-        assert_eq!(
-            matcher.matched_ranges().as_ref(),
-            &[0..3, 4..7, 8..11, 12..15]
-        );
-    }
-
     #[derive(Debug)]
     struct EveryDigit;
 
@@ -803,11 +544,6 @@ mod tests {
         let custom: Rc<dyn SearchQueryMatcher> = Rc::new(EveryDigit);
         session.update_query_with_matcher("a", true, Some(custom.clone()));
         assert_eq!(&*session.matcher.matched_ranges(), &[1..2, 4..5, 5..6]);
-
-        // The plain update keeps the host matcher.
-        session.matcher.set_current_match_index(2);
-        session.update_query("a", true);
-        assert_eq!(session.matcher.current_match_index(), 2);
 
         session.update_query_with_matcher("a", true, None);
         assert_eq!(&*session.matcher.matched_ranges(), &[0..1, 7..8]);

@@ -114,12 +114,6 @@ fn base_input_accepts_application_owned_highlighters() {
 }
 
 #[test]
-fn legacy_list_settings_are_the_base_type() {
-    fn accepts_base(_: gpui_base::ListSettings) {}
-    accepts_base(gpui_component::list::ListSettings::default());
-}
-
-#[test]
 fn legacy_global_state_is_the_base_type() {
     fn accepts_base(_: &gpui_base::GlobalState) {}
     fn through_legacy(state: &gpui_component::GlobalState) {

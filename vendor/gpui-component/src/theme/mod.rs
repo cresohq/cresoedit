@@ -1,4 +1,4 @@
-use crate::{highlighter::HighlightTheme, list::ListSettings, scroll::ScrollbarMode};
+use crate::{highlighter::HighlightTheme, scroll::ScrollbarMode};
 use gpui::{App, Global, Hsla, IsZero as _, Pixels, SharedString, Window, WindowAppearance, px};
 pub use gpui_base::{
     ColorTokens, RadiusTokens, SemanticThemeTokens, ShadowTokens, SpacingTokens, TextStyleToken,
@@ -154,8 +154,6 @@ pub struct Theme {
     /// Show the scrollbar mode, default: Scrolling
     #[serde(alias = "scrollbar_show")]
     pub scrollbar_mode: ScrollbarMode,
-    /// The list settings.
-    pub list: ListSettings,
     /// Semantic motion policy for styled components.
     #[serde(skip)]
     pub motion: MotionTokens,
@@ -687,7 +685,6 @@ impl From<&ThemeColor> for Theme {
             shadow: true,
             focus_ring: true,
             scrollbar_mode: ScrollbarMode::default(),
-            list: ListSettings::default(),
             colors: *colors,
             tokens: ThemeTokens::from(colors),
             light_theme: Rc::new(ThemeConfig::default()),

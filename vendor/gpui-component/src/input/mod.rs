@@ -9,10 +9,8 @@ pub use gpui_base::input::{
 };
 pub use token::InputToken;
 pub mod language_config;
-mod list_popup;
 mod overlay;
 pub(crate) mod popovers;
-mod search;
 mod syntax_context;
 
 pub(crate) use clear_button::*;
@@ -35,7 +33,7 @@ pub use gpui_base::input::{
     MoveToPreviousWord, MoveToStart, MoveToStartOfLine, MoveUp, Outdent, OutdentInline,
     OverviewRulerDecoration, OverviewRulerDecorationCollection, OverviewRulerLane, Paste, Point,
     PrepaintCaretGeometry, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Redo,
-    Replace, Rope, RopeExt, RopeLines, Search, SelectAll, SelectToEnd, SelectToEndOfLine,
+    Rope, RopeExt, RopeLines, Search, SelectAll, SelectToEnd, SelectToEndOfLine,
     SelectToNextWordEnd, SelectToPreviousWordStart, SelectToStart, SelectToStartOfLine, Selection,
     ShowCharacterPalette, ShowCompletions, ShowDocumentHandler, ShowHover, Spacer, SpacerProvider,
     TabSize, TextDecoration, TextDecorationCollection, TextareaState, ToggleCodeActions, Undo,
@@ -55,7 +53,6 @@ pub use gpui_base::input::{
 };
 pub use input::*;
 pub use lsp_types::Position;
-pub use search::{ReplaceAll, ReplaceNext};
 pub use state::AnyInputState;
 pub use textarea::Textarea;
 

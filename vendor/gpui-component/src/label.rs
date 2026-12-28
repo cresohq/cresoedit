@@ -273,22 +273,6 @@ impl RenderOnce for Label {
     }
 }
 
-/// `text` with every occurrence of the search `query` drawn in the theme's
-/// `list_highlight_foreground` color, matched the way searchable lists filter:
-/// by case-insensitive substring.
-pub(crate) fn highlight_matches(text: SharedString, query: &str, cx: &App) -> StyledText {
-    let style = HighlightStyle {
-        color: Some(cx.theme().list_highlight_foreground),
-        ..Default::default()
-    };
-    let highlights = match_ranges(&text, query)
-        .into_iter()
-        .map(|range| (range, style))
-        .collect::<Vec<_>>();
-
-    StyledText::new(text).with_highlights(highlights)
-}
-
 /// `text` lowercased, with the byte range in `text` of the character behind
 /// every byte of the lowercase form.
 ///
@@ -310,53 +294,9 @@ fn lowercase_with_offsets(text: &str) -> (String, Vec<Range<usize>>) {
     (lower, offsets)
 }
 
-/// The byte ranges of `text` covering each case-insensitive occurrence of
-/// `query`, at whole characters and without overlaps.
-fn match_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
-    let query = query.to_lowercase();
-    let mut ranges = Vec::new();
-    if query.is_empty() {
-        return ranges;
-    }
-
-    let (lower, offsets) = lowercase_with_offsets(text);
-    let mut search_start = 0;
-    while let Some(pos) = lower[search_start..].find(&query) {
-        let start = search_start + pos;
-        let end = start + query.len();
-        ranges.push(offsets[start].start..offsets[end - 1].end);
-
-        // A match can end inside a character whose lowercase expands, so skip
-        // the rest of that character and keep the ranges apart.
-        search_start = end.max(start + 1);
-        while search_start < lower.len() && offsets[search_start] == offsets[search_start - 1] {
-            search_start += 1;
-        }
-    }
-
-    ranges
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn match_ranges_find_every_case_insensitive_occurrence() {
-        assert_eq!(match_ranges("Rust", "ru"), vec![0..2]);
-        assert_eq!(match_ranges("Banana", "AN"), vec![1..3, 3..5]);
-        assert_eq!(match_ranges("aaaa", "aa"), vec![0..2, 2..4]);
-        assert_eq!(match_ranges("Rust", "go"), Vec::<Range<usize>>::new());
-        assert_eq!(match_ranges("Rust", ""), Vec::<Range<usize>>::new());
-        assert_eq!(match_ranges("Café Crème", "CRÈ"), vec![6..10]);
-        assert_eq!(match_ranges("İstanbul", "i̇s"), vec![0..3]);
-        // Lowercasing expands `İ`, so `i` matches the whole character, as the
-        // searchable lists' `to_lowercase().contains` filter already does.
-        assert_eq!(match_ranges("İstanbul", "i"), vec![0..2]);
-        // `Σ` at the end of a word lowercases to `ς`, so only `ς` matches there.
-        assert_eq!(match_ranges("ΟΣ", "ς"), vec![2..4]);
-        assert_eq!(match_ranges("ΟΣ", "σ"), Vec::<Range<usize>>::new());
-    }
 
     /// Lowercasing can change a character's byte length (`İ` becomes two
     /// characters and `ẞ` a shorter one), so a range found in the lowercased

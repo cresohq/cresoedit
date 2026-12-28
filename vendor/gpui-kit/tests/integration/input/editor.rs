@@ -1,8 +1,9 @@
 //! Styled editor workflows driven through the production window and native events.
 
 use gpui_kit::{
-    AppContext, ClipboardItem, Context, Entity, InputEvent, Modifiers, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ScrollDelta, TestAppContext, Window, WindowHandle,
+    App, AppContext, ClipboardItem, Context, Entity, InputEvent, Modifiers, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollDelta, TestAppContext, Window,
+    WindowHandle,
     component::input::{Editor, EditorState, FoldRange},
     div, point,
     prelude::*,
@@ -62,14 +63,6 @@ fn add_cursor_below() -> &'static str {
         "ctrl-alt-down"
     } else {
         "shift-alt-down"
-    }
-}
-
-fn replace_shortcut() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "cmd-shift-f"
-    } else {
-        "ctrl-h"
     }
 }
 
@@ -397,101 +390,105 @@ fn multicursor_vertical_selection_replaces_and_undoes_each_range(cx: &mut TestAp
     .unwrap();
 }
 
+fn matched_ranges(state: &Entity<EditorState>, cx: &App) -> Vec<std::ops::Range<usize>> {
+    let session = state.read(cx).search_session();
+    session.matcher.matched_ranges().to_vec()
+}
+
 #[gpui_kit::test]
-fn search_keyboard_navigation_wraps_and_escape_returns_editor_focus(cx: &mut TestAppContext) {
-    let (handle, state) = editor(cx, "plaintext", "one two one");
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press("secondary-a", cx);
-        window.press("left", cx);
-        window.press("secondary-f", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+fn search_case_change_recomputes_matches_and_navigation_wraps(cx: &mut TestAppContext) {
+    let (handle, state) = editor(cx, "plaintext", "Cat cat CAT");
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.within("search-panel").find("next").visible());
-        window.input("one", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).value(), "one two one");
-        assert_eq!(state.read(cx).search_session().query, "one");
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 8..11]
-        );
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(0));
-        window.press("enter", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(1));
-        window.press("enter", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(0));
-        window.press("shift-enter", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(1));
-        window.press("escape", cx);
-        assert!(!state.read(cx).search_session().open);
-        assert!(window.try_find("next").is_none());
-        assert_eq!(
-            window.find(("input", state.entity_id())).focused(),
-            Some(true)
-        );
-        window.input("!", cx);
-        assert_eq!(state.read(cx).value(), "!one two one");
+        state.update(cx, |state, cx| {
+            state.set_search_query("cat", true, cx);
+            assert_eq!(state.previous_search_match(cx), Some(8..11));
+            assert_eq!(state.next_search_match(cx), Some(0..3));
+        });
+        assert_eq!(matched_ranges(&state, cx), [0..3, 4..7, 8..11]);
+        state.update(cx, |state, cx| {
+            state.set_search_query("cat", false, cx);
+            assert_eq!(state.next_search_match(cx), Some(4..7));
+        });
+        assert_eq!(matched_ranges(&state, cx), [4..7]);
+        state.update(cx, |state, cx| state.set_search_query("cat", true, cx));
+        assert_eq!(matched_ranges(&state, cx).len(), 3);
+        assert_eq!(state.read(cx).value(), "Cat cat CAT");
     })
     .unwrap();
 }
 
 #[gpui_kit::test]
-fn replace_overlay_tabs_to_replacement_and_replace_all_is_one_undo(cx: &mut TestAppContext) {
-    let (handle, state) = editor(cx, "plaintext", "cat dog cat");
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press("secondary-a", cx);
-        window.press("left", cx);
-        window.press(replace_shortcut(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
+fn search_treats_regex_metacharacters_literally_and_handles_no_matches(cx: &mut TestAppContext) {
+    let (handle, state) = editor(cx, "plaintext", "a.b axb a.b");
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
-        assert!(state.read(cx).search_session().replace_mode);
-        assert!(window.within("search-panel").find("replace-all").visible());
-        window.input("cat", cx);
+        state.update(cx, |state, cx| state.set_search_query("a.b", true, cx));
+        assert_eq!(matched_ranges(&state, cx), [0..3, 8..11]);
+        for query in ["[", ""] {
+            state.update(cx, |state, cx| {
+                state.set_search_query(query, true, cx);
+                assert_eq!(state.next_search_match(cx), None, "{query:?}");
+                assert_eq!(state.previous_search_match(cx), None, "{query:?}");
+                assert_eq!(state.search_session().matcher.current(), None, "{query:?}");
+            });
+            assert!(matched_ranges(&state, cx).is_empty(), "{query:?}");
+        }
+        assert_eq!(state.read(cx).value(), "a.b axb a.b");
     })
     .unwrap();
-    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn replace_one_updates_unicode_match_offsets_and_undoes_atomically(cx: &mut TestAppContext) {
+    let value = "🦀 cat cat 中";
+    let (handle, state) = editor(cx, "plaintext", value);
     cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().query, "cat");
-        assert_eq!(state.read(cx).search_session().matcher.len(), 2);
-        window.press("tab", cx);
-        window.input("fox", cx);
-        window.press("shift-tab", cx);
-        // Retyping the query proves Shift-Tab returned focus to search; if
-        // focus stayed in replacement, Replace All would insert "cat".
-        window.press("secondary-a", cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().query, "cat");
-        assert_eq!(state.read(cx).value(), "cat dog cat");
-        window.within("search-panel").click("replace-all", cx);
-        assert_eq!(state.read(cx).value(), "fox dog fox");
-        assert_eq!(state.read(cx).search_session().matcher.len(), 0);
-        window.within("search-panel").click("close", cx);
-        assert_eq!(
-            window.find(("input", state.entity_id())).focused(),
-            Some(true)
-        );
+        window.click(("input", state.entity_id()), cx);
+        let replace_one = |window: &mut Window, cx: &mut App| {
+            state.update(cx, |state, cx| {
+                state.replace_current_search_match("猫", window, cx)
+            })
+        };
+        state.update(cx, |state, cx| state.set_search_query("cat", true, cx));
+        assert_eq!(matched_ranges(&state, cx), [5..8, 9..12]);
+        assert!(replace_one(window, cx));
+        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
+        assert_eq!(matched_ranges(&state, cx), [9..12]);
+        assert!(replace_one(window, cx));
+        assert_eq!(state.read(cx).value(), "🦀 猫 猫 中");
+        assert!(!replace_one(window, cx), "no match is left");
+        assert_eq!(state.read(cx).value(), "🦀 猫 猫 中");
         window.press("secondary-z", cx);
-        assert_eq!(state.read(cx).value(), "cat dog cat");
+        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
+        window.press("secondary-z", cx);
+        assert_eq!(state.read(cx).value(), value);
+        window.press(redo_shortcut(), cx);
+        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn replace_all_is_one_undo_and_preserves_the_unicode_suffix(cx: &mut TestAppContext) {
+    let value = "🦀 cat cat 中";
+    let (handle, state) = editor(cx, "plaintext", value);
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(("input", state.entity_id()), cx);
+        for (replacement, replaced) in [("fox", "🦀 fox fox 中"), ("", "🦀   中")] {
+            let count = state.update(cx, |state, cx| {
+                state.set_search_query("cat", true, cx);
+                state.replace_all_search_matches(replacement, window, cx)
+            });
+            assert_eq!(count, 2);
+            assert_eq!(state.read(cx).value(), replaced);
+            assert!(matched_ranges(&state, cx).is_empty());
+            window.press("secondary-z", cx);
+            assert_eq!(state.read(cx).value(), value);
+            window.press(redo_shortcut(), cx);
+            assert_eq!(state.read(cx).value(), replaced);
+            window.press("secondary-z", cx);
+        }
     })
     .unwrap();
 }
@@ -515,11 +512,7 @@ fn custom_search_editor(
     let (handle, view) = common::open_window(cx, Some(size(px(800.), px(480.))), |window, cx| {
         cx.new(|cx| EditorFixture {
             readonly: false,
-            state: cx.new(|cx| {
-                EditorState::new(window, cx)
-                    .searchable(false)
-                    .default_value(value.clone())
-            }),
+            state: cx.new(|cx| EditorState::new(window, cx).default_value(value.clone())),
         })
     });
     let state = cx.update(|cx| view.read(cx).state.clone());
@@ -561,7 +554,6 @@ fn custom_search_fresh_query_replaces_viewport_match_and_undoes(cx: &mut TestApp
         state.update(cx, |state, cx| {
             state.set_search_query("needle", true, cx);
             assert!(state.search_session().is_active());
-            assert!(!state.search_session().open);
             // Replace immediately, without navigation or another rendered frame.
             assert!(state.replace_current_search_match("found", window, cx));
         });
@@ -569,7 +561,6 @@ fn custom_search_fresh_query_replaces_viewport_match_and_undoes(cx: &mut TestApp
         expected.replace_range(start..start + "Needle".len(), "found");
         assert_eq!(state.read(cx).value(), expected);
         window.render_frame(cx);
-        assert!(window.try_find("search-panel").is_none());
         window.press("secondary-z", cx);
         assert_eq!(state.read(cx).value(), value);
     })
@@ -599,14 +590,12 @@ fn custom_search_retained_query_resumes_navigation_after_manual_scroll(cx: &mut 
         state.update(cx, |state, cx| {
             state.set_search_query("needle", true, cx);
             assert_eq!(state.search_session().matcher.current(), Some(1));
-            assert!(!state.search_session().open);
             assert!(state.replace_current_search_match("found", window, cx));
         });
         let mut expected = value.clone();
         expected.replace_range(middle..middle + 6, "found");
         assert_eq!(state.read(cx).value(), expected);
         window.render_frame(cx);
-        assert!(window.try_find("search-panel").is_none());
     })
     .unwrap();
 }
@@ -621,14 +610,12 @@ fn custom_search_case_change_reanchors_replacement_to_viewport(cx: &mut TestAppC
         state.update(cx, |state, cx| {
             state.set_search_query("Needle", false, cx);
             assert_eq!(state.search_session().matcher.len(), 2);
-            assert!(!state.search_session().open);
             assert!(state.replace_current_search_match("found", window, cx));
         });
         let mut expected = value.clone();
         expected.replace_range(start..start + "Needle".len(), "found");
         assert_eq!(state.read(cx).value(), expected);
         window.render_frame(cx);
-        assert!(window.try_find("search-panel").is_none());
     })
     .unwrap();
 }
@@ -938,343 +925,13 @@ fn readonly_editor_rejects_native_mutations_and_keeps_search_available(cx: &mut 
         window.press("left", cx);
         window.press("down", cx);
         assert_eq!(state.read(cx).cursor(), 6);
-        window.press("secondary-f", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find("replace-mode").is_none());
-        window.input("beta", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[6..10]
-        );
-        window.press(replace_shortcut(), cx);
-        assert!(!state.read(cx).search_session().replace_mode);
-        assert!(window.try_find("replace-all").is_none());
-        window.press("escape", cx);
-        assert_eq!(
-            window.find(("input", state.entity_id())).focused(),
-            Some(true)
-        );
-        assert_eq!(state.read(cx).value(), value);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn search_case_toggle_recomputes_matches_and_buttons_wrap(cx: &mut TestAppContext) {
-    let (handle, state) = editor(cx, "plaintext", "Cat cat CAT");
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press("secondary-f", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 4..7, 8..11]
-        );
-        window.within("search-panel").click("prev", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(2));
-        window.within("search-panel").click("next", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(0));
-        window.within("search-panel").click("case-insensitive", cx);
-        assert!(!state.read(cx).search_session().case_insensitive);
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[4..7]
-        );
-        window.within("search-panel").click("next", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(0));
-        window.within("search-panel").click("case-insensitive", cx);
-        assert!(state.read(cx).search_session().case_insensitive);
-        assert_eq!(state.read(cx).search_session().matcher.len(), 3);
-        assert_eq!(state.read(cx).value(), "Cat cat CAT");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn search_whole_word_filters_navigation_and_persists_across_query_edits(cx: &mut TestAppContext) {
-    let value = "cat catalog cat cat_2 cat dog dogma dog";
-    let (handle, state) = editor(cx, "plaintext", value);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press("secondary-f", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 4..7, 12..15, 16..19, 22..25]
-        );
-        window.within("search-panel").click("whole-word", cx);
-        assert!(state.read(cx).search_session().is_whole_word());
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 12..15, 22..25]
-        );
-        assert_eq!(state.read(cx).search_session().matcher.label(), "1/3");
-        window.within("search-panel").click("prev", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(2));
-        window.within("search-panel").click("next", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(0));
-
-        // A host's custom search UI keeps the option across query edits, just
-        // like case sensitivity; the panel uses the same Base call path.
         state.update(cx, |state, cx| {
-            let case_insensitive = state.search_session().case_insensitive;
-            state.set_search_query("dog", case_insensitive, cx);
+            state.set_search_query("beta", true, cx);
+            assert!(!state.replace_current_search_match("ignored", window, cx));
+            assert_eq!(state.replace_all_search_matches("ignored", window, cx), 0);
         });
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert!(state.read(cx).search_session().is_whole_word());
-        assert_eq!(state.read(cx).search_session().query, "dog");
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[26..29, 36..39]
-        );
-        assert_eq!(state.read(cx).search_session().matcher.label(), "1/2");
+        assert_eq!(matched_ranges(&state, cx), [6..10]);
         assert_eq!(state.read(cx).value(), value);
-        window.render_frame(cx);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn search_whole_word_replace_all_uses_only_filtered_matches(cx: &mut TestAppContext) {
-    let (handle, state) = editor(cx, "plaintext", "cat catalog cat cat_2 cat");
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press(replace_shortcut(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().matcher.len(), 5);
-        window.press("tab", cx);
-        window.input("fox", cx);
-        window.press("shift-tab", cx);
-        window.within("search-panel").click("whole-word", cx);
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 12..15, 22..25]
-        );
-        window.within("search-panel").click("replace-all", cx);
-        assert_eq!(state.read(cx).value(), "fox catalog fox cat_2 fox");
-        assert!(state.read(cx).search_session().matcher.is_empty());
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn search_treats_regex_metacharacters_literally_and_handles_no_matches(cx: &mut TestAppContext) {
-    let (handle, state) = editor(cx, "plaintext", "a.b axb a.b");
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press("secondary-f", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("a.b", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[0..3, 8..11]
-        );
-        window.press("secondary-a", cx);
-        window.input("[", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert!(state.read(cx).search_session().matcher.is_empty());
-        window.within("search-panel").click("next", cx);
-        window.within("search-panel").click("prev", cx);
-        assert_eq!(state.read(cx).search_session().query, "[");
-        assert_eq!(state.read(cx).value(), "a.b axb a.b");
-        // Scoped dispatch verifies an observed input retains focus, without
-        // assuming the panel or buttons expose focus/disabled snapshots.
-        window.within("search-panel").press("enter", cx);
-        window.within("search-panel").press("shift-enter", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), None);
-        window.within("search-panel").press("secondary-a", cx);
-        window.within("search-panel").press("backspace", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().query, "");
-        assert!(state.read(cx).search_session().matcher.is_empty());
-        window.press("escape", cx);
-        assert_eq!(state.read(cx).value(), "a.b axb a.b");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn replace_one_updates_unicode_match_offsets_and_undoes_atomically(cx: &mut TestAppContext) {
-    let value = "🦀 cat cat 中";
-    let (handle, state) = editor(cx, "plaintext", value);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press(replace_shortcut(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[5..8, 9..12]
-        );
-        window.press("tab", cx);
-        window.input("猫", cx);
-        window.within("search-panel").click("replace-one", cx);
-        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
-        assert_eq!(
-            state
-                .read(cx)
-                .search_session()
-                .matcher
-                .matched_ranges()
-                .as_ref(),
-            &[9..12]
-        );
-        window.within("search-panel").click("replace-one", cx);
-        assert_eq!(state.read(cx).value(), "🦀 猫 猫 中");
-        assert!(state.read(cx).search_session().matcher.is_empty());
-        window.within("search-panel").click("replace-one", cx);
-        assert_eq!(state.read(cx).value(), "🦀 猫 猫 中");
-        assert!(state.read(cx).search_session().matcher.is_empty());
-        window.within("search-panel").press("tab", cx);
-        window.within("search-panel").click("close", cx);
-        window.press("secondary-z", cx);
-        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
-        window.press("secondary-z", cx);
-        assert_eq!(state.read(cx).value(), value);
-        window.press(redo_shortcut(), cx);
-        assert_eq!(state.read(cx).value(), "🦀 猫 cat 中");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn replace_all_with_empty_replacement_preserves_unicode_suffix(cx: &mut TestAppContext) {
-    let value = "🦀 cat cat 中";
-    let (handle, state) = editor(cx, "plaintext", value);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press(replace_shortcut(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().matcher.len(), 2);
-        window.within("search-panel").click("replace-all", cx);
-        assert_eq!(state.read(cx).value(), "🦀   中");
-        assert!(state.read(cx).search_session().matcher.is_empty());
-        window.within("search-panel").click("close", cx);
-        window.press("secondary-z", cx);
-        assert_eq!(state.read(cx).value(), value);
-        window.press(redo_shortcut(), cx);
-        assert_eq!(state.read(cx).value(), "🦀   中");
     })
     .unwrap();
 }
@@ -1363,80 +1020,6 @@ fn unwrapped_editor_scrolls_horizontally_and_navigates_logical_lines(cx: &mut Te
         window.press("secondary-z", cx);
         assert_eq!(state.read(cx).value(), value);
         assert_eq!(state.read(cx).selected_range(), 0..first_line.len());
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn open_replace_panel_tracks_live_readonly_changes(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    let (handle, view) = common::open_window(cx, Some(size(px(800.), px(480.))), |window, cx| {
-        cx.new(|cx| EditorFixture {
-            readonly: false,
-            state: cx.new(|cx| {
-                EditorState::new(window, cx)
-                    .language("plaintext")
-                    .default_value("cat cat")
-            }),
-        })
-    });
-    let state = cx.update(|cx| view.read(cx).state.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press(platform_shortcut("cmd-up", "ctrl-home"), cx);
-        window.press(replace_shortcut(), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.input("cat", cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        assert_eq!(state.read(cx).search_session().matcher.len(), 2);
-        window.press("tab", cx);
-        window.input("dog", cx);
-        assert!(window.within("search-panel").find("replace-all").visible());
-        // An application may revoke edit permission while replacement has focus.
-        view.update(cx, |view, cx| {
-            view.readonly = true;
-            cx.notify();
-        });
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        assert!(state.read(cx).search_session().open);
-        assert!(!state.read(cx).search_session().replace_mode);
-        assert!(window.try_find("replace-mode").is_none());
-        assert!(window.try_find("replace-one").is_none());
-        assert!(window.try_find("replace-all").is_none());
-        assert_eq!(state.read(cx).value(), "cat cat");
-        window.within("search-panel").click("next", cx);
-        assert_eq!(state.read(cx).search_session().matcher.current(), Some(1));
-        view.update(cx, |view, cx| {
-            view.readonly = false;
-            cx.notify();
-        });
-        window.render_frame(cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.render_frame(cx);
-        window.within("search-panel").click("replace-mode", cx);
-        assert!(state.read(cx).search_session().replace_mode);
-        window.within("search-panel").press("secondary-a", cx);
-        window.within("search-panel").input("fox", cx);
-        window.within("search-panel").click("replace-all", cx);
-        assert_eq!(state.read(cx).value(), "fox fox");
-        window.within("search-panel").click("close", cx);
-        window.press("secondary-z", cx);
-        assert_eq!(state.read(cx).value(), "cat cat");
     })
     .unwrap();
 }

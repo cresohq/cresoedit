@@ -32,8 +32,6 @@ pub mod native_menu;
 pub mod popover;
 pub mod progress;
 pub mod scroll;
-pub mod searchable_list;
-pub mod select;
 pub mod separator;
 pub mod skeleton;
 pub mod slider;
@@ -51,7 +49,7 @@ pub use gpui_base::Root;
 pub use gpui_base::animation;
 pub use gpui_base::{
     AxisExt, FocusTrapElement, InteractiveElementExt, LengthExt, Measure, OngoingScrollExt,
-    Placement, SelectionChange, SelectionEvents, SelectionKey, Side, measure, measure_if,
+    Placement, Side, measure, measure_if,
 };
 pub use gpui_component_macros::icon_named;
 pub use icon::*;

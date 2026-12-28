@@ -189,11 +189,7 @@ impl CodeActionMenu {
     /// Creates a new `CompletionMenu` with the given offset and completion items.
     ///
     /// NOTE: This element should not call from EditorState::new, unless that will stack overflow.
-    pub(crate) fn new(
-        state: Entity<EditorState>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Entity<Self> {
+    pub(crate) fn new(state: Entity<EditorState>, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let menu = MenuDelegate {
                 menu: cx.weak_entity(),
@@ -201,7 +197,7 @@ impl CodeActionMenu {
                 selected_ix: 0,
             };
 
-            let list = cx.new(|cx| ListState::new(menu, window, cx));
+            let list = cx.new(|cx| ListState::new(menu, cx));
 
             let _subscriptions =
                 vec![

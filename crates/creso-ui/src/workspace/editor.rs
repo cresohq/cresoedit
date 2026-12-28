@@ -521,7 +521,6 @@ impl CresoWorkspace {
             let mut editor = EditorState::new(window, cx)
                 .language(syntax_key)
                 .line_number(true)
-                .searchable(false)
                 .soft_wrap(display.soft_wrap)
                 .show_whitespaces(display.show_whitespace)
                 .tab_size(display.tab_size)

@@ -1,26 +1,44 @@
 use crate::common;
 
 use gpui_kit::component::{
-    IndexPath,
-    list::{List, ListDelegate, ListItem, ListState},
+    IndexPath, Selectable,
+    list::{List, ListDelegate, ListState},
 };
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestSupportExt, TestWindowExt};
 use gpui_kit::{
-    App, AppContext, Context, Entity, Focusable, Modifiers, MouseButton, TestAppContext, Window,
-    div, prelude::*, px, size,
+    AnyElement, App, AppContext, Context, Entity, Focusable, Modifiers, MouseButton, Role,
+    TestAppContext, Window, div, prelude::*, px, size,
 };
 
 const DOCUMENTS: [&str; 3] = ["Roadmap", "Release notes", "Meeting notes"];
+
+#[derive(IntoElement)]
+struct Document(AnyElement);
+
+impl Selectable for Document {
+    fn selected(self, _: bool) -> Self {
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        false
+    }
+}
+
+impl RenderOnce for Document {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.0
+    }
+}
 
 #[derive(Default)]
 struct Documents {
     selected: Option<IndexPath>,
     confirmed: Vec<(IndexPath, bool)>,
-    canceled: usize,
 }
 
 impl ListDelegate for Documents {
-    type Item = ListItem;
+    type Item = Document;
 
     fn items_count(&self, _: usize, _: &App) -> usize {
         DOCUMENTS.len()
@@ -33,7 +51,15 @@ impl ListDelegate for Documents {
         _: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
         let name = DOCUMENTS[ix.row];
-        Some(ListItem::new(name).accessibility_label(name).child(name))
+        Some(Document(
+            div()
+                .id(name)
+                .test_support()
+                .role(Role::ListItem)
+                .aria_label(name)
+                .child(name)
+                .into_any_element(),
+        ))
     }
 
     fn set_selected_index(
@@ -50,10 +76,6 @@ impl ListDelegate for Documents {
             self.selected.expect("selection precedes confirm"),
             secondary,
         ));
-    }
-
-    fn cancel(&mut self, _: &mut Window, _: &mut Context<ListState<Self>>) {
-        self.canceled += 1;
     }
 }
 
@@ -79,7 +101,7 @@ fn open_picker(
     cx.update(gpui_kit::init);
     common::open_window(cx, Some(size(px(320.), px(240.))), |window, cx| {
         cx.new(|cx| {
-            let list = cx.new(|cx| ListState::new(Documents::default(), window, cx));
+            let list = cx.new(|cx| ListState::new(Documents::default(), cx));
             list.focus_handle(cx).focus(window, cx);
             DocumentPicker { list }
         })
@@ -178,7 +200,6 @@ fn list_repeated_navigation_confirms_current_item_and_cancel_clears_selection(
         window.key_down("escape", false, cx);
         assert_eq!(list.read(cx).selected_index(), None);
         assert_eq!(list.read(cx).delegate().selected, None);
-        assert_eq!(list.read(cx).delegate().canceled, 1);
         window.key_up("escape", cx);
         window.press("enter", cx);
         assert_eq!(list.read(cx).delegate().confirmed.len(), 1);

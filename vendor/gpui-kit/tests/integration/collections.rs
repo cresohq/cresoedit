@@ -1,19 +1,39 @@
 use crate::common;
 
 use gpui_kit::component::{
-    IndexPath,
-    list::{List, ListDelegate, ListItem, ListState},
+    IndexPath, Selectable,
+    list::{List, ListDelegate, ListState},
 };
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::{TestSupportExt, TestWindowExt};
 use gpui_kit::{
-    App, AppContext, Context, Entity, Modifiers, TestAppContext, Window, div, prelude::*, px, size,
+    AnyElement, App, AppContext, Context, Entity, Modifiers, TestAppContext, Window, div,
+    prelude::*, px, size,
 };
+
+#[derive(IntoElement)]
+struct Choice(AnyElement);
+
+impl Selectable for Choice {
+    fn selected(self, _: bool) -> Self {
+        self
+    }
+
+    fn is_selected(&self) -> bool {
+        false
+    }
+}
+
+impl RenderOnce for Choice {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.0
+    }
+}
 
 struct Choices {
     confirmed: Vec<bool>,
 }
 impl ListDelegate for Choices {
-    type Item = ListItem;
+    type Item = Choice;
 
     fn items_count(&self, _: usize, _: &App) -> usize {
         2
@@ -25,7 +45,13 @@ impl ListDelegate for Choices {
         _: &mut Window,
         _: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
-        Some(ListItem::new(("choice", ix.row)).child(format!("Choice {}", ix.row)))
+        Some(Choice(
+            div()
+                .id(("choice", ix.row))
+                .test_support()
+                .child(format!("Choice {}", ix.row))
+                .into_any_element(),
+        ))
     }
 
     fn set_selected_index(
@@ -53,7 +79,7 @@ fn list_click_confirms_as_secondary_with_the_secondary_modifier(cx: &mut TestApp
     cx.update(gpui_kit::init);
     let (handle, picker) = common::open_window(cx, Some(size(px(320.), px(240.))), |window, cx| {
         cx.new(|cx| Picker {
-            list: cx.new(|cx| ListState::new(Choices { confirmed: vec![] }, window, cx)),
+            list: cx.new(|cx| ListState::new(Choices { confirmed: vec![] }, cx)),
         })
     });
     cx.update_window(handle.into(), |_, window, cx| {

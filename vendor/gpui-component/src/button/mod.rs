@@ -1,5 +1,6 @@
 mod button;
 mod button_icon;
+mod caret;
 mod toggle;
 
 pub use button::*;

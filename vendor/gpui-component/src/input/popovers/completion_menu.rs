@@ -238,11 +238,7 @@ impl CompletionMenu {
     /// Creates a new `CompletionMenu` with the given offset and completion items.
     ///
     /// NOTE: This element should not call from EditorState::new, unless that will stack overflow.
-    pub(crate) fn new(
-        editor: Entity<EditorState>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Entity<Self> {
+    pub(crate) fn new(editor: Entity<EditorState>, cx: &mut App) -> Entity<Self> {
         cx.new(|cx| {
             let menu = ContextMenuDelegate {
                 query: SharedString::default(),
@@ -252,7 +248,7 @@ impl CompletionMenu {
                 highlight: Rc::new(gpui_base::input::highlight_prefix),
             };
 
-            let list = cx.new(|cx| ListState::new(menu, window, cx));
+            let list = cx.new(|cx| ListState::new(menu, cx));
 
             let _subscriptions =
                 vec![
@@ -553,7 +549,7 @@ mod tests {
         let window = cx.add_empty_window();
         let (editor, menu) = window.update(|window, cx| {
             let editor = cx.new(|cx| EditorState::new(window, cx).default_value("co"));
-            let menu = CompletionMenu::new(editor.clone(), window, cx);
+            let menu = CompletionMenu::new(editor.clone(), cx);
             let old_items = vec![CompletionItem {
                 label: "const".into(),
                 ..Default::default()
