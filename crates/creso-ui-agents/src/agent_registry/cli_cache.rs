@@ -300,11 +300,16 @@ impl SharedCliState {
                                     .then(|| claude_cli_path.as_ref().and_then(Option::as_deref))
                                     .flatten()
                             });
-                        if let Some(bin) = binary
-                            && let Ok(hint) =
-                                probe_account_hint(profile.provider, bin, &profile, &cwd)
-                        {
-                            hints.push((profile, hint));
+                        let Some(bin) = binary else {
+                            continue;
+                        };
+                        match probe_account_hint(profile.provider, bin, &profile, &cwd) {
+                            Ok(hint) => hints.push((profile, hint)),
+                            Err(err) => tracing::warn!(
+                                %err,
+                                profile = %profile.id,
+                                "Could not check which account a CLI uses"
+                            ),
                         }
                     }
                     (statuses, claude_cli_path, hints)

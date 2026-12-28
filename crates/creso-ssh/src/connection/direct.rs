@@ -229,6 +229,7 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> Option<JoinHandle<Vec<u8>>
             let _ = pipe.read_to_end(&mut bytes);
             bytes
         })
+        .inspect_err(|err| tracing::warn!(%err, "Could not read what ssh says at sign-in"))
         .ok()
 }
 

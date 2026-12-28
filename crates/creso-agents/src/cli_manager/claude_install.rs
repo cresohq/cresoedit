@@ -15,6 +15,7 @@ use std::time::Duration;
 use async_channel::Sender;
 
 use super::detect_cli_after_task;
+use super::task_runner::report_not_started;
 use crate::{CliTaskEvent, ProviderId};
 
 pub(super) mod publish;
@@ -93,7 +94,8 @@ pub(super) fn spawn_standalone_install(
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
 ) {
-    let _ = thread::Builder::new()
+    let failed = tx.clone();
+    let started = thread::Builder::new()
         .name(String::from("creso-cli-claude-install"))
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
@@ -126,6 +128,9 @@ pub(super) fn spawn_standalone_install(
                 }
             }
         });
+    if let Err(err) = started {
+        report_not_started(ProviderId::Claude, labels.1, &err, &failed);
+    }
 }
 
 fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {

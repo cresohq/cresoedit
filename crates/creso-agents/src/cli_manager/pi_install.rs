@@ -16,6 +16,7 @@ use serde::Deserialize;
 
 use super::claude_install::publish::{StagedInstall, publish_staged_install, set_executable};
 use super::download_verify::{verify_file_or_delete, verify_sri_sha512};
+use super::task_runner::report_not_started;
 use super::{detect_cli_after_task, is_executable_file};
 use crate::{CliTaskEvent, ProviderId};
 
@@ -49,7 +50,8 @@ pub(super) fn spawn_standalone_install(
     labels: (&'static str, &'static str),
     tx: Sender<CliTaskEvent>,
 ) {
-    let _ = thread::Builder::new()
+    let failed = tx.clone();
+    let started = thread::Builder::new()
         .name(String::from("creso-cli-pi-install"))
         .spawn(move || {
             let (ok_prefix, err_prefix) = labels;
@@ -79,6 +81,9 @@ pub(super) fn spawn_standalone_install(
                 }
             }
         });
+    if let Err(err) = started {
+        report_not_started(ProviderId::Pi, labels.1, &err, &failed);
+    }
 }
 
 fn emit_log(tx: &Sender<CliTaskEvent>, line: impl Into<String>) {

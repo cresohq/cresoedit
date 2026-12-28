@@ -460,7 +460,12 @@ fn probe_git_overview(probe_path: &Path) -> Option<GitOverviewDto> {
                 conflicted: Vec::new(),
             })
         },
-        |repo| repo.status().ok().map(|s| git_overview_from_summary(&s)),
+        |repo| {
+            repo.status()
+                .inspect_err(|err| tracing::debug!(%err, "Could not read the state of a workspace"))
+                .ok()
+                .map(|s| git_overview_from_summary(&s))
+        },
     )
 }
 
