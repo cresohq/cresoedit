@@ -531,11 +531,16 @@ impl CresoWorkspace {
                     for (repo, entries) in jobs {
                         let rels: Vec<String> =
                             entries.iter().map(|(_, rel)| rel.clone()).collect();
-                        if let Ok(repo_stats) = repo.path_diff_stats(&rels) {
-                            for (chat_path, rel) in entries {
-                                if let Some(stat) = repo_stats.get(&rel).copied() {
-                                    out.insert(chat_path, stat);
-                                }
+                        let repo_stats = match repo.path_diff_stats(&rels) {
+                            Ok(stats) => stats,
+                            Err(err) => {
+                                tracing::debug!(%err, "Could not count the changed lines");
+                                continue;
+                            }
+                        };
+                        for (chat_path, rel) in entries {
+                            if let Some(stat) = repo_stats.get(&rel).copied() {
+                                out.insert(chat_path, stat);
                             }
                         }
                     }
@@ -608,6 +613,9 @@ impl CresoWorkspace {
                 .background_executor()
                 .spawn(async move {
                     repo.path_diff_stats(std::slice::from_ref(&rel_for_git))
+                        .inspect_err(|err| {
+                            tracing::debug!(%err, "Could not count the changed lines");
+                        })
                         .ok()
                         .and_then(|map| map.get(&rel_for_git).copied())
                 })

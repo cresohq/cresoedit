@@ -162,7 +162,14 @@ impl ExtensionSettingsEditor {
                         .map(|id| {
                             let ids = store
                                 .as_ref()
-                                .and_then(|store| store.stored(&id).ok())
+                                .and_then(|store| {
+                                    store
+                                        .stored(&id)
+                                        .inspect_err(|err| {
+                                            tracing::warn!(%id, %err, "Could not read which secrets are set");
+                                        })
+                                        .ok()
+                                })
                                 .unwrap_or_default();
                             (id, ids)
                         })

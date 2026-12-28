@@ -123,6 +123,7 @@ pub(super) fn enter_step(
             )
             .await;
         let detected = result
+            .inspect_err(|err| tracing::warn!(%err, "Could not read the Git identity"))
             .ok()
             .filter(|id| !id.name.trim().is_empty() || !id.email.trim().is_empty());
         let _ = this.update_in(cx, |ws, window, cx| {

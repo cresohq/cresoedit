@@ -379,8 +379,9 @@ impl CresoWorkspace {
             if path.is_dir() {
                 if first_dir.is_none() {
                     first_dir = Some(path.clone());
-                } else {
-                    let _ = app_state::add_or_open_project(path, cx);
+                } else if let Err(err) = app_state::add_or_open_project(path, cx) {
+                    self.report_error(crate::user_error::ErrorDomain::Project, &err);
+                    cx.notify();
                 }
             } else if path.is_file() {
                 files_to_open.push(path.clone());

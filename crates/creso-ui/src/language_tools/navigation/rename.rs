@@ -98,9 +98,11 @@ fn submit(
     ws.set_info(tr!("language_tools.rename.renaming", extension));
     cx.notify();
     let task = cx.spawn_in(window, async move |this, cx| {
-        let Ok(answer) = reply.recv().await else {
-            return;
-        };
+        let answer = reply.recv().await.unwrap_or_else(|_| {
+            Err(String::from(tr!(
+                "language_tools.shared.the_extension_stopped"
+            )))
+        });
         let answer = match answer {
             Ok(Some(answer)) => answer,
             Ok(None) => {

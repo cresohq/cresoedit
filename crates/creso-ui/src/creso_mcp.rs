@@ -329,9 +329,12 @@ pub(crate) fn attach_builtin(
         cwd: run_cwd.to_path_buf(),
         access,
     };
-    let Ok(token) = running.tokens.register(caller) else {
-        warn!("Could not generate per-session token for CresoEdit MCP server");
-        return ToolAccess::default();
+    let token = match running.tokens.register(caller) {
+        Ok(token) => token,
+        Err(err) => {
+            warn!(%err, "Could not generate per-session token for CresoEdit MCP server");
+            return ToolAccess::default();
+        }
     };
     spec.mcp_servers
         .retain(|server| server.key != CRESOEDIT_MCP_SERVER_KEY);

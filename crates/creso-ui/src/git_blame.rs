@@ -316,12 +316,23 @@ impl CresoWorkspace {
             let fetched = cx
                 .background_executor()
                 .spawn(async move {
-                    let head_bytes = repo.head_file_bytes(&rel_path).ok().flatten()?;
+                    let unread = |err: &creso_git::GitError| {
+                        tracing::debug!(%err, "Could not load the blame of a file");
+                    };
+                    let head_bytes = repo
+                        .head_file_bytes(&rel_path)
+                        .inspect_err(unread)
+                        .ok()
+                        .flatten()?;
                     if head_bytes.len() > MAX_BLAME_FILE_BYTES {
                         return None;
                     }
                     let head_text = encoding.decode_lossy(&head_bytes);
-                    let head_blame = repo.blame_head_file(&rel_path).ok().flatten()?;
+                    let head_blame = repo
+                        .blame_head_file(&rel_path)
+                        .inspect_err(unread)
+                        .ok()
+                        .flatten()?;
                     let shared_head: Arc<str> = match existing_head {
                         Some(existing) if *existing == *head_text => existing,
                         _ => Arc::<str>::from(head_text),

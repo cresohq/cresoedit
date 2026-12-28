@@ -39,9 +39,11 @@ pub(crate) fn on_find_references(
     cx.notify();
     let reply = sent.reply;
     let task = cx.spawn_in(window, async move |this, cx| {
-        let Ok(answer) = reply.recv().await else {
-            return;
-        };
+        let answer = reply.recv().await.unwrap_or_else(|_| {
+            Err(String::from(tr!(
+                "language_tools.shared.the_extension_stopped"
+            )))
+        });
         let locations = match answer {
             Ok(Some(locations)) if !locations.items.is_empty() => locations,
             Ok(_) => {

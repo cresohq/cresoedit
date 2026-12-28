@@ -57,7 +57,13 @@ impl CresoWorkspace {
             let computed = cx
                 .background_executor()
                 .spawn(async move {
-                    let head_bytes = repo.head_file_bytes(&rel_path).ok().flatten()?;
+                    let head_bytes = repo
+                        .head_file_bytes(&rel_path)
+                        .inspect_err(|err| {
+                            tracing::debug!(%err, "Could not load the change marks of a file");
+                        })
+                        .ok()
+                        .flatten()?;
                     if head_bytes.len() > creso_core::MAX_GUTTER_DIFF_BYTES {
                         return None;
                     }

@@ -246,8 +246,12 @@ fn replace_payload(archive: &Path, staging: &Path, payload: &Path) -> Result<(),
 /// Copies every file below `from` over the same path below `to`. Used for the desktop entry,
 /// icons and metadata; a failure only leaves an older file in place, so it is logged and skipped.
 fn refresh_files(from: &Path, to: &Path) {
-    let Ok(entries) = fs::read_dir(from) else {
-        return;
+    let entries = match fs::read_dir(from) {
+        Ok(entries) => entries,
+        Err(err) => {
+            warn!(path = %from.display(), %err, "Could not refresh the desktop files");
+            return;
+        }
     };
     for entry in entries.flatten() {
         let source = entry.path();
