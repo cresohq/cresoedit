@@ -357,7 +357,7 @@ impl TuiApp {
         };
     }
 
-    fn prompt_guard_active(&self) -> bool {
+    pub(super) fn prompt_guard_active(&self) -> bool {
         self.prompt_shown_at
             .is_some_and(|shown| shown.elapsed() < PROMPT_GUARD_DURATION)
     }
@@ -386,6 +386,14 @@ impl TuiApp {
         let Some(front) = self.prompts.front().cloned() else {
             return Vec::new();
         };
+        if !matches!(
+            key.code,
+            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown
+        ) && self.prompt_guard_active()
+        {
+            self.prompt_shown_at = Some(Instant::now());
+            return Vec::new();
+        }
         match front {
             PendingPrompt::Permission(req) => self.handle_permission_key(key, &req),
             PendingPrompt::Plan(plan) => self.handle_plan_key(key, &plan),
@@ -405,16 +413,8 @@ impl TuiApp {
                 }
                 Vec::new()
             }
-            KeyCode::Esc | KeyCode::Char('n' | 'N') => {
-                if self.prompt_guard_active() {
-                    return Vec::new();
-                }
-                self.answer_permission_deny(req)
-            }
+            KeyCode::Esc | KeyCode::Char('n' | 'N') => self.answer_permission_deny(req),
             KeyCode::Char('y' | 'Y') => {
-                if self.prompt_guard_active() {
-                    return Vec::new();
-                }
                 if let Some(reply) = parse_permission_choice("y", &req.options) {
                     let option_id = reply_option_id(reply, &req.options);
                     self.prompts.pop();
@@ -428,9 +428,6 @@ impl TuiApp {
                 }
             }
             KeyCode::Char(ch) if ch.is_ascii_digit() => {
-                if self.prompt_guard_active() {
-                    return Vec::new();
-                }
                 let s = ch.to_string();
                 if let Some(reply) = parse_permission_choice(&s, &req.options) {
                     let option_id = reply_option_id(reply, &req.options);
@@ -445,9 +442,6 @@ impl TuiApp {
                 }
             }
             KeyCode::Enter => {
-                if self.prompt_guard_active() {
-                    return Vec::new();
-                }
                 if let Some(option) = req.options.get(self.prompt_cursor) {
                     let option_id = option.option_id.clone();
                     self.prompts.pop();
@@ -476,9 +470,6 @@ impl TuiApp {
     }
 
     fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) -> Vec<AppAction> {
-        if self.prompt_guard_active() {
-            return Vec::new();
-        }
         match key.code {
             KeyCode::Char('y' | 'Y') => self.answer_plan(plan, true),
             KeyCode::Esc | KeyCode::Char('n' | 'N') | KeyCode::Enter => {

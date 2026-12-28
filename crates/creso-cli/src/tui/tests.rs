@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use creso_agents::{
     AgentEvent, AgentPlan, PermissionOption, PermissionOptionKind, PermissionRequest, PlanDecision,
     ProviderId, ToolCallInfo, ToolCallStatus,
@@ -283,6 +285,31 @@ fn plan_overlay_accept_triggers_continue_when_idle() {
         Some(AppAction::RespondPlan { accepted: true, .. })
     ));
     assert!(matches!(actions.get(1), Some(AppAction::SendPrompt(_))));
+}
+
+#[test]
+fn rapid_typing_keeps_resetting_prompt_guard() {
+    let mut app = test_app();
+    app.handle_agent_event(&AgentEvent::PermissionRequested {
+        local_id: 1,
+        request: sample_perm("p1", "cmd"),
+    });
+    app.prompt_shown_at = Instant::now().checked_sub(Duration::from_millis(250));
+    assert!(app.prompt_guard_active());
+    assert_eq!(
+        app.handle_key(key(KeyCode::Char('w'))),
+        [] as [AppAction; 0]
+    );
+    assert!(app.prompt_guard_active());
+    assert_eq!(
+        app.handle_key(key(KeyCode::Char('h'))),
+        [] as [AppAction; 0]
+    );
+    assert_eq!(
+        app.handle_key(key(KeyCode::Char('y'))),
+        [] as [AppAction; 0]
+    );
+    assert!(app.prompts.front().is_some());
 }
 
 #[test]
