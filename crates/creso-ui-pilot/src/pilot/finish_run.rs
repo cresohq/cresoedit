@@ -202,8 +202,10 @@ impl PilotProject {
             self.save_retries(cx);
         }
         let task = cx.background_executor().spawn(async move {
-            if let Some(gh) = gh {
-                let _ = ops::requeue_stopped(&gh, issue, &pickup);
+            if let Some(gh) = gh
+                && let Err(err) = ops::requeue_stopped(&gh, issue, &pickup)
+            {
+                tracing::warn!(issue, %err, "Creso Pilot could not queue a stopped issue again");
             }
             if !keep {
                 clean_up_unfinished(&project, &run.worktree, &run.branch, &run.base);

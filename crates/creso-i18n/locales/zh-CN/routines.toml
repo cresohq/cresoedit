@@ -106,6 +106,9 @@ yesterday = "昨天 {time}"
 routine = "例行任务：{routine}"
 stopped_by_you = "已被你停止"
 
+[view]
+could_not_open_the_chat = "无法打开对话：{err}"
+
 [worktree]
 could_not_create_the_worktree = "无法创建工作树：{err}"
 could_not_fetch = "无法抓取 {base}：{err}"

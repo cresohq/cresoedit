@@ -15,8 +15,8 @@ pub struct FinishFacts {
     pub finish: FinishMode,
     /// Newest PR for the issue branch (state and URL).
     pub pr: Option<(PullRequestState, String)>,
-    /// Commits on the issue branch that are not on the base branch.
-    pub commits_ahead: u64,
+    /// Commits on the issue branch that are not on the base branch, or why they are unknown.
+    pub commits_ahead: Result<u64, String>,
 }
 
 /// What the Pilot does next.
@@ -47,6 +47,13 @@ pub fn plan_finish(facts: &FinishFacts) -> FinishPlan {
     if facts.report.result == Some(ReportedResult::Failed) {
         return FinishPlan::Fail(String::from("The agent could not finish the issue."));
     }
+    let no_commits = || {
+        FinishPlan::Fail(match &facts.commits_ahead {
+            Ok(_) => String::from("No changes were committed."),
+            Err(reason) => format!("Could not check the agent's commits: {reason}"),
+        })
+    };
+    let has_commits = facts.commits_ahead.as_ref().is_ok_and(|ahead| *ahead > 0);
     match facts.finish {
         FinishMode::OpenPr => match &facts.pr {
             Some((PullRequestState::Merged, url)) => FinishPlan::PrExists {
@@ -57,16 +64,12 @@ pub fn plan_finish(facts: &FinishFacts) -> FinishPlan {
                 url: url.clone(),
                 merged: false,
             },
-            Some((PullRequestState::Closed, _)) | None if facts.commits_ahead > 0 => {
-                FinishPlan::PushAndOpenPr
-            }
-            Some((PullRequestState::Closed, _)) | None => {
-                FinishPlan::Fail(String::from("No changes were committed."))
-            }
+            Some((PullRequestState::Closed, _)) | None if has_commits => FinishPlan::PushAndOpenPr,
+            Some((PullRequestState::Closed, _)) | None => no_commits(),
         },
         FinishMode::MergeIntoBase => {
-            if facts.commits_ahead == 0 {
-                FinishPlan::Fail(String::from("No changes were committed."))
+            if !has_commits {
+                no_commits()
             } else if facts.report.result.is_none() {
                 FinishPlan::Fail(String::from("The agent did not report a result."))
             } else if !facts.report.checks_passed {
@@ -117,7 +120,7 @@ mod tests {
             blocked_label: false,
             finish,
             pr: None,
-            commits_ahead: 2,
+            commits_ahead: Ok(2),
         }
     }
 
@@ -130,6 +133,17 @@ mod tests {
             plan_finish(&facts(Some(ReportedResult::Blocked), FinishMode::OpenPr)),
             FinishPlan::Blocked
         );
+    }
+
+    /// "No changes were committed" would blame the agent for a Git command that failed.
+    #[test]
+    fn unknown_commits_are_not_reported_as_missing() {
+        for mode in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
+            let mut f = facts(Some(ReportedResult::Done), mode);
+            f.commits_ahead = Err(String::from("not a git repository"));
+            let reason = "Could not check the agent's commits: not a git repository";
+            assert_eq!(plan_finish(&f), FinishPlan::Fail(String::from(reason)));
+        }
     }
 
     #[test]
@@ -145,7 +159,7 @@ mod tests {
         );
         f.pr = None;
         assert_eq!(plan_finish(&f), FinishPlan::PushAndOpenPr);
-        f.commits_ahead = 0;
+        f.commits_ahead = Ok(0);
         assert!(matches!(plan_finish(&f), FinishPlan::Fail(_)));
     }
 

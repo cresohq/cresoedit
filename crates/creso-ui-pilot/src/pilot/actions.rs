@@ -221,8 +221,9 @@ impl PilotProject {
         cx.spawn(async move |this, cx| {
             let (result, workflow) = task.await;
             let _ = this.update(cx, |pilot, cx| {
-                if let Ok(workflow) = workflow {
-                    pilot.workflow = workflow;
+                match workflow {
+                    Ok(workflow) => pilot.workflow = workflow,
+                    Err(err) => tracing::warn!(%err, "Using the last workflow.md Creso Pilot read"),
                 }
                 match result {
                     Ok(prepared) => {

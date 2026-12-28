@@ -123,8 +123,9 @@ impl PilotProject {
         cx.spawn(async move |this, cx| {
             let (results, archive) = task.await;
             let _ = this.update(cx, |pilot, cx| {
-                if let Ok(results) = results {
-                    pilot.results = results;
+                match results {
+                    Ok(results) => pilot.results = results,
+                    Err(err) => tracing::warn!(%err, "Could not read the Pilot results"),
                 }
                 pilot.archive = archive.map_or(ArchiveState::Failed, ArchiveState::Loaded);
                 pilot.changed(cx);

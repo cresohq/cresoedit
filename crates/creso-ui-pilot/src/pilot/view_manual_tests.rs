@@ -1,6 +1,6 @@
 //! Pilot view section: the manual test list, with selectable headings and Markdown notes.
 
-use creso_pilot::{ManualTestEntry, ManualTestOp};
+use creso_pilot::{ManualTestEntry, ManualTestOp, StoreError};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -29,15 +29,23 @@ impl PilotView {
             #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
             let exists = path.exists();
             if !exists {
-                let _ = store.save_manual_tests(&list);
+                store.save_manual_tests(&list)?;
             }
-            path
+            Ok::<_, StoreError>(path)
         });
-        cx.spawn_in(window, async move |_, cx| {
-            let path = task.await;
-            let _ = cx.update(|window, cx| {
-                host.dispatch(WindowAction::OpenFile(path), window, cx);
-            });
+        let pilot = self.pilot.downgrade();
+        cx.spawn_in(window, async move |_, cx| match task.await {
+            Ok(path) => {
+                let _ = cx.update(|window, cx| {
+                    host.dispatch(WindowAction::OpenFile(path), window, cx);
+                });
+            }
+            Err(err) => {
+                let _ = pilot.update(cx, |pilot, cx| {
+                    pilot.error = Some(err.to_string());
+                    pilot.changed(cx);
+                });
+            }
         })
         .detach();
     }

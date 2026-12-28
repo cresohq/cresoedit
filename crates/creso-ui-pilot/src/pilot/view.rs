@@ -324,7 +324,7 @@ impl Render for PilotView {
         if let Some(hint) = Self::render_gh_hint(cx) {
             body = body.child(hint);
         }
-        if let Some(err) = &pilot.error {
+        if let Some(err) = pilot.error.as_ref().or(pilot.load_problem.as_ref()) {
             let copied = err.clone();
             body = body.child(
                 div()

@@ -17,7 +17,7 @@ use creso_github::GhCli;
 use creso_pilot::{RunJournal, WORKING_LABEL, holds_work, plan_issue_restore};
 
 use super::kept_work::is_uncommitted;
-use super::ops::{REMOTE, git_lock, remove_worktree_dir};
+use super::ops::{REMOTE, delete_local_branch, git_lock, remove_worktree_dir};
 
 /// Inputs of [`prepare_issue`].
 pub(super) struct Prepare {
@@ -123,7 +123,7 @@ pub(super) fn prepare_checkout(input: &Checkout) -> Result<Prepared, String> {
             // A branch Git still lists as checked out (folder gone) cannot be deleted.
             make_room(&repo, input)?;
             if let Some(branch) = branch {
-                let _ = repo.delete_branch(&branch, true);
+                delete_local_branch(&repo, &branch);
             }
         }
         Leftover::Nothing => make_room(&repo, input)?,
@@ -171,7 +171,9 @@ fn leftover(repo: &GitRepo, input: &Checkout) -> Leftover {
     }
     // The issue's own branch, also when the worktree was switched to another one (only that
     // branch is ever deleted).
-    let branch = local_issue_branch(repo, input);
+    let Ok(branch) = local_issue_branch(repo, input) else {
+        return Leftover::Work;
+    };
     if let Some(branch) = branch.as_deref()
         && !matches!(repo.commits_ahead(branch, &upstream), Ok(0))
     {
@@ -185,11 +187,14 @@ fn leftover(repo: &GitRepo, input: &Checkout) -> Leftover {
 }
 
 /// The issue's local branch (`pilot/<number>-…`), whatever its title.
-fn local_issue_branch(repo: &GitRepo, input: &Checkout) -> Option<String> {
-    let branches = repo.branches().ok()?;
+fn local_issue_branch(repo: &GitRepo, input: &Checkout) -> Result<Option<String>, String> {
+    let branches = repo.branches().map_err(|err| {
+        tracing::warn!(%err, "Creso Pilot could not list the branches");
+        err.to_string()
+    })?;
     let names: Vec<&str> = branches.iter().map(|b| b.name.as_str()).collect();
     let plan = plan_issue_restore(input.issue, &input.chat_title, &names, REMOTE, &input.base);
-    (plan.start_point == plan.branch).then_some(plan.branch)
+    Ok((plan.start_point == plan.branch).then_some(plan.branch))
 }
 
 /// Reuses the issue's worktree when it is still there (on a detached HEAD: named after the
@@ -202,11 +207,12 @@ fn prepare_continued(repo: &GitRepo, input: &Checkout) -> Result<String, String>
     {
         let current = worktree
             .branches()
+            .inspect_err(|err| tracing::warn!(%err, "Could not read the branch of a worktree"))
             .ok()
             .and_then(|branches| branches.into_iter().find(|b| b.is_current))
             .map(|branch| branch.name);
         return Ok(current
-            .or_else(|| local_issue_branch(repo, input))
+            .or_else(|| local_issue_branch(repo, input).ok().flatten())
             .unwrap_or_else(|| input.branch.clone()));
     }
     let branches = repo.branches().map_err(|err| err.to_string())?;

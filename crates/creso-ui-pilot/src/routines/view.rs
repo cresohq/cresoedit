@@ -31,6 +31,8 @@ pub struct RoutinesView {
     pub(super) project: Entity<RoutineProject>,
     host: WindowActions,
     pub(super) form: Option<RoutineForm>,
+    /// Why the chat of a run could not be opened.
+    pub(super) chat_error: Option<String>,
     /// The full-auto warning is open (before the project's first routine is saved).
     pub(super) confirming: bool,
     /// Routine whose delete waits for confirmation.
@@ -61,6 +63,7 @@ impl RoutinesView {
             project,
             host,
             form: None,
+            chat_error: None,
             confirming: false,
             confirm_delete: None,
             expanded: HashSet::new(),
@@ -238,7 +241,12 @@ impl RoutinesView {
     }
 
     /// Opens a run's chat in the fullscreen workspace (restored first when it was archived).
-    pub(super) fn open_chat(&self, chat_id: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_chat(
+        &mut self,
+        chat_id: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let project = self.project.read(cx).project.clone();
         if show_chat(&self.host, &project, chat_id, window, cx) {
             return;
@@ -248,7 +256,11 @@ impl RoutinesView {
         else {
             return;
         };
+        if self.chat_error.take().is_some() {
+            cx.notify();
+        }
         let host = self.host.clone();
+        let view = cx.weak_entity();
         let handle = window.window_handle();
         let wanted = chat_id.to_owned();
         let target = project.clone();
@@ -256,7 +268,14 @@ impl RoutinesView {
             &project,
             chat_id,
             Box::new(move |result, cx| {
-                if result.is_err() {
+                if let Err(err) = result {
+                    let message = tr!("routines.view.could_not_open_the_chat", err);
+                    cx.defer(move |cx| {
+                        let _ = view.update(cx, |view, cx| {
+                            view.chat_error = Some(message);
+                            cx.notify();
+                        });
+                    });
                     return;
                 }
                 // The callback may run inside the restore call: show the chat afterwards.

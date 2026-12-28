@@ -75,7 +75,15 @@ impl RoutineProject {
         let stamp = ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
         let task = cx.background_executor().spawn(async move {
             let settings = loaded
-                .or_else(|| store.load_settings().ok().flatten())
+                .or_else(|| {
+                    store
+                        .load_settings()
+                        .inspect_err(|err| {
+                            tracing::warn!(%err, "A routine runs without the Pilot settings");
+                        })
+                        .ok()
+                        .flatten()
+                })
                 .unwrap_or_default();
             let run_cwd = match folder {
                 RoutineFolder::Project => Ok(project.clone()),

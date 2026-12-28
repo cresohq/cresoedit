@@ -34,7 +34,7 @@ impl RoutinesView {
             .gap_2()
             .w_full()
             .max_w(px(MAX_WIDTH_PX));
-        if let Some(err) = &project.error {
+        for err in project.error.iter().chain(&self.chat_error) {
             body = body.child(hint_row(LucideIcon::CircleAlert, err.clone(), cx));
         }
         match project.routines.as_deref() {

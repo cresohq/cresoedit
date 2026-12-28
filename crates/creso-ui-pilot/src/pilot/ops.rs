@@ -145,29 +145,27 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
     let gh = &gh;
     let report = parse_agent_report(&input.final_text);
     let number = input.issue.number;
-    let worktree = GitRepo::discover(&input.worktree).ok();
+    let worktree = GitRepo::discover(&input.worktree).map_err(|err| err.to_string());
     let upstream = format!("{REMOTE}/{}", input.base);
     let facts = FinishFacts {
         report: report.clone(),
-        blocked_label: gh
-            .issue(number)
-            .is_ok_and(|issue| issue.has_label(BLOCKED_LABEL)),
+        blocked_label: noted(number, "read its labels", gh.issue(number))
+            .is_some_and(|issue| issue.has_label(BLOCKED_LABEL)),
         finish: input.mode,
-        pr: gh
-            .prs_for_branch(&input.branch)
-            .ok()
+        pr: noted(number, "look for its PR", gh.prs_for_branch(&input.branch))
             .and_then(|prs| prs.into_iter().next())
             .map(|pr| (pr.state, pr.url)),
-        commits_ahead: worktree
-            .as_ref()
-            .and_then(|repo| repo.commits_ahead_of(&upstream).ok())
-            .unwrap_or(0),
+        commits_ahead: worktree.as_ref().map_err(Clone::clone).and_then(|repo| {
+            repo.commits_ahead_of(&upstream)
+                .map_err(|err| err.to_string())
+        }),
     };
+    let worktree = worktree.as_ref().ok();
     let plan = plan_finish(&facts);
     let merging = plan == FinishPlan::MergeIntoBase;
     let outcome = match plan {
         FinishPlan::Blocked => {
-            let _ = gh.edit_issue_labels(number, &[BLOCKED_LABEL], &[WORKING_LABEL]);
+            change_labels(gh, number, &[BLOCKED_LABEL], &[WORKING_LABEL]);
             Ok((
                 ResultKind::Blocked,
                 input.issue.url.clone(),
@@ -175,7 +173,7 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
             ))
         }
         FinishPlan::PrExists { url, merged } => {
-            let _ = gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
+            change_labels(gh, number, &[], &[WORKING_LABEL]);
             let kind = if merged {
                 ResultKind::Merged
             } else {
@@ -183,10 +181,8 @@ pub(super) fn finish_issue(input: &Finish) -> FinishOutcome {
             };
             Ok((kind, url, String::new()))
         }
-        FinishPlan::PushAndOpenPr => {
-            open_pr(input, gh, worktree.as_ref(), report.manual_test.as_deref())
-        }
-        FinishPlan::MergeIntoBase => match merge_into_base(input, gh, worktree.as_ref()) {
+        FinishPlan::PushAndOpenPr => open_pr(input, gh, worktree, report.manual_test.as_deref()),
+        FinishPlan::MergeIntoBase => match merge_into_base(input, gh, worktree) {
             Merge::Conflict => return FinishOutcome::MergeConflict,
             Merge::Done(outcome) => outcome,
         },
@@ -259,7 +255,7 @@ fn open_pr(
     let url = gh
         .pr_create(&input.branch, &input.base, &input.issue.title, &body)
         .map_err(|err| format!("Could not open the PR: {err}"))?;
-    let _ = gh.edit_issue_labels(input.issue.number, &[], &[WORKING_LABEL]);
+    change_labels(gh, input.issue.number, &[], &[WORKING_LABEL]);
     Ok((ResultKind::PrOpen, url, String::new()))
 }
 
@@ -297,7 +293,9 @@ fn merge_and_push(repo: &GitRepo, input: &Finish) -> Result<(), MergeError> {
     repo.fetch_branch(REMOTE, &input.base)
         .map_err(|err| MergeError::Other(format!("Could not fetch {}: {err}", input.base)))?;
     if let Err(err) = repo.merge_branch(&upstream) {
-        let _ = repo.abort_merge();
+        if let Err(err) = repo.abort_merge() {
+            tracing::warn!(%err, "Creso Pilot could not undo a failed merge");
+        }
         return Err(if err.code() == GitErrorCode::Conflict {
             MergeError::Conflict
         } else {
@@ -311,17 +309,18 @@ fn merge_and_push(repo: &GitRepo, input: &Finish) -> Result<(), MergeError> {
 /// Closes the merged issue and describes the result.
 fn merged(input: &Finish, gh: &GhCli) -> (ResultKind, String, String) {
     let number = input.issue.number;
-    let _ = gh.issue_comment(
-        number,
-        &format!("Merged into `{}` by Creso Pilot.", input.base),
-    );
-    let _ = gh.close_issue(number);
-    let _ = gh.edit_issue_labels(number, &[], &[WORKING_LABEL]);
-    (
-        ResultKind::Merged,
-        input.issue.url.clone(),
-        format!("Merged into {}.", input.base),
-    )
+    let comment = format!("Merged into `{}` by Creso Pilot.", input.base);
+    noted(number, "comment", gh.issue_comment(number, &comment));
+    let detail = match gh.close_issue(number) {
+        Ok(()) => format!("Merged into {}.", input.base),
+        Err(err) => {
+            // The merge counts; the result tells the user what is left to do.
+            tracing::warn!(issue = number, %err, "Creso Pilot could not close the issue");
+            format!("Merged into {}. The issue is still open: {err}", input.base)
+        }
+    };
+    change_labels(gh, number, &[], &[WORKING_LABEL]);
+    (ResultKind::Merged, input.issue.url.clone(), detail)
 }
 
 /// Queues a failed issue again: the pickup label replaces the failed label.
@@ -346,13 +345,28 @@ pub(super) fn requeue_failed(gh: &GhCli, number: u64, pickup: &str) -> Result<()
         .map_err(|err| tr!("pilot.ops.could_not_queue_again", number, err))
 }
 
+/// The answer of a GitHub step the run can go on without. A failure is logged.
+fn noted<T>(number: u64, step: &str, result: Result<T, GhError>) -> Option<T> {
+    result
+        .inspect_err(|err| {
+            tracing::warn!(issue = number, step, %err, "A Creso Pilot step on the issue failed");
+        })
+        .ok()
+}
+
+fn change_labels(gh: &GhCli, number: u64, add: &[&str], remove: &[&str]) {
+    noted(
+        number,
+        "change its labels",
+        gh.edit_issue_labels(number, add, remove),
+    );
+}
+
 /// Labels a failed issue so it is not picked again, and explains why on the issue.
 pub(super) fn mark_failed(gh: &GhCli, number: u64, reason: &str) {
-    let _ = gh.edit_issue_labels(number, &[FAILED_LABEL], &[WORKING_LABEL]);
-    let _ = gh.issue_comment(
-        number,
-        &format!("Creso Pilot could not finish this issue: {reason}"),
-    );
+    change_labels(gh, number, &[FAILED_LABEL], &[WORKING_LABEL]);
+    let comment = format!("Creso Pilot could not finish this issue: {reason}");
+    noted(number, "comment", gh.issue_comment(number, &comment));
 }
 
 /// Gives the issue back to the queue (Stop / Pause while waiting, or left behind by a crash).
@@ -362,12 +376,23 @@ pub(super) fn requeue_stopped(gh: &GhCli, number: u64, pickup: &str) -> Result<(
 
 /// Removes the worktree and the local issue branch of a run whose work is on the remote.
 fn clean_up_delivered(project: &Path, worktree: &Path, branch: &str) {
-    let Ok(repo) = GitRepo::discover(project) else {
-        return;
+    let repo = match GitRepo::discover(project) {
+        Ok(repo) => repo,
+        Err(err) => {
+            tracing::warn!(%err, "Creso Pilot could not remove a finished worktree");
+            return;
+        }
     };
     let _git = git_lock();
     remove_worktree_dir(&repo, worktree);
-    let _ = repo.delete_branch(branch, true);
+    delete_local_branch(&repo, branch);
+}
+
+/// Deletes an issue branch that is not needed any more.
+pub(super) fn delete_local_branch(repo: &GitRepo, branch: &str) {
+    if let Err(err) = repo.delete_branch(branch, true) {
+        tracing::warn!(%err, branch, "Creso Pilot could not delete a local branch");
+    }
 }
 
 /// Deletes the merged issue branch on the remote. A branch that is not on the remote (never
@@ -391,8 +416,10 @@ pub(super) fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
     if let Err(err) = repo.remove_worktree(worktree) {
         tracing::debug!(%err, "Removing the Pilot worktree through git failed");
     }
-    if worktree.exists() {
-        let _ = fs::remove_dir_all(worktree);
+    if worktree.exists()
+        && let Err(err) = fs::remove_dir_all(worktree)
+    {
+        tracing::warn!(%err, worktree = %worktree.display(), "Could not remove a Pilot worktree");
     }
 }
 

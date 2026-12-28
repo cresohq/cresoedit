@@ -106,6 +106,9 @@ yesterday = "Yesterday {time}"
 routine = "Routine: {routine}"
 stopped_by_you = "Stopped by you"
 
+[view]
+could_not_open_the_chat = "Could not open the chat: {err}"
+
 [worktree]
 could_not_create_the_worktree = "Could not create the worktree: {err}"
 could_not_fetch = "Could not fetch {base}: {err}"
