@@ -108,8 +108,8 @@ with its tests, instead of writing it again.
 **Upgrading:** after the cut of #734, delete the same files again (`git diff --diff-filter=D --name-only
 <pristine-commit> <patched-commit> -- vendor/<crate>` of the previous upgrade), apply the rest of that
 diff, and let the compiler name what is left: `cargo check` reports private code without a caller, and
-`#[deprecated]` on a public item shows who calls it. A `cfg` hides callers, so check all three systems
-and the tests before deleting.
+`#[deprecated]` on a public item shows who calls it. A `cfg` hides callers, so check all three systems,
+the tests, and a `--release` build before deleting.
 
 ## `gpui-base` 1.1.0 (`longbridge/gpui-kit`, Apache-2.0)
 
