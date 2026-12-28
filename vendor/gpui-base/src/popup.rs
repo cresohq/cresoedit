@@ -138,7 +138,6 @@ pub struct Popup {
     style: StyleRefinement,
     anchor: Anchor,
     offset: Pixels,
-    boundary: Option<Bounds<Pixels>>,
     trigger: AnyElement,
     content: Option<AnyElement>,
 }
@@ -152,7 +151,6 @@ impl Popup {
             style: StyleRefinement::default(),
             anchor: Anchor::TopLeft,
             offset: px(0.),
-            boundary: None,
             trigger: trigger.into_any_element(),
             content: None,
         }
@@ -166,13 +164,6 @@ impl Popup {
     /// Gap from the trigger along the anchor's outward direction, zero by default.
     pub fn offset(mut self, offset: Pixels) -> Self {
         self.offset = offset;
-        self
-    }
-
-    /// Keep the popup inside `boundary`, in window coordinates, rather than
-    /// the whole window. See [`Positioner::boundary`].
-    pub fn boundary(mut self, boundary: Bounds<Pixels>) -> Self {
-        self.boundary = Some(boundary);
         self
     }
 
@@ -309,10 +300,6 @@ impl RenderOnce for Popup {
 
         let positioner =
             Positioner::corner(anchor, position.get()).tracked_corner_position(position);
-        let positioner = match self.boundary {
-            Some(boundary) => positioner.boundary(boundary),
-            None => positioner,
-        };
         root.child(
             deferred(
                 positioner

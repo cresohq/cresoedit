@@ -18,10 +18,6 @@ pub fn hsl(h: f32, s: f32, l: f32) -> Hsla {
 }
 
 pub trait Colorize: Sized {
-    /// Return a new color with the lightness increased by the given factor.
-    ///
-    /// factor range: 0.0 .. 1.0
-    fn lighten(&self, amount: f32) -> Self;
     /// Return a new color with the darkness increased by the given factor.
     ///
     /// factor range: 0.0 .. 1.0
@@ -113,12 +109,6 @@ mod oklab {
 }
 
 impl Colorize for Hsla {
-    fn lighten(&self, factor: f32) -> Self {
-        let l = self.l * (1.0 + factor.clamp(0.0, 1.0));
-
-        Hsla { l, ..*self }
-    }
-
     fn darken(&self, factor: f32) -> Self {
         let l = self.l * (1.0 - factor.clamp(0.0, 1.0));
 
@@ -755,17 +745,6 @@ mod tests {
 
         let color: Hsla = try_parse_color("#0413FCAA").unwrap();
         assert_eq!(color, rgba(0x0413fcaa).into());
-    }
-
-    #[test]
-    fn test_lighten() {
-        let color = super::hsl(240.0, 5.0, 30.0);
-        let color = color.lighten(0.5);
-        assert_eq!(color.l, 0.45000002);
-        let color = color.lighten(0.5);
-        assert_eq!(color.l, 0.675);
-        let color = color.lighten(0.1);
-        assert_eq!(color.l, 0.7425);
     }
 
     #[test]
