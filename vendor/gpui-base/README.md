@@ -62,7 +62,6 @@ GPUI in from somewhere other than `gpui-kit`.
 
 | Feature     | Enabled by default | Purpose                                                    |
 | ----------- | ------------------ | ---------------------------------------------------------- |
-| `inspector` | No                 | Enables inspector support in both `gpui` and `gpui_macros` |
 
 ## Initialization
 

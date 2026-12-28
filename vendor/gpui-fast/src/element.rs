@@ -32,8 +32,6 @@
 //! elements when you need to take manual control of the layout and painting process, such as when using
 //! your own custom layout algorithm or rendering a code editor.
 
-#[cfg(any(feature = "inspector", debug_assertions))]
-use crate::InspectorElementPath;
 use crate::{
     A11ySubtreeBuilder, App, ArenaBox, AvailableSpace, Bounds, Context, DispatchNodeId, ElementId,
     FocusHandle, InspectorElementId, LayoutId, Pixels, Point, Size, Style, Window,
@@ -67,8 +65,7 @@ pub trait Element: 'static + Sized {
     /// frames. This id must be unique among children of the first containing element with an id.
     fn id(&self) -> Option<ElementId>;
 
-    /// Source location where this element was constructed, used to disambiguate elements in the
-    /// inspector and navigate to their source code.
+    /// Source location where this element was constructed, used to name the element in debug messages.
     fn source_location(&self) -> Option<&'static panic::Location<'static>>;
 
     /// Before an element can be painted, we need to know where it's going to be and how big it is.
@@ -386,21 +383,7 @@ impl<E: Element> Drawable<E> {
                     crate::fast::layout_key::push_layout_key(window, element_id.as_ref());
                 let global_id = element_id.map(|element_id| prepare_element_id(element_id, window));
 
-                let inspector_id;
-                #[cfg(any(feature = "inspector", debug_assertions))]
-                {
-                    inspector_id = if window.inspector_enabled() {
-                        self.element
-                            .source_location()
-                            .map(|source| prepare_inspector_id(source, window))
-                    } else {
-                        None
-                    };
-                }
-                #[cfg(not(any(feature = "inspector", debug_assertions)))]
-                {
-                    inspector_id = None;
-                }
+                let inspector_id = None;
 
                 let (layout_id, request_layout) = self.element.request_layout(
                     global_id.as_ref(),
@@ -893,19 +876,6 @@ impl Element for Empty {
 fn prepare_element_id(element_id: ElementId, window: &mut Window) -> GlobalElementId {
     window.element_id_stack.push(element_id);
     crate::fast::global_id::current(window)
-}
-
-#[cfg(any(feature = "inspector", debug_assertions))]
-#[inline(never)]
-fn prepare_inspector_id(
-    source: &'static panic::Location<'static>,
-    window: &mut Window,
-) -> InspectorElementId {
-    let path = InspectorElementPath {
-        global_id: window.element_id_stack.global_id(),
-        source_location: source,
-    };
-    window.build_inspector_element_id(path)
 }
 
 #[cfg(test)]

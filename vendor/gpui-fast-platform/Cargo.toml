@@ -46,7 +46,6 @@ headless-renderer = [
     "gpui_platform_windows/headless-renderer",
     "gpui_renderer_wgpu/headless-renderer",
 ]
-inspector = ["gpui/inspector"]
 runtime_shaders = ["gpui_platform_macos/runtime_shaders"]
 test-support = [
     "gpui/test-support",

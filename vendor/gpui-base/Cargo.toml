@@ -37,10 +37,6 @@ resolver = "2"
 
 [features]
 default = []
-inspector = [
-    "gpui_macros/inspector",
-    "gpui/inspector",
-]
 test-support = [
     "gpui/test-support",
     "dep:image",

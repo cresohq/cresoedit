@@ -40,11 +40,6 @@ ignored = ["gpui_macros"]
 
 [features]
 default = []
-inspector = [
-    "gpui_macros/inspector",
-    "gpui/inspector",
-    "gpui-base/inspector",
-]
 speech = [
     "dep:cpal",
     "dep:block2",

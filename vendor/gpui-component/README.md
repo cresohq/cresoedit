@@ -123,9 +123,7 @@ gpui-kit = "1"
 
 `gpui-kit` always brings in GPUI and `gpui-base`; `gpui-component` and the
 default icon set are on by default. To turn default features off, select
-the layers you use. The `gpui-component` features (`inspector`, `decimal`,
-`tree-sitter`, and each `tree-sitter-<language>`) are available under the same
-names.
+the layers you use.
 
 ### Basic Example
 

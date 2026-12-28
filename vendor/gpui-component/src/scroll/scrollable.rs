@@ -229,8 +229,6 @@ where
                 scrollbar_id,
                 &scroll_handle,
                 self.axis,
-                window,
-                cx,
             ))
     }
 }
@@ -254,8 +252,8 @@ impl<H> RenderOnce for ScrollbarLayer<H>
 where
     H: ScrollbarHandle + Clone + 'static,
 {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        render_scrollbar(self.id, self.scroll_handle.as_ref(), self.axis, window, cx)
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        render_scrollbar(self.id, self.scroll_handle.as_ref(), self.axis)
     }
 }
 
@@ -316,16 +314,7 @@ fn render_scrollbar<H: ScrollbarHandle + Clone>(
     id: impl Into<ElementId>,
     scroll_handle: &H,
     axis: ScrollbarAxis,
-    window: &mut Window,
-    cx: &mut App,
 ) -> Div {
-    // Do not render scrollbar when inspector is picking elements,
-    // to allow us to pick the background elements.
-    let is_inspector_picking = window.is_inspector_picking(cx);
-    if is_inspector_picking {
-        return div();
-    }
-
     div()
         .absolute()
         .inset_0()

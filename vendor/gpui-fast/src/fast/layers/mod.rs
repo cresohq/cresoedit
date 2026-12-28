@@ -138,7 +138,6 @@ pub(crate) fn active(window: &Window, cx: &App) -> bool {
         && !cx.has_active_drag()
         && !crate::fast::a11y::stale(&window.a11y)
         && !window.fonts_stale()
-        && !window.is_inspector_picking(cx)
 }
 
 /// Ends the frame being drawn: the scrolls before it are taken in, and the

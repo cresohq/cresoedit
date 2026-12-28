@@ -762,7 +762,6 @@ impl Window {
             || cx.has_active_drag()
             || crate::fast::a11y::stale(&self.a11y)
             || self.fonts_stale()
-            || self.is_inspector_picking(cx)
             || self.retained_state.dirty_subtrees.contains(id)
             || self.next_frame.retained.by_id.contains_key(id)
             || crate::fast::layers::paint::inside_layer(self)
@@ -1869,74 +1868,70 @@ impl<V: View> ViewElement<V> {
             // CresoEdit patch: what a parent handed the view may have changed.
             let has_props = self.view.as_ref().is_some_and(View::has_props);
             // Stateful path: create a reactive boundary.
-            window.with_rendered_view(entity_id, |window| {
-                let caching_disabled = window.is_inspector_picking(cx);
-                match self.cached_style.as_ref() {
-                    Some(style) if !caching_disabled => {
-                        let mut root_style = Style::default();
-                        root_style.refine(style);
-                        let recording = window.begin_retained_layout(cx);
-                        let layout_id = window.request_layout(root_style, None, cx);
-                        let retained = window.finish_retained_layout(recording, layout_id, cx);
-                        (layout_id, ViewLayout::Cached { retained })
+            window.with_rendered_view(entity_id, |window| match self.cached_style.as_ref() {
+                Some(style) => {
+                    let mut root_style = Style::default();
+                    root_style.refine(style);
+                    let recording = window.begin_retained_layout(cx);
+                    let layout_id = window.request_layout(root_style, None, cx);
+                    let retained = window.finish_retained_layout(recording, layout_id, cx);
+                    (layout_id, ViewLayout::Cached { retained })
+                }
+                _ if window.retained_state.view_retention => {
+                    let global_id = global_id.expect("a view always has an id");
+                    if let Some((prebuilt, layout_id)) = window.take_prebuilt(global_id, cx) {
+                        return (layout_id, ViewLayout::Prebuilt(Box::new(prebuilt)));
                     }
-                    _ if window.retained_state.view_retention => {
-                        let global_id = global_id.expect("a view always has an id");
-                        if let Some((prebuilt, layout_id)) = window.take_prebuilt(global_id, cx) {
-                            return (layout_id, ViewLayout::Prebuilt(Box::new(prebuilt)));
-                        }
-                        if !has_props
-                            && !window.dirty_views.contains(&entity_id)
-                            && let Some(previous) = window.reusable_retained(global_id, cx)
-                            && let Some((layout_id, reads)) =
-                                window.reuse_retained_layout(previous, cx)
-                        {
-                            return (layout_id, ViewLayout::Retained { previous, reads });
-                        }
-                        if !has_props
-                            && !window.dirty_views.contains(&entity_id)
-                            && let Some((layout_id, kept)) =
-                                crate::fast::layers::reuse::reuse_kept_layout(
-                                    window, global_id, entity_id, cx,
-                                )
-                        {
-                            return (layout_id, ViewLayout::Kept(kept));
-                        }
-                        if !has_props
-                            && window.dirty_views.contains(&entity_id)
-                            && let Some(splice) = window.splice_layout(global_id, cx)
-                            && let Some(root) = window.retained_layout_root(splice.previous())
-                        {
-                            return (root, ViewLayout::Spliced(splice));
-                        }
-                        let start = note_rendering(window, cx, entity_id);
-                        let mut recording = window.begin_retained_layout(cx);
-                        let mut element =
-                            crate::view::render_view(self.view.take().unwrap(), window, cx);
-                        note_rendered(window, cx, entity_id, start);
-                        recording.rendered(cx);
-                        let layout_id = element.request_layout(window, cx);
-                        let retained = window.finish_retained_layout(recording, layout_id, cx);
-                        (
-                            layout_id,
-                            ViewLayout::Built {
-                                element,
-                                retained: Some(retained),
-                            },
-                        )
+                    if !has_props
+                        && !window.dirty_views.contains(&entity_id)
+                        && let Some(previous) = window.reusable_retained(global_id, cx)
+                        && let Some((layout_id, reads)) = window.reuse_retained_layout(previous, cx)
+                    {
+                        return (layout_id, ViewLayout::Retained { previous, reads });
                     }
-                    _ => {
-                        let mut element =
-                            crate::view::render_view(self.view.take().unwrap(), window, cx);
-                        let layout_id = element.request_layout(window, cx);
-                        (
-                            layout_id,
-                            ViewLayout::Built {
-                                element,
-                                retained: None,
-                            },
-                        )
+                    if !has_props
+                        && !window.dirty_views.contains(&entity_id)
+                        && let Some((layout_id, kept)) =
+                            crate::fast::layers::reuse::reuse_kept_layout(
+                                window, global_id, entity_id, cx,
+                            )
+                    {
+                        return (layout_id, ViewLayout::Kept(kept));
                     }
+                    if !has_props
+                        && window.dirty_views.contains(&entity_id)
+                        && let Some(splice) = window.splice_layout(global_id, cx)
+                        && let Some(root) = window.retained_layout_root(splice.previous())
+                    {
+                        return (root, ViewLayout::Spliced(splice));
+                    }
+                    let start = note_rendering(window, cx, entity_id);
+                    let mut recording = window.begin_retained_layout(cx);
+                    let mut element =
+                        crate::view::render_view(self.view.take().unwrap(), window, cx);
+                    note_rendered(window, cx, entity_id, start);
+                    recording.rendered(cx);
+                    let layout_id = element.request_layout(window, cx);
+                    let retained = window.finish_retained_layout(recording, layout_id, cx);
+                    (
+                        layout_id,
+                        ViewLayout::Built {
+                            element,
+                            retained: Some(retained),
+                        },
+                    )
+                }
+                _ => {
+                    let mut element =
+                        crate::view::render_view(self.view.take().unwrap(), window, cx);
+                    let layout_id = element.request_layout(window, cx);
+                    (
+                        layout_id,
+                        ViewLayout::Built {
+                            element,
+                            retained: None,
+                        },
+                    )
                 }
             })
         } else {

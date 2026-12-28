@@ -4125,20 +4125,18 @@ where
                     })
                 }
             })
-            .when(!window.is_inspector_picking(cx), |this| {
-                this.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .size_full()
-                        .when(self.options.scrollbar_visible.bottom, |this| {
-                            this.child(self.render_horizontal_scrollbar(window, cx))
-                        })
-                        .when(
-                            self.options.scrollbar_visible.right && scrollable_rows > 0,
-                            |this| this.children(self.render_vertical_scrollbar(frozen_height)),
-                        ),
-                )
+            .child({
+                div()
+                    .absolute()
+                    .top_0()
+                    .size_full()
+                    .when(self.options.scrollbar_visible.bottom, |this| {
+                        this.child(self.render_horizontal_scrollbar(window, cx))
+                    })
+                    .when(
+                        self.options.scrollbar_visible.right && scrollable_rows > 0,
+                        |this| this.children(self.render_vertical_scrollbar(frozen_height)),
+                    )
             })
     }
 }

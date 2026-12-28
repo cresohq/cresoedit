@@ -88,10 +88,6 @@ impl RootPlugin for WindowUiScale {
             });
         window.set_rem_size(rem_for_scale(scale));
     }
-
-    fn has_open_layers(&self, _cx: &App) -> bool {
-        false
-    }
 }
 
 impl Render for WindowUiScale {

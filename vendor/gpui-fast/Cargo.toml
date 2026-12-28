@@ -53,7 +53,6 @@ default = [
 ]
 font-kit = []
 headless-renderer = []
-inspector = ["gpui_macros/inspector"]
 profiler = ["dep:hdrhistogram"]
 test-support = [
     "headless-renderer",

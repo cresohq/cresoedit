@@ -47,11 +47,6 @@ default = [
     "assets",
     "x11",
 ]
-inspector = [
-    "gpui/inspector",
-    "gpui-base/inspector",
-    "gpui-component?/inspector",
-]
 profiler = ["gpui/profiler"]
 speech = [
     "component",

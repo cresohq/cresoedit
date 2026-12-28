@@ -38,7 +38,6 @@ repository = "https://github.com/longbridge/gpui-fast"
 resolver = "2"
 
 [features]
-inspector = []
 
 [lib]
 name = "gpui_macros"

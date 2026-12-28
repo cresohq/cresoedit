@@ -97,8 +97,6 @@ pub use ::gpui::*;
 // Kit-only consumers must keep facade-aware macro paths. `gpui_macros` is the
 // `gpui-pre-macros` snapshot, whose expansion names GPUI through this crate;
 // GPUI's own `gpui-fast-macros` emits `::gpui::`.
-#[cfg(any(feature = "inspector", debug_assertions))]
-pub use gpui_macros::derive_inspector_reflection;
 pub use gpui_macros::{
     Action, AppContext, IntoElement, Render, VisualContext, border_style_methods,
     box_shadow_style_methods, cursor_style_methods, margin_style_methods, overflow_style_methods,
