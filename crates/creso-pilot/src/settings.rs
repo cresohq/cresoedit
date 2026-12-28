@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use creso_agents::{ConfigOption, ProviderId};
 use serde::{Deserialize, Serialize};
 
-use crate::thinking::{PilotThinking, resolve_thinking};
+use crate::{PilotThinking, resolve_thinking};
 
 /// Default label of issues the Pilot picks up.
 pub const DEFAULT_PICKUP_LABEL: &str = "agent:ready";

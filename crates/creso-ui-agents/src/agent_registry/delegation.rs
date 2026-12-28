@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Instant;
 
 use creso_agents::creso_mcp::delegation::{
-    ResolvedTarget, delegation_guidance, resolve_targets, system_prompt_channel,
+    ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets, system_prompt_channel,
 };
 use creso_agents::delegation::{TargetProblems, target_problems};
 use creso_agents::{LocalSessionId, ProviderId};
@@ -24,13 +24,19 @@ pub use self::host::RunHost;
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
+use crate::model_catalog::ModelCatalog;
 
 impl AgentRegistry {
     /// The targets a chat could delegate to right now.
     #[must_use]
     pub fn delegation_targets(settings: &AgentDelegationSettings, cx: &App) -> Vec<ResolvedTarget> {
-        cx.try_global::<SharedAgentProfiles>()
-            .map_or_default(|profiles| resolve_targets(settings, &profiles.config))
+        let mut targets = cx
+            .try_global::<SharedAgentProfiles>()
+            .map_or_default(|profiles| resolve_targets(settings, &profiles.config));
+        fit_efforts(&mut targets, |provider, model| {
+            ModelCatalog::thought_options(provider, model, cx)
+        });
+        targets
     }
 
     /// Why targets cannot run now, as far as CresoEdit knows without probing.

@@ -173,8 +173,29 @@ fn delegation_agents_are_added_changed_and_removed() -> TestResult {
     assert_eq!(first.roles, ["review"]);
 
     home.run("delegation set claude --model sonnet --role fast --role docs --disable")?;
+    creso_core::edit_agent_delegation(&home.paths.config, |settings| {
+        for target in &mut settings.targets {
+            target.effort = Some(creso_core::thinking::ThinkingLevel {
+                option: String::from("effort"),
+                value: String::from("high"),
+            });
+        }
+        Ok::<_, creso_core::CoreError>(())
+    })?;
+    assert_eq!(
+        home.run("delegation list")?.matches("effort high").count(),
+        2
+    );
+    // An effort set in the app stays, except for another provider.
+    home.run("delegation set 1 --model sonnet")?;
     home.run("delegation set 2 --provider claude --model haiku")?;
     let settings = home.delegation()?;
+    let efforts: Vec<_> = settings
+        .targets
+        .iter()
+        .map(|t| t.effort.is_some())
+        .collect();
+    assert_eq!(efforts, [true, false]);
     let first = settings.targets.first().ok_or("no agent")?;
     assert_eq!(first.model.as_deref(), Some("sonnet"));
     assert_eq!(first.roles, ["fast", "docs"]);

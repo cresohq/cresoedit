@@ -1,11 +1,13 @@
 //! Delegation to subagents on other harnesses (`agent_delegation` in `config.toml`).
 //!
-//! The user allows a list of agents (provider, account profile, and optionally a model and role
-//! tags such as `fast` or `review`). A chat that turned delegation on may hand a subtask to one of
+//! The user allows a list of agents (provider, account profile, and optionally a model, a
+//! reasoning effort, and role tags such as `fast` or `review`). A chat that turned delegation on may hand a subtask to one of
 //! them; nothing else can be started. Provider and profile ids are kept as text so this crate
 //! stays independent of the agent crate, which resolves and checks them.
 
 use serde::{Deserialize, Serialize};
+
+use crate::thinking::ThinkingLevel;
 
 /// Subagents that may run at the same time across all chats, by default.
 pub const DEFAULT_MAX_PARALLEL: u32 = 2;
@@ -82,10 +84,13 @@ pub struct DelegationTarget {
     /// Role tags an agent can pick the target by (`fast`, `review`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
+    /// Reasoning effort; `None` uses the provider's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<ThinkingLevel>,
 }
 
 impl DelegationTarget {
-    /// A target for `provider` and `profile` with the default model and no roles.
+    /// A target for `provider` and `profile` with the default model and effort and no roles.
     #[must_use]
     pub fn new(provider: &str, profile: Option<&str>) -> Self {
         Self {
@@ -94,15 +99,17 @@ impl DelegationTarget {
             profile: profile.map(str::to_owned),
             model: None,
             roles: Vec::new(),
+            effort: None,
         }
     }
 
-    /// Whether this target names the same provider, profile, and model as `other`.
+    /// Whether this target names the same provider, profile, model, and effort as `other`.
     #[must_use]
     pub fn same_agent(&self, other: &Self) -> bool {
         self.provider == other.provider
             && self.profile == other.profile
             && self.model == other.model
+            && self.effort == other.effort
     }
 
     /// Adds `role` when missing, removes it otherwise. Returns whether it is set afterwards.
@@ -133,6 +140,7 @@ impl DelegationTarget {
             .take()
             .map(|model| model.trim().to_owned())
             .filter(|model| !model.is_empty() && model.len() <= MAX_MODEL_LEN);
+        self.effort = self.effort.take().and_then(|effort| effort.sanitized());
         let mut roles: Vec<String> = Vec::new();
         for role in self.roles.iter().filter_map(|role| normalize_role(role)) {
             if !roles.contains(&role) && roles.len() < MAX_ROLES {

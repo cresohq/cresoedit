@@ -233,6 +233,8 @@ Only `cresocli config` commands change settings. Starting a chat and the command
 - `--role <role>`: a role such as `fast` or `review`, repeated for several. With `set`, they replace the old ones; `--no-roles` removes all
 - `--provider <provider>`, `--enable`, `--disable`: only with `set`
 
+The reasoning effort of an agent can be chosen in the app or in [`config.toml`](settings.md#delegation). The list shows it.
+
 ```bash
 cresocli config account add claude Work
 cresocli config account login claude Work

@@ -33,6 +33,7 @@ mod server_http;
 mod test_fixtures;
 #[cfg(all(test, unix))]
 mod test_support;
+pub mod thinking;
 mod workspace_trust;
 
 pub use chat_store::{

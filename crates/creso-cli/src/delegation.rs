@@ -16,8 +16,8 @@ use creso_agents::delegation::{
 };
 use creso_agents::{
     AgentError, AgentEvent, AgentHub, AgentProfilesConfig, AgentRunState, ApprovalMode,
-    ChatMessage, ChatMessageRole, LocalSessionId, PermissionRequest, ProviderId, SessionAccess,
-    SessionLaunchSpec, UsageSnapshot, is_setting_error, resolve_binary,
+    ChatMessage, ChatMessageRole, ConfigOption, LocalSessionId, PermissionRequest, ProviderId,
+    SessionAccess, SessionLaunchSpec, UsageSnapshot, is_setting_error, resolve_binary,
 };
 use creso_core::agent_delegation::AgentDelegationSettings;
 
@@ -461,6 +461,11 @@ impl DelegationHost for CliDelegationHost<'_> {
             .get(&provider)
             .map(PathBuf::as_path);
         resolve_binary(provider, custom)
+    }
+
+    fn thought_options(&self, _provider: ProviderId, _model: Option<&str>) -> Vec<ConfigOption> {
+        // Nothing is known before a CLI runs. It then ignores an effort it does not offer.
+        Vec::new()
     }
 
     fn launch_env(&self, _project: &Path, own: &[(String, String)]) -> Vec<(String, String)> {

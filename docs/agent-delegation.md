@@ -8,7 +8,7 @@ in the same chat as a subagent block. There is no separate chat or orchestration
 
 1. In **Settings → AI → Delegation**, turn on **Let chats delegate to other agents** and add
    the allowed agents with **Add agent** (one entry per provider and account profile). For each
-   agent you can pick a model and built-in or custom roles, or temporarily disable the agent.
+   agent you can pick a model, an effort, and built-in or custom roles, or temporarily disable the agent.
    **Parallel subagents** (default 2, at most 4, across all chats) and **Time limit**
    (default 15 minutes) guard against runaway cost.
 2. In a chat, click the delegation icon in the header. It is filled while delegation is on, and
@@ -24,7 +24,7 @@ CresoEdit's built-in MCP server (`cresoedit --mcp`) gets six more tools for chat
 delegation on. The per-session token decides which tools a call may use; the bridge's
 `CRESO_MCP_TOOLS` variable only decides what `tools/list` shows.
 
-- `list_delegation_targets` lists the allowed agents with their id, provider, profile, model,
+- `list_delegation_targets` lists the allowed agents with their id, provider, profile, model, effort (when one is set),
   role definitions, read-only support, readiness and any suggested fix, plus the parallel and time limits.
 - `delegate_task` takes `task` (complete instructions; the subagent does not see the chat),
   an optional `title`, and either a `target` id or a `role`. Without either, the first allowed

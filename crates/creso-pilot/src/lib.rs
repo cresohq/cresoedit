@@ -28,12 +28,13 @@ pub mod settings;
 pub mod stop_reason;
 pub mod store;
 pub mod templates;
-pub mod thinking;
 pub mod turn_end;
 
 pub use active_runs::{ActiveRun, ReturnPlan, RunJournal, plan_return};
 pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
 pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_start};
+pub use creso_agents::thinking::{ThinkingChoice, config_with_thinking, resolve_thinking};
+pub use creso_core::thinking::ThinkingLevel as PilotThinking;
 pub use fallback::{
     FailureKind, ProviderAvailability, classify_failure, first_available, retry_delay,
 };
@@ -72,10 +73,6 @@ pub use store::{IssueResult, MAX_RESULTS, PilotStore, ResultKind, StoreError};
 pub use templates::{
     EnvTemplate, TemplateError, TemplateOp, UserTemplates, apply_template, builtin_templates,
     detect_template, find_template, is_modified, sync_template, template_label,
-};
-pub use thinking::{
-    PilotThinking, ThinkingChoice, config_with_thinking, model_thought_options, resolve_thinking,
-    thinking_choices,
 };
 pub use turn_end::{TurnFacts, TurnVerdict, judge_turn};
 

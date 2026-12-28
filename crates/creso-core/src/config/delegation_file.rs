@@ -18,7 +18,7 @@ const SECTION: &str = "agent_delegation";
 const ENABLED: &str = "enabled";
 const TARGETS: &str = "targets";
 /// The fields of a target this version writes; every other one belongs to a newer version.
-const TARGET_FIELDS: [&str; 5] = ["enabled", "provider", "profile", "model", "roles"];
+const TARGET_FIELDS: [&str; 6] = ["enabled", "provider", "profile", "model", "roles", "effort"];
 
 /// Changes the delegation switch and the allowed agents in the `config.toml` at `path`.
 ///
@@ -174,8 +174,8 @@ fn merge_targets(
         let fields: DocumentMut =
             toml_edit::ser::to_document(target).map_err(|err| invalid(&err))?;
         for (key, item) in fields.iter() {
-            if let Some(value) = item.as_value() {
-                table.insert(key, value.clone());
+            if let Ok(value) = item.clone().into_value() {
+                table.insert(key, value);
             }
         }
         table.fmt();

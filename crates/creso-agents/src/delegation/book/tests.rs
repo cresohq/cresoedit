@@ -13,6 +13,7 @@ pub(in crate::delegation) fn target() -> ResolvedTarget {
         profile: None,
         model: Some(String::from("gpt-5")),
         roles: vec![String::from("review")],
+        effort: None,
     }
 }
 

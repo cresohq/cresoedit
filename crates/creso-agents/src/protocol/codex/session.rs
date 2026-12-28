@@ -284,7 +284,7 @@ fn initialize_codex_session(
             (label, chat.agent_models(), chat.model.clone())
         },
     );
-    let selected_effort = resolve_codex_initial_effort(spec);
+    let selected_effort = resolve_codex_initial_effort(spec, &models, &selected_model);
     let config_options = build_codex_config_options(&models, &selected_model, &selected_effort);
 
     let (thread_res, resumed_id) = open_or_resume_codex_thread(spec, rpc, server);
@@ -615,19 +615,37 @@ struct PendingApproval {
     elicitation: bool,
 }
 
-fn resolve_codex_initial_effort(spec: &SessionLaunchSpec) -> String {
+/// The effort a session starts with: the wanted one when Codex lists it for `model`, else medium,
+/// else what the model recommends.
+fn resolve_codex_initial_effort(
+    spec: &SessionLaunchSpec,
+    models: &[ModelInfo],
+    model: &str,
+) -> String {
     const ALLOWED: &[&str] = &["low", "medium", "high"];
     if spec.oneshot_text {
         return String::from("low");
     }
+    let model = models.iter().find(|info| info.id == model);
+    let offered = |value: &str| {
+        model.is_none_or(|model| {
+            model.efforts.is_empty() || model.efforts.iter().any(|effort| effort.value == value)
+        })
+    };
     spec.initial_config
         .get("reasoning_effort")
         .or_else(|| spec.initial_config.get("thought_level"))
         .or_else(|| spec.initial_config.get("effort"))
         .map(String::as_str)
         .map(str::trim)
-        .filter(|value| ALLOWED.contains(value))
-        .map_or_else(|| String::from("medium"), ToOwned::to_owned)
+        .filter(|value| ALLOWED.contains(value) && offered(value))
+        .or_else(|| {
+            model
+                .filter(|_| !offered("medium"))
+                .and_then(|model| model.default_effort.as_deref())
+        })
+        .unwrap_or("medium")
+        .to_owned()
 }
 
 #[cfg(test)]

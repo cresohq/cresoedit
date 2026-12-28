@@ -1,7 +1,7 @@
 use creso_agents::ProviderId;
 
 use super::{EnvVar, FinishMode, MergedRemoteBranch, PilotProvider, PilotSettings, SLOT_ENV_VAR};
-use crate::thinking::PilotThinking;
+use crate::PilotThinking;
 
 fn level(option: &str, value: &str) -> PilotThinking {
     PilotThinking {

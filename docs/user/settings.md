@@ -254,7 +254,9 @@ These are set in the Git panel's **More Actions** (`···`) menu.
 
 ## Delegation
 
-Open **Settings → AI → Delegation**, just below **Agents**. Use **General** to enable delegation and set limits. Under **Agents**, add an account, choose a model and toggle up to eight roles per agent. A dimmed agent keeps its settings but cannot receive tasks.
+Open **Settings → AI → Delegation**, just below **Agents**. Use **General** to enable delegation and set limits. Under **Agents**, add an account, choose a model and an effort, and toggle up to eight roles per agent. A dimmed agent keeps its settings but cannot receive tasks.
+
+The effort menu lists the levels the provider's CLI reported for the chosen model. If it does not know any yet, open the model menu next to it once to load them. **Default effort** leaves the choice to the provider. If the chosen model does not offer a saved effort, the menu shows **Default effort** and subagents run with it. You can add the same account and model more than once with different efforts.
 
 Under **Roles**, choose **Add role** to define a name, a one-line description and whether tasks must be read-only. Choose **Edit** to rename a role or remove it from all agents. Built-in roles are `fast`, `review`, `explore`, `implement` and `docs`. Both `review` and `explore` require read-only access. Older role tags without a definition still work and have no description. See [Subagents and delegation](agents.md#subagents-and-delegation).
 
@@ -264,7 +266,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `agent_delegation.max_parallel` | `2` | **Parallel subagents** across all chats, 1–4. |
 | `agent_delegation.timeout_minutes` | `15` | **Time limit** of one subtask or follow-up in minutes (2, 5, 10, 15, 20, 30, 45, or 60). |
 | `agent_delegation.wake_on_finish` | `true` | **Wake the chat when a background subagent finishes**. CresoEdit starts a turn when the last background task finishes or one fails. Tasks the agent is waiting for do not wake the chat. |
-| `agent_delegation.targets` | `[]` | **Allowed agents** with a `provider`, optional `profile` and `model`, and a list of `roles`. Set `agent_delegation.targets[].enabled` (default `true`) to `false` to turn a single agent off without removing it. |
+| `agent_delegation.targets` | `[]` | **Allowed agents** with a `provider`, optional `profile`, `model` and `effort`, and a list of `roles`. The effort is the provider's option and its value, for example `effort = { option = "reasoning_effort", value = "high" }`; without it, the provider's default applies. Set `agent_delegation.targets[].enabled` (default `true`) to `false` to turn a single agent off without removing it. |
 | `agent_delegation.roles` | `[]` | Custom roles only. Each has a `name` (1–24 lowercase letters a–z, digits, hyphens or underscores), `description` and `read_only` flag. |
 
 ## MCP Servers

@@ -2,6 +2,14 @@ use super::{
     AgentDelegationSettings, DEFAULT_TIMEOUT_MINUTES, DelegationRole, DelegationTarget,
     MAX_PARALLEL_LIMIT, normalize_role,
 };
+use crate::thinking::ThinkingLevel;
+
+fn level(option: &str, value: &str) -> ThinkingLevel {
+    ThinkingLevel {
+        option: option.to_owned(),
+        value: value.to_owned(),
+    }
+}
 
 #[test]
 fn defaults_are_off_and_inactive() {
@@ -135,8 +143,16 @@ fn add_target_rejects_duplicates_and_empty_providers() {
     assert!(!settings.add_target(DelegationTarget::new("  ", None)));
     let mut with_model = DelegationTarget::new("claude", Some("work"));
     with_model.model = Some(String::from("haiku"));
-    assert!(settings.add_target(with_model));
+    assert!(settings.add_target(with_model.clone()));
     assert_eq!(settings.targets.len(), 3);
+    // The same account and model counts once per effort.
+    with_model.effort = Some(level("effort", "low"));
+    assert!(settings.add_target(with_model.clone()));
+    assert!(!settings.add_target(with_model.clone()));
+    with_model.effort = Some(level("effort", " high "));
+    assert!(settings.add_target(with_model));
+    settings.sanitize();
+    assert_eq!(settings.targets.len(), 5);
     assert_eq!(
         settings.targets.first().map(|t| t.provider.as_str()),
         Some("claude")
@@ -158,6 +174,7 @@ fn sanitize_clamps_limits_and_cleans_targets() {
                     String::from("review"),
                     String::from("!!"),
                 ],
+                effort: Some(level(" effort ", "  ")),
             },
             DelegationTarget::new("codex", None),
             DelegationTarget::new("", None),
@@ -174,6 +191,7 @@ fn sanitize_clamps_limits_and_cleans_targets() {
     assert_eq!(first.map(|t| t.provider.as_str()), Some("codex"));
     assert_eq!(first.and_then(|t| t.profile.clone()), None);
     assert_eq!(first.and_then(|t| t.model.as_deref()), Some("gpt-5"));
+    assert_eq!(first.and_then(|t| t.effort.clone()), None);
     assert_eq!(
         first.map(|t| t.roles.clone()),
         Some(vec![String::from("review")])
@@ -221,6 +239,10 @@ fn round_trips_through_toml() -> Result<(), Box<dyn std::error::Error>> {
     let mut target = DelegationTarget::new("claude", Some("work"));
     target.model = Some(String::from("haiku"));
     target.roles = vec![String::from("fast")];
+    settings.add_target(target.clone());
+    // Existing files have no effort, and it is only written when set.
+    assert!(!toml::to_string(&settings)?.contains("effort"));
+    target.effort = Some(level("effort", "high"));
     settings.add_target(target);
     let text = toml::to_string(&settings)?;
     let loaded: AgentDelegationSettings = toml::from_str(&text)?;

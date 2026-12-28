@@ -1,5 +1,6 @@
 //! Settings → Delegation. Configure runs, agents and reusable roles.
 
+mod effort;
 mod roles;
 pub(crate) use roles::RoleEditor;
 
@@ -79,6 +80,8 @@ pub(super) fn render_page(
             "targets",
             "allowlist",
             "model",
+            "effort",
+            "thinking",
             "profile",
             "roles",
         ],
@@ -260,6 +263,7 @@ fn render_target(
                 .child(switch)
                 .child(title)
                 .children(provider.map(|provider| model_menu(index, provider, target, cx)))
+                .children(provider.map(|provider| effort::menu(index, provider, target, cx)))
                 .child(remove),
         )
         .child(roles::toggles(
@@ -296,22 +300,25 @@ fn model_menu(
         default_label,
         cx,
         move |ws, id, cx| {
-            set_target_model(ws, index, id, cx);
+            change_target(ws, index, cx, |target| {
+                target.model = (!id.is_empty()).then_some(id);
+            });
         },
     )
 }
 
-fn set_target_model(
+/// Changes the model or effort of an agent, unless that makes it the same as another one.
+fn change_target(
     ws: &mut CresoWorkspace,
     index: usize,
-    model: String,
     cx: &mut Context<'_, CresoWorkspace>,
+    change: impl FnOnce(&mut DelegationTarget),
 ) {
     let settings = &mut ws.config.agent_delegation;
     let Some(mut changed) = settings.targets.get(index).cloned() else {
         return;
     };
-    changed.model = (!model.is_empty()).then_some(model);
+    change(&mut changed);
     // The same agent twice would be one target listed twice.
     if settings
         .targets
