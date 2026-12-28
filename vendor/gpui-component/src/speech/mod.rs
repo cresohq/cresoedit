@@ -10,8 +10,6 @@
 //! `Microphone`. Linux has no system recognizer, so speech input works there
 //! only with an application recognizer.
 
-mod button;
-mod indicator;
 mod level;
 mod recognizer;
 mod state;
@@ -25,8 +23,6 @@ mod system;
 
 use std::rc::Rc;
 
-pub use button::SpeechButton;
-pub use indicator::SpeechIndicator;
 #[cfg(feature = "speech")]
 pub use microphone::Microphone;
 pub use recognizer::{
@@ -35,7 +31,7 @@ pub use recognizer::{
 };
 pub use state::{SpeechEvent, SpeechState, SpeechStatus};
 #[cfg(feature = "speech")]
-pub use system::{SpeechLocale, SystemRecognizer};
+pub use system::SystemRecognizer;
 pub use waveform::SpeechWaveform;
 
 /// The input a [`SpeechState`] captures from unless told otherwise.

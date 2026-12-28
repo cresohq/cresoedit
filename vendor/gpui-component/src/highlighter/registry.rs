@@ -15,50 +15,6 @@ use anyhow::Result;
 
 use crate::{ActiveTheme, DEFAULT_THEME_COLORS, ThemeMode, highlighter::languages};
 
-pub(super) const HIGHLIGHT_NAMES: [&str; 41] = [
-    "attribute",
-    "boolean",
-    "comment",
-    "comment.doc",
-    "constant",
-    "constructor",
-    "embedded",
-    "emphasis",
-    "emphasis.strong",
-    "enum",
-    "function",
-    "hint",
-    "keyword",
-    "label",
-    "link_text",
-    "link_uri",
-    "number",
-    "operator",
-    "predictive",
-    "preproc",
-    "primary",
-    "property",
-    "punctuation",
-    "punctuation.bracket",
-    "punctuation.delimiter",
-    "punctuation.list_marker",
-    "punctuation.special",
-    "string",
-    "string.escape",
-    "string.regex",
-    "string.special",
-    "string.special.symbol",
-    "tag",
-    "tag.doctype",
-    "text.code.span",
-    "text.literal",
-    "title",
-    "type",
-    "variable",
-    "variable.special",
-    "variant",
-];
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanguageConfig {
     pub name: SharedString,
@@ -307,11 +263,6 @@ impl SyntaxColors {
                 None
             }
         }
-    }
-
-    #[inline]
-    pub fn style_for_index(&self, index: usize) -> Option<HighlightStyle> {
-        HIGHLIGHT_NAMES.get(index).and_then(|name| self.style(name))
     }
 }
 

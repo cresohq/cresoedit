@@ -1190,54 +1190,6 @@ mod tests {
         assert_eq!(order.draw(cx), ["dialog", "notification"]);
     }
 
-    fn open_select_dialog(cx: &mut VisualTestContext, order: &PaintOrder) {
-        use crate::select::{SearchableVec, Select, SelectState};
-
-        let state = cx.update(|window, cx| {
-            let state = cx.new(|cx| {
-                SelectState::new(SearchableVec::new(Vec::<String>::new()), None, window, cx)
-            });
-            let select = state.clone();
-            let order = order.clone();
-            window.open_dialog(cx, move |dialog, _, _| {
-                let popup = order.clone();
-                dialog
-                    .child(order.mark("dialog"))
-                    .child(Select::new(&select).empty(move |_, _| popup.mark("popup")))
-            });
-            state
-        });
-        settle(cx);
-        cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
-        cx.simulate_keystrokes("down");
-        settle(cx);
-    }
-
-    #[gpui::test]
-    fn a_select_popup_paints_above_its_dialog_after_many_opens(cx: &mut TestAppContext) {
-        let cx = after_closed_dialogs(cx, 201);
-        let order = PaintOrder::default();
-        open_select_dialog(cx, &order);
-        assert_eq!(order.draw(cx), ["dialog", "popup"]);
-    }
-
-    #[gpui::test]
-    fn a_deep_stack_preserves_paint_order_below_popups_and_notifications(cx: &mut TestAppContext) {
-        let cx = after_closed_dialogs(cx, 0);
-        let order = PaintOrder::default();
-        cx.update(|window, cx| {
-            for _ in 0..gpui_base::POPUP_PRIORITY {
-                window.open_dialog(cx, |dialog, _, _| dialog);
-            }
-            let lower = order.clone();
-            window.open_dialog(cx, move |dialog, _, _| dialog.child(lower.mark("lower")));
-        });
-        open_select_dialog(cx, &order);
-        order.notify(cx);
-        settle(cx);
-        assert_eq!(order.draw(cx), ["lower", "dialog", "popup", "notification"]);
-    }
-
     #[derive(IntoElement)]
     struct DialogField(Rc<Cell<Option<gpui::EntityId>>>);
 

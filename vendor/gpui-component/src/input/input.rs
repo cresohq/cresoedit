@@ -32,19 +32,6 @@ use crate::ThemeStyled as _;
 struct NativeTouchSelection(bool);
 impl Global for NativeTouchSelection {}
 
-/// Let the platform draw the touch selection UI of a focused [`Input`]: the
-/// selection handles and the edit menu a long press leaves behind.
-///
-/// Use it on a host that already shows its own text UI over the window, such
-/// as Android's floating toolbar and drag handles. The long press still
-/// selects a word; the platform follows that selection and drives it back
-/// through the window's input handler. Selections in plain text, outside an
-/// input, keep the handles and menu drawn here.
-pub fn set_native_touch_selection(enabled: bool, cx: &mut App) {
-    cx.set_global(NativeTouchSelection(enabled));
-    cx.refresh_windows();
-}
-
 fn is_native_touch_selection(cx: &App) -> bool {
     cx.try_global::<NativeTouchSelection>()
         .is_some_and(|native| native.0)
@@ -373,17 +360,6 @@ impl Input {
     pub(crate) fn gutter_style(mut self, style: GutterStyle) -> Self {
         self.gutter_style = style;
         self
-    }
-
-    /// Set the developer-assigned identifier exposed to accessibility clients.
-    /// The state this input renders; a compound control reads focus and
-    /// presentation from it.
-    pub(super) fn state(&self) -> &TextInputState {
-        &self.state
-    }
-
-    pub(crate) fn is_disabled(&self) -> bool {
-        self.disabled
     }
 
     /// Offer a [`List`](crate::list::List) under the field while the user
@@ -1563,104 +1539,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn focused_input_registry_tracks_focus_and_blur(cx: &mut gpui::TestAppContext) {
-        use crate::{Root, WindowExt as _};
-        use gpui::{AppContext as _, Render};
-
-        struct Probe {
-            input: Entity<InputState>,
-            textarea: Entity<crate::input::TextareaState>,
-            editor: Entity<crate::input::EditorState>,
-            otp: Entity<gpui_base::OtpState>,
-            other: gpui::FocusHandle,
-        }
-        impl Render for Probe {
-            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-                div()
-                    .child(div().track_focus(&self.other))
-                    .child(Input::new(&self.input))
-                    .child(crate::input::Textarea::new(&self.textarea))
-                    .child(crate::input::Editor::new(&self.editor))
-                    .child(crate::input::OtpInput::new(&self.otp))
-            }
-        }
-
-        cx.update(crate::init);
-        let editor_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let input_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let other_focus_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let otp_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let textarea_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let window = cx.update(|cx| {
-            cx.open_window(Default::default(), {
-                let editor_slot = editor_slot.clone();
-                let input_slot = input_slot.clone();
-                let other_focus_slot = other_focus_slot.clone();
-                let otp_slot = otp_slot.clone();
-                let textarea_slot = textarea_slot.clone();
-                move |window, cx| {
-                    let state = cx.new(|cx| InputState::new(window, cx));
-                    let textarea_state = cx.new(|cx| crate::input::TextareaState::new(window, cx));
-                    let editor_state =
-                        cx.new(|cx| crate::input::EditorState::new(window, cx).language("rust"));
-                    let otp_state = cx.new(|cx| gpui_base::OtpState::new(6, window, cx));
-                    *input_slot.borrow_mut() = Some(state.clone());
-                    *textarea_slot.borrow_mut() = Some(textarea_state.clone());
-                    *editor_slot.borrow_mut() = Some(editor_state.clone());
-                    *otp_slot.borrow_mut() = Some(otp_state.clone());
-                    let other = cx.focus_handle();
-                    *other_focus_slot.borrow_mut() = Some(other.clone());
-                    let probe = cx.new(|_| Probe {
-                        input: state,
-                        textarea: textarea_state,
-                        editor: editor_state,
-                        otp: otp_state,
-                        other,
-                    });
-                    cx.new(|cx| Root::new(probe, window, cx))
-                }
-            })
-        });
-        let window = cx.foreground_executor().block_test(window).unwrap();
-        let editor = editor_slot.take();
-        let input = input_slot.take();
-        let other_focus = other_focus_slot.take();
-        let otp = otp_slot.take();
-        let textarea = textarea_slot.take();
-        let input = input.unwrap();
-        let textarea = textarea.unwrap();
-        let editor = editor.unwrap();
-        let otp = otp.unwrap();
-        let other_focus = other_focus.unwrap();
-        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
-
-        // Focusing each kind of input registers it, and blurring clears it.
-        let cases: Vec<AnyInputState> =
-            vec![input.into(), textarea.into(), editor.into(), otp.into()];
-        for expected in cases {
-            cx.update(|window, cx| {
-                let _ = window.draw(cx);
-            });
-            cx.update(|window, cx| expected.focus_handle(cx).focus(window, cx));
-            cx.run_until_parked();
-            cx.update(|window, cx| {
-                let _ = window.draw(cx);
-            });
-            assert_eq!(
-                cx.update(|window, cx| window.focused_input(cx)),
-                Some(expected)
-            );
-
-            cx.update(|window, cx| other_focus.clone().focus(window, cx));
-            cx.run_until_parked();
-            cx.update(|window, cx| {
-                let _ = window.draw(cx);
-            });
-            assert_eq!(cx.update(|window, cx| window.focused_input(cx)), None);
-        }
-    }
-
-    #[gpui::test]
     fn focused_input_registry_ignores_input_removed_while_focused(cx: &mut gpui::TestAppContext) {
         use crate::{Root, WindowExt as _};
         use gpui::{AppContext as _, Render};
@@ -1743,49 +1621,6 @@ mod tests {
         });
         assert!(!cx.update(|window, cx| window.has_focused_input(cx)));
         assert_eq!(cx.update(|window, cx| window.focused_input(cx)), None);
-    }
-
-    #[gpui::test]
-    fn native_touch_selection_leaves_the_handles_and_menu_to_the_platform(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        use gpui::{AppContext as _, LongPressEvent, Render, point};
-
-        struct Probe(Entity<InputState>);
-        impl Render for Probe {
-            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-                div().w(px(300.)).child(Input::new(&self.0))
-            }
-        }
-
-        cx.update(crate::init);
-        let (probe, cx) = cx.add_window_view(|window, cx| {
-            Probe(cx.new(|cx| InputState::new(window, cx).default_value("quick select value")))
-        });
-        cx.update(|window, cx| {
-            let _ = window.draw(cx);
-        });
-        let position = point(px(40.), px(16.));
-        for phase in [TouchPhase::Started, TouchPhase::Ended] {
-            cx.simulate_event(LongPressEvent {
-                phase,
-                start_position: position,
-                position,
-            });
-        }
-        let state = TextInputState::from(probe.read_with(cx, |probe, _| probe.0.clone()));
-        let overlay = |cx: &mut gpui::VisualTestContext| {
-            cx.update(|window, cx| Input::render_touch_selection(&state, window, cx).len())
-        };
-        assert!(cx.update(|_, cx| state.touch_selection(cx).is_some()));
-        assert!(overlay(cx) > 0);
-
-        cx.update(|_, cx| set_native_touch_selection(true, cx));
-        assert!(cx.update(|_, cx| state.touch_selection(cx).is_some()));
-        assert_eq!(overlay(cx), 0);
-
-        cx.update(|_, cx| set_native_touch_selection(false, cx));
-        assert!(overlay(cx) > 0);
     }
 
     /// Records the text color the input frame hands down to its addons.

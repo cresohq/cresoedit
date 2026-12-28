@@ -3,7 +3,6 @@ use std::ops::Deref;
 
 mod beyond_window;
 mod component_traits;
-mod element_ext;
 pub mod global_state;
 mod icon;
 mod index_path;
@@ -34,7 +33,6 @@ pub mod native_menu;
 pub mod notification;
 pub mod popover;
 pub mod progress;
-pub mod resizable;
 pub mod scroll;
 pub mod searchable_list;
 pub mod select;
@@ -50,8 +48,8 @@ pub mod theme;
 pub mod tooltip;
 
 pub use crate::Disableable;
-pub use element_ext::*;
 pub use global_state::GlobalState;
+pub use gpui_base::ElementExt;
 pub use gpui_base::Root;
 pub use gpui_base::animation;
 pub use gpui_base::{
@@ -62,10 +60,6 @@ pub use gpui_component_macros::icon_named;
 pub use icon::*;
 pub use index_path::IndexPath;
 pub use input::{Rope, RopeExt, RopeLines};
-pub use resizable::{
-    ResizablePanel, ResizablePanelEvent, ResizablePanelGroup, ResizableState, h_resizable,
-    resizable_panel, resize_handle, resize_handle_appearance, v_resizable,
-};
 pub use styled::*;
 pub use theme::*;
 pub use title_bar::*;

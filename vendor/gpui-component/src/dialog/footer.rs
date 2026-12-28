@@ -1,16 +1,11 @@
 use gpui::{
-    AnyElement, App, InteractiveElement as _, IntoElement, ParentElement, RenderOnce,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, div, relative,
+    AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
+    relative,
 };
 
 use gpui_base::LogicalStyledExt as _;
 
-use crate::{
-    ActiveTheme as _, StyledExt as _,
-    button::Button,
-    dialog::{Confirm, DialogDispatchAnchor},
-    h_flex,
-};
+use crate::{ActiveTheme as _, StyledExt as _, h_flex};
 
 /// Footer section of a dialog, typically contains action buttons.
 ///
@@ -58,81 +53,6 @@ impl RenderOnce for DialogFooter {
             .line_height(relative(1.25))
             .rounded_b(cx.theme().radius_lg)
             .refine_style(&self.style)
-            .children(self.children)
-    }
-}
-
-pub trait DialogFooterButton {
-    fn is_cancel(&self) -> bool {
-        false
-    }
-
-    fn is_action(&self) -> bool {
-        false
-    }
-}
-#[derive(IntoElement)]
-pub struct DialogClose {
-    base: gpui_base::DialogClose,
-}
-
-impl DialogClose {
-    pub fn new() -> Self {
-        Self {
-            base: gpui_base::DialogClose::new(),
-        }
-    }
-
-    /// Styles a close button whose accessibility and activation are owned by Base.
-    pub fn trigger<E: IntoElement>(mut self, build: impl FnOnce(Button) -> E) -> Self {
-        self.base = self
-            .base
-            .trigger(|button| build(Button::new("close").with_base(button)));
-        self
-    }
-}
-
-impl ParentElement for DialogClose {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.base.extend(elements);
-    }
-}
-
-impl RenderOnce for DialogClose {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        div().size_full().child(self.base)
-    }
-}
-
-#[derive(IntoElement)]
-pub struct DialogAction {
-    children: Vec<AnyElement>,
-}
-
-impl DialogAction {
-    pub fn new() -> Self {
-        Self {
-            children: Vec::new(),
-        }
-    }
-}
-
-impl ParentElement for DialogAction {
-    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        self.children.extend(elements);
-    }
-}
-
-impl RenderOnce for DialogAction {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let anchor = DialogDispatchAnchor::new("dialog-action-anchor", window, cx);
-        div()
-            .size_full()
-            .id("dialog-action")
-            .child(anchor.element())
-            .on_click(move |_, window, cx| {
-                anchor.dispatch(&Confirm { secondary: false }, window, cx)
-            })
             .children(self.children)
     }
 }

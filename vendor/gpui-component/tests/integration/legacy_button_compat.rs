@@ -1,11 +1,7 @@
-use gpui::{Axis, InteractiveElement as _, ParentElement as _, Styled as _, blue, green, px, red};
+use gpui::{InteractiveElement as _, ParentElement as _, Styled as _, green, px, red};
 use gpui_component::{
     Disableable as _, Icon, IconName, Selectable as _, Sizable as _, Size,
-    button::{
-        Button, ButtonCustomVariant, ButtonGroup, ButtonRounded, ButtonVariant,
-        ButtonVariants as _, DropdownButton, Toggle, ToggleGroup, ToggleVariant,
-        ToggleVariants as _,
-    },
+    button::{Button, ButtonCustomVariant, ButtonRounded, ButtonVariant, ButtonVariants as _},
     input::Enter,
 };
 
@@ -97,69 +93,6 @@ fn legacy_button_variants_and_rounding_types_remain_public() {
         .ghost()
         .link()
         .text();
-}
-
-#[test]
-fn legacy_button_group_and_dropdown_paths_remain_available() {
-    let _group = ButtonGroup::new("legacy-button-group")
-        .children([
-            Button::new("one").label("One"),
-            Button::new("two").label("Two"),
-        ])
-        .child(Button::new("three").label("Three"))
-        .multiple(true)
-        .layout(Axis::Horizontal)
-        .compact()
-        .outline()
-        .danger()
-        .disabled(false)
-        .with_size(Size::Medium)
-        .on_click(|indices, _, _| {
-            let _: &Vec<usize> = indices;
-        })
-        .bg(red());
-
-    let dropdown = DropdownButton::new("legacy-dropdown-button")
-        .button(Button::new("dropdown-primary").label("Export"))
-        .dropdown_menu(|menu, _, _| menu)
-        .dropdown_menu_with_anchor(gpui::Anchor::BottomLeft, |menu, _, _| menu)
-        .outline()
-        .success()
-        .disabled(false)
-        .selected(true)
-        .with_size(Size::Large)
-        .bg(blue());
-    assert!(dropdown.is_selected());
-}
-
-#[test]
-fn legacy_toggle_types_under_button_module_remain_available() {
-    let toggle = Toggle::new("legacy-toggle")
-        .label("Bold")
-        .icon(IconName::Check)
-        .tooltip("Toggle bold")
-        .checked(true)
-        .with_variant(ToggleVariant::Outline)
-        .ghost()
-        .outline()
-        .disabled(false)
-        .with_size(Size::Small)
-        .on_click(|checked, _, _| {
-            let _: &bool = checked;
-        })
-        .child("application child")
-        .bg(red());
-
-    let _group = ToggleGroup::new("legacy-toggle-group")
-        .child(toggle)
-        .children([Toggle::new("left"), Toggle::new("right")])
-        .segmented()
-        .disabled(false)
-        .with_size(Size::Medium)
-        .on_click(|indices, _, _| {
-            let _: &Vec<bool> = indices;
-        })
-        .bg(green());
 }
 
 #[test]

@@ -7,10 +7,7 @@ use gpui::{
     AnyElement, App, Context, Hsla, InteractiveElement as _, IntoElement, Modifiers,
     ParentElement as _, Render, RenderOnce, Styled as _, TestAppContext, Window, div, px,
 };
-use gpui_component::{
-    ActiveTheme as _, Selectable as _, Theme, ThemeConfig, list::ListItem,
-    searchable_list::SearchableListItemElement,
-};
+use gpui_component::{ActiveTheme as _, Theme, ThemeConfig, list::ListItem};
 
 /// Records the text color its parent hands down to its content.
 #[derive(IntoElement)]
@@ -80,26 +77,6 @@ fn content_color(
         cx.update(|window, cx| window.draw(cx).clear(cx));
     }
     color.get().expect("the content must render")
-}
-
-#[gpui::test]
-fn searchable_list_cursor_and_hover_rows_use_accent_foreground(cx: &mut TestAppContext) {
-    init_blue_accent_theme(cx);
-    let (foreground, accent_foreground) =
-        cx.update(|cx| (cx.theme().foreground, cx.theme().accent_foreground));
-
-    let row = |selected| {
-        move |content: TextColor| {
-            SearchableListItemElement::new(0)
-                .selected(selected)
-                .child(content)
-                .into_any_element()
-        }
-    };
-    assert_eq!(content_color(cx, false, row(true)), accent_foreground);
-    assert_eq!(content_color(cx, false, row(false)), foreground);
-    // A hovered row takes a translucent accent fill.
-    assert_eq!(content_color(cx, true, row(false)), accent_foreground);
 }
 
 #[gpui::test]

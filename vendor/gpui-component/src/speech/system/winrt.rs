@@ -330,23 +330,6 @@ fn phrase_separator(tag: &str) -> &'static str {
     }
 }
 
-/// The dictation languages with a speech pack installed, as
-/// [`supported_language`] finds them.
-pub(super) fn supported_locales() -> Vec<SpeechLocale> {
-    let languages = WinSpeechRecognizer::SupportedTopicLanguages()
-        .inspect_err(|error| log::warn!("speech: no dictation languages: {error:#}"));
-    languages
-        .into_iter()
-        .flatten()
-        .filter_map(|language| {
-            Some(SpeechLocale::new(
-                language.LanguageTag().ok()?.to_string_lossy(),
-                language.DisplayName().ok()?.to_string_lossy(),
-            ))
-        })
-        .collect()
-}
-
 /// The language to dictate `locale` (or, without one, the system's speech
 /// language) in, if a speech pack supports it.
 ///

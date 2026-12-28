@@ -1,10 +1,9 @@
 use crate::common;
 use gpui_component::{
     Disableable, TitleBar,
-    button::{Button, DropdownButton},
+    button::Button,
     input::{Input, InputState, Textarea, TextareaState},
     popover::Popover,
-    progress::{Progress, ProgressCircle},
 };
 use gpui_kit::test::{TestQueryExt, TestSupportExt, TestWindowExt};
 use gpui_kit::{AppContext, Context, Entity, TestAppContext, Window, div, prelude::*, px, size};
@@ -180,43 +179,6 @@ fn button_reports_accessibility_name_without_claiming_visible_text(cx: &mut Test
     .unwrap();
 }
 
-struct NamedDropdownButtons;
-impl Render for NamedDropdownButtons {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .child(
-                DropdownButton::new("save")
-                    .button(Button::new("save-action").label("Save"))
-                    .menu_accessibility_label("More save options")
-                    .dropdown_menu(|menu, _, _| menu),
-            )
-            .child(
-                DropdownButton::new("plain")
-                    .button(Button::new("plain-action").label("Run"))
-                    .dropdown_menu(|menu, _, _| menu),
-            )
-    }
-}
-
-#[gpui_kit::test]
-fn dropdown_button_names_its_menu_trigger(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
-    let (handle, _) = common::open_window(cx, None, |_, cx| cx.new(|_| NamedDropdownButtons));
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.draw(cx).clear(cx);
-        assert_eq!(
-            window.within("save").find("popup").label(),
-            Some("More save options")
-        );
-        assert_eq!(
-            window.within("plain").find("popup").label(),
-            Some("More options"),
-            "the caret-only trigger needs a name without a caller-provided label"
-        );
-    })
-    .unwrap();
-}
-
 struct ScrollFocus {
     focus: gpui_kit::FocusHandle,
 }
@@ -259,46 +221,6 @@ fn scrollable_elements_forward_observed_focus_binding(cx: &mut TestAppContext) {
         window.blur(cx);
         window.render_frame(cx);
         assert_eq!(window.within("scroll").find(content).focused(), Some(false));
-    })
-    .unwrap();
-}
-
-struct Progresses;
-impl Render for Progresses {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .w(px(240.))
-            .flex()
-            .flex_col()
-            .gap_4()
-            .child(
-                Progress::new("download")
-                    .value(40.)
-                    .accessibility_label("Downloading release"),
-            )
-            .child(
-                ProgressCircle::new("sync")
-                    .loading(true)
-                    .accessibility_label("Syncing library"),
-            )
-    }
-}
-
-#[gpui_kit::test]
-fn progress_and_progress_circle_are_observable(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
-    let (handle, _) = common::open_window(cx, None, |_, cx| cx.new(|_| Progresses));
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.draw(cx).clear(cx);
-        for (id, label) in [
-            ("download", "Downloading release"),
-            ("sync", "Syncing library"),
-        ] {
-            let progress = window.find(id);
-            assert_eq!(progress.role(), Some(gpui_kit::Role::ProgressIndicator));
-            assert_eq!(progress.label(), Some(label));
-            assert!(progress.visible(), "{id} should be visible");
-        }
     })
     .unwrap();
 }

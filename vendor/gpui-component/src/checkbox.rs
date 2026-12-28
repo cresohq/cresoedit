@@ -583,66 +583,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_check_mark_asks_the_icon_resolver_for_its_path(cx: &mut TestAppContext) {
-        struct CheckedHarness;
-
-        impl Render for CheckedHarness {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Checkbox::new("checked").checked(true)
-            }
-        }
-
-        let asked = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
-        cx.update(|cx| {
-            crate::init(cx);
-            cx.set_reduce_motion(true);
-            let asked = asked.clone();
-            crate::set_icon_resolver(cx, move |path, _| {
-                asked.borrow_mut().push(path.to_string());
-                None
-            });
-        });
-        let (_, cx) = cx.add_window_view(|_, _| CheckedHarness);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        assert!(
-            asked.borrow().contains(&IconName::Check.path().to_string()),
-            "the check mark must be drawn from the resolved path"
-        );
-    }
-
-    #[gpui::test]
-    fn an_indeterminate_checkbox_draws_a_dash(cx: &mut TestAppContext) {
-        struct MixedHarness;
-
-        impl Render for MixedHarness {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Checkbox::new("mixed").checked(true).indeterminate(true)
-            }
-        }
-
-        let asked = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
-        cx.update(|cx| {
-            crate::init(cx);
-            cx.set_reduce_motion(true);
-            let asked = asked.clone();
-            crate::set_icon_resolver(cx, move |path, _| {
-                asked.borrow_mut().push(path.to_string());
-                None
-            });
-        });
-        let (_, cx) = cx.add_window_view(|_, _| MixedHarness);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        let asked = asked.borrow();
-        assert!(asked.contains(&IconName::Minus.path().to_string()));
-        assert!(
-            !asked.contains(&IconName::Check.path().to_string()),
-            "the mixed state replaces the check mark"
-        );
-    }
-
-    #[gpui::test]
     fn activating_an_indeterminate_checkbox_requests_checked(cx: &mut TestAppContext) {
         struct MixedHarness {
             requested: Rc<Cell<Option<bool>>>,

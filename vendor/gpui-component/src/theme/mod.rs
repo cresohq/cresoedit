@@ -637,31 +637,6 @@ impl Theme {
             || !tokens.shadow.md.is_empty()
             || !tokens.shadow.lg.is_empty();
     }
-
-    /// Resolves a standalone semantic configuration over the current legacy
-    /// theme without mutating either value.
-    pub fn resolve_semantic_config(&self, config: &SemanticThemeConfig) -> SemanticThemeTokens {
-        let mut tokens = self.semantic_tokens();
-        config.apply_to(&mut tokens);
-        tokens
-    }
-
-    /// Applies the legacy-representable part of a standalone semantic config
-    /// and returns the complete resolved snapshot for application-owned UI.
-    pub fn apply_semantic_config(&mut self, config: &SemanticThemeConfig) -> SemanticThemeTokens {
-        let tokens = self.resolve_semantic_config(config);
-        self.apply_semantic_tokens(&tokens);
-        tokens
-    }
-
-    /// Parses and applies a standalone `{ "tokens": ... }` semantic theme file.
-    pub fn apply_semantic_config_str(
-        &mut self,
-        content: &str,
-    ) -> anyhow::Result<SemanticThemeTokens> {
-        let config = serde_json::from_str::<SemanticThemeConfigFile>(content)?;
-        Ok(self.apply_semantic_config(&config.tokens))
-    }
 }
 
 #[cfg(test)]

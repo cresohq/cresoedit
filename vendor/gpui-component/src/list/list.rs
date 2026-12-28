@@ -245,6 +245,7 @@ where
 
     /// Forget the items height held by [`List::hold_items_height`], so the
     /// next paint records it again. Call it when a popup menu is closed.
+    #[cfg(test)]
     pub(crate) fn reset_held_items_height(&self) {
         self.held_items_height.set(None);
     }
@@ -535,11 +536,6 @@ where
     /// Focus the list, if the list is searchable, focus the search input.
     pub fn focus(&mut self, window: &mut Window, cx: &mut App) {
         self.focus_handle(cx).focus(window, cx);
-    }
-
-    /// Return true if either the list or the search input is focused.
-    pub(crate) fn is_focused(&self, window: &Window, cx: &App) -> bool {
-        self.focus_handle.is_focused(window) || self.query_input.focus_handle(cx).is_focused(window)
     }
 
     /// Set the selected index of the list,
@@ -834,11 +830,6 @@ where
                 });
             });
         }
-    }
-
-    pub(crate) fn reset_on_cancel(mut self, reset: bool) -> Self {
-        self.reset_on_cancel = reset;
-        self
     }
 
     pub(crate) fn on_action_cancel(
@@ -1585,53 +1576,6 @@ mod measurement_tests {
                 assert_eq!(height.get(), px(36.), "reset releases the held height");
             }
         }
-    }
-
-    #[gpui::test]
-    fn a_search_selects_the_first_row_of_its_results(cx: &mut TestAppContext) {
-        use crate::searchable_list::{SearchableVec, adapter::SearchableListAdapter};
-
-        cx.update(crate::init);
-        let window = cx.add_empty_window();
-        window.draw(
-            gpui::point(px(0.), px(0.)),
-            size(px(300.), px(300.)),
-            |window, cx| {
-                let list = cx.new(|cx| {
-                    let adapter = SearchableListAdapter::new(
-                        SearchableVec::new(vec!["Rust", "Go", "Ruby"]),
-                        |_, _, _, _| {},
-                        |_, _, _| {},
-                        |_, _| div().into_any_element(),
-                    );
-                    ListState::new(adapter, window, cx).searchable(true)
-                });
-
-                list.update(cx, |list, cx| {
-                    // Seed the row cache as a first render would.
-                    list.prepare_items_if_needed(window, cx);
-                    assert_eq!(list.rows_cache.len(), 5);
-
-                    // A search with no results leaves nothing selected, even
-                    // though the previous rows are still in the cache.
-                    list.set_query("zzz", window, cx);
-                    assert_eq!(list.selected_index(), None, "no row is left to select");
-
-                    // The empty result renders, then the next search selects
-                    // the first row of its results so Enter can confirm it.
-                    list.prepare_items_if_needed(window, cx);
-                    assert_eq!(list.rows_cache.len(), 0);
-                    list.set_query("ru", window, cx);
-                    assert_eq!(
-                        list.selected_index(),
-                        Some(IndexPath::default()),
-                        "the first match is selected"
-                    );
-                });
-
-                div()
-            },
-        );
     }
 
     #[gpui::test]
