@@ -23,6 +23,8 @@ mod reply;
 mod routines;
 mod server;
 mod state;
+#[cfg(test)]
+mod test_support;
 mod usage;
 mod ws;
 

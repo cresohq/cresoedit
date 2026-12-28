@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::protocol::{WorkspaceOverviewDto, WorkspaceSnapshot};
+use crate::protocol::{ChatDetailDto, RemoteRunState, WorkspaceOverviewDto, WorkspaceSnapshot};
+use crate::test_support::empty_chat;
 
 use super::RemoteBridge;
 
@@ -56,9 +57,7 @@ fn identical_workspace_sync_emits_no_redundant_events() -> Result<(), Box<dyn st
 fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
     use std::sync::Arc;
 
-    use creso_agents::{ChatMessage, ChatMessageRole, ProviderId, UsageSnapshot};
-
-    use crate::protocol::{ChatDetailDto, ChatSummaryDto, RemoteRunState};
+    use creso_agents::{ChatMessage, ChatMessageRole};
 
     let shared_msg = Arc::new(ChatMessage {
         id: 1,
@@ -74,43 +73,8 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
         provider: None,
     });
     let base = ChatDetailDto {
-        summary: ChatSummaryDto {
-            chat_id: String::from("c-1"),
-            workspace_id: String::from("w-1"),
-            provider: ProviderId::Codex,
-            provider_label: String::from("Codex"),
-            profile_label: String::from("Default"),
-            title: String::from("#1"),
-            marked: false,
-            selected_model: None,
-            run_state: RemoteRunState::Idle,
-            has_pending_permission: false,
-            has_pending_plan: false,
-            archived: false,
-            message_count: 1,
-            updated_at_secs: 10,
-            last_error: None,
-            background_task_count: 0,
-            background_wakeup: None,
-            usage_limit_continue_at_secs: None,
-        },
         messages: vec![Arc::clone(&shared_msg)],
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
-        queued_prompts: Vec::new(),
-        queue_items: Vec::new(),
-        scheduled_items: Vec::new(),
-        connecting_prompt_id: None,
-        offers_steering: false,
-        can_steer: false,
-        background_tasks: Vec::new(),
-        supports_images: None,
-        approval_mode: None,
-        switch: None,
-        usage: UsageSnapshot::default(),
-        usage_limits: Vec::new(),
+        ..empty_chat()
     };
     let identical = base.clone();
     assert!(super::chat_details_equal(&base, &identical));
@@ -163,56 +127,13 @@ fn chat_details_equal_short_circuits_shared_arcs_and_detects_changes() {
     assert!(!super::chat_details_equal(&base, &switched));
 }
 
-fn notification_chat(run_state: crate::protocol::RemoteRunState) -> crate::protocol::ChatDetailDto {
-    use creso_agents::{ProviderId, UsageSnapshot};
-
-    use crate::protocol::{ChatDetailDto, ChatSummaryDto};
-
-    ChatDetailDto {
-        summary: ChatSummaryDto {
-            chat_id: String::from("c-1"),
-            workspace_id: String::from("w-1"),
-            provider: ProviderId::Codex,
-            provider_label: String::from("Codex"),
-            profile_label: String::from("Default"),
-            title: String::from("#1"),
-            marked: false,
-            selected_model: None,
-            run_state,
-            has_pending_permission: false,
-            has_pending_plan: false,
-            archived: false,
-            message_count: 1,
-            updated_at_secs: 10,
-            last_error: None,
-            background_task_count: 0,
-            background_wakeup: None,
-            usage_limit_continue_at_secs: None,
-        },
-        messages: Vec::new(),
-        models: Vec::new(),
-        config_options: Vec::new(),
-        pending_permission: None,
-        pending_plan: None,
-        queued_prompts: Vec::new(),
-        queue_items: Vec::new(),
-        scheduled_items: Vec::new(),
-        connecting_prompt_id: None,
-        offers_steering: false,
-        can_steer: false,
-        background_tasks: Vec::new(),
-        supports_images: None,
-        approval_mode: None,
-        switch: None,
-        usage: UsageSnapshot::default(),
-        usage_limits: Vec::new(),
-    }
+fn notification_chat(run_state: RemoteRunState) -> ChatDetailDto {
+    let mut chat = empty_chat();
+    chat.summary.run_state = run_state;
+    chat
 }
 
-fn hint_kind(
-    prev: &crate::protocol::ChatDetailDto,
-    next: &crate::protocol::ChatDetailDto,
-) -> Option<(String, String)> {
+fn hint_kind(prev: &ChatDetailDto, next: &ChatDetailDto) -> Option<(String, String)> {
     match super::build_notification_hint("w-1", "cresoedit", Some(prev), next) {
         Some(crate::protocol::ServerEvent::NotificationHint { kind, message, .. }) => {
             Some((kind, message))
@@ -223,8 +144,6 @@ fn hint_kind(
 
 #[test]
 fn turn_end_with_background_tasks_sends_no_finished_hint() {
-    use crate::protocol::RemoteRunState;
-
     let working = notification_chat(RemoteRunState::Working);
     let mut idle = notification_chat(RemoteRunState::Idle);
     idle.summary.background_task_count = 2;
@@ -233,7 +152,7 @@ fn turn_end_with_background_tasks_sends_no_finished_hint() {
 
 #[test]
 fn turn_end_with_pending_wakeup_sends_no_finished_hint() {
-    use crate::protocol::{BackgroundWakeupDto, RemoteRunState};
+    use crate::protocol::BackgroundWakeupDto;
 
     let working = notification_chat(RemoteRunState::Working);
     let mut idle = notification_chat(RemoteRunState::Idle);
@@ -246,8 +165,6 @@ fn turn_end_with_pending_wakeup_sends_no_finished_hint() {
 
 #[test]
 fn turn_end_without_background_work_sends_finished_hint() {
-    use crate::protocol::RemoteRunState;
-
     let working = notification_chat(RemoteRunState::Working);
     let idle = notification_chat(RemoteRunState::Idle);
     assert_eq!(
@@ -261,8 +178,6 @@ fn turn_end_without_background_work_sends_finished_hint() {
 
 #[test]
 fn error_hint_still_fires_with_background_work() {
-    use crate::protocol::RemoteRunState;
-
     let working = notification_chat(RemoteRunState::Working);
     let mut failed = notification_chat(RemoteRunState::Error);
     failed.summary.background_task_count = 1;

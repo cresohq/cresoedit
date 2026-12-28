@@ -1,37 +1,19 @@
-use crate::server::queue_tests::seed_scheduled;
+use crate::RemoteCommand;
+use crate::server::test_support::{request, serve};
 use crate::server::tests::{http_request, pair_device};
-use crate::{RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle};
+use crate::test_support::{empty_chat, show_chat};
 
 fn mark_request(chat_id: &str, marked: bool, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/mark");
     let body = format!("{{\"marked\":{marked}}}");
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat_id}/mark HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    request("POST", &path, token, Some(&body))
 }
 
 #[test]
 fn a_paired_phone_sets_and_clears_the_mark_of_an_active_chat()
 -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_scheduled(&bridge, Vec::new());
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        show_chat(&bridge, empty_chat());
         let denied = http_request(addr, &mark_request("chat-1", true, None)).await?;
         assert!(denied.starts_with("HTTP/1.1 401"));
         let (_, token) = pair_device(addr, &bridge, "").await?;
@@ -51,8 +33,6 @@ fn a_paired_phone_sets_and_clears_the_mark_of_an_active_chat()
                 }
             );
         }
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

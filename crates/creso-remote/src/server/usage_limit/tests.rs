@@ -1,67 +1,26 @@
-use std::collections::BTreeMap;
-
-use serde_json::json;
-
+use crate::server::test_support::{request, serve};
 use crate::server::tests::{http_request, pair_device};
-use crate::{
-    ChatDetailDto, RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle,
-    WorkspaceSnapshot,
-};
+use crate::test_support::{empty_chat, show_chat};
+use crate::{RemoteBridge, RemoteCommand, RemoteRunState};
 
-fn seed_chat(
-    bridge: &RemoteBridge,
-    continue_at_secs: Option<u64>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let mut chat: ChatDetailDto = serde_json::from_value(json!({
-        "summary": {
-            "chat_id": "chat-1", "workspace_id": "ws-1", "provider": "claude",
-            "provider_label": "Claude Code", "profile_label": "", "title": "Build",
-            "run_state": "error", "has_pending_permission": false, "has_pending_plan": false,
-            "archived": false, "message_count": 1, "updated_at_secs": 0,
-            "last_error": "You've hit your usage limit."
-        },
-        "messages": [], "models": [], "config_options": [], "queued_prompts": [],
-        "usage": creso_agents::UsageSnapshot::default()
-    }))?;
+fn seed_chat(bridge: &RemoteBridge, continue_at_secs: Option<u64>) {
+    let mut chat = empty_chat();
+    chat.summary.run_state = RemoteRunState::Error;
+    chat.summary.last_error = Some(String::from("You've hit your usage limit."));
     chat.summary.usage_limit_continue_at_secs = continue_at_secs;
-    bridge.sync_workspaces(BTreeMap::from([(
-        String::from("ws-1"),
-        WorkspaceSnapshot {
-            active_chats: vec![chat],
-            ..WorkspaceSnapshot::default()
-        },
-    )]));
-    Ok(())
+    show_chat(bridge, chat);
 }
 
 fn cancel_request(chat_id: &str, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat_id}/usage-limit/cancel HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Length: 0\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/usage-limit/cancel");
+    request("POST", &path, token, None)
 }
 
 #[test]
 fn cancels_waiting_usage_limit_continue_and_rejects_idle_chats()
 -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_chat(&bridge, Some(1_800_000_000))?;
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed_chat(&bridge, Some(1_800_000_000));
         let status = |response: String| response.get(..12).map(str::to_owned);
         assert_eq!(
             status(http_request(addr, &cancel_request("chat-1", None)).await?),
@@ -87,13 +46,11 @@ fn cancels_waiting_usage_limit_continue_and_rejects_idle_chats()
         );
 
         // Once no wait is active, endpoint returns 404.
-        seed_chat(&bridge, None)?;
+        seed_chat(&bridge, None);
         assert_eq!(
             status(http_request(addr, &cancel_request("chat-1", auth)).await?),
             Some(String::from("HTTP/1.1 404"))
         );
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

@@ -1,56 +1,25 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::queue_tests::seed_scheduled;
+use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
-use crate::{
-    RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle, SchedulePromptError,
-    SchedulePromptRequest, ServerEvent,
-};
+use crate::test_support::{empty_chat, show_chat};
+use crate::{RemoteCommand, SchedulePromptError, SchedulePromptRequest, ServerEvent};
 
 fn schedule_request(chat_id: &str, body: &str, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/{chat_id}/scheduled HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
-fn me_request(token: &str) -> String {
-    format!(
-        "GET /api/v1/me HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n"
-    )
+    let path = format!("/api/v1/workspaces/ws-1/chats/{chat_id}/scheduled");
+    request("POST", &path, token, Some(body))
 }
 
 fn in_ten_minutes() -> Result<u64, Box<dyn std::error::Error>> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + 600)
 }
 
-fn start(bridge: &RemoteBridge) -> Result<RemoteServerHandle, Box<dyn std::error::Error>> {
-    Ok(RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?)
-}
-
 #[test]
 fn planning_a_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_scheduled(&bridge, Vec::new());
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let send_at_secs = in_ten_minutes()?;
-    let body = format!(r#"{{"text":"  Later  ","send_at_secs":{send_at_secs}}}"#);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        show_chat(&bridge, empty_chat());
+        let send_at_secs = in_ten_minutes()?;
+        let body = format!(r#"{{"text":"  Later  ","send_at_secs":{send_at_secs}}}"#);
         let response = http_request(addr, &schedule_request("chat-1", &body, None)).await?;
         assert!(response.starts_with("HTTP/1.1 401"));
         let (_, token) = pair_device(addr, &bridge, "").await?;
@@ -93,24 +62,15 @@ fn planning_a_prompt_reports_the_hosts_result() -> Result<(), Box<dyn std::error
                 "{response}"
             );
         }
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
 fn planning_is_rejected_without_reaching_the_host() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed_scheduled(&bridge, Vec::new());
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let later = in_ten_minutes()?;
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        show_chat(&bridge, empty_chat());
+        let later = in_ten_minutes()?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let auth = Some(token.as_str());
         let valid = format!(r#"{{"text":"Later","send_at_secs":{later}}}"#);
@@ -145,14 +105,12 @@ fn planning_is_rejected_without_reaching_the_host() -> Result<(), Box<dyn std::e
                 read_aloud: false,
             }
         ));
-        let me = http_request(addr, &me_request(&token)).await?;
+        let me = http_request(addr, &request("GET", "/api/v1/me", Some(&token), None)).await?;
         assert!(me.contains(r#""planned_messages":false"#), "{me}");
         let response = http_request(addr, &schedule_request("chat-1", &valid, auth)).await?;
         assert!(response.starts_with("HTTP/1.1 403"), "{response}");
         assert!(response.contains("Planned messages are turned off"));
         assert!(bridge.command_receiver().is_empty());
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

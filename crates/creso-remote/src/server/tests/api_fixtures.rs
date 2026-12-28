@@ -21,10 +21,11 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
+use super::super::test_support::serve;
 use super::{http_request, pair_device};
 use crate::live::tests::apply;
 use crate::protocol::ClientWsCommand;
-use crate::{RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle, ServerEvent};
+use crate::{RemoteBridge, RemoteCommand, ServerEvent};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 type Socket = WebSocketStream<TcpStream>;
@@ -113,20 +114,8 @@ where
     F: FnOnce(Desk) -> Fut,
     Fut: Future<Output = TestResult>,
 {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
-    desk::seed(&bridge)?;
-    let config = RemoteServerConfig {
-        bind_addr: String::from("127.0.0.1"),
-        port: 0,
-        public_url: None,
-    };
-    let handle = RemoteServerHandle::start(&config, bridge.clone())?;
-    let addr = handle.bound_addr();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let result = runtime.block_on(async {
+    serve(true, None, async |addr, bridge| {
+        desk::seed(&bridge)?;
         let (_, token) = pair_device(addr, &bridge, "").await?;
         test(Desk {
             addr,
@@ -134,9 +123,7 @@ where
             token,
         })
         .await
-    });
-    handle.stop();
-    result
+    })
 }
 
 struct Desk {

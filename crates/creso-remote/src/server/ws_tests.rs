@@ -13,10 +13,12 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-use crate::live::tests::{apply, chat, sync};
+use crate::RemoteBridge;
+use crate::live::tests::{apply, chat};
+use crate::server::test_support::serve;
 use crate::server::tests::{http_request, pair_device};
+use crate::test_support::show_chat;
 use crate::ws::CLOSE_CODE_REVOKED;
-use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle};
 
 pub(super) type TestResult = Result<(), Box<dyn Error>>;
 pub(super) type Socket = WebSocketStream<TcpStream>;
@@ -29,21 +31,9 @@ where
     F: FnOnce(SocketAddr, RemoteBridge) -> Fut,
     Fut: Future<Output = TestResult>,
 {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
-    let cfg = RemoteServerConfig {
-        bind_addr: String::from("127.0.0.1"),
-        port: 0,
-        public_url: public_url.map(str::to_owned),
-    };
-    let handle = RemoteServerHandle::start(&cfg, bridge.clone())?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    let result = rt.block_on(test(addr, bridge));
-    handle.stop();
-    result
+    serve(true, public_url, async |addr, bridge| {
+        test(addr, bridge).await
+    })
 }
 
 async fn connect(addr: SocketAddr, token: &str, origin: Option<&str>) -> Result<Socket, WsError> {
@@ -272,7 +262,7 @@ async fn next_event(socket: &mut Socket) -> Result<Value, Box<dyn Error>> {
 fn an_open_chat_is_followed_from_the_loaded_state() -> TestResult {
     with_server(None, |addr, bridge| async move {
         let (_, token) = pair_device(addr, &bridge, "").await?;
-        sync(&bridge, chat(&["question", "Hel"]));
+        show_chat(&bridge, chat(&["question", "Hel"]));
 
         let url = format!("ws://{addr}/api/v1/ws?chat_deltas=1");
         let mut socket = connect_to(&url, addr, &token, None).await?;
@@ -291,7 +281,7 @@ fn an_open_chat_is_followed_from_the_loaded_state() -> TestResult {
             .ok_or("no live_base")?;
 
         // Changed between loading and following: nothing may get lost.
-        sync(&bridge, chat(&["question", "Hello"]));
+        show_chat(&bridge, chat(&["question", "Hello"]));
         let watch = json!({
             "type": "watch_chat", "watch": 1, "workspace_id": "w", "chat_id": "c", "base": base,
         });
@@ -311,7 +301,7 @@ fn an_open_chat_is_followed_from_the_loaded_state() -> TestResult {
             if texts.is_empty() {
                 break;
             }
-            sync(&bridge, chat(&texts));
+            show_chat(&bridge, chat(&texts));
             texts.clear();
         }
         assert_eq!(
@@ -327,7 +317,7 @@ fn clients_without_deltas_still_get_whole_chats() -> TestResult {
     with_server(None, |addr, bridge| async move {
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let mut socket = connect_live(addr, &token, None).await?;
-        sync(&bridge, chat(&["hi"]));
+        show_chat(&bridge, chat(&["hi"]));
         loop {
             let event = next_event(&mut socket).await?;
             if event.get("type").and_then(Value::as_str) == Some("chat_updated") {

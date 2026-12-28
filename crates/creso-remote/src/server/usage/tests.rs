@@ -2,11 +2,9 @@ use std::time::Duration;
 
 use creso_agents::ProviderId;
 
+use crate::server::test_support::serve;
 use crate::server::tests::{http_request, pair_device};
-use crate::{
-    AccountUsageDto, AccountUsageResponse, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerHandle, UsageLimitDto,
-};
+use crate::{AccountUsageDto, AccountUsageResponse, RemoteCommand, UsageLimitDto};
 
 fn accounts() -> AccountUsageResponse {
     AccountUsageResponse {
@@ -31,19 +29,7 @@ fn accounts() -> AccountUsageResponse {
 #[test]
 fn usage_needs_a_paired_device_and_refresh_the_same_origin()
 -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let config = RemoteServerConfig {
-        bind_addr: String::from("127.0.0.1"),
-        port: 0,
-        public_url: None,
-    };
-    let handle = RemoteServerHandle::start(&config, bridge.clone())?;
-    let addr = handle.bound_addr();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    runtime.block_on(async {
+    serve(false, None, async |addr, bridge| {
         let get = "GET /api/v1/usage HTTP/1.1\r\nHost: localhost\r\nConnection: close";
         let refresh = "POST /api/v1/usage/refresh HTTP/1.1\r\nHost: localhost\r\n\
                        Content-Length: 0\r\nConnection: close";
@@ -80,8 +66,6 @@ fn usage_needs_a_paired_device_and_refresh_the_same_origin()
                 accounts()
             );
         }
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

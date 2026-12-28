@@ -1,16 +1,12 @@
 use std::time::Duration;
 
+use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
 use crate::routines::{RoutineDto, RoutinesResponse};
-use crate::{RemoteBridge, RemoteServerConfig, RemoteServerHandle, ServerEvent};
+use crate::{RemoteBridge, ServerEvent};
 
 fn routines_request(token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "GET /api/v1/workspaces/ws-1/routines HTTP/1.1\r\nHost: localhost\r\n{auth}Connection: close\r\n\r\n"
-    )
+    request("GET", "/api/v1/workspaces/ws-1/routines", token, None)
 }
 
 fn routine(name: &str) -> RoutineDto {
@@ -34,21 +30,7 @@ fn body(response: &str) -> Result<&str, &'static str> {
 
 #[test]
 fn routines_are_listed_only_while_they_are_on() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    let handle = RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
         let response = http_request(addr, &routines_request(None)).await?;
         assert!(response.starts_with("HTTP/1.1 401"));
         let (_, token) = pair_device(addr, &bridge, "").await?;
@@ -66,10 +48,8 @@ fn routines_are_listed_only_while_they_are_on() -> Result<(), Box<dyn std::error
         bridge.sync_routines("ws-1", None);
         let response = http_request(addr, &routines_request(Some(&token))).await?;
         assert!(response.starts_with("HTTP/1.1 404"), "{response}");
-        Ok::<(), Box<dyn std::error::Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]

@@ -1,25 +1,17 @@
-use std::collections::BTreeMap;
 use std::error::Error;
 use std::time::Duration;
 
-use super::queue_tests::seed_scheduled;
+use super::test_support::{request, serve};
 use super::tests::{http_request, pair_device};
-use crate::{
-    RemoteBridge, RemoteCommand, RemoteServerConfig, RemoteServerHandle, SendPromptError,
-    WorkspaceSnapshot,
-};
+use crate::test_support::{empty_chat, show_chat};
+use crate::{ChatDetailDto, RemoteBridge, RemoteCommand, SendPromptError};
 
 /// A valid 1×1 RGBA PNG.
 const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 fn post(path: &str, body: &str, token: Option<&str>) -> String {
-    let auth = token.map_or_else(String::new, |token| {
-        format!("Authorization: Bearer {token}\r\n")
-    });
-    format!(
-        "POST /api/v1/workspaces/ws-1/chats/chat-1/{path} HTTP/1.1\r\nHost: localhost\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    let path = format!("/api/v1/workspaces/ws-1/chats/chat-1/{path}");
+    request("POST", &path, token, Some(body))
 }
 
 fn image_body(prompt: &str, images: &[&str]) -> String {
@@ -31,44 +23,18 @@ fn image_body(prompt: &str, images: &[&str]) -> String {
 }
 
 /// Seeds chat `chat-1` in `ws-1` with the agent's image support.
-fn seed(bridge: &RemoteBridge, supports_images: Option<bool>) -> Result<(), Box<dyn Error>> {
-    seed_scheduled(bridge, Vec::new());
-    let mut chat = bridge
-        .active_chat_detail("ws-1", "chat-1")
-        .ok_or("chat was not seeded")?;
-    chat.supports_images = supports_images;
-    bridge.sync_workspaces(BTreeMap::from([(
-        String::from("ws-1"),
-        WorkspaceSnapshot {
-            active_chats: vec![chat],
-            ..WorkspaceSnapshot::default()
-        },
-    )]));
-    Ok(())
-}
-
-fn start(bridge: &RemoteBridge) -> Result<RemoteServerHandle, Box<dyn Error>> {
-    Ok(RemoteServerHandle::start(
-        &RemoteServerConfig {
-            bind_addr: String::from("127.0.0.1"),
-            port: 0,
-            public_url: None,
-        },
-        bridge.clone(),
-    )?)
+fn seed(bridge: &RemoteBridge, supports_images: Option<bool>) {
+    let chat = ChatDetailDto {
+        supports_images,
+        ..empty_chat()
+    };
+    show_chat(bridge, chat);
 }
 
 #[test]
 fn image_prompts_reach_the_host_and_report_its_result() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed(&bridge, None)?;
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed(&bridge, None);
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let body = image_body("", &[PIXEL_PNG]);
         for (result, status) in [
@@ -105,23 +71,14 @@ fn image_prompts_reach_the_host_and_report_its_result() -> Result<(), Box<dyn Er
                 "{response}"
             );
         }
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
 fn invalid_image_prompts_never_reach_the_host() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed(&bridge, None)?;
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed(&bridge, None);
         let one = image_body("", &[PIXEL_PNG]);
         let unauth = http_request(addr, &post("prompt", &one, None)).await?;
         assert!(unauth.starts_with("HTTP/1.1 401"), "{unauth}");
@@ -140,7 +97,7 @@ fn invalid_image_prompts_never_reach_the_host() -> Result<(), Box<dyn Error>> {
             );
             assert!(response.contains(message), "{response}");
         }
-        seed(&bridge, Some(false))?;
+        seed(&bridge, Some(false));
         let response = http_request(addr, &post("prompt", &one, token)).await?;
         assert!(response.starts_with("HTTP/1.1 400"), "{response}");
         assert!(response.contains("does not accept images"), "{response}");
@@ -150,23 +107,14 @@ fn invalid_image_prompts_never_reach_the_host() -> Result<(), Box<dyn Error>> {
         let large = serde_json::json!({ "prompt": "a".repeat(3 * 1024 * 1024) }).to_string();
         let response = http_request(addr, &post("prompt", &large, token)).await?;
         assert!(response.starts_with("HTTP/1.1 202"), "{response}");
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
 fn a_retried_prompt_reaches_the_host_once() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed(&bridge, None)?;
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed(&bridge, None);
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let token = Some(token.as_str());
         let receiver = bridge.command_receiver();
@@ -187,23 +135,14 @@ fn a_retried_prompt_reaches_the_host_once() -> Result<(), Box<dyn Error>> {
         let response = http_request(addr, &post("prompt", next, token)).await?;
         assert!(response.starts_with("HTTP/1.1 202"), "{response}");
         assert!(receiver.try_recv().is_ok());
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }
 
 #[test]
 fn a_prompt_the_host_rejected_can_be_retried() -> Result<(), Box<dyn Error>> {
-    let dir = tempfile::tempdir()?;
-    let bridge = RemoteBridge::new(dir.path().join("devices.json"), false);
-    seed(&bridge, None)?;
-    let handle = start(&bridge)?;
-    let addr = handle.bound_addr();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-    rt.block_on(async {
+    serve(false, None, async |addr, bridge| {
+        seed(&bridge, None);
         let (_, token) = pair_device(addr, &bridge, "").await?;
         let body = serde_json::json!({
             "prompt": "",
@@ -235,8 +174,6 @@ fn a_prompt_the_host_rejected_can_be_retried() -> Result<(), Box<dyn Error>> {
                 "{response}"
             );
         }
-        Ok::<(), Box<dyn Error>>(())
-    })?;
-    handle.stop();
-    Ok(())
+        Ok(())
+    })
 }

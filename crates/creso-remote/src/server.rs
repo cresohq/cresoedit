@@ -673,6 +673,12 @@ mod schedule_tests;
 mod shutdown_tests;
 
 #[cfg(test)]
+mod sign_in_tests;
+
+#[cfg(test)]
+mod test_support;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
