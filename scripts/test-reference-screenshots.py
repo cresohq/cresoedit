@@ -69,7 +69,8 @@ class CompareTests(unittest.TestCase):
                     (root / "dark" / f"{view}.webp").write_bytes(pixels)
                 roots.append(root)
             with patch.object(shots, "read_picture", lambda path: (WIDTH, HEIGHT, path.read_bytes())):
-                return [line.replace(folder, "") for line in shots.compare_folders(*roots, None)]
+                return [line.replace(folder, "").replace("\\", "/")
+                        for line in shots.compare_folders(*roots, None)]
 
     def test_equal_sets_differ_in_nothing(self):
         self.assertEqual(self.compare({"menu": picture((1, 1))}, {"menu": picture((1, 1))}), [])

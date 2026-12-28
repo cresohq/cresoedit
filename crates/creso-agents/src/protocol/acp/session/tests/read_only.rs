@@ -38,7 +38,7 @@ IFS= read -r rest"#;
         JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
     let spec = SessionLaunchSpec {
         access: SessionAccess::ReadOnly,
-        approval_mode: ApprovalMode::AutoApprove,
+        approval_mode: crate::ApprovalMode::AutoApprove,
         ..fake_agent_spec(dir.path())
     };
     let (commands, inputs) = async_channel::unbounded();

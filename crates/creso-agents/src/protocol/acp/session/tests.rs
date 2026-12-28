@@ -5,8 +5,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::*;
+use crate::ProviderId;
 use crate::test_fixtures::{launch_spec, no_quota_probe};
-use crate::{ApprovalMode, ProviderId};
 
 // These tests run fake agents as /bin/sh scripts.
 #[cfg(unix)]
