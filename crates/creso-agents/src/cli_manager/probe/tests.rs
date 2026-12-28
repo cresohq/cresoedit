@@ -102,3 +102,17 @@ fn background_child_holding_the_pipe_does_not_hang_the_probe() -> Result<(), Box
     );
     Ok(())
 }
+
+#[test]
+fn cursor_without_a_model_list_has_no_models() -> Result<(), Box<dyn Error>> {
+    let temp = tempfile::tempdir()?;
+    let binary = temp.path().join("agent");
+    // A failed command may still print something that looks like a list.
+    write_script(
+        &binary,
+        "#!/bin/sh\necho 'Available models'\necho 'gpt-5 - GPT-5'\nexit 1\n",
+    )?;
+
+    assert_eq!(probe_cursor_models(&binary, None), []);
+    Ok(())
+}

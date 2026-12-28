@@ -178,7 +178,7 @@ mod tests {
     use super::ConfigOption;
 
     #[test]
-    fn model_and_thought_options_are_provider_preferences() {
+    fn model_and_thought_options_are_found_by_category_or_id() {
         let by_category = ConfigOption {
             id: String::from("llm_id"),
             category: Some(String::from("model")),

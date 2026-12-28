@@ -89,3 +89,7 @@ fn read_account(
     rpc.shutdown();
     account
 }
+
+// These tests run a fake Codex as a /bin/sh script.
+#[cfg(all(test, unix))]
+mod tests;

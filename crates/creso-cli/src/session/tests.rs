@@ -240,12 +240,13 @@ fn accepted_plan_starts_once_after_the_planning_turn() {
     assert!(state.turn_active);
 }
 
-#[test]
-fn a_line_that_is_not_utf8_is_reported_and_reading_goes_on()
--> Result<(), Box<dyn std::error::Error>> {
+/// What the chat gets from reading `stdin` to its end.
+fn read_stdin(
+    stdin: impl std::io::BufRead + Send + 'static,
+) -> Result<Vec<String>, std::io::Error> {
     let (tx, rx) = std::sync::mpsc::channel();
-    super::spawn_stdin_reader(std::io::Cursor::new(b"one\n\xff\xfe\ntwo\n".to_vec()), tx)?;
-    let seen: Vec<String> = rx
+    super::spawn_stdin_reader(stdin, tx)?;
+    Ok(rx
         .iter()
         .map(|message| match message {
             super::LoopMessage::Input(line) => line.trim().to_owned(),
@@ -253,8 +254,29 @@ fn a_line_that_is_not_utf8_is_reported_and_reading_goes_on()
             super::LoopMessage::Eof => String::from("end"),
             super::LoopMessage::Agent(_) | super::LoopMessage::Signal => String::from("other"),
         })
-        .collect();
+        .collect())
+}
+
+#[test]
+fn a_line_that_is_not_utf8_is_reported_and_reading_goes_on() -> Result<(), std::io::Error> {
+    let seen = read_stdin(std::io::Cursor::new(b"one\n\xff\xfe\ntwo\n".to_vec()))?;
     let unreadable = "unreadable: the line is not UTF-8 text and was not sent";
     assert_eq!(seen, ["one", unreadable, "two", "end"]);
+    Ok(())
+}
+
+#[test]
+fn input_that_breaks_off_is_reported_and_ends_the_chat() -> Result<(), std::io::Error> {
+    struct Broken;
+    impl std::io::Read for Broken {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("terminal is gone"))
+        }
+    }
+    let seen = read_stdin(std::io::BufReader::new(std::io::Read::chain(
+        std::io::Cursor::new("one\n"),
+        Broken,
+    )))?;
+    assert_eq!(seen, ["one", "unreadable: terminal is gone", "end"]);
     Ok(())
 }

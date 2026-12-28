@@ -16,3 +16,28 @@ pub(super) fn trimmed_text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .map(str::trim)
         .filter(|text| !text.is_empty())
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{text, trimmed_text};
+
+    #[test]
+    fn empty_and_other_values_count_as_missing() {
+        let value =
+            json!({ "name": " ls ", "empty": "", "blank": " \n", "number": 7, "null": null });
+        for (key, as_sent, trimmed) in [
+            ("name", Some(" ls "), Some("ls")),
+            ("blank", Some(" \n"), None),
+            ("empty", None, None),
+            ("number", None, None),
+            ("null", None, None),
+            ("absent", None, None),
+        ] {
+            assert_eq!(text(&value, key), as_sent, "{key}");
+            assert_eq!(trimmed_text(&value, key), trimmed, "{key}");
+        }
+        assert_eq!(text(&json!("ls"), "name"), None);
+    }
+}

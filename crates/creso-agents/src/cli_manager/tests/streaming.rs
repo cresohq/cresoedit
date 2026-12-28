@@ -53,3 +53,49 @@ fn install_log_keeps_streaming_after_invalid_utf8() -> Result<(), Box<dyn Error>
     assert_eq!(stderr, ["\u{fffd}", "err after"]);
     Ok(())
 }
+
+#[test]
+fn a_standalone_install_reports_its_version_or_its_error() -> Result<(), Box<dyn Error>> {
+    let temp = tempfile::tempdir()?;
+    let binary = temp.path().join("fake-agent");
+    write_script(&binary, "#!/bin/sh\necho 1.0.0\n")?;
+    let provider = ProviderId::Antigravity;
+    let run = |outcome: Result<(), String>| {
+        let (tx, events) = async_channel::unbounded();
+        let labels = ("Installed", "Install failed");
+        task_runner::spawn_standalone_install(
+            provider,
+            Some(binary.clone()),
+            labels,
+            tx,
+            move |log| {
+                let line = String::from("Downloading");
+                let _ = log.send_blocking(CliTaskEvent::LogLine { provider, line });
+                outcome
+            },
+        );
+        // The channel closes when the task is over.
+        let mut seen = Vec::new();
+        while let Ok(event) = events.recv_blocking() {
+            seen.push(match event {
+                CliTaskEvent::LogLine { line, .. } => line,
+                CliTaskEvent::Finished {
+                    success, message, ..
+                } => format!("{success}: {message}"),
+            });
+        }
+        seen
+    };
+
+    let installed = format!("true: Installed {} (1.0.0)", provider.display_name());
+    assert_eq!(run(Ok(())), ["Downloading", installed.as_str()]);
+    assert_eq!(
+        run(Err(String::from("disk full"))),
+        [
+            "Downloading",
+            "disk full",
+            "false: Install failed: disk full"
+        ]
+    );
+    Ok(())
+}

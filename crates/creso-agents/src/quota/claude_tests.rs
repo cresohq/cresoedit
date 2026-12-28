@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 
+use super::QuotaProbeSpec;
 use super::cache::{CacheKey, ProbeOutcome, QuotaCache, QuotaReport};
 use super::claude::{keychain_service_names, parse_keychain_secret_json};
 use crate::{ProviderId, UsageWindow};
@@ -231,4 +232,33 @@ print(json.dumps({
         Some(60.0)
     );
     Ok(())
+}
+
+#[test]
+fn the_sign_in_folder_is_the_profiles_the_variables_or_the_default() {
+    const VAR: &str = "CRESO_TEST_SIGN_IN_DIR";
+    let mut spec = QuotaProbeSpec::from_launch(&crate::test_fixtures::launch_spec(
+        ProviderId::Claude,
+        "claude",
+        "/tmp",
+    ));
+    let default = dirs::home_dir().map(|home| home.join(".claude"));
+    assert_eq!(spec.config_dir(VAR, ".claude"), default);
+    spec.extra_env = vec![(String::from(VAR), String::from("  "))];
+    assert_eq!(spec.config_dir(VAR, ".claude"), default, "a blank variable");
+    spec.extra_env = vec![(String::from(VAR), String::from("/from/env"))];
+    assert_eq!(
+        spec.config_dir(VAR, ".claude").as_deref(),
+        Some(Path::new("/from/env"))
+    );
+    // Another account's folder would show that account's limits.
+    let mut config = crate::AgentProfilesConfig::default();
+    if let Some(profile) = config.profiles.first_mut() {
+        profile.config_dir = Some("/from/profile".into());
+    }
+    spec.profile = config.profiles.first().cloned();
+    assert_eq!(
+        spec.config_dir(VAR, ".claude").as_deref(),
+        Some(Path::new("/from/profile"))
+    );
 }

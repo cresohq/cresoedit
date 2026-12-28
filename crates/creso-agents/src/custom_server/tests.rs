@@ -12,6 +12,7 @@ use super::{
     normalize_base_url, parse_server_models, supports_custom_server,
 };
 use crate::server_chat::{ChatServer, ServerChat, prepare_chat, prepare_or_report};
+use crate::test_fixtures::launch_spec;
 use crate::{
     ALL_PROVIDERS, AgentProfilesConfig, ApiKey, CredentialStore, ProviderId, SessionLaunchSpec,
 };
@@ -37,21 +38,9 @@ fn server(key: Option<&str>) -> Result<CustomServerChat, crate::AgentError> {
 
 fn spec(provider: ProviderId, cwd: &str) -> SessionLaunchSpec {
     SessionLaunchSpec {
-        provider,
-        binary: std::path::PathBuf::from("/nonexistent/agent"),
-        profile: None,
-        cwd: std::path::PathBuf::from(cwd),
-        resume_remote_id: None,
         initial_model: Some(String::from("gpt-5.5")),
-        initial_config: std::collections::BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
         extra_env: vec![(String::from("CARGO_TARGET_DIR"), String::from("/t"))],
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
+        ..launch_spec(provider, "/nonexistent/agent", cwd)
     }
 }
 

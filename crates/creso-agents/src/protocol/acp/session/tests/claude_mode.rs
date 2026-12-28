@@ -1,12 +1,9 @@
 //! Claude Code's permission mode follows the approval mode on a fake Claude agent.
 
-use std::path::Path;
-use std::thread;
-
-use super::{collect_until, fake_agent_spec};
+use super::{collect_until, connect_to_fake_agent, open_session, run_on_fake_agent};
 use crate::claude_mode::ClaudeModeSync;
 use crate::protocol::acp::session::*;
-use crate::{ApprovalMode, ConfigOption, ConfigOptionChoice};
+use crate::{ApprovalMode, ConfigOption, ConfigOptionChoice, ProviderId};
 
 /// The mode the last `ConfigOptionsUpdated` among `events` reports.
 fn reported_mode(events: &[AgentEvent]) -> Option<String> {
@@ -32,15 +29,7 @@ case "$set" in *'"configId":"mode"'*) ;; *) exit 3 ;; esac
 case "$set" in *'"value":"default"'*) ;; *) exit 4 ;; esac
 printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"mode","category":"mode","currentValue":"default","options":[{"value":"default"},{"value":"plan"},{"value":"auto"}]}]}}'
 IFS= read -r rest"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, _incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
-    let (_tx, inputs) = std::sync::mpsc::channel();
-    let (events, received) = async_channel::unbounded();
-    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
-    rpc.shutdown();
-    assert!(result.is_ok());
+    let (_, received) = connect_to_fake_agent(script, |spec| spec)?;
     let AgentEvent::Connected { config_options, .. } = received.try_recv()? else {
         return Err("missing connection event".into());
     };
@@ -59,15 +48,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s","configOptions"
 IFS= read -r set || exit 1
 printf '%s\n' '{"jsonrpc":"2.0","id":3,"error":{"code":-32603,"message":"busy"}}'
 IFS= read -r rest"#;
-    let dir = tempfile::tempdir()?;
-    let (rpc, _incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
-    let (_tx, inputs) = std::sync::mpsc::channel();
-    let (events, received) = async_channel::unbounded();
-    let result = initialize_acp_session(7, &spec, &rpc, (&inputs, None), &events);
-    rpc.shutdown();
-    let (mut session, _) = result.map_err(|_| "session did not open")?;
+    let (mut session, received) = connect_to_fake_agent(script, |spec| spec)?;
     assert!(matches!(received.try_recv()?, AgentEvent::Connected { .. }));
     assert!(matches!(
         received.try_recv()?,
@@ -128,55 +109,29 @@ fn approval_changes_and_plan_exits_set_claudes_mode() -> Result<(), Box<dyn std:
         String::from("IFS= read -r next"),
     ]
     .join("\n");
-    let dir = tempfile::tempdir()?;
-    let (rpc, incoming) =
-        JsonRpcProcess::spawn(Path::new("/bin/sh"), &["-c", &script], dir.path(), &[])?;
-    let spec = fake_agent_spec(dir.path());
     let mut sync = ClaudeModeSync::new(ApprovalMode::Ask);
     sync.observe(&[claude_mode("default")]);
     assert_eq!(sync.next_request(), None);
     let session = AcpSession {
-        remote_id: String::from("s1"),
-        supports_images: false,
-        supports_steering: false,
         claude_mode: Some(sync),
-        first_message_context: None,
+        ..open_session()
     };
-    let (cmd_tx, cmd_rx) = async_channel::unbounded();
-    let (event_tx, events) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming)?;
     let mode_is = |wanted: &'static str| {
         move |event: &AgentEvent| {
             reported_mode(std::slice::from_ref(event)).as_deref() == Some(wanted)
         }
     };
-
-    thread::scope(|scope| -> Result<(), Box<dyn std::error::Error>> {
-        scope.spawn(move || {
-            run_acp_event_loop(
-                7,
-                &spec,
-                &session,
-                &rpc,
-                (LoadReplay::default(), None),
-                &mux,
-                &event_tx,
-            );
-        });
-        let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-            cmd_tx.send_blocking(SessionCommand::SetApprovalMode(ApprovalMode::Auto))?;
-            collect_until(&events, mode_is("auto"))?;
-            collect_until(&events, mode_is("plan"))?;
-            collect_until(&events, mode_is("acceptEdits"))?;
-            // Leaving plan puts Claude back into the mode the approval dropdown names.
-            let back = collect_until(&events, mode_is("auto"))?;
-            assert!(
-                !back.iter().any(|e| matches!(e, AgentEvent::Error { .. })),
-                "{back:?}"
-            );
-            Ok(())
-        })();
-        let _ = cmd_tx.send_blocking(SessionCommand::Close);
-        result
+    run_on_fake_agent(&script, ProviderId::Claude, session, |cmd_tx, events| {
+        cmd_tx.send_blocking(SessionCommand::SetApprovalMode(ApprovalMode::Auto))?;
+        collect_until(events, mode_is("auto"))?;
+        collect_until(events, mode_is("plan"))?;
+        collect_until(events, mode_is("acceptEdits"))?;
+        // Leaving plan puts Claude back into the mode the approval dropdown names.
+        let back = collect_until(events, mode_is("auto"))?;
+        assert!(
+            !back.iter().any(|e| matches!(e, AgentEvent::Error { .. })),
+            "{back:?}"
+        );
+        Ok(())
     })
 }

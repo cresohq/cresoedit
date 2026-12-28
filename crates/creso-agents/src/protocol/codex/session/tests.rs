@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::*;
 use crate::ProviderId;
+use crate::test_fixtures::launch_spec;
 
 #[test]
 fn sandbox_policy_enables_network_for_workspace_write() {
@@ -108,23 +108,7 @@ fn unattended_runs_with_full_access_and_never_asks() {
 
 #[test]
 fn initial_effort_prefers_saved_reasoning_value() {
-    let mut spec = SessionLaunchSpec {
-        provider: ProviderId::Codex,
-        binary: PathBuf::from("codex"),
-        profile: None,
-        cwd: PathBuf::from("/tmp"),
-        resume_remote_id: None,
-        initial_model: None,
-        initial_config: BTreeMap::new(),
-        approval_mode: crate::ApprovalMode::Ask,
-        codex_network_access: true,
-        oneshot_text: false,
-        access: crate::SessionAccess::Interactive,
-        extra_env: Vec::new(),
-        restore_cwd: None,
-        mcp_servers: Vec::new(),
-        system_instructions: None,
-    };
+    let mut spec = launch_spec(ProviderId::Codex, "codex", "/tmp");
     assert_eq!(resolve_codex_initial_effort(&spec), "medium");
     spec.initial_config
         .insert(String::from("reasoning_effort"), String::from("high"));

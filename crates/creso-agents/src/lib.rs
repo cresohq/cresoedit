@@ -29,6 +29,8 @@ mod remote;
 mod rewind;
 mod server_chat;
 mod server_http;
+#[cfg(test)]
+mod test_fixtures;
 #[cfg(all(test, unix))]
 mod test_support;
 mod workspace_trust;

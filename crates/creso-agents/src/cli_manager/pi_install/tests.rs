@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::install_staged_app;
+use crate::test_fixtures::{InstallDirs, dir_entry_names};
 
 fn stage_pi_app(staging_root: &Path, version: &str) -> Result<PathBuf, Box<dyn Error>> {
     let app_dir = staging_root.join("app");
@@ -18,14 +19,21 @@ fn stage_pi_app(staging_root: &Path, version: &str) -> Result<PathBuf, Box<dyn E
     Ok(app_dir)
 }
 
-fn dir_entry_names(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
-    let mut names = Vec::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        names.push(entry.file_name().to_string_lossy().into_owned());
-    }
-    names.sort();
-    Ok(names)
+/// Installs `version` into `dirs.share` with its link in `bin_dir`. The outer error is a failed test
+/// setup. Its staging folder is gone afterwards, so checks also see what removing it breaks.
+fn install(
+    dirs: &InstallDirs,
+    version: &str,
+    bin_dir: &Path,
+) -> Result<Result<PathBuf, String>, Box<dyn Error>> {
+    let staging = tempfile::tempdir_in(&dirs.share)?;
+    let app = stage_pi_app(staging.path(), version)?;
+    Ok(install_staged_app(
+        &app,
+        &dirs.share,
+        bin_dir,
+        staging.path(),
+    ))
 }
 
 #[cfg(unix)]
@@ -36,18 +44,11 @@ fn is_executable(path: &Path) -> Result<bool, Box<dyn Error>> {
 
 #[test]
 fn installs_and_updates_staged_pi_acp_app() -> Result<(), Box<dyn Error>> {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let app_v1 = stage_pi_app(staging1.path(), "1.0.0")?;
-    let installed = install_staged_app(&app_v1, &share_parent, &bin_dir, staging1.path())?;
-    drop(staging1);
+    let installed = install(&dirs, "1.0.0", &dirs.bin)??;
 
-    assert_eq!(installed, bin_dir.join("pi-acp"));
+    assert_eq!(installed, dirs.bin.join("pi-acp"));
     assert!(installed.is_file());
     assert!(fs::read_to_string(&installed)?.contains("1.0.0"));
     #[cfg(unix)]
@@ -55,85 +56,60 @@ fn installs_and_updates_staged_pi_acp_app() -> Result<(), Box<dyn Error>> {
         assert!(is_executable(&installed)?);
         assert_eq!(
             fs::canonicalize(&installed)?,
-            fs::canonicalize(share_parent.join("pi-acp/dist/index.js"))?
+            fs::canonicalize(dirs.share.join("pi-acp/dist/index.js"))?
         );
     }
 
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let app_v2 = stage_pi_app(staging2.path(), "2.0.0")?;
-    let updated = install_staged_app(&app_v2, &share_parent, &bin_dir, staging2.path())?;
-    drop(staging2);
+    let updated = install(&dirs, "2.0.0", &dirs.bin)??;
 
     assert_eq!(updated, installed);
     assert!(fs::read_to_string(&updated)?.contains("2.0.0"));
-    assert!(fs::read_to_string(share_parent.join("pi-acp/package.json"))?.contains("2.0.0"));
-    assert_eq!(dir_entry_names(&share_parent)?, ["pi-acp"]);
+    assert!(fs::read_to_string(dirs.share.join("pi-acp/package.json"))?.contains("2.0.0"));
+    assert_eq!(dir_entry_names(&dirs.share)?, ["pi-acp"]);
     Ok(())
 }
 
 #[test]
 fn update_rolls_back_previous_pi_install_when_link_path_is_a_directory()
 -> Result<(), Box<dyn Error>> {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let app_v1 = stage_pi_app(staging1.path(), "1.0.0")?;
-    let installed = install_staged_app(&app_v1, &share_parent, &bin_dir, staging1.path())?;
-    drop(staging1);
+    let installed = install(&dirs, "1.0.0", &dirs.bin)??;
 
     // Replace the final CLI link path with a directory to force link publication to fail without
     // relying on filesystem permissions.
     fs::remove_file(&installed)?;
     fs::create_dir(&installed)?;
 
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let app_v2 = stage_pi_app(staging2.path(), "2.0.0")?;
-    let outcome = install_staged_app(&app_v2, &share_parent, &bin_dir, staging2.path());
-    // Explicitly drop staging before checking the install to verify TempDir cleanup does not
-    // discard the previous working adapter.
-    drop(staging2);
+    let outcome = install(&dirs, "2.0.0", &dirs.bin)?;
 
     assert!(outcome.is_err());
-    let entry = share_parent.join("pi-acp/dist/index.js");
+    let entry = dirs.share.join("pi-acp/dist/index.js");
     assert!(fs::read_to_string(&entry)?.contains("1.0.0"));
-    assert!(fs::read_to_string(share_parent.join("pi-acp/package.json"))?.contains("1.0.0"));
+    assert!(fs::read_to_string(dirs.share.join("pi-acp/package.json"))?.contains("1.0.0"));
     #[cfg(unix)]
     assert!(is_executable(&entry)?);
-    assert_eq!(dir_entry_names(&share_parent)?, ["pi-acp"]);
-    assert_eq!(dir_entry_names(&bin_dir)?, ["pi-acp"]);
+    assert_eq!(dir_entry_names(&dirs.share)?, ["pi-acp"]);
+    assert_eq!(dir_entry_names(&dirs.bin)?, ["pi-acp"]);
     Ok(())
 }
 
 #[test]
 fn update_preserves_previous_pi_install_when_link_staging_fails() -> Result<(), Box<dyn Error>> {
-    let root = tempfile::tempdir()?;
-    let share_parent = root.path().join("share");
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&share_parent)?;
-    fs::create_dir_all(&bin_dir)?;
+    let dirs = InstallDirs::new()?;
 
-    let staging1 = tempfile::tempdir_in(&share_parent)?;
-    let app_v1 = stage_pi_app(staging1.path(), "1.0.0")?;
-    let installed = install_staged_app(&app_v1, &share_parent, &bin_dir, staging1.path())?;
-    drop(staging1);
+    let installed = install(&dirs, "1.0.0", &dirs.bin)??;
 
     // Passing a regular file as `bin_dir` fails during link preparation before the existing
     // installation directory is touched.
-    let blocked_bin = root.path().join("blocked-bin");
+    let blocked_bin = dirs.root().join("blocked-bin");
     fs::write(&blocked_bin, "not a directory")?;
 
-    let staging2 = tempfile::tempdir_in(&share_parent)?;
-    let app_v2 = stage_pi_app(staging2.path(), "2.0.0")?;
-    let outcome = install_staged_app(&app_v2, &share_parent, &blocked_bin, staging2.path());
-    drop(staging2);
+    let outcome = install(&dirs, "2.0.0", &blocked_bin)?;
 
     assert!(outcome.is_err());
     assert!(fs::read_to_string(&installed)?.contains("1.0.0"));
-    assert_eq!(dir_entry_names(&share_parent)?, ["pi-acp"]);
+    assert_eq!(dir_entry_names(&dirs.share)?, ["pi-acp"]);
     Ok(())
 }
 
