@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::watch;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::auth::AuthenticatedDevice;
 use crate::live::LiveChat;
@@ -72,7 +72,10 @@ where
 {
     match serde_json::to_string(event) {
         Ok(text) => ws_tx.send(Message::Text(text.into())).await.is_ok(),
-        Err(_) => true,
+        Err(err) => {
+            warn!(%err, "Could not send an event to a paired device");
+            true
+        }
     }
 }
 

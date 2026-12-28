@@ -59,8 +59,14 @@ async fn handle_conversations(
         return unauthorized_response();
     }
     let store = state.bridge.live_conversations().clone();
-    let list = tokio::task::spawn_blocking(move || store.list()).await;
-    Json(list.unwrap_or_default()).into_response()
+    match tokio::task::spawn_blocking(move || store.list()).await {
+        Ok(list) => Json(list).into_response(),
+        Err(err) => {
+            warn!(%err, "Could not list the Live conversations");
+            let error = json!({ "error": "The conversations could not be read." });
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
+        }
+    }
 }
 
 async fn handle_delete_conversation(
@@ -196,7 +202,10 @@ async fn serve(
                 let message = match frame {
                     Ok(LiveFrame::Message(message)) => match serde_json::to_string(&message) {
                         Ok(text) => Message::Text(text.into()),
-                        Err(_) => continue,
+                        Err(err) => {
+                            warn!(%err, "Could not send a Live message");
+                            continue;
+                        }
                     },
                     Ok(LiveFrame::Sound { turn, pcm }) => {
                         Message::Binary(LiveFrame::sound_bytes(turn, &pcm).into())

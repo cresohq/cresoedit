@@ -143,3 +143,20 @@ fn reload_devices_keeps_known_devices_when_the_file_is_unreadable()
     assert!(!mgr.has_device(&device.id));
     Ok(())
 }
+
+#[test]
+fn a_damaged_device_list_is_kept_beside_the_new_one() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("remote-devices.json");
+    std::fs::write(&path, "{ damaged")?;
+
+    let mut mgr = AuthManager::load_or_empty(path.clone());
+    let challenge = mgr.start_pairing()?;
+    mgr.redeem_pairing(IpAddr::V4(Ipv4Addr::LOCALHOST), &challenge.code, None)
+        .map_err(|err| format!("pair failed: {err:?}"))?;
+
+    assert!(std::fs::read_to_string(&path)?.contains("schema"));
+    let kept = dir.path().join("remote-devices.unreadable.json");
+    assert_eq!(std::fs::read_to_string(kept)?, "{ damaged");
+    Ok(())
+}

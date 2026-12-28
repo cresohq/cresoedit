@@ -182,7 +182,15 @@ impl LiveConversations {
     #[must_use]
     pub fn load(&self, id: &str) -> Option<LiveConversation> {
         let path = self.path(id)?;
-        let text = fs::read(&path).ok()?;
+        let text = match fs::read(&path) {
+            Ok(text) => text,
+            Err(err) => {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    warn!(%err, path = %path.display(), "Could not read a Live conversation");
+                }
+                return None;
+            }
+        };
         match serde_json::from_slice::<LiveConversation>(&text) {
             Ok(conversation) => (conversation.id == id).then_some(conversation),
             Err(err) => {

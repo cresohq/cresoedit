@@ -84,15 +84,29 @@ impl Default for PersistedDeviceStore {
     }
 }
 
+/// The paired devices in `store_path`. A file that cannot be understood is kept beside it, because
+/// the next pairing writes a new one.
 fn read_devices(store_path: &Path) -> Vec<PairedDevice> {
-    fs::read_to_string(store_path)
-        .ok()
-        .and_then(|raw| parse_devices(&raw))
-        .unwrap_or_default()
+    let raw = match fs::read_to_string(store_path) {
+        Ok(raw) => raw,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                warn!(%err, "Could not read the paired remote devices; they must pair again");
+            }
+            return Vec::new();
+        }
+    };
+    parse_devices(&raw).unwrap_or_else(|| {
+        let copy = store_path.with_extension("unreadable.json");
+        let kept = fs::copy(store_path, &copy);
+        warn!(copy = %copy.display(), ?kept, "Paired remote devices unreadable; they must pair again");
+        Vec::new()
+    })
 }
 
 fn parse_devices(raw: &str) -> Option<Vec<PairedDevice>> {
     serde_json::from_str::<PersistedDeviceStore>(raw)
+        .inspect_err(|err| warn!(%err, "The list of paired remote devices is damaged"))
         .ok()
         .filter(|store| store.schema_version == DEVICE_STORE_SCHEMA_VERSION)
         .map(|store| store.devices)
@@ -256,12 +270,12 @@ impl AuthManager {
         // Single-use: consume the challenge immediately before issuing credentials.
         self.active_pairing = None;
 
-        let Ok(raw_token) = generate_hex_secret(32) else {
-            return Err(PairFailure::InvalidOrExpired);
+        let no_secret = |err: RemoteError| {
+            warn!(%err, "Could not create the credentials of a paired device");
+            PairFailure::InvalidOrExpired
         };
-        let Ok(device_id) = generate_hex_secret(8) else {
-            return Err(PairFailure::InvalidOrExpired);
-        };
+        let raw_token = generate_hex_secret(32).map_err(no_secret)?;
+        let device_id = generate_hex_secret(8).map_err(no_secret)?;
 
         let now = now_unix_secs();
         let label = sanitize_device_label(device_label);
