@@ -1,4 +1,4 @@
-//! Headless CLI binary (`creso`) for CresoEdit agent sessions.
+//! Headless CLI binary (`cresocli`) for CresoEdit agent sessions.
 
 mod args;
 mod delegation;
@@ -43,7 +43,7 @@ where
         Ok(action) => action,
         Err(parse_err) => {
             let _ = writeln!(err, "error: {parse_err}");
-            let _ = writeln!(err, "Run `creso --help` for usage.");
+            let _ = writeln!(err, "Run `cresocli --help` for usage.");
             return ExitCode::FAILURE;
         }
     };
@@ -128,7 +128,7 @@ mod tests {
         let code = run(["--help"], Cursor::new(""), &mut out, &mut err);
         assert_eq!(code, ExitCode::SUCCESS);
         let text = String::from_utf8_lossy(&out);
-        assert!(text.contains("Usage: creso"));
+        assert!(text.contains("Usage: cresocli"));
         assert!(text.contains("--list-providers"));
         assert_eq!(err, [] as [u8; 0]);
     }
@@ -140,7 +140,7 @@ mod tests {
         let code = run(["-V"], Cursor::new(""), &mut out, &mut err);
         assert_eq!(code, ExitCode::SUCCESS);
         let text = String::from_utf8_lossy(&out);
-        assert!(text.contains("creso "));
+        assert!(text.contains("cresocli "));
         assert!(text.contains(creso_core::APP_VERSION));
         assert_eq!(err, [] as [u8; 0]);
     }

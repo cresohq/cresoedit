@@ -1,4 +1,4 @@
-//! Pure state and event reducer for the `creso` interactive TUI.
+//! Pure state and event reducer for the `cresocli` interactive TUI.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

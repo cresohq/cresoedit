@@ -326,9 +326,9 @@ Install [Git for Windows](https://git-scm.com/downloads/win) to use the Git pane
 
 CresoEdit looks for a new release once a day (turn it off under **Settings → Application → Updates**); check manually with **Check for Updates…** in the window menu. A setup install downloads the update, verifies its signature, and installs it with **Restart and Install**. For the portable ZIP, replace the unpacked folder.
 
-### `creso` for the terminal (Beta)
+### `cresocli` for the terminal (Beta)
 
-`creso` starts an agent chat in a terminal on macOS and Linux, without the CresoEdit app or a display, for example over SSH. It uses the agent CLIs and accounts you already have. Install it with `brew install cresohq/tap/creso` or as a download: [Agent chat in the terminal](docs/user/cli.md) describes both, and what is still missing.
+`cresocli` starts an agent chat in a terminal on macOS and Linux, without the CresoEdit app or a display, for example over SSH. It uses the agent CLIs and accounts you already have. Install it with `brew install cresohq/tap/cresocli` or as a download: [Agent chat in the terminal](docs/user/cli.md) describes both, and what is still missing.
 
 ## Keyboard shortcuts
 

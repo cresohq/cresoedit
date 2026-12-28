@@ -1,4 +1,4 @@
-//! Updates of the `creso` command, a single program from a `creso-cli-…` archive of a release.
+//! Updates of the `cresocli` command, a single program from a `cresocli-…` archive of a release.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -15,12 +15,12 @@ use crate::release::{Package, Release};
 use crate::verify::fetch_verified;
 
 /// The program inside the archive (`scripts/package-cli.sh`).
-const PROGRAM_IN_ARCHIVE: &str = "creso/creso";
+const PROGRAM_IN_ARCHIVE: &str = "cresocli/cresocli";
 
-/// How the running `creso` was installed, which decides who updates it.
+/// How the running `cresocli` was installed, which decides who updates it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CliInstall {
-    /// Unpacked from a release archive: `creso update` replaces this file.
+    /// Unpacked from a release archive: `cresocli update` replaces this file.
     Standalone(PathBuf),
     /// Installed by Homebrew.
     Homebrew,
@@ -61,14 +61,14 @@ impl CliInstall {
     }
 }
 
-/// The archive of `creso` in `release` for this computer. It counts only together with its
+/// The archive of `cresocli` in `release` for this computer. It counts only together with its
 /// checksum file.
 #[must_use]
 pub fn cli_package(release: &Release) -> Option<Package> {
     package_for(release, platform()?)
 }
 
-/// The platform in the archive's name; `None` where no `creso` is released.
+/// The platform in the archive's name; `None` where no `cresocli` is released.
 const fn platform() -> Option<&'static str> {
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         Some("linux-x86_64")
@@ -82,7 +82,7 @@ const fn platform() -> Option<&'static str> {
 }
 
 fn package_for(release: &Release, platform: &str) -> Option<Package> {
-    let name = format!("creso-cli-{}-{platform}.tar.gz", release.version);
+    let name = format!("cresocli-{}-{platform}.tar.gz", release.version);
     Some(Package {
         asset: release.asset(&name)?.clone(),
         checksum_url: release
@@ -93,10 +93,10 @@ fn package_for(release: &Release, platform: &str) -> Option<Package> {
     })
 }
 
-/// Downloads `package` and replaces `program` with the `creso` in it.
+/// Downloads `package` and replaces `program` with the `cresocli` in it.
 ///
 /// The old program stays in place until the new one matched its checksum, started, and reported
-/// `version`; the swap itself is a single rename. A running `creso` keeps its old file.
+/// `version`; the swap itself is a single rename. A running `cresocli` keeps its old file.
 ///
 /// # Errors
 /// When the folder cannot be written, the download fails or does not match, or the new program
@@ -119,7 +119,7 @@ fn replace_program(
     let staging = sibling(program, ".update")?;
     // Before the download: a folder that cannot be written fails at once.
     reset_dir(&staging).map_err(|err| not_writable(err.into(), program.parent()))?;
-    let archive = staging.join("creso.tar.gz");
+    let archive = staging.join("cresocli.tar.gz");
     let result = fetch(package, &archive)
         .and_then(|()| unpack(&archive, &staging))
         .and_then(|new| {
@@ -150,7 +150,7 @@ fn unpack(archive: &Path, staging: &Path) -> Result<PathBuf, UpdateError> {
     }
     let program = staging.join(PROGRAM_IN_ARCHIVE);
     if !fs::symlink_metadata(&program)?.is_file() {
-        return Err(UpdateError::Archive(String::from("creso is missing")));
+        return Err(UpdateError::Archive(String::from("cresocli is missing")));
     }
     make_executable(&program)?;
     Ok(program)
@@ -162,7 +162,7 @@ fn make_executable(program: &Path) -> io::Result<()> {
     fs::set_permissions(program, fs::Permissions::from_mode(0o755))
 }
 
-/// No `creso` is released for other systems.
+/// No `cresocli` is released for other systems.
 #[cfg(not(unix))]
 fn make_executable(_: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
@@ -175,11 +175,11 @@ fn check_version(program: &Path, version: &Version) -> Result<(), UpdateError> {
         .stdin(Stdio::null())
         .output()?;
     let reported = String::from_utf8_lossy(&output.stdout);
-    if output.status.success() && reported.trim() == format!("creso {version}") {
+    if output.status.success() && reported.trim() == format!("cresocli {version}") {
         Ok(())
     } else {
         Err(UpdateError::Archive(format!(
-            "it does not run as creso {version} on this computer"
+            "it does not run as cresocli {version} on this computer"
         )))
     }
 }

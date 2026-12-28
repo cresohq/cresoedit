@@ -1,4 +1,4 @@
-//! `creso update`, and the notice about a newer release when a chat starts.
+//! `cresocli update`, and the notice about a newer release when a chat starts.
 
 use std::fs;
 use std::io::{self, Write};
@@ -12,7 +12,7 @@ use creso_core::{APP_VERSION, AppConfig};
 use creso_update::{CliInstall, UpdateError, Version};
 
 /// File in the state folder with the last check. The app keeps its own.
-const CHECK_FILE: &str = "last-creso-update-check";
+const CHECK_FILE: &str = "last-cresocli-update-check";
 const CARGO_COMMAND: &str =
     "cargo install --locked --git https://github.com/cresohq/cresoedit creso-cli";
 
@@ -105,7 +105,7 @@ fn check_in_background(install: CliInstall, path: PathBuf, now: u64) -> mpsc::Re
             let Ok(release) = creso_update::fetch_latest_release() else {
                 return;
             };
-            // A release without a package for this computer is nothing `creso update` can install.
+            // A release without a package for this computer is nothing `cresocli update` can install.
             let obtainable = !matches!(install, CliInstall::Standalone(_))
                 || creso_update::cli_package(&release).is_some();
             let last = LastCheck {
@@ -127,7 +127,7 @@ fn check_in_background(install: CliInstall, path: PathBuf, now: u64) -> mpsc::Re
 fn notice(current: &str, latest: &Version, install: &CliInstall) -> Option<String> {
     is_newer(current, latest).then(|| {
         format!(
-            "[update] creso {latest} is available (this is {current}). {}",
+            "[update] cresocli {latest} is available (this is {current}). {}",
             how_to_update(install)
         )
     })
@@ -140,17 +140,17 @@ fn is_newer(current: &str, latest: &Version) -> bool {
 /// How the user updates an installation of this kind.
 fn how_to_update(install: &CliInstall) -> String {
     match install {
-        CliInstall::Standalone(_) => String::from("Run `creso update` to install it."),
-        CliInstall::Homebrew => String::from("Run `brew upgrade creso` to install it."),
+        CliInstall::Standalone(_) => String::from("Run `cresocli update` to install it."),
+        CliInstall::Homebrew => String::from("Run `brew upgrade cresocli` to install it."),
         CliInstall::Cargo => format!("Run `{CARGO_COMMAND}` to install it."),
         CliInstall::System => {
-            String::from("Install it with the package manager that installed creso.")
+            String::from("Install it with the package manager that installed cresocli.")
         }
         CliInstall::Development => String::from("Pull and build the checkout to get it."),
     }
 }
 
-/// Runs `creso update`.
+/// Runs `cresocli update`.
 pub(crate) fn run_update(out: &mut dyn Write, err: &mut dyn Write) -> ExitCode {
     match update(out) {
         Ok(()) => ExitCode::SUCCESS,
@@ -165,7 +165,7 @@ fn update(out: &mut dyn Write) -> Result<(), UpdateError> {
     let install = current_install().ok_or(UpdateError::NoPackage)?;
     let release = creso_update::fetch_latest_release()?;
     if !is_newer(APP_VERSION, &release.version) {
-        writeln!(out, "creso {APP_VERSION} is up to date.")?;
+        writeln!(out, "cresocli {APP_VERSION} is up to date.")?;
         return Ok(());
     }
     let CliInstall::Standalone(program) = &install else {
@@ -175,12 +175,12 @@ fn update(out: &mut dyn Write) -> Result<(), UpdateError> {
         return Ok(());
     };
     let package = creso_update::cli_package(&release).ok_or(UpdateError::NoPackage)?;
-    writeln!(out, "Downloading creso {}...", release.version)?;
+    writeln!(out, "Downloading cresocli {}...", release.version)?;
     out.flush()?;
     creso_update::apply_cli_update(&package, &release.version, program)?;
     writeln!(
         out,
-        "Updated creso {APP_VERSION} to {}. What is new: {}",
+        "Updated cresocli {APP_VERSION} to {}. What is new: {}",
         release.version, release.page_url
     )?;
     Ok(())

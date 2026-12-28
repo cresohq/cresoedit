@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the scripts that build and check the `creso` packages. Run with python3 -I.
+"""Tests for the scripts that build and check the `cresocli` packages. Run with python3 -I.
 
 The packages here hold a small shell script instead of the program, and Apple's tools are stand-ins,
 so nothing is compiled, signed, or sent anywhere.
@@ -24,7 +24,7 @@ grok         Grok         not installed [disabled]  (Not installed)"""
 def program(version="1.2.3", providers=PROVIDERS):
     return f"""#!/bin/sh
 case "$1" in
-    --version) echo "creso {version}" ;;
+    --version) echo "cresocli {version}" ;;
     --list-providers) cat <<'END'
 {providers}
 END
@@ -33,31 +33,31 @@ esac
 """
 
 
-def package_files(platform, creso):
+def package_files(platform, cresocli):
     files = {
-        "creso/LICENSE.txt": "GPL",
-        "creso/Third-Party-Notices/Cargo.txt": "notices",
-        "creso/creso": creso,
+        "cresocli/LICENSE.txt": "GPL",
+        "cresocli/Third-Party-Notices/Cargo.txt": "notices",
+        "cresocli/cresocli": cresocli,
     }
     if platform.startswith("linux-"):
-        files["creso/Third-Party-Notices/musl.txt"] = "MIT"
+        files["cresocli/Third-Party-Notices/musl.txt"] = "MIT"
     return files
 
 
 def write_package(folder, files, platform="linux-x86_64", version="1.2.3", mode=0o755):
-    path = Path(folder) / f"creso-cli-{version}-{platform}.tar.gz"
+    path = Path(folder) / f"cresocli-{version}-{platform}.tar.gz"
     with tarfile.open(path, "w:gz") as archive:
         for name, text in files.items():
             info = tarfile.TarInfo(name)
             info.size = len(text.encode())
-            info.mode = mode if name == "creso/creso" else 0o644
+            info.mode = mode if name == "cresocli/cresocli" else 0o644
             archive.addfile(info, io.BytesIO(text.encode()))
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     Path(f"{path}.sha256").write_text(f"{digest}  {path.name}\n", encoding="utf-8")
     return path
 
 
-@unittest.skipIf(os.name == "nt", "creso packages are built on Linux and macOS")
+@unittest.skipIf(os.name == "nt", "cresocli packages are built on Linux and macOS")
 class CheckPackageTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -88,11 +88,11 @@ class CheckPackageTests(unittest.TestCase):
         path = write_package(self.folder, package_files("linux-x86_64", program()))
         self.assert_refused(self.check(path, "v1.2.4"), "does not belong to v1.2.4")
         path = write_package(self.folder, package_files("linux-x86_64", program("1.2.2")))
-        self.assert_refused(self.check(path), "reports 'creso 1.2.2'")
+        self.assert_refused(self.check(path), "reports 'cresocli 1.2.2'")
 
     def test_refuses_a_program_that_does_not_start(self):
         path = write_package(self.folder, package_files("linux-x86_64", "#!/bin/sh\nexit 1\n"))
-        self.assert_refused(self.check(path), "creso --version failed")
+        self.assert_refused(self.check(path), "cresocli --version failed")
 
     def test_refuses_a_system_with_an_agent(self):
         listed = PROVIDERS.replace("Claude Code  not installed", "Claude Code  installed")
@@ -100,7 +100,7 @@ class CheckPackageTests(unittest.TestCase):
         self.assert_refused(self.check(path), "An agent is installed here")
 
     def test_refuses_missing_extra_and_empty_files(self):
-        for name, text in (("creso/LICENSE.txt", None), ("creso/._creso", "x")):
+        for name, text in (("cresocli/LICENSE.txt", None), ("cresocli/._cresocli", "x")):
             files = package_files("linux-x86_64", program())
             if text is None:
                 del files[name]
@@ -108,7 +108,7 @@ class CheckPackageTests(unittest.TestCase):
                 files[name] = text
             with self.subTest(name=name):
                 self.assert_refused(self.check(write_package(self.folder, files)), "instead of")
-        files = package_files("linux-x86_64", program()) | {"creso/LICENSE.txt": ""}
+        files = package_files("linux-x86_64", program()) | {"cresocli/LICENSE.txt": ""}
         self.assert_refused(self.check(write_package(self.folder, files)), "LICENSE.txt in")
 
     def test_refuses_a_program_without_the_executable_bit(self):
@@ -124,7 +124,7 @@ class CheckPackageTests(unittest.TestCase):
         self.assert_refused(self.check(path), "Missing")
 
 
-@unittest.skipIf(os.name == "nt", "creso packages are built on Linux and macOS")
+@unittest.skipIf(os.name == "nt", "cresocli packages are built on Linux and macOS")
 class PackageScriptTests(unittest.TestCase):
     def test_a_release_is_never_built_unsigned(self):
         # Both refusals come before any build.
@@ -147,7 +147,7 @@ class NotarizationTests(unittest.TestCase):
             root = Path(directory)
             (root / "bin").mkdir()
             (root / "tmp").mkdir()
-            (root / "creso").write_text("program", encoding="utf-8")
+            (root / "cresocli").write_text("program", encoding="utf-8")
             (root / "Creso.app").mkdir()
             tools = {
                 "ditto": 'for last; do :; done; echo zip > "$last"',
@@ -174,14 +174,14 @@ class NotarizationTests(unittest.TestCase):
             return result, log.read_text(encoding="utf-8")
 
     def test_a_program_is_submitted_and_its_ticket_looked_up(self):
-        result, log = self.run_helper("notarize_binary creso profile", lookups=3)
+        result, log = self.run_helper("notarize_binary cresocli profile", lookups=3)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertRegex(log, r"xcrun notarytool submit \S+/creso\.zip --keychain-profile profile --wait")
+        self.assertRegex(log, r"xcrun notarytool submit \S+/cresocli\.zip --keychain-profile profile --wait")
         self.assertEqual(log.count("codesign --verify --strict --check-notarization"), 3)
         self.assertNotIn("stapler", log)
 
     def test_a_rejected_program_fails(self):
-        result, log = self.run_helper("notarize_binary creso profile; echo reached", status="Invalid")
+        result, log = self.run_helper("notarize_binary cresocli profile; echo reached", status="Invalid")
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("reached", result.stdout)
         self.assertIn("status: Invalid", result.stderr)
@@ -189,7 +189,7 @@ class NotarizationTests(unittest.TestCase):
         self.assertNotIn("codesign", log)
 
     def test_a_missing_ticket_fails(self):
-        result, _ = self.run_helper("notarize_binary creso profile", lookups=99)
+        result, _ = self.run_helper("notarize_binary cresocli profile", lookups=99)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("does not find its notarization ticket", result.stderr)
 

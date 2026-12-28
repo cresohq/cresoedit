@@ -118,7 +118,7 @@ pub(crate) fn resolve_profile(
     }
 }
 
-/// Builds a [`SessionLaunchSpec`] for `creso` using shared interactive defaults from
+/// Builds a [`SessionLaunchSpec`] for `cresocli` using shared interactive defaults from
 /// `creso-agents`, while always enforcing [`ApprovalMode::Ask`] (never silently approve).
 pub(crate) fn resolve_launch_spec(
     opts: &ChatOptions,
@@ -139,7 +139,7 @@ pub(crate) fn resolve_launch_spec(
         .map(PathBuf::as_path);
     let binary = resolve_binary(provider, custom).ok_or_else(|| {
         format!(
-            "{} CLI is not installed (run `creso --list-providers` to check)",
+            "{} CLI is not installed (run `cresocli --list-providers` to check)",
             provider.display_name()
         )
     })?;

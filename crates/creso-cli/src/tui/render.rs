@@ -134,7 +134,7 @@ fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
             Span::styled("  ▄██", c_top_left),
             Span::styled("██▀  ", c_top_right),
             Span::styled(
-                "creso ",
+                "cresocli ",
                 Style::default()
                     .fg(TEXT_PRIMARY)
                     .add_modifier(Modifier::BOLD),
