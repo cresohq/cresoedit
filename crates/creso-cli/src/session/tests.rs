@@ -239,3 +239,22 @@ fn accepted_plan_starts_once_after_the_planning_turn() {
     assert_eq!(*control.prompts.borrow(), vec![PLAN_CONTINUE_PROMPT]);
     assert!(state.turn_active);
 }
+
+#[test]
+fn a_line_that_is_not_utf8_is_reported_and_reading_goes_on()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    super::spawn_stdin_reader(std::io::Cursor::new(b"one\n\xff\xfe\ntwo\n".to_vec()), tx)?;
+    let seen: Vec<String> = rx
+        .iter()
+        .map(|message| match message {
+            super::LoopMessage::Input(line) => line.trim().to_owned(),
+            super::LoopMessage::Unreadable(reason) => format!("unreadable: {reason}"),
+            super::LoopMessage::Eof => String::from("end"),
+            super::LoopMessage::Agent(_) | super::LoopMessage::Signal => String::from("other"),
+        })
+        .collect();
+    let unreadable = "unreadable: the line is not UTF-8 text and was not sent";
+    assert_eq!(seen, ["one", unreadable, "two", "end"]);
+    Ok(())
+}

@@ -1,6 +1,6 @@
 //! Interactive chat loop connecting `AgentHub` events, stdin commands, and termination signals.
 
-use std::io::{BufRead, Write};
+use std::io::{self, BufRead, Write};
 use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread;
@@ -16,6 +16,8 @@ use crate::prompts::PendingPrompt;
 enum LoopMessage {
     Agent(Box<AgentEvent>),
     Input(String),
+    /// Why typed input could not be read.
+    Unreadable(String),
     Signal,
     Eof,
 }
@@ -105,8 +107,13 @@ where
 
     let (tx, rx) = mpsc::channel();
     spawn_signal_listener(tx.clone());
-    spawn_event_forwarder(&hub, tx.clone());
-    spawn_stdin_reader(stdin, tx);
+    let started = spawn_event_forwarder(&hub, tx.clone())
+        .and_then(|()| spawn_stdin_reader(stdin, tx))
+        .map_err(|thread_err| format!("failed to start the chat: {thread_err}"));
+    if let Err(reason) = started {
+        hub.shutdown_all();
+        return Err(reason);
+    }
 
     let mut state = CliSessionState::default();
     let control = HubControl {
@@ -131,6 +138,9 @@ where
                     user_quit = true;
                     break;
                 }
+            }
+            LoopMessage::Unreadable(reason) => {
+                let _ = writeln!(err, "[could not read input: {reason}]");
             }
             LoopMessage::Signal => {
                 user_quit = true;
@@ -157,9 +167,9 @@ where
     Ok(())
 }
 
-fn spawn_event_forwarder(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) {
+fn spawn_event_forwarder(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) -> io::Result<()> {
     let events = hub.event_receiver();
-    let _ = thread::Builder::new()
+    thread::Builder::new()
         .name(String::from("creso-cli-events"))
         .spawn(move || {
             while let Ok(event) = events.recv_blocking() {
@@ -167,18 +177,34 @@ fn spawn_event_forwarder(hub: &AgentHub, tx: mpsc::Sender<LoopMessage>) {
                     break;
                 }
             }
-        });
+        })
+        .map(drop)
 }
 
-fn spawn_stdin_reader<R: BufRead + Send + 'static>(mut stdin: R, tx: mpsc::Sender<LoopMessage>) {
-    let _ = thread::Builder::new()
+fn spawn_stdin_reader<R: BufRead + Send + 'static>(
+    mut stdin: R,
+    tx: mpsc::Sender<LoopMessage>,
+) -> io::Result<()> {
+    thread::Builder::new()
         .name(String::from("creso-cli-stdin"))
         .spawn(move || {
             let mut buf = String::new();
             loop {
                 buf.clear();
                 match stdin.read_line(&mut buf) {
-                    Ok(0) | Err(_) => {
+                    Ok(0) => {
+                        let _ = tx.send(LoopMessage::Eof);
+                        break;
+                    }
+                    // The line that is not UTF-8 was read: the next one can be fine.
+                    Err(err) if err.kind() == io::ErrorKind::InvalidData => {
+                        let reason = String::from("the line is not UTF-8 text and was not sent");
+                        if tx.send(LoopMessage::Unreadable(reason)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(err) => {
+                        let _ = tx.send(LoopMessage::Unreadable(err.to_string()));
                         let _ = tx.send(LoopMessage::Eof);
                         break;
                     }
@@ -190,7 +216,8 @@ fn spawn_stdin_reader<R: BufRead + Send + 'static>(mut stdin: R, tx: mpsc::Sende
                     }
                 }
             }
-        });
+        })
+        .map(drop)
 }
 
 fn spawn_signal_listener(tx: mpsc::Sender<LoopMessage>) {
