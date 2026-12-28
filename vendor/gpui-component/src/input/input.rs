@@ -1619,7 +1619,7 @@ mod tests {
         cx.update(|window, cx| {
             let _ = window.draw(cx);
         });
-        assert!(!cx.update(|window, cx| window.has_focused_input(cx)));
+        assert!(!cx.update(|window, cx| window.focused_input(cx).is_some()));
         assert_eq!(cx.update(|window, cx| window.focused_input(cx)), None);
     }
 

@@ -5,19 +5,17 @@ use gpui_base::TestSupportExt as _;
 use std::{rc::Rc, sync::LazyLock, time::Duration};
 
 use gpui::{
-    Action, Anchor, AnyElement, App, BoxShadow, ClickEvent, Edges, FocusHandle, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, WindowControlArea, anchored, div, hsla, point,
-    prelude::FluentBuilder, px,
+    Anchor, AnyElement, App, BoxShadow, ClickEvent, Edges, FocusHandle, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    WindowControlArea, anchored, div, hsla, point, prelude::FluentBuilder, px,
 };
 use gpui_base::{ElementExt as _, LogicalStyledExt as _, TextSelectionScopeId, motion::Transition};
-use rust_i18n::t;
 
 use crate::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT, WindowExt as _,
     animation::cubic_bezier,
-    button::{Button, ButtonVariant, ButtonVariants as _},
-    dialog::{DialogContent, DialogDispatchAnchor, DialogTitle},
+    button::{Button, ButtonVariants as _},
+    dialog::{DialogContent, DialogTitle},
     scroll::ScrollableElement as _,
     styled::FOCUS_RING_WIDTH,
     v_flex,
@@ -30,64 +28,15 @@ type OkHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static
 type CancelHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static>;
 type CloseHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// Overwrite `slot` only when `value` was explicitly set.
-fn merge_field<T>(slot: &mut Option<T>, value: Option<T>) {
-    if value.is_some() {
-        *slot = value;
-    }
-}
-
-/// Dialog button props.
-///
-/// Every field is unset until a builder sets it, and an unset field falls back
-/// to its documented default when the dialog renders. Handing a value to
-/// [`Dialog::button_props`] or [`crate::dialog::AlertDialog::button_props`]
-/// therefore overrides only the fields that value sets: whatever the dialog
-/// already carries — the Cancel button `AlertDialog::confirm` asked for, a
-/// callback an earlier `on_ok` installed — survives.
+/// What the dialog does when it is confirmed, cancelled or closed.
 #[derive(Clone, Default)]
 pub struct DialogButtonProps {
-    pub(crate) ok_text: Option<SharedString>,
-    pub(crate) ok_variant: Option<ButtonVariant>,
-    pub(crate) cancel_text: Option<SharedString>,
-    pub(crate) cancel_variant: Option<ButtonVariant>,
-    pub(crate) show_cancel: Option<bool>,
     pub(crate) on_ok: Option<OkHandler>,
     pub(crate) on_cancel: Option<CancelHandler>,
     pub(crate) on_close: Option<CloseHandler>,
 }
 
 impl DialogButtonProps {
-    /// Sets the text of the OK button. Default is `OK`.
-    pub fn ok_text(mut self, ok_text: impl Into<SharedString>) -> Self {
-        self.ok_text = Some(ok_text.into());
-        self
-    }
-
-    /// Sets the variant of the OK button. Default is `ButtonVariant::Primary`.
-    pub fn ok_variant(mut self, ok_variant: ButtonVariant) -> Self {
-        self.ok_variant = Some(ok_variant);
-        self
-    }
-
-    /// Sets the text of the Cancel button. Default is `Cancel`.
-    pub fn cancel_text(mut self, cancel_text: impl Into<SharedString>) -> Self {
-        self.cancel_text = Some(cancel_text.into());
-        self
-    }
-
-    /// Sets the variant of the Cancel button. Default is `ButtonVariant::default()`.
-    pub fn cancel_variant(mut self, cancel_variant: ButtonVariant) -> Self {
-        self.cancel_variant = Some(cancel_variant);
-        self
-    }
-
-    /// Sets whether to show the Cancel button. Default is `false`.
-    pub fn show_cancel(mut self, show_cancel: bool) -> Self {
-        self.show_cancel = Some(show_cancel);
-        self
-    }
-
     /// Sets the callback for when the dialog is has been confirmed.
     ///
     /// The callback should return `true` to close the dialog, if return `false` the dialog will not be closed.
@@ -110,23 +59,6 @@ impl DialogButtonProps {
         self
     }
 
-    /// Takes over every field `other` sets and keeps the rest.
-    pub(crate) fn merge(&mut self, other: Self) {
-        merge_field(&mut self.ok_text, other.ok_text);
-        merge_field(&mut self.ok_variant, other.ok_variant);
-        merge_field(&mut self.cancel_text, other.cancel_text);
-        merge_field(&mut self.cancel_variant, other.cancel_variant);
-        merge_field(&mut self.show_cancel, other.show_cancel);
-        merge_field(&mut self.on_ok, other.on_ok);
-        merge_field(&mut self.on_cancel, other.on_cancel);
-        merge_field(&mut self.on_close, other.on_close);
-    }
-
-    /// Whether the default footer renders a Cancel button. Default is `false`.
-    pub(crate) fn is_cancel_shown(&self) -> bool {
-        self.show_cancel.unwrap_or(false)
-    }
-
     /// The confirm callback, defaulting to one that closes the dialog.
     pub(crate) fn ok_handler(&self) -> OkHandler {
         self.on_ok
@@ -146,57 +78,6 @@ impl DialogButtonProps {
         self.on_close
             .clone()
             .unwrap_or_else(|| Rc::new(|_, _, _| {}))
-    }
-
-    pub(crate) fn render_ok(&self, _: &mut Window, _: &mut App) -> AnyElement {
-        let ok_text = self
-            .ok_text
-            .clone()
-            .unwrap_or_else(|| t!("Dialog.ok").into());
-
-        DialogButton {
-            anchor_key: "dialog-ok-anchor",
-            button: Button::new("ok")
-                .label(ok_text)
-                .with_variant(self.ok_variant.unwrap_or(ButtonVariant::Primary)),
-            action: Rc::new(Confirm { secondary: false }),
-        }
-        .into_any_element()
-    }
-
-    pub(crate) fn render_cancel(&self, _: &mut Window, _: &mut App) -> AnyElement {
-        let cancel_text = self
-            .cancel_text
-            .clone()
-            .unwrap_or_else(|| t!("Dialog.cancel").into());
-
-        DialogButton {
-            anchor_key: "dialog-cancel-anchor",
-            button: Button::new("cancel")
-                .label(cancel_text)
-                .with_variant(self.cancel_variant.unwrap_or_default()),
-            action: Rc::new(Cancel),
-        }
-        .into_any_element()
-    }
-}
-
-/// A default dialog button: activating it dispatches `action` on the dialog
-/// it sits in, whatever holds focus at that moment.
-#[derive(IntoElement)]
-struct DialogButton {
-    /// Distinct per button: OK and Cancel render as siblings in one scope.
-    anchor_key: &'static str,
-    button: Button,
-    action: Rc<dyn Action>,
-}
-
-impl RenderOnce for DialogButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let anchor = DialogDispatchAnchor::new(self.anchor_key, window, cx);
-        self.button
-            .child(anchor.element())
-            .on_click(move |_, window, cx| anchor.dispatch(&*self.action, window, cx))
     }
 }
 
@@ -234,95 +115,6 @@ impl Default for DialogProps {
     }
 }
 
-enum BaseDialogRoot {
-    Dialog(gpui_base::Dialog),
-    AlertDialog(gpui_base::AlertDialog),
-}
-
-macro_rules! map_base_root {
-    ($self:expr, $method:ident($($arg:expr),* $(,)?)) => {
-        match $self {
-            BaseDialogRoot::Dialog(root) => BaseDialogRoot::Dialog(root.$method($($arg),*)),
-            BaseDialogRoot::AlertDialog(root) => {
-                BaseDialogRoot::AlertDialog(root.$method($($arg),*))
-            }
-        }
-    };
-}
-
-impl BaseDialogRoot {
-    fn stacked_layer(self, id: usize, index: usize, topmost: bool) -> Self {
-        map_base_root!(self, stacked_layer(id, index, topmost))
-    }
-    fn focus_handle(self, focus: FocusHandle) -> Self {
-        map_base_root!(self, focus_handle(focus))
-    }
-    fn close_on_escape(self, value: bool) -> Self {
-        map_base_root!(self, close_on_escape(value))
-    }
-    fn close_on_backdrop_press(self, value: bool) -> Self {
-        match self {
-            Self::Dialog(root) => Self::Dialog(root.close_on_backdrop_press(value)),
-            Self::AlertDialog(root) => Self::AlertDialog(root),
-        }
-    }
-    fn dismiss_below_y(self, value: Pixels) -> Self {
-        map_base_root!(self, dismiss_below_y(value))
-    }
-    fn accessibility_label(self, label: Option<SharedString>) -> Self {
-        match label {
-            Some(label) => map_base_root!(self, accessibility_label(label)),
-            None => self,
-        }
-    }
-    fn accessibility_description(self, description: Option<SharedString>) -> Self {
-        match description {
-            Some(description) => map_base_root!(self, accessibility_description(description)),
-            None => self,
-        }
-    }
-    fn backdrop(self, element: impl IntoElement) -> Self {
-        map_base_root!(self, backdrop(element))
-    }
-    fn popup(self, element: impl IntoElement) -> Self {
-        map_base_root!(self, popup(element))
-    }
-    fn on_ok(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static) -> Self {
-        map_base_root!(self, on_ok(handler))
-    }
-    fn on_cancel(
-        self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
-    ) -> Self {
-        map_base_root!(self, on_cancel(handler))
-    }
-    fn on_close(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        map_base_root!(self, on_close(handler))
-    }
-    fn request_close(self, handler: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
-        map_base_root!(self, request_close(handler))
-    }
-}
-
-impl Styled for BaseDialogRoot {
-    fn style(&mut self) -> &mut StyleRefinement {
-        match self {
-            Self::Dialog(root) => root.style(),
-            Self::AlertDialog(root) => root.style(),
-        }
-    }
-}
-
-impl IntoElement for BaseDialogRoot {
-    type Element = <gpui_base::Dialog as IntoElement>::Element;
-    fn into_element(self) -> Self::Element {
-        match self {
-            Self::Dialog(root) => root.into_element(),
-            Self::AlertDialog(root) => root.into_element(),
-        }
-    }
-}
-
 /// The shared entrance and exit sample for a mounted dialog.
 ///
 /// Built by the window dialog layer with stable per-dialog identity.
@@ -335,16 +127,12 @@ pub(crate) struct DialogMotion {
 /// A modal to display content in a dialog box.
 #[derive(IntoElement)]
 pub struct Dialog {
-    base: Option<BaseDialogRoot>,
+    base: Option<gpui_base::Dialog>,
     pub(crate) style: StyleRefinement,
     children: Vec<AnyElement>,
-    trigger: Option<AnyElement>,
     title: Option<AnyElement>,
-    /// The dialog's accessible name and description, taken from a plain-text
-    /// title and description.
+    /// The dialog's accessible name, taken from a plain-text title.
     pub(crate) accessible_title: Option<SharedString>,
-    pub(crate) accessible_description: Option<SharedString>,
-    pub(crate) header: Option<AnyElement>,
     pub(crate) footer: Option<AnyElement>,
     pub(crate) content_builder: Option<ContentBuilderFn>,
     pub(crate) props: DialogProps,
@@ -404,14 +192,11 @@ impl Dialog {
     /// Create a new dialog.
     pub fn new(cx: &mut App) -> Self {
         Self {
-            base: Some(BaseDialogRoot::Dialog(gpui_base::Dialog::new(cx))),
+            base: Some(gpui_base::Dialog::new(cx)),
             focus_handle: cx.focus_handle(),
             style: StyleRefinement::default(),
-            trigger: None,
             title: None,
             accessible_title: None,
-            accessible_description: None,
-            header: None,
             footer: None,
             content_builder: None,
             props: DialogProps::default(),
@@ -423,14 +208,6 @@ impl Dialog {
             motion: None,
             id: 0,
         }
-    }
-
-    /// Sets the trigger element for the dialog.
-    ///
-    /// When a trigger is set, the dialog will render as a trigger button that opens the dialog when clicked.
-    pub fn trigger(mut self, trigger: impl IntoElement) -> Self {
-        self.trigger = Some(trigger.into_any_element());
-        self
     }
 
     /// Sets the content of the dialog.
@@ -452,44 +229,14 @@ impl Dialog {
         self
     }
 
-    /// Sets the header of the dialog, rendered above the title and content.
-    pub(crate) fn header(mut self, header: impl IntoElement) -> Self {
-        self.header = Some(header.into_any_element());
-        self
-    }
-
     /// Sets the footer of the dialog, the footer will render at the bottom of the dialog, usually for action buttons.
     ///
     /// A plain `Dialog` never renders buttons from `button_props`: the props
     /// only install the callbacks behind the `Confirm` and `Cancel` actions.
-    /// Compose the action buttons yourself — typically with a
-    /// [`DialogFooter`](crate::dialog::DialogFooter) — or use an
-    /// [`AlertDialog`](crate::dialog::AlertDialog), which builds a default
-    /// footer from `button_props` when no footer is set.
+    /// Compose the action buttons yourself, typically with a
+    /// [`DialogFooter`](crate::dialog::DialogFooter).
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.footer = Some(footer.into_any_element());
-        self
-    }
-
-    /// Set the button props of the dialog.
-    ///
-    /// This overrides only the fields `button_props` sets; the rest of the
-    /// dialog's button configuration is kept, so the call order does not
-    /// matter.
-    ///
-    /// On a plain `Dialog` these props install the callbacks behind the
-    /// `Confirm` and `Cancel` actions and the labels an
-    /// [`AlertDialog`](crate::dialog::AlertDialog) default footer would use;
-    /// the dialog surface itself renders no buttons from them, see
-    /// [`Self::footer`].
-    pub fn button_props(mut self, button_props: DialogButtonProps) -> Self {
-        self.button_props.merge(button_props);
-        self
-    }
-
-    pub(crate) fn with_base_alert_dialog(mut self, base: gpui_base::AlertDialog) -> Self {
-        self.base = Some(BaseDialogRoot::AlertDialog(base));
-        self.props.overlay_closable = false;
         self
     }
 
@@ -631,11 +378,6 @@ impl Dialog {
         self.props.overlay
     }
 
-    pub(crate) fn with_props(mut self, props: DialogProps) -> Self {
-        self.props = props;
-        self
-    }
-
     fn defer_close_dialog(window: &mut Window, cx: &mut App) {
         WindowState::update(window, cx, |root, window, cx| {
             root.defer_close_dialog(window, cx);
@@ -655,46 +397,8 @@ impl Styled for Dialog {
     }
 }
 
-impl Dialog {
-    fn render_trigger(self, trigger: AnyElement, _: &mut Window, _: &mut App) -> AnyElement {
-        let content_builder = self.content_builder.clone();
-        let style = self.style.clone();
-        let props = self.props.clone();
-        let button_props = self.button_props.clone();
-
-        gpui_base::DialogTrigger::new(trigger)
-            .on_open(move |window, cx| {
-                let content_builder = content_builder.clone();
-                let style = style.clone();
-                let props = props.clone();
-                let button_props = button_props.clone();
-                window.open_dialog(cx, move |dialog, _, _| {
-                    dialog
-                        .refine_style(&style)
-                        .button_props(button_props.clone())
-                        .with_props(props.clone())
-                        .content({
-                            let content_builder = content_builder.clone();
-                            move |content, window, cx| {
-                                if let Some(builder) = content_builder.clone() {
-                                    builder(content, window, cx)
-                                } else {
-                                    content
-                                }
-                            }
-                        })
-                });
-            })
-            .into_any_element()
-    }
-}
-
 impl RenderOnce for Dialog {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if let Some(trigger) = self.trigger.take() {
-            return self.render_trigger(trigger, window, cx);
-        }
-
         let layer_ix = self.layer_ix;
         let selection_scope = self.selection_scope;
         let on_close = self.button_props.close_handler();
@@ -796,8 +500,9 @@ impl RenderOnce for Dialog {
                             .w(view_size.width)
                             .h(view_size.height)
                             .focus_handle(self.focus_handle.clone())
-                            .accessibility_label(self.accessible_title.clone())
-                            .accessibility_description(self.accessible_description.clone())
+                            .when_some(self.accessible_title.clone(), |this, label| {
+                                this.accessibility_label(label)
+                            })
                             .close_on_escape(self.props.keyboard && !closing)
                             .close_on_backdrop_press(self.props.overlay_closable && !closing)
                             .dismiss_below_y(TITLE_BAR_HEIGHT)
@@ -880,14 +585,6 @@ impl RenderOnce for Dialog {
                                                 .py(FOCUS_RING_WIDTH)
                                                 .my(-FOCUS_RING_WIDTH)
                                                 .gap_y_2()
-                                                .when_some(self.header, |this, header| {
-                                                    this.child(
-                                                        div()
-                                                            .pl(paddings.left)
-                                                            .pr(paddings.right)
-                                                            .child(header),
-                                                    )
-                                                })
                                                 .when_some(self.title, |this, title| {
                                                     this.child(
                                                         DialogTitle::new()
@@ -1119,15 +816,6 @@ pub(crate) mod tests {
                 .title("Rename file")
                 .child("Enter a new name for report.csv.")
         });
-        cx.update(|window, cx| {
-            window.open_alert_dialog(cx, |alert, _, _| {
-                alert
-                    .title(String::from("Replace existing file?"))
-                    .description(SharedString::from(
-                        "A file named report.csv already exists.",
-                    ))
-            })
-        });
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -1135,14 +823,7 @@ pub(crate) mod tests {
         let some = |text: &str| Some(text.to_owned());
         assert_eq!(
             cx.update(|window, _| accessible_dialogs(window)),
-            [
-                (
-                    gpui::Role::AlertDialog,
-                    some("Replace existing file?"),
-                    some("A file named report.csv already exists."),
-                ),
-                (gpui::Role::Dialog, some("Rename file"), None),
-            ]
+            [(gpui::Role::Dialog, some("Rename file"), None)]
         );
     }
 
@@ -1266,22 +947,6 @@ pub(crate) mod tests {
             footer.bottom() <= bounds.bottom(),
             "the footer was clipped below the dialog: footer {footer:?}, dialog {bounds:?}"
         );
-    }
-
-    /// `Dialog::button_props` overrides only the fields it sets.
-    #[gpui::test]
-    fn dialog_button_props_merge_with_what_the_dialog_already_carries(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(400.), px(300.)));
-        cx.update(|_, cx| {
-            let dialog = Dialog::new(cx)
-                .button_props(DialogButtonProps::default().cancel_text("Keep"))
-                .button_props(DialogButtonProps::default().ok_text("Delete"))
-                .button_props(DialogButtonProps::default().ok_variant(ButtonVariant::Danger));
-
-            assert_eq!(dialog.button_props.ok_text.as_deref(), Some("Delete"));
-            assert_eq!(dialog.button_props.cancel_text.as_deref(), Some("Keep"));
-            assert_eq!(dialog.button_props.ok_variant, Some(ButtonVariant::Danger));
-        });
     }
 
     /// Each stacked dialog steps down 16px; the deepest one must still end
@@ -1657,31 +1322,6 @@ pub(crate) mod tests {
                     .margin_top(px(300.))
             });
             assert_eq!(surface(cx, 0).top(), px(300.));
-        }
-    }
-
-    #[gpui::test]
-    fn alert_dialog_uses_the_same_entrance(cx: &mut TestAppContext) {
-        for entrance in [
-            DialogEntrance::SlideDown,
-            DialogEntrance::Fade,
-            DialogEntrance::FadeSlide,
-            DialogEntrance::None,
-        ] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            cx.update(|window, cx| {
-                let alert = crate::dialog::AlertDialog::new(cx)
-                    .title("Alert")
-                    .entrance(entrance);
-                assert_eq!(alert.build_surface(window, cx).props.entrance, entrance);
-                window.open_alert_dialog(cx, move |alert, _, _| {
-                    alert.title("Alert").entrance(entrance)
-                });
-            });
-            cx.run_until_parked();
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            cx.update(|window, cx| window.draw(cx).clear(cx));
-            assert_eq!(surface(cx, 0).top(), px(80.));
         }
     }
 
@@ -2107,122 +1747,6 @@ pub(crate) mod tests {
         cx.update(|window, _| assert!(trigger.is_focused(window)));
     }
 
-    /// Confirming a dialog opened from a sheet gives the focus back to the
-    /// control in the sheet that opened it, rather than to the sheet.
-    #[gpui::test]
-    fn a_deferred_close_above_a_sheet_returns_focus_to_its_trigger(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(1000.), px(800.)));
-        cx.update(|_, cx| cx.set_reduce_motion(false));
-        let trigger = cx.update(|_, cx| cx.focus_handle());
-        let tracked = trigger.clone();
-        cx.update(|window, cx| {
-            window.open_sheet(cx, move |sheet, _, _| {
-                sheet
-                    .title("Variables")
-                    .child(Button::new("trigger").label("Delete").track_focus(&tracked))
-            })
-        });
-        frame(cx);
-        cx.update(|window, cx| trigger.focus(window, cx));
-        frame(cx);
-
-        open(cx, |dialog, _, _| dialog.title("Confirm").child("body"));
-        cx.background_executor.advance_clock(*ANIMATION_DURATION);
-        frame(cx);
-        cx.update(|window, cx| Dialog::defer_close_dialog(window, cx));
-        frame(cx);
-        cx.background_executor
-            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
-        frame(cx);
-        cx.update(|window, _| assert!(trigger.is_focused(window)));
-    }
-
-    /// When confirming removes the control that opened the dialog, as a
-    /// "Delete this row?" confirmation does, focus goes to the sheet below
-    /// once the exit transition ends, so Escape still closes it.
-    #[gpui::test]
-    fn a_deferred_close_that_removes_its_trigger_focuses_the_sheet(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(1000.), px(800.)));
-        cx.update(|_, cx| cx.set_reduce_motion(false));
-        let trigger = cx.update(|_, cx| cx.focus_handle());
-        let show_trigger = Rc::new(Cell::new(true));
-        let (tracked, shown) = (trigger.clone(), show_trigger.clone());
-        cx.update(|window, cx| {
-            window.open_sheet(cx, move |sheet, _, _| {
-                sheet
-                    .title("Variables")
-                    .child(div().when(shown.get(), |this| {
-                        this.child(Button::new("trigger").label("Delete").track_focus(&tracked))
-                    }))
-            })
-        });
-        frame(cx);
-        cx.update(|window, cx| trigger.focus(window, cx));
-        frame(cx);
-
-        open(cx, |dialog, _, _| {
-            dialog.title("Delete this row?").child("body")
-        });
-        cx.background_executor.advance_clock(*ANIMATION_DURATION);
-        frame(cx);
-        show_trigger.set(false);
-        cx.update(|window, cx| Dialog::defer_close_dialog(window, cx));
-        frame(cx);
-        cx.background_executor
-            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
-        frame(cx);
-        cx.update(|window, cx| {
-            let state = WindowState::read(window, cx);
-            let sheet = state
-                .active_sheet
-                .as_ref()
-                .expect("the sheet is still open");
-            assert!(sheet.focus_handle().is_focused(window));
-        });
-
-        cx.simulate_keystrokes("escape");
-        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_sheet.is_none()));
-    }
-
-    /// A sheet keeps focus on itself when it opens. When a control the user
-    /// focused leaves the tree, as when a list rebuilds its rows, focus
-    /// returns to the sheet, so Escape still closes it.
-    #[gpui::test]
-    fn removing_the_focused_control_in_a_sheet_keeps_escape_working(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(1000.), px(800.)));
-        let button = cx.update(|_, cx| cx.focus_handle());
-        let show_button = Rc::new(Cell::new(true));
-        let (tracked, shown) = (button.clone(), show_button.clone());
-        cx.update(|window, cx| {
-            window.open_sheet(cx, move |sheet, _, _| {
-                sheet
-                    .title("Variables")
-                    .child(div().when(shown.get(), |this| {
-                        this.child(Button::new("row").label("Row").track_focus(&tracked))
-                    }))
-            })
-        });
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| button.focus(window, cx));
-        frame(cx);
-        cx.update(|window, _| assert!(button.is_focused(window)));
-
-        show_button.set(false);
-        frame(cx);
-        cx.update(|window, cx| {
-            let state = WindowState::read(window, cx);
-            let sheet = state
-                .active_sheet
-                .as_ref()
-                .expect("the sheet is still open");
-            assert!(sheet.focus_handle().is_focused(window));
-        });
-
-        cx.simulate_keystrokes("escape");
-        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_sheet.is_none()));
-    }
-
     /// The most opaque background painted at the surface's current bounds.
     fn surface_alpha(cx: &mut VisualTestContext) -> f32 {
         let bounds = cx.debug_bounds("dialog-0").unwrap();
@@ -2383,41 +1907,6 @@ pub(crate) mod tests {
             1,
             "the dialog confirms when it holds focus"
         );
-    }
-
-    /// A confirm alert focuses its Cancel button first, so Enter there must
-    /// cancel: confirming would run the destructive action the user backed out of.
-    #[gpui::test]
-    fn enter_on_the_focused_cancel_button_of_an_alert_cancels(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(1000.), px(800.)));
-        let ok = Rc::new(Cell::new(0usize));
-        let cancel = Rc::new(Cell::new(0usize));
-        let ok_cb = ok.clone();
-        let cancel_cb = cancel.clone();
-        cx.update(|window, cx| {
-            window.open_alert_dialog(cx, move |alert, _, _| {
-                let ok_cb = ok_cb.clone();
-                let cancel_cb = cancel_cb.clone();
-                alert
-                    .title("Delete file?")
-                    .confirm()
-                    .on_ok(move |_, _, _| {
-                        ok_cb.set(ok_cb.get() + 1);
-                        true
-                    })
-                    .on_cancel(move |_, _, _| {
-                        cancel_cb.set(cancel_cb.get() + 1);
-                        true
-                    })
-            })
-        });
-        cx.run_until_parked();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        press_key(cx, "enter");
-        let (ok, cancel) = (ok.get(), cancel.get());
-        assert_eq!((ok, cancel), (0, 1), "enter: ok={ok} cancel={cancel}");
     }
 
     /// Only a control that acts on Enter keeps it: a focused element with no

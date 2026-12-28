@@ -1,42 +1,9 @@
 use crate::root::WindowState;
-use crate::{
-    Placement,
-    dialog::{AlertDialog, Dialog, DialogId},
-    input::AnyInputState,
-    notification::Notification,
-    sheet::Sheet,
-};
-use gpui::{App, ElementId, Entity, Window};
-use std::rc::Rc;
+use crate::{dialog::Dialog, input::AnyInputState};
+use gpui::{App, Window};
 
-/// Extension trait for [`Window`] to add dialog, sheet .. functionality.
+/// Extension trait for [`Window`] to open and close dialogs.
 pub trait WindowExt: Sized {
-    /// Opens a Sheet at right placement.
-    ///
-    /// The builder follows the same rendering contract as
-    /// [`WindowExt::open_dialog`]: it may run again when the sheet layer is
-    /// rebuilt. Keep it cheap and create persistent entities before opening,
-    /// not inside the builder.
-    fn open_sheet<F>(&mut self, cx: &mut App, build: F)
-    where
-        F: Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static;
-
-    /// Opens a Sheet at the given placement.
-    ///
-    /// The builder follows the same rendering contract as
-    /// [`WindowExt::open_dialog`]: it may run again when the sheet layer is
-    /// rebuilt. Keep it cheap and create persistent entities before opening,
-    /// not inside the builder.
-    fn open_sheet_at<F>(&mut self, placement: Placement, cx: &mut App, build: F)
-    where
-        F: Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static;
-
-    /// Return true, if there is an active Sheet.
-    fn has_active_sheet(&mut self, cx: &mut App) -> bool;
-
-    /// Closes the active Sheet.
-    fn close_sheet(&mut self, cx: &mut App);
-
     /// Opens a Dialog.
     ///
     /// The builder is a render closure, not a one-shot constructor. It may
@@ -72,35 +39,9 @@ pub trait WindowExt: Sized {
     ///     dialog.title("Import").child(Input::new(&input))
     /// });
     /// ```
-    fn open_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+    fn open_dialog<F>(&mut self, cx: &mut App, build: F)
     where
         F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static;
-
-    /// Opens an AlertDialog.
-    ///
-    /// This is a convenience method for opening an alert dialog with opinionated defaults.
-    /// The footer buttons are center-aligned and include an icon based on the variant.
-    ///
-    /// The builder follows the same rendering contract as
-    /// [`WindowExt::open_dialog`]: it may run again when the dialog layer is
-    /// rebuilt. Keep it cheap and create persistent entities before opening,
-    /// not inside the builder.
-    ///
-    /// # Examples
-    ///
-    /// ```ignore
-    /// use gpui_kit::component::{AlertDialog, alert::AlertVariant};
-    ///
-    /// window.open_alert_dialog(cx, |alert, _, _| {
-    ///     alert.warning()
-    ///         .title("Unsaved Changes")
-    ///         .description("You have unsaved changes. Are you sure you want to leave?")
-    ///         .show_cancel(true)
-    /// });
-    /// ```
-    fn open_alert_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
-    where
-        F: Fn(AlertDialog, &mut Window, &mut App) -> AlertDialog + 'static;
 
     /// Return true, if there is an active Dialog.
     ///
@@ -111,30 +52,6 @@ pub trait WindowExt: Sized {
     /// Closes the last active Dialog.
     fn close_dialog(&mut self, cx: &mut App);
 
-    /// Closes the Dialog `id` returned by [`WindowExt::open_dialog`], even when other
-    /// dialogs are open above it. Focus stays where it is unless that dialog is the top one.
-    /// Does nothing when it is already closed.
-    fn close_dialog_by_id(&mut self, id: DialogId, cx: &mut App);
-
-    /// Closes all active Dialogs.
-    fn close_all_dialogs(&mut self, cx: &mut App);
-
-    /// Pushes a notification to the notification list.
-    fn push_notification(&mut self, note: impl Into<Notification>, cx: &mut App);
-
-    /// Removes all notifications whose id matches `T`, including ones registered with
-    /// either `Notification::id` or `Notification::id1` (any key).
-    fn remove_notification<T: Sized + 'static>(&mut self, cx: &mut App);
-
-    /// Removes a single notification matching the given type `T` and `key` (paired with `Notification::id1`).
-    fn remove_notification1<T: Sized + 'static>(&mut self, key: impl Into<ElementId>, cx: &mut App);
-
-    /// Clears all notifications.
-    fn clear_notifications(&mut self, cx: &mut App);
-
-    /// Returns number of notifications.
-    fn notifications(&mut self, cx: &mut App) -> Rc<Vec<Entity<Notification>>>;
-
     /// Return the currently focused input state.
     ///
     /// Covers `Input`, `Textarea`, `Editor` and `OtpInput`, use
@@ -142,58 +59,16 @@ pub trait WindowExt: Sized {
     /// A registration whose focus handle is no longer focused (e.g. the input
     /// was removed from the tree while focused) is treated as `None`.
     fn focused_input(&mut self, cx: &mut App) -> Option<AnyInputState>;
-    /// Returns true if there is a focused Input entity.
-    fn has_focused_input(&mut self, cx: &mut App) -> bool;
 }
 
 impl WindowExt for Window {
     #[inline]
-    fn open_sheet<F>(&mut self, cx: &mut App, build: F)
-    where
-        F: Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static,
-    {
-        self.open_sheet_at(Placement::Right, cx, build)
-    }
-
-    #[inline]
-    fn open_sheet_at<F>(&mut self, placement: Placement, cx: &mut App, build: F)
-    where
-        F: Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static,
-    {
-        WindowState::update(self, cx, move |root, window, cx| {
-            root.open_sheet_at(placement, build, window, cx);
-        })
-    }
-
-    #[inline]
-    fn has_active_sheet(&mut self, cx: &mut App) -> bool {
-        WindowState::read(self, cx).active_sheet.is_some()
-    }
-
-    #[inline]
-    fn close_sheet(&mut self, cx: &mut App) {
-        WindowState::update(self, cx, |root, window, cx| {
-            root.close_sheet(window, cx);
-        })
-    }
-
-    #[inline]
-    fn open_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
+    fn open_dialog<F>(&mut self, cx: &mut App, build: F)
     where
         F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
     {
         WindowState::update(self, cx, move |root, window, cx| {
             root.open_dialog(build, window, cx)
-        })
-    }
-
-    #[inline]
-    fn open_alert_dialog<F>(&mut self, cx: &mut App, build: F) -> DialogId
-    where
-        F: Fn(AlertDialog, &mut Window, &mut App) -> AlertDialog + 'static,
-    {
-        self.open_dialog(cx, move |_, window, cx| {
-            build(AlertDialog::new(cx), window, cx).build_surface(window, cx)
         })
     }
 
@@ -210,69 +85,6 @@ impl WindowExt for Window {
         WindowState::update(self, cx, |root, window, cx| {
             root.close_dialog(window, cx);
         })
-    }
-
-    #[inline]
-    fn close_dialog_by_id(&mut self, id: DialogId, cx: &mut App) {
-        WindowState::update(self, cx, |root, window, cx| {
-            root.close_dialog_by_id(id, window, cx);
-        })
-    }
-
-    #[inline]
-    fn close_all_dialogs(&mut self, cx: &mut App) {
-        WindowState::update(self, cx, |root, window, cx| {
-            root.close_all_dialogs(window, cx);
-        })
-    }
-
-    #[inline]
-    fn push_notification(&mut self, note: impl Into<Notification>, cx: &mut App) {
-        let note = note.into();
-        WindowState::update(self, cx, |root, window, cx| {
-            root.push_notification(note, window, cx);
-        })
-    }
-
-    #[inline]
-    fn remove_notification<T: Sized + 'static>(&mut self, cx: &mut App) {
-        WindowState::update(self, cx, |root, window, cx| {
-            root.remove_notification::<T>(window, cx);
-        })
-    }
-
-    #[inline]
-    fn remove_notification1<T: Sized + 'static>(
-        &mut self,
-        key: impl Into<ElementId>,
-        cx: &mut App,
-    ) {
-        let key = key.into();
-        WindowState::update(self, cx, |root, window, cx| {
-            root.remove_notification1::<T>(key, window, cx);
-        })
-    }
-
-    #[inline]
-    fn clear_notifications(&mut self, cx: &mut App) {
-        WindowState::update(self, cx, |root, window, cx| {
-            root.clear_notifications(window, cx);
-        })
-    }
-
-    #[inline]
-    fn notifications(&mut self, cx: &mut App) -> Rc<Vec<Entity<Notification>>> {
-        Rc::new(
-            WindowState::read(self, cx)
-                .notification
-                .read(cx)
-                .notifications(),
-        )
-    }
-
-    #[inline]
-    fn has_focused_input(&mut self, cx: &mut App) -> bool {
-        self.focused_input(cx).is_some()
     }
 
     fn focused_input(&mut self, cx: &mut App) -> Option<AnyInputState> {

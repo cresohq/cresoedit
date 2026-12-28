@@ -2,7 +2,7 @@
 //! still gets its dialogs, including when its content is cached.
 
 use crate::common::{self, ready};
-use gpui_kit::component::{Root, WindowExt as _, notification::Notification};
+use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     App, AppContext as _, Context, IntoElement, ParentElement as _, Render, Styled as _,
@@ -18,9 +18,8 @@ impl Render for PlainView {
     }
 }
 
-fn open_and_notify(window: &mut Window, cx: &mut App) {
+fn open_a_dialog(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, |dialog, _, _| dialog.title("Hello"));
-    window.push_notification(Notification::new().message("Saved").autohide(false), cx);
 }
 
 #[gpui_kit::test]
@@ -37,7 +36,7 @@ fn a_root_renders_the_layers_a_plain_view_leaves_out(cx: &mut TestAppContext) {
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("dialog").is_none());
-        open_and_notify(window, cx);
+        open_a_dialog(window, cx);
     })
     .unwrap();
     cx.update_window(handle.into(), |_, window, cx| {
@@ -46,7 +45,6 @@ fn a_root_renders_the_layers_a_plain_view_leaves_out(cx: &mut TestAppContext) {
             window.find("dialog").visible(),
             "the dialog must reach the screen without the view rendering the layer"
         );
-        assert!(window.find("notification").visible());
     })
     .unwrap();
 }
@@ -68,35 +66,12 @@ fn open_window_wraps_the_view_in_a_root_and_returns_the_view(cx: &mut TestAppCon
     assert_eq!(root_view.entity_id(), view.entity_id());
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        open_and_notify(window, cx);
+        open_a_dialog(window, cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.find("dialog").visible());
-        assert!(window.find("notification").visible());
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn automatic_notifications_are_positioned_inside_the_window(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        cx.set_reduce_motion(true);
-    });
-    let (handle, _) = common::open_window(cx, Some(size(px(800.), px(600.))), |_window, cx| {
-        let view = cx.new(|_| PlainView);
-        view
-    });
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.push_notification(Notification::new().message("Saved").autohide(false), cx);
-        window.render_frame(cx);
-        let bounds = window.find("notification").bounds();
-        let viewport = window.viewport_size();
-        assert!(bounds.origin.x >= px(0.) && bounds.origin.y >= px(0.));
-        assert!(bounds.origin.x + bounds.size.width <= viewport.width);
-        assert!(bounds.origin.y + bounds.size.height <= viewport.height);
     })
     .unwrap();
 }
@@ -155,12 +130,9 @@ fn cached_content_does_not_duplicate_automatic_layers(cx: &mut TestAppContext) {
         view
     });
     cx.update_window(handle.into(), |_, window, cx| {
-        window.open_sheet(cx, |sheet, _, _| sheet.title("Sheet"));
-        open_and_notify(window, cx);
+        open_a_dialog(window, cx);
         window.render_frame(cx);
         assert!(window.find("dialog").visible());
-        assert!(window.find("sheet-content").visible());
-        assert!(window.find("notification").visible());
     })
     .unwrap();
     let first_renders = renders.get();
@@ -169,8 +141,6 @@ fn cached_content_does_not_duplicate_automatic_layers(cx: &mut TestAppContext) {
         // Unlike render_frame, draw does not force a refresh of cached views.
         window.draw(cx).clear(cx);
         assert!(window.find("dialog").visible());
-        assert!(window.find("sheet-content").visible());
-        assert!(window.find("notification").visible());
     })
     .unwrap();
     assert_eq!(

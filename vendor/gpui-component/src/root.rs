@@ -1,22 +1,20 @@
 use crate::{
-    ActiveTheme, ElementExt, Placement,
-    dialog::{ANIMATION_DURATION, Dialog, DialogId, DialogMotion},
+    ActiveTheme, ElementExt,
+    dialog::{ANIMATION_DURATION, Dialog, DialogMotion},
     input::AnyInputState,
     native_menu::FallbackMenuOverlay,
-    notification::{Notification, NotificationList},
-    sheet::Sheet,
     tooltip::tooltip_renderer,
     touch_selection::WindowTouchSelectionOverlay,
     window_border,
 };
 use gpui::{
-    App, AppContext, Bounds, Context, DefiniteLength, DispatchPhase, ElementId, Entity,
-    FocusHandle, GlobalElementId, InteractiveElement, IntoElement, MouseDownEvent, MouseMoveEvent,
+    App, AppContext, Bounds, Context, DispatchPhase, ElementId, Entity, FocusHandle,
+    GlobalElementId, InteractiveElement, IntoElement, MouseDownEvent, MouseMoveEvent,
     ParentElement as _, Pixels, Render, RenderOnce, Styled, Subscription, WeakEntity,
-    WeakFocusHandle, Window, canvas, deferred, div, prelude::FluentBuilder as _,
+    WeakFocusHandle, Window, canvas, div, prelude::FluentBuilder as _,
 };
 use gpui_base::{TextSelection, TextSelectionScopeId, motion::Presence};
-use std::{any::TypeId, cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 pub(crate) fn init(cx: &mut App) {
     gpui_base::Root::register_plugin::<WindowStateHost>(cx, WindowStateHost::new);
@@ -88,10 +86,8 @@ impl Render for WindowStateHost {
 
 /// Component-owned window state and presentation; Base owns the actual root.
 pub(crate) struct WindowState {
-    pub(crate) active_sheet: Option<ActiveSheet>,
     pub(crate) active_dialogs: Vec<ActiveDialog>,
     pub(super) focused_input: Option<AnyInputState>,
-    pub notification: Entity<NotificationList>,
     pub(crate) tooltip_overlay: Entity<gpui_base::TooltipOverlay>,
     tooltip_hovered_trigger: Option<GlobalElementId>,
     tooltip_trigger_lifetime: std::rc::Weak<()>,
@@ -100,21 +96,10 @@ pub(crate) struct WindowState {
     tooltip_pressed_trigger: Option<Bounds<Pixels>>,
     pub(crate) native_menu_overlay: Entity<FallbackMenuOverlay>,
     touch_selection_overlay: Entity<WindowTouchSelectionOverlay>,
-    sheet_size: Option<DefiniteLength>,
     pending_focus_restore: Option<WeakFocusHandle>,
     /// Source of stable dialog identities, including their rendered subtrees.
     next_dialog_id: usize,
     _focus_lost: Subscription,
-}
-
-#[derive(Clone)]
-pub(crate) struct ActiveSheet {
-    focus_handle: FocusHandle,
-    /// The previous focused handle before opening the Sheet.
-    previous_focused_handle: Option<WeakFocusHandle>,
-    placement: Placement,
-    selection_scope: TextSelectionScopeId,
-    builder: Rc<dyn Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static>,
 }
 
 #[derive(Clone)]
@@ -136,13 +121,6 @@ pub(crate) struct ActiveDialog {
     initial_focus_pending: Rc<Cell<bool>>,
     /// Retained after closing until its exit transition finishes.
     pub(crate) closing: bool,
-}
-
-#[cfg(test)]
-impl ActiveSheet {
-    pub(crate) fn focus_handle(&self) -> &FocusHandle {
-        &self.focus_handle
-    }
 }
 
 impl ActiveDialog {
@@ -179,10 +157,8 @@ fn dialog_presence_id(id: usize) -> ElementId {
 impl WindowState {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            active_sheet: None,
             active_dialogs: Vec::new(),
             focused_input: None,
-            notification: cx.new(|cx| NotificationList::new(window, cx)),
             tooltip_overlay: cx
                 .new(|_| gpui_base::TooltipOverlay::new().render_with(tooltip_renderer())),
             tooltip_hovered_trigger: None,
@@ -190,20 +166,18 @@ impl WindowState {
             tooltip_pressed_trigger: None,
             native_menu_overlay: cx.new(|_| FallbackMenuOverlay::new()),
             touch_selection_overlay: cx.new(|cx| WindowTouchSelectionOverlay::new(window, cx)),
-            sheet_size: None,
             pending_focus_restore: None,
             next_dialog_id: 0,
             _focus_lost: cx.on_focus_lost(window, Self::restore_modal_focus),
         }
     }
 
-    /// Keeps focus inside the topmost open dialog, or the open sheet when no
-    /// dialog is open, when the focused element leaves the tree, such as a
-    /// control removed by a section switch or a list that rebuilds its rows.
+    /// Keeps focus inside the topmost open dialog when the focused element
+    /// leaves the tree, such as a control removed by a section switch or a
+    /// list that rebuilds its rows.
     ///
     /// Focus goes to the closest ancestor of the lost element that is still
-    /// rendered inside that dialog or sheet, and otherwise to the dialog or
-    /// sheet itself, so its key bindings, Escape among them, keep reaching it.
+    /// rendered inside that dialog, and otherwise to the dialog itself, so its key bindings, Escape among them, keep reaching it.
     ///
     /// A dialog closing through its exit transition clears focus on purpose
     /// and gives it back to its trigger when the transition ends, so focus is
@@ -226,14 +200,13 @@ impl WindowState {
     }
 
     /// The overlay that must hold focus: the topmost dialog that is not
-    /// closing, or the open sheet when no dialog is open.
+    /// closing.
     fn modal_focus_container(&self) -> Option<&FocusHandle> {
         self.active_dialogs
             .iter()
             .rev()
             .find(|dialog| !dialog.closing)
             .map(|dialog| &dialog.focus_handle)
-            .or_else(|| self.active_sheet.as_ref().map(|sheet| &sheet.focus_handle))
     }
 
     pub(crate) fn entity(window: &Window, cx: &App) -> Option<Entity<Self>> {
@@ -253,11 +226,6 @@ impl WindowState {
             .rev()
             .find(|dialog| !dialog.closing)
             .map(|dialog| dialog.selection_scope)
-            .or_else(|| {
-                self.active_sheet
-                    .as_ref()
-                    .map(|sheet| sheet.selection_scope)
-            })
             .unwrap_or_default()
     }
 
@@ -284,72 +252,6 @@ impl WindowState {
 
     pub fn read<'a>(window: &'a Window, cx: &'a App) -> &'a Self {
         Self::entity(window, cx).expect(ROOT_MISSING).read(cx)
-    }
-
-    fn notification_layer(
-        root: &Entity<WindowState>,
-        cx: &App,
-    ) -> Option<impl IntoElement + use<>> {
-        let active_sheet_placement = root.read(cx).active_sheet.clone().map(|d| {
-            crate::sheet::physical_placement(d.placement, gpui_base::LayoutDirection::global(cx))
-        });
-
-        let sheet_size = root.read(cx).sheet_size;
-        let (mt, mr, mb, ml) = match active_sheet_placement {
-            Some(Placement::Top) => (sheet_size, None, None, None),
-            Some(Placement::Right) => (None, sheet_size, None, None),
-            Some(Placement::Bottom) => (None, None, sheet_size, None),
-            Some(Placement::Left) => (None, None, None, sheet_size),
-            _ => (None, None, None, None),
-        };
-
-        // Defer the whole notification stack after every dialog and its
-        // popups, including embedded Base forms.
-        let priority = gpui_base::TOP_PRIORITY;
-
-        Some(
-            deferred(
-                div().absolute().inset_0().child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .when_some(mt, |this, offset| this.mt(offset))
-                        .when_some(mr, |this, offset| this.mr(offset))
-                        .when_some(mb, |this, offset| this.mb(offset))
-                        .when_some(ml, |this, offset| this.ml(offset))
-                        .child(root.read(cx).notification.clone()),
-                ),
-            )
-            .with_priority(priority),
-        )
-    }
-
-    fn sheet_layer(
-        root: Entity<WindowState>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<impl IntoElement + use<>> {
-        if let Some(active_sheet) = root.read(cx).active_sheet.clone() {
-            let mut sheet = Sheet::new(window, cx);
-            sheet = (active_sheet.builder)(sheet, window, cx);
-            sheet.focus_handle = active_sheet.focus_handle.clone();
-            sheet.placement = crate::sheet::physical_placement(
-                active_sheet.placement,
-                gpui_base::LayoutDirection::global(cx),
-            );
-            sheet.selection_scope = active_sheet.selection_scope;
-
-            let size = sheet.size;
-
-            return Some(
-                div()
-                    .relative()
-                    .child(sheet)
-                    .on_prepaint(move |_, _, cx| root.update(cx, |r, _| r.sheet_size = Some(size))),
-            );
-        }
-
-        None
     }
 
     fn dialog_layer(
@@ -537,8 +439,7 @@ impl WindowState {
         build: F,
         window: &mut Window,
         cx: &mut Context<'_, WindowState>,
-    ) -> DialogId
-    where
+    ) where
         F: Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static,
     {
         let mut previous_focused_handle = window.focused(cx).map(|h| h.downgrade());
@@ -566,7 +467,6 @@ impl WindowState {
         // selection so it cannot linger (or be copied) under the modal.
         gpui_base::TextSelection::clear(window, cx);
         cx.notify();
-        DialogId(id)
     }
 
     /// Closes the newest dialog that is not already closing.
@@ -626,46 +526,6 @@ impl WindowState {
         cx.notify();
     }
 
-    /// Closes the dialog `id` returned by [`WindowState::open_dialog`]. Does nothing
-    /// when that dialog is already closed or closing.
-    ///
-    /// A top dialog closes exactly like [`WindowState::close_dialog`]. A buried one
-    /// leaves focus where it is (the user may be typing in a dialog above it), and
-    /// the dialog directly above inherits its `previous_focused_handle`, so the
-    /// focus chain stays valid when that dialog closes later.
-    pub fn close_dialog_by_id(
-        &mut self,
-        id: DialogId,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) {
-        let Some(ix) = self
-            .active_dialogs
-            .iter()
-            .position(|dialog| !dialog.closing && dialog.id == id.0)
-        else {
-            return;
-        };
-        let top = self
-            .active_dialogs
-            .iter()
-            .rposition(|dialog| !dialog.closing);
-        if top == Some(ix) {
-            self.close_dialog(window, cx);
-            return;
-        }
-
-        let previous_focused_handle = self.active_dialogs[ix].previous_focused_handle.clone();
-        if let Some(above) = self.active_dialogs[ix + 1..]
-            .iter_mut()
-            .find(|dialog| !dialog.closing)
-        {
-            above.previous_focused_handle = previous_focused_handle;
-        }
-        self.close_dialog_at(ix, window, cx);
-        cx.notify();
-    }
-
     pub(crate) fn defer_close_dialog(
         &mut self,
         window: &mut Window,
@@ -710,126 +570,6 @@ impl WindowState {
             .detach();
         }
         gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
-    }
-
-    pub fn close_all_dialogs(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
-        self.focused_input = None;
-        let previous_focused_handle = self
-            .active_dialogs
-            .first()
-            .and_then(|d| d.previous_focused_handle.clone());
-
-        // Dialogs with an exit transition leave by animating; the rest go now.
-        self.active_dialogs
-            .retain(|dialog| dialog.closing || dialog.exit_enabled.get());
-        for dialog in &mut self.active_dialogs {
-            Self::begin_dialog_exit(dialog, window, cx);
-        }
-
-        if let Some(handle) = previous_focused_handle.and_then(|h| h.upgrade()) {
-            window.focus(&handle, cx);
-        }
-        gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
-    }
-
-    pub fn open_sheet_at<F>(
-        &mut self,
-        placement: Placement,
-        build: F,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) where
-        F: Fn(Sheet, &mut Window, &mut App) -> Sheet + 'static,
-    {
-        let previous_focused_handle = self
-            .active_sheet
-            .take()
-            .and_then(|s| s.previous_focused_handle)
-            .or_else(|| window.focused(cx).map(|h| h.downgrade()));
-
-        let focus_handle = cx.focus_handle();
-        focus_handle.focus(window, cx);
-        let selection_scope = self.allocate_text_selection_scope();
-        self.active_sheet = Some(ActiveSheet {
-            focus_handle,
-            previous_focused_handle,
-            placement,
-            selection_scope,
-            builder: Rc::new(build),
-        });
-        // Opening a modal confines selection to it; drop any background
-        // selection so it cannot linger (or be copied) under the modal.
-        gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
-    }
-
-    pub fn close_sheet(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
-        self.focused_input = None;
-        // The trigger may have left the tree while the sheet was open. Focusing
-        // it anyway would leave a handle that is no longer rendered, and every
-        // key event dispatched from it is dropped; fall back to the overlay
-        // that is still open, if any, or to nothing.
-        let previous_handle = self
-            .active_sheet
-            .as_ref()
-            .and_then(|s| s.previous_focused_handle.as_ref())
-            .and_then(|h| h.upgrade())
-            .filter(|h| h.is_rendered(window));
-        self.active_sheet = None;
-        if let Some(previous_handle) = previous_handle {
-            window.focus(&previous_handle, cx);
-        } else if let Some(container) = self.modal_focus_container().cloned() {
-            window.focus(&container, cx);
-        } else {
-            window.blur(cx);
-        }
-        gpui_base::TextSelection::clear(window, cx);
-        cx.notify();
-    }
-
-    pub fn push_notification(
-        &mut self,
-        note: impl Into<Notification>,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) {
-        self.notification
-            .update(cx, |view, cx| view.push(note, window, cx));
-        cx.notify();
-    }
-
-    /// Removes all notifications whose id matches `T`, including ones registered with
-    /// either [`Notification::id`] or [`Notification::id1`] (any key).
-    pub fn remove_notification<T: Sized + 'static>(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) {
-        self.notification.update(cx, |view, cx| {
-            view.close_by_type(TypeId::of::<T>(), window, cx);
-        });
-        cx.notify();
-    }
-
-    /// Removes the notification matching the given type and element id (paired with [`Notification::id1`]).
-    pub fn remove_notification1<T: Sized + 'static>(
-        &mut self,
-        key: impl Into<ElementId>,
-        window: &mut Window,
-        cx: &mut Context<'_, WindowState>,
-    ) {
-        let key = key.into();
-        self.notification.update(cx, |view, cx| {
-            view.close((TypeId::of::<T>(), key), window, cx);
-        });
-        cx.notify();
-    }
-
-    pub fn clear_notifications(&mut self, window: &mut Window, cx: &mut Context<'_, WindowState>) {
-        self.notification
-            .update(cx, |view, cx| view.clear(window, cx));
         cx.notify();
     }
 
@@ -1045,9 +785,7 @@ impl RenderOnce for WindowStateLayers {
             .absolute()
             .inset_0()
             .debug_selector(|| "root-layers".to_string())
-            .children(WindowState::sheet_layer(root.clone(), window, cx))
             .children(WindowState::dialog_layer(&root, window, cx))
-            .children(WindowState::notification_layer(&root, cx))
     }
 }
 
@@ -1122,41 +860,6 @@ mod tests {
         cx.run_until_parked();
     }
 
-    #[derive(Clone, Default)]
-    struct PaintOrder(Rc<std::cell::RefCell<Vec<&'static str>>>);
-
-    impl PaintOrder {
-        fn mark(&self, name: &'static str) -> impl IntoElement + use<> {
-            let order = self.clone();
-            canvas(
-                |_, _, _| (),
-                move |_, _, _, _| order.0.borrow_mut().push(name),
-            )
-            .size(px(16.))
-        }
-
-        fn notify(&self, cx: &mut VisualTestContext) {
-            let order = self.clone();
-            cx.update(|window, cx| {
-                window.push_notification(
-                    crate::notification::Notification::new()
-                        .autohide(false)
-                        .content(move |_, _, _| order.mark("notification").into_any_element()),
-                    cx,
-                );
-            });
-        }
-
-        fn draw(&self, cx: &mut VisualTestContext) -> Vec<&'static str> {
-            cx.update(|window, cx| {
-                self.0.borrow_mut().clear();
-                window.refresh();
-                window.draw(cx).clear(cx);
-                self.0.take()
-            })
-        }
-    }
-
     fn after_closed_dialogs(cx: &mut TestAppContext, count: usize) -> &mut VisualTestContext {
         cx.update(crate::init);
         cx.update(|cx| cx.set_reduce_motion(true));
@@ -1175,21 +878,6 @@ mod tests {
         cx
     }
 
-    #[gpui::test]
-    fn notifications_paint_above_the_fifth_dialog(cx: &mut TestAppContext) {
-        let cx = after_closed_dialogs(cx, 4);
-        let order = PaintOrder::default();
-        cx.update(|window, cx| {
-            let dialog_order = order.clone();
-            window.open_alert_dialog(cx, move |dialog, _, _| {
-                dialog.child(dialog_order.mark("dialog"))
-            });
-        });
-        order.notify(cx);
-        settle(cx);
-        assert_eq!(order.draw(cx), ["dialog", "notification"]);
-    }
-
     #[derive(IntoElement)]
     struct DialogField(Rc<Cell<Option<gpui::EntityId>>>);
 
@@ -1199,79 +887,6 @@ mod tests {
             self.0.set(Some(state.entity_id()));
             div()
         }
-    }
-
-    /// Two dialogs over a base element. Closing the buried one keeps focus on the top
-    /// one; closing the top one then returns focus to the base element, not to the
-    /// buried dialog's trigger (its `previous_focused_handle` was handed up).
-    #[gpui::test]
-    fn closing_a_buried_dialog_keeps_focus_above_it(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        cx.update(|cx| {
-            crate::Theme::update(cx, |theme| theme.motion.duration_normal = Duration::ZERO)
-        });
-        let (base, a, b) =
-            cx.update(|cx| (cx.focus_handle(), cx.focus_handle(), cx.focus_handle()));
-        let (_, cx) = cx.add_window_view({
-            let base = base.clone();
-            move |window, cx| {
-                let view = cx.new(|_| FocusHost { base });
-                crate::Root::new(view, window, cx)
-            }
-        });
-        cx.update(|window, cx| base.focus(window, cx));
-        settle(cx);
-
-        let mut ids = Vec::new();
-        let upper = Rc::new(Cell::new(None));
-        for (inner, field) in [(a, Rc::default()), (b.clone(), upper.clone())] {
-            let content = inner.clone();
-            ids.push(cx.update(|window, cx| {
-                window.open_dialog(cx, move |dialog, _, _| {
-                    dialog.child(
-                        div()
-                            .track_focus(&content)
-                            .child(DialogField(field.clone())),
-                    )
-                })
-            }));
-            settle(cx);
-            cx.update(|window, cx| inner.focus(window, cx));
-            settle(cx);
-        }
-        let (id_a, id_b) = (ids[0], ids[1]);
-        cx.update(|window, cx| {
-            assert_eq!(WindowState::read(window, cx).active_dialogs.len(), 2);
-            assert!(b.is_focused(window));
-        });
-
-        // Buried dialog A closes; the top one keeps focus.
-        let field = upper.take().expect("upper dialog rendered");
-        cx.update(|window, cx| window.close_dialog_by_id(id_a, cx));
-        settle(cx);
-        assert_eq!(upper.get(), Some(field));
-        cx.update(|window, cx| {
-            let state = WindowState::read(window, cx);
-            assert_eq!(state.active_dialogs.len(), 1);
-            assert!(state.active_dialogs[0].focus_handle().contains(&b, window));
-            assert!(b.is_focused(window));
-        });
-
-        // Closing A again is a no-op.
-        cx.update(|window, cx| window.close_dialog_by_id(id_a, cx));
-        settle(cx);
-        cx.update(|window, cx| {
-            assert_eq!(WindowState::read(window, cx).active_dialogs.len(), 1);
-            assert!(b.is_focused(window));
-        });
-
-        // Top dialog closes; focus returns to the base element the chain now points at.
-        cx.update(|window, cx| window.close_dialog_by_id(id_b, cx));
-        settle(cx);
-        cx.update(|window, cx| {
-            assert!(WindowState::read(window, cx).active_dialogs.is_empty());
-            assert!(base.is_focused(window));
-        });
     }
 
     /// A window whose root is replaced by another root keeps a window state:
@@ -1301,53 +916,6 @@ mod tests {
         settle(cx);
         cx.update(|window, cx| {
             assert_eq!(WindowState::read(window, cx).active_dialogs.len(), 1);
-        });
-    }
-
-    /// With the default exit transition, a buried dialog is marked closing and then
-    /// unmounted once the transition ends, while focus stays in the top dialog.
-    #[gpui::test]
-    fn a_buried_dialog_plays_its_exit_transition(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        cx.update(|cx| cx.set_reduce_motion(false));
-        let (base, a, b) =
-            cx.update(|cx| (cx.focus_handle(), cx.focus_handle(), cx.focus_handle()));
-        let (_, cx) = cx.add_window_view(move |window, cx| {
-            let view = cx.new(|_| FocusHost { base });
-            crate::Root::new(view, window, cx)
-        });
-        let mut ids = Vec::new();
-        for inner in [a, b.clone()] {
-            let content = inner.clone();
-            ids.push(cx.update(|window, cx| {
-                window.open_dialog(cx, move |dialog, _, _| {
-                    dialog.child(div().track_focus(&content))
-                })
-            }));
-            cx.executor().advance_clock(Duration::from_secs(1));
-            settle(cx);
-            cx.update(|window, cx| inner.focus(window, cx));
-            settle(cx);
-        }
-
-        cx.update(|window, cx| window.close_dialog_by_id(ids[0], cx));
-        settle(cx);
-        cx.update(|window, cx| {
-            let state = WindowState::read(window, cx);
-            assert_eq!(state.active_dialogs.len(), 2);
-            assert!(state.active_dialogs[0].closing);
-            assert!(!state.active_dialogs[1].closing);
-            assert!(b.is_focused(window));
-        });
-
-        cx.executor().advance_clock(Duration::from_secs(1));
-        settle(cx);
-        settle(cx);
-        cx.update(|window, cx| {
-            let state = WindowState::read(window, cx);
-            assert_eq!(state.active_dialogs.len(), 1);
-            assert!(state.active_dialogs[0].focus_handle().contains(&b, window));
-            assert!(b.is_focused(window));
         });
     }
 

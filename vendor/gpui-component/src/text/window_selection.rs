@@ -2282,28 +2282,6 @@ mod tests {
         state
     }
 
-    fn open_sheet_with_text(
-        cx: &mut VisualTestContext,
-        text: &'static str,
-    ) -> Entity<TextViewState> {
-        let state = cx.update(|_, cx| cx.new(|cx| TextViewState::markdown(text, cx)));
-        let state_for_builder = state.clone();
-        cx.update(|window, cx| {
-            crate::root::WindowState::update(window, cx, |root, window, cx| {
-                root.open_sheet_at(
-                    Placement::Right,
-                    move |sheet, _, _| {
-                        sheet.child(TextView::new(&state_for_builder).selectable(true))
-                    },
-                    window,
-                    cx,
-                );
-            });
-        });
-        settle(cx);
-        state
-    }
-
     #[gpui::test]
     fn drag_inside_dialog_still_selects_its_text(cx: &mut TestAppContext) {
         let (_, cx) = setup_modal(cx);
@@ -2322,25 +2300,6 @@ mod tests {
         assert!(
             text.contains("Dialog text"),
             "dialog text was not selectable: {text:?}"
-        );
-    }
-
-    #[gpui::test]
-    fn drag_inside_sheet_still_selects_its_text(cx: &mut TestAppContext) {
-        let (_, cx) = setup_modal(cx);
-        let sheet_state = open_sheet_with_text(cx, "Sheet text");
-
-        let bounds = sheet_state.read_with(cx, |state, _| state.bounds());
-        drag(
-            cx,
-            point(bounds.origin.x + px(1.), bounds.center().y),
-            point(bounds.right() + px(80.), bounds.center().y),
-        );
-
-        let text = window_selected_text(cx);
-        assert!(
-            text.contains("Sheet text"),
-            "sheet text was not selectable: {text:?}"
         );
     }
 
@@ -2387,26 +2346,6 @@ mod tests {
         assert!(
             behind.trim().is_empty(),
             "view behind the dialog overlay was selected: {behind:?}"
-        );
-    }
-
-    /// The same guard for a Sheet.
-    #[gpui::test]
-    fn selection_behind_active_sheet_is_excluded(cx: &mut TestAppContext) {
-        let (view, cx) = setup_modal(cx);
-        let sheet_state = open_sheet_with_text(cx, "Sheet text");
-
-        let from = sheet_state.read_with(cx, |s, _| s.bounds().center());
-        let to = view.read_with(cx, |v, cx| {
-            let b = v.base.read(cx).bounds();
-            point(b.origin.x + px(4.), b.center().y)
-        });
-        drag(cx, from, to);
-
-        let behind = view.read_with(cx, |v, cx| v.base.read(cx).selected_text());
-        assert!(
-            behind.trim().is_empty(),
-            "view behind the sheet overlay was selected: {behind:?}"
         );
     }
 }
