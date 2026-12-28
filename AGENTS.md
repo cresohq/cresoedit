@@ -104,6 +104,8 @@ The last releases were spent on performance. A new feature must not give any of 
 - **Data-structure-heavy code** (rope buffer, cursor, undo/redo, layout, diff/hunk logic, index/search) also uses property tests (`proptest`) where it pays off.
 - **`creso-ui`:** No requirement for view/GPUI widget tests. Once behavior goes beyond rendering (sorting, filtering, state machines, path logic, formatting), move it into a testable module — with tests.
 - **No coverage percentage mandate.** The bar is: new/changed logic is covered by targeted tests, not a global quota.
+- **Worth a test:** behavior that can break and that somebody would notice, above all error paths, saving and undo, security, protocols, saved formats, and every fixed bug. Break the code once on purpose: if the test still passes, it checks nothing.
+- **Not worth a test:** a repeated constant, what the compiler already guarantees, a second test of behavior another test covers, and assertions that cannot fail. Put many near-equal cases into one table whose failure message names the case, and repeated setup into a shared helper. Remove a test only for one of these reasons, never because it is in the way.
 - In `#[cfg(test)]` modules, `#[expect(clippy::unwrap_used, reason = "...")]` is allowed as an exception; prefer `?`-style tests (`fn test() -> Result<(), Box<dyn Error>>`).
 
 ## 5. Definition of done
