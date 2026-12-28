@@ -190,3 +190,48 @@ fn server_auth_pairing_and_commands_work_end_to_end() -> Result<(), Box<dyn std:
     assert_eq!(bridge.server_status(), RemoteServerStatus::Stopped);
     Ok(())
 }
+
+#[test]
+fn a_device_removed_during_its_upload_is_refused() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let bridge = RemoteBridge::new(dir.path().join("devices.json"), true);
+    seed_workspace(&bridge);
+    let config = RemoteServerConfig {
+        bind_addr: String::from("127.0.0.1"),
+        port: 0,
+        public_url: None,
+    };
+    let handle = RemoteServerHandle::start(&config, bridge.clone())?;
+    let addr = handle.bound_addr();
+    let body = r#"{"request_id":"req-1","option_id":"allow"}"#;
+    // The server asks for the body of `Expect: 100-continue` once the handler reads it.
+    let head = |token: &str| {
+        format!(
+            "POST /api/v1/workspaces/ws-1/chats/chat-1/permission HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+    };
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let stranger = http_request(addr, &head("unknown")).await?;
+            assert!(stranger.starts_with("HTTP/1.1 401"), "{stranger}");
+
+            let (_, token) = pair_device(addr, &bridge, "").await?;
+            let mut stream = TcpStream::connect(addr).await?;
+            stream.write_all(head(&token).as_bytes()).await?;
+            let mut asked = [0; 25];
+            stream.read_exact(&mut asked).await?;
+            assert_eq!(&asked, b"HTTP/1.1 100 Continue\r\n\r\n");
+            bridge.revoke_all_devices();
+            stream.write_all(body.as_bytes()).await?;
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).await?;
+            assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+            assert!(bridge.command_receiver().try_recv().is_err());
+            Ok::<(), Box<dyn std::error::Error>>(())
+        })?;
+    handle.stop();
+    Ok(())
+}

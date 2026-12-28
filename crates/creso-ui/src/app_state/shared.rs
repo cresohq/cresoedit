@@ -40,7 +40,7 @@ pub(crate) fn remember_git_commit_message(repo_root: &Path, message: &str, cx: &
 ///
 /// Sibling windows keep their own panel layout and UI zoom (sidebar / agent dock /
 /// terminal sizes, visibility, and `ui_scale`) via [`AppConfig::preserve_window_layout`]
-/// inside [`CresoWorkspace::sync_shared_config`].
+/// inside [`CresoWorkspace::sync_shared_config`](crate::workspace::CresoWorkspace::sync_shared_config).
 pub(crate) fn update_and_persist_config(origin_window: WindowId, config: AppConfig, cx: &mut App) {
     persist_config_from(Some(origin_window), config, cx);
 }

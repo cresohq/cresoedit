@@ -25,7 +25,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, Query, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -33,6 +33,7 @@ use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use creso_agents::ProviderId;
 use creso_agents::claude_mode::{MODE_OPTION_ID, PERMISSION_OPTION_ID, PermissionChoice};
+use serde::de::DeserializeOwned;
 use serde_json::json;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -436,9 +437,8 @@ async fn handle_cancel_turn(
 
 async fn handle_respond_permission(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<RespondPermissionRequest>,
+    SignedJson(req): SignedJson<RespondPermissionRequest>,
 ) -> Response {
     if let Some(resp) = approvals_denied(&state.bridge) {
         return resp;
@@ -456,9 +456,8 @@ async fn handle_respond_permission(
 
 async fn handle_respond_plan(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<RespondPlanRequest>,
+    SignedJson(req): SignedJson<RespondPlanRequest>,
 ) -> Response {
     if let Some(resp) = approvals_denied(&state.bridge) {
         return resp;
@@ -477,9 +476,8 @@ async fn handle_respond_plan(
 
 async fn handle_set_config_option(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SetConfigOptionRequest>,
+    SignedJson(req): SignedJson<SetConfigOptionRequest>,
 ) -> Response {
     let detail = state.bridge.active_chat_detail(&workspace_id, &chat_id);
     if let Some(resp) = permission_change_denied(&state.bridge, detail.as_ref(), &req) {
@@ -566,6 +564,29 @@ impl FromRequestParts<Arc<AppRouterState>> for SignedIn {
                 .map(|_| Self)
                 .ok_or_else(unauthorized_response),
         )
+    }
+}
+
+/// JSON body of a request from a paired device. Checks the sign-in before reading the body, and
+/// again afterwards: the user can remove the device while a slow upload runs.
+struct SignedJson<T>(T);
+
+impl<T: DeserializeOwned> FromRequest<Arc<AppRouterState>> for SignedJson<T> {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &Arc<AppRouterState>) -> Result<Self, Response> {
+        let headers = request.headers().clone();
+        let signed_in = || authenticate(&state.bridge, &headers).is_some();
+        if !signed_in() {
+            return Err(unauthorized_response());
+        }
+        let Json(body) = Json::from_request(request, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        if !signed_in() {
+            return Err(unauthorized_response());
+        }
+        Ok(Self(body))
     }
 }
 

@@ -19,7 +19,8 @@ use axum::{Json, Router};
 use serde_json::json;
 
 use super::{
-    AppRouterState, SignedIn, approvals_denied, not_found_response, shutting_down_response,
+    AppRouterState, SignedIn, SignedJson, approvals_denied, not_found_response,
+    shutting_down_response,
 };
 use crate::protocol::RemoteCommand;
 use crate::routines::{
@@ -86,9 +87,8 @@ async fn handle_edit_form(
 
 async fn handle_create(
     State(state): Bridge,
-    _: SignedIn,
     Path(workspace_id): Path<String>,
-    Json(request): Json<CreateRoutineRequest>,
+    SignedJson(request): SignedJson<CreateRoutineRequest>,
 ) -> Response {
     let action = RoutineAction::Create(Box::new(request));
     ask_desktop(&state, workspace_id, action).await
@@ -96,9 +96,8 @@ async fn handle_create(
 
 async fn handle_edit(
     State(state): Bridge,
-    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
-    Json(request): Json<EditRoutineRequest>,
+    SignedJson(request): SignedJson<EditRoutineRequest>,
 ) -> Response {
     let request = Box::new(request);
     let action = RoutineAction::Edit { id, request };
@@ -116,9 +115,8 @@ async fn handle_delete(
 
 async fn handle_run(
     State(state): Bridge,
-    _: SignedIn,
     Path((workspace_id, id)): RoutinePath,
-    Json(RunRoutineRequest { request_id }): Json<RunRoutineRequest>,
+    SignedJson(RunRoutineRequest { request_id }): SignedJson<RunRoutineRequest>,
 ) -> Response {
     let action = RoutineAction::Run { id, request_id };
     ask_desktop(&state, workspace_id, action).await

@@ -4,16 +4,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Json;
-use axum::extract::{FromRequest, Path, Request, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 use tracing::warn;
 
 use super::prompt_dedup::SentPrompts;
-use super::{
-    AppRouterState, authenticate, dispatch_command, shutting_down_response, unauthorized_response,
-};
+use super::{AppRouterState, SignedJson, dispatch_command, shutting_down_response};
 use crate::protocol::{
     RemoteCommand, SendPromptError, SendPromptReply, SendPromptRequest, normalize_prompt_images,
 };
@@ -24,16 +22,8 @@ const HOST_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) async fn handle_send_prompt(
     State(state): State<Arc<AppRouterState>>,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    request: Request,
+    SignedJson(req): SignedJson<SendPromptRequest>,
 ) -> Response {
-    // Authenticate before reading the body: this route allows large image uploads.
-    if authenticate(&state.bridge, request.headers()).is_none() {
-        return unauthorized_response();
-    }
-    let req = match Json::<SendPromptRequest>::from_request(request, &()).await {
-        Ok(Json(req)) => req,
-        Err(rejection) => return rejection.into_response(),
-    };
     if let Err(err) = req.check_limits() {
         return error_response(&err);
     }

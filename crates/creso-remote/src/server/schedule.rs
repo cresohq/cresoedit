@@ -9,16 +9,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use super::{AppRouterState, SignedIn, forbidden_response, shutting_down_response};
+use super::{AppRouterState, SignedJson, forbidden_response, shutting_down_response};
 use crate::protocol::{
     RemoteCommand, SchedulePromptError, SchedulePromptReply, SchedulePromptRequest,
 };
 
 pub(super) async fn handle_schedule_prompt(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(request): Json<SchedulePromptRequest>,
+    SignedJson(request): SignedJson<SchedulePromptRequest>,
 ) -> Response {
     if !state.bridge.planned_messages_enabled() {
         return forbidden_response(SchedulePromptError::Disabled.message());

@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
 use super::{
-    AppRouterState, SignedIn, approvals_denied, dispatch_command, not_found_response,
+    AppRouterState, SignedIn, SignedJson, approvals_denied, dispatch_command, not_found_response,
     shutting_down_response,
 };
 use crate::protocol::{
@@ -19,9 +19,8 @@ use crate::protocol::{
 
 pub(super) async fn handle_edit_queued_prompt(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id, prompt_id)): Path<(String, String, u64)>,
-    Json(edit): Json<EditQueuedPromptRequest>,
+    SignedJson(edit): SignedJson<EditQueuedPromptRequest>,
 ) -> Response {
     let (reply, result) = QueuedPromptEditReply::new();
     let command = RemoteCommand::EditQueuedPrompt {

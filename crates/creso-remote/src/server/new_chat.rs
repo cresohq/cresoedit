@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use creso_agents::ProviderId;
 use serde_json::json;
 
-use super::{AppRouterState, SignedIn, dispatch_command, shutting_down_response};
+use super::{AppRouterState, SignedIn, SignedJson, dispatch_command, shutting_down_response};
 
 #[cfg(test)]
 mod tests;
@@ -21,9 +21,8 @@ const MODELS_TIMEOUT: Duration = Duration::from_secs(45);
 
 pub(super) async fn handle_create_chat(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path(workspace_id): Path<String>,
-    Json(req): Json<CreateChatRequest>,
+    SignedJson(req): SignedJson<CreateChatRequest>,
 ) -> Response {
     dispatch_command(
         &state.bridge,

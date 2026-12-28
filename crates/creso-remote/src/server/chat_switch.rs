@@ -12,7 +12,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde_json::json;
 
-use super::{AppRouterState, SignedIn, not_found_response, shutting_down_response};
+use super::{AppRouterState, SignedJson, not_found_response, shutting_down_response};
 use crate::protocol::{
     ChatSwitchReply, RemoteCommand, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
@@ -35,9 +35,8 @@ pub(super) fn routes() -> Router<Arc<AppRouterState>> {
 
 async fn handle_switch_account(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SwitchChatAccountRequest>,
+    SignedJson(req): SignedJson<SwitchChatAccountRequest>,
 ) -> Response {
     let switch = match req.validate() {
         Ok(switch) => switch,
@@ -58,9 +57,8 @@ async fn handle_switch_account(
 
 async fn handle_switch_provider(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<SwitchChatProviderRequest>,
+    SignedJson(req): SignedJson<SwitchChatProviderRequest>,
 ) -> Response {
     run_switch(&state, &workspace_id, &chat_id, |reply| {
         RemoteCommand::SwitchChatProvider {

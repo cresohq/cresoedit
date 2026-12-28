@@ -8,16 +8,15 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
-use super::{AppRouterState, SignedIn, dispatch_command, not_found_response};
+use super::{AppRouterState, SignedIn, SignedJson, dispatch_command, not_found_response};
 use crate::protocol::{RemoteCommand, StopBackgroundTaskRequest};
 
 /// Sends the same stop request as the desktop strip's Stop button. The task leaves the chat when
 /// the agent reports it stopped.
 pub(super) async fn handle_stop_background_task(
     State(state): State<Arc<AppRouterState>>,
-    _: SignedIn,
     Path((workspace_id, chat_id)): Path<(String, String)>,
-    Json(req): Json<StopBackgroundTaskRequest>,
+    SignedJson(req): SignedJson<StopBackgroundTaskRequest>,
 ) -> Response {
     let Some(detail) = state.bridge.active_chat_detail(&workspace_id, &chat_id) else {
         return not_found_response("Chat not found");
