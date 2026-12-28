@@ -477,7 +477,11 @@ fn write_answer(output: &mut impl Write, id: u64, reply: Reply) -> io::Result<()
                 "The extension reported an error".clone_into(&mut message);
             }
             if message.len() > MAX_MESSAGE {
-                message.truncate(message.floor_char_boundary(MAX_MESSAGE));
+                let mut end = MAX_MESSAGE;
+                while !message.is_char_boundary(end) {
+                    end -= 1;
+                }
+                message.truncate(end);
             }
             ExtensionMessage::Error { id, message }
         }
