@@ -29,6 +29,8 @@ pub(crate) struct ChatOptions {
     pub(crate) profile: Option<String>,
     /// Requested model ID (`--model <id>`).
     pub(crate) model: Option<String>,
+    /// Force plain-text line mode instead of the interactive TUI.
+    pub(crate) plain: bool,
 }
 
 /// Error returned when CLI arguments are invalid.
@@ -100,6 +102,7 @@ where
                 let value = next_value(&mut iter, "--model")?;
                 opts.model = Some(value);
             }
+            "--plain" => opts.plain = true,
             other => {
                 if let Some(value) = other.strip_prefix("--provider=") {
                     opts.provider = Some(parse_provider(value)?);
@@ -173,9 +176,13 @@ Options:
       --provider <id>    Provider ID to start (e.g. codex, claude, cursor, antigravity)
       --profile <name>   Account profile ID or label (read-only lookup)
       --model <id>       Model ID override for the session
+      --plain            Use plain-text output instead of the interactive TUI
 
 Interactive commands:
   /cancel                Cancel the active turn (and deny any pending prompt)
+  /clear                 Clear the transcript view
+  /thinking              Toggle thinking block visibility (Ctrl+T)
+  /help                  Show shortcuts and commands
   /quit, /exit           Exit cleanly"
 }
 

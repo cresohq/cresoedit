@@ -94,6 +94,7 @@ fn launch_spec_always_forces_ask_approval_mode() -> Result<(), Box<dyn std::erro
         provider: Some(ProviderId::Codex),
         profile: None,
         model: Some(String::from("gpt-5.4")),
+        plain: false,
     };
     let spec = resolve_launch_spec(&opts, &config, dir.path())?;
     assert_eq!(spec.approval_mode, ApprovalMode::Ask);

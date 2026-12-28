@@ -41,6 +41,7 @@ fn chat_options_support_space_and_equals_forms() {
             provider: Some(ProviderId::Codex),
             profile: Some(String::from("work")),
             model: Some(String::from("gpt-5.4")),
+            plain: false,
         }))
     );
     assert_eq!(
@@ -48,11 +49,13 @@ fn chat_options_support_space_and_equals_forms() {
             "--provider=claude-code",
             "--profile=personal",
             "--model=sonnet",
+            "--plain",
         ]),
         Ok(CliAction::Chat(ChatOptions {
             provider: Some(ProviderId::Claude),
             profile: Some(String::from("personal")),
             model: Some(String::from("sonnet")),
+            plain: true,
         }))
     );
 }
