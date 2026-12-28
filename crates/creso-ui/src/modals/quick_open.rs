@@ -122,7 +122,6 @@ impl CresoWorkspace {
                     index
                         .search_symbols(filter, QUICK_OPEN_LIMIT)
                         .into_iter()
-                        .cloned()
                         .map(|symbol| QuickOpenItem::Symbol {
                             symbol,
                             in_current_file: false,

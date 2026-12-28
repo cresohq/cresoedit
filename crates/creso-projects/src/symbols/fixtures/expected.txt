@@ -1,0 +1,269 @@
+search "" 12
+  Cart Class TypeScript web/cart.ts:3:22 None None `export default class Cart<T extends Item> {`
+  Item Interface TypeScript web/item.ts:1:18 None None `export interface Item { price: number; }`
+  Order Class Php php/Models/Order.php:6:7 Some("App\\Models\\Order") None `class Order implements HasTotal`
+  Server Struct Go server/main.go:3:6 None None `type Server struct {`
+  Outgoing Class Kotlin phone/Composer.kt:16:7 None None `class Outgoing(val text: String, val images: List<AttachedImage>)`
+  Composer Class Kotlin phone/Composer.kt:19:7 None None `class Composer(draft: String = "") {`
+  HasTotal Interface Php php/Models/Order.php:4:11 Some("App\\Models\\HasTotal") None `interface HasTotal { public function total(): int; }`
+  CartKind Enum TypeScript web/item.ts:3:13 None None `export enum CartKind { Small, Large }`
+  Candidate Struct Rust src/symbols/completion.rs:33:8 None None `struct Candidate<'a> {`
+  OrderService Class Php php/Services/OrderService.php:7:13 Some("App\\Services\\OrderService") None `final class OrderService extends BaseService`
+  OrderController Class Php php/Controllers/OrderController.php:7:7 Some("App\\Controllers\\OrderController") None `class OrderController`
+  SymbolCompletion Struct Rust src/symbols/completion.rs:21:12 None None `pub struct SymbolCompletion {`
+search "" 18446744073709551615
+  Cart Class TypeScript web/cart.ts:3:22 None None `export default class Cart<T extends Item> {`
+  Item Interface TypeScript web/item.ts:1:18 None None `export interface Item { price: number; }`
+  Order Class Php php/Models/Order.php:6:7 Some("App\\Models\\Order") None `class Order implements HasTotal`
+  Server Struct Go server/main.go:3:6 None None `type Server struct {`
+  Outgoing Class Kotlin phone/Composer.kt:16:7 None None `class Outgoing(val text: String, val images: List<AttachedImage>)`
+  Composer Class Kotlin phone/Composer.kt:19:7 None None `class Composer(draft: String = "") {`
+  HasTotal Interface Php php/Models/Order.php:4:11 Some("App\\Models\\HasTotal") None `interface HasTotal { public function total(): int; }`
+  CartKind Enum TypeScript web/item.ts:3:13 None None `export enum CartKind { Small, Large }`
+  Candidate Struct Rust src/symbols/completion.rs:33:8 None None `struct Candidate<'a> {`
+  OrderService Class Php php/Services/OrderService.php:7:13 Some("App\\Services\\OrderService") None `final class OrderService extends BaseService`
+  OrderController Class Php php/Controllers/OrderController.php:7:7 Some("App\\Controllers\\OrderController") None `class OrderController`
+  SymbolCompletion Struct Rust src/symbols/completion.rs:21:12 None None `pub struct SymbolCompletion {`
+  SymbolIndexChanges Struct Rust src/symbols/incremental.rs:26:12 None None `pub struct SymbolIndexChanges {`
+  el Function JavaScript web/theme_picker.js:6:10 None None `function el(tag, className = "", text = "") {`
+  add Method Rust src/symbols/completion.rs:124:8 None Some("Candidate") `fn add(&mut self, sym: &'a SymbolDef) {`
+  add Method TypeScript web/cart.ts:5:3 None Some("Cart") `add(item: Item): void { this.items.push(item); }`
+  sum Function TypeScript web/cart.ts:8:14 None None `export const sum = (items: Item[]) => items.reduce((a, b) => a + b.price, 0);`
+  edit Function Kotlin phone/Composer.kt:42:9 None None `fun edit(typed: String, now: Instant) {`
+  peek Function Kotlin phone/Composer.kt:54:9 None None `fun peek() = Outgoing(text.trim(), images.toList())`
+  take Function Kotlin phone/Composer.kt:57:9 None None `fun take(): Outgoing {`
+  main Function Python scripts/prune.py:45:5 None None `def main() -> None:`
+  main Function Go server/main.go:10:6 None None `func main() {`
+  store Method Php php/Controllers/OrderController.php:9:21 Some("App\\Controllers\\OrderController::store") Some("OrderController") `public function store(Orders $service, Order $order): void`
+  total Method Php php/Models/Order.php:8:21 Some("App\\Models\\Order::total") Some("Order") `public function total(): int { return 0; }`
+  build Function Shell server/build.sh:1:10 None None `function build {`
+  start Function Shell server/build.sh:4:10 None None `function start { build; }`
+  Start Method Go server/main.go:6:18 None Some("Server") `func (s *Server) Start() error {`
+  tests Module Rust src/symbols/completion.rs:176:5 None None `mod tests;`
+  tests Module Rust src/symbols/incremental.rs:125:5 None None `mod tests;`
+  total Method TypeScript web/cart.ts:6:3 None Some("Cart") `total(): number { return sum(this.items); }`
+  attach Function Kotlin phone/Composer.kt:48:9 None None `fun attach(incoming: List<AttachedImage>): String? {`
+  restore Function Kotlin phone/Composer.kt:66:9 None None `fun restore(outgoing: Outgoing) {`
+  validate Method Php php/Controllers/OrderController.php:17:24 Some("App\\Controllers\\OrderController::validate") Some("OrderController") `protected function validate(): void {}`
+  validate Method Php php/Services/OrderService.php:17:22 Some("App\\Services\\OrderService::validate") Some("OrderService") `private function validate(Order $order): void {}`
+  modified Function Python scripts/prune.py:26:5 None None `def modified(unit: Path) -> float:`
+  outdated Function Python scripts/prune.py:31:5 None None `def outdated(tree: Path, before: float) -> list[Path]:`
+  copyText Function JavaScript web/clipboard.js:10:23 None None `export async function copyText(text, env = globalThis) {`
+  themeRow Function JavaScript web/theme_picker.js:13:10 None None `function themeRow(theme, { chosenId, desktopId, onPick }) {`
+  MAX_ITEMS Const Php php/Services/OrderService.php:9:18 None Some("OrderService") `public const MAX_ITEMS = 20;`
+  CartState Type TypeScript web/cart.ts:9:13 None None `export type CartState = 'open' | 'closed';`
+  parseItem Function TypeScript web/item.ts:2:17 None None `export function parseItem(text: string): Item { return JSON.parse(text); }`
+  legacyCopy Function JavaScript web/clipboard.js:27:17 None None `export function legacyCopy(text, doc) {`
+  createOrder Method Php php/Models/Order.php:9:28 Some("App\\Models\\Order::createOrder") Some("Order") `public static function createOrder(): self { return new self(); }`
+  createOrder Method Php php/Services/OrderService.php:11:21 Some("App\\Services\\OrderService::createOrder") Some("OrderService") `public function createOrder(Order $order, string $note = 'für später – mit einer sehr langen Vorgabe, damit die Zeile ge…`
+  offers_kind Function Rust src/symbols/completion.rs:162:10 None None `const fn offers_kind(kind: SymbolKind) -> bool {`
+  order_helper Function Php php/Services/OrderService.php:20:10 Some("App\\Services\\order_helper") None `function order_helper(): void {}`
+  update_files Method Rust src/symbols/incremental.rs:42:12 None Some("SymbolIndex") `pub fn update_files(&mut self, paths: &[PathBuf]) {`
+  scan_changes Method Rust src/symbols/incremental.rs:52:12 None Some("SymbolIndex") `pub fn scan_changes(&self, paths: &[PathBuf]) -> SymbolIndexChanges {`
+  add_candidate Function Rust src/symbols/completion.rs:135:4 None None `fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: &'a SymbolDef) {`
+  to_completion Function Rust src/symbols/completion.rs:145:4 None None `fn to_completion(candidate: &Candidate<'_>) -> SymbolCompletion {`
+  offers_symbol Function Rust src/symbols/completion.rs:155:4 None None `fn offers_symbol(sym: &SymbolDef, language: LanguageId) -> bool {`
+  apply_changes Method Rust src/symbols/incremental.rs:80:12 None Some("SymbolIndex") `pub fn apply_changes(&mut self, changes: SymbolIndexChanges) {`
+  language_family Function Rust src/symbols/completion.rs:167:10 None None `const fn language_family(language: LanguageId) -> LanguageId {`
+  complete_symbols Method Rust src/symbols/completion.rs:48:12 None Some("SymbolIndex") `pub fn complete_symbols(`
+  affects_composer Method Rust src/symbols/incremental.rs:110:8 None Some("SymbolIndex") `fn affects_composer(&self, path: &Path) -> bool {`
+  is_composer_file Function Rust src/symbols/incremental.rs:118:4 None None `fn is_composer_file(path: &Path) -> bool {`
+  symbol_completion Function Rust src/symbols/completion.rs:101:12 None None `pub fn symbol_completion(&self, name: &str, language: LanguageId) -> Option<SymbolCompletion> {`
+  COMPOSER_FILE_NAMES Const Rust src/symbols/incremental.rs:18:7 None None `const COMPOSER_FILE_NAMES: [&str; 3] = [`
+  MAX_SYMBOL_COMPLETION_SCAN Const Rust src/symbols/completion.rs:17:11 None None `pub const MAX_SYMBOL_COMPLETION_SCAN: usize = 65_536;`
+  MAX_SYMBOL_COMPLETION_NAMES Const Rust src/symbols/completion.rs:15:11 None None `pub const MAX_SYMBOL_COMPLETION_NAMES: usize = 2048;`
+search "order" 50
+  Order Class Php php/Models/Order.php:6:7 Some("App\\Models\\Order") None `class Order implements HasTotal`
+  OrderService Class Php php/Services/OrderService.php:7:13 Some("App\\Services\\OrderService") None `final class OrderService extends BaseService`
+  order_helper Function Php php/Services/OrderService.php:20:10 Some("App\\Services\\order_helper") None `function order_helper(): void {}`
+  OrderController Class Php php/Controllers/OrderController.php:7:7 Some("App\\Controllers\\OrderController") None `class OrderController`
+  createOrder Method Php php/Models/Order.php:9:28 Some("App\\Models\\Order::createOrder") Some("Order") `public static function createOrder(): self { return new self(); }`
+  createOrder Method Php php/Services/OrderService.php:11:21 Some("App\\Services\\OrderService::createOrder") Some("OrderService") `public function createOrder(Order $order, string $note = 'für später – mit einer sehr langen Vorgabe, damit die Zeile ge…`
+  store Method Php php/Controllers/OrderController.php:9:21 Some("App\\Controllers\\OrderController::store") Some("OrderController") `public function store(Orders $service, Order $order): void`
+  total Method Php php/Models/Order.php:8:21 Some("App\\Models\\Order::total") Some("Order") `public function total(): int { return 0; }`
+  validate Method Php php/Controllers/OrderController.php:17:24 Some("App\\Controllers\\OrderController::validate") Some("OrderController") `protected function validate(): void {}`
+  validate Method Php php/Services/OrderService.php:17:22 Some("App\\Services\\OrderService::validate") Some("OrderService") `private function validate(Order $order): void {}`
+search " ORDER " 3
+  Order Class Php php/Models/Order.php:6:7 Some("App\\Models\\Order") None `class Order implements HasTotal`
+  OrderService Class Php php/Services/OrderService.php:7:13 Some("App\\Services\\OrderService") None `final class OrderService extends BaseService`
+  order_helper Function Php php/Services/OrderService.php:20:10 Some("App\\Services\\order_helper") None `function order_helper(): void {}`
+search "services\\" 50
+  validate Method Php php/Services/OrderService.php:17:22 Some("App\\Services\\OrderService::validate") Some("OrderService") `private function validate(Order $order): void {}`
+  createOrder Method Php php/Services/OrderService.php:11:21 Some("App\\Services\\OrderService::createOrder") Some("OrderService") `public function createOrder(Order $order, string $note = 'für später – mit einer sehr langen Vorgabe, damit die Zeile ge…`
+  OrderService Class Php php/Services/OrderService.php:7:13 Some("App\\Services\\OrderService") None `final class OrderService extends BaseService`
+  order_helper Function Php php/Services/OrderService.php:20:10 Some("App\\Services\\order_helper") None `function order_helper(): void {}`
+search "a" 25
+  add Method Rust src/symbols/completion.rs:124:8 None Some("Candidate") `fn add(&mut self, sym: &'a SymbolDef) {`
+  add Method TypeScript web/cart.ts:5:3 None Some("Cart") `add(item: Item): void { this.items.push(item); }`
+  attach Function Kotlin phone/Composer.kt:48:9 None None `fun attach(incoming: List<AttachedImage>): String? {`
+  add_candidate Function Rust src/symbols/completion.rs:135:4 None None `fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: &'a SymbolDef) {`
+  apply_changes Method Rust src/symbols/incremental.rs:80:12 None Some("SymbolIndex") `pub fn apply_changes(&mut self, changes: SymbolIndexChanges) {`
+  affects_composer Method Rust src/symbols/incremental.rs:110:8 None Some("SymbolIndex") `fn affects_composer(&self, path: &Path) -> bool {`
+  take Function Kotlin phone/Composer.kt:57:9 None None `fun take(): Outgoing {`
+  main Function Python scripts/prune.py:45:5 None None `def main() -> None:`
+  main Function Go server/main.go:10:6 None None `func main() {`
+  Cart Class TypeScript web/cart.ts:3:22 None None `export default class Cart<T extends Item> {`
+  total Method Php php/Models/Order.php:8:21 Some("App\\Models\\Order::total") Some("Order") `public function total(): int { return 0; }`
+  start Function Shell server/build.sh:4:10 None None `function start { build; }`
+  Start Method Go server/main.go:6:18 None Some("Server") `func (s *Server) Start() error {`
+  total Method TypeScript web/cart.ts:6:3 None Some("Cart") `total(): number { return sum(this.items); }`
+  validate Method Php php/Controllers/OrderController.php:17:24 Some("App\\Controllers\\OrderController::validate") Some("OrderController") `protected function validate(): void {}`
+  HasTotal Interface Php php/Models/Order.php:4:11 Some("App\\Models\\HasTotal") None `interface HasTotal { public function total(): int; }`
+  validate Method Php php/Services/OrderService.php:17:22 Some("App\\Services\\OrderService::validate") Some("OrderService") `private function validate(Order $order): void {}`
+  outdated Function Python scripts/prune.py:31:5 None None `def outdated(tree: Path, before: float) -> list[Path]:`
+  CartKind Enum TypeScript web/item.ts:3:13 None None `export enum CartKind { Small, Large }`
+  MAX_ITEMS Const Php php/Services/OrderService.php:9:18 None Some("OrderService") `public const MAX_ITEMS = 20;`
+  Candidate Struct Rust src/symbols/completion.rs:33:8 None None `struct Candidate<'a> {`
+  CartState Type TypeScript web/cart.ts:9:13 None None `export type CartState = 'open' | 'closed';`
+  parseItem Function TypeScript web/item.ts:2:17 None None `export function parseItem(text: string): Item { return JSON.parse(text); }`
+  legacyCopy Function JavaScript web/clipboard.js:27:17 None None `export function legacyCopy(text, doc) {`
+  createOrder Method Php php/Models/Order.php:9:28 Some("App\\Models\\Order::createOrder") Some("Order") `public static function createOrder(): self { return new self(); }`
+search "ü" 5
+search "nothing_like_this" 5
+complete "o" Rust
+  offers_kind Function src/symbols/completion.rs +0
+  offers_symbol Function src/symbols/completion.rs +0
+complete "o" Php
+  order_helper Function php/Services/OrderService.php +0
+  Order Class php/Models/Order.php +0
+  OrderService Class php/Services/OrderService.php +0
+  OrderController Class php/Controllers/OrderController.php +0
+complete "o" Tsx
+complete "o" Markdown
+  outdated Function scripts/prune.py +0
+  offers_kind Function src/symbols/completion.rs +0
+  order_helper Function php/Services/OrderService.php +0
+  offers_symbol Function src/symbols/completion.rs +0
+  Order Class php/Models/Order.php +0
+  Outgoing Class phone/Composer.kt +0
+  OrderService Class php/Services/OrderService.php +0
+  OrderController Class php/Controllers/OrderController.php +0
+complete "Or" Rust
+complete "Or" Php
+  Order Class php/Models/Order.php +0
+  OrderService Class php/Services/OrderService.php +0
+  OrderController Class php/Controllers/OrderController.php +0
+  order_helper Function php/Services/OrderService.php +0
+complete "Or" Tsx
+complete "Or" Markdown
+  Order Class php/Models/Order.php +0
+  OrderService Class php/Services/OrderService.php +0
+  OrderController Class php/Controllers/OrderController.php +0
+  order_helper Function php/Services/OrderService.php +0
+complete "c" Rust
+  Candidate Struct src/symbols/completion.rs +0
+  COMPOSER_FILE_NAMES Const src/symbols/incremental.rs +0
+complete "c" Php
+complete "c" Tsx
+  copyText Function web/clipboard.js +0
+  Cart Class web/cart.ts +0
+  CartKind Enum web/item.ts +0
+  CartState Type web/cart.ts +0
+complete "c" Markdown
+  copyText Function web/clipboard.js +0
+  Cart Class web/cart.ts +0
+  CartKind Enum web/item.ts +0
+  Composer Class phone/Composer.kt +0
+  Candidate Struct src/symbols/completion.rs +0
+  CartState Type web/cart.ts +0
+  COMPOSER_FILE_NAMES Const src/symbols/incremental.rs +0
+complete "S" Rust
+  SymbolCompletion Struct src/symbols/completion.rs +0
+  SymbolIndexChanges Struct src/symbols/incremental.rs +0
+  symbol_completion Function src/symbols/completion.rs +0
+complete "S" Php
+complete "S" Tsx
+  sum Function web/cart.ts +0
+complete "S" Markdown
+  Server Struct server/main.go +0
+  SymbolCompletion Struct src/symbols/completion.rs +0
+  SymbolIndexChanges Struct src/symbols/incremental.rs +0
+  sum Function web/cart.ts +0
+  start Function server/build.sh +0
+  symbol_completion Function src/symbols/completion.rs +0
+complete "st" Rust
+complete "st" Php
+complete "st" Tsx
+complete "st" Markdown
+  start Function server/build.sh +0
+complete "MAX_" Rust
+  MAX_SYMBOL_COMPLETION_SCAN Const src/symbols/completion.rs +0
+  MAX_SYMBOL_COMPLETION_NAMES Const src/symbols/completion.rs +0
+complete "MAX_" Php
+  MAX_ITEMS Const php/Services/OrderService.php +0
+complete "MAX_" Tsx
+complete "MAX_" Markdown
+  MAX_ITEMS Const php/Services/OrderService.php +0
+  MAX_SYMBOL_COMPLETION_SCAN Const src/symbols/completion.rs +0
+  MAX_SYMBOL_COMPLETION_NAMES Const src/symbols/completion.rs +0
+complete "K" Rust
+complete "K" Php
+complete "K" Tsx
+complete "K" Markdown
+complete "ü" Rust
+complete "ü" Php
+complete "ü" Tsx
+complete "ü" Markdown
+definitions in src/symbols/incremental.rs
+  479 Some("scan_changes") -> src/symbols/incremental.rs:52:12 scan_changes Method 1610 `pub fn scan_changes(&self, paths: &[PathBuf]) -> SymbolIndexChanges {`
+  607 Some("apply_changes") -> src/symbols/incremental.rs:80:12 apply_changes Method 1610 `pub fn apply_changes(&mut self, changes: SymbolIndexChanges) {`
+  2437 Some("affects_composer") -> src/symbols/incremental.rs:110:8 affects_composer Method 1610 `fn affects_composer(&self, path: &Path) -> bool {`
+  2641 Some("is_composer_file") -> src/symbols/incremental.rs:118:4 is_composer_file Function 640 `fn is_composer_file(path: &Path) -> bool {`
+  4810 Some("tests") -> src/symbols/completion.rs:176:5 tests Module 290 `mod tests;`
+definitions in src/symbols/completion.rs
+  216 Some("MAX_SYMBOL_COMPLETION_NAMES") -> src/symbols/completion.rs:15:11 MAX_SYMBOL_COMPLETION_NAMES Const 640 `pub const MAX_SYMBOL_COMPLETION_NAMES: usize = 2048;`
+  276 Some("MAX_SYMBOL_COMPLETION_SCAN") -> src/symbols/completion.rs:17:11 MAX_SYMBOL_COMPLETION_SCAN Const 640 `pub const MAX_SYMBOL_COMPLETION_SCAN: usize = 65_536;`
+  3186 Some("offers_symbol") -> src/symbols/completion.rs:155:4 offers_symbol Function 640 `fn offers_symbol(sym: &SymbolDef, language: LanguageId) -> bool {`
+  3281 Some("add_candidate") -> src/symbols/completion.rs:135:4 add_candidate Function 640 `fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: &'a SymbolDef) {`
+  3821 Some("to_completion") -> src/symbols/completion.rs:145:4 to_completion Function 640 `fn to_completion(candidate: &Candidate<'_>) -> SymbolCompletion {`
+  4385 Some("add") -> src/symbols/completion.rs:124:8 add Method 760 `fn add(&mut self, sym: &'a SymbolDef) {`
+  5854 Some("offers_kind") -> src/symbols/completion.rs:162:10 offers_kind Function 640 `const fn offers_kind(kind: SymbolKind) -> bool {`
+  5943 Some("language_family") -> src/symbols/completion.rs:167:10 language_family Function 640 `const fn language_family(language: LanguageId) -> LanguageId {`
+  6551 Some("tests") -> src/symbols/incremental.rs:125:5 tests Module 290 `mod tests;`
+definitions in phone/Composer.kt
+  18 Some("edit") -> phone/Composer.kt:42:9 edit Function 640 `fun edit(typed: String, now: Instant) {`
+definitions in web/clipboard.js
+  712 Some("legacyCopy") -> web/clipboard.js:27:17 legacyCopy Function 640 `export function legacyCopy(text, doc) {`
+definitions in true;
+definitions in web/theme_picker.js
+definitions in chosenId ? " active" : ""}`);
+definitions in desktopId) row.append(el("span", "theme-row-tag", "Desktop"));
+definitions in null) {
+definitions in scripts/prune.py
+  33 Some("outdated") -> scripts/prune.py:31:5 outdated Function 640 `def outdated(tree: Path, before: float) -> list[Path]:`
+definitions in composer.json
+definitions in php/Services/OrderService.php
+  31 Some("App\\Models\\Order") -> php/Models/Order.php:6:7 Order Class 1600 `class Order implements HasTotal`
+  39 Some("App\\Models\\Order") -> php/Models/Order.php:6:7 Order Class 1600 `class Order implements HasTotal`
+  46 Some("App\\Models\\Order") -> php/Models/Order.php:6:7 Order Class 1600 `class Order implements HasTotal`
+  113 Some("OrderService") -> php/Services/OrderService.php:7:13 OrderService Class 1400 `final class OrderService extends BaseService`
+  202 Some("createOrder") -> php/Models/Order.php:9:28 createOrder Method 460 `public static function createOrder(): self { return new self(); }`
+  221 Some("$order") -> php/Models/Order.php:6:7 Order Class 1500 `class Order implements HasTotal`
+  368 Some("validate") -> php/Services/OrderService.php:17:22 validate Method 2060 `private function validate(Order $order): void {}` -> php/Controllers/OrderController.php:17:24 validate Method 260 `protected function validate(): void {}`
+  409 Some("total") -> php/Models/Order.php:8:21 total Method 1300 `public function total(): int { return 0; }`
+definitions in php/Models/Order.php
+  66 Some("total") -> php/Models/Order.php:8:21 total Method 1090 `public function total(): int { return 0; }`
+  89 Some("Order") -> php/Models/Order.php:6:7 Order Class 1400 `class Order implements HasTotal`
+  191 Some("createOrder") -> php/Services/OrderService.php:11:21 createOrder Method 140 `public function createOrder(Order $order, string $note = 'für später – mit einer sehr langen Vorgabe, damit die Zeile ge…`
+definitions in php/Controllers/OrderController.php
+  34 Some("App\\Services\\OrderService as Orders") -> php/Services/OrderService.php:7:13 OrderService Class 1600 `final class OrderService extends BaseService`
+  42 Some("App\\Services\\OrderService as Orders") -> php/Services/OrderService.php:7:13 OrderService Class 1600 `final class OrderService extends BaseService`
+  51 Some("App\\Services\\OrderService as Orders") -> php/Services/OrderService.php:7:13 OrderService Class 1600 `final class OrderService extends BaseService`
+  64 Some("App\\Services\\OrderService as Orders") -> php/Services/OrderService.php:7:13 OrderService Class 1600 `final class OrderService extends BaseService`
+  67 Some("App\\Services\\OrderService as Orders") -> php/Services/OrderService.php:7:13 OrderService Class 1600 `final class OrderService extends BaseService`
+  83 Some("App\\Models\\Order") -> php/Models/Order.php:6:7 Order Class 1600 `class Order implements HasTotal`
+  90 Some("App\\Models\\Order") -> php/Models/Order.php:6:7 Order Class 1600 `class Order implements HasTotal`
+  104 Some("OrderController") -> php/Controllers/OrderController.php:7:7 OrderController Class 1400 `class OrderController`
+  156 Some("$service") -> php/Services/OrderService.php:7:13 OrderService Class 1500 `final class OrderService extends BaseService`
+  172 Some("$order") -> php/Models/Order.php:6:7 Order Class 1500 `class Order implements HasTotal`
+  209 Some("createOrder") -> php/Services/OrderService.php:11:21 createOrder Method 1300 `public function createOrder(Order $order, string $note = 'für später – mit einer sehr langen Vorgabe, damit die Zeile ge…`
+  245 Some("validate") -> php/Controllers/OrderController.php:17:24 validate Method 2060 `protected function validate(): void {}` -> php/Services/OrderService.php:17:22 validate Method 580 `private function validate(Order $order): void {}`
+  295 Some("order_helper") -> php/Services/OrderService.php:20:10 order_helper Function 460 `function order_helper(): void {}`
+definitions in web/cart.ts
+  9 Some("Item") -> web/item.ts:1:18 Item Interface 690 `export interface Item { price: number; }`
+  24 Some("./item") -> web/./item.ts:1:1 item.ts Module 1450 `Open file ./item`
+  184 Some("sum") -> web/cart.ts:8:14 sum Function 640 `export const sum = (items: Item[]) => items.reduce((a, b) => a + b.price, 0);`
+definitions in web/item.ts
+definitions in server/main.go
+  8 Some("main") -> server/main.go:10:6 main Function 640 `func main() {`
+definitions in server/build.sh

@@ -7,37 +7,52 @@ use creso_core::LanguageId;
 
 use super::{SymbolDef, SymbolKind};
 
-#[derive(Clone, Copy)]
-struct FileMeta<'a> {
-    path: &'a Arc<Path>,
-    relative_path: &'a Arc<str>,
-    language: LanguageId,
+mod js;
+mod php;
+
+use js::extract_js_ts_symbols;
+use php::extract_php_symbols;
+
+/// One definition as the extractors find it, borrowed from the source text.
+pub(super) struct RawSymbol<'a> {
+    pub(super) name: &'a str,
+    pub(super) qualified_name: Option<&'a str>,
+    pub(super) kind: SymbolKind,
+    pub(super) line: usize,
+    pub(super) column: usize,
+    /// Trimmed line, up to [`MAX_SIGNATURE_CHARS`].
+    pub(super) signature: &'a str,
+    /// Whether the line goes on after `signature`, which is shown as `…`.
+    pub(super) signature_cut: bool,
+    pub(super) container: Option<&'a str>,
 }
 
-impl FileMeta<'_> {
-    fn symbol(
-        self,
-        line: usize,
-        raw_line: &str,
-        name: &str,
-        kind: SymbolKind,
-        qualified_name: Option<String>,
-        container: Option<String>,
-    ) -> SymbolDef {
-        let column = find_ident_column(raw_line, name).unwrap_or(1);
-        let signature = truncate_signature(raw_line.trim(), 120);
-        SymbolDef {
-            name: name.to_owned(),
-            qualified_name,
-            kind,
-            path: Arc::clone(self.path),
-            relative_path: Arc::clone(self.relative_path),
-            line,
-            column,
-            signature,
-            language: self.language,
-            container,
-        }
+type Emit<'e> = &'e mut dyn FnMut(RawSymbol<'_>);
+
+/// Longest signature preview, in characters.
+const MAX_SIGNATURE_CHARS: usize = 120;
+
+fn raw_symbol<'a>(
+    line: usize,
+    raw_line: &'a str,
+    name: &'a str,
+    kind: SymbolKind,
+    qualified_name: Option<&'a str>,
+    container: Option<&'a str>,
+) -> RawSymbol<'a> {
+    let trimmed = raw_line.trim();
+    let cut = trimmed.char_indices().nth(MAX_SIGNATURE_CHARS);
+    RawSymbol {
+        name,
+        qualified_name,
+        kind,
+        line,
+        column: find_ident_column(raw_line, name).unwrap_or(1),
+        signature: cut
+            .and_then(|(end, _)| trimmed.get(..end))
+            .unwrap_or(trimmed),
+        signature_cut: cut.is_some(),
+        container,
     }
 }
 
@@ -50,21 +65,39 @@ pub fn extract_file_symbols(
     language: LanguageId,
     source: &str,
 ) -> Vec<SymbolDef> {
-    let meta = FileMeta {
-        path: &Arc::from(path),
-        relative_path: &Arc::from(relative_path),
-        language,
-    };
+    let path: Arc<Path> = Arc::from(path);
+    let relative_path: Arc<str> = Arc::from(relative_path);
+    let mut out = Vec::new();
+    extract_symbols(language, source, &mut |symbol| {
+        let cut = if symbol.signature_cut { "…" } else { "" };
+        out.push(SymbolDef {
+            name: symbol.name.to_owned(),
+            qualified_name: symbol.qualified_name.map(str::to_owned),
+            kind: symbol.kind,
+            path: Arc::clone(&path),
+            relative_path: Arc::clone(&relative_path),
+            line: symbol.line,
+            column: symbol.column,
+            signature: format!("{}{cut}", symbol.signature),
+            language,
+            container: symbol.container.map(str::to_owned),
+        });
+    });
+    out
+}
+
+/// Reports every definition in `source` in the order of its lines, at most one per line.
+pub(super) fn extract_symbols(language: LanguageId, source: &str, out: Emit<'_>) {
     match language {
-        LanguageId::Php => extract_php_symbols(meta, source),
-        LanguageId::Rust => extract_rust_symbols(meta, source),
+        LanguageId::Php => extract_php_symbols(source, out),
+        LanguageId::Rust => extract_rust_symbols(source, out),
         LanguageId::TypeScript | LanguageId::Tsx | LanguageId::JavaScript | LanguageId::Jsx => {
-            extract_js_ts_symbols(meta, source)
+            extract_js_ts_symbols(source, out);
         }
-        LanguageId::Python => extract_python_symbols(meta, source),
-        LanguageId::Go => extract_go_symbols(meta, source),
-        _ if super::is_symbol_indexable_language(language) => extract_generic_symbols(meta, source),
-        _ => Vec::new(),
+        LanguageId::Python => extract_python_symbols(source, out),
+        LanguageId::Go => extract_go_symbols(source, out),
+        _ if super::is_symbol_indexable_language(language) => extract_generic_symbols(source, out),
+        _ => {}
     }
 }
 
@@ -107,13 +140,6 @@ pub fn active_symbols_at_line(symbols: &[SymbolDef], line_1based: usize) -> Vec<
         chain.push(member);
     }
     chain
-}
-
-fn truncate_signature(trimmed: &str, max_chars: usize) -> String {
-    match trimmed.char_indices().nth(max_chars) {
-        Some((end, _)) => format!("{}…", trimmed.get(..end).unwrap_or(trimmed)),
-        None => trimmed.to_owned(),
-    }
 }
 
 /// Finds the 1-based character column of identifier `name` inside `line`.
@@ -245,126 +271,9 @@ fn brace_delta(line: &str) -> isize {
     delta
 }
 
-fn extract_php_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
+fn extract_rust_symbols(source: &str, out: Emit<'_>) {
     let mut in_block_comment = false;
-    let mut namespace: Option<String> = None;
-    let mut current_container: Option<(String, isize)> = None;
-    let mut brace_depth = 0isize;
-
-    for (idx, raw_line) in source.lines().enumerate() {
-        let line_no = idx + 1;
-        let trimmed = raw_line.trim();
-        if is_comment_line(trimmed, &mut in_block_comment) {
-            continue;
-        }
-        if let Some(ns) = parse_php_namespace(trimmed) {
-            namespace = Some(ns);
-        }
-
-        let after_mods = strip_leading_words(
-            trimmed,
-            &[
-                "abstract",
-                "final",
-                "readonly",
-                "public",
-                "protected",
-                "private",
-                "static",
-            ],
-        );
-        let container_name = current_container.as_ref().map(|(name, _)| name.clone());
-
-        if let Some((kind, rest)) = strip_php_type_keyword(after_mods)
-            && let Some(name) = take_ident(rest)
-        {
-            let qualified = Some(
-                namespace
-                    .as_deref()
-                    .map_or_else(|| name.to_owned(), |ns| format!("{ns}\\{name}")),
-            );
-            out.push(meta.symbol(line_no, raw_line, name, kind, qualified, None));
-            current_container = Some((name.to_owned(), brace_depth));
-        } else if let Some(rest) = strip_keyword(after_mods, "function") {
-            let rest = rest.trim_start().trim_start_matches('&').trim_start();
-            if let Some(name) = take_ident(rest) {
-                let kind = if container_name.is_some() {
-                    SymbolKind::Method
-                } else {
-                    SymbolKind::Function
-                };
-                let qualified =
-                    php_member_fqn(namespace.as_deref(), container_name.as_deref(), name);
-                out.push(meta.symbol(line_no, raw_line, name, kind, qualified, container_name));
-            }
-        } else if let Some(rest) = strip_keyword(after_mods, "const")
-            && let Some(name) = take_ident(rest.trim_start())
-        {
-            out.push(meta.symbol(
-                line_no,
-                raw_line,
-                name,
-                SymbolKind::Const,
-                None,
-                container_name,
-            ));
-        }
-
-        brace_depth = (brace_depth + brace_delta(trimmed)).max(0);
-        if let Some((_, container_base)) = &current_container
-            && brace_depth <= *container_base
-            && trimmed.contains('}')
-        {
-            current_container = None;
-        }
-    }
-
-    out
-}
-
-fn parse_php_namespace(trimmed: &str) -> Option<String> {
-    let rest = strip_keyword(trimmed, "namespace")?;
-    let ns = rest
-        .trim_start()
-        .trim_end_matches(|c: char| c == ';' || c == '{' || c.is_whitespace())
-        .trim_start_matches('\\');
-    if ns.is_empty() {
-        None
-    } else {
-        Some(ns.to_owned())
-    }
-}
-
-fn php_member_fqn(namespace: Option<&str>, container: Option<&str>, name: &str) -> Option<String> {
-    match (namespace, container) {
-        (Some(ns), Some(cls)) => Some(format!("{ns}\\{cls}::{name}")),
-        (None, Some(cls)) => Some(format!("{cls}::{name}")),
-        (Some(ns), None) => Some(format!("{ns}\\{name}")),
-        (None, None) => None,
-    }
-}
-
-fn strip_php_type_keyword(s: &str) -> Option<(SymbolKind, &str)> {
-    if let Some(rest) = strip_keyword(s, "class") {
-        return Some((SymbolKind::Class, rest.trim_start()));
-    }
-    if let Some(rest) = strip_keyword(s, "interface") {
-        return Some((SymbolKind::Interface, rest.trim_start()));
-    }
-    if let Some(rest) = strip_keyword(s, "trait") {
-        return Some((SymbolKind::Trait, rest.trim_start()));
-    }
-    if let Some(rest) = strip_keyword(s, "enum") {
-        return Some((SymbolKind::Enum, rest.trim_start()));
-    }
-    None
-}
-
-fn extract_rust_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
-    let mut in_block_comment = false;
-    let mut current_container: Option<(String, isize)> = None;
+    let mut current_container: Option<(&str, isize)> = None;
     let mut brace_depth = 0isize;
 
     for (idx, raw_line) in source.lines().enumerate() {
@@ -386,7 +295,7 @@ fn extract_rust_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
             && let Some(name) = take_ident(rest)
         {
             let container = if kind == SymbolKind::Function {
-                current_container.as_ref().map(|(c, _)| c.clone())
+                current_container.map(|(c, _)| c)
             } else {
                 None
             };
@@ -395,20 +304,27 @@ fn extract_rust_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
             } else {
                 kind
             };
-            out.push(meta.symbol(line_no, raw_line, name, resolved_kind, None, container));
+            out(raw_symbol(
+                line_no,
+                raw_line,
+                name,
+                resolved_kind,
+                None,
+                container,
+            ));
             if matches!(kind, SymbolKind::Trait) {
-                current_container = Some((name.to_owned(), brace_depth));
+                current_container = Some((name, brace_depth));
             }
         } else if let Some(rest) = strip_keyword(after_vis, "const")
             && let Some(name) = take_ident(rest.trim_start())
         {
-            out.push(meta.symbol(
+            out(raw_symbol(
                 line_no,
                 raw_line,
                 name,
                 SymbolKind::Const,
                 None,
-                current_container.as_ref().map(|(c, _)| c.clone()),
+                current_container.map(|(c, _)| c),
             ));
         }
 
@@ -420,8 +336,6 @@ fn extract_rust_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
             current_container = None;
         }
     }
-
-    out
 }
 
 fn strip_rust_visibility(s: &str) -> &str {
@@ -441,7 +355,7 @@ fn strip_rust_visibility(s: &str) -> &str {
     trimmed
 }
 
-fn parse_rust_impl_target(s: &str) -> Option<String> {
+fn parse_rust_impl_target(s: &str) -> Option<&str> {
     let rest = strip_keyword(s, "impl")?.trim_start();
     let rest = if rest.starts_with('<') {
         skip_balanced_angles(rest)?.trim_start()
@@ -451,7 +365,7 @@ fn parse_rust_impl_target(s: &str) -> Option<String> {
     let candidate = rest.split(" for ").nth(1).map_or(rest, str::trim_start);
     let head = candidate.split(['<', '{', ' ']).next()?.trim();
     let type_name = head.rsplit("::").next()?;
-    take_ident(type_name).map(str::to_owned)
+    take_ident(type_name)
 }
 
 fn skip_balanced_angles(s: &str) -> Option<&str> {
@@ -488,123 +402,8 @@ fn strip_rust_item_keyword(s: &str) -> Option<(SymbolKind, &str)> {
     None
 }
 
-fn extract_js_ts_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
-    let mut in_block_comment = false;
-    let mut current_container: Option<(String, isize)> = None;
-    let mut brace_depth = 0isize;
-
-    for (idx, raw_line) in source.lines().enumerate() {
-        let line_no = idx + 1;
-        let trimmed = raw_line.trim();
-        if is_comment_line(trimmed, &mut in_block_comment) {
-            continue;
-        }
-
-        let after_mods = strip_leading_words(
-            trimmed,
-            &[
-                "export",
-                "default",
-                "declare",
-                "abstract",
-                "async",
-                "public",
-                "private",
-                "protected",
-                "readonly",
-                "static",
-                "override",
-            ],
-        );
-        let container = current_container.as_ref().map(|(c, _)| c.clone());
-
-        if let Some((kind, rest)) = strip_js_ts_keyword(after_mods) {
-            let rest = rest.trim_start_matches('*').trim_start();
-            if let Some(name) = take_ident(rest) {
-                out.push(meta.symbol(
-                    line_no,
-                    raw_line,
-                    name,
-                    kind,
-                    None,
-                    if kind == SymbolKind::Function {
-                        container
-                    } else {
-                        None
-                    },
-                ));
-                if matches!(kind, SymbolKind::Class | SymbolKind::Interface) {
-                    current_container = Some((name.to_owned(), brace_depth));
-                }
-            }
-        } else if let Some(rest) = strip_keyword(after_mods, "const")
-            .or_else(|| strip_keyword(after_mods, "let"))
-            .or_else(|| strip_keyword(after_mods, "var"))
-            && let Some(name) = take_ident(rest.trim_start())
-            && (trimmed.contains("=>") || trimmed.contains("function"))
-        {
-            out.push(meta.symbol(line_no, raw_line, name, SymbolKind::Function, None, None));
-        } else if container.is_some()
-            && let Some(method_name) = parse_js_class_method(after_mods)
-        {
-            out.push(meta.symbol(
-                line_no,
-                raw_line,
-                method_name,
-                SymbolKind::Method,
-                None,
-                container,
-            ));
-        }
-
-        brace_depth = (brace_depth + brace_delta(trimmed)).max(0);
-        if let Some((_, container_base)) = &current_container
-            && brace_depth <= *container_base
-            && trimmed.contains('}')
-        {
-            current_container = None;
-        }
-    }
-
-    out
-}
-
-fn strip_js_ts_keyword(s: &str) -> Option<(SymbolKind, &str)> {
-    for (kw, kind) in [
-        ("class", SymbolKind::Class),
-        ("interface", SymbolKind::Interface),
-        ("type", SymbolKind::Type),
-        ("enum", SymbolKind::Enum),
-        ("function", SymbolKind::Function),
-    ] {
-        if let Some(rest) = strip_keyword(s, kw) {
-            return Some((kind, rest.trim_start()));
-        }
-    }
-    None
-}
-
-fn parse_js_class_method(s: &str) -> Option<&str> {
-    let s = strip_leading_words(s, &["get", "set"]);
-    let name = take_ident(s)?;
-    if matches!(
-        name,
-        "if" | "for" | "while" | "switch" | "catch" | "return" | "new" | "throw" | "constructor"
-    ) {
-        return None;
-    }
-    let after = s.get(name.len()..)?.trim_start();
-    if after.starts_with('(') && (after.contains('{') || after.contains("):")) {
-        Some(name)
-    } else {
-        None
-    }
-}
-
-fn extract_python_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
-    let mut current_class: Option<(String, usize)> = None;
+fn extract_python_symbols(source: &str, out: Emit<'_>) {
+    let mut current_class: Option<(&str, usize)> = None;
 
     for (idx, raw_line) in source.lines().enumerate() {
         let line_no = idx + 1;
@@ -622,29 +421,33 @@ fn extract_python_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
         if let Some(rest) = strip_keyword(trimmed, "class")
             && let Some(name) = take_ident(rest.trim_start())
         {
-            out.push(meta.symbol(line_no, raw_line, name, SymbolKind::Class, None, None));
-            current_class = Some((name.to_owned(), indent));
+            out(raw_symbol(
+                line_no,
+                raw_line,
+                name,
+                SymbolKind::Class,
+                None,
+                None,
+            ));
+            current_class = Some((name, indent));
         } else {
             let after_async = strip_leading_words(trimmed, &["async"]);
             if let Some(rest) = strip_keyword(after_async, "def")
                 && let Some(name) = take_ident(rest.trim_start())
             {
-                let container = current_class.as_ref().map(|(c, _)| c.clone());
+                let container = current_class.map(|(c, _)| c);
                 let kind = if container.is_some() {
                     SymbolKind::Method
                 } else {
                     SymbolKind::Function
                 };
-                out.push(meta.symbol(line_no, raw_line, name, kind, None, container));
+                out(raw_symbol(line_no, raw_line, name, kind, None, container));
             }
         }
     }
-
-    out
 }
 
-fn extract_go_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
+fn extract_go_symbols(source: &str, out: Emit<'_>) {
     let mut in_block_comment = false;
 
     for (idx, raw_line) in source.lines().enumerate() {
@@ -669,7 +472,7 @@ fn extract_go_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
             } else {
                 SymbolKind::Type
             };
-            out.push(meta.symbol(line_no, raw_line, name, kind, None, None));
+            out(raw_symbol(line_no, raw_line, name, kind, None, None));
         } else if let Some(rest) = strip_keyword(trimmed, "func") {
             let rest = rest.trim_start();
             if let Some(after_open) = rest.strip_prefix('(') {
@@ -679,11 +482,10 @@ fn extract_go_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
                         .split_whitespace()
                         .last()
                         .map(|t| t.trim_start_matches('*'))
-                        .and_then(take_ident)
-                        .map(str::to_owned);
+                        .and_then(take_ident);
                     let after_recv = after_open.get(close + 1..).unwrap_or("").trim_start();
                     if let Some(name) = take_ident(after_recv) {
-                        out.push(meta.symbol(
+                        out(raw_symbol(
                             line_no,
                             raw_line,
                             name,
@@ -694,16 +496,20 @@ fn extract_go_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
                     }
                 }
             } else if let Some(name) = take_ident(rest) {
-                out.push(meta.symbol(line_no, raw_line, name, SymbolKind::Function, None, None));
+                out(raw_symbol(
+                    line_no,
+                    raw_line,
+                    name,
+                    SymbolKind::Function,
+                    None,
+                    None,
+                ));
             }
         }
     }
-
-    out
 }
 
-fn extract_generic_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
-    let mut out = Vec::new();
+fn extract_generic_symbols(source: &str, out: Emit<'_>) {
     let mut in_block_comment = false;
 
     for (idx, raw_line) in source.lines().enumerate() {
@@ -755,13 +561,11 @@ fn extract_generic_symbols(meta: FileMeta<'_>, source: &str) -> Vec<SymbolDef> {
             if let Some(rest) = strip_keyword(after_mods, kw)
                 && let Some(name) = take_ident(rest.trim_start())
             {
-                out.push(meta.symbol(line_no, raw_line, name, kind, None, None));
+                out(raw_symbol(line_no, raw_line, name, kind, None, None));
                 break;
             }
         }
     }
-
-    out
 }
 
 pub(super) fn strip_keyword<'a>(s: &'a str, kw: &str) -> Option<&'a str> {

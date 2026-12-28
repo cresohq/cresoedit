@@ -5,11 +5,11 @@
 //! [`MAX_SYMBOL_COMPLETION_SCAN`] definitions, so a key press never scans the whole index.
 
 use std::collections::HashMap;
-use std::ops::Bound;
 
 use creso_core::LanguageId;
 
-use super::{SymbolDef, SymbolIndex, SymbolKind, fold_symbol_name, is_symbol_indexable_language};
+use super::packed::SymbolView;
+use super::{SymbolIndex, SymbolKind, fold_symbol_name, is_symbol_indexable_language};
 
 /// Most distinct offered names one prefix lookup collects before ranking them.
 pub const MAX_SYMBOL_COMPLETION_NAMES: usize = 2048;
@@ -31,7 +31,7 @@ pub struct SymbolCompletion {
 
 /// Best definition seen so far for one name, plus how many definitions share the name.
 struct Candidate<'a> {
-    shown: &'a SymbolDef,
+    shown: SymbolView<'a>,
     count: usize,
 }
 
@@ -56,26 +56,21 @@ impl SymbolIndex {
         }
         let folded = fold_symbol_name(prefix);
         let mut candidates: HashMap<&str, Candidate<'_>> = HashMap::new();
-        let mut visited = 0usize;
-        let range = self
-            .by_folded_name
-            .range::<str, _>((Bound::Included(folded.as_str()), Bound::Unbounded));
-        'names: for (key, refs) in range {
-            if !key.starts_with(folded.as_str()) {
-                break;
-            }
-            if candidates.len() >= MAX_SYMBOL_COMPLETION_NAMES {
+        let refs = self.names_from(&folded);
+        let refs = refs.get(..MAX_SYMBOL_COMPLETION_SCAN).unwrap_or(refs);
+        for refs in refs.chunk_by(|a, b| self.same_folded_name(*a, *b)) {
+            let in_range = refs
+                .first()
+                .and_then(|sym_ref| self.symbol(*sym_ref))
+                .is_some_and(|sym| starts_with_folded(sym.name(), &folded));
+            if !in_range || candidates.len() >= MAX_SYMBOL_COMPLETION_NAMES {
                 break;
             }
             for sym_ref in refs {
-                if visited >= MAX_SYMBOL_COMPLETION_SCAN {
-                    break 'names;
-                }
-                visited += 1;
                 let Some(sym) = self.symbol(*sym_ref) else {
                     continue;
                 };
-                if sym.name == prefix || !offers_symbol(sym, language) {
+                if sym.name() == prefix || !offers_symbol(sym, language) {
                     continue;
                 }
                 add_candidate(&mut candidates, sym);
@@ -84,8 +79,8 @@ impl SymbolIndex {
 
         let mut ranked: Vec<Candidate<'_>> = candidates.into_values().collect();
         ranked.sort_by(|a, b| {
-            let a_name = a.shown.name.as_str();
-            let b_name = b.shown.name.as_str();
+            let a_name = a.shown.name();
+            let b_name = b.shown.name();
             b_name
                 .starts_with(prefix)
                 .cmp(&a_name.starts_with(prefix))
@@ -102,7 +97,7 @@ impl SymbolIndex {
         let mut best: Option<Candidate<'_>> = None;
         for sym in self
             .symbols_by_name(name)
-            .filter(|sym| offers_symbol(sym, language))
+            .filter(|sym| offers_symbol(*sym, language))
         {
             match best.as_mut() {
                 Some(candidate) => candidate.add(sym),
@@ -121,20 +116,18 @@ impl SymbolIndex {
 impl<'a> Candidate<'a> {
     /// Counts another definition of the same name, keeping the one that sorts first by path and
     /// line so the shown file does not depend on index order.
-    fn add(&mut self, sym: &'a SymbolDef) {
+    fn add(&mut self, sym: SymbolView<'a>) {
         self.count += 1;
-        if (sym.relative_path.as_ref(), sym.line)
-            < (self.shown.relative_path.as_ref(), self.shown.line)
-        {
+        if (sym.relative_path(), sym.line()) < (self.shown.relative_path(), self.shown.line()) {
             self.shown = sym;
         }
     }
 }
 
 /// Records `sym` under its name.
-fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: &'a SymbolDef) {
+fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: SymbolView<'a>) {
     candidates
-        .entry(sym.name.as_str())
+        .entry(sym.name())
         .and_modify(|candidate| candidate.add(sym))
         .or_insert(Candidate {
             shown: sym,
@@ -144,18 +137,25 @@ fn add_candidate<'a>(candidates: &mut HashMap<&'a str, Candidate<'a>>, sym: &'a 
 
 fn to_completion(candidate: &Candidate<'_>) -> SymbolCompletion {
     SymbolCompletion {
-        name: candidate.shown.name.clone(),
-        kind: candidate.shown.kind,
-        relative_path: candidate.shown.relative_path.to_string(),
+        name: candidate.shown.name().to_owned(),
+        kind: candidate.shown.kind(),
+        relative_path: candidate.shown.relative_path().to_owned(),
         other_definitions: candidate.count.saturating_sub(1),
     }
 }
 
+/// Whether `name` starts with `folded`, which is in lowercase already.
+fn starts_with_folded(name: &str, folded: &str) -> bool {
+    name.as_bytes()
+        .get(..folded.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(folded.as_bytes()))
+}
+
 /// Whether `sym` may be offered while editing a file written in `language`.
-fn offers_symbol(sym: &SymbolDef, language: LanguageId) -> bool {
-    offers_kind(sym.kind)
+fn offers_symbol(sym: SymbolView<'_>, language: LanguageId) -> bool {
+    offers_kind(sym.kind())
         && (!is_symbol_indexable_language(language)
-            || language_family(sym.language) == language_family(language))
+            || language_family(sym.language()) == language_family(language))
 }
 
 /// Methods need a receiver and modules are rarely typed by name, so neither is offered.

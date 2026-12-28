@@ -1,18 +1,27 @@
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use creso_core::LanguageId;
+use proptest::prelude::*;
 use tempfile::tempdir;
 
-use super::super::{MAX_INDEXED_FILES, SymbolIndex};
+use super::super::packed::{FileSymbols, SymbolPacker, testing::pack};
+use super::super::{MAX_INDEXED_FILES, SymbolIndex, SymbolIndexChanges};
 
 /// Indexed file paths relative to `root`, sorted, with forward slashes.
 fn indexed_paths(index: &SymbolIndex, root: &Path) -> Vec<String> {
     let mut paths: Vec<String> = index
-        .file_ids
-        .keys()
-        .filter_map(|path| path.strip_prefix(root).ok())
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .files
+        .iter()
+        .flatten()
+        .map(|file| {
+            let mut path = PathBuf::new();
+            file.write_path(root, &mut path);
+            assert!(path.is_file(), "{}", path.display());
+            file.relative_path().to_owned()
+        })
         .collect();
     paths.sort();
     paths
@@ -21,7 +30,7 @@ fn indexed_paths(index: &SymbolIndex, root: &Path) -> Vec<String> {
 fn names(index: &SymbolIndex, name: &str) -> Vec<PathBuf> {
     index
         .symbols_by_name(name)
-        .map(|sym| sym.path.to_path_buf())
+        .map(|sym| sym.to_def(&index.root).path.to_path_buf())
         .collect()
 }
 
@@ -112,13 +121,13 @@ fn incremental_updates_respect_the_file_limit() -> Result<(), Box<dyn Error>> {
     let dir = tempdir()?;
     let root = dir.path();
     let mut index = SymbolIndex::build_for_project(root, true);
-    for n in 0..MAX_INDEXED_FILES {
-        index.insert_file_symbols(root.join(format!("virtual/{n}.rs")), Vec::new());
-    }
+    index.add_files(
+        (0..MAX_INDEXED_FILES).map(|n| pack(root, &root.join(format!("virtual/{n}.rs")), &[])),
+    );
     fs::write(root.join("extra.rs"), "pub fn extra_fn() {}\n")?;
     index.update_files(&[root.join("extra.rs")]);
 
-    assert_eq!(index.file_ids.len(), MAX_INDEXED_FILES);
+    assert_eq!(index.files.iter().flatten().count(), MAX_INDEXED_FILES);
     assert_eq!(names(&index, "extra_fn"), Vec::<PathBuf>::new());
     Ok(())
 }
@@ -165,4 +174,75 @@ fn ignored_files_are_indexed_only_when_showing_ignored_files() -> Result<(), Box
     index.update_files(&[root.join("hidden.rs")]);
     assert_eq!(names(&index, "hidden_two"), [root.join("hidden.rs")]);
     Ok(())
+}
+
+/// A folder and a few files below it, so that a change can hit one file or all of them.
+const PATHS: [&str; 5] = ["a.rs", "b.rs", "dir/a.rs", "dir/b.rs", "dir/deep/c.rs"];
+
+fn pack_functions(root: &Path, file: &str, names: &[String]) -> Option<FileSymbols> {
+    let source = names.iter().fold(String::new(), |source, name| {
+        source + "fn " + name + "() {}\n"
+    });
+    let path = root.join(file);
+    SymbolPacker::default().pack_source(root, &path, file, LanguageId::Rust, &source)
+}
+
+proptest! {
+    /// After any changes, the index answers like one built from the final files, and it holds
+    /// nothing of what was removed.
+    #[test]
+    fn updates_give_the_same_index_as_a_new_build(
+        steps in proptest::collection::vec(
+            (
+                0..PATHS.len(),
+                any::<bool>(),
+                proptest::collection::vec("[a-bA-B_]{1,3}", 0..6),
+            ),
+            1..12,
+        ),
+    ) {
+        let root = Path::new("/project");
+        let empty = SymbolIndex { root: root.to_path_buf(), ..SymbolIndex::default() };
+        let mut updated = empty.clone();
+        let mut on_disk: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (file, whole_folder, names) in &steps {
+            let file = PATHS.get(*file).copied().unwrap_or_default();
+            let changed = match file.split_once('/') {
+                Some((folder, _)) if *whole_folder => {
+                    on_disk.retain(|other, _| !other.starts_with("dir/"));
+                    folder
+                }
+                _ => file,
+            };
+            on_disk.insert(file, names.clone());
+            updated.apply_changes(SymbolIndexChanges {
+                root: root.to_path_buf(),
+                removed_roots: vec![root.join(changed)],
+                files: pack_functions(root, file, names).into_iter().collect(),
+                composer: None,
+            });
+        }
+        let mut rebuilt = empty;
+        rebuilt.add_files(
+            on_disk.iter().filter_map(|(file, names)| pack_functions(root, file, names)),
+        );
+
+        for query in ["", "a", "B", "ab", "_"] {
+            prop_assert_eq!(
+                updated.search_symbols(query, usize::MAX),
+                rebuilt.search_symbols(query, usize::MAX)
+            );
+            prop_assert_eq!(
+                updated.complete_symbols(query, LanguageId::Rust, usize::MAX),
+                rebuilt.complete_symbols(query, LanguageId::Rust, usize::MAX)
+            );
+            prop_assert_eq!(
+                updated.symbols_by_name(query).count(),
+                on_disk.values().flatten().filter(|name| *name == query).count()
+            );
+        }
+        prop_assert_eq!(updated.names.len(), rebuilt.total_symbols());
+        prop_assert_eq!(updated.names.capacity(), updated.names.len());
+        prop_assert!(updated.files.len() <= PATHS.len());
+    }
 }

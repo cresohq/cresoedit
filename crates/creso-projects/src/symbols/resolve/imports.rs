@@ -23,23 +23,10 @@ pub(super) fn resolve_import_or_path_link(
     {
         let short = fqn.rsplit('\\').next().unwrap_or(&fqn);
         if let Some(sym) = index.symbols_by_name(short).find(|s| {
-            s.qualified_name
-                .as_deref()
+            s.qualified_name()
                 .is_some_and(|q| q.eq_ignore_ascii_case(&fqn))
         }) {
-            return Some((
-                range,
-                DefinitionTarget {
-                    path: sym.path.to_path_buf(),
-                    relative_path: sym.relative_path.to_string(),
-                    line: sym.line,
-                    column: sym.column,
-                    name: sym.name.clone(),
-                    signature: sym.signature.clone(),
-                    kind: sym.kind,
-                    score: 1600,
-                },
-            ));
+            return Some((range, sym.to_def(&index.root).into_target(1600)));
         }
         if let Some(path) = index.resolve_psr4_class_path(&fqn) {
             return Some((

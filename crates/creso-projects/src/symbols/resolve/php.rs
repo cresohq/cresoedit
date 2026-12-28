@@ -202,22 +202,15 @@ fn find_by_fqn(
     index
         .symbols_by_name(short)
         .filter(|sym| {
-            sym.qualified_name
-                .as_deref()
+            sym.qualified_name()
                 .is_some_and(|q| q.eq_ignore_ascii_case(fqn))
-                && !(current_file.is_some_and(|cur| paths_equal(&sym.path, cur))
-                    && sym.line == current_line)
         })
-        .map(|sym| DefinitionTarget {
-            path: sym.path.to_path_buf(),
-            relative_path: sym.relative_path.to_string(),
-            line: sym.line,
-            column: sym.column,
-            name: sym.name.clone(),
-            signature: sym.signature.clone(),
-            kind: sym.kind,
-            score: 1500,
+        .map(|sym| sym.to_def(&index.root))
+        .filter(|sym| {
+            !(current_file.is_some_and(|cur| paths_equal(&sym.path, cur))
+                && sym.line == current_line)
         })
+        .map(|sym| sym.into_target(1500))
         .collect()
 }
 
@@ -242,16 +235,7 @@ pub(super) fn definition_target_from_php_file(
                         | SymbolKind::Enum
                 )
         }) {
-            return DefinitionTarget {
-                path: sym.path.to_path_buf(),
-                relative_path: sym.relative_path.to_string(),
-                line: sym.line,
-                column: sym.column,
-                name: sym.name,
-                signature: sym.signature,
-                kind: sym.kind,
-                score: 1400,
-            };
+            return sym.into_target(1400);
         }
     }
     DefinitionTarget {
@@ -277,16 +261,7 @@ fn find_member_in_php_file(
     let rel = relative_display_path(path, &index.root);
     let symbols = extract_file_symbols(path, &rel, LanguageId::Php, &source);
     let sym = symbols.into_iter().find(|s| s.name == member_name)?;
-    Some(DefinitionTarget {
-        path: sym.path.to_path_buf(),
-        relative_path: sym.relative_path.to_string(),
-        line: sym.line,
-        column: sym.column,
-        name: sym.name,
-        signature: sym.signature,
-        kind: sym.kind,
-        score,
-    })
+    Some(sym.into_target(score))
 }
 
 /// Lightweight lookup of a PHP type hint for `$var` (e.g. `ServerRequestInterface $request` or

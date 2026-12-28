@@ -93,13 +93,14 @@ pub(super) fn resolve_definition(
     }
 
     for sym in index.symbols_by_name(&token.text) {
-        if !same_language_family(sym.language, language) {
+        if !same_language_family(sym.language(), language) {
             continue;
         }
+        let sym = sym.to_def(&index.root);
         if current_file.is_some_and(|cur| paths_equal(&sym.path, cur)) {
             continue;
         }
-        candidates.push(sym.clone());
+        candidates.push(sym);
     }
 
     if candidates.is_empty() {
@@ -125,16 +126,7 @@ pub(super) fn resolve_definition(
         })
         .map(|sym| {
             let score = score_candidate(&sym, &score_ctx);
-            DefinitionTarget {
-                path: sym.path.to_path_buf(),
-                relative_path: sym.relative_path.to_string(),
-                line: sym.line,
-                column: sym.column,
-                name: sym.name,
-                signature: sym.signature,
-                kind: sym.kind,
-                score,
-            }
+            sym.into_target(score)
         })
         .collect();
 

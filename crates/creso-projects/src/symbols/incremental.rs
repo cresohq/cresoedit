@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::composer::ComposerAutoload;
-use super::{MAX_INDEXED_FILES, SymbolDef, SymbolIndex, scan_symbol_files};
+use super::packed::FileSymbols;
+use super::{MAX_INDEXED_FILES, SymbolIndex, scan_symbol_files};
 
 /// File names whose change reloads the Composer autoload map instead of being indexed.
 const COMPOSER_FILE_NAMES: [&str; 3] = [
@@ -29,7 +30,7 @@ pub struct SymbolIndexChanges {
     /// Changed paths: every indexed file at or below one of them is dropped.
     removed_roots: Vec<PathBuf>,
     /// Files found on disk at or below the changed paths, with their symbols.
-    files: Vec<(PathBuf, Vec<SymbolDef>)>,
+    files: Vec<FileSymbols>,
     /// Reloaded Composer autoload map, when a Composer file was among the changes.
     composer: Option<ComposerAutoload>,
 }
@@ -84,26 +85,14 @@ impl SymbolIndex {
         if let Some(composer) = changes.composer {
             self.composer = composer;
         }
-        let stale: Vec<PathBuf> = self
-            .file_ids
-            .keys()
-            .filter(|indexed| {
-                changes
-                    .removed_roots
-                    .iter()
-                    .any(|root| indexed.starts_with(root))
-            })
-            .cloned()
-            .collect();
-        for path in &stale {
-            self.remove_file(path);
-        }
-        for (path, symbols) in changes.files {
-            if self.file_ids.len() >= MAX_INDEXED_FILES {
-                break;
-            }
-            self.insert_file_symbols(path, symbols);
-        }
+        let removed_roots = changes.removed_roots;
+        self.remove_files_where(|indexed| {
+            removed_roots.iter().any(|root| indexed.starts_with(root))
+        });
+        // Every scanned file lies at or below a changed path, so none of them is still indexed.
+        let indexed = self.files.iter().flatten().count();
+        let free = MAX_INDEXED_FILES.saturating_sub(indexed);
+        self.add_files(changes.files.into_iter().take(free));
     }
 
     /// Returns `true` when a change at `path` can change the Composer autoload map.
