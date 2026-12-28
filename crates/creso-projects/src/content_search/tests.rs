@@ -402,6 +402,7 @@ fn replace_project_text_writes_matches_and_skips_paths() -> Result<(), Box<dyn E
     )?;
     assert_eq!(summary.files_changed, 1);
     assert_eq!(summary.replacements, 2);
+    assert_eq!(summary.failed, Vec::new());
     assert_eq!(fs::read_to_string(&keep)?, "hi world\nhi again\n");
     assert_eq!(fs::read_to_string(&skip)?, "hello open\n");
     Ok(())
@@ -489,22 +490,6 @@ fn replace_project_text_reports_files_it_could_not_change_but_not_skipped_ones()
     assert_eq!(failure.reason, ReplaceFailureReason::ReadOnly);
     assert_eq!(failure.reason.to_string(), "read-only");
     assert!(failure.full_path.ends_with("src/locked.rs"));
-    Ok(())
-}
-
-#[test]
-fn replace_project_text_without_failures_reports_none() -> Result<(), Box<dyn Error>> {
-    let dir = tempdir()?;
-    fs::write(dir.path().join("a.txt"), "hello\n")?;
-    let summary = replace_project_text(
-        dir.path(),
-        &SearchPattern::literal("hello", true),
-        "hi",
-        SearchFileFilters::default(),
-        &HashSet::<std::path::PathBuf>::new(),
-    )?;
-    assert_eq!(summary.files_changed, 1);
-    assert_eq!(summary.failed, Vec::new());
     Ok(())
 }
 
@@ -634,5 +619,40 @@ fn unreadable_files_and_folders_are_reported() -> Result<(), Box<dyn Error>> {
             ("private", &ReplaceFailureReason::PermissionDenied),
         ]
     );
+    Ok(())
+}
+
+/// The folder may not be written, so the save fails after the file was read.
+#[cfg(unix)]
+#[test]
+fn a_failed_write_keeps_the_file_and_is_reported() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempdir()?;
+    let folder = dir.path().join("src");
+    let file = folder.join("a.txt");
+    fs::create_dir(&folder)?;
+    fs::write(&file, "hello\n")?;
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o500))?;
+    let blocked = fs::write(folder.join("probe"), "").is_err();
+    let summary = replace_project_text(
+        dir.path(),
+        &SearchPattern::literal("hello", true),
+        "hi",
+        SearchFileFilters::default(),
+        &HashSet::<std::path::PathBuf>::new(),
+    );
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))?;
+    if !blocked {
+        return Ok(()); // Root writes everywhere.
+    }
+    let summary = summary?;
+    assert_eq!((summary.files_changed, summary.replacements), (0, 0));
+    let [failure] = summary.failed.as_slice() else {
+        return Err(format!("unexpected failures: {:?}", summary.failed).into());
+    };
+    assert_eq!(failure.relative_path, "src/a.txt");
+    assert_eq!(failure.reason, ReplaceFailureReason::PermissionDenied);
+    assert_eq!(fs::read_to_string(&file)?, "hello\n");
     Ok(())
 }

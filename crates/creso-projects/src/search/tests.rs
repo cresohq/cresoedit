@@ -23,13 +23,6 @@ fn sample_files() -> Vec<ProjectFile> {
 }
 
 #[test]
-fn empty_query_returns_capped_list() {
-    let files = sample_files();
-    let results = fuzzy_search_files(&files, "", 2);
-    assert_eq!(results.len(), 2);
-}
-
-#[test]
 fn fuzzy_query_ranks_best_path_first() {
     let files = sample_files();
     let results = fuzzy_search_files(&files, "ws.rs", 10);
@@ -117,8 +110,12 @@ fn arb_files() -> impl Strategy<Value = Vec<ProjectFile>> {
 
 proptest! {
     #[test]
-    fn empty_query_keeps_prefix_and_zero_scores(files in arb_files(), limit in 0usize..50) {
-        let results = fuzzy_search_files(&files, "   ", limit);
+    fn empty_query_keeps_prefix_and_zero_scores(
+        files in arb_files(),
+        query in " {0,3}",
+        limit in 0usize..50,
+    ) {
+        let results = fuzzy_search_files(&files, &query, limit);
         let expected_len = usize::min(limit, files.len());
         prop_assert_eq!(results.len(), expected_len);
 

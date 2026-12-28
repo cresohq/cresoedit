@@ -280,3 +280,66 @@ fn shell_and_fish_functions_are_symbols() {
         );
     }
 }
+
+#[test]
+fn each_language_family_lists_its_types_and_members() {
+    use SymbolKind::{Class, Function, Interface, Method, Struct, Type};
+
+    type Expected<'a> = &'a [(&'a str, SymbolKind, usize, Option<&'a str>)];
+    let cases: [(&str, LanguageId, &str, Expected<'_>); 4] = [
+        (
+            "shop.py",
+            LanguageId::Python,
+            "class Shop:\n    def open(self):\n        pass\n    async def close(self):\n        pass\n\ndef main():\n    pass\n# def hidden():\n",
+            &[
+                ("Shop", Class, 1, None),
+                ("open", Method, 2, Some("Shop")),
+                ("close", Method, 4, Some("Shop")),
+                ("main", Function, 7, None),
+            ],
+        ),
+        (
+            "server.go",
+            LanguageId::Go,
+            "type Server struct {\n}\ntype Store interface {\n}\ntype ID int\n/*\nfunc hidden() {}\n*/\nfunc (s *Server) Start() error {\n}\nfunc main() {\n}\n",
+            &[
+                ("Server", Struct, 1, None),
+                ("Store", Interface, 3, None),
+                ("ID", Type, 5, None),
+                ("Start", Method, 9, Some("Server")),
+                ("main", Function, 11, None),
+            ],
+        ),
+        (
+            "cart.ts",
+            LanguageId::TypeScript,
+            "export default class Cart {\n  add(item: string): void {\n    if (item) {\n    }\n  }\n}\nexport interface Item {\n}\nexport type Id = string;\nexport const total = (a: number) => a;\nconst limit = 3;\nfunction run() {\n}\n",
+            &[
+                ("Cart", Class, 1, None),
+                ("add", Method, 2, Some("Cart")),
+                ("Item", Interface, 7, None),
+                ("Id", Type, 9, None),
+                ("total", Function, 10, None),
+                ("run", Function, 12, None),
+            ],
+        ),
+        (
+            "Cart.kt",
+            LanguageId::Kotlin,
+            "public class Cart {\n    override fun add() {\n    }\n}\ninternal interface Item\n// class Hidden\nval className = 1\n",
+            &[
+                ("Cart", Class, 1, None),
+                ("add", Function, 2, None),
+                ("Item", Interface, 5, None),
+            ],
+        ),
+    ];
+    for (path, language, source, expected) in cases {
+        let symbols = extract_file_symbols(Path::new(path), path, language, source);
+        let found: Vec<_> = symbols
+            .iter()
+            .map(|s| (s.name.as_str(), s.kind, s.line, s.container.as_deref()))
+            .collect();
+        assert_eq!(found, expected, "{path}");
+    }
+}

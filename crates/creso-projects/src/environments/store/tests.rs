@@ -113,3 +113,32 @@ fn unknown_selection_falls_back_to_inherited_and_invalid_sets_are_refused() -> T
     assert!(matches!(store.load(), Err(StoreError::Parse(_))));
     Ok(())
 }
+
+#[test]
+fn definitions_stay_as_they_were_when_the_secrets_cannot_be_written() -> TestResult {
+    let base = tempfile::tempdir()?;
+    let store = EnvironmentStore::in_base(base.path(), Path::new("/work/app"));
+    let (mut set, staging) = sample();
+    store.save(&set)?;
+    let before = fs::read(store.dir().join(DEFINITIONS_FILE))?;
+
+    // A folder in place of the file: it cannot be replaced.
+    fs::remove_file(store.dir().join(SECRETS_FILE))?;
+    fs::create_dir(store.dir().join(SECRETS_FILE))?;
+    assert_eq!(set.remove(&staging), Ok(()));
+    set.add_with_vars("Other", vec![EnvVar::secret("KEY", "new")]);
+    assert!(matches!(store.save(&set), Err(StoreError::Io(_))));
+    assert_eq!(fs::read(store.dir().join(DEFINITIONS_FILE))?, before);
+    Ok(())
+}
+
+/// Empty secrets instead of an error would be saved over the real ones.
+#[test]
+fn a_damaged_secrets_file_is_an_error_and_not_a_set_without_secrets() -> TestResult {
+    let base = tempfile::tempdir()?;
+    let store = EnvironmentStore::in_base(base.path(), Path::new("/work/app"));
+    store.save(&sample().0)?;
+    fs::write(store.dir().join(SECRETS_FILE), "{\"env-1\": ")?;
+    assert!(matches!(store.load(), Err(StoreError::Parse(_))));
+    Ok(())
+}

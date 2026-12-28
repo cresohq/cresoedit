@@ -85,20 +85,6 @@ fn unchanged_path_set_keeps_existing_stamps() -> Result<(), Box<dyn std::error::
 }
 
 #[test]
-fn opening_a_path_does_not_count_as_change() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = temp_dir("open")?;
-    let file = dir.join("a.txt");
-    fs::write(&file, "one")?;
-
-    let mut probe = PathStampProbe::new();
-    probe.set_paths(&[file]);
-    assert!(!probe.poll_changed());
-
-    fs::remove_dir_all(dir)?;
-    Ok(())
-}
-
-#[test]
 fn content_rewrite_is_detected() -> Result<(), Box<dyn std::error::Error>> {
     let dir = temp_dir("rewrite")?;
     let file = dir.join("a.txt");
@@ -106,7 +92,7 @@ fn content_rewrite_is_detected() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut probe = PathStampProbe::new();
     probe.set_paths(std::slice::from_ref(&file));
-    assert!(!probe.poll_changed());
+    assert!(!probe.poll_changed(), "opening a path is no change");
 
     // Ensure mtime can move forward on coarse filesystems.
     std::thread::sleep(Duration::from_millis(20));

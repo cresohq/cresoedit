@@ -133,6 +133,31 @@ fn a_file_that_cannot_be_read_is_never_saved_over() -> Result<(), Box<dyn Error>
     Ok(())
 }
 
+/// Without a copy, saving would lose the projects of the damaged file for good.
+#[cfg(unix)]
+#[test]
+fn a_damaged_file_without_a_copy_is_never_saved_over() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let temp = tempdir()?;
+    let store_path = temp.path().join("projects.toml");
+    let damaged = TWO_PROJECTS.replace("pinned = true", "pinned = \"yes\"");
+    fs::write(&store_path, &damaged)?;
+    fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o500))?;
+    let blocked = fs::write(temp.path().join("probe"), "").is_err();
+    let store = ProjectStore::load_or_empty(store_path.clone());
+    fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700))?;
+    if !blocked {
+        return Ok(()); // Root writes everywhere.
+    }
+    assert_eq!(names(&store), ["beta"]);
+    assert_eq!(backups(temp.path())?, NO_BACKUPS);
+    // The folder is writable again, so only the store itself can hold the save back.
+    store.save()?;
+    assert_eq!(fs::read_to_string(&store_path)?, damaged);
+    Ok(())
+}
+
 #[test]
 fn damaged_commit_histories_and_active_project_are_skipped_alone() -> Result<(), Box<dyn Error>> {
     let raw = format!(

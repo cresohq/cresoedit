@@ -34,3 +34,23 @@ impl UnreadableCount {
         self.0.load(Ordering::Relaxed)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everything_but_a_file_removed_during_the_walk_counts() {
+        let count = UnreadableCount::default();
+        let path = Path::new("/p/a.txt");
+        count.note(path, &ErrorKind::NotFound.into());
+        count.note_walk(&ignore::Error::Io(ErrorKind::NotFound.into()));
+        // A bad line in an ignore file hides nothing that could not be read.
+        count.note_walk(&ignore::Error::InvalidDefinition);
+        assert_eq!(count.get(), 0);
+        count.note(path, &ErrorKind::PermissionDenied.into());
+        assert_eq!(count.get(), 1);
+        count.note_walk(&ignore::Error::Io(ErrorKind::PermissionDenied.into()));
+        assert_eq!(count.get(), 2);
+    }
+}

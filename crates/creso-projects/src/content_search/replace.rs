@@ -390,3 +390,29 @@ fn visit_replace_entry(
     shared.replacements.fetch_add(count, Ordering::Relaxed);
     WalkState::Continue
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+    use std::path::PathBuf;
+
+    use super::ReplaceFailureReason;
+    use creso_core::CoreError;
+
+    #[test]
+    fn write_errors_name_what_the_user_can_do_about_them() {
+        let io = |kind| CoreError::Io(Error::new(kind, "disk is full"));
+        let path = PathBuf::from("/p/a.txt");
+        for (err, text) in [
+            (io(ErrorKind::PermissionDenied), "permission denied"),
+            (io(ErrorKind::NotFound), "file no longer exists"),
+            (io(ErrorKind::ReadOnlyFilesystem), "read-only"),
+            (io(ErrorKind::StorageFull), "disk is full"),
+            (CoreError::ReadOnly { path: path.clone() }, "read-only"),
+            (CoreError::Locked { path }, "read-only"),
+        ] {
+            let reason = ReplaceFailureReason::from_write_error(&err);
+            assert_eq!(reason.to_string(), text, "{err:?}");
+        }
+    }
+}
