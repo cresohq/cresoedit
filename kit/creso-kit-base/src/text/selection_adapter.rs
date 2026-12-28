@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{cell::RefCell, rc::Rc};
 
 use crate::{
@@ -339,7 +340,7 @@ impl TextViewSelectionAdapter {
         self.selection.snapshot(cx).is_some()
     }
 
-    /// CresoEdit patch: whether text is being selected or is selected; a click leaves an empty
+    /// Whether text is being selected or is selected; a click leaves an empty
     /// range, which selects nothing.
     pub(super) fn has_selected_range(&self, cx: &App) -> bool {
         self.selection.snapshot(cx).is_some_and(|snapshot| {

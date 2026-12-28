@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The path of keys from the root of the element tree that matches an element to the layout node it had last frame.
 
 use crate::{
@@ -27,7 +28,7 @@ pub(crate) struct WindowLayout {
     prepaint_scope: u64,
     /// How long each phase of the frame took. See [`FramePhaseTimes`].
     pub(crate) phase_times: FramePhaseTimes,
-    /// CresoEdit patch: see [`Window::list_row_width`].
+    /// See [`Window::list_row_width`].
     list_row_width: Option<Pixels>,
 }
 
@@ -288,7 +289,7 @@ pub(crate) fn layout_as_list_item(
     cx: &mut App,
 ) -> Size<Pixels> {
     let start = crate::fast::layers::lists::row_layout_start(window);
-    // CresoEdit patch: rows ask for their width while they are built.
+    // Rows ask for their width while they are built.
     let row_width = match available_space.width {
         AvailableSpace::Definite(width) => Some(width),
         AvailableSpace::MinContent | AvailableSpace::MaxContent => None,
@@ -307,7 +308,7 @@ pub(crate) fn layout_as_list_item(
     size
 }
 
-// CresoEdit patch: what a list row needs to leave out the parts of itself that are out of view.
+// What a list row needs to leave out the parts of itself that are out of view.
 impl Window {
     /// The width of the `list` row being laid out, or `None` outside of one and for a row laid out
     /// without a definite width.

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Runtime identity of the host operating system.
 //!
 //! Backends provide this identity; consumers read it through the application.

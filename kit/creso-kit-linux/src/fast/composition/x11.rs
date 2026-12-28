@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The windows popups are drawn in on X11 (`fast::popup_host::x11`):
 //! transparent override-redirect windows, which a compositing manager blends
 //! over what is below them. Their input is delivered to the window they
@@ -418,7 +419,7 @@ impl OverlayWindow {
         visual_id: u32,
         size: Size<DevicePixels>,
     ) -> anyhow::Result<WgpuRenderer> {
-        // CresoEdit patch: the screen, for the display handle below.
+        // The screen, for the display handle below.
         let screen = xcb
             .setup()
             .roots
@@ -547,8 +548,8 @@ impl rwh::HasWindowHandle for OverlayRawWindow {
     }
 }
 
-/// CresoEdit patch: the same handle as the window's own, because the renderer's instance may have
-/// none (`fast::vulkan_instance` in `gpui-fast-wgpu`).
+/// The same handle as the window's own, because the renderer's instance may have
+/// none (`fast::vulkan_instance` in `creso-kit-wgpu`).
 impl rwh::HasDisplayHandle for OverlayRawWindow {
     fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
         let connection =

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 pub use gpui_macros::Action;
 pub use no_action::{NoAction, Unbind, is_no_action, is_unbind};
 use std::any::Any;

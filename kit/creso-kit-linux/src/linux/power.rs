@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use ashpd::zbus::{
     Connection, Proxy,
     fdo::PropertiesProxy,

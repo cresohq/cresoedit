@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{FontId, GlyphId, Pixels, PlatformTextSystem, Point, SharedString, Size, point, px};
 use gpui_util::collections::{FxHashMap, FxHashSet};
 use itertools::Itertools;

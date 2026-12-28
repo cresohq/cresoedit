@@ -54,6 +54,8 @@ mod inline_edit;
 mod install_prompt;
 mod interface_language;
 mod keep_awake;
+#[cfg(test)]
+mod kit_tests;
 mod language_addons;
 mod language_tools;
 mod launch;
@@ -96,8 +98,6 @@ mod ui_scale;
 mod unsaved_backups;
 mod updater;
 mod user_error;
-#[cfg(test)]
-mod vendor_patch_tests;
 mod whisper_recognizer;
 mod window_chrome;
 mod window_frame;

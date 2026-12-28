@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{cell::RefCell, rc::Rc};
 
 use creso_kit_component::{Disableable, checkbox::Checkbox, switch::Switch};

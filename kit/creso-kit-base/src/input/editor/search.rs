@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::input::InputModeKind;
 use aho_corasick::AhoCorasick;
 use gpui::{Context, Window};
@@ -6,7 +7,7 @@ use std::{borrow::Cow, ops::Range, rc::Rc};
 
 use super::{InputBaseState, RopeExt as _, movement::MoveDirection, state::ScrollPadding};
 
-/// CresoEdit patch: matches found by the host instead of the built-in literal
+/// Matches found by the host instead of the built-in literal
 /// search (regular expressions, whole words). Set it with
 /// [`InputBaseState::set_search_query_with_matcher`].
 pub trait SearchQueryMatcher: std::fmt::Debug {
@@ -31,7 +32,7 @@ fn same_custom_matcher(
 pub struct SearchMatcher {
     text: Rope,
     pub query: Option<AhoCorasick>,
-    /// CresoEdit patch: host matcher used instead of `query` when set.
+    /// Host matcher used instead of `query` when set.
     custom: Option<Rc<dyn SearchQueryMatcher>>,
     matched_ranges: Rc<Vec<Range<usize>>>,
     current_match_ix: usize,
@@ -83,7 +84,7 @@ impl SearchSession {
         self.active
     }
 
-    /// CresoEdit patch: changes the query, with a host matcher (`None`
+    /// Changes the query, with a host matcher (`None`
     /// for the built-in literal search).
     pub(crate) fn update_query_with_matcher(
         &mut self,
@@ -132,7 +133,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.set_search_query_with_matcher(query, case_insensitive, custom, cx);
     }
 
-    /// CresoEdit patch: [`Self::set_search_query`] with a host matcher that
+    /// [`Self::set_search_query`] with a host matcher that
     /// finds the matches instead of the built-in literal search (`None`
     /// restores it). Pass the same `Rc` again to keep the current occurrence;
     /// a different one counts as a changed query.
@@ -233,7 +234,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.replace_all_search_matches_with(|_, _| Cow::Borrowed(replacement), window, cx)
     }
 
-    /// CresoEdit patch: [`Self::replace_all_search_matches`] with a
+    /// [`Self::replace_all_search_matches`] with a
     /// replacement per match, computed from the current text and the match's
     /// byte range (capture groups of a regular expression).
     pub fn replace_all_search_matches_with<'r>(

@@ -1,4 +1,4 @@
-//! Tests of the scroll layer patch in `kit/creso-kit-engine` (`fast/layers/idle_drop.rs`).
+//! Tests of the idle scroll layers in `kit/creso-kit-engine` (`fast/layers/idle_drop.rs`).
 //!
 //! A window kept the content and the tiles of what was scrolled until it had drawn 120 more
 //! frames, and an idle window draws none. Now it drops them a few seconds after the last scroll,

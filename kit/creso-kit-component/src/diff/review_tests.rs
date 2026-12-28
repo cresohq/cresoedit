@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{AppContext, Empty, TestAppContext, px, size};
 
 use super::{

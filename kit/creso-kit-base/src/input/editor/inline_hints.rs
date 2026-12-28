@@ -1,4 +1,4 @@
-//! CresoEdit patch: inline hints, display-only text between the bytes of a code editor's rows.
+//! Inline hints, display-only text between the bytes of a code editor's rows.
 
 use std::{ops::Range, rc::Rc};
 

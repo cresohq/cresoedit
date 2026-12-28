@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod language_name;
 pub use gpui_base::input::{
     Diagnostic, DiagnosticEntry, DiagnosticRelatedInformation, DiagnosticSet, DiagnosticSeverity,

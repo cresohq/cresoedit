@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![cfg(feature = "test-support")]
 
 use creso_kit_base::{TextView, test_support::texts};

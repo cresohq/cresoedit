@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod clear_button;
 mod gutter_style;
 mod input;

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /// WrapMap: Soft-wrapping layer (Buffer → Wrap rows).
 ///
 /// This module wraps the existing TextWrapper and provides:

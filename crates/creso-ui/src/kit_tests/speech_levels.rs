@@ -1,4 +1,4 @@
-//! Tests of the level scaling patch in `kit/creso-kit-component` (`speech/level.rs`).
+//! Tests of the level scaling in `kit/creso-kit-component` (`speech/level.rs`).
 //!
 //! The dictation waveform scales its bars to the loudest recent level, so a quiet headset
 //! microphone fills the waveform while you speak instead of barely moving it. It also keeps

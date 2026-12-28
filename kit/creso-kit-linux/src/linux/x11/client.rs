@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::{Context as _, anyhow};
 use ashpd::WindowIdentifier;
 use calloop::{
@@ -1814,7 +1815,7 @@ impl X11Client {
 
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
-        // CresoEdit patch: copied files are offered next to the text.
+        // Copied files are offered next to the text.
         state
             .clipboard
             .set_text_and_files(

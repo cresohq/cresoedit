@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Text input: the shared editing engine and the three states built on it.
 //!
 //! Nothing here should be `pub` unless it is reachable from outside the crate.
@@ -34,7 +35,7 @@ mod highlighting;
 mod indent;
 #[path = "editor/indent_guides.rs"]
 mod indent_guides;
-// CresoEdit patch: inline hints between the bytes of a row.
+// Inline hints between the bytes of a row.
 #[path = "editor/inline_hints.rs"]
 mod inline_hints;
 #[path = "base/inline_tokens.rs"]
@@ -77,15 +78,15 @@ mod search;
 mod selection;
 #[path = "editor/spacers.rs"]
 mod spacers;
-// CresoEdit patch: application styles for the visible lines.
 #[path = "base/state.rs"]
 mod state;
+// Application styles for the visible lines.
 #[path = "editor/visible_styles.rs"]
 mod visible_styles;
-// CresoEdit patch: sticky scroll.
+// Sticky scroll.
 #[path = "base/sticky_scroll.rs"]
 mod sticky_scroll;
-// CresoEdit patch: typing an opener wraps the selection.
+// Typing an opener wraps the selection.
 #[path = "base/surround.rs"]
 mod surround;
 #[path = "base/tab_stops.rs"]
@@ -135,7 +136,7 @@ pub use lsp::{
     CodeActionItem,
     CodeActionMenuState,
     CodeActionProvider,
-    // CresoEdit patch: host-expanded completion items.
+    // Host-expanded completion items.
     CompletionInsertHandler,
     CompletionInsertion,
     CompletionMenuOptions,
@@ -148,7 +149,7 @@ pub use lsp::{
     Lsp,
     ShowDocumentHandler,
     highlight_prefix,
-    // CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
+    // Public so the host can resolve modifiers for URL hover/click.
     pointer_modifiers,
 };
 pub use lsp_types::Position;
@@ -156,12 +157,12 @@ pub use rope_ext::{InputEdit, Point, RopeExt};
 pub use ropey::Rope;
 pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
-// CresoEdit patch: application styles for the visible lines.
+// Application styles for the visible lines.
 pub use visible_styles::VisibleStyleProvider;
-// CresoEdit patch: inline hints.
+// Inline hints.
 pub use inline_hints::{InlineHint, InlineHintHit, InlineHintProvider, InlineHintSide};
 pub use state::*;
-// CresoEdit patch: sticky scroll.
+// Sticky scroll.
 pub use sticky_scroll::{
     StickyLine, StickyScroll, StickyScrollKey, StickyScrollProvider, StickyScrollQuery,
 };

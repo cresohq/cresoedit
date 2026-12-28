@@ -64,23 +64,23 @@ class GapTests(unittest.TestCase):
 class KitTests(unittest.TestCase):
     def test_use_trees_paths_and_aliases(self):
         source = """
-            use gpui_kit::component::{ActiveTheme, button::{Button, ButtonVariants as _}, input as field};
-            use gpui_kit::{div, base::input::Rope as Text};
-            fn view(state: field::InputState) { gpui_kit::component::tooltip::Tooltip::new("x"); }
-            // use gpui_kit::component::switch::Switch;
-            const TEXT: &str = "gpui_kit::component::slider::Slider";
+            use creso_kit::component::{ActiveTheme, button::{Button, ButtonVariants as _}, input as field};
+            use creso_kit::{div, base::input::Rope as Text};
+            fn view(state: field::InputState) { creso_kit::component::tooltip::Tooltip::new("x"); }
+            // use creso_kit::component::switch::Switch;
+            const TEXT: &str = "creso_kit::component::slider::Slider";
         """
         self.assertEqual(parts(source), {
             "component::ActiveTheme", "component::button::Button", "component::button::ButtonVariants",
             "base::input::Rope", "component::input::InputState", "component::tooltip::Tooltip"})
 
-    def test_gpui_itself_is_left_out(self):
-        self.assertEqual(parts("use gpui_kit::{Window, elements::div};"), set())
+    def test_the_engine_is_left_out(self):
+        self.assertEqual(parts("use creso_kit::{Window, elements::div};"), set())
 
     def test_methods_of_traits_and_places(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            code = "use gpui_kit::component::WindowExt;\nfn a(w: W) { w.open_dialog(1); let x = w.close_dialog; }\n"
+            code = "use creso_kit::component::WindowExt;\nfn a(w: W) { w.open_dialog(1); let x = w.close_dialog; }\n"
             for name in ("modals/view.rs", "modals/tests.rs", "lib.rs"):
                 path = root / "crates/creso-ui/src" / name
                 path.parent.mkdir(parents=True, exist_ok=True)

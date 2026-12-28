@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What the popups drawn beyond their window (`fast::popup_host`) need from
 //! the window they belong to, on Wayland and X11.
 

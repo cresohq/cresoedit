@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{ops::Range, rc::Rc, sync::Arc};
 
 use gpui::prelude::FluentBuilder as _;
@@ -241,7 +242,7 @@ impl TextView {
         self
     }
 
-    /// CresoEdit patch: whether blocks out of view only take up their space, default false.
+    /// Whether blocks out of view only take up their space, default false.
     ///
     /// For a view that fits its content in a row of a [`gpui::list`] and keeps growing (a
     /// streamed answer): each update would lay out and paint the whole document again. A block's
@@ -315,7 +316,7 @@ pub struct TextViewPrepaintState {
     a11y_text_runs: Option<Rc<A11yTextRuns>>,
 }
 
-/// CresoEdit patch: the document inside a [`TextView`], as a view that is only built together
+/// The document inside a [`TextView`], as a view that is only built together
 /// with the `TextView` around it.
 ///
 /// The document's text finds its view through the state stack `TextView` pushes, and reports what
@@ -2568,7 +2569,7 @@ mod tests {
         }
     }
 
-    /// CresoEdit patch: a changed document is built with the view its
+    /// A changed document is built with the view its
     /// `TextView` is in (see `DocumentView`), and with nothing further out.
     #[gpui::test]
     fn a_changed_document_builds_only_the_view_around_it(cx: &mut TestAppContext) {

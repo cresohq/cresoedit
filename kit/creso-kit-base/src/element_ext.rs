@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     App, Bounds, ElementId, IntoElement, ParentElement, Pixels, Styled as _, Window, canvas,
 };

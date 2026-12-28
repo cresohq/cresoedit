@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Idle pausing for a window paced by the `CVDisplayLink`.
 //!
 //! Before macOS 14, frames come from a

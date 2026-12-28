@@ -1,5 +1,5 @@
-//! Tests of the patch in `kit/creso-kit-base` (`text/offscreen_blocks.rs`) that lays out only the
-//! blocks in view of a long answer.
+//! Tests that only the blocks in view of a long answer are laid out
+//! (`text/offscreen_blocks.rs` in `kit/creso-kit-base`).
 //!
 //! Every test plays the same steps in a view that skips the blocks out of view and in one that
 //! draws all of them, and expects the same heights, positions, and copied text from both.

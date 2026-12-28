@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Provides a thread-safe queue with weighted random selection between priorities.
 //!
 //! Items within each priority are received in FIFO order. Receivers can be cloned

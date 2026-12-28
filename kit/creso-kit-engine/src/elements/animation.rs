@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui_scheduler::Instant;
 use std::{num::NonZeroUsize, rc::Rc, time::Duration};
 

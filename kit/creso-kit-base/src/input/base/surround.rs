@@ -1,4 +1,4 @@
-//! CresoEdit patch: typing the opener of a closing pair while text is selected
+//! Typing the opener of a closing pair while text is selected
 //! wraps the selection in the pair instead of replacing it.
 
 use std::ops::Range;

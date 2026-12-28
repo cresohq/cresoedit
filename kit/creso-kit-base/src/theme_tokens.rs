@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Semantic design tokens shared by application-owned components.
 //!
 //! These tokens describe visual roles and scales. They intentionally do not

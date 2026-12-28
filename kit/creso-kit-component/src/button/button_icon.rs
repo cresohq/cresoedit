@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{Icon, Sizable, Size, spinner::Spinner};
 use gpui::{App, IntoElement, RenderOnce, Window};
 

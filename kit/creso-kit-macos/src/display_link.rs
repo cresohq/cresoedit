@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Frame pacing for macOS windows.
 //!
 //! On macOS 14 and later a window is paced by its view's `CADisplayLink`

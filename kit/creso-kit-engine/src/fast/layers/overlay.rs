@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Content a layer's tiles cannot hold, drawn over them in the frame.
 //!
 //! Paths are never rasterized into tiles: the path shaders antialias with

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{panic::Location, rc::Rc};
 
 use crate::{InteractiveElementExt as _, StyledExt};

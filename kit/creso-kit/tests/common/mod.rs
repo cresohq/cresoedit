@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Fixtures mount the Base Root in synchronous test windows with deterministic bounds.
 #![allow(dead_code)]
 use creso_kit::{

@@ -1,12 +1,13 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod client;
 mod clipboard;
 mod cursor;
 mod display;
-// CresoEdit patch: keyboard events before the keymap (#610).
+// Keyboard events before the keymap.
 mod early_modifiers;
 mod serial;
-// CresoEdit patch: keyboard shortcuts inhibit.
+// Keyboard shortcuts inhibit.
 pub(crate) mod shortcuts_inhibit;
 mod shortcuts_inhibit_state;
 pub(crate) mod window;

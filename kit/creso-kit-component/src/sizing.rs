@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{Pixels, Styled, px};
 use serde::{Deserialize, Serialize};
 

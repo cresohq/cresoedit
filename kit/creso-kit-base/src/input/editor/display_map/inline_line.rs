@@ -1,10 +1,11 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A visual row whose offsets remain in source UTF-8 bytes.
 use gpui::{App, Pixels, Point, ShapedLine, SharedString, TextAlign, Window, point, px};
 use std::{ops::Range, rc::Rc};
 
 use super::bidi_caret::BidiCaretMap;
 use super::cell_index::CellIndex;
-// CresoEdit patch: rows with inline hints.
+// Rows with inline hints.
 use super::hinted_line::{HintedLine, PlacedHint};
 
 pub(crate) struct InlineFragment {
@@ -51,7 +52,7 @@ pub(crate) struct InputLine {
 enum Content {
     Text(Box<ShapedLine>),
     Inline(Vec<InlineFragment>),
-    /// CresoEdit patch: a shaped row with inline hints between its bytes.
+    /// A shaped row with inline hints between its bytes.
     Hinted(Box<HintedLine>),
 }
 impl From<ShapedLine> for InputLine {
@@ -124,7 +125,7 @@ impl InputLine {
         }
     }
 
-    /// CresoEdit patch: a shaped row with inline hints, each at a byte offset local to the row.
+    /// A shaped row with inline hints, each at a byte offset local to the row.
     pub(crate) fn hinted(line: ShapedLine, hints: Vec<PlacedHint>, padding: Pixels) -> Self {
         let line = HintedLine::new(line, hints, padding);
         let text = line.text().clone();
@@ -138,7 +139,7 @@ impl InputLine {
         }
     }
 
-    /// CresoEdit patch: the x, width and id of each inline hint's box on this row.
+    /// The x, width and id of each inline hint's box on this row.
     pub(crate) fn hint_boxes(&self) -> Vec<(Pixels, Pixels, u64)> {
         match &self.content {
             Content::Hinted(line) => line.hint_boxes().collect(),
@@ -298,7 +299,7 @@ impl InputLine {
         };
         match &self.content {
             Content::Text(line) => paint(line, pos, align, width, window, cx),
-            // CresoEdit patch: hinted rows are only laid out in code editors, which paint left aligned.
+            // Hinted rows are only laid out in code editors, which paint left aligned.
             Content::Hinted(line) if background => line.paint_background(pos, height, window, cx),
             Content::Hinted(line) => line.paint(pos, height, window, cx),
             Content::Inline(fragments) => {

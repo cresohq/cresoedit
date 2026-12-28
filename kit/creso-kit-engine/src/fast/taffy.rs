@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! gpui-fast's `taffy.rs`, redirected from `gpui.rs` with
 //! `#[path = "fast/taffy.rs"]`; upstream's `crates/gpui/src/taffy.rs` stays as
 //! upstream has it, unused.

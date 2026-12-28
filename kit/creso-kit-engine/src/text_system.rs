@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod font_face_info;
 mod font_fallbacks;
 mod font_features;

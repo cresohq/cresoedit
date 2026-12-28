@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Popups shown beyond a window (`gpui::PlatformPopupHost`) on AppKit.
 //!
 //! Each popup a window shows beyond itself is a borderless, non-activating,

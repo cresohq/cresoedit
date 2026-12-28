@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Keeps a window alive when its renderer fails to resize or to recover from a lost device.
 //!
 //! Upstream treats any failed resize as a lost device, and panics when a window's renderer

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Rounded overflow clips keep their own padding-edge geometry. Intersecting
 //! rectangular culling bounds must never move a corner or give a descendant
 //! its ancestor's radius (zed#37480).

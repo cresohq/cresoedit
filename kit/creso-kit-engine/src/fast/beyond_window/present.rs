@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Presenting a frame that shows popups.
 //!
 //! Each popup's operations are copied out of the frame's scene, moved to

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui_base::LogicalStyledExt as _;
 use std::rc::Rc;
 

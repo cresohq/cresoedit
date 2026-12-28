@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Painting a scroll container's children into its layer: the scene swap,
 //! the cull/clip split and inserting the tile quads (M3).
 //!

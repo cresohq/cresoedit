@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Everything gpui-fast adds to the D3D11 renderer lives under this module.
 //!
 //! zed-industries/zed#67885 moved the renderer out of `gpui_windows` into this

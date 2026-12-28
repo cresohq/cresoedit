@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Windows native menu implementation (Win32 popup menus).
 
 use std::{ffi::c_void, sync::OnceLock};

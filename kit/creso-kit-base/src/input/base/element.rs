@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::input::{
     DiagnosticColors, DiagnosticEntry, DiagnosticSeverity, DiagnosticTag, DisplayMap,
     EditorLineNumberRenderer, InputExtras as _, InputModeKind,
@@ -38,7 +39,7 @@ use super::{
     TextDecoration,
     layout::{LastLayout, WhitespaceIndicators},
     mode::LayoutMode,
-    // CresoEdit patch: sticky scroll.
+    // Sticky scroll.
     sticky_scroll::{StickyPaintFrame, StickyScrollLayout, layout_sticky_scroll},
     tab_stops::{expand_tabs, expanded_width, tab_stop_width},
 };
@@ -1406,7 +1407,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 input_height_f64,
                 f64::from(f32::from(top_bottom_margin)),
             );
-            // CresoEdit patch: keep the caret clear of the sticky scroll lines.
+            // Keep the caret clear of the sticky scroll lines.
             let pinned_height = line_height_f64 * state.sticky_hits.len() as f64;
             if scroll_y + cursor_y_f64 < pinned_height {
                 scroll_y = pinned_height - cursor_y_f64;
@@ -3036,7 +3037,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         font_size: Pixels,
         runs: &[TextRun],
         whitespace_indicators: Option<WhitespaceIndicators>,
-        // CresoEdit patch: the inline hints of the visible lines, `None` without any.
+        // The inline hints of the visible lines, `None` without any.
         inline_hints: Option<&crate::input::inline_hints::LayoutHints>,
         window: &mut Window,
     ) -> Vec<LineLayout> {
@@ -3156,7 +3157,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 shaped_line
             };
             let line_start = display_text.line_start_offset(buffer_line);
-            // CresoEdit patch: the inline hints of this line, if any.
+            // The inline hints of this line, if any.
             let line_hints = inline_hints
                 .map(|hints| (hints, hints.for_line(line_start, line_text.len())))
                 .filter(|(_, line_hints)| !line_hints.is_empty());
@@ -3172,7 +3173,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
                 let is_last = row + 1 == line_item.wrapped_lines.len();
                 let shaped_line = shape(range, window);
-                // CresoEdit patch: a row with inline hints opens a gap for each while
+                // A row with inline hints opens a gap for each while
                 // keeping the single full-row `ShapedLine` (preserving tab stops and shaping).
                 if let Some((hints, line_hints)) = line_hints {
                     let placed = hints.place_row(
@@ -3337,7 +3338,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             }
         };
         let Some(highlighter) = highlighter.as_mut() else {
-            // CresoEdit patch: application styles also apply without a highlighter (a
+            // Application styles also apply without a highlighter (a
             // language whose grammar is not installed). Without a highlighter there are no
             // folds, so the visible lines are one contiguous range.
             let base = state
@@ -3368,7 +3369,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         // clipped to these at the end so the resulting runs cover exactly the
         // visible (non-folded) lines' bytes.
         let mut group_ranges: Vec<Range<usize>> = Vec::new();
-        // CresoEdit patch: application styles, asked only for the highlighted groups.
+        // Application styles, asked only for the highlighted groups.
         let visible_style_provider = state.extras.visible_style_provider();
         let mut app_styles: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
 
@@ -3512,7 +3513,7 @@ pub(super) struct PrepaintState {
     /// First line of inline completion (painted after cursor on same line)
     ghost_first_line: Option<ShapedLine>,
     ghost_lines_height: Pixels,
-    /// CresoEdit patch: the pinned sticky scroll lines of this frame.
+    /// The pinned sticky scroll lines of this frame.
     sticky_scroll: Option<StickyScrollLayout>,
 }
 
@@ -3961,7 +3962,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             .deferred_scroll_offset
             .map_or_else(|| state.scroll_handle.offset().x, |offset| offset.x);
         let text_window = Self::text_window(&state, scroll_x, text_width, window);
-        // CresoEdit patch: inline hints, asked for the visible lines of a code editor only.
+        // Inline hints, asked for the visible lines of a code editor only.
         let inline_hints = state
             .extras
             .inline_hint_provider()
@@ -4354,7 +4355,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         let line_decoration_layout =
             self.layout_line_decorations(original_x, &bounds, &last_layout, cx);
         let hitbox = window.insert_hitbox(input_bounds, HitboxBehavior::Normal);
-        // CresoEdit patch: sticky scroll lines, above the text's hitbox.
+        // Sticky scroll lines, above the text's hitbox.
         let sticky_scroll = layout_sticky_scroll(
             self.state.read(cx),
             &self.line_number_renderer,
@@ -4435,7 +4436,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                 )
             });
             state.last_layout = Some(last_layout.clone());
-            // CresoEdit patch: where the sticky scroll lines are, for clicks.
+            // Where the sticky scroll lines are, for clicks.
             match sticky_scroll.as_ref() {
                 Some(sticky) => state.sticky_hits = sticky.hits(input_bounds, line_height),
                 None => state.sticky_hits.clear(),
@@ -4643,7 +4644,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             }
 
             // Paint indent guides
-            // CresoEdit patch: use the Explorer's guide color (0.65 opacity).
+            // The guides are fainter than borders, which they would otherwise compete with.
             if let Some(guides) = prepaint.indent_guides_path.take() {
                 if let Some(path) = guides.normal {
                     window.paint_path(path, editor_style.border.opacity(0.65));
@@ -4864,7 +4865,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
             }
         });
 
-        // CresoEdit patch: sticky scroll lines over everything the text drew.
+        // Sticky scroll lines over everything the text drew.
         if let Some(sticky) = prepaint.sticky_scroll.as_ref() {
             let folding = self.state.read(cx).mode.is_folding();
             let layout = &prepaint.last_layout;
@@ -5533,7 +5534,7 @@ mod tests {
         });
     }
 
-    /// CresoEdit patch: records the ranges a visible-style provider is asked for.
+    /// Records the ranges a visible-style provider is asked for.
     #[derive(Clone, Default)]
     struct RecordingStyles {
         asked: Rc<std::cell::RefCell<Vec<Range<usize>>>>,
@@ -9173,7 +9174,7 @@ mod tests {
         });
     }
 
-    // CresoEdit patch: sticky scroll.
+    // Sticky scroll.
     #[gpui::test]
     fn sticky_scroll_asks_its_provider_and_a_click_goes_to_the_pinned_line(
         cx: &mut TestAppContext,
@@ -10413,7 +10414,7 @@ mod tests {
             (hit.unwrap(), selected)
         };
 
-        // CresoEdit patch: a right-click on the gutter keeps the selection.
+        // A right-click on the gutter keeps the selection.
         cx.update(|_, cx| editor.update(cx, |state, cx| state.set_selected_range(5..7, cx)));
         let (hit, selected) = right_click(&mut cx, point(gutter, rows[1]));
         assert_eq!(hit_column(hit), Some(GutterColumn::LineNumbers));

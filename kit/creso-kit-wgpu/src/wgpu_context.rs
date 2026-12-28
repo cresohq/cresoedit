@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{WgpuRenderer, WgpuSurfaceConfig};
 use anyhow::Context as _;
 use gpui_util::ResultExt;
@@ -10,7 +11,7 @@ use wgpu::TextureFormat;
 #[derive(Clone)]
 pub struct WgpuContext {
     pub(crate) fast_dynamic_textures: crate::fast::dynamic_textures::TextureStore,
-    /// CresoEdit patch: pipelines shared by every renderer on this device.
+    /// Pipelines shared by every renderer on this device.
     pub(crate) fast_pipelines: crate::fast::pipeline_cache::SharedPipelines,
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
@@ -358,7 +359,7 @@ impl WgpuContext {
     /// - The adapter is the compositor's GPU, when the compositor's GPU is known. GL adapters
     ///   report no device ID, so they never match it.
     ///
-    /// CresoEdit patch: when the compositor's GPU is known, an instance with only the drivers made
+    /// When the compositor's GPU is known, an instance with only the drivers made
     /// for that GPU comes before (`fast::vulkan_instance`), under the same conditions.
     ///
     /// Otherwise it drops that instance and creates the `VULKAN | GL` one. `create_surface`
@@ -375,7 +376,7 @@ impl WgpuContext {
         W: raw_window_handle::HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
         if Self::device_id_filter().is_none() {
-            // CresoEdit patch: first only with the drivers of the compositor's card.
+            // First only with the drivers of the compositor's card.
             #[cfg(target_os = "linux")]
             if let Some(vulkan) = compositor_gpu
                 .as_ref()
@@ -407,7 +408,7 @@ impl WgpuContext {
         Ok((surface, context))
     }
 
-    /// CresoEdit patch (split from [`Self::new_with_surface`]): the surface and context on a
+    /// The surface and context on a
     /// Vulkan-only instance, if the adapter chosen there is the final choice. Otherwise the
     /// instance is dropped, and with it the drivers it loaded.
     fn try_vulkan_instance(

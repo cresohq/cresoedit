@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Compact storage for an element's rarely used interactivity: lazily allocated listener lists and accessibility properties.
 
 use crate::AriaProperties;

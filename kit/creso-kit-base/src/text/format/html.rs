@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;

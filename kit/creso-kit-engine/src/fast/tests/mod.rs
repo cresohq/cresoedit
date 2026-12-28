@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Tests of what gpui-fast adds, kept out of upstream files' test modules.
 
 mod a11y;

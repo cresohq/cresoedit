@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::anyhow;
 use gpui::{AssetSource, Result, SharedString};
 use std::borrow::Cow;

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Transport rounded clip groups through the existing renderer layer graph.
 //! No public primitive or ContentMask layout changes. Texture ids in
 //! 0xF1000000.. identify clip groups, not atlas sprites or scroll tiles. Such a

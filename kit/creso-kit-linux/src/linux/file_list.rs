@@ -1,4 +1,4 @@
-//! CresoEdit patch: copied files on the clipboard, in the formats of file managers.
+//! Copied files on the clipboard, in the formats of file managers.
 //!
 //! A file manager offers copied files as `text/uri-list` (Qt, GTK 4) or as
 //! `x-special/gnome-copied-files` (GTK 3), and often as plain text too. Upstream reads and

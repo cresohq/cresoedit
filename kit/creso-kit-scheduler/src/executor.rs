@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     DedicatedOptions, Instant, Priority, RunnableMeta, Scheduler, SessionId, SystemTime, Timer,
 };

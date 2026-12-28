@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A frame recorded with one instance upload and reused bind groups, drawing
 //! the frame's scroll layer tiles and rounded clip scopes too.
 //!

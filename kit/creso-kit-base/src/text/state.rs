@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use futures::Stream as _;
 use std::time::Instant;
 use std::{
@@ -40,7 +41,7 @@ const MAX_COALESCED_UPDATES_PER_PARSE: usize = 64;
 /// executor and lays out empty until that parse lands
 /// ([`TextViewState::is_parsing`]).
 ///
-/// CresoEdit patch: public, so a host can tell which documents measure short
+/// Public, so a host can tell which documents measure short
 /// at first.
 pub const MAX_SYNC_FULL_REPLACE_BYTES: usize = 4 * 1024;
 
@@ -78,7 +79,7 @@ pub struct TextViewState {
     /// The cursor set on the [`super::TextView`] itself; when set, it replaces
     /// the I-beam over selectable text except mid-drag.
     pub(super) hover_cursor: Option<CursorStyle>,
-    /// CresoEdit patch: see [`super::TextView::skip_offscreen_blocks`].
+    /// See [`super::TextView::skip_offscreen_blocks`].
     pub(super) skip_offscreen_blocks: bool,
     pub(super) block_heights: SharedBlockHeights,
     pub(super) text_view_style: Arc<TextViewStyle>,
@@ -529,7 +530,7 @@ impl TextViewState {
         self.committed_revision < self.full_update_revision && self.parsed_error.is_none()
     }
 
-    /// CresoEdit patch: finishes a pending background parse ([`Self::is_parsing`]) in this call,
+    /// Finishes a pending background parse ([`Self::is_parsing`]) in this call,
     /// for a host that is about to show the document and cannot wait for its height. The result
     /// of the background parse is discarded when it lands. Does not notify: the host draws the
     /// view next, and a notification would draw it a second time.
@@ -826,7 +827,7 @@ impl TextViewState {
 }
 
 impl TextViewState {
-    /// CresoEdit patch: the remembered block heights this frame may lay the document out with, or
+    /// The remembered block heights this frame may lay the document out with, or
     /// `None` when it needs every block: something reads the blocks out of view (a selection,
     /// a reveal, Tab from a focused control of a block), they keep state of their own while
     /// drawn (scrollable code), or the width they get is not known yet.

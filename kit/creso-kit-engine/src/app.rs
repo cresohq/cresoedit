@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui_scheduler::Instant;
 use std::{
     any::{TypeId, type_name},

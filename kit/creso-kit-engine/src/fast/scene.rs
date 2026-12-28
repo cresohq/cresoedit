@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Putting a finished scene in drawing order without moving its primitives
 //! more than once or allocating, and scene helpers for tests: a finished scene
 //! described as text, to compare two frames by, and forgetting the orderings

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::{InputBaseState, TextareaMode};
 
 /// State for editing ordinary multi-line text.

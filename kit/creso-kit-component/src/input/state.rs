@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::root::WindowState;
 use gpui::{App, Entity, FocusHandle, Focusable as _, Window};
 use ropey::Rope;

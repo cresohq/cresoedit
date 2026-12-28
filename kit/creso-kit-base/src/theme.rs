@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{App, Global};
 use serde::{Deserialize, Serialize};
 

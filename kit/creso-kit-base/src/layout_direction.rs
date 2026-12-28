@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The application's layout direction.
 //!
 //! Right-to-left support is one global setting, not a switch on each

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::{Context as _, bail};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,

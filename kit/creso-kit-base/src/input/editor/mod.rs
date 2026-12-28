@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     App, Div, Entity, EntityId, InteractiveElement as _, IntoElement, Pixels, ShapedLine,
     SharedString, Stateful, TextRun, TextStyle, View, ViewElement, Window, px,
@@ -335,7 +336,7 @@ impl<R: EditorLineNumberRenderer> View for Editor<R> {
         Some(self.state.entity_id())
     }
 
-    // CresoEdit patch: a line number renderer comes from the parent.
+    // A line number renderer comes from the parent.
     fn has_props(&self) -> bool {
         std::any::TypeId::of::<R>() != std::any::TypeId::of::<()>()
     }
@@ -390,14 +391,14 @@ impl crate::input::InputExtras for super::EditorExtras {
         self.spacer_provider.clone()
     }
 
-    // CresoEdit patch: application styles for the visible lines.
+    // Application styles for the visible lines.
     fn visible_style_provider(
         &self,
     ) -> Option<std::rc::Rc<dyn crate::input::VisibleStyleProvider>> {
         self.visible_style_provider.clone()
     }
 
-    // CresoEdit patch: inline hints.
+    // Inline hints.
     fn inline_hint_provider(&self) -> Option<std::rc::Rc<dyn crate::input::InlineHintProvider>> {
         self.inline_hint_provider.clone()
     }

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Honors the operating system's reduced-motion preference.
 //!
 //! Every Base transition, spring, presence and reveal consults

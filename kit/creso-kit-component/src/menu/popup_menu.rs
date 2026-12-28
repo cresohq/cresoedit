@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::ThemeStyled as _;
 use crate::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use crate::actions::{SelectLeft, SelectRight};
@@ -323,7 +324,7 @@ impl PopupMenu {
         }
     }
 
-    /// CresoEdit patch: whether a scrollable menu opens scrolled to its first
+    /// Whether a scrollable menu opens scrolled to its first
     /// checked item, the way a picker opens on its current value. Default is
     /// `true`. Turn it off for command menus that also hold checked toggles,
     /// so they open at their first command. Public builder for upstream's
@@ -1047,8 +1048,8 @@ struct RenderOptions {
     radius: Pixels,
 }
 
-/// CresoEdit patch: how strongly a disabled item (and its icon and key binding) is drawn.
-/// `muted_foreground` alone equals `foreground` in many themes (e.g. Creso One Dark), so a
+/// How strongly a disabled item (and its icon and key binding) is drawn.
+/// `muted_foreground` alone equals `foreground` in many themes, so a
 /// disabled item looked exactly like an enabled one.
 const DISABLED_ITEM_OPACITY: f32 = 0.5;
 

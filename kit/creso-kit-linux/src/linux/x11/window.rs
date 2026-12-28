@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::{Context as _, anyhow};
 use x11rb::connection::RequestConnection;
 
@@ -1420,7 +1421,7 @@ impl PlatformWindow for X11Window {
     }
 
     fn activate(&self) {
-        // CresoEdit patch: the time of the user action from the startup id of a launch that
+        // The time of the user action from the startup id of a launch that
         // another process handed over, so the window manager's focus stealing prevention lets
         // the window to the front.
         let time = crate::linux::external_activation::take_startup_time()
@@ -1671,7 +1672,6 @@ impl PlatformWindow for X11Window {
         }
     }
 
-    // CresoEdit patch
     fn release_scroll_layers(&self) {
         if let Some(renderer) = &mut self.0.state.borrow_mut().renderer {
             renderer.release_scroll_layers();
@@ -1895,7 +1895,7 @@ impl PlatformWindow for X11Window {
         self.0.state.borrow_mut().accesskit_adapter = Some(adapter);
     }
 
-    // CresoEdit patch: the adapter is activated on its own thread, which waits while
+    // The adapter is activated on its own thread, which waits while
     // `update` is called.
     fn a11y_tree_update_with(&self, update: &mut dyn FnMut() -> accesskit::TreeUpdate) {
         let mut state = self.0.state.borrow_mut();

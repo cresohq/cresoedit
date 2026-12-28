@@ -1,9 +1,9 @@
-//! CresoEdit patch: which installed Vulkan drivers can draw on the compositor's graphics card.
+//! Which installed Vulkan drivers can draw on the compositor's graphics card.
 //!
 //! The Vulkan loader maps every installed driver when an instance is created, also those of cards
 //! that never draw a window. This file only decides which ones a window needs; `vulkan_instance`
 //! loads them. It uses nothing but `std`, so its tests run without a GPU and without building the
-//! crate (`rustc --edition 2024 --test kit/creso-kit-wgpu/src/fast/vulkan_drivers.rs`).
+//! crate (`rustc --edition 2024 --test src/fast/vulkan_drivers.rs`).
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};

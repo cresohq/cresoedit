@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, ScrollDelta,
     ScrollEvent, Styled as _, TestAppContext, VisualTestContext, Window, div, point, px,

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;

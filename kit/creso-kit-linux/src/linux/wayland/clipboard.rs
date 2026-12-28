@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     fs::File,
     io::{ErrorKind, Write},
@@ -107,7 +108,7 @@ impl<T: ReceiveData> DataOffer<T> {
         Some(ClipboardItem::new_string(result))
     }
 
-    // CresoEdit patch: files copied in a file manager.
+    // Files copied in a file manager.
     fn read_file_list(&self, connection: &Connection) -> Option<gpui::ExternalPaths> {
         let mime_type = crate::linux::file_list::MIME_TYPES
             .into_iter()
@@ -161,7 +162,7 @@ impl Clipboard {
     }
 
     pub(super) fn send(&self, mime_type: String, fd: OwnedFd) {
-        // CresoEdit patch: copied files in the file list formats, see `write_to_clipboard`.
+        // Copied files in the file list formats, see `write_to_clipboard`.
         if let Some(files) = self
             .contents
             .as_ref()
@@ -185,7 +186,7 @@ impl Clipboard {
             return self.contents.clone();
         }
 
-        // CresoEdit patch: copied files are added as `ExternalPaths` after the text or image.
+        // Copied files are added as `ExternalPaths` after the text or image.
         let files = offer.read_file_list(&self.connection);
         let item = offer
             .read_text(&self.connection)

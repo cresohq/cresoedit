@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod button;
 mod button_icon;
 

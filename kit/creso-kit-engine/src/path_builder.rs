@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::{Error, bail};
 use etagere::euclid::{Point2D, Vector2D};
 use lyon_path::geom::{Angle, CubicBezierSegment, QuadraticBezierSegment};

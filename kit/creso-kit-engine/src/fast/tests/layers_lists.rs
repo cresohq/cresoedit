@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Tests of scroll layers over virtual lists (M6): a `uniform_list` or
 //! `list` whose layer is extended by the rows a scroll uncovers, rendering
 //! only those.

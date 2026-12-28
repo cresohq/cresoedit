@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Language-specific bracket pairing and indentation rules.
 
 use gpui::SharedString;

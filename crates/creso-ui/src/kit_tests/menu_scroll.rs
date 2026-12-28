@@ -1,4 +1,4 @@
-//! Tests of the `PopupMenu::scroll_to_checked` patch in `kit/creso-kit-component` (#527).
+//! Tests of `PopupMenu::scroll_to_checked` in `kit/creso-kit-component` (#527).
 //!
 //! A scrollable menu opens scrolled to its first checked item, the way a picker opens on its
 //! current value. A command menu whose checked rows are setting toggles (Git → More Actions)

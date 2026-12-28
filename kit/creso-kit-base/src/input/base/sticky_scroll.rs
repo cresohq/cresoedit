@@ -1,4 +1,4 @@
-//! CresoEdit patch: sticky scroll.
+//! Sticky scroll.
 //!
 //! The application decides which lines to pin through a [`StickyScrollProvider`]; the editor
 //! asks it once per frame with the rows at the top of the viewport, then shapes and paints the
@@ -134,7 +134,7 @@ pub(crate) struct StickyPaintFrame<'a> {
 }
 
 impl<M: InputModeKind> InputBaseState<M> {
-    /// CresoEdit patch: pin the first lines of the scopes around the top
+    /// Pin the first lines of the scopes around the top
     /// visible line, chosen by `sticky_scroll`'s provider. `None` turns it off.
     pub fn set_sticky_scroll(
         &mut self,
@@ -146,17 +146,17 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
-    /// CresoEdit patch: the sticky scroll set with [`Self::set_sticky_scroll`].
+    /// The sticky scroll set with [`Self::set_sticky_scroll`].
     pub fn sticky_scroll(&self) -> Option<&StickyScroll> {
         self.sticky_scroll.as_ref()
     }
 
-    /// CresoEdit patch: how many lines sticky scroll pinned in the last frame.
+    /// How many lines sticky scroll pinned in the last frame.
     pub fn sticky_line_count(&self) -> usize {
         self.sticky_hits.len()
     }
 
-    /// CresoEdit patch: the buffer line of the pinned line at `position`, as
+    /// The buffer line of the pinned line at `position`, as
     /// painted in the last frame. A press there moves the caret to that line.
     pub fn sticky_line_at(&self, position: Point<Pixels>) -> Option<usize> {
         self.sticky_hits

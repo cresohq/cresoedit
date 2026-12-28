@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Registers native elements without accepting a second description of their state.
 use gpui::{Element, Hitbox, InteractiveElement, IntoElement, SharedString};
 

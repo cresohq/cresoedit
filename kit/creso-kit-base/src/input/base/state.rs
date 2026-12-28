@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A text input field that allows the user to enter text.
 //!
 //! Based on the `Input` example from the `gpui` crate.
@@ -571,7 +572,7 @@ pub struct InputBaseState<M: InputModeKind> {
     pub(super) accessibility: Option<InputAccessibility>,
     /// The multi-line text runs of the last frame, reused while their lines are unchanged.
     pub(super) a11y_text_cache: Option<super::a11y_text::A11yTextCache>,
-    /// CresoEdit patch: sticky scroll, and where its lines were last painted.
+    /// Sticky scroll, and where its lines were last painted.
     pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
     pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
 
@@ -705,7 +706,7 @@ impl InputPresentation {
 impl<M: InputModeKind> EventEmitter<InputEvent> for InputBaseState<M> {}
 impl<M: InputModeKind> EventEmitter<InputEditsEvent> for InputBaseState<M> {}
 
-/// CresoEdit patch: whether a right-click landed on the gutter rather than the text.
+/// Whether a right-click landed on the gutter rather than the text.
 fn is_gutter_hit(hit: Option<InputHit>) -> bool {
     matches!(
         hit,
@@ -1106,8 +1107,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.mode.ensure_highlighter_factory(factory);
     }
 
-    /// CresoEdit patch: syntax style runs for `range`, resolved with the editor's style
-    /// resolver, for overviews drawn outside the editor (the minimap).
+    /// Syntax style runs for `range`, resolved with the editor's style
+    /// resolver, for overviews drawn outside the editor.
     ///
     /// `None` until the code-editor highlighter exists (it is created on first layout) or while
     /// it is borrowed by painting. Without syntax support the runs carry default styles.
@@ -1503,7 +1504,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self
     }
 
-    /// CresoEdit patch: set the default value from an existing [`Rope`] in O(1).
+    /// Set the default value from an existing [`Rope`] in O(1).
     ///
     /// The editor shares the rope's chunks with the caller (for example the document model of an
     /// open file), so opening a large file keeps one copy of its text in memory. Inputs that
@@ -2047,7 +2048,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.auto_close_pair_at(range.start, text)
     }
 
-    /// CresoEdit patch: the language rules of [`Self::auto_close_target`] for a
+    /// The language rules of [`Self::auto_close_target`] for a
     /// collapsed cursor at `offset`, also used for the empty cursors of a
     /// selection wrap.
     pub(super) fn auto_close_pair_at(
@@ -2523,7 +2524,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
 
         self.context_menu_hit = hit;
-        // CresoEdit patch: a right-click on the gutter keeps the selection and
+        // A right-click on the gutter keeps the selection and
         // asks for no definition hover at the start of the row.
         let on_gutter = is_gutter_hit(hit);
         if !on_gutter && !self.active_selection().contains(offset) {
@@ -2796,7 +2797,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         // Show Mouse context menu
         if event.button == MouseButton::Right {
             let hit = self.hit_test(event.position);
-            // CresoEdit patch: a right-click on the gutter keeps the selection.
+            // A right-click on the gutter keeps the selection.
             if !is_gutter_hit(hit) && !self.active_selection().contains(offset) {
                 self.move_to(offset, None, cx);
             }
@@ -3349,7 +3350,7 @@ impl<M: InputModeKind> InputBaseState<M> {
             f64::from(f32::from(bounds.size.height)),
             f64::from(f32::from(edge_height)),
         );
-        // CresoEdit patch: keep the target clear of the sticky scroll lines.
+        // Keep the target clear of the sticky scroll lines.
         let pinned_height = line_height_f64 * self.sticky_hits.len() as f64;
         if target_y_f64 + row_offset_y_f64 < pinned_height {
             target_y_f64 = pinned_height - row_offset_y_f64;
@@ -4820,7 +4821,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.silent_replace_text = false;
     }
 
-    /// CresoEdit patch: applies `edits` (`(byte range in the current text,
+    /// Applies `edits` (`(byte range in the current text,
     /// replacement)`, disjoint) as one undo step, for a host view that edits
     /// the text while the editor itself is not on screen (the CSV table).
     pub fn apply_edits(
@@ -4834,13 +4835,13 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.replace_text_in_ranges(edits, window, cx);
     }
 
-    /// CresoEdit patch: undoes the last change without the `Undo` action
+    /// Undoes the last change without the `Undo` action
     /// reaching the editor (its host view has the focus).
     pub fn undo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.replay_history(true, window, cx);
     }
 
-    /// CresoEdit patch: redoes the last undone change, like [`Self::undo_edit`].
+    /// Redoes the last undone change, like [`Self::undo_edit`].
     pub fn redo_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.replay_history(false, window, cx);
     }
@@ -5408,7 +5409,7 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         }
 
         if self.is_multi_line() {
-            // CresoEdit patch: typing an opener with a selection wraps it.
+            // Typing an opener with a selection wraps it.
             if let Some(closer) = self.surround_closer(range_utf16.is_some(), &range, new_text) {
                 self.surround_selections(new_text, &closer, window, cx);
                 return;
@@ -10056,7 +10057,7 @@ mod tests {
         assert_eq!(events[1].edits()[0].1.to_string(), "hello!?");
     }
 
-    /// CresoEdit patch: `apply_edits` records several edits as one undo step,
+    /// `apply_edits` records several edits as one undo step,
     /// and `undo_edit` / `redo_edit` replay it without the actions.
     #[gpui::test]
     fn apply_edits_is_one_undo_step_and_replays_without_focus(cx: &mut TestAppContext) {
@@ -10088,7 +10089,7 @@ mod tests {
         });
     }
 
-    /// CresoEdit patch: a host insert handler replaces the completed range with its
+    /// A host insert handler replaces the completed range with its
     /// text in one edit and one undo step, then sets its selections.
     #[gpui::test]
     fn completion_insert_handler_expands_in_one_undo_step(cx: &mut TestAppContext) {
@@ -10143,7 +10144,7 @@ mod tests {
         );
     }
 
-    /// CresoEdit patch: a host insertion may replace its own range instead of
+    /// A host insertion may replace its own range instead of
     /// the completed one; an invalid range falls back to the completed range.
     #[gpui::test]
     fn completion_insert_handler_replaces_its_own_range(cx: &mut TestAppContext) {
@@ -11627,7 +11628,7 @@ mod tests {
         });
     }
 
-    // CresoEdit patch: fixture for pointer-based navigation between two links.
+    // Fixture for pointer-based navigation between two links.
     struct TestLinks;
 
     impl crate::input::DefinitionProvider for TestLinks {
@@ -11732,7 +11733,7 @@ mod tests {
         }
     }
 
-    // CresoEdit patch: modifier-hover keeps working after the window lost focus.
+    // Modifier-hover keeps working after the window lost focus.
     #[gpui::test]
     fn modifier_hover_follows_links_while_the_window_is_inactive(cx: &mut TestAppContext) {
         cx.update(crate::init);
@@ -14997,7 +14998,7 @@ mod tests {
         );
     }
 
-    /// CresoEdit patch: typing an opener wraps the selection (`surround.rs`).
+    /// Typing an opener wraps the selection (`surround.rs`).
     mod surround_selection {
         use super::*;
 
@@ -15697,14 +15698,14 @@ impl InputBaseState<crate::input::EditorMode> {
         cx.notify();
     }
 
-    /// CresoEdit patch: wrap non-empty selections in a pair when its opener is
+    /// Wrap non-empty selections in a pair when its opener is
     /// typed, instead of replacing them. Default: false
     pub fn surround_selection(mut self, enabled: bool) -> Self {
         self.mode.set_surround_selection(enabled);
         self
     }
 
-    /// CresoEdit patch: set selection wrapping at runtime. Changes nothing that
+    /// Set selection wrapping at runtime. Changes nothing that
     /// is drawn, so it does not notify.
     pub fn set_surround_selection(&mut self, enabled: bool) {
         self.mode.set_surround_selection(enabled);

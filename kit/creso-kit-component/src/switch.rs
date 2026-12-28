@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     ActiveTheme, Disableable, Sizable, Size, StyleSized as _, StyledExt, ThemeStyled as _,
     styled::is_focus_visible,
@@ -27,7 +28,7 @@ pub struct Switch {
     on_click: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
     size: Size,
     color: Option<Hsla>,
-    // CresoEdit patch: track color when unchecked (see `Self::unchecked_color`).
+    // Track color when unchecked (see `Self::unchecked_color`).
     unchecked_color: Option<Hsla>,
     tooltip: Option<SharedString>,
 }
@@ -89,7 +90,7 @@ impl Switch {
         self
     }
 
-    /// CresoEdit patch: set the track color when unchecked, for a switch on a
+    /// Set the track color when unchecked, for a switch on a
     /// surface where the theme's `switch.background` does not stand out.
     /// Defaults to `cx.theme().switch`.
     pub fn unchecked_color(mut self, color: impl Into<Hsla>) -> Self {
@@ -151,7 +152,7 @@ impl RenderOnce for Switch {
             .color
             .map(Background::from)
             .unwrap_or(cx.theme().tokens.primary.into());
-        // CresoEdit patch: `unchecked_color`.
+        // `unchecked_color`.
         let unchecked_bg: Background = self
             .unchecked_color
             .map(Background::from)

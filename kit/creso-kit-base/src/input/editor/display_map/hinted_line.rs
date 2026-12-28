@@ -1,4 +1,4 @@
-//! CresoEdit patch: a shaped row with inline hints between its bytes.
+//! A shaped row with inline hints between its bytes.
 //!
 //! The row keeps its single [`ShapedLine`], shaped from the buffer text alone, so tab stops,
 //! ligatures and kerning are exactly those of a row without hints. Hints only open gaps: every

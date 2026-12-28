@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Which scroll containers get a layer: eligibility, promotion, demotion
 //! and drop (M4).
 //!
@@ -425,7 +426,7 @@ pub(crate) fn decide(
         }
         Decision::Bypass => {}
     }
-    // CresoEdit patch
+    // The first scroll with a layer starts the timer that drops it when idle.
     if decision != Decision::Bypass {
         super::idle_drop::note_layer(window, cx, scrolled);
     }

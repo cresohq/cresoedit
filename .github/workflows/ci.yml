@@ -70,6 +70,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/linux-build-deps
+      # The runner has no graphics card: the tests of the kit's renderer draw with Mesa's software driver.
+      - name: Install a software graphics driver
+        run: sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
       - name: Install Rust tooling
         run: rustup toolchain install --no-self-update
       - name: Cache Cargo build

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod selection_paint;
 
 use super::state::ParagraphRows;
@@ -3138,7 +3139,7 @@ pub(crate) mod uniform_list_tests {
         static EARLY_WRAPS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
         static PAINTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
         static RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-        /// CresoEdit patch (#502): every painted line and whether it
+        /// Every painted line and whether it
         /// wrapped, while [`record_painted_lines`] runs.
         static LINES: std::cell::RefCell<Option<Vec<(String, bool)>>> = const { std::cell::RefCell::new(None) };
     }

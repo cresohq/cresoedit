@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A seeded, mutable element tree for benchmarks and tests of GPUI rendering.
 use crate::{
     AlignContent, AlignItems, AlignSelf, AnimationExt as _, AnyElement, App, AppContext as _,

@@ -37,18 +37,23 @@ Library crates (no UI):
 - `creso-update`: in-app updates of the Linux packages and of the `creso` command (macOS app updates: Sparkle in `creso-ui`).
 
 UI and programs:
-- `creso-ui`: GPU UI on `gpui-kit` (GPUI), window and workspace. `creso-ui-*`: shared UI helpers, agents, extensions, Git, Pilot, terminal.
-- `creso-cli`: agent chat in the terminal (binary `creso`); never depends on `gpui`, `gpui-kit`, or `creso-ui*`.
+- `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, extensions, Git, Pilot, terminal.
+- `creso-cli`: agent chat in the terminal (binary `creso`); never depends on `creso-kit*` or `creso-ui*`.
 - `creso-app`: thin binary entrypoint (`cresoedit`).
+
+UI kit (`kit/`, crates `creso-kit*`): engine, platform layers, renderers, controls, editor, and icons, grown out of GPUI, GPUI Fast, and GPUI Kit. Read [`kit/README.md`](kit/README.md) before you change it. It is normal code of this repository, with these differences:
+- It knows nothing about the app: no dependency on another crate of ours, no app names, paths, or terms. `scripts/check-kit.py` (part of `check.sh`) enforces it. The app imports `creso_kit`, and `creso_kit_linux` where it needs the Linux layer itself.
+- §2 and the limits on inline tests do not apply: it has lint rules of its own and needs `unsafe`. New code still avoids panics and dropped errors. Its files over 800 lines are on the size allowlist and may only shrink.
+- A file that came from upstream carries a notice once it is changed; [`kit/ORIGIN.md`](kit/ORIGIN.md) has the text, the origin and version of every part, and how to take over an upstream fix.
 
 Outside the Cargo workspace:
 - `mobile/`: phone app (Kotlin, Compose Multiplatform), its own Gradle project that `check.sh` never builds (CI does). Read `mobile/README.md` first. Its license has additional permissions (`mobile/LICENSE`): do not copy outside contributions from the rest of the repository into it without their authors' consent.
-- `vendor/`: every GPUI crate and other upstream crates we patch (`[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
+- `vendor/`: upstream crates we patch (`[patch.crates-io]`), at the moment `zbus`. Read `vendor/README.md` before touching them; keep changes minimal, marked, and listed there.
 
 ## 1. Architecture
-- **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.
+- **100% native Rust + GPUI (`creso-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.
 - **Strict crate boundaries**:
-  - Library crates (list above) must **never** depend on `gpui` or `gpui-kit`.
+  - Library crates (list above) must **never** depend on `creso-kit*`.
   - UI code lives in `creso-ui` and `creso-ui-*`. Subsystem crates receive workspace services through host interfaces and never depend on `creso-ui`.
 - **No blocking work on the UI thread**: file I/O, directory walks, Git calls, Tree-sitter init, and subprocesses always run asynchronously on the background executor.
   - Enforced in `creso-ui` by `crates/creso-ui/clippy.toml` (`disallowed-methods`: `std::fs`, `Path::exists/is_file/is_dir/canonicalize/…`, `thread::sleep`, waiting on subprocesses). Code that really runs off the UI thread opts out as narrowly as possible (on the `async move` block or a background-only helper) with `#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]`.
@@ -58,7 +63,7 @@ Outside the Cargo workspace:
 - **No OS system modals**: confirmations, notices, and choices are themed in-app dialogs (`crate::modals::ConfirmDialog` in `creso-ui`, or `window.open_dialog` for custom content), never `Window::prompt` alert sheets. Clippy and `check.sh` reject them. Native file and folder pickers (`prompt_for_paths`, `prompt_for_new_path`) stay allowed.
 
 ## 2. Forbidden shortcuts ("no cheating")
-- **No `unsafe`** (`unsafe_code = "forbid"` in the workspace).
+- **No `unsafe`** (`unsafe_code = "forbid"` in the workspace; only `kit/` has its own rules).
 - **No `.unwrap()`, `.expect()`, `panic!()`, `todo!()`, `unimplemented!()`, or `dbg!()`** in production code. Propagate errors with `Result<T, E>` (`thiserror` in library crates; `anyhow` only in `creso-app`).
 - **No `#[allow(...)]`** to silence warnings. If a lint exception is truly unavoidable, use `#[expect(lint_name, reason = "clear justification")]`.
 - **No unchecked slice indexing (`slice[i]`)** — use `.get(i)` or iterators.
@@ -81,8 +86,8 @@ Outside the Cargo workspace:
 - **Keep embedded assets lean:** High-resolution branding originals belong in `assets/branding/` (never inside `crates/*/assets/`). Embedded asset budgets (`crates/creso-ui/assets` <= 3 MiB, individual files <= 512 KiB, UI PNGs <= 512×512 px) are enforced by `./scripts/check-assets.sh`.
 - **Shared Wasmtime engines:** Never instantiate a new `wasmtime::Engine` per grammar or plugin; reuse the centralized shared engines (`language_addons.rs`, `editor_api.rs`), enforced by `check.sh`.
 
-### 3.2 Retained rendering (`gpui-fast`)
-`gpui-fast` reuses a view from the last frame unless something it read changed. These rules keep views reusable:
+### 3.2 Retained rendering
+The engine (`creso-kit-engine`) reuses a view from the last frame unless something it read changed. These rules keep views reusable:
 - **What a view reads in `render` is its dependency.** Reading an entity (`read`, `update`) or a global (`global`, `try_global`) rebuilds the view when that entity is notified or the global is updated. Reading `CresoWorkspace` in a child view's `render` rebuilds it on every workspace notify. Prefer state in the child's own entity, pushed models (`set_model` + `cx.notify()` only on change), and reading the workspace in event handlers, which records nothing.
 - **Any `update_global`/`global_mut` counts as a change**, even when the value stays the same. Compare first and mutate only when the value differs, especially in code that runs per frame.
 - **Do not `update` entities while drawing** (in `render`, row builders, element callbacks) unless the entity is the view being built. An update while the window draws counts as a write, and every other subtree that read the entity is rebuilt. Use `read` where no `Context<T>` is needed, and build listeners from a `WeakEntity` instead of `cx.listener`.
@@ -120,7 +125,7 @@ A task is complete only when:
 **Which check:**
 - **While working:** `./scripts/check.sh --changed` covers the changed packages and everything that depends on them. It is not a merge gate.
 - **Final state:** the full `./scripts/check.sh` once.
-- **Small changes:** `./scripts/check.sh --small` replaces both, also as the merge gate, when all of this holds: the change stays inside one package and does not touch manifests, `vendor/`, or the extension SDK; no public item that other crates use changes its signature or meaning; and it is easy to oversee (a text, an icon, a color, a list entry, a fix in one function with its tests). Never for concurrency, file writes and other data-loss risks, security, protocols, or saved formats.
+- **Small changes:** `./scripts/check.sh --small` replaces both, also as the merge gate, when all of this holds: the change stays inside one package and does not touch manifests, `kit/`, `vendor/`, or the extension SDK; no public item that other crates use changes its signature or meaning; and it is easy to oversee (a text, an icon, a color, a list entry, a fix in one function with its tests). Never for concurrency, file writes and other data-loss risks, security, protocols, or saved formats.
 - **No code, no checks:** Markdown, changelog, and version records such as `extensions/released.toml` need no `check.sh` run. Code is everything that is built, run, or read by the app: Rust, scripts, workflows, manifests, assets, and configuration.
 
 Read the end of the output: only a final `CHECKS PASSED.` (or `SMALL CHANGE CHECKS PASSED.`) means green. Output-filtering command wrappers can swallow compiler errors, so run `check.sh`/`cargo` unfiltered (e.g. `rtk proxy ./scripts/check.sh`). Missing tools: `cargo install --locked cargo-deny --version 0.22.2` and `cargo install --locked cargo-nextest`.

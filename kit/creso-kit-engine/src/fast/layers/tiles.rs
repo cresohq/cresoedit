@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Hashing a layer's tiles and finding the ones a repaint changed (M3).
 //!
 //! A tile's hash covers what [`crate::LayerFrame::tile_scene`] would draw

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A frame's batches drawn with state set only when it changes.
 //!
 //! Upstream's `DirectXRenderer::render` draws each batch through its

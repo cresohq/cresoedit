@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What a screen reader learns about a `PopupMenu` (#4130).
 
 use crate::{common, menu_items::MenuItems as _};

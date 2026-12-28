@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! `fast::dispatch::copy_nodes` against upstream's node-by-node copy.
 
 use std::{any::TypeId, cell::RefCell, mem, ops::Range, rc::Rc};

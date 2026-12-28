@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The Windows recognizer: continuous dictation with
 //! `Windows.Media.SpeechRecognition`.
 //!

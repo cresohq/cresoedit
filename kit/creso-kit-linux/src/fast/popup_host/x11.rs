@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Popups shown beyond a window on X11.
 //!
 //! Each popup is a transparent override-redirect window with the window's

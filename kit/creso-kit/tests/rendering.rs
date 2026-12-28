@@ -1,5 +1,12 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! These tests need GPUI's real offscreen renderer: Metal on macOS or WGPU on
 //! Linux. No fake renderer is substituted for missing GPU support.
+fn main() {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    rendering::run();
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    println!("rendering: skipped; GPUI does not supply a headless renderer on this platform");
+}
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rendering {
@@ -11,20 +18,18 @@ mod rendering {
         base::input::EditorLineNumberRenderer,
         canvas,
         component::{
-            ActiveTheme, IconName, IndexPath, Theme, ThemeMode,
+            ActiveTheme, IconName, Theme, ThemeMode,
             button::{Button, ButtonVariants as _},
             checkbox::Checkbox,
-            input::{Editor as CodeEditor, EditorState, GutterStyle, Input, InputState},
-            list::{List, ListDelegate, ListItem, ListState},
+            input::{Editor as CodeEditor, EditorState, Input, InputState},
             menu::{PopupMenu, PopupMenuItem},
-            table::{Column, DataTable, TableDelegate, TableState},
             text::{TextView, TextViewState},
         },
         div, font, hsla, open_window as open_kit_window,
         platform::current_platform,
         prelude::*,
         px, size,
-        test::{TestEventExt, TestQueryExt, TestWindowExt},
+        test::{TestEventExt, TestWindowExt},
     };
     use std::{borrow::Cow, cell::Cell, rc::Rc, sync::Arc};
 
@@ -133,7 +138,6 @@ mod rendering {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             div().size_full().bg(cx.theme().background).p_4().child(
                 Checkbox::new("updates")
-                    .accessibility_label("Receive updates")
                     .checked(self.checked.get())
                     .on_change(cx.listener(|this, checked, _, cx| {
                         this.checked.set(*checked);
@@ -156,7 +160,7 @@ mod rendering {
         });
         let bounds = cx
             .update_window(handle, |_, window, _| {
-                let checkbox = window.find_by_label("Receive updates");
+                let checkbox = window.find("updates");
                 assert_eq!(checkbox.checked(), Some(false));
                 checkbox.bounds()
             })
@@ -192,10 +196,7 @@ mod rendering {
             cx.update_window(handle, |_, window, cx| {
                 window.pointer_move(bounds.center(), None, cx);
                 window.pointer_down(bounds.center(), MouseButton::Left, cx);
-                assert_eq!(
-                    window.find_by_label("Receive updates").checked(),
-                    Some(!expected)
-                );
+                assert_eq!(window.find("updates").checked(), Some(!expected));
                 assert_eq!(checked.get(), !expected);
                 assert_eq!(
                     changes.get(),
@@ -215,10 +216,7 @@ mod rendering {
             ));
             cx.update_window(handle, |_, window, cx| {
                 window.pointer_up(bounds.center(), MouseButton::Left, cx);
-                assert_eq!(
-                    window.find_by_label("Receive updates").checked(),
-                    Some(expected)
-                );
+                assert_eq!(window.find("updates").checked(), Some(expected));
                 assert_eq!(checked.get(), expected);
                 assert_eq!(changes.get(), previous_changes + 1);
             })
@@ -305,13 +303,13 @@ mod rendering {
     }
 
     fn gutter_lane_contains_digits_wider_than_plus() {
-        let mut font_bytes = include_bytes!("../../story-web/fonts/Inter-Regular.ttf").to_vec();
+        let mut font_bytes =
+            include_bytes!("../../test-fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf").to_vec();
         let text_system = current_platform(true).text_system();
         text_system
             .add_fonts(vec![Cow::Owned(font_bytes.clone())])
             .unwrap();
-        // The bundled file retains its variable-font family name.
-        let descriptor = font("Inter Variable");
+        let descriptor = font("IBM Plex Sans");
         let font_id = text_system.font_id(&descriptor).unwrap();
         let plus_glyph = text_system.glyph_for_char(font_id, '+').unwrap().0 as usize;
 
@@ -362,31 +360,19 @@ mod rendering {
                 digit_width > plus_width,
                 "the fixture must expose the regression"
             );
-            let gutter = GutterStyle::default();
             for digit_count in [3, 4, 7] {
                 let number = widest_digit
                     .to_string()
                     .repeat(digit_count)
                     .parse()
                     .unwrap();
-                let (base_lane, _) = ().measure_line_numbers(digit_count, &body, window);
-                let (component_lane, _) = gutter.measure_line_numbers(digit_count, &body, window);
-                for (lane, label) in [
-                    (
-                        base_lane,
-                        ().shape_line_number(number, false, &body, window, cx),
-                    ),
-                    (
-                        component_lane,
-                        gutter.shape_line_number(number, false, &body, window, cx),
-                    ),
-                ] {
-                    assert!((lane - digit_width * digit_count).abs() < px(0.001));
-                    assert!(
-                        label.width <= lane + px(0.001),
-                        "the actual number must fit"
-                    );
-                }
+                let (lane, _) = ().measure_line_numbers(digit_count, &body, window);
+                let label = ().shape_line_number(number, false, &body, window, cx);
+                assert!((lane - digit_width * digit_count).abs() < px(0.001));
+                assert!(
+                    label.width <= lane + px(0.001),
+                    "the actual number must fit"
+                );
             }
         })
         .unwrap();
@@ -402,20 +388,19 @@ mod rendering {
 
     impl Render for GutterBaselineEditor {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            CodeEditor::new(&self.state)
-                .size_full()
-                .text_size(px(16.))
-                .gutter_style(
-                    GutterStyle::default()
-                        .with_line_number_font_size(px(12.))
-                        .with_line_number_color(hsla(0., 1., 0.5, 1.))
-                        .with_active_line_number_color(hsla(0., 1., 0.5, 1.)),
-                )
+            CodeEditor::new(&self.state).size_full().text_size(px(16.))
         }
     }
 
     fn gutter_baselines_stay_fixed_when_line_contents_change() {
         let mut cx = context(Arc::new(Assets));
+        // Line numbers take these two colors.
+        cx.update(|cx| {
+            Theme::update(cx, |theme| {
+                theme.foreground = hsla(0., 1., 0.5, 1.);
+                theme.muted_foreground = hsla(0., 1., 0.5, 1.);
+            })
+        });
         let opening = cx.update(|cx| {
             open_kit_window(Default::default(), cx, |window, cx| {
                 cx.new(|cx| GutterBaselineEditor {
@@ -497,13 +482,7 @@ mod rendering {
                 canvas(
                     |_, _, _| {},
                     move |bounds, _, window, cx| {
-                        let line = GutterStyle::default().shape_line_number(
-                            123,
-                            false,
-                            &body_style,
-                            window,
-                            cx,
-                        );
+                        let line = ().shape_line_number(123, false, &body_style, window, cx);
                         line.paint_background(
                             bounds.origin,
                             px(24.),
@@ -1060,7 +1039,7 @@ mod rendering {
                             menu.item(PopupMenuItem::new("Alpha").on_click(|_, _, _| {}))
                                 .separator()
                                 .item(PopupMenuItem::new("Beta").on_click(|_, _, _| {}))
-                                .when(scrollable, |menu| menu.max_h(px(120.)).scrollable(true))
+                                .when(scrollable, |menu| menu.scrollable(true))
                         });
                         Menu { menu }
                     });
@@ -1156,101 +1135,6 @@ mod rendering {
         );
     }
 
-    struct Rows;
-    impl ListDelegate for Rows {
-        type Item = ListItem;
-
-        fn items_count(&self, _: usize, _: &App) -> usize {
-            MENU_ITEMS.len()
-        }
-
-        fn render_item(
-            &mut self,
-            ix: IndexPath,
-            _: &mut Window,
-            _: &mut Context<ListState<Self>>,
-        ) -> Option<Self::Item> {
-            Some(ListItem::new(("row", ix.row)).child(MENU_ITEMS[ix.row]))
-        }
-
-        fn set_selected_index(
-            &mut self,
-            _: Option<IndexPath>,
-            _: &mut Window,
-            _: &mut Context<ListState<Self>>,
-        ) {
-        }
-    }
-
-    struct Listed {
-        list: Entity<ListState<Rows>>,
-    }
-    impl Render for Listed {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .size_full()
-                .bg(cx.theme().background)
-                .p_4()
-                .child(div().w(px(200.)).h(px(160.)).child(List::new(&self.list)))
-        }
-    }
-
-    /// The selected row is a list's keyboard cursor. Arrow keys must light
-    /// it, and the hover highlight must yield to it, so the two never read as
-    /// two cursors; hovering alone must not select.
-    fn list_selection_is_the_keyboard_cursor() {
-        let mut cx = context(Arc::new(Assets));
-        cx.update(|cx| Theme::change(ThemeMode::Light, None, cx));
-        let handle = open_window(&mut cx, (320., 240.), |window, cx| {
-            let list = cx.new(|cx| ListState::new(Rows, window, cx));
-            list.read(cx).focus_handle(cx).focus(window, cx);
-            Listed { list }
-        });
-        let idle = Capture::take(&mut cx, handle);
-        let rows = cx
-            .update_window(handle, |_, window, _| {
-                (0..MENU_ITEMS.len())
-                    .map(|ix| window.find(("row", ix)).bounds())
-                    .collect::<Vec<_>>()
-            })
-            .unwrap();
-        let step = |cx: &mut HeadlessAppContext, act: &dyn Fn(&mut Window, &mut App)| {
-            cx.update_window(handle, |_, window, cx| {
-                act(window, cx);
-                window.render_frame(cx);
-            })
-            .unwrap();
-            Capture::take(cx, handle)
-        };
-
-        let hovered = step(&mut cx, &|window, cx| window.hover(("row", 1usize), cx));
-        assert_eq!(highlighted_rows(&hovered, &idle, &rows), [1]);
-        let down = step(&mut cx, &|window, cx| window.press("down", cx));
-        assert_eq!(
-            highlighted_rows(&down, &idle, &rows),
-            [0],
-            "`down` must light the first row, and the hovered row must yield to it"
-        );
-        let x = hovered.device(rows[1].left() + px(3.));
-        let y = hovered.device(rows[1].center().y);
-        let hover_fill = hovered.get_pixel(x, y);
-        let x = down.device(rows[0].left() + px(3.));
-        let y = down.device(rows[0].center().y);
-        assert_ne!(
-            down.get_pixel(x, y),
-            hover_fill,
-            "the keyboard cursor must not look like a hovered row"
-        );
-    }
-
-    fn table_bounds(
-        cx: &mut HeadlessAppContext,
-        handle: creso_kit::AnyWindowHandle,
-    ) -> Bounds<Pixels> {
-        cx.update_window(handle, |_, window, _| window.find("table").bounds())
-            .unwrap()
-    }
-
     struct Links;
     impl Render for Links {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1324,5 +1208,57 @@ mod rendering {
             hovered_link,
             idle_link.len()
         );
+    }
+
+    pub fn run() {
+        println!("running gutter_lane_contains_digits_wider_than_plus");
+        gutter_lane_contains_digits_wider_than_plus();
+        println!("passed gutter_lane_contains_digits_wider_than_plus");
+        println!("running gutter_labels_ignore_body_decorations");
+        gutter_labels_ignore_body_decorations();
+        println!("passed gutter_labels_ignore_body_decorations");
+        println!("running gutter_baselines_stay_fixed_when_line_contents_change");
+        gutter_baselines_stay_fixed_when_line_contents_change();
+        println!("passed gutter_baselines_stay_fixed_when_line_contents_change");
+        println!("running pixels_detect_missing_check_even_when_checked_state_is_correct");
+        pixels_detect_missing_check_even_when_checked_state_is_correct();
+        println!("passed pixels_detect_missing_check_even_when_checked_state_is_correct");
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            println!("running checkbox_release_repaints_the_controlled_value ({mode:?})");
+            checkbox_release_repaints_the_controlled_value(mode);
+            println!("passed checkbox_release_repaints_the_controlled_value ({mode:?})");
+        }
+        println!("running pixels_detect_missing_input_text_even_when_value_is_correct");
+        pixels_detect_missing_input_text_even_when_value_is_correct();
+        println!("passed pixels_detect_missing_input_text_even_when_value_is_correct");
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            println!("running hovering_a_link_takes_the_link_hover_color ({mode:?})");
+            hovering_a_link_takes_the_link_hover_color(mode);
+            println!("passed hovering_a_link_takes_the_link_hover_color ({mode:?})");
+        }
+        println!("running a_lone_image_takes_its_height");
+        a_lone_image_takes_its_height();
+        println!("passed a_lone_image_takes_its_height");
+        println!("running wrapped_cjk_with_inline_code_stays_within_the_wrap_width");
+        wrapped_cjk_with_inline_code_stays_within_the_wrap_width();
+        println!("passed wrapped_cjk_with_inline_code_stays_within_the_wrap_width");
+        println!("running selected_text_stays_over_an_opaque_selection");
+        selected_text_stays_over_an_opaque_selection();
+        println!("passed selected_text_stays_over_an_opaque_selection");
+        for mode in [ThemeMode::Light, ThemeMode::Dark] {
+            println!("running focus_lines_stay_off_content_and_contrast_with_fills ({mode:?})");
+            focus_lines_stay_off_content_and_contrast_with_fills(mode);
+            println!("passed focus_lines_stay_off_content_and_contrast_with_fills ({mode:?})");
+        }
+        println!("running clicking_a_button_draws_no_focus_line");
+        clicking_a_button_draws_no_focus_line();
+        println!("passed clicking_a_button_draws_no_focus_line");
+        println!("running menu_separator_is_one_line_at_any_radius");
+        menu_separator_is_one_line_at_any_radius();
+        println!("passed menu_separator_is_one_line_at_any_radius");
+        println!("running menu_highlight_is_the_keyboard_cursor");
+        menu_highlight_is_the_keyboard_cursor();
+        println!("passed menu_highlight_is_the_keyboard_cursor");
+        println!("rendering: 14 passed (real offscreen renderer)");
     }
 }

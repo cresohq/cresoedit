@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{App, Context, Pixels, Subscription, Task, px};
 use std::time::Duration;
 use std::time::Instant;

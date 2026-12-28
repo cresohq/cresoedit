@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 pub use gpui_base::{VirtualList, VirtualListScrollHandle, v_virtual_list};
 
 #[cfg(test)]

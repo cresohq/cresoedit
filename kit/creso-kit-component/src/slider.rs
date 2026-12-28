@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::sync::Arc;
 
 use crate::{ActiveTheme, StyledExt, ThemeStyled as _};

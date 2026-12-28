@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::common;
 use creso_kit::component::slider::{Slider, SliderState};
 use creso_kit::test::TestWindowExt;

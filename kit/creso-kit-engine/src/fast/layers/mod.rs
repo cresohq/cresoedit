@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Scroll layers: a scroll container's content painted once into cached
 //! tiles and composited at the scroll offset on frames where only the
 //! offset changed. See docs/superpowers/specs/2026-09-30-scroll-layers-design.md.
@@ -8,7 +9,6 @@
 
 pub(crate) mod background;
 pub(crate) mod hover_freeze;
-// CresoEdit patch
 pub(crate) mod idle_drop;
 pub(crate) mod input;
 pub(crate) mod invalidate;
@@ -67,7 +67,7 @@ pub(crate) struct WindowLayers {
     pub(crate) wheel: wheel::WheelDispatch,
     /// When the last wheel event came, for hover to be held still a while.
     pub(crate) hover_freeze: hover_freeze::HoverFreeze,
-    /// CresoEdit patch: drops the layers a while after the last scroll.
+    /// Drops the layers a while after the last scroll.
     pub(crate) idle_drop: idle_drop::IdleDrop,
 }
 
@@ -146,7 +146,6 @@ pub(crate) fn active(window: &Window, cx: &App) -> bool {
 pub(crate) fn finish_frame(window: &mut Window) {
     scroll_to_bottom::drop_quiet_scrolls_to_bottom();
     policy::drop_layers_on_resize(window);
-    // CresoEdit patch
     idle_drop::finish_frame(window);
     let layers = &mut window.fast_layers;
     let frame = layers.frame;

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     AbsoluteLength, AlignContent, AlignItems, CursorStyle, DefiniteLength, Display, Fill,
     FlexDirection, FlexWrap, FontFeatures, FontStyle, FontWeight, GridPlacement, GridTemplate,

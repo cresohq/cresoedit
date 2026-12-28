@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Sends the window's `MouseExited` when a drag that left it ends, as macOS does, instead of
 //! while the button is still held.
 //!

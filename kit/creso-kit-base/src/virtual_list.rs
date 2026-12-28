@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Virtual List for render a large number of differently sized rows/columns.
 //!
 //! > NOTE: This must ensure each column width or row height.

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::time::Duration;
 
 use gpui::{App, ElementId, Window};

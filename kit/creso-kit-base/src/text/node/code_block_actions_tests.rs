@@ -1,4 +1,4 @@
-//! CresoEdit patch (#504): custom code block actions in the top-right corner
+//! Custom code block actions in the top-right corner
 //! never cover the first line of code, at every `rem_size`, with or without
 //! a language, and in normal and scrolling code blocks.
 
@@ -31,7 +31,7 @@ impl Render for CodeView {
         div().w(px(480.)).font_family(BODY).child(
             TextView::new(&self.state)
                 .style(TextViewStyle::default().with_code_block(code_block))
-                // The shape of CresoEdit's actions: an optional `xs` language
+                // The usual shape of a row of actions: an optional `xs` language
                 // label and one `xsmall` (1.25rem) Copy button in one row.
                 .code_block_actions(|code_block, _, _| {
                     h_flex().gap_1().children(code_block.lang().map(|lang| {

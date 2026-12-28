@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #[cfg(feature = "d3d11")]
 pub(crate) use gpui_renderer_d3d11::{
     D3D11Renderer as GraphicsRenderer, D3D11Session as GraphicsSession,

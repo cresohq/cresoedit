@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Styled editor workflows driven through the production window and native events.
 
 use creso_kit::{

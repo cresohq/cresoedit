@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     collections::HashMap,
     ops::Range,
@@ -1594,9 +1595,9 @@ impl CodeBlock {
         let leaf_key = self.span.map(|span| TextLeafKey::block(span.start));
         // The language sits quietly in the top-right corner, where custom
         // actions go instead when the caller provides them; the top padding
-        // keeps the first line clear of either (`code_block_top_padding`,
-        // CresoEdit patch #504). Like the actions, it stays out of the
-        // scrolled content so it holds its corner.
+        // keeps the first line clear of either (`code_block_top_padding`).
+        // Like the actions, it stays out of the scrolled content so it holds
+        // its corner.
         let lang_label = self
             .lang()
             .filter(|lang| !lang.is_empty() && node_cx.code_block_actions.is_none())
@@ -2202,8 +2203,8 @@ struct TableColumn {
     divider: f32,
 }
 
-// CresoEdit patch: the cell padding follows `rem_size` and device-pixel
-// rounding, and the column width keeps a device pixel of slack (#502).
+// The cell padding follows `rem_size` and device-pixel
+// rounding, and the column width keeps a device pixel of slack.
 
 /// Horizontal padding of a table cell: `px_3` (`rems(0.75)` per side) unless
 /// `style.table_cell` sets it. Layout rounds authored padding to device
@@ -3396,11 +3397,10 @@ impl BlockNode {
     }
 }
 
-// CresoEdit patch (#502).
 #[cfg(test)]
 mod table_fit_tests;
 
-/// CresoEdit patch (#504): the top padding of a code block, which keeps its
+/// The top padding of a code block, which keeps its
 /// first line below the language label or the caller's actions in the
 /// top-right corner.
 ///
@@ -3418,7 +3418,6 @@ pub(crate) fn code_block_top_padding(lang_label: bool, actions: bool) -> Definit
     }
 }
 
-// CresoEdit patch (#504).
 #[cfg(test)]
 mod code_block_actions_tests;
 

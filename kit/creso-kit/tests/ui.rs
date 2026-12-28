@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod common;
 use creso_kit::test::{TestSupportExt, TestWindowExt};
 use creso_kit::{

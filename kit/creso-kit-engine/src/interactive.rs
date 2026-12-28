@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     Bounds, Capslock, Context, Empty, Instant, IntoElement, Keystroke, LongPressEvent, Modifiers,
     Pixels, Point, Render, TouchDragEvent, Window, point, seal::Sealed,

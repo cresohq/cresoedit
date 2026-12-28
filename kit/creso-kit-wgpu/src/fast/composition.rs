@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Renderers for the popups of a window that are drawn on surfaces of their
 //! own (`fast::popup_host` in `gpui-fast-linux`), created here from the
 //! window's renderer so the two share a device and a sprite atlas.

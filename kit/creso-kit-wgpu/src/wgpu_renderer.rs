@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
@@ -114,7 +115,7 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
-/// CresoEdit patch: the shader modules pipelines are built from (`fast::pipeline_cache`).
+/// The shader modules pipelines are built from (`fast::pipeline_cache`).
 pub(crate) struct WgpuShaderModules {
     main: wgpu::ShaderModule,
     subpixel: Option<wgpu::ShaderModule>,
@@ -194,7 +195,7 @@ pub(crate) enum InstanceData {
 pub(crate) struct WgpuResources {
     pub(crate) device: Arc<wgpu::Device>,
     pub(crate) queue: Arc<wgpu::Queue>,
-    /// CresoEdit patch: shared with the other renderers on the device (`fast::pipeline_cache`).
+    /// Shared with the other renderers on the device (`fast::pipeline_cache`).
     pub(crate) pipelines: Arc<WgpuPipelines>,
     pub(crate) bind_group_layouts: WgpuBindGroupLayouts,
     pub(crate) atlas_sampler: wgpu::Sampler,
@@ -699,7 +700,7 @@ impl WgpuRendererCore {
         )
     }
 
-    /// CresoEdit patch: renderers take their pipelines from `fast::pipeline_cache`; tests
+    /// Renderers take their pipelines from `fast::pipeline_cache`; tests
     /// build them directly.
     #[cfg(test)]
     pub(crate) fn create_pipelines(
@@ -715,7 +716,7 @@ impl WgpuRendererCore {
         Self::create_pipelines_with_modules(device, layouts, &modules, surface_format, alpha_mode)
     }
 
-    /// CresoEdit patch: the shader modules on their own, so that the pipelines for another
+    /// The shader modules on their own, so that the pipelines for another
     /// alpha mode reuse them (`fast::pipeline_cache`).
     pub(crate) fn create_shader_modules(
         device: &wgpu::Device,
@@ -749,7 +750,7 @@ impl WgpuRendererCore {
         } else {
             (STORAGE_BUFFER_SHADERS, SUBPIXEL_STORAGE_BUFFER_SHADERS)
         };
-        // CresoEdit patch: naga translates both modules at once (see `fast::parallel`).
+        // Naga translates both modules at once (see `fast::parallel`).
         let mut sources = vec![("gpui_shaders", shader_source)];
         if dual_source_blending {
             sources.push(("gpui_subpixel_shaders", subpixel_shader_source));
@@ -846,7 +847,7 @@ impl WgpuRendererCore {
             })
         };
 
-        // CresoEdit patch: the driver compiles each pipeline as it is created, which takes
+        // The driver compiles each pipeline as it is created, which takes
         // most of the time before the first frame with a cold shader cache. The pipelines
         // are independent, so they compile on threads of their own (see `fast::parallel`).
         struct PipelineSpec<'a> {
@@ -1066,8 +1067,9 @@ impl WgpuRenderer {
         self.max_texture_size
     }
 
-    /// CresoEdit patch: releases the scroll layer tiles the core no longer
-    /// composites, and the bind groups that keep their textures alive.
+    /// Releases the scroll layer tiles the core no longer
+    /// composites, and the bind groups that keep their textures alive. Polls the device, because
+    /// wgpu otherwise frees textures only with the next frame, which an idle window never draws.
     pub fn release_scroll_layers(&mut self) {
         let Some(core) = self.core_mut() else {
             return;
@@ -1297,7 +1299,7 @@ impl WgpuRendererCore {
         }
     }
 
-    /// CresoEdit patch: the device's pipelines for this target, built only by the first
+    /// The device's pipelines for this target, built only by the first
     /// renderer that needs them (`fast::pipeline_cache`).
     fn shared_pipelines(
         cache: &crate::fast::pipeline_cache::SharedPipelines,
@@ -2566,7 +2568,7 @@ pub(crate) fn create_surface(
         .window_handle()
         .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?
         .as_raw();
-    // CresoEdit patch: an instance made by `fast::vulkan_instance` has no display handle of its
+    // An instance made by `fast::vulkan_instance` has no display handle of its
     // own. On one that has, this is the same handle: all windows share the platform's connection.
     let raw_display_handle = window
         .display_handle()

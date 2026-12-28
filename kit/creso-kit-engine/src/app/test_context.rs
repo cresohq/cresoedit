@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     Action, AnyView, AnyWindowHandle, App, AppCell, AppContext, AsyncApp, AvailableSpace,
     BackgroundExecutor, BorrowAppContext, Bounds, Capslock, ClipboardItem, Decorations, DisplayId,
@@ -701,7 +702,7 @@ impl VisualTestContext {
         self.background_executor.run_until_parked();
     }
 
-    /// CresoEdit patch: the accessibility tree updates sent to the platform since the
+    /// The accessibility tree updates sent to the platform since the
     /// last call, in order.
     pub fn take_accessibility_updates(&mut self) -> Vec<accesskit::TreeUpdate> {
         self.test_window(self.window).take_accessibility_updates()

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::Result;
 use gpui::{App, Context, Task, Window};
 use std::rc::Rc;
@@ -16,7 +17,7 @@ pub use completions::*;
 pub use definitions::*;
 pub use hover::*;
 pub use overlay::*;
-// CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
+// Public so the host can resolve modifiers for URL hover/click.
 pub use pointer_modifiers::pointer_modifiers;
 #[cfg(test)]
 pub(crate) use pointer_modifiers::set_test_current_modifiers;
@@ -33,7 +34,7 @@ pub(crate) use pointer_modifiers::set_test_current_modifiers;
 pub type ShowDocumentHandler =
     Rc<dyn Fn(&lsp_types::ShowDocumentParams, &mut Window, &mut App) -> bool>;
 
-/// CresoEdit patch: text and selections a host computes for an accepted
+/// Text and selections a host computes for an accepted
 /// completion item (see [`CompletionInsertHandler`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletionInsertion {
@@ -47,7 +48,7 @@ pub struct CompletionInsertion {
     pub selections: Vec<std::ops::Range<usize>>,
 }
 
-/// CresoEdit patch: lets the host expand an accepted completion item itself
+/// Lets the host expand an accepted completion item itself
 /// (for example a snippet with placeholders). Receives the item, the byte
 /// range it replaces, and the editor before the edit. Returning `None` keeps
 /// the default insertion.
@@ -77,7 +78,7 @@ pub struct Lsp {
     ///
     /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#window_showDocument
     pub show_document: Option<ShowDocumentHandler>,
-    /// CresoEdit patch: host hook for accepted completion items
+    /// Host hook for accepted completion items
     /// (see [`CompletionInsertHandler`]).
     pub completion_insert_handler: Option<CompletionInsertHandler>,
 

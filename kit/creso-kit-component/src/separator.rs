@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{ActiveTheme, StyledExt};
 use gpui::{
     App, Axis, Div, Hsla, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
@@ -21,7 +22,7 @@ use gpui::{
 ///
 /// ```rust
 /// use gpui::{div, ParentElement as _, Styled as _};
-/// use gpui_component::separator::Separator;
+/// use creso_kit_component::separator::Separator;
 ///
 /// // Between actions in a toolbar.
 /// let _toolbar = div()

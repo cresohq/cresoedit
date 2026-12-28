@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Application-facing multiline editing and viewport regressions.
 use creso_kit::{
     App, AppContext, ClipboardItem, Context, ElementId, Entity, FontStyle, FontWeight,

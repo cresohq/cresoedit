@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::root::WindowState;
 use std::{
     cell::{Cell, RefCell},
@@ -832,7 +833,7 @@ mod tests {
     }
 
     #[gpui::test]
-    #[ignore = "the engine keeps the state of the removed button alive (cresohq/cresoedit#749)"]
+    #[ignore = "the engine keeps the state of the removed button alive (issue 749 of this repository)"]
     fn removing_button_hides_visible_tooltip(cx: &mut TestAppContext) {
         let (mut cx, buttons, _) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Application-supplied highlights over the text a [`TextViewState`] renders,
 //! and scrolling one of its ranges into view.
 //!

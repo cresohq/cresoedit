@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::inline_line::InputLine;
 mod char_widths;
 mod measurements;

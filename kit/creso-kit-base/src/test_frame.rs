@@ -1,4 +1,4 @@
-//! CresoEdit patch: what a frame is for the tests of this crate.
+//! What a frame is for the tests of this crate.
 //!
 //! The retained renderer (`gpui-fast`) reuses every view that nothing it read
 //! changed, so `window.draw(cx)` alone does not rebuild a view, and a component

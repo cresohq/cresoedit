@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::{Layer, PaintOperation, Primitive, PrimitiveKind, Scene, TransformationMatrix};
 use crate::{Bounds, Point, ScaledPixels};
 use std::{iter::Peekable, ops::Range};

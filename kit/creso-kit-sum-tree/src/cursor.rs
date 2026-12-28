@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::*;
 use heapless::Vec as ArrayVec;
 use std::{cmp::Ordering, mem, sync::Arc};

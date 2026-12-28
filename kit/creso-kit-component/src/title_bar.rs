@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{Pixels, TitlebarOptions, WindowOptions, px};
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(34.);

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 #[cfg(target_os = "macos")]
@@ -114,7 +115,7 @@ mod apple_build {
     /// Returns the source directory of the `gpui` package that Cargo resolved,
     /// including one replaced with `[patch]`.
     ///
-    /// `gpui` declares `links = "gpui"`, and its build script passes its
+    /// `gpui` declares `links = "creso-kit-engine"`, and its build script passes its
     /// manifest directory as `root` metadata, which Cargo exposes here as
     /// `DEP_CRESO_KIT_ENGINE_ROOT`. A build script must not run `cargo metadata` instead:
     /// the outer Cargo holds the package cache lock that the nested command

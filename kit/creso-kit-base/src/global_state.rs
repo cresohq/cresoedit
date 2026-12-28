@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::time::Instant;
 use std::{
     cell::RefCell,

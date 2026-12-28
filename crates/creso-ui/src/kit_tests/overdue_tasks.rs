@@ -1,4 +1,4 @@
-//! Tests of the overdue task patch in `kit/creso-kit-engine` (`fast/misc/overdue_tasks.rs`).
+//! Tests of the overdue tasks in `kit/creso-kit-engine` (`fast/misc/overdue_tasks.rs`).
 //!
 //! On macOS an animating window can keep the system's main queue from being served for seconds.
 //! Tasks waiting there (microphone audio, agent output) then run before the next frame.

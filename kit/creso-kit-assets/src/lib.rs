@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Bundled Lucide icons shared by GPUI Kit presentation and behavior layers.
 //!
 //! [`IconName`] and [`IconNamed`] do not depend on GPUI Component. Register

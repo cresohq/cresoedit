@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Speech input: capture audio, recognize it and hand the text to the caller.
 //!
 //! [`SpeechState`] owns a session and [`SpeechButton`], [`SpeechIndicator`] and

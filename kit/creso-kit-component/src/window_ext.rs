@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::dialog::Dialog;
 use crate::root::WindowState;
 use gpui::{App, Window};

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::TestSupportExt as _;
 use std::ops::Range;
 

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod cursor;
 #[cfg(any(test, feature = "test-support"))]
 pub mod property_test;

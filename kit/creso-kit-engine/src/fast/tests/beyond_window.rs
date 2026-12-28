@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Deferred layers shown beyond their window
 //! ([`crate::Deferred::beyond_window`]) on the test platform's popup host.
 

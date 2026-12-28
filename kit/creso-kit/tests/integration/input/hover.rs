@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Keyboard hover: `ShowHover` opens the editor's hover popover at the caret,
 //! and Escape, editing, caret moves and late answers behave as they do for
 //! the other editor overlays.

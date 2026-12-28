@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Pixel tests of scroll layers on Direct3D 11: the same content drawn
 //! directly and through layer tiles must come out byte for byte the same.
 //!

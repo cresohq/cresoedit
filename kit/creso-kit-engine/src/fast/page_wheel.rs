@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{Overflow, PathHash, Pixels, Point, ScrollDelta, Size, Window, point, px};
 
 impl ScrollDelta {

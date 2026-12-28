@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Differential wrapping and edit invalidation checks over the original display-map implementation.
 
 use super::super::char_widths::CharWidths;

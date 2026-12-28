@@ -1,14 +1,15 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod dispatcher;
 mod display_connection;
-// CresoEdit patch: activation with a token from another process.
+// Activation with a token from another process.
 pub mod external_activation;
-// CresoEdit patch: copied files on the clipboard.
+// Copied files on the clipboard.
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) mod file_list;
 mod headless;
 mod keyboard;
-// CresoEdit patch: keyboard shortcuts inhibit.
+// Keyboard shortcuts inhibit.
 pub mod keyboard_shortcuts_inhibit;
 mod platform;
 #[cfg(any(feature = "wayland", feature = "x11"))]

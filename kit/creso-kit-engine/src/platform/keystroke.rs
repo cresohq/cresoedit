@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt::Display};
 

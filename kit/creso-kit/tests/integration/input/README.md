@@ -5,34 +5,33 @@ under the normal window `Root`. They exercise pointer hit testing, keyboard
 bindings, focus routing and rendered state together. The test target is
 [`input.rs`](../input.rs); the modules here group related user workflows.
 
-For an Input change, run the complete regression gate from the repository root
-(Bash, including Git Bash on Windows):
+For an Input change, run the tests of the three crates it touches:
 
 ```sh
-script/test-input
+cargo nextest run -p creso-kit -p creso-kit-base -p creso-kit-component
 ```
 
-This runs Base editing/IME/token tests, Component InputGroup/overlay tests,
+This runs Base editing/IME/token tests, Component overlay tests,
 and Kit input, focus, touch-selection, keyboard-helper and composition-bridge workflows. These
 targets also run in the existing Linux, macOS and Windows CI matrix.
 
 For a quicker editing/focus iteration:
 
 ```sh
-cargo test -p gpui-kit --features test-support --test integration --locked -- input:: input_focus::
+cargo test -p creso-kit --features test-support --test integration --locked -- input:: input_focus::
 ```
 
 To investigate one area, add its module name after `--`, for example:
 
 ```sh
-cargo test -p gpui-kit --features test-support --test integration --locked -- input::history::
+cargo test -p creso-kit --features test-support --test integration --locked -- input::history::
 ```
 
 To list the selected cases without executing them, append `-- --list` to the
 combined command above. To rerun one workflow with an exact name:
 
 ```sh
-cargo test -p gpui-kit --features test-support --test integration --locked -- input::history::paste_is_atomic_and_separate_from_surrounding_typing --exact
+cargo test -p creso-kit --features test-support --test integration --locked -- input::history::paste_is_atomic_and_separate_from_surrounding_typing --exact
 ```
 
 These commands are reproduction instructions, not a record of passing results.
@@ -55,8 +54,8 @@ pass does not replace the macOS and Windows jobs.
 Reproduce each contract independently from the repository root:
 
 ```sh
-cargo test -p gpui-kit --features test-support --test integration --locked -- input::constraints::disabled_single_and_double_click_do_not_focus_the_editor --exact
-cargo test -p gpui-kit --features test-support --test integration --locked -- input::textarea::selection_across_soft_wraps_copies_and_replaces_buffer_text --exact
+cargo test -p creso-kit --features test-support --test integration --locked -- input::constraints::disabled_single_and_double_click_do_not_focus_the_editor --exact
+cargo test -p creso-kit --features test-support --test integration --locked -- input::textarea::selection_across_soft_wraps_copies_and_replaces_buffer_text --exact
 ```
 
 These and the additional regressions below run in the full `input` target,
@@ -87,9 +86,8 @@ without ignored cases:
 
 The original cases in [`input.rs`](../input.rs) also cover scoped duplicate IDs,
 cross-scope keyboard rejection and masked values. The table is an index to
-concrete tests, not a claim of exhaustive coverage. Inline tokens, touch selection,
-InputGroup composition are covered by separate Base/component tests included in
-`script/test-input`.
+concrete tests, not a claim of exhaustive coverage. Inline tokens and touch selection
+are covered by separate Base/component tests.
 Touch selection also has a separate Kit `touch_selection` target. Completion, code-action, inline-suggestion and definition
 fixtures supply deterministic responses through the public provider interfaces;
 they do not connect to a language-server process.
@@ -120,7 +118,7 @@ intervening horizontal move to repair a missing preferred column.
 | Code editing | `editor`; pairs, language-specific indentation, block selection, folding, multiple cursors, literal search and replacement |
 | Language providers | `completions`; providers, acceptance/cancellation, stale results, failure, focus/protection transitions inline suggestions and definition navigation |
 | IME protocol | `composition` and Base tests; UTF-16 ranges, preedit replacement, commit/cancel, selection direction and undo boundaries on all three controls |
-| Inline tokens and grouped inputs | Base `input::state::tests::test_inline_token_*` and Component `input::group::tests`; atomic edits, clipboard, IME geometry, addons and paste hooks |
+| Inline tokens | Base `input::state::tests::test_inline_token_*`; atomic edits, clipboard, IME geometry and paste hooks |
 | Touch selection | Kit `touch_selection` and Base touch tests; long press, handles, copying and scrolling |
 
 For a normal editing PR, require the platform CI matrix to pass and require a
@@ -160,7 +158,7 @@ buttons, and clicking the body of Textarea/Editor before editing. Run it alongsi
 ## Writing a regression case
 
 Start with the smallest user sequence that demonstrates the bug. Mount the
-real component through `gpui_kit::open_window` after `gpui_kit::init`, retain its
+real component through `creso_kit::open_window` after `creso_kit::init`, retain its
 state and give it a stable ID. Click it, send keyboard or
 pointer events, and assert the result after each meaningful step. See
 [`lifecycle.rs`](lifecycle.rs) for a workflow applied to all three controls.

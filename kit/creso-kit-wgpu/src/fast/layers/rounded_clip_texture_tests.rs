@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Exercise the WebGL instance-texture transport on the native GPU as well:
 //! masks, paths and nested scenes must use the same absolute record indices.
 

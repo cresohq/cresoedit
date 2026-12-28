@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Compile-time input modes.
 //!
 //! The three input states are one engine seen through a mode marker, one per
@@ -128,12 +129,12 @@ pub trait InputExtras: Default + 'static {
         None
     }
 
-    /// CresoEdit patch: the provider of visible-line styles, if one is set.
+    /// The provider of visible-line styles, if one is set.
     fn visible_style_provider(&self) -> Option<Rc<dyn VisibleStyleProvider>> {
         None
     }
 
-    /// CresoEdit patch: the provider of inline hints, if one is set.
+    /// The provider of inline hints, if one is set.
     fn inline_hint_provider(&self) -> Option<Rc<dyn InlineHintProvider>> {
         None
     }
@@ -441,9 +442,9 @@ pub struct EditorExtras {
     pub(crate) gutter_decorations_width: gpui::Pixels,
     pub(crate) line_decorations: LineDecorationProviders,
     pub(crate) spacer_provider: Option<Rc<dyn SpacerProvider>>,
-    /// CresoEdit patch: application styles for the visible lines.
+    /// Application styles for the visible lines.
     pub(crate) visible_style_provider: Option<Rc<dyn VisibleStyleProvider>>,
-    /// CresoEdit patch: inline hints for the visible lines.
+    /// Inline hints for the visible lines.
     pub(crate) inline_hint_provider: Option<Rc<dyn InlineHintProvider>>,
     pub(crate) inline_completion: InlineCompletion,
     pub(crate) context_menu_content: ContextMenuContent,

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Bridge the virtualized code surface to Base's window text selection.
 //! Content keys are exact source offsets, so copying does not depend on which
 //! rows are still painted when the gesture ends.

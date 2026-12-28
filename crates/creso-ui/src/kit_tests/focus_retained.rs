@@ -1,4 +1,4 @@
-//! Tests of the focus invalidation patch in `kit/creso-kit-engine` (`window.rs`,
+//! Tests of the focus invalidation in `kit/creso-kit-engine` (`window.rs`,
 //! `fast/dependencies.rs`, `fast/retained.rs`).
 //!
 //! Moving focus used to call `window.refresh()`, which bypassed every retained view in the window

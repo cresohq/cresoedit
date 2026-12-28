@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     cell::{RefCell, RefMut},
     fs::File,
@@ -69,9 +70,9 @@ use wayland_protocols::xdg::shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
 use wayland_protocols_plasma::blur::client::{org_kde_kwin_blur, org_kde_kwin_blur_manager};
-// CresoEdit patch: keyboard events before the keymap (#610).
+// Keyboard events before the keymap.
 use super::early_modifiers::{EarlyModifiers, ModifierMask};
-// CresoEdit patch: keyboard shortcuts inhibit.
+// Keyboard shortcuts inhibit.
 use super::shortcuts_inhibit::{self, ShortcutsInhibitor};
 use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1;
 use xkbcommon::xkb::ffi::XKB_KEYMAP_FORMAT_TEXT_V1;
@@ -253,7 +254,7 @@ pub(crate) struct Globals {
         Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
     pub(crate) text_input_manager: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     pub(crate) gesture_manager: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
-    // CresoEdit patch: keyboard shortcuts inhibit.
+    // Keyboard shortcuts inhibit.
     pub(crate) keyboard_shortcuts_inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
     pub(crate) executor: ForegroundExecutor,
     pub(crate) frame_ping: Ping,
@@ -376,7 +377,7 @@ pub(crate) struct WaylandClientState {
     output_globals: FxHashMap<u32, ObjectId>,
     keyboard_layout: LinuxKeyboardLayout,
     keymap_state: Option<xkb::State>,
-    // CresoEdit patch: modifiers that arrived before the keymap (#610).
+    // Modifiers that arrived before the keymap.
     early_modifiers: EarlyModifiers,
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
@@ -410,7 +411,7 @@ pub(crate) struct WaylandClientState {
     registrations: Vec<RegistrationToken>,
     common: Rc<RefCell<LinuxCommon>>,
     ime_enabled: Option<bool>,
-    // CresoEdit patch: keyboard shortcuts inhibit.
+    // Keyboard shortcuts inhibit.
     shortcuts_inhibitor: ShortcutsInhibitor,
 }
 
@@ -553,7 +554,7 @@ pub(crate) enum PendingActivation {
 }
 
 impl WaylandClientState {
-    // CresoEdit patch: keyboard shortcuts inhibit.
+    // Keyboard shortcuts inhibit.
     pub(crate) fn set_shortcuts_inhibit_enabled(&mut self, enabled: bool) {
         let Self {
             shortcuts_inhibitor,
@@ -579,7 +580,7 @@ impl WaylandClientState {
     }
 
     fn consume_startup_activation_token(&mut self, surface: &wl_surface::WlSurface) {
-        // CresoEdit patch: a window opened for a launch that another process handed over uses
+        // A window opened for a launch that another process handed over uses
         // that launch's token.
         let Some(startup_activation_token) = self
             .startup_activation_token
@@ -826,7 +827,7 @@ impl WaylandClientStatePtr {
         }
     }
 
-    // CresoEdit patch: keyboard shortcuts inhibit. Called before the surface is destroyed.
+    // Keyboard shortcuts inhibit. Called before the surface is destroyed.
     pub(crate) fn release_shortcuts_inhibitor(&self, surface_id: &ObjectId) {
         if let Some(client) = self.try_get_client() {
             client
@@ -1091,7 +1092,7 @@ impl WaylandConnection {
             .map(|data_device_manager| data_device_manager.get_data_device(&seat, &qh, ()));
 
         let cursor = Cursor::new(&conn, &globals, 24);
-        // CresoEdit patch: keyboard shortcuts inhibit.
+        // Keyboard shortcuts inhibit.
         let shortcuts_inhibitor =
             ShortcutsInhibitor::new(globals.keyboard_shortcuts_inhibit_manager.clone());
         let shortcuts_inhibit_supported = globals.keyboard_shortcuts_inhibit_manager.is_some();
@@ -1184,7 +1185,7 @@ impl WaylandConnection {
         // From here on, `Drop` removes whatever was registered if a later step fails.
         let client = Self(state);
         let pointer = WaylandClientStatePtr(Rc::downgrade(&client.0));
-        // CresoEdit patch: keyboard shortcuts inhibit.
+        // Keyboard shortcuts inhibit.
         shortcuts_inhibit::register(pointer.clone(), handle.clone(), shortcuts_inhibit_supported);
 
         client.register_source(
@@ -1441,7 +1442,7 @@ impl WaylandConnection {
             return;
         };
         if state.mouse_focused_window.is_some() || state.keyboard_focused_window.is_some() {
-            // CresoEdit patch: offer copied files to file managers next to the text.
+            // Offer copied files to file managers next to the text.
             let file_mime_types = crate::linux::file_list::offered_mime_types(&item);
             state.clipboard.set(item);
             let Some(serial) = state.serial_tracker.selection_serial() else {
@@ -1969,7 +1970,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     .log_err()
                     .expect("Failed to create keymap");
                 let mut keymap_state = xkb::State::new(&keymap);
-                // CresoEdit patch: apply modifiers that arrived before the keymap (#610).
+                // Apply modifiers that arrived before the keymap.
                 let early_input = state.early_modifiers.keymap_arrived().map(|mask| {
                     apply_modifier_mask(&mut keymap_state, mask);
                     state.modifiers = modifiers_from_xkb(&keymap_state);
@@ -1992,7 +1993,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             wl_keyboard::Event::Enter { surface, .. } => {
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.enter_token = Some(());
-                // CresoEdit patch: keyboard shortcuts inhibit.
+                // Keyboard shortcuts inhibit.
                 if state.keyboard_focused_window.is_some() {
                     state.shortcuts_inhibit_focus_entered(&surface);
                 }
@@ -2006,7 +2007,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 let keyboard_focused_window = get_window(&mut state, &surface.id());
                 state.keyboard_focused_window = None;
                 state.enter_token.take();
-                // CresoEdit patch: keyboard shortcuts inhibit.
+                // Keyboard shortcuts inhibit.
                 state.shortcuts_inhibit_focus_left(&surface.id());
                 // Prevent keyboard events from repeating after opening e.g. a file chooser and closing it quickly
                 state.repeat.current_id += 1;
@@ -2031,8 +2032,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
             } => {
                 let focused_window = state.keyboard_focused_window.clone();
 
-                // CresoEdit patch: without a keymap, keep the modifiers for it instead of
-                // unwrapping (#610).
+                // Without a keymap, keep the modifiers for it instead of
+                // unwrapping.
                 let mask = ModifierMask {
                     depressed: mods_depressed,
                     latched: mods_latched,
@@ -2091,8 +2092,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     return;
                 };
 
-                // CresoEdit patch: a key without a keymap cannot be translated; drop it instead
-                // of unwrapping (#610).
+                // A key without a keymap cannot be translated; drop it instead
+                // of unwrapping.
                 let Some(keymap_state) = state.keymap_state.as_ref() else {
                     log::debug!("Wayland key event before the keymap; ignored");
                     return;
@@ -3078,7 +3079,7 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
     }
 }
 
-// CresoEdit patch: shared by the `Modifiers` and `Keymap` events (#610).
+// Shared by the `Modifiers` and `Keymap` events.
 fn apply_modifier_mask(keymap_state: &mut xkb::State, mask: ModifierMask) {
     keymap_state.update_mask(mask.depressed, mask.latched, mask.locked, 0, 0, mask.group);
 }
@@ -3183,7 +3184,7 @@ mod tests {
         }
     }
 
-    // CresoEdit patch: modifiers that arrived before the keymap are right once it arrives (#610).
+    // Modifiers that arrived before the keymap are right once it arrives.
     #[test]
     fn early_modifiers_apply_to_the_keymap_that_arrives() {
         let context = new_xkb_context().expect("xkb context");

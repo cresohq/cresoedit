@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Presenting again after a frame got no drawable (longbridge/gpui-kit#4418).
 //!
 //! The renderer records a present whose `nextDrawable` returned nil (see

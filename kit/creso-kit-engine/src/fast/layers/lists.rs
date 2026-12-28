@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Rendering only the rows of a `uniform_list` or `list` its layer lacks (M6).
 //!
 //! A virtual list renders only the rows it shows. Its layer holds more: the

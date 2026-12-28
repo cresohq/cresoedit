@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Partial redraw on software adapters: a frame that differs little from
 //! the last one is made from it, not drawn whole.
 //!

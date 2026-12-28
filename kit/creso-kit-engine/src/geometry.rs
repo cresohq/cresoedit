@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The GPUI geometry module is a collection of types and traits that
 //! can be used to describe common units, concepts, and the relationships
 //! between them.

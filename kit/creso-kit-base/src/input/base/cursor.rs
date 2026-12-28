@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::ops::{Range, RangeBounds};
 
 /// A selection in the text, represented by start and end byte indices.

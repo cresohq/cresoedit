@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /// An element or component that exposes controlled selected state.
 ///
 /// `selected` is the application's own meaning of selection: the current

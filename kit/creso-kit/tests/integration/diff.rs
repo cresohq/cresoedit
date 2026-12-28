@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![cfg(all(feature = "test-support", feature = "component"))]
 
 use crate::common;

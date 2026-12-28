@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The screen area a popup is kept inside. Coordinates are screen points with
 //! y growing downwards.
 

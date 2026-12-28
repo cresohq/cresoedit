@@ -1,6 +1,6 @@
-//! Tests of the patch in `kit/creso-kit-engine` (`window/a11y/delta.rs`) and `kit/creso-kit-base`
-//! (`input/base/a11y_text.rs`) that tells a screen reader only what changed since the last
-//! frame.
+//! Tests that a screen reader is told only what changed since the last frame
+//! (`window/a11y/delta.rs` in `kit/creso-kit-engine`, `input/base/a11y_text.rs` in
+//! `kit/creso-kit-base`).
 //!
 //! The updates are applied one after another, as the platform's adapter applies them, and the
 //! result has to be the whole tree that a newly attached screen reader gets.

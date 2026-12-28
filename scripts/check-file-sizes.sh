@@ -6,6 +6,9 @@ hard_limit=800
 # Larger `#[cfg(test)]` modules move to a sibling `tests.rs` so the limits measure production code.
 inline_test_limit=100
 allowlist=scripts/file-size-allowlist.txt
+# Folders with our Rust files. The kit only has the hard limit: its tests and large files keep the
+# places they have upstream, so that fixes can still be compared and taken over (kit/ORIGIN.md).
+roots="crates extensions kit"
 cd "$(dirname "$0")/.."
 
 # Local checks compare with HEAD. CI provides the target branch (PR) or
@@ -13,6 +16,7 @@ cd "$(dirname "$0")/.."
 base="${CRESO_FILE_SIZE_BASE:-$(git rev-parse --verify HEAD 2>/dev/null || true)}"
 previous_allowlist=""
 previous_hard_limit="$hard_limit"
+previous_roots="$roots"
 if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ]; then
     git rev-parse --verify "$base^{commit}" >/dev/null
     if git cat-file -e "$base:$allowlist" 2>/dev/null; then
@@ -22,6 +26,9 @@ if [ -n "$base" ] && [ "$base" != 0000000000000000000000000000000000000000 ]; th
         if [ -n "$prev_script_limit" ]; then
             previous_hard_limit="$prev_script_limit"
         fi
+        previous_roots="$(git show "$base:scripts/check-file-sizes.sh" 2>/dev/null \
+            | sed -n 's/^roots="\(.*\)"$/\1/p')"
+        previous_roots="${previous_roots:-crates extensions}"
     else
         base="" # The commit predates the introduction of the allowlist.
     fi
@@ -45,8 +52,11 @@ if [ -n "$base" ] && [ "$hard_limit" -lt "$previous_hard_limit" ]; then
     done < "$allowlist"
 fi
 
-BASE_LINE_COUNTS="$base_line_counts" awk -v hard="$hard_limit" -v prev_hard="$previous_hard_limit" -v base="$base" '
+BASE_LINE_COUNTS="$base_line_counts" awk -v hard="$hard_limit" -v prev_hard="$previous_hard_limit" -v base="$base" \
+    -v prev_roots="$previous_roots" '
     BEGIN {
+        split(prev_roots, names, " ")
+        for (i in names) checked[names[i]] = 1
         n = split(ENVIRON["BASE_LINE_COUNTS"], lines, "\n")
         for (i = 1; i <= n; i++) {
             if (lines[i] == "") continue
@@ -69,6 +79,8 @@ BASE_LINE_COUNTS="$base_line_counts" awk -v hard="$hard_limit" -v prev_hard="$pr
             }
         } else if (hard < prev_hard && ($1 in base_lines) && $2 + 0 <= prev_hard && $2 + 0 <= base_lines[$1]) {
             # Allowed: grandfathered during hard_limit tightening without growing.
+        } else if (!(substr($1, 1, index($1, "/") - 1) in checked)) {
+            # Allowed: the base did not check this folder yet.
         } else {
             print "ERROR: allowlist entry added: " $0
             failed = 1
@@ -130,12 +142,13 @@ while IFS= read -r -d '' file; do
         echo "ERROR: $file shrank to $lines lines. Lower its allowlist entry." >&2
         failed=1
     fi
-done < <(find crates extensions -type f -name '*.rs' -print0)
+# shellcheck disable=SC2086 # one word per folder
+done < <(find $roots -type f -name '*.rs' -print0)
 
 while read -r file _; do
     case "$file" in '' | \#*) continue ;; esac
     case "$file" in
-        crates/*.rs | extensions/*.rs)
+        crates/*.rs | extensions/*.rs | kit/*.rs)
             if [ -f "$file" ]; then
                 continue
             fi

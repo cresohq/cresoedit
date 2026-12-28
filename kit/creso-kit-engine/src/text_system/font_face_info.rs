@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::ops::Deref;
 
 use ttf_parser::{Face, RasterImageFormat, RawFaceTables, Tag};

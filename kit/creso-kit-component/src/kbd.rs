@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     Action, FocusHandle, Half, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
     KeybindingKeystroke, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString,

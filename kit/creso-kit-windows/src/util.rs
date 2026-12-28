@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{marker::PhantomData, sync::OnceLock};
 
 use gpui_util::ResultExt;

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::Result;
 use gpui::{App, Context, MouseMoveEvent, Task, Window};
 use ropey::Rope;
@@ -20,13 +21,13 @@ pub trait HoverProvider {
         _cx: &mut App,
     ) -> Task<Result<Option<lsp_types::Hover>>>;
 
-    // CresoEdit patch: let a host render brief hints in its tooltip layer.
+    // Let a host render brief hints in its tooltip layer.
     /// Return true to render this mouse hover as a host-managed tooltip.
     fn use_hover_tooltip(&self, _hover: &lsp_types::Hover) -> bool {
         false
     }
 
-    // CresoEdit patch: reuse the modifier-hover destination to build a compact hint.
+    // Reuse the modifier-hover destination to build a compact hint.
     /// Returns a host-managed tooltip for a definition reached by modifier-hover.
     fn definition_hover_tooltip(
         &self,
@@ -36,7 +37,7 @@ pub trait HoverProvider {
         None
     }
 
-    // CresoEdit patch: cheap hints (links) show without the mouse delay.
+    // Cheap hints (links) show without the mouse delay.
     /// Returns a hover that is known at once, shown without the mouse delay.
     ///
     /// Called on every mouse move to a new position, so it must be cheap.
@@ -68,7 +69,7 @@ impl InputBaseState<EditorMode> {
         }
 
         let symbol_range = self.text.word_range(offset).unwrap_or(offset..offset);
-        // CresoEdit patch: cheap hints (links) show without the mouse delay.
+        // Cheap hints (links) show without the mouse delay.
         if let Some(hover) = provider.immediate_hover(&self.text, offset, cx) {
             self.extras.lsp._hover_task = Task::ready(Ok(()));
             let tooltip = provider.use_hover_tooltip(&hover);

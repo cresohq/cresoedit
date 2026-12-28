@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::App;
 
 mod component_traits;
@@ -20,7 +21,6 @@ pub mod checkbox;
 pub mod dialog;
 pub mod diff;
 pub mod highlighter;
-pub mod history;
 pub mod input;
 pub mod kbd;
 pub mod label;

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![cfg_attr(
     any(target_os = "macos", target_os = "windows"),
     allow(unused_imports, reason = "the tests of drawn menus run only on Linux")

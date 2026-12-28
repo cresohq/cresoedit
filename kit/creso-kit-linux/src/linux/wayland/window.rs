@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     cell::{Cell, Ref, RefCell, RefMut},
     ffi::c_void,
@@ -402,7 +403,7 @@ impl Drop for WaylandWindow {
             viewport.destroy();
         }
 
-        // CresoEdit patch: keyboard shortcuts inhibit. The inhibitor refers to the surface.
+        // Keyboard shortcuts inhibit. The inhibitor refers to the surface.
         client.release_shortcuts_inhibitor(&surface_id);
 
         // The wl_surface itself should always be destroyed last.
@@ -1336,7 +1337,7 @@ impl PlatformWindow for WaylandWindow {
 
     fn activate(&self) {
         let state = self.borrow();
-        // CresoEdit patch: the token of a launch that another process handed over lets the
+        // The token of a launch that another process handed over lets the
         // compositor give this window focus, where a token of our own may only mark it.
         if let Some(token) = crate::linux::external_activation::take_xdg_activation_token() {
             if let Some(activation) = &state.globals.activation {
@@ -1540,7 +1541,6 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
-    // CresoEdit patch
     fn release_scroll_layers(&self) {
         if let Some(renderer) = &mut self.borrow_mut().renderer {
             renderer.release_scroll_layers();
@@ -1682,7 +1682,7 @@ impl PlatformWindow for WaylandWindow {
         self.borrow_mut().accesskit_adapter = Some(adapter);
     }
 
-    // CresoEdit patch: the adapter is activated on its own thread, which waits while
+    // The adapter is activated on its own thread, which waits while
     // `update` is called.
     fn a11y_tree_update_with(&self, update: &mut dyn FnMut() -> accesskit::TreeUpdate) {
         let mut state = self.borrow_mut();

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::*;
 use crate::input::EditorMode;
 use std::ops::Range;
@@ -49,7 +50,7 @@ impl CodeActionMenuState {
 pub struct HoverPopoverState {
     pub symbol_range: Range<usize>,
     pub hover: Hover,
-    // CresoEdit patch: the host supplies the tooltip view.
+    // The host supplies the tooltip view.
     pub(super) tooltip: bool,
 }
 
@@ -179,7 +180,7 @@ impl InputBaseState<EditorMode> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // CresoEdit patch: the host may expand the item itself (snippets).
+        // The host may expand the item itself (snippets).
         if let Some(handler) = self.extras.lsp.completion_insert_handler.clone()
             && let Some(insertion) = handler(item, fallback_range.clone(), self)
         {
@@ -282,7 +283,7 @@ impl InputBaseState<EditorMode> {
             .filter(|hover| !hover.tooltip)
     }
 
-    /// CresoEdit patch: the current mouse hover, if its provider selected a host-managed tooltip.
+    /// The current mouse hover, if its provider selected a host-managed tooltip.
     pub fn hover_tooltip(&self) -> Option<&HoverPopoverState> {
         self.extras
             .hover_popover

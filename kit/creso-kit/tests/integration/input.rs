@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::common;
 #[path = "input/completions.rs"]
 mod completions;

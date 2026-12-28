@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{App, Font, Pixels, ShapedLine, SharedString, TextRun, TextStyle, Window, px};
 use gpui_base::input::EditorLineNumberRenderer;
 

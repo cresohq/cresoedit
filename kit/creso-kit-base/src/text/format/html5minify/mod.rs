@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! HTML5 markup minifier.
 //!
 //! This is a fork of the `html5minify` crate.

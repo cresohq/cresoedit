@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Rounded scopes evaluate a geometry texture of padding edges directly in
 //! the colour shader. Each child appends its geometry and restores
 //! the enclosing stack afterward; no mask render targets or passes are needed.

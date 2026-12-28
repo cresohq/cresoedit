@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::SharedString;
 use anyhow::{Context as _, Result};
 use std::fmt;

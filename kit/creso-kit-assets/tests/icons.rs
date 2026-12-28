@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use creso_kit_assets::{Assets, IconName};
 use gpui::{AssetSource, IntoElement};
 use std::collections::BTreeSet;

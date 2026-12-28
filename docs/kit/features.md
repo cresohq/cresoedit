@@ -1,7 +1,6 @@
 # Everything CresoEdit can do
 
-The checklist for changes to the UI kit (`gpui-kit`, `gpui-base`, `gpui-component`, or a replacement
-for a part of them): what has to work afterwards as it does today, and how to see that it does.
+The checklist for changes to the UI kit ([`kit/`](../../kit/README.md)): what has to work afterwards as it does today, and how to see that it does.
 
 - **Before the change:** take the [reference screenshots](screenshots.md) and keep the program they
   were taken with, to compare behavior side by side.
@@ -379,15 +378,14 @@ The web app and the phone app do not use the kit. Check their settings page and 
 
 ## Parts of the kit we use
 
-Every view, control, function, and type of `gpui-base` and `gpui-component` that our code names, and
+Every view, control, function, and type of `creso-kit-base` and `creso-kit-component` that our code names, and
 where (`crate/module`, without tests). Written by `python3 -I scripts/check-features.py --update` from
-the sources; do not edit it by hand. Our own patches of these crates are in
-[vendor/README.md](../../vendor/README.md).
+the sources; do not edit it by hand.
 
 - `WindowExt::open_dialog` is the method `open_dialog` of the trait `WindowExt`. The script finds
   methods by their name only, so a module that imports the trait and calls a method of the same name
   on something else is listed, too.
-- `gpui` itself (elements such as `div` and `list`, windows, events) is not in the table.
+- The engine (`creso-kit-engine`: elements such as `div` and `list`, windows, events) is not in the table.
 
 <!-- generated kit parts: begin -->
 | Module | Part | Used in |

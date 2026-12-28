@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Renderers for the popups a window draws beyond its own bounds.
 //!
 //! Each popup is drawn on a `CAMetalLayer` of its own. Its renderer shares the

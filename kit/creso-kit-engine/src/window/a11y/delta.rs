@@ -1,4 +1,4 @@
-//! CresoEdit patch: sending the platform adapter only what changed.
+//! Sending the platform adapter only what changed.
 //!
 //! A window builds its whole accessibility tree every frame, and an editor's tree
 //! holds a node for every line of its file. AccessKit takes updates that hold only the

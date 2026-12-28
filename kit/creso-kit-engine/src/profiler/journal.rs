@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A journal of foreground work and the semantic boundaries between activity intervals.
 //!
 //! The foreground thread records task polls, action handlers, input dispatches,

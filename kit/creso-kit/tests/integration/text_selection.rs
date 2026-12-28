@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::common;
 use creso_kit::base::text::{TextView, TextViewState};
 use creso_kit::{

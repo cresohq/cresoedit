@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Taffy layout nodes retained across frames, and the style fingerprint that decides whether a retained node can be left alone.
 
 use crate::{

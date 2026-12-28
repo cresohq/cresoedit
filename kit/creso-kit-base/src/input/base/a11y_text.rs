@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! An input's or a text view's text as AccessKit text runs.
 //!
 //! AccessKit gives an assistive client a field's text, caret and selection only when the
@@ -14,7 +15,7 @@
 //! editor gets one run per line (a line keeps its line break), without character positions:
 //! its layout covers only the visible, possibly wrapped, lines.
 //!
-//! CresoEdit patch: a line keeps its key ([`RunKey`]) and its nodes until it is edited, also
+//! A line keeps its key ([`RunKey`]) and its nodes until it is edited, also
 //! when lines are added or removed above it, so a frame only builds the nodes of the lines
 //! that changed and the platform is only told about those.
 use super::{InputBaseState, kind::InputModeKind};

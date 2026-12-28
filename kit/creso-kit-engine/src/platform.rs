@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod app_menu;
 mod keyboard;
 mod keystroke;
@@ -1092,7 +1093,7 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
-    /// CresoEdit patch: releases the tiles of the window's scroll layers, which
+    /// Releases the tiles of the window's scroll layers, which
     /// the core dropped. A renderer without it keeps them until it has drawn
     /// enough frames without them.
     fn release_scroll_layers(&self) {}
@@ -1164,7 +1165,7 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Provide a TreeUpdate to the accessibility adapter.
     fn a11y_tree_update(&self, _tree_update: accesskit::TreeUpdate) {}
 
-    /// CresoEdit patch: like [`Self::a11y_tree_update`], with an update made only
+    /// Like [`Self::a11y_tree_update`], with an update made only
     /// once the adapter takes it. An adapter that is activated on another thread
     /// must call `update` while it cannot be activated: an update holds only what
     /// changed, which an adapter activated after it was made would not know.

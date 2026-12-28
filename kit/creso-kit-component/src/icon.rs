@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{ActiveTheme, Sizable, Size};
 use gpui::{
     AnyElement, App, Context, Hsla, IntoElement, Pixels, Render, RenderOnce, SharedString,

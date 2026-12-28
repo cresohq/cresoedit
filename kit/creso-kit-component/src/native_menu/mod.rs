@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A menu rendered natively by the operating system.
 //!
 //! Unlike [`crate::menu::PopupMenu`], which is drawn by GPUI and therefore

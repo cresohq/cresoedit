@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /// Display mapping system for Editor/Input.
 ///
 /// This module implements a layered display mapping architecture:
@@ -11,7 +12,7 @@
 mod bidi_caret;
 mod cell_index;
 mod display_map;
-// CresoEdit patch: rows with inline hints.
+// Rows with inline hints.
 mod hinted_line;
 mod inline_line;
 pub(crate) use cell_index::{CellIndex, CellWidths, WINDOWED_LINE_MIN_BYTES, glyphs_on_grid};

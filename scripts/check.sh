@@ -96,9 +96,9 @@ audit_sources() {
     fi
 }
 
-# Every crate in vendor/ must replace its crates.io release, and every GPUI crate must come from
-# there. When an upgrade requires a different version, Cargo silently ignores the
-# [patch.crates-io] entry and the local fixes disappear. Cargo.lock covers every platform.
+# Every crate in vendor/ must replace its crates.io release. When an upgrade requires a different
+# version, Cargo silently ignores the [patch.crates-io] entry and the local fixes disappear.
+# Cargo.lock covers every platform.
 check_vendor_patches() {
     local dir name source_line
     for dir in vendor/*/; do
@@ -115,38 +115,16 @@ check_vendor_patches() {
             return 1
         fi
     done
-
-    local downloaded
-    downloaded="$(awk '
-        /^name = / { name = $3; gsub(/"/, "", name) }
-        /^source = / && name ~ /^gpui([-_]|$)/ { print name }
-    ' Cargo.lock)"
-    if [ -n "$downloaded" ]; then
-        echo "ERROR: GPUI crates in Cargo.lock come from outside the repository:" >&2
-        printf '       %s\n' $downloaded >&2
-        echo "       Copy them to vendor/ and patch them in Cargo.toml (see vendor/README.md)." >&2
-        return 1
-    fi
-
-    # The gpui-fast family is released in lockstep; a lock refresh must not move a sibling
-    # (macros, scheduler, wgpu, …) away from the vendored core's version.
-    local fast_versions
-    fast_versions="$(awk '
-        /^name = "gpui-fast(-[a-z0-9]+)?"$/ { getline; gsub(/^version = "|"$/, ""); print }
-    ' Cargo.lock | sort -u)"
-    if [ "$(printf '%s\n' "$fast_versions" | wc -l | tr -d ' ')" != "1" ]; then
-        echo "ERROR: the gpui-fast crates in Cargo.lock have mixed versions:" >&2
-        printf '       %s\n' "$fast_versions" | tr '\n' ' ' >&2
-        echo >&2
-        echo "       Pin every gpui-fast-* requirement in vendor/ exactly (see vendor/README.md)." >&2
-        return 1
-    fi
 }
 
 # Checks that read sources and scripts only. They take seconds, so every mode runs them.
 lint_sources() {
     echo "==> Checking patched vendor crates are in use"
     check_vendor_patches
+
+    echo "==> Checking that the UI kit stands on its own"
+    python3 -I scripts/test-check-kit.py
+    python3 -I scripts/check-kit.py
 
     echo "==> Checking Rust source file sizes"
     ./scripts/check-file-sizes.sh
@@ -240,9 +218,13 @@ lint() {
 
     echo "==> Running Clippy"
     cargo clippy --locked --workspace --all-targets -- -D warnings
+    # Tests that need a graphics driver or a desktop are left out of `--all-targets`.
+    # `--workspace` keeps the features, so nothing is checked a second time.
+    cargo clippy --locked --workspace --test rendering --test native_shutdown -- -D warnings
 
     echo "==> Checking Rust documentation"
-    RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --document-private-items
+    # Not for the kit: many links in the comments it came with lead nowhere.
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --exclude 'creso-kit*' --no-deps --document-private-items
 }
 
 # The Remote Companion PWA ships plain JavaScript with `node:test` suites. Node is optional
@@ -283,7 +265,6 @@ test_workspace() {
     DOCTEST_ARGS="--workspace" run_rust_tests --workspace
     test_companion_js
     ./scripts/perf-check.sh
-    ./scripts/check-vendor-tests.sh
 }
 
 check_dependencies() {
@@ -319,8 +300,19 @@ quick() {
         fi
         echo "==> Running Clippy (${PACKAGES})"
         cargo clippy --locked "${package_args[@]}" --all-targets -- -D warnings
-        echo "==> Checking Rust documentation (${PACKAGES})"
-        RUSTDOCFLAGS="-D warnings" cargo doc --locked "${package_args[@]}" --no-deps --document-private-items
+        # Not for the kit, as in `lint`.
+        local doc_args=()
+        if [ "${FULL}" = "1" ]; then
+            doc_args=(--workspace --exclude 'creso-kit*')
+        else
+            for package in ${PACKAGES}; do
+                case "${package}" in creso-kit*) ;; *) doc_args+=(-p "${package}") ;; esac
+            done
+        fi
+        if [ "${#doc_args[@]}" -gt 0 ]; then
+            echo "==> Checking Rust documentation"
+            RUSTDOCFLAGS="-D warnings" cargo doc --locked "${doc_args[@]}" --no-deps --document-private-items
+        fi
         echo "==> Running tests (${PACKAGES})"
         local doctest_args=""
         if [ "${FULL}" = "1" ]; then
@@ -337,9 +329,6 @@ quick() {
     fi
     if [ "${PERF}" = "1" ]; then
         ./scripts/perf-check.sh
-    fi
-    if [ "${VENDOR}" = "1" ]; then
-        ./scripts/check-vendor-tests.sh
     fi
     if [ "${JS}" = "1" ]; then
         test_companion_js

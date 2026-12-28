@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Evaluate independent rounded padding edges directly in colour fragments.
 //! Nested scopes append geometry and siblings restore the enclosing stack.
 //! Children draw at the enclosing sprite's depth and inherit its clip stack.

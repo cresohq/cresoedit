@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /*
  * Copyright 2022 - 2025 Zed Industries, Inc.
  * License: Apache-2.0
@@ -79,7 +80,7 @@ x11rb::atom_manager! {
         TEXT_MIME_UNKNOWN: b"text/plain",
 
         // HTML: b"text/html",
-        // CresoEdit patch: files copied in a file manager.
+        // Files copied in a file manager.
         URI_LIST: b"text/uri-list",
         GNOME_COPIED_FILES: b"x-special/gnome-copied-files",
 
@@ -268,7 +269,7 @@ impl Inner {
         Ok(())
     }
 
-    // CresoEdit patch: the files another program copied, when it offers them as a file list.
+    // The files another program copied, when it offers them as a file list.
     // It asks the owner for its formats on a connection of its own, so `read` below stays as
     // upstream has it.
     fn read_file_list(&self, selection: ClipboardKind) -> Option<gpui::ExternalPaths> {
@@ -989,7 +990,7 @@ impl Clipboard {
         Ok(Self { inner: ctx })
     }
 
-    // CresoEdit patch: copied files next to the text, so file managers can paste them.
+    // Copied files next to the text, so file managers can paste them.
     pub(crate) fn set_text_and_files(
         &self,
         message: Cow<'_, str>,
@@ -1026,7 +1027,7 @@ impl Clipboard {
         }
     }
 
-    // CresoEdit patch: copied files are added as `ExternalPaths` after the text or image.
+    // Copied files are added as `ExternalPaths` after the text or image.
     pub(crate) fn get_any(&self, selection: ClipboardKind) -> Result<ClipboardItem> {
         let files = self.inner.read_file_list(selection);
         let item = self.get_text_or_image(selection);

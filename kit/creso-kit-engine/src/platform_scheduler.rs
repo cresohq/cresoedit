@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{PlatformDispatcher, RunnableMeta};
 use async_task::Runnable;
 use futures::channel::oneshot;
@@ -26,7 +27,7 @@ pub(crate) struct PlatformScheduler {
     dispatcher: Arc<dyn PlatformDispatcher>,
     clock: Arc<PlatformClock>,
     next_session_id: AtomicU16,
-    // CresoEdit patch: see `fast::misc::overdue_tasks`.
+    // See `fast::misc::overdue_tasks`.
     pub(crate) overdue_tasks: Option<Arc<crate::fast::misc::overdue_tasks::OverdueTasks>>,
     #[cfg(feature = "profiler")]
     foreground_runnables: crate::profiler::journal::ForegroundRunnableCounter,
@@ -96,7 +97,7 @@ impl Scheduler for PlatformScheduler {
     fn schedule_local(&self, _session_id: SessionId, runnable: Runnable<RunnableMeta>) {
         #[cfg(feature = "profiler")]
         self.foreground_runnables.queued();
-        // CresoEdit patch
+        // Kept in a queue of our own, so tasks the run loop leaves waiting can run before a frame.
         if let Some(overdue_tasks) = &self.overdue_tasks {
             overdue_tasks.dispatch(runnable, &*self.dispatcher);
             return;

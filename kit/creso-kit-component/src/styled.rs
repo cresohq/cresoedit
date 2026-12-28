@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 pub use crate::component_traits::{Disableable, Selectable};
 pub use crate::sizing::{Sizable, Size, StyleSized};
 use gpui::{

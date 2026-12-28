@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Presentation prepared on a background thread: syntax captures, as
 //! theme-independent highlight names or an application highlighter's styles,
 //! and inline changes between paired lines.

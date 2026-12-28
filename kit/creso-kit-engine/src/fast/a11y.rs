@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Accessibility nodes drawn again from the last frame.
 //!
 //! While assistive technology is attached, a window builds an AccessKit tree

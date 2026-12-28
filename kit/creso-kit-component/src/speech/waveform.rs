@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     AnyElement, App, Bounds, ContentMask, Entity, Hsla, IntoElement, ParentElement as _, Path,
     PathBuilder, Pixels, RenderOnce, StyleRefinement, Styled, Window, canvas, div, point, px, size,

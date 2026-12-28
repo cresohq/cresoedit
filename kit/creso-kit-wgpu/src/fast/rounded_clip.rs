@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The private rounded-clip layer protocol is shared with the Metal renderer:
 //! reserved sprite ids identify drawable groups, each carrying padding-edge geometry.
 //! Every colour pipeline evaluates its stack of padding edges. A disabled

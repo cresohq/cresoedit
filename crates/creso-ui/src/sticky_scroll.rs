@@ -1,6 +1,6 @@
 //! Sticky scroll: connects the editor's viewport to the pin computation in `creso-core`.
 //!
-//! The editor draws the pinned lines itself (a `kit/creso-kit-base` patch), so scrolling rebuilds
+//! The editor draws the pinned lines itself (`sticky_scroll.rs` in `kit/creso-kit-base`), so scrolling rebuilds
 //! no view. This module only answers which lines to pin, keeping the chosen scopes until the top
 //! display row or the buffer changes.
 

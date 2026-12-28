@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Selection controls keep their place in the focus path when disabled by a
 //! controlled update, so native Tab can still leave them in either direction.
 use creso_kit_base::{Button, Checkbox, Root, Switch};

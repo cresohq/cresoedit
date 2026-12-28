@@ -1,4 +1,4 @@
-//! CresoEdit patch: shader modules and render pipelines shared by every renderer of a GPU
+//! Shader modules and render pipelines shared by every renderer of a GPU
 //! context.
 //!
 //! Each renderer used to build its own shader modules and pipelines: the window, every
@@ -8,8 +8,7 @@
 //! [`PipelineKey`], and wgpu deduplicates bind group layouts with the same entries, so a
 //! pipeline built for one renderer accepts the bind groups of every other renderer on the
 //! device. The shader modules do not depend on the target at all. Built once per device,
-//! naga translates the shaders once and the driver compiles each pipeline once
-//! (cresohq/cresoedit#627).
+//! naga translates the shaders once and the driver compiles each pipeline once.
 
 use std::sync::Arc;
 

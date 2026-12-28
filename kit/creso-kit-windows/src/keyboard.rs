@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::Result;
 use gpui_util::collections::FxHashMap;
 use windows::Win32::UI::{

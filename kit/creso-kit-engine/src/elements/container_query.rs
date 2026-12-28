@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A container query element, in the spirit of CSS container queries.
 //! The element's own size is determined solely by its style and the space
 //! offered by its parent.

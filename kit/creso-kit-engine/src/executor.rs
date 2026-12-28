@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{App, PlatformDispatcher, PlatformScheduler};
 use futures::FutureExt as _;
 use gpui_scheduler::{Scheduler, SystemTime};
@@ -23,7 +24,7 @@ pub struct BackgroundExecutor {
 pub struct ForegroundExecutor {
     inner: gpui_scheduler::LocalExecutor,
     dispatcher: Arc<dyn PlatformDispatcher>,
-    // CresoEdit patch: see `fast::misc::overdue_tasks`.
+    // See `fast::misc::overdue_tasks`.
     overdue_tasks: Option<Arc<crate::fast::misc::overdue_tasks::OverdueTasks>>,
 }
 
@@ -286,7 +287,7 @@ impl ForegroundExecutor {
         }
     }
 
-    /// CresoEdit patch: runs the tasks that waited for the main thread since
+    /// Runs the tasks that waited for the main thread since
     /// before the last call, and returns whether any did. Windows call it
     /// before each frame; see `fast::misc::overdue_tasks`.
     #[doc(hidden)]

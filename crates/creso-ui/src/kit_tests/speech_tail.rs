@@ -1,4 +1,4 @@
-//! Tests of the `SpeechState::stop_tail` patch in `kit/creso-kit-component`.
+//! Tests of `SpeechState::stop_tail` in `kit/creso-kit-component`.
 //!
 //! Local Whisper dictation keeps the microphone open for a moment after the user stops, so a
 //! word that is still fading out reaches the recognizer instead of being cut off.

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Deferred layers shown beyond their window ([`Deferred::beyond_window`]).
 //!
 //! An opted-in layer's content is placed in the room the platform gives —

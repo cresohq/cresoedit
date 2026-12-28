@@ -1,4 +1,4 @@
-// CresoEdit patch: keyboard events that arrive before the keymap (#610).
+// Keyboard events that arrive before the keymap.
 //
 // Pure and free of Wayland and xkb types, so the rules can be tested on their own
 // (`rustc --edition 2024 --test` on this file works, too).

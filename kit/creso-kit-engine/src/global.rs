@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /// A marker trait for types that can be stored in GPUI's global state.
 ///
 /// This trait exists to provide type-safe access to globals by ensuring only

@@ -1,4 +1,4 @@
-//! CresoEdit patch: laying out only the blocks in view of a document that is a row of a `list`.
+//! Laying out only the blocks in view of a document that is a row of a `list`.
 //!
 //! A view that fits its content draws every block on every frame it changes. For a streamed
 //! answer that means laying out and painting all of it again for each piece of text, though only

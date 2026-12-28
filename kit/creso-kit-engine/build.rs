@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
 
 fn main() {

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Summed widths, with synthetic shapers standing in for fonts. Advances are exact binary
 //! fractions, so sums compare exactly.
 
@@ -444,7 +445,7 @@ fn lines_with_arrows_and_key_symbols_are_summed() {
 
 #[test]
 fn the_ascii_advance_ignores_a_table_that_drifts_at_its_end() {
-    // CresoEdit patch: cosmic-text runs ahead inside one very long word, so the last table entries
+    // Cosmic-text runs ahead inside one very long word, so the last table entries
     // are too wide for lines with spaces. An advance read from them failed the line check of every
     // line.
     let drifting = |text: &str| {

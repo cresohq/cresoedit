@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Post-hoc detection of foreground hangs from the journal's event stream.
 //!
 //! A hang is any single piece of foreground work — a task poll, an action

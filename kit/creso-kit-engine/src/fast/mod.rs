@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Everything gpui-fast adds to GPUI lives under this module.
 //!
 //! The rest of this crate is kept as close to upstream GPUI (Zed's

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! AppKit helpers of the popups shown outside their window
 //! (`fast::popup_host`): notification observers, where a press lands, and
 //! screen coordinates with y growing downwards.

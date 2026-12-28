@@ -1,4 +1,4 @@
-//! Tests of the scroll state patch in `kit/creso-kit-engine` (`fast/splice.rs`).
+//! Tests of the scroll state in `kit/creso-kit-engine` (`fast/splice.rs`).
 //!
 //! A cached view drawn again around a nested list that was scrolled to an item and notified
 //! (the Explorer inside the sidebar, revealing the active file) kept the scroll state as it was

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui_util::post_inc;
 use std::{
     cell::{Cell, RefCell},

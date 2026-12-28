@@ -1,4 +1,4 @@
-// CresoEdit patch: keyboard shortcuts inhibit (`zwp_keyboard_shortcuts_inhibit_manager_v1`).
+// Keyboard shortcuts inhibit (`zwp_keyboard_shortcuts_inhibit_manager_v1`).
 //
 // While the application enables it (`crate::linux::keyboard_shortcuts_inhibit`), the window with
 // keyboard focus asks the compositor to send it every key combination, including the ones the

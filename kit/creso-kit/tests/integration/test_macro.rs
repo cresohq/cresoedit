@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! `#[creso_kit::test]` is GPUI's test attribute reached through the umbrella
 //! crate; it needs the `test-support` feature.
 //!

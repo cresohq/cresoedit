@@ -1,32 +1,30 @@
-# GPUI Kit
+# creso-kit
 
 One dependency for building desktop applications with GPUI:
 
 ```toml
 [dependencies]
-gpui-kit = "1"
+creso-kit = { path = "kit/creso-kit" }
 ```
 
-The engine is GPUI Fast.
-
-`gpui-kit` depends on the matching set of GPUI crates, so an application
-never lists GPUI itself. `use gpui_kit::*;` is GPUI, and each layer is
+`creso-kit` depends on the matching set of GPUI crates, so an application
+never lists GPUI itself. `use creso_kit::*;` is GPUI, and each layer is
 reachable by name:
 
-| Path                  | Crate             | Feature          |
-| --------------------- | ----------------- | ---------------- |
-| `gpui_kit::*`         | `gpui`            | always           |
-| `gpui_kit::platform`  | `gpui_platform`   | always           |
-| `gpui_kit::base`      | `gpui-base`       | always           |
-| `gpui_kit::component` | `gpui-component`  | `component` (on) |
-| `gpui_kit::assets`    | `gpui-kit-assets` | `assets` (on)    |
+| Path                   | Crate                 | Feature          |
+| ---------------------- | --------------------- | ---------------- |
+| `creso_kit::*`         | `creso-kit-engine`    | always           |
+| `creso_kit::platform`  | `creso-kit-platform`  | always           |
+| `creso_kit::base`      | `creso-kit-base`      | always           |
+| `creso_kit::component` | `creso-kit-component` | `component` (on) |
+| `creso_kit::assets`    | `creso-kit-assets`    | `assets` (on)    |
 
-`gpui_kit::application()` opens the platform and `gpui_kit::init()`
+`creso_kit::application()` opens the platform and `creso_kit::init()`
 initializes the enabled layers:
 
 ```rust
-use gpui_kit::component::button::*;
-use gpui_kit::*;
+use creso_kit::component::button::*;
+use creso_kit::*;
 
 struct Hello;
 
@@ -37,23 +35,24 @@ impl Render for Hello {
 }
 
 fn main() {
-    gpui_kit::application().run(|cx| {
-        gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Hello))
+    creso_kit::application().run(|cx| {
+        creso_kit::init(cx);
+        creso_kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Hello))
             .detach_and_log_err(cx);
     });
 }
 ```
 
-The `speech` feature of `gpui-component` is available on `gpui-kit` under the same name. `test-support` turns on GPUI's test harness
-for `#[gpui_kit::test]`, `TestAppContext`, `VisualTestContext`, and native-platform
+The `speech` feature of `creso-kit-component` is available on `creso-kit` under the same name. `test-support` turns on GPUI's test harness
+for `#[creso_kit::test]`, `TestAppContext`, `VisualTestContext`, and native-platform
 rendering support; enable it under `[dev-dependencies]`. It also exposes
-`gpui_kit::test::{TestWindowExt, TestAppContextExt, TestSupportExt, ElementSnapshot}` for
+`creso_kit::test::{TestWindowExt, TestAppContextExt, TestSupportExt, ElementSnapshot}` for
 UI integration testing: render real components in headless windows, simulate input,
-and verify state, focus, layout and application callbacks. `gpui_kit::TestSupportExt` is also
+and verify state, focus, layout and application callbacks. `creso_kit::TestSupportExt` is also
 available without the feature: `.test_support()` keeps production render chains
 intact and returns the original element in normal builds. Snapshots read native
 accessibility properties without hand-supplied state. See [UI integration testing](TESTING.md) for usage.
 The independent `profiler` feature enables GPUI frame-event instrumentation and is off by default.
 
-See <https://gpui-kit.com> for the guides.
+The API is that of GPUI Kit, so its guides at <https://gpui-kit.com> help here, too. [ORIGIN.md](../ORIGIN.md)
+says what this kit left out.

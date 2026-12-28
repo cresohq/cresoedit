@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Window roots and presentation-layer plugins.
 use crate::input::Copy;
 use crate::{StyledExt, TextSelectionLayer};

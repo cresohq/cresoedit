@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Reuse released atlas pages and stage polychrome uploads through bounded
 //! CPU-writable textures. The atlas mutex serializes all uploads.
 

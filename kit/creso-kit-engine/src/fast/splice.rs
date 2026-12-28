@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Drawing a view again from last frame around the views nested in it that
 //! have to be built again.
 //!
@@ -1349,7 +1350,7 @@ impl Window {
         let start = self.paint_index();
         let mut segments: Vec<(PaintIndex, PaintIndex)> = Vec::with_capacity(gaps.len() + 1);
         let mut cursor = paint_range.start.clone();
-        // CresoEdit patch: what the gaps read while they are painted belongs to
+        // What the gaps read while they are painted belongs to
         // this view's aggregate, as it does when the view is painted around
         // them. Without it, a gap that reads a state while painting (a focus
         // read for the caret) counts more reads than the aggregate, and

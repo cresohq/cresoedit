@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{ops::RangeInclusive, time::Duration};
 
 use crate::{Hsla, Pixels, Rems, Rgba};

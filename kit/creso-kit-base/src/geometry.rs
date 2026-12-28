@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 // crates/component/src/geometry.rs
 use std::fmt::{self, Debug, Display, Formatter};
 

@@ -21,7 +21,11 @@ unsound = "workspace"
 yanked = "deny"
 # Add entries with a reason when an advisory is reviewed and accepted:
 # { id = "RUSTSEC-XXXX-XXXX", reason = "..." },
-ignore = []
+ignore = [
+    # No vulnerability. The kit's engine reads font tables with it, and cosmic-text and usvg use
+    # it as well, so it stays in the build either way.
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained, but it is safe Rust and only reads installed fonts" },
+]
 
 [licenses]
 # Licenses compatible with distributing CresoEdit under GPL-3.0-or-later.
@@ -50,7 +54,7 @@ confidence-threshold = 0.9
 ignore = true
 
 [bans]
-# GPUI pulls in many duplicate versions we cannot control; report, don't fail.
+# The UI kit pulls in many duplicate versions we cannot control; report, don't fail.
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true

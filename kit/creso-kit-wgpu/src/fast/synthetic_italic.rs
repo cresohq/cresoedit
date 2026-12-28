@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Synthetic italic for faces without an italic style (longbridge/nsh#2529).
 //!
 //! Most CJK fonts (Noto Sans CJK, Source Han, PingFang) ship no italic face.

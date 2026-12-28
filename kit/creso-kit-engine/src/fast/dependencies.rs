@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What a retained subtree read while it was built — entities, globals and versioned state — and how the app records it.
 
 use std::{
@@ -167,7 +168,7 @@ pub(crate) mod ambient {
     /// The modifier keys and caps lock: [`crate::Window::modifiers`] and
     /// [`crate::Window::capslock`].
     pub(crate) struct Keys;
-    /// CresoEdit patch: which element is focused: [`crate::Window::focused`].
+    /// Which element is focused: [`crate::Window::focused`].
     pub(crate) struct Focus;
 }
 
@@ -191,13 +192,13 @@ impl AmbientReads {
         }
     }
 
-    /// CresoEdit patch: whether any dependency recording is open.
+    /// Whether any dependency recording is open.
     #[inline(always)]
     pub(crate) fn is_recording(&self) -> bool {
         self.recordings.get() > 0
     }
 
-    /// CresoEdit patch: records a versioned state read without needing `&App`.
+    /// Records a versioned state read without needing `&App`.
     #[inline]
     pub(crate) fn note_state(&self, version: &StateVersion) {
         if self.recordings.get() > 0 {
@@ -206,13 +207,13 @@ impl AmbientReads {
     }
 }
 
-/// CresoEdit patch: notes that the window's focused handle was read.
+/// Notes that the window's focused handle was read.
 #[inline(always)]
 pub(crate) fn read_focus(window: &crate::Window) {
     window.retained_state.ambient_reads.note::<ambient::Focus>();
 }
 
-/// CresoEdit patch: notes that whether `id` is focused (or contains focus) was read.
+/// Notes that whether `id` is focused (or contains focus) was read.
 #[inline]
 pub(crate) fn read_focus_id(window: &crate::Window, id: crate::FocusId) {
     let ambient = &window.retained_state.ambient_reads;
@@ -222,7 +223,7 @@ pub(crate) fn read_focus_id(window: &crate::Window, id: crate::FocusId) {
     }
 }
 
-/// CresoEdit patch: notes that whether `id` contains the focus was read, from
+/// Notes that whether `id` contains the focus was read, from
 /// the last frame's dispatch tree.
 #[inline]
 pub(crate) fn read_focus_path(window: &crate::Window, id: crate::FocusId) {
@@ -1293,7 +1294,7 @@ impl StateVersion {
         self.ptr() as usize
     }
 
-    /// CresoEdit patch: whether no retained subtree still depends on this version.
+    /// Whether no retained subtree still depends on this version.
     pub(crate) fn is_unshared(&self) -> bool {
         Rc::strong_count(&self.0) == 1
     }

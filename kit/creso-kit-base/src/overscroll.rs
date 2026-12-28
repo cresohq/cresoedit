@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Boundary displacement shared by inputs and scroll viewports.
 //!
 //! Viewport owners keep their logical scroll position clamped and apply this

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{App, IntoElement, ParentElement as _, SharedString, Window, div};
 
 use std::{collections::HashMap, ops::Range, sync::Arc};

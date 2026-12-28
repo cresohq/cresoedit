@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Opt-in headless observation built exclusively on public GPUI APIs.
 //!
 //! Native accessibility properties are read automatically. Applications register

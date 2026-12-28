@@ -1,9 +1,8 @@
-# gpui-fast-platform
+# creso-kit-macos
 
-GPUI with gpui-fast rendering and layout optimizations.
+The macOS platform layer of creso-kit.
 
-Source and documentation: [https://github.com/longbridge/gpui-fast](https://github.com/longbridge/gpui-fast).
+Part of [creso-kit](../README.md). It began as a copy of GPUI, by Zed Industries, with the changes of
+GPUI Fast, by Longbridge; [ORIGIN.md](../ORIGIN.md) has the details.
 
-Forked from Zed's GPUI; distributed under Apache-2.0.
-
-Use the core as `gpui = { package = "gpui-fast", version = "0.1.24" }` to preserve paths emitted by its macros.
+License: [Apache-2.0](LICENSE).

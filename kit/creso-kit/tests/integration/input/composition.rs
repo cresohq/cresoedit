@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Simulated IME protocol coverage through GPUI's public ElementInputHandler.
 //!
 //! Focus, ordinary typing and history commands use Window events. Composition

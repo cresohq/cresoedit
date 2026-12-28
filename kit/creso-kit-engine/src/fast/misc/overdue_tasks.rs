@@ -1,4 +1,3 @@
-// CresoEdit patch: this file is not in the published crate.
 //! Main-thread tasks run before a frame when the system left them waiting.
 //!
 //! On macOS a task wakes up through GCD's main queue, which the run loop only
@@ -6,7 +5,7 @@
 //! takes about a whole refresh, the next display link tick is always due
 //! already, and the run loop picks it again and again: the main queue then
 //! waits for seconds while frames keep being drawn. Everything handed over
-//! from another thread (microphone audio, agent output) stood still that long.
+//! from another thread (microphone audio, output of a process) stood still that long.
 //!
 //! Every wake-up is therefore kept in a queue of our own, and the main queue
 //! only gets a turn that runs the oldest one. Before a frame,

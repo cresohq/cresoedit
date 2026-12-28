@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Modifiers for pointer events, also while the window is inactive.
 //!
 //! A Cmd-click on a link brings the browser to the front. macOS sends no
@@ -14,7 +15,7 @@ use gpui::{Modifiers, Window};
 /// While the window is active, the event is up to date and is used as it is.
 /// While it is inactive, the current keyboard state is read from the platform
 /// where it can be read (macOS); elsewhere the event's modifiers are kept.
-// CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
+// Public so the host can resolve modifiers for URL hover/click.
 pub fn pointer_modifiers(event_modifiers: Modifiers, window: &Window) -> Modifiers {
     resolve_pointer_modifiers(
         event_modifiers,

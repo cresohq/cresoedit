@@ -1,8 +1,8 @@
-//! CresoEdit patch: builds independent GPU objects on threads of their own.
+//! Builds independent GPU objects on threads of their own.
 //!
 //! The driver compiles a render pipeline while `create_render_pipeline` runs. With a cold
 //! shader cache (the first start, or after a driver update) that takes 5–50 ms per pipeline,
-//! and a renderer creates nine of them before the window's first frame (cresohq/cresoedit#627).
+//! and a renderer creates nine of them before the window's first frame.
 //! Device methods are thread-safe on native backends, so the pipelines can compile at once.
 
 /// Calls `f` for every item, each on a scoped thread of its own, and returns the results in

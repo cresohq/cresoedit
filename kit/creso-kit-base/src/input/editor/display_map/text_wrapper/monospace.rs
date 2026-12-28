@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Printable ASCII in a monospace font is measured by table lookup instead of shaping.
 //!
 //! Wrapping a line measures many of its prefixes. Shaping each one dominates the cost of loading
@@ -117,7 +118,7 @@ impl MonospaceWidths {
     }
 }
 
-/// CresoEdit patch: whether a table width and a shaped width of `chars` characters are the same
+/// Whether a table width and a shaped width of `chars` characters are the same
 /// up to the shaper's own rounding.
 ///
 /// The table reads glyph positions inside one long run, while a line shaped on its own reports

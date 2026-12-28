@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::input::{EditorLineNumberRenderer, InputModeKind};
 use crate::input::{
     Indent, IndentInline, InputBaseState, Outdent, OutdentInline, RopeExt, cursor::CursorSelection,
@@ -91,7 +92,7 @@ impl LayoutMode {
         }
     }
 
-    /// CresoEdit patch: guide step in columns, the tab size unless set.
+    /// Guide step in columns, the tab size unless set.
     #[inline]
     pub(super) fn indent_guide_size(&self) -> usize {
         match self {
@@ -153,7 +154,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         }
 
         let tab_size = state.mode.tab_size();
-        // CresoEdit patch: follow optional indent_guide_size override.
+        // Follow optional indent_guide_size override.
         let width = state.mode.indent_guide_size();
         let (Some(&first), Some(&last)) = (
             last_layout.visible_buffer_lines.first(),
@@ -248,12 +249,12 @@ impl InputBaseState<crate::input::EditorMode> {
         cx.notify();
     }
 
-    /// CresoEdit patch: whether indent guides are shown.
+    /// Whether indent guides are shown.
     pub fn indent_guides_enabled(&self) -> bool {
         self.mode.has_indent_guides()
     }
 
-    /// CresoEdit patch: change the guide step at runtime. Notifies only when
+    /// Change the guide step at runtime. Notifies only when
     /// the value changes.
     pub fn set_indent_guide_size(&mut self, size: Option<usize>, cx: &mut Context<Self>) {
         let size = size.filter(|size| *size > 0);

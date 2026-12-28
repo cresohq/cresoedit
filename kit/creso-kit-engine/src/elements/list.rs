@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A list element that can be used to render a large number of differently sized elements
 //! efficiently. Clients of this API need to ensure that elements outside of the scrolled
 //! area do not change their height for this element to function correctly. If your elements
@@ -861,7 +862,7 @@ impl ListState {
         self.0.borrow().last_layout_bounds.unwrap_or_default()
     }
 
-    /// CresoEdit patch: the items of which a part lies in the viewport of the last layout or at
+    /// The items of which a part lies in the viewport of the last layout or at
     /// most `margin` above or below it. An item without a known height counts as empty.
     ///
     /// The position read is not recorded as a dependency: this is for releasing what a host keeps

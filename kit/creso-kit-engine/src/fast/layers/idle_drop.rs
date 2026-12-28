@@ -1,4 +1,4 @@
-//! CresoEdit patch: scroll layers dropped a while after the last scroll.
+//! Scroll layers dropped a while after the last scroll.
 //!
 //! [`super::policy::keep`] and the renderers count frames to drop what is not
 //! used, and an idle window draws none: after a scroll it kept the content
@@ -15,6 +15,12 @@
 //!
 //! What a container learned about itself ([`super::policy::LayerPolicy`]) is
 //! small and stays, so scrolling again gets a layer as before.
+//!
+//! The renderers free the textures of the dropped tiles in
+//! `PlatformWindow::release_scroll_layers`. Only the wgpu renderer has it: the Metal and the
+//! Direct3D renderer keep the textures (at most 64 MiB per window) until the window has drawn
+//! `LAYER_KEEP_FRAMES` more frames. Both have `TileCache::clear`; what is missing is a method of
+//! the renderer that calls it, and one of the platform's window that calls that.
 
 use std::time::Duration;
 
@@ -103,7 +109,7 @@ fn drop_now(window: &mut Window) {
 }
 
 impl Window {
-    /// CresoEdit patch: gives back the memory of this window's scroll layers
+    /// Gives back the memory of this window's scroll layers
     /// and their tiles: at once, or with the next frame when the last one was
     /// drawn from them. For content that is gone for good; layers not
     /// scrolled for a few seconds are dropped by themselves.
@@ -116,14 +122,14 @@ impl Window {
         }
     }
 
-    /// CresoEdit patch: how many scroll layers hold content, for tests.
+    /// How many scroll layers hold content, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn held_scroll_layers(&self) -> usize {
         let layers = self.fast_layers.layers.values();
         layers.filter(|layer| layer.record.is_some()).count()
     }
 
-    /// CresoEdit patch: how many frames this window has drawn, for tests.
+    /// How many frames this window has drawn, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub fn drawn_frames(&self) -> u64 {
         self.fast_layers.frame

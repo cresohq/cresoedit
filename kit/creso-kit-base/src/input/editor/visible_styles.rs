@@ -1,4 +1,4 @@
-//! CresoEdit patch: text styles the application computes for the visible lines only.
+//! Text styles the application computes for the visible lines only.
 
 use std::{ops::Range, rc::Rc};
 

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Window teardown after the HWND is gone.
 //!
 //! Closing a window from its title bar runs `DefWindowProc` → `DestroyWindow`
@@ -237,14 +238,19 @@ mod tests {
         APP_THREADS.lock().unwrap().push(thread::current().id());
     }
 
-    /// The warnings and errors logged on this thread.
+    /// The warnings and errors logged on this thread, without the two every debug build
+    /// logs at startup on a PC that lacks the optional "Graphics Tools" of Windows.
     fn logged() -> Vec<String> {
+        // The second is DXGI_ERROR_SDK_COMPONENT_MISSING.
+        let no_debug_layer = ["Failed to get DXGI debug interface", "(0x887A002D)"];
         let thread = thread::current().id();
         LOGGED
             .lock()
             .unwrap()
             .iter()
-            .filter(|(logged_on, _)| *logged_on == thread)
+            .filter(|(logged_on, line)| {
+                *logged_on == thread && !no_debug_layer.iter().any(|text| line.contains(text))
+            })
             .map(|(_, line)| line.clone())
             .collect()
     }

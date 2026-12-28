@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Div is the central, reusable element that most GPUI trees will be built from.
 //! It functions as a container for other elements, and provides a number of
 //! useful features for laying out and styling its children as well as binding
@@ -4256,7 +4257,7 @@ impl ScrollHandle {
         state.scroll_to_bottom = true;
     }
 
-    /// CresoEdit patch: marks the handle changed for a component that keeps a
+    /// Marks the handle changed for a component that keeps a
     /// scroll request of its own beside it, so what it scrolls is prepainted
     /// again, as [`Self::scroll_to_item`] does for its own request.
     pub fn note_scroll_request(&self) {

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Idle frame requests skip the power state queries.
 //!
 //! A display link delivers a frame request on every refresh, and upstream
@@ -32,7 +33,7 @@ pub(crate) fn power_state(
 }
 
 /// Counts a thermal state query on the test platform.
-// CresoEdit patch: `Cell` is only used here; imported at the top it warned in
+// `Cell` is only used here; imported at the top it warned in
 // every build without `test-support`.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn count_query(queries: &std::cell::Cell<usize>) {

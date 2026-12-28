@@ -1,4 +1,4 @@
-// CresoEdit patch: when to request and release keyboard shortcuts inhibitors.
+// When to request and release keyboard shortcuts inhibitors.
 //
 // Pure and free of Wayland types, so the rules can be tested on their own
 // (`rustc --edition 2024 --test` on this file works, too).

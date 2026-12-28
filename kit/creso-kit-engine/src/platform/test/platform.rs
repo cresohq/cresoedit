@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     AnyWindowHandle, ClipboardItem, CursorStyle, DummyKeyboardMapper, ForegroundExecutor, Keymap,
     OwnedMenu, Platform, PlatformDisplay, PlatformHeadlessRenderer, PlatformKeyboardLayout,

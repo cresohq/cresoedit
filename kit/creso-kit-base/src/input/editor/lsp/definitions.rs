@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use anyhow::Result;
 use gpui::{
     App, Context, HighlightStyle, Hitbox, MouseButton, MouseDownEvent, Task, UnderlineStyle,
@@ -12,7 +13,7 @@ use crate::input::{EditorMode, GoToDefinition, InputBaseState, RopeExt};
 ///
 /// https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_definition
 pub trait DefinitionProvider {
-    // CresoEdit patch: resolve local links at the click offset without a hover lookup.
+    // Resolve local links at the click offset without a hover lookup.
     /// Returns a destination that can be resolved synchronously during a modifier-click.
     fn immediate_definition(
         &self,
@@ -89,7 +90,7 @@ impl InputBaseState<EditorMode> {
             let locations = task.await?;
 
             _ = editor.update(cx, |editor, cx| {
-                // CresoEdit patch: links can show their compact hint and definition highlight together.
+                // Links can show their compact hint and definition highlight together.
                 let tooltip = if show_tooltip {
                     locations.first().and_then(|location| {
                         editor
@@ -177,7 +178,7 @@ impl InputBaseState<EditorMode> {
             return false;
         }
 
-        // CresoEdit patch: use the clicked text even if the pointer was moved and clicked before
+        // Use the clicked text even if the pointer was moved and clicked before
         // the hover request completed. A handled click returns before moving the caret.
         if event.button == MouseButton::Left
             && let Some(location) = self

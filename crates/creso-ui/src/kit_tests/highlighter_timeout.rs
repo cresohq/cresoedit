@@ -1,4 +1,4 @@
-//! Tests the `kit/creso-kit-component` patch in `SyntaxHighlighter::update_edits`:
+//! Tests `SyntaxHighlighter::update_edits` in `kit/creso-kit-component`:
 //! a timed-out synchronous parse must reset the Tree-sitter parser before the
 //! next edit instead of resuming the cancelled parse against different text
 //! (or eagerly calling `parser.parse("", None).unwrap()`).

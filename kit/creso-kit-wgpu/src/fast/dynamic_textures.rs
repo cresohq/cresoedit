@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Mutable textures sampled directly by the ordinary sprite pipeline.
 //!
 //! Two producers share [`TextureStore`]:

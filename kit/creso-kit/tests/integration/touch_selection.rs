@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A long press leaves a selection with grab handles and an edit menu, in an
 //! `Input` and in a `TextView`.
 

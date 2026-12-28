@@ -1,5 +1,5 @@
-// Modified for gpui-pre (snapshot of zed@344bcda): this module is added by the script.
-// Injected by creso-kit's script/bump-gpui.ts. Keep fixes in that script.
+// Modified for gpui-pre (snapshot of zed@344bcda): this module is added.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use proc_macro::{Group, Ident, Literal, Punct, Spacing, TokenStream, TokenTree};
 use proc_macro_crate::{FoundCrate, crate_name};
 

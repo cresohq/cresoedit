@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 #[path = "fast/frame.rs"]
 mod fast_frame;
 use crate::metal_atlas::MetalAtlas;

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 cbuffer GlobalParams: register(b0) {
     float4 gamma_ratios;
     float2 global_viewport_size;

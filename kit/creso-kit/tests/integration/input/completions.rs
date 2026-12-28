@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Completion workflows through the styled editor, its real popup, and native input.
 //! Popup bounds verify caret anchoring; text, focus, and provider requests
 //! verify the workflow, with acceptance proving that menu actions were routed.

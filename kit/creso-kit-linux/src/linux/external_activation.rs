@@ -1,4 +1,4 @@
-// CresoEdit patch: activation with a token from another process.
+// Activation with a token from another process.
 //! Lets the application bring a window to the front with the activation token of another of its
 //! processes.
 //!
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn the_startup_time_is_read_from_the_end_of_the_id() {
         assert_eq!(
-            startup_time("nautilus-1234-host-cresoedit-0_TIME98765"),
+            startup_time("nautilus-1234-host-editor-0_TIME98765"),
             Some(98765)
         );
         assert_eq!(startup_time("a_TIME1_TIME42"), Some(42));

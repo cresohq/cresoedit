@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Accessibility support, provided by [AccessKit][accesskit].
 //!
 //! For a guide to making your app accessible, see the
@@ -46,8 +47,8 @@
 //! ### Reporting UI changes
 //!
 //! Every frame, we build the whole tree and send the nodes that changed since the
-//! last one as a [`TreeUpdate`] to the platform-specific adapter (CresoEdit
-//! patch, see [`delta`]). A [`TreeUpdate`] is a representation of a subset of the UI tree.
+//! last one as a [`TreeUpdate`] to the platform-specific adapter
+//! (see [`delta`]). A [`TreeUpdate`] is a representation of a subset of the UI tree.
 //! When the adapter receives the update, it diffs it against the previous
 //! update, and calls platform-specific APIs to inform screen readers about the
 //! changes. Nodes may have been created, destroyed, or updated.
@@ -106,7 +107,7 @@
 use crate::*;
 
 pub(crate) mod debug;
-// CresoEdit patch: only what changed goes to the platform.
+// Only what changed goes to the platform.
 pub(crate) mod delta;
 
 use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
@@ -166,7 +167,7 @@ pub(crate) struct A11y {
     /// Retains the last tree update (and, in debug builds, per-node provenance)
     /// so it can be dumped via [`crate::Window::debug_a11y_tree_json`].
     pub(crate) debug: debug::A11yDebug,
-    /// CresoEdit patch: what the platform adapter holds.
+    /// What the platform adapter holds.
     pub(crate) sent: delta::SentTree,
     /// Maps a view's [`EntityId`] to its `Render` type name
     #[cfg(debug_assertions)]
@@ -402,7 +403,7 @@ pub(crate) struct A11yNodeBuilder {
     /// This is the exact type required by accesskit, so we can't just make it a
     /// `FxHashMap<NodeId, Node>` to remove the need for `seen_ids`
     ///
-    /// CresoEdit patch: shared with the last frame's tree and with what replays it.
+    /// Shared with the last frame's tree and with what replays it.
     pub(crate) all_nodes: Vec<(NodeId, Rc<accesskit::Node>)>,
     pub(crate) seen_ids: FxHashSet<NodeId>,
     /// The node that GPUI considers focused. Note that this may be different to

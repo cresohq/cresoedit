@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::InlineTokenContext;
 use crate::{ActiveTheme as _, Disableable, Icon, Selectable, StyledExt as _};
 use gpui::{

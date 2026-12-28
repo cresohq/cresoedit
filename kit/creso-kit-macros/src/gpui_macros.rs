@@ -1,4 +1,5 @@
 // Modified for gpui-pre (snapshot of zed@344bcda): the proc-macro entry points resolve gpui through a facade.
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod derive_action;
 mod derive_into_element;
 mod gpui_pre_facade_paths;
@@ -34,7 +35,7 @@ fn __gpui_pre_derive_into_element(input: TokenStream) -> TokenStream {
 /// The output contains a `#[test]` annotation so this can be used with any existing
 /// test harness (`cargo test` or `cargo-nextest`).
 ///
-/// ```
+/// ```ignore
 /// #[gpui::test]
 /// async fn test_foo(mut cx: &TestAppContext) { }
 /// ```

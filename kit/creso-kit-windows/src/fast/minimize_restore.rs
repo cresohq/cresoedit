@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Keeps the renderer sized to the window across minimize and restore.
 //!
 //! Upstream's `handle_size_msg` skips `DirectXRenderer::resize` on the first
@@ -64,7 +65,7 @@ pub(crate) fn on_restored(window: &WindowsWindowInner, wparam: WPARAM) -> Option
             .callbacks
             .request_frame
             .set(current.or(Some(saved)));
-        // CresoEdit patch: a wake while iconic leaves the pending flag set.
+        // A wake while iconic leaves the pending flag set.
         window.state.fast_frame_request.start();
     }
     window.state.fast_frame_request.resume_deferred();

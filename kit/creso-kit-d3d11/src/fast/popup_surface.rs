@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What a popup's window shows: a swap chain of its own on a DirectComposition
 //! target of its window, drawn with its owner's renderer.
 //!

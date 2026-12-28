@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Document annotations for atomic inline objects. Coordinates are always source bytes.
 use std::ops::Range;
 

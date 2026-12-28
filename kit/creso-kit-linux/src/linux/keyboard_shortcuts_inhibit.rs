@@ -1,4 +1,4 @@
-// CresoEdit patch: keyboard shortcuts inhibit.
+// Keyboard shortcuts inhibit.
 //! Lets the application ask the compositor to send the focused window every key combination,
 //! including the desktop's own shortcuts (Wayland `zwp_keyboard_shortcuts_inhibit_manager_v1`).
 //!

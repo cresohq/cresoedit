@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 /// DisplayMap: Public facade for Editor/Input display mapping.
 ///
 /// This combines WrapMap, FoldMap and SpacerMap to provide a unified API:
@@ -48,7 +49,7 @@ pub struct DisplayMap {
     /// Counts the changes of the spacers, so that [`Self::version`] moves with
     /// them.
     spacers_version: usize,
-    /// CresoEdit patch: counts replacements and updates of the fold candidates.
+    /// Counts replacements and updates of the fold candidates.
     fold_candidates_version: usize,
 }
 
@@ -346,7 +347,7 @@ impl DisplayMap {
         self.rebuild_fold_projection();
     }
 
-    /// CresoEdit patch: a number that changes whenever the fold candidates
+    /// A number that changes whenever the fold candidates
     /// are replaced or updated after an edit. Compare for equality only.
     pub fn fold_candidates_version(&self) -> usize {
         self.fold_candidates_version

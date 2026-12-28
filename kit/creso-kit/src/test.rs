@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! UI integration testing for GPUI Kit components and application views.
 //!
 //! Render real components in a headless window, simulate clicks, keyboard input

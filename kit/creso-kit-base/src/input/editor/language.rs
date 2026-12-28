@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{cell::RefCell, rc::Rc};
 
 use super::{LanguageConfig, Rope, SyntaxContext, SyntaxContextProvider};

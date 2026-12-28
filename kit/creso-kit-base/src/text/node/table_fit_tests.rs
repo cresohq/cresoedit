@@ -1,4 +1,4 @@
-//! CresoEdit patch (#502): narrow table columns keep their widest line on
+//! Narrow table columns keep their widest line on
 //! one line at every `rem_size` and scale factor.
 
 use gpui::{

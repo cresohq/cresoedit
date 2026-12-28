@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     Corners, DefiniteLength, Div, Edges, Pixels, Refineable as _, Role, StyleRefinement, Styled,
     div,

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! `Root` owns the window's overlay layers: a view that never mentions them
 //! still gets its dialogs, including when its content is cached.
 

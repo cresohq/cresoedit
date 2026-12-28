@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Test support for GPUI.
 //!
 //! GPUI provides first-class support for testing, which includes a macro to run test that rely on having a context,

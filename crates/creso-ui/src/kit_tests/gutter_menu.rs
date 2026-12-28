@@ -1,4 +1,4 @@
-//! Tests of the gutter right-click patch in `kit/creso-kit-base` (`input/base/state.rs`, #300).
+//! Tests of the gutter right-click in `kit/creso-kit-base` (`input/base/state.rs`, #300).
 //!
 //! A right-click on the line numbers opens the menu for the row beside it, in the pane that was
 //! clicked, and keeps the selection: Copy Path with Line names that row without moving the caret.

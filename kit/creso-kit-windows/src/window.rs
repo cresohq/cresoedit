@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use std::{
@@ -398,7 +399,7 @@ impl WindowsWindowInner {
         unsafe {
             let _ = ShowWindow(self.hwnd, show);
         }
-        // CresoEdit patch: the registration wake can run before ShowWindow.
+        // The registration wake can run before ShowWindow.
         // Re-arm even if that hidden window still has a pending frame.
         self.state.fast_frame_request.start();
     }

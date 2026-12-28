@@ -1,7 +1,6 @@
-//! Tests of the patches in `kit/creso-kit-engine` and `kit/creso-kit-component`.
+//! Tests of the UI kit (`kit/`) through its public API, the way the app uses it.
 //!
-//! The vendored crates' own suites need files from their upstream repositories, so the patches
-//! are tested here, through the public GPUI Kit API. This file covers the press handling (#155):
+//! They cover behavior the app relies on and the kit's own suites do not test. This file covers the press handling (#155):
 //! a press and its release draw only what shows the pressed state, and the managed tooltips of
 //! buttons still stay dismissed after a press until the pointer leaves. `scroll_state` covers
 //! the scroll state of a list inside a cached view, `gutter_menu` the gutter right-click of

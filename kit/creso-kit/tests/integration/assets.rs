@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use creso_kit::{AssetSource, IntoElement, ParentElement, assets::IconName};
 
 creso_kit::assets::icon_assets!(AppAssets, [Search, Check]);

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     AnyView, AnyWindowHandle, AppContext, AsyncApp, Effect, EntityId, EventEmitter, FocusHandle,
     Global, Reservation, Subscription, Task, WeakEntity, Window, WindowHandle,

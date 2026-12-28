@@ -1,16 +1,17 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! GPUI Kit: one dependency for building desktop applications with GPUI.
 //!
 //! GPUI itself is a family of crates that move together. This crate depends on
 //! the matching set for you, so an application lists `creso-kit` alone.
 //! `use creso_kit::*;` is GPUI, and each layer is reachable by name:
 //!
-//! | Path            | Crate             | Feature          |
-//! | --------------- | ----------------- | ---------------- |
-//! | `creso_kit::*`   | `gpui`            | always           |
-//! | `platform`      | `gpui_platform`   | always           |
-//! | [`base`]        | `gpui-base`       | always           |
-//! | [`component`]   | `gpui-component`  | `component` (on) |
-//! | [`assets`]      | `gpui-kit-assets` | `assets` (on)    |
+//! | Path           | Crate                 | Feature          |
+//! | -------------- | --------------------- | ---------------- |
+//! | `creso_kit::*` | `creso-kit-engine`    | always           |
+//! | `platform`     | `creso-kit-platform`  | always           |
+//! | [`base`]       | `creso-kit-base`      | always           |
+//! | [`component`]  | `creso-kit-component` | `component` (on) |
+//! | [`assets`]     | `creso-kit-assets`    | `assets` (on)    |
 //!
 //! `application` opens the platform. [`init`] initializes the enabled layers:
 //!
@@ -95,8 +96,8 @@ macro_rules! actions {
 pub use ::gpui::*;
 
 // Kit-only consumers must keep facade-aware macro paths. `gpui_macros` is the
-// `gpui-pre-macros` snapshot, whose expansion names GPUI through this crate;
-// GPUI's own `gpui-fast-macros` emits `::gpui::`.
+// `creso-kit-macros`, whose expansion names GPUI through this crate;
+// GPUI's own `creso-kit-engine-macros` emits `::gpui::`.
 pub use gpui_macros::{Action, IntoElement, test};
 
 #[doc(hidden)]
@@ -193,7 +194,7 @@ pub use platform::application;
 /// Initializes every enabled layer. Call it once, before using anything else.
 ///
 /// With the `component` feature (on by default) this is
-/// `gpui_component::init`, which also initializes `gpui-base`; otherwise it
+/// `gpui_component::init`, which also initializes `creso-kit-base`; otherwise it
 /// is `gpui_base::init`.
 pub fn init(cx: &mut App) {
     #[cfg(feature = "component")]

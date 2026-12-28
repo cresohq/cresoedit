@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     AnyElement, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
     GlobalElementId, Hitbox, Image, InspectorElementId, InteractiveElement, Interactivity,

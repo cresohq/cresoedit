@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::*;
 use crate::input::{
     Diagnostic, DiagnosticColors, DiagnosticSeverity, DiagnosticTag, Editor, EditorMode,

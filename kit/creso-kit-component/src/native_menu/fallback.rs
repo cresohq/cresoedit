@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Fallback popup menu for platforms without an OS-native popup (e.g. Linux).
 //!
 //! It renders gpui-component's drawn [`PopupMenu`] through an overlay held by

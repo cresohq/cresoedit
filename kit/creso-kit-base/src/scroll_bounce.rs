@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Boundary displacement only: the list keeps its clamped logical position.
 
 use crate::overscroll::Overscroll;
@@ -782,7 +783,7 @@ fn limit_throw(position: f32, speed: f32, omega: f32, max: f32) -> f32 {
     low
 }
 
-/// CresoEdit patch: how close to its limit a stretched edge counts as fully
+/// How close to its limit a stretched edge counts as fully
 /// stretched, in pixels. Finger travel past that point is dropped (see
 /// [`Physics::pull`]).
 const SATURATED_STRETCH: f32 = 0.5;
@@ -880,7 +881,7 @@ impl Physics {
             self.position = 0.;
             next
         } else {
-            // CresoEdit patch: travel that no longer moves the edge is not kept.
+            // Travel that no longer moves the edge is not kept.
             let cap = self.saturated_travel().max(previous.abs());
             self.position = next.clamp(-cap, cap);
             0.

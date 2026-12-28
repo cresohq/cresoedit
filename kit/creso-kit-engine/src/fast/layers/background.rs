@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Baking the solid background under a layer's viewport into its tiles (M3).
 //!
 //! Subpixel text blends with what it is drawn over, so a tile cannot be

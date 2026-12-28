@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Every path `creso-kit` promises resolves, under every feature set.
 //!
 //! These are compile-time checks: each `use` or type alias fails to build if

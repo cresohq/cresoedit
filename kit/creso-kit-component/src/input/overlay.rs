@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::collections::HashMap;
 
 use gpui::{AnyElement, App, Entity, EntityId, Global, IntoElement, Subscription, Window};

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 mod clock;
 mod executor;
 mod test_scheduler;

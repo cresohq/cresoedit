@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Common actions shared by keyboard-driven GPUI controls.
 
 use gpui::{Action, App, KeyDownEvent, Window, actions};

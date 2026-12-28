@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! `SFSpeechRecognizer`, recognizing on the device only.
 
 use std::{

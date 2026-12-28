@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Presentation callbacks and measured geometry. None of this enters document history.
 use super::{InlineToken, InlineTokenSpan, InputBaseState, InputModeKind};
 use gpui::{AnyElement, App, Font, IntoElement, Pixels, Window};

@@ -9,7 +9,7 @@ The list names its sources in code: `setting:soft_wrap`, `shortcut:fold`, `comma
 and section has to appear, and nothing may be named that is gone. (Tests in creso-core and
 creso-ui-shared keep docs/user/settings.md and docs/user/keyboard-shortcuts.md complete.)
 
-The table of the views and controls of `gpui-base` and `gpui-component` is read from the sources.
+The table of the views and controls of `creso-kit-base` and `creso-kit-component` is read from the sources.
 """
 
 import argparse
@@ -26,7 +26,7 @@ from rust_literals import tokens  # noqa: E402
 
 LIST = ROOT / "docs/kit/features.md"
 BEGIN, END = "<!-- generated kit parts: begin -->\n", "<!-- generated kit parts: end -->\n"
-KIT = {"component": ROOT / "vendor/gpui-component/src", "base": ROOT / "vendor/gpui-base/src"}
+KIT = {"component": ROOT / "kit/creso-kit-component/src", "base": ROOT / "kit/creso-kit-base/src"}
 NAMED = re.compile(r"`(setting|shortcut|command|menu):([^`]+)`")
 SECTION = re.compile(r"\]\(\.\./user/([a-z-]+\.md)(?:#([^)]+))?\)")
 
@@ -104,7 +104,7 @@ class Paths:
                       if kind in ("ident", "punct")]
         self.found, self.aliases = set(), {}
         for position, word in enumerate(self.words):
-            if word == "gpui_kit" and self.starts_path(position):
+            if word == "creso_kit" and self.starts_path(position):
                 self.tree(position, (), in_use=self.in_use(position))
         for position, word in enumerate(self.words):
             if word in self.aliases and self.peek(position + 1) == "::" and self.starts_path(position):
@@ -151,7 +151,7 @@ def is_module(crate, parts):
 
 
 def kit_part(path):
-    """(crate, module, item) of a path from `gpui_kit`; None for GPUI itself and whole modules."""
+    """(crate, module, item) of a path from `creso_kit`; None for the engine and whole modules."""
     if len(path) < 3 or path[1] not in KIT or path[2] == "test_support":
         return None
     crate, rest = path[1], path[2:]
@@ -185,7 +185,7 @@ def kit_parts(root):
     for path in sorted(root.glob("crates/*/src/**/*.rs")):
         relative = path.relative_to(root / "crates")
         source = path.read_text(encoding="utf-8")
-        if is_test(relative) or "gpui_kit" not in source:
+        if is_test(relative) or "creso_kit" not in source:
             continue
         place = f"{relative.parts[0]}/{relative.parts[2].removesuffix('.rs')}"
         paths = Paths(source)

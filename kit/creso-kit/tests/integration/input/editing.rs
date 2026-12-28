@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::common;
 use creso_kit::{
     App, AppContext, ClipboardItem, Context, Entity, IntoElement, Render, SharedString,

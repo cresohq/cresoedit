@@ -1,13 +1,12 @@
-# UI integration testing in GPUI Kit
+# UI integration testing in creso-kit
 
 A UI integration test renders real components in a headless window, simulates
 clicks, keyboard input and scrolling, then checks state, focus, layout and owner
-callbacks. `#[gpui_kit::test]` runs the test; `gpui_kit::test` supplies the tools
+callbacks. `#[creso_kit::test]` runs the test; `creso_kit::test` supplies the tools
 to operate and inspect its UI.
 
-Enable `gpui-kit/test-support` under development dependencies and import
-`gpui_kit::test::{TestWindowExt, TestAppContextExt, TestSupportExt, ElementSnapshot}`.
-The implementation uses GPUI public APIs, with no fork, Cargo patch or separate crate.
+Enable `creso-kit/test-support` under development dependencies and import
+`creso_kit::test::{TestWindowExt, TestAppContextExt, TestSupportExt, ElementSnapshot}`.
 
 For a component regression example, start with the
 [Input, Textarea and Editor suite](tests/integration/input/README.md). It groups real editing
@@ -17,7 +16,7 @@ Tab/Shift-Tab traversal, addon button focus and activation, and Textarea/Editor
 body clicks. Run both from the repository root:
 
 ```sh
-cargo test -p gpui-kit --features test-support --test integration --locked -- input:: input_focus::
+cargo test -p creso-kit --features test-support --test integration --locked -- input:: input_focus::
 ```
 
 For a focused investigation, select a module such as
@@ -27,9 +26,8 @@ cases. These are reproduction commands, not recorded test results. A passing run
 establishes only the asserted workflows on that revision and platform; OS IME,
 accessibility actions, system clipboard adapters and pixels need separate evidence.
 
-For changes to Input, Textarea or Editor, run `script/test-input` from the
-repository root. It combines Kit UI workflows with Base editing/IME/token
-regressions and Component InputGroup tests. The [operation coverage and review
+For changes to Input, Textarea or Editor, run the tests of `creso-kit`, `creso-kit-base` and
+`creso-kit-component`: Kit UI workflows and Base editing/IME/token regressions. The [operation coverage and review
 gate](tests/integration/input/README.md#operation-coverage-and-review-gate) explains how to
 use these tests when reviewing an input change and which native platform checks
 remain necessary.
@@ -72,7 +70,7 @@ owning frame. Do not guess an editor from a fixed list of text roles.
 
 ## Inspect accessibility targets and individual events
 
-Import `gpui_kit::test::{TestQueryExt, TestEventExt}` for additional observation
+Import `creso_kit::test::{TestQueryExt, TestEventExt}` for additional observation
 and event control. `elements()` returns observed elements in the current frame;
 `find_by_label(label)`, `try_find_by_label(label)` and `find_all_by_label(label)`
 match exact, case-sensitive native accessibility labels. `find_all_by_role(role)` selects an
@@ -89,7 +87,7 @@ accessible-label queries cannot establish that text was actually drawn.
 For gestures whose intermediate state matters, dispatch each step explicitly:
 
 ```rust
-use gpui_kit::test::TestEventExt;
+use creso_kit::test::TestEventExt;
 
 let start = window.find("handle").bounds().center();
 window.pointer_down(start, MouseButton::Left, cx);
@@ -113,9 +111,9 @@ for typing. Leave the window update and wait for deferred results when needed.
 
 ## Exercise text composition through an input handler
 
-`gpui_kit::test::TestInput` bridges an explicit GPUI `InputHandler` to a window.
+`creso_kit::test::TestInput` bridges an explicit GPUI `InputHandler` to a window.
 For an entity implementing `EntityInputHandler`, construct the adapter with
-`gpui_kit::ElementInputHandler::new(bounds, entity.clone())`, then pass it to
+`creso_kit::ElementInputHandler::new(bounds, entity.clone())`, then pass it to
 `TestInput::new(handler, window)`. Keep the entity owned by the
 production view and use its actual input geometry. This bridge calls that
 handler directly; it does not select the focused control or run an OS IME.
@@ -175,32 +173,32 @@ before checking final bounds. Preserve real hit testing for hover-only close con
 ## Verification
 
 ```sh
-cargo test -p gpui-kit --features test-support --locked
-cargo test -p gpui-kit --no-default-features --features test-support --locked
+cargo test -p creso-kit --features test-support --locked
+cargo test -p creso-kit --no-default-features --features test-support --locked
 ```
 
 Regression coverage includes real form controls and selection, immutable snapshots,
 scoped duplicate IDs, native hover/right/double click, clipping-aware clicks, scrolling,
-virtual row lifetimes, actual drag/drop, deferred Select confirmation, bounded async waits,
-real HoverCard delayed opening/closing,
+virtual row lifetimes, actual drag/drop, bounded async waits,
 Unicode input, disabled/read-only controls, masked-value privacy, cache invalidation,
 mount/remount, reordered composite IDs, multi-window/App isolation, accessibility forwarding,
 and stale registration cleanup when a 1,000-element list shrinks to 10 elements.
 
-The full command runs in the existing CI platform matrix. Large-list cases check
-correctness, not rendering performance. The `rendering` target additionally checks
-real offscreen images on macOS (Metal) and Linux (WGPU), using a main-thread
-harness. It is opt-in (`test = false`): run
-`cargo test -p gpui-kit --features test-support --test rendering --locked` with a
-working renderer. Linux can use a software Vulkan adapter such as Mesa lavapipe.
-The macOS and Linux CI jobs run this command as a required step. Windows runs the
-portable interaction/layout suite and explicitly skips this target because the
-pinned GPUI 0.3.8 platform crate has no Windows headless renderer. Missing renderer
-support on macOS or Linux fails instead of producing fake images.
+Large-list cases check
+correctness, not rendering performance.
+
+Two targets are opt-in (`test = false`), because they need more than a build machine has. `check.sh`
+only compiles them; run them after a change they cover:
+
+- `cargo test -p creso-kit --features test-support --test rendering --locked` checks real offscreen
+  images on macOS (Metal) and Linux (WGPU) and needs a graphics driver, on Linux also a software one
+  such as Mesa lavapipe. It fails without one instead of producing fake images. There is no headless
+  renderer for it on Windows.
+- `cargo test -p creso-kit --test native_shutdown --locked` starts and ends real applications in child
+  processes and needs a desktop session.
 
 The rendering suite detects missing checkbox marks and invisible input text even
 when native state stays correct. It also checks wrapped CJK text with inline code,
 button focus-line placement and contrast in both themes, pointer activation without
-a button focus line, menu pointer/key highlight transitions, list keyboard
-selection and table keyboard-only focus with the focus ring enabled and disabled.
+a button focus line, and menu pointer/key highlight transitions.
 These checks are not a complete golden-image suite.

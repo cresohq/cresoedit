@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Profiling utilities for task, frame, and thread performance tracking.
 
 #[cfg(feature = "profiler")]

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Popups shown beyond a window on Wayland.
 //!
 //! A Wayland client knows nothing of the screen, so the compositor places

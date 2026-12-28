@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Compatibility facade for rich text now owned by `gpui-base`.
 
 mod compat;

@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Demand-driven Windows frames, including idle device recovery and manipulation tails.
 
 use super::device_wake::DeviceWake;
@@ -515,7 +516,7 @@ mod tests {
         }
     }
 
-    // CresoEdit patch: a hidden HWND consumes the worker wake but not the request.
+    // A hidden HWND consumes the worker wake but not the request.
     #[test]
     fn showing_a_window_rearms_an_unconsumed_frame() {
         let wake = Arc::new(FrameWake::default());

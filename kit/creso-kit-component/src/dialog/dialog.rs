@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use super::CONTENT_CONTEXT;
 use crate::root::WindowState;
 use gpui_base::TestSupportExt as _;

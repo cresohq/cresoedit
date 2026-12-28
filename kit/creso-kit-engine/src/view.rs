@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     AnyElement, AnyEntity, App, Bounds, Context, Element, ElementId, Entity, EntityId,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Render, RenderOnce,
@@ -144,7 +145,7 @@ pub trait View: 'static + Sized {
     /// fine — the id is scoped by the parent path.
     fn entity_id(&self) -> Option<EntityId>;
 
-    /// CresoEdit patch: whether this view shows something its parent handed it
+    /// Whether this view shows something its parent handed it
     /// that is not kept in the backing entity. A parent building such a view
     /// again builds its subtree again too, because nothing else tells that
     /// what it was handed changed.

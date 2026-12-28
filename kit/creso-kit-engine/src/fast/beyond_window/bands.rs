@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Which part of a frame each popup drew: its band.
 //!
 //! Every popup a frame shows has a band, a small number held by the popup

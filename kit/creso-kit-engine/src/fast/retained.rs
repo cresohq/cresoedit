@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Subtrees drawn again from what they drew on the last frame.
 //!
 //! Views and cached views are retained subtrees. Each one drawn in a
@@ -306,10 +307,10 @@ pub(crate) struct RetainedState {
     /// When [`crate::TextSystem::add_fonts`] bumps it, retained subtrees and
     /// scroll layers cannot be reused from earlier frames.
     pub(crate) font_generation: Option<usize>,
-    /// CresoEdit patch: per-focus-id version counters so moving focus only
+    /// Per-focus-id version counters so moving focus only
     /// rebuilds retained subtrees whose own focus state changed.
     focus_versions: RefCell<FxHashMap<crate::FocusId, crate::fast::dependencies::StateVersion>>,
-    /// CresoEdit patch: the same for `contains_focused` alone, whose answer
+    /// The same for `contains_focused` alone, whose answer
     /// also changes when an unmoved focus gets other handles around it.
     focus_path_versions:
         RefCell<FxHashMap<crate::FocusId, crate::fast::dependencies::StateVersion>>,
@@ -340,7 +341,7 @@ impl RetainedState {
         }
     }
 
-    /// CresoEdit patch: returns the version counter for `id`.
+    /// Returns the version counter for `id`.
     pub(crate) fn focus_version(
         &self,
         id: crate::FocusId,
@@ -352,7 +353,7 @@ impl RetainedState {
             .clone()
     }
 
-    /// CresoEdit patch: returns the version counter for whether `id` contains
+    /// Returns the version counter for whether `id` contains
     /// a focus that has not moved.
     pub(crate) fn focus_path_version(
         &self,
@@ -365,7 +366,7 @@ impl RetainedState {
             .clone()
     }
 
-    /// CresoEdit patch: bumps the version of every focus id whose `is_focused`
+    /// Bumps the version of every focus id whose `is_focused`
     /// or `contains_focused` result may have changed when focus moved from `old`
     /// (`old_path`) to `new` (`new_path`).
     pub(crate) fn note_focus_changed(
@@ -410,7 +411,7 @@ impl RetainedState {
         }
     }
 
-    /// CresoEdit patch: bumps the version of every focus id that contains
+    /// Bumps the version of every focus id that contains
     /// `focus` in only one of the dispatch trees of the last frame (`drawn`)
     /// and of the frame just drawn (`path`). `contains_focused` was answered
     /// from the last frame's tree while this one was built.
@@ -1861,7 +1862,7 @@ impl<V: View> ViewElement<V> {
         cx: &mut App,
     ) -> (LayoutId, ViewLayout) {
         if let Some(entity_id) = self.entity_id {
-            // CresoEdit patch: what a parent handed the view may have changed.
+            // What a parent handed the view may have changed.
             let has_props = self.view.as_ref().is_some_and(View::has_props);
             // Stateful path: create a reactive boundary.
             window.with_rendered_view(entity_id, |window| match self.cached_style.as_ref() {

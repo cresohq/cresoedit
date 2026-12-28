@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Build-time injection keeps the upstream Metal shader source unchanged.
 //! Path tiles apply clip coverage directly to their straight-alpha output.
 

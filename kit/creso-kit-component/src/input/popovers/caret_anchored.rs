@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Caret-anchored popups positioned from the input's current-frame geometry.
 //!
 //! The input stashes fresh caret geometry in its prepaint

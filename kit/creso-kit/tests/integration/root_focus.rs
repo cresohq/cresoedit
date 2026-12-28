@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A window with nothing focused still answers Tab and Shift-Tab: they reach
 //! its controls before anything has been clicked, and again after the focused
 //! control goes away. Nothing is focused until then.
@@ -62,7 +63,7 @@ fn shift_tab_in_a_window_with_nothing_focused_reaches_the_last_control(cx: &mut 
 }
 
 #[creso_kit::test]
-#[ignore = "the engine keeps the state of the removed button alive (cresohq/cresoedit#749)"]
+#[ignore = "the engine keeps the state of the removed button alive (issue 749 of this repository)"]
 fn tab_reaches_the_controls_again_after_the_focused_one_goes_away(cx: &mut TestAppContext) {
     let (handle, controls) = open(cx);
     cx.update_window(handle.into(), |_, window, cx| {

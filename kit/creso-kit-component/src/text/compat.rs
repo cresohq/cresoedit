@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Element, ElementId, Entity, GlobalElementId,
     HighlightStyle, InspectorElementId, IntoElement, LayoutId, Pixels, Refineable as _, RenderOnce,
@@ -60,7 +61,7 @@ impl TextView {
         self
     }
 
-    /// CresoEdit patch: whether blocks out of view only take up their space; see
+    /// Whether blocks out of view only take up their space; see
     /// [`gpui_base::TextView::skip_offscreen_blocks`].
     pub fn skip_offscreen_blocks(mut self, skip: bool) -> Self {
         self.inner = self.inner.skip_offscreen_blocks(skip);

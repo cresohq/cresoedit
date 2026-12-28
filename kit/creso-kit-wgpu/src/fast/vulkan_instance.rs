@@ -1,14 +1,23 @@
-//! CresoEdit patch: a Vulkan instance that loads only the compositor card's drivers (Linux).
+//! A Vulkan instance that loads only the compositor card's drivers (Linux).
 //!
 //! The usual ways to limit the Vulkan loader are environment variables. Every child process would
-//! inherit them (Whisper and the voice of Live need the other card), and setting one while threads
-//! run is undefined behavior. So the drivers are opened here and handed to the loader for this one
+//! inherit them (a program started from here may need the other card), and setting one while
+//! threads run is undefined behavior. So the drivers are opened here and handed to the loader for this one
 //! instance, through `VK_LUNARG_direct_driver_loading` in its exclusive mode. Other instances in
 //! the process still get every driver.
 //!
 //! wgpu can create such an instance with a callback, but asks the loader for its extensions first,
 //! and the loader answers by loading every driver. Hence the instance is created here, with the
 //! extensions the chosen drivers report, and passed on to wgpu.
+//!
+//! The instance is kept only when the usual selection settles on the compositor's card there.
+//! Otherwise everything goes on with all drivers, as it does when the card is unknown, the loader
+//! or the driver is too old, a variable chooses drivers or cards, or the validation layer is on. A
+//! lost device goes through the same steps.
+//!
+//! wgpu has no display handle for such an instance, so every surface is created with the handle of
+//! its window. `ash` must have the version `wgpu-hal` uses. To see the choice, log
+//! `creso_kit_wgpu` at `info`; `/proc/<pid>/maps` then lists no library of another card.
 
 use std::ffi::{CStr, c_char};
 use std::path::{Path, PathBuf};

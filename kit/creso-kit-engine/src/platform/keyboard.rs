@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{KeybindingKeystroke, Keystroke};
 
 /// A trait for platform-specific keyboard layouts

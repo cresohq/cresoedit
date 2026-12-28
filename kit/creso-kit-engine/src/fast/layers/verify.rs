@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Checking scroll layers against drawing from scratch: a scene's composited
 //! tiles expanded into the content they were rasterized from, and what the
 //! scene draws as text two scenes drawing the same pixels share. Used by the

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Wrapping lines with tabs and non-ASCII text by summing per-character widths.
 //!
 //! In a monospace font the width of a line is the sum of the advances of its characters, so a
@@ -30,7 +31,7 @@ const MAX_CHECKED_LINES: usize = 1 << 20;
 /// How far a character's eight-fold run may differ from eight times its single advance, in pixels.
 const ADVANCE_TOLERANCE: f64 = 0.01;
 
-/// CresoEdit patch: the monospace table entry the advance of one printable ASCII character is read
+/// The monospace table entry the advance of one printable ASCII character is read
 /// from, divided by this count.
 ///
 /// Long enough that the `f32` rounding of the position divides away (about 1e-6px per character),

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use creso_kit::{
     AppContext, ClipboardItem, Context, Entity, TestAppContext, Window, WindowHandle,
     component::input::{Input, InputEvent, InputState},

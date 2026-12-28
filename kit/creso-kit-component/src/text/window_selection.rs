@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #[cfg(test)]
 mod tests {
     use crate::global_state::GlobalState;

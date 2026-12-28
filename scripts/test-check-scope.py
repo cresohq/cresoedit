@@ -31,7 +31,8 @@ METADATA = {
         package("creso-core", "crates/creso-core"),
         package("creso-git", "crates/creso-git", ["creso-core"]),
         package("creso-remote", "crates/creso-remote", ["creso-git"]),
-        package("creso-ui", "crates/creso-ui", ["creso-git", "creso-core"]),
+        package("creso-ui", "crates/creso-ui", ["creso-git", "creso-core", "creso-kit-base"]),
+        package("creso-kit-base", "kit/creso-kit-base"),
         package("creso-app", "crates/creso-app", ["creso-ui"]),
         package("creso-extension-api", "crates/creso-extension-api"),
         package("creso-tables", "extensions/tables", ["creso-extension-api"]),
@@ -75,10 +76,10 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(result["PERF"], "0")
 
     def test_workspace_files_check_everything(self):
-        for name in ("Cargo.lock", "Cargo.toml", "clippy.toml", "vendor/gpui-fast/src/a.rs"):
+        for name in ("Cargo.lock", "Cargo.toml", "clippy.toml", "vendor/zbus/src/a.rs", "kit/clippy.toml"):
             result = self.scope(name)
             self.assertEqual(result["FULL"], "1", name)
-            self.assertEqual(len(result["PACKAGES"].split()), 7, name)
+            self.assertEqual(len(result["PACKAGES"].split()), 8, name)
             self.assertEqual(result["DENY"], "1", name)
 
     def test_crate_manifest_runs_cargo_deny_but_not_everything(self):
@@ -95,11 +96,13 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(self.scope("crates/creso-remote/assets/app.js")["JS"], "1")
         self.assertEqual(self.scope("crates/creso-ui/src/lib.rs")["JS"], "0")
 
-    def test_vendored_test_suite_runs_only_for_vendor_changes(self):
-        self.assertEqual(self.scope("vendor/gpui-fast/src/a.rs")["VENDOR"], "1")
-        self.assertEqual(self.scope("scripts/check-vendor-tests.sh")["VENDOR"], "1")
-        for name in ("Cargo.lock", "scripts/check.sh", "crates/creso-ui/src/lib.rs"):
-            self.assertEqual(self.scope(name)["VENDOR"], "0", name)
+    def test_a_kit_change_checks_the_app(self):
+        result = self.scope("kit/creso-kit-base/src/list.rs")
+        self.assertEqual(result["FULL"], "0")
+        self.assertEqual(
+            result["PACKAGES"].split(), ["creso-app", "creso-kit-base", "creso-ui"]
+        )
+        self.assertEqual(result["PERF"], "1")
 
     def test_sdk_packaging_runs_only_when_affected(self):
         self.assertEqual(self.scope("crates/creso-extension-api/README.md")["SDK"], "1")
@@ -139,7 +142,8 @@ class ScopeTests(unittest.TestCase):
     def test_changes_that_reach_further_are_not_small(self):
         for files in (
             ["Cargo.lock"],
-            ["vendor/gpui-fast/src/a.rs"],
+            ["vendor/zbus/src/a.rs"],
+            ["kit/creso-kit-base/src/list.rs"],
             ["crates/creso-git/Cargo.toml"],
             ["crates/creso-extension-api/src/lib.rs"],
             ["crates/creso-git/src/a.rs", "crates/creso-core/src/a.rs"],

@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use proc_macro::TokenStream;
 use proc_macro2::Ident;
 use quote::quote;

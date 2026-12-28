@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{collections::BTreeMap, ops::Range, rc::Rc};
 
 use gpui::{App, Context, Hsla, SharedString, WeakEntity};

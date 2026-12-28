@@ -1,4 +1,4 @@
-//! Tests of the overscroll patch in `kit/creso-kit-base` (`Physics::pull` in `scroll_bounce.rs`).
+//! Tests of the overscroll in `kit/creso-kit-base` (`Physics::pull` in `scroll_bounce.rs`).
 //!
 //! A trackpad gesture that kept pushing past the end of a bouncing list (the Git diff preview)
 //! stored all of its travel, although the edge stops stretching after a few dozen pixels. The

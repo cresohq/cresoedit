@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Rasterizing scroll layer tiles: each tile's part of its layer's content,
 //! translated into the tile's space, drawn into the tile's texture cleared
 //! to the layer's baked background, with the frame's pipelines and a

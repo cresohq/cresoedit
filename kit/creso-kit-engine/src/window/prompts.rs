@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::ops::Deref;
 
 use futures::channel::oneshot;
@@ -115,7 +116,7 @@ impl Render for FallbackPromptRenderer {
                     .flex()
                     .flex_row()
                     .justify_around()
-                    // CresoEdit patch: `min_w_0` lets the text wrap inside the card's width.
+                    // `min_w_0` lets the text wrap inside the card's width.
                     .child(div().min_w_0().child(self.message.clone())),
             )
             .children(self.detail.clone().map(|detail| {

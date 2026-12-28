@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{
     InteractiveElement, OngoingScroll, Pixels, Point, ScrollDelta, Size, Stateful,
     StatefulInteractiveElement, TouchPhase,

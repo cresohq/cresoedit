@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use gpui::{App, FontWeight, HighlightStyle, Hsla, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
@@ -375,7 +376,7 @@ pub struct HighlightThemeStyle {
     pub editor_gutter_background: Option<Hsla>,
     #[serde(flatten)]
     pub status: StatusColors,
-    // CresoEdit patch: a `highlight` without `syntax` loads with no token colors (#598).
+    // A `highlight` without `syntax` loads with no token colors.
     #[serde(rename = "syntax", default)]
     pub syntax: SyntaxColors,
 }

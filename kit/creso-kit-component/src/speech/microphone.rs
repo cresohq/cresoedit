@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::f32::consts::TAU;
 
 use anyhow::anyhow;

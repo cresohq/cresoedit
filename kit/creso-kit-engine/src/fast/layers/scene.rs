@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What the core hands a renderer about scroll layers: the tiles it
 //! composites, as polychrome sprites whose texture id lies in a range no
 //! atlas allocates, and the content those tiles are rasterized from.

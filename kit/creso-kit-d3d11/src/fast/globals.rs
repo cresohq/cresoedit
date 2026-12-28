@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The global constant buffer written only when it changes.
 //!
 //! Upstream maps the global parameters buffer with `D3D11_MAP_WRITE_DISCARD`

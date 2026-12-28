@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! A clean testing API for GPUI applications.
 //!
 //! `TestApp` provides a simpler alternative to `TestAppContext` with:

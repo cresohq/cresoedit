@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Touch selection geometry shared by the input engine and window text
 //! selection.
 //!

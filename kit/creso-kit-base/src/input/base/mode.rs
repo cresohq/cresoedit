@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::input::InputModeKind;
 use std::rc::Rc;
 use std::{cell::RefCell, ops::Range};
@@ -46,7 +47,7 @@ pub(crate) enum LayoutMode {
         line_number: bool,
         language: Box<EditorLanguage>,
         indent_guides: bool,
-        /// CresoEdit patch: guide step in columns; `None` uses the tab size.
+        /// Guide step in columns; `None` uses the tab size.
         indent_guide_size: Option<usize>,
         folding: bool,
         active_line_only_when_focused: bool,
@@ -56,7 +57,7 @@ pub(crate) enum LayoutMode {
         /// Automatic delimiter ranges, adjusted with document edits.
         auto_closed_pairs: super::auto_close::AutoClosedPairs,
         auto_close: bool,
-        /// CresoEdit patch: typing an opener with a selection wraps it.
+        /// Typing an opener with a selection wraps it.
         surround_selection: bool,
         smart_indent: bool,
     },
@@ -171,7 +172,7 @@ impl LayoutMode {
         }
     }
 
-    /// CresoEdit patch: whether typing an opener wraps the selection.
+    /// Whether typing an opener wraps the selection.
     pub(super) fn is_surround_selection(&self) -> bool {
         matches!(
             self,

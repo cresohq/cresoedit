@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{Background, Hsla, SharedString, px};

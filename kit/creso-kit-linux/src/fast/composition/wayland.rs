@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The input and raw handles of the surfaces popups are drawn in on Wayland
 //! (`fast::popup_host::wayland`).
 

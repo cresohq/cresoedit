@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Checked surface configuration.
 //!
 //! Adapter selection tests the configuration of the first window's surface

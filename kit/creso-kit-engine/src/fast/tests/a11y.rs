@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The accessibility tree a window builds while drawing views and scroll
 //! layers again from the last frame must be the tree it would build drawing
 //! every frame from scratch. See `crate::fast::a11y`.

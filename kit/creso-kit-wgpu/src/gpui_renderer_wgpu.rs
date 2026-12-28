@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 #![cfg(any(target_os = "linux", target_os = "freebsd"))]
 
 mod cosmic_text_system;

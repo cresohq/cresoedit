@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The platform's own speech recognizer.
 
 use std::{cell::OnceCell, rc::Rc};

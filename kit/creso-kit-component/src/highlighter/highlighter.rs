@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 #[cfg(test)]
 use crate::highlighter::HighlightTheme;
 use crate::highlighter::LanguageRegistry;
@@ -1513,7 +1514,7 @@ impl SyntaxHighlighter {
             edits
         };
 
-        // CresoEdit patch: do not eagerly parse `""` (or unwrap it) on every
+        // Do not eagerly parse `""` (or unwrap it) on every
         // edit when there is no initial tree yet; pass `old_tree.as_ref()`
         // directly so WASM grammars whose external scanner heap was reset
         // never panic on a dummy empty parse.
@@ -3326,7 +3327,7 @@ impl SyntaxHighlighter {
     /// # Example
     ///
     /// ```no_run
-    /// # mod creso_kit { pub extern crate gpui_component as component; }
+    /// # mod creso_kit { pub extern crate creso_kit_component as component; }
     /// use creso_kit::component::highlighter::{HighlightTheme, SyntaxHighlighter};
     /// use ropey::Rope;
     ///

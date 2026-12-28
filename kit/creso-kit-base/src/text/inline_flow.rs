@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     cell::{Cell, RefCell},
     ops::Range,

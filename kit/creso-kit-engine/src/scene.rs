@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 // todo("windows"): remove
 #![cfg_attr(windows, allow(dead_code))]
 

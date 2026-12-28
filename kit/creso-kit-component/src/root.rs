@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 use crate::{
     ActiveTheme, ElementExt,
     dialog::{ANIMATION_DURATION, Dialog, DialogMotion},

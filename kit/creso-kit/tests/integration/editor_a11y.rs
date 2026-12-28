@@ -1,3 +1,4 @@
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! What a screen reader learns about the editor's gutter.
 
 use crate::common;
