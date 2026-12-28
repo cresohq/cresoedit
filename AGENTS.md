@@ -63,6 +63,7 @@ Outside the Cargo workspace:
 - **No `#[allow(...)]`** to silence warnings. If a lint exception is truly unavoidable, use `#[expect(lint_name, reason = "clear justification")]`.
 - **No unchecked slice indexing (`slice[i]`)** — use `.get(i)` or iterators.
 - **No `println!`/`eprintln!`** — use `tracing::{info, warn, error, debug, trace}`.
+- **No silently dropped errors:** a fallback is right when the program goes on correctly without the result (a view that is gone, a file that may be missing). Otherwise pass the error on, show it when the user would see something wrong or incomplete or their action did not happen, or log its cause (`.inspect_err(…)` before `.ok()`), once and never per frame or timer tick. No fallback for what cannot happen. `scripts/check-dropped-errors.py` (part of `check.sh`) counts dropped errors of risky calls; the count may only fall.
 - **Do not weaken workspace lints** just to make code compile.
 
 ## 3. Code structure

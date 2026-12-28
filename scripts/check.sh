@@ -187,6 +187,12 @@ lint_sources() {
     echo "==> Running anti-shortcut source audit"
     audit_sources
 
+    # Places that forget why reading, writing, parsing, or a program failed (AGENTS.md §2). The
+    # rest were looked at and are harmless. The count may only shrink: lower it after every fix.
+    echo "==> Counting dropped errors"
+    python3 -I scripts/test-check-dropped-errors.py
+    python3 -I scripts/check-dropped-errors.py --limit 105
+
     echo "==> Checking that interface texts are in the language files"
     python3 -I scripts/test-check-ui-texts.py
     python3 -I scripts/check-ui-texts.py
