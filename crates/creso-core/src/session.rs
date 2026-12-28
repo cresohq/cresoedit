@@ -11,7 +11,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};

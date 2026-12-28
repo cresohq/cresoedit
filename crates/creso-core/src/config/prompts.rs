@@ -75,34 +75,20 @@ mod tests {
 
     #[test]
     fn declined_helpers_are_remembered_per_host() {
-        let mut config = AppConfig::default();
-        assert!(
-            !config
-                .remote_helper_declined
-                .iter()
-                .any(|host| host == "devbox")
-        );
-        assert!(config.decline_remote_helper("devbox"));
-        assert!(!config.decline_remote_helper("devbox"));
-        assert!(
+        let declined = |config: &AppConfig, host: &str| {
             config
                 .remote_helper_declined
                 .iter()
-                .any(|host| host == "devbox")
-        );
-        assert!(
-            !config
-                .remote_helper_declined
-                .iter()
-                .any(|host| host == "other")
-        );
+                .any(|name| name == host)
+        };
+        let mut config = AppConfig::default();
+        assert!(!declined(&config, "devbox"));
+        assert!(config.decline_remote_helper("devbox"));
+        assert!(!config.decline_remote_helper("devbox"));
+        assert!(declined(&config, "devbox"));
+        assert!(!declined(&config, "other"));
         assert!(config.allow_remote_helper("devbox"));
         assert!(!config.allow_remote_helper("devbox"));
-        assert!(
-            !config
-                .remote_helper_declined
-                .iter()
-                .any(|host| host == "devbox")
-        );
+        assert!(!declined(&config, "devbox"));
     }
 }

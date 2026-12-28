@@ -5,12 +5,11 @@ use std::path::Path;
 
 use ropey::Rope;
 
-use crate::hash::{FNV1A_BASIS, fnv1a_with};
-
 use super::LineEnding;
 use super::atomic::{ReadOnlyPolicy, atomic_write_with_policy};
 use crate::CoreError;
 use crate::encoding::{TextEncoder, TextEncoding, UnrepresentableChar};
+use crate::hash::{FNV1A_BASIS, fnv1a_with};
 
 /// Cheap, `Send`-safe O(1) structurally shared snapshot of a [`super::Document`]'s rope buffer.
 ///
@@ -199,6 +198,7 @@ impl DocumentTextSnapshot {
         Ok(())
     }
 }
+
 fn write_crlf_chunk(chunk: &str, writer: &mut impl Write) -> std::io::Result<()> {
     let mut rest = chunk.as_bytes();
     while let Some(newline) = rest.iter().position(|byte| *byte == b'\n') {

@@ -1,5 +1,6 @@
 //! Drawing of the extension panel.
 
+use super::view::{ExtensionPanel, PanelState};
 use crate::form::Form;
 use creso_extensions::ui::panel::{self, Action, Detail, Icon as PanelIcon, Row, Table, Tone};
 use gpui_kit::assets::IconName;
@@ -10,8 +11,6 @@ use gpui_kit::{
     AnyElement, Context, Div, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems, uniform_list,
 };
-
-use super::view::{ExtensionPanel, PanelState};
 
 const ROW_HEIGHT_REMS: f32 = 1.5;
 /// Width of a table column in the detail section; a wider table scrolls sideways.

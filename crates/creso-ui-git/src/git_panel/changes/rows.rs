@@ -1,8 +1,6 @@
 //! One file row in the change list: status badge, icon, path, and its stage, discard,
 //! conflict, and open controls.
 
-use crate::git_panel::host::{GitPanelAction, GitPanelHost};
-
 use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, StatusEntry};
@@ -12,6 +10,7 @@ use gpui_kit::{
     ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 
+use crate::git_panel::host::{GitPanelAction, GitPanelHost};
 use crate::git_panel::model::GitRepoModel;
 use crate::git_panel::submodules::scoped_row_id;
 use crate::git_panel::view::GitPanelCx;

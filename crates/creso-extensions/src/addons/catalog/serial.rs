@@ -2,7 +2,7 @@
 //! later (stale mirror, intercepted connection, rolled-back branch) is refused.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::super::{AddonError, read_limited};

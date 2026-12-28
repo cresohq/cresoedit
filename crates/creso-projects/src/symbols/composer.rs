@@ -3,11 +3,11 @@
 //! Enables instant Go-to-Definition into `vendor/` packages (e.g. `Psr\Http\Message\ServerRequestInterface`,
 //! TYPO3, Symfony, Laravel) without indexing `vendor/` into memory.
 
-use creso_core::text::strip_prefix_ignore_ascii_case;
-
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use creso_core::text::strip_prefix_ignore_ascii_case;
 
 /// Parsed Composer autoload tables for a PHP project.
 #[derive(Debug, Default, Clone)]

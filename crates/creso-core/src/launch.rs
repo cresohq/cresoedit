@@ -3,9 +3,8 @@
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
-use crate::paths::normalize;
-
 use crate::file_uri::{file_uri_path, percent_decode};
+use crate::paths::normalize;
 
 #[cfg(unix)]
 pub mod instance;

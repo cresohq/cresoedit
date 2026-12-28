@@ -1,7 +1,6 @@
 //! Pure Rust line-comment toggling (`Cmd+/`) across all supported languages.
 
 use crate::line_ops::{LineSpan, collect_lines, line_of_offset};
-
 use crate::{LanguageId, MoveLinesResult};
 
 /// Comment delimiter style for a language.

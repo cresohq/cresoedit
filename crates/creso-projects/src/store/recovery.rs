@@ -5,7 +5,7 @@
 //! all), the original bytes are copied beside the file before the next save can replace it.
 
 use std::collections::BTreeMap;
-use std::io::{self};
+use std::io;
 use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;

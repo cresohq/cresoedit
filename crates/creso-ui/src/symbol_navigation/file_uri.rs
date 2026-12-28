@@ -1,11 +1,10 @@
 //! `file://` URIs for definition links: the editor component carries a jump target as a URI, and
 //! the workspace turns it back into the path it opens.
 
-use creso_core::percent_decode_bytes;
-
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 
+use creso_core::percent_decode_bytes;
 use lsp_types::Uri;
 
 /// Encodes an absolute filesystem path into a valid `file://` [`Uri`].

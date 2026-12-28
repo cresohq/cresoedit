@@ -2,9 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tracing::warn;
 
-use crate::sharing::keep_copy;
-
 use super::{AppConfig, CONFIG_FILE_NAME, ConfigNotice, LoadedConfig, SCHEMA_VERSION};
+use crate::sharing::keep_copy;
 use crate::{CoreError, atomic_write};
 
 impl AppConfig {

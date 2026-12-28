@@ -2,13 +2,12 @@
 
 mod relocate;
 
-use sha2::{Digest, Sha256};
-
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
 
+use sha2::{Digest, Sha256};
 use tracing::warn;
 
 pub use relocate::{
