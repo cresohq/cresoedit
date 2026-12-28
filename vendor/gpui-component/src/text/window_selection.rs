@@ -2,7 +2,7 @@
 mod tests {
     use crate::global_state::GlobalState;
     use crate::{
-        Placement, Root,
+        Root,
         text::{TextView, TextViewState},
     };
     use gpui::{

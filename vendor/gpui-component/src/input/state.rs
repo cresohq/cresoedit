@@ -333,30 +333,6 @@ impl AnyInputState {
         }
     }
 
-    /// Returns the [`TextareaState`], if this is a `Textarea` state.
-    pub fn as_textarea(&self) -> Option<&Entity<TextareaState>> {
-        match self {
-            Self::Textarea(state) => Some(state),
-            _ => None,
-        }
-    }
-
-    /// Returns the [`EditorState`], if this is an `Editor` state.
-    pub fn as_editor(&self) -> Option<&Entity<EditorState>> {
-        match self {
-            Self::Editor(state) => Some(state),
-            _ => None,
-        }
-    }
-
-    /// Returns the [`OtpState`], if this is an `OtpInput` state.
-    pub fn as_otp(&self) -> Option<&Entity<OtpState>> {
-        match self {
-            Self::Otp(state) => Some(state),
-            _ => None,
-        }
-    }
-
     /// Returns the value of the input.
     ///
     /// A masked input returns its masked value, the same as what is rendered.

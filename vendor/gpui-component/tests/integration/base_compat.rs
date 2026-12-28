@@ -25,17 +25,6 @@ fn legacy_foundation_exports_remain_available() {
 }
 
 #[test]
-fn base_crate_exports_the_same_foundation_types() {
-    let legacy = gpui_component::Edges::all(1_u8);
-    let base: gpui_base::Edges<u8> = legacy;
-
-    assert_eq!(base.top, 1);
-    assert_eq!(base.right, 1);
-    assert_eq!(base.bottom, 1);
-    assert_eq!(base.left, 1);
-}
-
-#[test]
 fn motion_core_types_are_available_from_the_base_facade() {
     let timing = gpui_base::Timing::new(std::time::Duration::from_millis(100))
         .ease(gpui_base::Easing::Linear);
@@ -45,19 +34,6 @@ fn motion_core_types_are_available_from_the_base_facade() {
             .directed_progress,
         0.5
     );
-}
-
-#[test]
-fn base_sheet_accepts_application_owned_overlay_and_surface() {
-    fn build(cx: &mut gpui::App) {
-        let _ = gpui_base::Sheet::new(cx)
-            .overlay(gpui::div())
-            .surface(gpui::div())
-            .overlay_closable(false)
-            .on_close(|_, _, _| {});
-    }
-
-    let _ = build;
 }
 
 #[test]

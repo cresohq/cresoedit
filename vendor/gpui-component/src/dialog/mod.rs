@@ -1,17 +1,13 @@
 mod content;
-mod description;
 mod dialog;
 mod entrance;
 mod footer;
-mod header;
 mod title;
 
 pub use content::DialogContent;
-pub use description::DialogDescription;
 pub use dialog::*;
 pub use entrance::DialogEntrance;
 pub use footer::*;
-pub use header::DialogHeader;
 pub use title::DialogTitle;
 
 /// The key context of a dialog's content, nested inside the host's `Dialog` context.

@@ -267,13 +267,6 @@ where
         self
     }
 
-    pub fn set_searchable(&mut self, searchable: bool, cx: &mut Context<Self>) {
-        if self.searchable != searchable {
-            self.searchable = searchable;
-            cx.notify();
-        }
-    }
-
     /// Allows more than one selected item, default is `false`.
     ///
     /// A click then selects an item without confirming it; a double-click or
@@ -511,12 +504,6 @@ where
         self
     }
 
-    /// Sets whether the list is selectable, default is true.
-    pub fn set_selectable(&mut self, selectable: bool, cx: &mut Context<Self>) {
-        self.selectable = selectable;
-        cx.notify();
-    }
-
     pub fn delegate(&self) -> &D {
         &self.delegate
     }
@@ -601,11 +588,6 @@ where
         self.delegate.set_right_clicked_index(ix, window, cx);
     }
 
-    /// Returns the index of the item that has been right clicked.
-    pub fn right_clicked_index(&self) -> Option<IndexPath> {
-        self.mouse_right_clicked_index
-    }
-
     /// Set the query text of the search input, this will trigger a search.
     pub fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let query = query.to_string();
@@ -653,11 +635,6 @@ where
         }
         self.deferred_scroll_to_index = Some((ix, strategy));
         cx.notify();
-    }
-
-    /// Get scroll handle
-    pub fn scroll_handle(&self) -> &VirtualListScrollHandle {
-        &self.scroll_handle
     }
 
     pub fn scroll_to_selected_item(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -1332,22 +1309,10 @@ where
         }
     }
 
-    /// Set whether the scrollbar is visible, default is `true`.
-    pub fn scrollbar_visible(mut self, visible: bool) -> Self {
-        self.options.scrollbar_visible = visible;
-        self
-    }
-
     /// Bounce at the vertical boundaries. On by default on macOS,
     /// off elsewhere; reduced motion disables displacement.
     pub fn scroll_bounce(mut self, enabled: bool) -> Self {
         self.options.scroll_bounce = Some(enabled);
-        self
-    }
-
-    /// Sets the placeholder text for the search input.
-    pub fn search_placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
-        self.options.search_placeholder = Some(placeholder.into());
         self
     }
 

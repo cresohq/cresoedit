@@ -133,12 +133,6 @@ impl Slider {
         self
     }
 
-    /// As a vertical slider.
-    pub fn vertical(mut self) -> Self {
-        self.axis = Axis::Vertical;
-        self
-    }
-
     /// Set the disabled state of the slider, default: false
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;

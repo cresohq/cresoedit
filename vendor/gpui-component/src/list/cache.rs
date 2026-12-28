@@ -19,12 +19,6 @@ pub(crate) struct MeasuredEntrySize {
 }
 
 impl RowEntry {
-    #[inline]
-    #[allow(unused)]
-    pub(crate) fn is_section_header(&self) -> bool {
-        matches!(self, RowEntry::SectionHeader(_))
-    }
-
     pub(crate) fn eq_index_path(&self, path: &IndexPath) -> bool {
         match self {
             RowEntry::Entry(index_path) => index_path == path,
@@ -42,23 +36,8 @@ impl RowEntry {
     }
 
     #[inline]
-    #[allow(unused)]
-    pub(crate) fn is_section_footer(&self) -> bool {
-        matches!(self, RowEntry::SectionFooter(_))
-    }
-
-    #[inline]
     pub(crate) fn is_entry(&self) -> bool {
         matches!(self, RowEntry::Entry(_))
-    }
-
-    #[inline]
-    #[allow(unused)]
-    pub(crate) fn section_ix(&self) -> Option<usize> {
-        match self {
-            RowEntry::SectionHeader(ix) | RowEntry::SectionFooter(ix) => Some(*ix),
-            _ => None,
-        }
     }
 }
 

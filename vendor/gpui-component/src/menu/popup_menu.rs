@@ -549,32 +549,9 @@ impl PopupMenu {
         self
     }
 
-    /// Set the side to show check icon, default is `Side::Left`.
-    pub fn check_side(mut self, side: Side) -> Self {
-        self.check_side = side;
-        self
-    }
-
-    /// Set the menu to show external link icon, default is true.
-    pub fn external_link_icon(mut self, visible: bool) -> Self {
-        self.external_link_icon = visible;
-        self
-    }
-
     /// Add Menu Item
     pub fn menu(self, label: impl Into<SharedString>, action: Box<dyn Action>) -> Self {
         self.menu_with_disabled(label, action, false)
-    }
-
-    /// Add Menu Item with enable state
-    pub fn menu_with_enable(
-        mut self,
-        label: impl Into<SharedString>,
-        action: Box<dyn Action>,
-        enable: bool,
-    ) -> Self {
-        self.add_menu_item(label, None, action, !enable, false);
-        self
     }
 
     /// Add Menu Item with disabled state
@@ -609,33 +586,6 @@ impl PopupMenu {
         let href = href.into();
         self.menu_items
             .push(PopupMenuItem::link(label, href).disabled(disabled));
-        self
-    }
-
-    /// Add Menu to open link
-    pub fn link_with_icon(
-        self,
-        label: impl Into<SharedString>,
-        icon: impl Into<Icon>,
-        href: impl Into<String>,
-    ) -> Self {
-        self.link_with_icon_and_disabled(label, icon, href, false)
-    }
-
-    /// Add Menu to open link with icon and disabled state
-    fn link_with_icon_and_disabled(
-        mut self,
-        label: impl Into<SharedString>,
-        icon: impl Into<Icon>,
-        href: impl Into<String>,
-        disabled: bool,
-    ) -> Self {
-        let href = href.into();
-        self.menu_items.push(
-            PopupMenuItem::link(label, href)
-                .icon(icon)
-                .disabled(disabled),
-        );
         self
     }
 
@@ -681,100 +631,6 @@ impl PopupMenu {
     ) -> Self {
         self.checkable.insert(self.menu_items.len());
         self.add_menu_item(label, None, action, disabled, checked);
-        self
-    }
-
-    /// Add Menu Item with custom element render.
-    pub fn menu_element<F, E>(self, action: Box<dyn Action>, builder: F) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.menu_element_with_check(false, action, builder)
-    }
-
-    /// Add Menu Item with custom element render with disabled state.
-    pub fn menu_element_with_disabled<F, E>(
-        self,
-        action: Box<dyn Action>,
-        disabled: bool,
-        builder: F,
-    ) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.menu_element_with_check_and_disabled(false, action, disabled, builder)
-    }
-
-    /// Add Menu Item with custom element render with icon.
-    pub fn menu_element_with_icon<F, E>(
-        self,
-        icon: impl Into<Icon>,
-        action: Box<dyn Action>,
-        builder: F,
-    ) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.menu_element_with_icon_and_disabled(icon, action, false, builder)
-    }
-
-    /// Add Menu Item with custom element render with check state
-    pub fn menu_element_with_check<F, E>(
-        self,
-        checked: bool,
-        action: Box<dyn Action>,
-        builder: F,
-    ) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.menu_element_with_check_and_disabled(checked, action, false, builder)
-    }
-
-    /// Add Menu Item with custom element render with icon and disabled state
-    fn menu_element_with_icon_and_disabled<F, E>(
-        mut self,
-        icon: impl Into<Icon>,
-        action: Box<dyn Action>,
-        disabled: bool,
-        builder: F,
-    ) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.menu_items.push(
-            PopupMenuItem::element(builder)
-                .action(action)
-                .icon(icon)
-                .disabled(disabled),
-        );
-        self
-    }
-
-    /// Add Menu Item with custom element render with check state and disabled state
-    fn menu_element_with_check_and_disabled<F, E>(
-        mut self,
-        checked: bool,
-        action: Box<dyn Action>,
-        disabled: bool,
-        builder: F,
-    ) -> Self
-    where
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-        E: IntoElement,
-    {
-        self.checkable.insert(self.menu_items.len());
-        self.menu_items.push(
-            PopupMenuItem::element(builder)
-                .action(action)
-                .checked(checked)
-                .disabled(disabled),
-        );
         self
     }
 

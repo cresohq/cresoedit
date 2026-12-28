@@ -109,18 +109,6 @@ impl TitleBar {
             ..Default::default()
         }
     }
-
-    /// Add custom for close window event, default is None, then click X button will call `window.remove_window()`.
-    /// Linux only, this will do nothing on other platforms.
-    pub fn on_close_window(
-        mut self,
-        f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        if cfg!(target_os = "linux") {
-            self.on_close_window = Some(Rc::new(Box::new(f)));
-        }
-        self
-    }
 }
 
 // The Windows control buttons have a fixed width of 35px.

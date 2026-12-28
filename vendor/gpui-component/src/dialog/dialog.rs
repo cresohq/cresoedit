@@ -330,12 +330,6 @@ impl Dialog {
         self
     }
 
-    /// Set whether to support keyboard esc to close the dialog, defaults to `true`.
-    pub fn keyboard(mut self, keyboard: bool) -> Self {
-        self.props.keyboard = keyboard;
-        self
-    }
-
     /// Sets how the dialog enters, defaulting to [`DialogEntrance::SlideDown`].
     ///
     /// This controls the surface and backdrop together, and closing animates

@@ -130,16 +130,6 @@ impl TextView {
         self.inner = self.inner.scrollable(value);
         self
     }
-    /// Fades streamed text in the way Claude reveals a reply: the words a `set_text` or
-    /// `push_str` adds start transparent and light up one after another, each reaching full
-    /// color over 280 ms. A long update compresses the stagger so the last word still starts
-    /// within the 280 ms fade. Text that replaces rather than extends the current content
-    /// shows at once, and reduced motion disables the fade. Use [`Self::motion`] for other
-    /// timing.
-    pub fn stream_fade(mut self, value: bool) -> Self {
-        self.stream_fade = Some(value);
-        self
-    }
     /// Sets the motion policy explicitly, overriding [`Self::stream_fade`]'s
     /// theme timing.
     pub fn motion(mut self, motion: TextViewMotion) -> Self {
@@ -236,11 +226,6 @@ impl TextView {
     /// Sets which Markdown extensions the parser accepts.
     pub fn markdown_extensions(mut self, value: MarkdownExtensions) -> Self {
         self.inner = self.inner.markdown_extensions(value);
-        self
-    }
-    /// Enables the MDX Markdown extensions.
-    pub fn markdown_mdx(mut self) -> Self {
-        self.inner = self.inner.markdown_mdx();
         self
     }
 

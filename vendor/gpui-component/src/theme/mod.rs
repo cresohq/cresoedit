@@ -354,18 +354,6 @@ impl Theme {
         }
     }
 
-    /// Sync the theme with the system appearance
-    pub fn sync_system_appearance(window: Option<&mut Window>, cx: &mut App) {
-        // Better use window.appearance() for avoid error on Linux.
-        // https://github.com/longbridge/gpui-kit/issues/104
-        let appearance = window
-            .as_ref()
-            .map(|window| window.appearance())
-            .unwrap_or_else(|| cx.window_appearance());
-
-        Self::change(appearance, window, cx);
-    }
-
     /// Sync the Scrollbar showing behavior with the system
     pub fn sync_scrollbar_appearance(cx: &mut App) {
         let mode = system_scrollbar_mode(

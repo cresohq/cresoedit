@@ -13,7 +13,6 @@
 mod level;
 mod recognizer;
 mod state;
-mod surface;
 mod waveform;
 
 #[cfg(feature = "speech")]

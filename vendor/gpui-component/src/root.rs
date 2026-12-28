@@ -798,7 +798,7 @@ mod tests {
         ParentElement as _, Pixels, Render, Styled as _, TestAppContext, VisualTestContext, Window,
         canvas, div, px, size,
     };
-    use std::{cell::Cell, rc::Rc, time::Duration};
+    use std::{cell::Cell, rc::Rc};
 
     struct BottomBarDemo {
         bar: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -858,35 +858,6 @@ mod tests {
     fn settle(cx: &mut VisualTestContext) {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-    }
-
-    fn after_closed_dialogs(cx: &mut TestAppContext, count: usize) -> &mut VisualTestContext {
-        cx.update(crate::init);
-        cx.update(|cx| cx.set_reduce_motion(true));
-        let (_, cx) = cx.add_window_view(|window, cx| {
-            let view = cx.new(|cx| FocusHost {
-                base: cx.focus_handle(),
-            });
-            crate::Root::new(view, window, cx)
-        });
-        cx.update(|window, cx| {
-            for _ in 0..count {
-                window.open_dialog(cx, |dialog, _, _| dialog);
-                window.close_dialog(cx);
-            }
-        });
-        cx
-    }
-
-    #[derive(IntoElement)]
-    struct DialogField(Rc<Cell<Option<gpui::EntityId>>>);
-
-    impl gpui::RenderOnce for DialogField {
-        fn render(self, window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
-            let state = window.use_keyed_state("field", cx, |_, _| ());
-            self.0.set(Some(state.entity_id()));
-            div()
-        }
     }
 
     /// A window whose root is replaced by another root keeps a window state:

@@ -77,12 +77,6 @@ impl Tooltip {
         self
     }
 
-    /// Set KeyBinding information for the tooltip.
-    pub fn key_binding(mut self, key_binding: Option<Kbd>) -> Self {
-        self.key_binding = key_binding;
-        self
-    }
-
     /// Build the tooltip and return it as an `AnyView`.
     pub fn build(self, _: &mut Window, cx: &mut App) -> AnyView {
         cx.new(|_| self).into()

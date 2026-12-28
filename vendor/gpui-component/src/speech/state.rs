@@ -1,10 +1,10 @@
 use std::{cell::OnceCell, rc::Rc, time::Duration};
 
-use gpui::{App, Context, EventEmitter, Pixels, SharedString, Subscription, Task, WeakEntity};
+use gpui::{App, Context, EventEmitter, SharedString, Subscription, Task, WeakEntity};
 
 use super::{
     AudioInput, AudioSink, RecognitionSession, SpeechError, SpeechRecognizer, SpeechSink,
-    level::LevelMeter, surface::LiquidSurfaces,
+    level::LevelMeter,
 };
 
 /// Default time [`SpeechState::stop`] waits for the final result.
@@ -91,7 +91,6 @@ pub struct SpeechState {
     committed: String,
     hypothesis: SharedString,
     meter: LevelMeter,
-    surfaces: LiquidSurfaces,
 }
 
 impl EventEmitter<SpeechEvent> for SpeechState {}
@@ -112,7 +111,6 @@ impl SpeechState {
             committed: String::new(),
             hypothesis: SharedString::default(),
             meter: LevelMeter::new(),
-            surfaces: LiquidSurfaces::default(),
         }
     }
 
@@ -197,20 +195,6 @@ impl SpeechState {
         self.meter.lead_at(now)
     }
 
-    /// Advance the water surface that a liquid waveform `width` wide draws to
-    /// `now`. The surface is simulated rather than derived from the levels, so
-    /// it lives here, with the levels that drive it, and the waveform advances
-    /// it once per frame; nothing else reads it, so this does not notify.
-    pub(super) fn advance_surface(&mut self, now: std::time::Instant, width: Pixels) {
-        self.surfaces.advance(now, width.as_f32(), &self.meter);
-    }
-
-    /// The heights of the water surface `width` wide; see
-    /// `LiquidSurface::heights`.
-    pub(super) fn surface_heights(&self, width: Pixels) -> &[f32] {
-        self.surfaces.heights(width.as_f32())
-    }
-
     /// Start a session. Does nothing while one is running.
     ///
     /// When the recognizer or the input fails to start, emits
@@ -254,7 +238,6 @@ impl SpeechState {
         self.committed.clear();
         self.hypothesis = SharedString::default();
         self.meter.reset(format.sample_rate(), format.channels());
-        self.surfaces = LiquidSurfaces::default();
         self.session = Some(Session {
             id,
             capture: Some(capture),
@@ -411,7 +394,6 @@ impl SpeechState {
         }
         self.status = SpeechStatus::Idle;
         self.meter = LevelMeter::new();
-        self.surfaces = LiquidSurfaces::default();
         cx.emit(event);
         cx.notify();
     }

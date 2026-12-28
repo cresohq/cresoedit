@@ -463,20 +463,6 @@ impl DiffState {
         self
     }
 
-    /// Sets the longest line, in bytes, compared for inline changes. Default is 1,000.
-    pub fn with_inline_max_line_length(mut self, length: usize) -> Self {
-        self.presentation_options.inline_max_line_length = length;
-        self.reset_presentation();
-        self
-    }
-
-    /// Sets the longest line, in bytes, given syntax emphasis. Default is 1,000.
-    pub fn with_syntax_max_line_length(mut self, length: usize) -> Self {
-        self.presentation_options.syntax_max_line_length = length;
-        self.reset_presentation();
-        self
-    }
-
     /// Highlights syntax with the application's highlighter instead of GPUI
     /// Kit's. Given a file's [language](DiffFile::language) and the source
     /// text of one side of one hunk, it returns byte ranges into that text

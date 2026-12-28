@@ -375,15 +375,6 @@ impl Button {
         self
     }
 
-    /// Prefer a side for the tooltip, falling back when it does not fit.
-    ///
-    /// Applies to [`Self::tooltip`] and [`Self::tooltip_with_action`].
-    /// Omitting placement keeps automatic positioning.
-    pub fn tooltip_placement(mut self, placement: Placement) -> Self {
-        self.tooltip_placement = Some(placement);
-        self
-    }
-
     /// Overrides how long the pointer must rest before the tooltip shows.
     ///
     /// Defaults to [`gpui_base::TooltipDefaults::show_delay`].

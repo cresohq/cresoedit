@@ -364,18 +364,6 @@ impl StatusColors {
     }
 
     #[inline]
-    pub fn success_background(&self, cx: &App) -> Hsla {
-        let bg = cx.theme().background;
-        self.success_background
-            .unwrap_or(bg.blend(self.success(cx).alpha(0.2)))
-    }
-
-    #[inline]
-    pub fn success_border(&self, cx: &App) -> Hsla {
-        self.success_border.unwrap_or(self.success(cx))
-    }
-
-    #[inline]
     pub fn hint(&self, cx: &App) -> Hsla {
         self.hint.unwrap_or(cx.theme().cyan)
     }
@@ -392,25 +380,11 @@ impl StatusColors {
         self.hint_border.unwrap_or(self.hint(cx))
     }
 
-    /// The color for something new, such as an added file or line in version
-    /// control. Uses `success` when the theme has no `created` value.
-    #[inline]
-    pub fn created(&self, cx: &App) -> Hsla {
-        self.created.unwrap_or_else(|| self.success(cx))
-    }
-
     /// The color for something changed, such as a modified line in version
     /// control. Uses `warning` when the theme has no `modified` value.
     #[inline]
     pub fn modified(&self, cx: &App) -> Hsla {
         self.modified.unwrap_or_else(|| self.warning(cx))
-    }
-
-    /// The color for something removed, such as a deleted line in version
-    /// control. Uses `error` when the theme has no `deleted` value.
-    #[inline]
-    pub fn deleted(&self, cx: &App) -> Hsla {
-        self.deleted.unwrap_or_else(|| self.error(cx))
     }
 }
 

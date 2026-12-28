@@ -83,16 +83,6 @@ impl Separator {
         }
     }
 
-    /// Creates a vertical dashed separator.
-    pub fn vertical_dashed() -> Self {
-        Self::vertical().dashed()
-    }
-
-    /// Creates a horizontal dashed separator.
-    pub fn horizontal_dashed() -> Self {
-        Self::horizontal().dashed()
-    }
-
     /// Sets the label for the separator.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
@@ -102,12 +92,6 @@ impl Separator {
     /// Sets the color for the separator line.
     pub fn color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
-        self
-    }
-
-    /// Sets the style of the separator to dashed.
-    pub fn dashed(mut self) -> Self {
-        self.line_style = SeparatorStyle::Dashed;
         self
     }
 

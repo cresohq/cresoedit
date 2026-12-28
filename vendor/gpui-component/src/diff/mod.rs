@@ -311,32 +311,6 @@ impl Diff {
         self.header_visible = visible;
         self
     }
-    /// Keeps the top file's header pinned over the list while its content
-    /// scrolls; the next file's header pushes it out. Default is true.
-    pub fn sticky_header(mut self, sticky: bool) -> Self {
-        self.sticky_header = sticky;
-        self
-    }
-    /// Emphasizes the line, its number, or both under the pointer. Default is none.
-    pub fn hover_highlight(mut self, highlight: DiffHoverHighlight) -> Self {
-        self.hover_highlight = highlight;
-        self
-    }
-    /// Marks the start of each hunk. Default is [`DiffHunkSeparator::Metadata`].
-    pub fn hunk_separator(mut self, separator: DiffHunkSeparator) -> Self {
-        self.hunk_separator = separator;
-        self
-    }
-    /// Marks changed lines beside the code. Default is [`DiffChangeIndicator::Signs`].
-    pub fn change_indicator(mut self, indicator: DiffChangeIndicator) -> Self {
-        self.change_indicator = indicator;
-        self
-    }
-    /// Tints changed lines. Default is true. Inline changes stay emphasized.
-    pub fn change_background(mut self, value: bool) -> Self {
-        self.change_background = value;
-        self
-    }
     /// Wraps long lines at the column width instead of scrolling horizontally.
     /// Default is false.
     pub fn soft_wrap(mut self, value: bool) -> Self {
@@ -346,18 +320,6 @@ impl Diff {
     /// When the horizontal scrollbar shows. Default follows the theme.
     pub fn horizontal_scrollbar_mode(mut self, mode: ScrollbarMode) -> Self {
         self.horizontal_scrollbar_mode = Some(mode);
-        self
-    }
-    /// Gives the original column this share of the width in split mode,
-    /// clamped to 0.1..=0.9. Default is 0.5. Without soft wrap, each column
-    /// keeps its share and clips its long lines, and the code of both columns
-    /// scrolls horizontally together.
-    pub fn split_ratio(mut self, ratio: f32) -> Self {
-        self.split_ratio = if ratio.is_finite() {
-            ratio.clamp(0.1, 0.9)
-        } else {
-            0.5
-        };
         self
     }
     /// Supplies annotations with stable identities and targets.
@@ -548,14 +510,6 @@ impl Diff {
         self.on_line_click = Some(Rc::new(handler));
         self
     }
-    /// Reports the line under the pointer, or `None` when the pointer leaves it.
-    pub fn on_line_hover<F>(mut self, handler: F) -> Self
-    where
-        F: Fn(Option<&DiffLinePosition>, &mut Window, &mut App) + 'static,
-    {
-        self.on_line_hover = Some(Rc::new(handler));
-        self
-    }
     /// Reports the character under the pointer and the held modifiers, or
     /// `None` when the pointer is over no source text. Fires as the pointer
     /// moves and, while the diff has focus, when a modifier goes down or up
@@ -578,12 +532,6 @@ impl Diff {
         F: Fn(&DiffTextPosition, &ClickEvent, &mut Window, &mut App) -> bool + 'static,
     {
         self.on_text_click = Some(Rc::new(handler));
-        self
-    }
-    /// The pointer shown over source text, such as a pointing hand while
-    /// the hovered span is a link.
-    pub fn text_cursor(mut self, cursor: gpui::CursorStyle) -> Self {
-        self.text_cursor = Some(cursor);
         self
     }
 }
