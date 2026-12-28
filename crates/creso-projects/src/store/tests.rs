@@ -446,7 +446,7 @@ fn remote_projects_are_stored_by_host_and_path_without_credentials() -> Result<(
     let entry = store.add_or_open(&root)?;
     assert_eq!(entry.name, "app (devbox)");
     assert!(entry.is_remote());
-    assert!(entry.exists_on_disk());
+    assert!(ProjectEntry::root_exists(&entry.root_path));
     // A local folder with the same name stays a separate project.
     let local = dir.path().join("app");
     std::fs::create_dir(&local)?;

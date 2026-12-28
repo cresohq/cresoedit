@@ -139,11 +139,6 @@ impl Environment {
             .map(|var| (var.key.clone(), var.value.clone()))
             .collect()
     }
-
-    /// `true` when at least one variable is secret.
-    pub fn has_secrets(&self) -> bool {
-        self.vars.iter().any(|var| var.secret)
-    }
 }
 
 /// Errors from editing or validating environments.

@@ -44,11 +44,6 @@ impl SymbolIndex {
         self.apply_changes(changes);
     }
 
-    /// Re-indexes a single changed file or directory from disk (see [`Self::update_files`]).
-    pub fn update_file(&mut self, path: &Path) {
-        self.update_files(&[path.to_path_buf()]);
-    }
-
     /// Reads the current disk state of `paths` without changing the index.
     ///
     /// Walks from the project root, but only into the changed paths and their ancestors, so the

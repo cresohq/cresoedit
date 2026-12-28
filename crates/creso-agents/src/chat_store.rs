@@ -428,11 +428,6 @@ impl WorkspaceChatStore {
         format!("#{number}")
     }
 
-    /// Loads the chat store for `cwd` from the default platform config directory.
-    pub fn load_for_workspace(cwd: &Path) -> Self {
-        Self::load_from(&Self::default_store_dir(), cwd)
-    }
-
     /// Captures a lightweight persistence snapshot of active chats, including archived chats only
     /// when they changed since the last snapshot.
     pub fn take_persist_snapshot(&mut self) -> ChatStorePersistSnapshot {
@@ -467,15 +462,6 @@ impl WorkspaceChatStore {
     /// Returns [`AgentError::Io`] or [`AgentError::Json`] if writing fails.
     pub fn save_to(&self, store_dir: &Path, cwd: &Path) -> Result<(), AgentError> {
         self.full_persist_snapshot().save_to(store_dir, cwd)
-    }
-
-    /// Persists the chat store for `cwd` to the default platform directory.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AgentError`] if writing fails.
-    pub fn save_for_workspace(&self, cwd: &Path) -> Result<(), AgentError> {
-        self.save_to(&Self::default_store_dir(), cwd)
     }
 
     /// Inserts or updates a chat entry and refreshes ordering.

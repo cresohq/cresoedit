@@ -377,8 +377,18 @@ fn declined_watch_helpers_stay_local_and_survive_a_reload() -> Result<(), Box<dy
     );
 
     let loaded = save_and_reload(&cfg)?;
-    assert!(loaded.remote_helper_declined("devbox"));
-    assert!(!loaded.remote_helper_declined("other"));
+    assert!(
+        loaded
+            .remote_helper_declined
+            .iter()
+            .any(|host| host == "devbox")
+    );
+    assert!(
+        !loaded
+            .remote_helper_declined
+            .iter()
+            .any(|host| host == "other")
+    );
     Ok(())
 }
 

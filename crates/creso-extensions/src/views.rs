@@ -231,11 +231,6 @@ impl LiveViews {
         self.state().visible.contains(view)
     }
 
-    /// Whether any view is visible.
-    pub fn any_visible(&self) -> bool {
-        !self.state().visible.is_empty()
-    }
-
     /// Shows or hides `view`. Hiding the last view lets go of the session; its process exits
     /// when nothing else uses it. Never blocks. Returns whether anything changed.
     pub fn set_visible(&self, view: &str, visible: bool) -> bool {

@@ -82,7 +82,7 @@ fn shared_limits_block_every_slot_until_the_reset() {
     limits.mark_limited(&claude, 300, 20);
     // The account is limited, whatever the model; another profile is not.
     assert_eq!(limits.limited_until(&other_model, 100), Some(500));
-    assert!(!limits.is_limited(&work, 100));
+    assert!(!limits.limited_until(&work, 100).is_some());
     let providers = [work.clone(), other_model, entry(ProviderId::Codex, 1)];
     let mut availability = [A::Available, A::Available, A::Unavailable];
     limits.apply(&providers, &mut availability, 100);
@@ -92,11 +92,11 @@ fn shared_limits_block_every_slot_until_the_reset() {
     );
     assert!(!limits.clear_expired(499));
     assert!(limits.clear_expired(500));
-    assert!(!limits.is_limited(&claude, 100));
+    assert!(!limits.limited_until(&claude, 100).is_some());
     limits.mark_limited(&work, 900, 100);
     // A turn that began before the limit was seen does not clear it.
     assert!(!limits.clear_after_success(&work, 100));
-    assert!(limits.is_limited(&work, 200));
+    assert!(limits.limited_until(&work, 200).is_some());
     assert!(limits.clear_after_success(&work, 101));
     assert!(limits.is_empty());
 }
@@ -188,17 +188,23 @@ fn a_lifted_limit_frees_only_that_account() {
     assert!(
         [&work, &active, &claude]
             .iter()
-            .all(|e| limits.is_limited(e, 100))
+            .all(|e| limits.limited_until(e, 100).is_some())
     );
 
     // "work" is not the active profile: only the entry naming it is freed.
     assert!(limits.clear_account(ProviderId::Codex, "work", Some("default"), false));
-    assert!(!limits.is_limited(&work, 100));
-    assert!(limits.is_limited(&active, 100) && limits.is_limited(&claude, 100));
+    assert!(!limits.limited_until(&work, 100).is_some());
+    assert!(
+        limits.limited_until(&active, 100).is_some()
+            && limits.limited_until(&claude, 100).is_some()
+    );
     assert!(!limits.clear_account(ProviderId::Codex, "work", Some("default"), false));
     // The active profile frees entries without a profile.
     assert!(limits.clear_account(ProviderId::Codex, "default", Some("default"), false));
-    assert!(!limits.is_limited(&active, 100) && limits.is_limited(&claude, 100));
+    assert!(
+        !limits.limited_until(&active, 100).is_some()
+            && limits.limited_until(&claude, 100).is_some()
+    );
 
     let providers = [work, active, claude];
     let mut availability = [
@@ -236,10 +242,10 @@ fn an_early_lift_drops_only_limits_the_quota_windows_showed() {
     assert!(!limits.is_limited_in_windows(&work, 100));
     // Known only from an error message: a read without a full window says nothing.
     assert!(!limits.clear_account(ProviderId::Codex, "work", None, true));
-    assert!(limits.is_limited(&work, 100));
+    assert!(limits.limited_until(&work, 100).is_some());
     limits.mark_limited_in_windows(&work, 400, 120);
     assert!(limits.is_limited_in_windows(&work, 100));
     assert_eq!(limits.limited_until(&work, 100), Some(500));
     assert!(limits.clear_account(ProviderId::Codex, "work", None, true));
-    assert!(!limits.is_limited(&work, 100));
+    assert!(!limits.limited_until(&work, 100).is_some());
 }

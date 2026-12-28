@@ -38,7 +38,6 @@ struct PlannedFile {
 /// Preview of undoing one agent turn, checked file by file.
 #[derive(Debug, Clone)]
 pub struct RevertPlan {
-    turn: TurnRef,
     files: Vec<PlannedFile>,
     conflicts: Vec<RevertConflict>,
     shared_changes: usize,
@@ -54,11 +53,6 @@ pub struct RevertOutcome {
 }
 
 impl RevertPlan {
-    /// Turn this plan undoes.
-    pub const fn turn(&self) -> &TurnRef {
-        &self.turn
-    }
-
     /// Number of files that will be restored.
     pub const fn file_count(&self) -> usize {
         self.files.len()
@@ -111,7 +105,6 @@ impl HistoryStore {
                 .collect()
         };
         let mut plan = RevertPlan {
-            turn: turn.clone(),
             files: Vec::new(),
             conflicts: Vec::new(),
             shared_changes: 0,

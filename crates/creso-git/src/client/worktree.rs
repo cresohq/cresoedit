@@ -307,18 +307,6 @@ impl GitRepo {
         self.unstage_files(&[rel_path])
     }
 
-    /// Unstages one or more literal repository-relative paths together without discarding
-    /// working-tree edits.
-    ///
-    /// Same as [`Self::unstage_files`]; kept for callers that restore both sides of a rename.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GitError`] if `git restore --staged` / `git rm --cached` fails.
-    pub fn unstage_paths<S: AsRef<str>>(&self, rel_paths: &[S]) -> Result<(), GitError> {
-        self.unstage_files(rel_paths)
-    }
-
     /// Unstages one or more literal repository-relative paths with as few Git calls as possible,
     /// without discarding working-tree edits.
     ///

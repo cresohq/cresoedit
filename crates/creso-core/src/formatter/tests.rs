@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
+use std::time::Duration;
 
 use super::command::{formatter_command as command_with_choices, rust_edition};
 use super::project_lookup::{
@@ -10,9 +11,12 @@ use super::project_lookup::{
     search_dirs,
 };
 use super::{
-    FORMAT_TIMEOUT, FormatError, LanguageId, LocalFormatterChoice, LocalFormatterChoices,
-    ProjectCode, formatter_tool, local_formatter_key, run_formatter,
+    FormatError, LanguageId, LocalFormatterChoice, LocalFormatterChoices, ProjectCode,
+    formatter_tool, local_formatter_key, run_formatter,
 };
+
+/// Longer than any of the small tools below needs.
+const FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
 
 type TestResult = Result<(), Box<dyn Error>>;
 

@@ -171,11 +171,6 @@ impl SharedLimits {
             .filter(|until| *until > now)
     }
 
-    /// `true` while `entry`'s account is limited at `now`.
-    pub fn is_limited(&self, entry: &PilotProvider, now: u64) -> bool {
-        self.limited_until(entry, now).is_some()
-    }
-
     /// Forgets `entry`'s limit after a turn that started at `turn_started_at` ran successfully,
     /// but only when that turn started after the limit was seen: a turn that began before
     /// another run hit the limit says nothing about it. `true` when the limit was dropped.

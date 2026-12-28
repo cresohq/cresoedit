@@ -84,7 +84,6 @@ fn hidden_views_start_nothing_and_queue_nothing() -> Result<(), Box<dyn Error>> 
     // The program is empty, so the first request fails to start it and nothing keeps running.
     assert!(views.render("count").is_err());
     assert!(views.set_visible("count", false));
-    assert!(!views.any_visible());
     Ok(())
 }
 

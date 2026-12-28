@@ -246,11 +246,6 @@ impl GhCli {
             .ok_or(GhError::NotInstalled)
     }
 
-    /// The working directory `gh` runs in.
-    pub fn cwd(&self) -> Option<&Path> {
-        self.cwd.as_deref()
-    }
-
     /// Runs `gh` with `args` and returns stdout.
     ///
     /// # Errors

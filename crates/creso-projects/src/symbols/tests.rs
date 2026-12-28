@@ -234,7 +234,7 @@ fn incremental_update_file_adds_replaces_and_removes_symbols_reusing_slots()
 
     // Modify alpha.rs: old symbol disappears, new symbol appears.
     fs::write(&a, "pub fn renamed_fn() {}\npub struct AlphaData;\n")?;
-    index.update_file(&a);
+    index.update_files(std::slice::from_ref(&a));
     assert_eq!(index.total_symbols(), 3);
     assert_eq!(index.symbols_by_name("first_fn").count(), 0);
     assert_eq!(index.symbols_by_name("renamed_fn").count(), 1);
@@ -242,7 +242,7 @@ fn incremental_update_file_adds_replaces_and_removes_symbols_reusing_slots()
 
     // Delete beta.rs: its slot is freed and symbols removed.
     fs::remove_file(&b)?;
-    index.update_file(&b);
+    index.update_files(std::slice::from_ref(&b));
     assert_eq!(index.total_symbols(), 2);
     assert_eq!(index.symbols_by_name("second_fn").count(), 0);
 

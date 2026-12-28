@@ -59,7 +59,6 @@ fn a_server_alone_is_a_valid_contribution() -> Result<(), Box<dyn std::error::Er
             setting: String::from("token")
         })
     );
-    assert!(server.uses_settings());
     Ok(())
 }
 

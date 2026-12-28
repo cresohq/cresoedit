@@ -87,13 +87,6 @@ impl CellRange {
         })
     }
 
-    /// Parses a space-separated list of ranges (`sqref`), skipping parts it cannot read.
-    pub fn parse_list(text: &str) -> Vec<Self> {
-        text.split_ascii_whitespace()
-            .filter_map(Self::parse)
-            .collect()
-    }
-
     pub const fn contains(&self, row: u32, column: u32) -> bool {
         row >= self.top && row <= self.bottom && column >= self.left && column <= self.right
     }
@@ -144,7 +137,6 @@ mod tests {
             })
         );
         assert!(range.is_some_and(|range| range.contains(1, 1) && !range.contains(3, 0)));
-        assert_eq!(CellRange::parse_list("A1 B2:C3 junk").len(), 2);
         assert_eq!(
             CellRange::parse("B2").map(|range| range.name()),
             Some("B2".into())

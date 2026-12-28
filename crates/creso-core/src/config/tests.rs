@@ -678,7 +678,11 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
     fs::write(&path, format!("schema_version = {SCHEMA_VERSION}\n"))?;
     let mut cfg = AppConfig::load(&path)?;
     assert_eq!(cfg.formatter_prompts_dismissed, Vec::<String>::new());
-    assert!(!cfg.formatter_prompt_dismissed("biome"));
+    assert!(
+        !cfg.formatter_prompts_dismissed
+            .iter()
+            .any(|tool| tool == "biome")
+    );
 
     assert!(cfg.dismiss_formatter_prompt("ruff"));
     assert!(cfg.dismiss_formatter_prompt("biome"));
@@ -687,8 +691,18 @@ fn dismissed_formatter_prompts_round_trip_and_reset() -> Result<(), Box<dyn Erro
 
     let mut loaded = AppConfig::load(&path)?;
     assert_eq!(loaded.formatter_prompts_dismissed, vec!["biome", "ruff"]);
-    assert!(loaded.formatter_prompt_dismissed("biome"));
-    assert!(!loaded.formatter_prompt_dismissed("prettier"));
+    assert!(
+        loaded
+            .formatter_prompts_dismissed
+            .iter()
+            .any(|tool| tool == "biome")
+    );
+    assert!(
+        !loaded
+            .formatter_prompts_dismissed
+            .iter()
+            .any(|tool| tool == "prettier")
+    );
 
     assert!(loaded.reset_formatter_prompts());
     assert!(!loaded.reset_formatter_prompts());

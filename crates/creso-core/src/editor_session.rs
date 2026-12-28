@@ -5,7 +5,7 @@
 //! `open_files` list, which stays so older versions still restore the tabs. Older versions ignore
 //! the new field; a damaged field reads as empty instead of failing the whole file.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -162,11 +162,6 @@ impl EditorSession {
     /// Whether nothing was saved.
     pub const fn is_empty(&self) -> bool {
         self.layout.is_empty() && self.files.is_empty()
-    }
-
-    /// The saved position of `path`.
-    pub fn file_view(&self, path: &Path) -> Option<&FileView> {
-        self.files.iter().find(|view| view.path == path)
     }
 
     /// Whether the panes and tabs are the same, ignoring file positions.

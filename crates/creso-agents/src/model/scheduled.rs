@@ -74,21 +74,6 @@ impl ScheduledPromptQueue {
         due
     }
 
-    /// Updates scheduled text and attachments in place while preserving `send_at` and position.
-    /// Returns false if the prompt does not exist or would be empty.
-    pub fn edit(&mut self, id: u64, text: &str, attachments: Vec<ContextAttachment>) -> bool {
-        let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {
-            return false;
-        };
-        let text = text.trim();
-        if text.is_empty() && attachments.is_empty() {
-            return false;
-        }
-        text.clone_into(&mut item.text);
-        item.attachments = attachments;
-        true
-    }
-
     /// Updates scheduled text in place, preserving attachments and `send_at`.
     pub fn edit_text(&mut self, id: u64, text: &str) -> bool {
         let Some(item) = self.items.iter_mut().find(|item| item.id == id) else {

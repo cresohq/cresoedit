@@ -23,7 +23,6 @@ pub use trust::{
     local_formatter_key,
 };
 
-const FORMAT_TIMEOUT: Duration = Duration::from_secs(15);
 /// What rustup's `rustfmt` proxy prints when the toolchain lacks the rustfmt component.
 const RUSTUP_MISSING_COMPONENT: &str = "is not installed for the toolchain";
 
@@ -97,31 +96,8 @@ pub struct FormattedText {
 /// covers a Prettier config that runs code (see [`ProjectCode::Config`]): denied projects format
 /// with `--no-config`.
 ///
-/// Run this on a background thread because it waits for an external process.
-///
-/// # Errors
-///
-/// Returns an error for unsupported languages, missing or failing tools, a project formatter the
-/// user has not decided on, and I/O errors.
-pub fn format_document(
-    language: LanguageId,
-    path: Option<&Path>,
-    project_root: Option<&Path>,
-    local_tools: &LocalFormatterChoices,
-    source: &str,
-) -> Result<String, FormatError> {
-    format_document_within(
-        language,
-        path,
-        project_root,
-        local_tools,
-        source,
-        FORMAT_TIMEOUT,
-    )
-    .map(|formatted| formatted.text)
-}
-
-/// Like [`format_document`], but stops the formatter after `timeout`.
+/// Stops the formatter after `timeout`. Run this on a background thread because it waits for an
+/// external process.
 ///
 /// # Errors
 ///

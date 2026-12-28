@@ -100,6 +100,4 @@ fn api_key_targets_have_no_account_limit() {
     let mut limits = AccountLimits::default();
     limits.record(account(ProviderId::Claude, Some("key")), Some(500), 100);
     assert!(limits.limit_of(&keyed, 100).is_none());
-    limits.prune(600);
-    assert!(limits.is_empty());
 }

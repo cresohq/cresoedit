@@ -14,13 +14,6 @@ fn remember(list: &mut Vec<String>, name: &str) -> bool {
 }
 
 impl AppConfig {
-    /// Whether Format on save stays quiet about `tool` missing ("Don't show again").
-    pub fn formatter_prompt_dismissed(&self, tool: &str) -> bool {
-        self.formatter_prompts_dismissed
-            .iter()
-            .any(|dismissed| dismissed == tool)
-    }
-
     /// Stops Format on save from asking to install `tool`. Returns whether the list changed.
     pub fn dismiss_formatter_prompt(&mut self, tool: &str) -> bool {
         remember(&mut self.formatter_prompts_dismissed, tool)
@@ -43,13 +36,6 @@ impl AppConfig {
     /// Stops offering the language pack `id`. Returns whether the list changed.
     pub fn dismiss_language_prompt(&mut self, id: &str) -> bool {
         remember(&mut self.language_prompts_dismissed, id)
-    }
-
-    /// Whether the user declined installing the watcher helper on SSH `host`.
-    pub fn remote_helper_declined(&self, host: &str) -> bool {
-        self.remote_helper_declined
-            .iter()
-            .any(|declined| declined == host)
     }
 
     /// Remembers that the user declined the watcher helper on `host`, so CresoEdit does not ask
@@ -90,13 +76,33 @@ mod tests {
     #[test]
     fn declined_helpers_are_remembered_per_host() {
         let mut config = AppConfig::default();
-        assert!(!config.remote_helper_declined("devbox"));
+        assert!(
+            !config
+                .remote_helper_declined
+                .iter()
+                .any(|host| host == "devbox")
+        );
         assert!(config.decline_remote_helper("devbox"));
         assert!(!config.decline_remote_helper("devbox"));
-        assert!(config.remote_helper_declined("devbox"));
-        assert!(!config.remote_helper_declined("other"));
+        assert!(
+            config
+                .remote_helper_declined
+                .iter()
+                .any(|host| host == "devbox")
+        );
+        assert!(
+            !config
+                .remote_helper_declined
+                .iter()
+                .any(|host| host == "other")
+        );
         assert!(config.allow_remote_helper("devbox"));
         assert!(!config.allow_remote_helper("devbox"));
-        assert!(!config.remote_helper_declined("devbox"));
+        assert!(
+            !config
+                .remote_helper_declined
+                .iter()
+                .any(|host| host == "devbox")
+        );
     }
 }

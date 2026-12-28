@@ -51,11 +51,6 @@ impl LiveSettings {
         &self.0.extension
     }
 
-    /// The declared settings.
-    pub fn schema(&self) -> &[SettingContribution] {
-        &self.0.schema
-    }
-
     /// Replaces the stored global values and the open project's overrides. Returns whether
     /// anything changed. Cheap; runs on the UI thread.
     pub fn set_stored(&self, global: StoredValues, project: StoredValues) -> bool {

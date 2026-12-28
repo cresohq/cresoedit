@@ -50,7 +50,6 @@ test-support = []
 async-channel.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
-dirs.workspace = true
 image.workspace = true
 jiff.workspace = true
 ring = "0.17"
@@ -76,5 +75,6 @@ rustix.workspace = true
 creso-extensions = { path = ".", features = ["test-support"] }
 # Pins the JSON schema of the general extension API (`addons/extension/compat`).
 creso-extension-api = { workspace = true, features = ["schema"] }
+dirs.workspace = true
 proptest.workspace = true
 wasm-encoder = "0.236"

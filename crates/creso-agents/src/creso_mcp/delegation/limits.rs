@@ -81,11 +81,6 @@ impl AccountLimits {
         self.until.len() != before
     }
 
-    /// Drops limits that ended by `now`.
-    pub fn prune(&mut self, now: u64) {
-        self.until.retain(|_, end| end.until > now);
-    }
-
     /// Whether nothing is known.
     #[must_use]
     pub fn is_empty(&self) -> bool {
