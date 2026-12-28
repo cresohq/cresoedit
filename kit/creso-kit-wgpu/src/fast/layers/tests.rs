@@ -418,7 +418,7 @@ fn content_again(harness: &Harness) -> Scene {
 
 // --- layer helpers --- //
 
-fn coord(x: i32, y: i32) -> TileCoord {
+pub(super) fn coord(x: i32, y: i32) -> TileCoord {
     TileCoord { x, y }
 }
 
@@ -437,7 +437,7 @@ fn layer_frame(key: LayerKey, generation: u64, content: Scene, dirty: &[TileCoor
     }
 }
 
-fn scene_layers(key: LayerKey, generation: u64, dirty: &[TileCoord]) -> SceneLayers {
+pub(super) fn scene_layers(key: LayerKey, generation: u64, dirty: &[TileCoord]) -> SceneLayers {
     SceneLayers {
         frames: vec![layer_frame(key, generation, Scene::default(), dirty)],
     }

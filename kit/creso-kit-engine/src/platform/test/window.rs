@@ -38,6 +38,7 @@ pub(crate) struct TestWindowState {
     active_status_change_callback: Option<Box<dyn FnMut(bool)>>,
     visibility: WindowVisibility,
     visibility_callback: Option<Box<dyn FnMut(WindowVisibility)>>,
+    pub(crate) hidden_releases: usize,
     hover_status_change_callback: Option<Box<dyn FnMut(bool)>>,
     resize_callback: Option<Box<dyn FnMut(Size<Pixels>, f32)>>,
     virtual_keyboard_requests: usize,
@@ -124,6 +125,7 @@ impl TestWindow {
             input_callback: None,
             active_status_change_callback: None,
             visibility: WindowVisibility::Visible,
+            hidden_releases: 0,
             visibility_callback: None,
             hover_status_change_callback: None,
             resize_callback: None,
@@ -419,6 +421,10 @@ impl PlatformWindow for TestWindow {
 
     fn is_active(&self) -> bool {
         false
+    }
+
+    fn release_hidden(&self) {
+        self.0.lock().hidden_releases += 1;
     }
 
     fn visibility(&self) -> WindowVisibility {

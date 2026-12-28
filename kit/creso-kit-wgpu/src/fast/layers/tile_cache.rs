@@ -104,6 +104,22 @@ impl TileCache {
         self.tiles.is_empty() && self.layers.is_empty() && self.pool.is_empty()
     }
 
+    /// Whether `tile` of `layer` will look in a frame with `layers` as it did in the last one:
+    /// its texture is there, and is not to be rasterized again.
+    pub(crate) fn keeps(&self, layers: &SceneLayers, layer: LayerKey, tile: TileCoord) -> bool {
+        let Some(frame) = layers.frames.iter().find(|frame| frame.key == layer) else {
+            return false;
+        };
+        let Some(held) = self.tiles.get(&(layer, tile)) else {
+            return false;
+        };
+        held.valid
+            && held.tile_size == frame.tile_size
+            && (held.generation == frame.generation
+                || held.generation.wrapping_add(1) == frame.generation
+                    && !frame.dirty_tiles.contains(&tile))
+    }
+
     /// Starts a frame that composites the tiles `composited` of the layers in
     /// `layers`. Returns the tiles to rasterize before they are drawn, each
     /// with the index of its layer in `layers.frames`: every composited tile

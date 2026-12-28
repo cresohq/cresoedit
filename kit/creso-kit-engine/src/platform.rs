@@ -1093,10 +1093,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
-    /// Releases the tiles of the window's scroll layers, which
-    /// the core dropped. A renderer without it keeps them until it has drawn
-    /// enough frames without them.
+    /// Releases the tiles of the window's scroll layers, which the core dropped.
     fn release_scroll_layers(&self) {}
+    /// Releases what a window that is hidden for a while makes again when it is shown.
+    fn release_hidden(&self) {}
     fn popup_host(&self) -> Option<&dyn crate::fast::beyond_window::PlatformPopupHost> {
         None
     }

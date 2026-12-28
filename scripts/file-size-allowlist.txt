@@ -114,10 +114,10 @@ kit/creso-kit-engine/src/window.rs 11516
 kit/creso-kit-engine/src/window/a11y.rs 947
 kit/creso-kit-linux/src/linux/platform.rs 1931
 kit/creso-kit-linux/src/linux/wayland/client.rs 3468
-kit/creso-kit-linux/src/linux/wayland/window.rs 2046
+kit/creso-kit-linux/src/linux/wayland/window.rs 2041
 kit/creso-kit-linux/src/linux/x11/client.rs 3187
 kit/creso-kit-linux/src/linux/x11/clipboard.rs 1279
-kit/creso-kit-linux/src/linux/x11/window.rs 1948
+kit/creso-kit-linux/src/linux/x11/window.rs 1906
 kit/creso-kit-macos/src/keyboard.rs 1505
 kit/creso-kit-macos/src/platform.rs 1441
 kit/creso-kit-macos/src/window.rs 3860
@@ -128,10 +128,10 @@ kit/creso-kit-sum-tree/src/cursor.rs 845
 kit/creso-kit-sum-tree/src/sum_tree.rs 1914
 kit/creso-kit-wgpu/src/cosmic_text_system.rs 1987
 kit/creso-kit-wgpu/src/fast/dynamic_textures.rs 1079
-kit/creso-kit-wgpu/src/fast/frame.rs 815
+kit/creso-kit-wgpu/src/fast/frame.rs 807
 kit/creso-kit-wgpu/src/fast/layers/tests.rs 1135
 kit/creso-kit-wgpu/src/wgpu_context.rs 840
-kit/creso-kit-wgpu/src/wgpu_renderer.rs 1431
+kit/creso-kit-wgpu/src/wgpu_renderer.rs 1427
 kit/creso-kit-windows/src/direct_write.rs 2585
 kit/creso-kit-windows/src/events.rs 2018
 kit/creso-kit-windows/src/fast/frame_schedule.rs 1286

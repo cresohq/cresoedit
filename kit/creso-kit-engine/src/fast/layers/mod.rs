@@ -69,6 +69,8 @@ pub(crate) struct WindowLayers {
     pub(crate) hover_freeze: hover_freeze::HoverFreeze,
     /// Drops the layers a while after the last scroll.
     pub(crate) idle_drop: idle_drop::IdleDrop,
+    /// Gives the window's images back a while after it was hidden.
+    pub(crate) hidden: crate::fast::hidden_window::HiddenWindow,
 }
 
 impl Default for WindowLayers {
@@ -88,6 +90,7 @@ impl Default for WindowLayers {
             wheel: wheel::WheelDispatch::default(),
             hover_freeze: hover_freeze::HoverFreeze::default(),
             idle_drop: idle_drop::IdleDrop::default(),
+            hidden: Default::default(),
         }
     }
 }

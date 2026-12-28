@@ -24,7 +24,7 @@ use std::cell::RefCell;
 
 use gpui::{
     Anchor, AnchoredPlacement, Bounds, DevicePixels, Pixels, PlatformPopupHost,
-    PlatformWindow as _, PopupFrame, Scene, point, px, size,
+    PlatformWindow as _, PopupFrame, Scene, WindowVisibility, point, px, size,
 };
 use gpui_renderer_wgpu::{WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use gpui_util::ResultExt as _;
@@ -37,7 +37,10 @@ use wayland_protocols::{
 };
 
 use crate::{
-    fast::composition::wayland::{raw_window, route_popup, unroute_popup},
+    fast::{
+        composition::wayland::{raw_window, route_popup, unroute_popup},
+        present_changes,
+    },
     linux::{
         WaylandClientStatePtr,
         wayland::window::{WaylandWindow, WaylandWindowStatePtr},
@@ -469,7 +472,7 @@ fn redraw(
     // With every buffer: a compositor may drop the geometry the first,
     // buffer-less commit carried, which lies outside an empty surface.
     set_geometry(&popup.xdg_surface, &popup.asked);
-    renderer.draw(scene);
+    present_changes::draw(renderer, &popup.surface, WindowVisibility::Visible, scene);
     Ok(())
 }
 

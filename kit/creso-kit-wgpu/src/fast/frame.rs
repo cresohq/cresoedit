@@ -36,6 +36,7 @@ use smallvec::SmallVec;
 
 use crate::WgpuAtlas;
 use crate::fast::bind_groups::BindGroupCache;
+use crate::fast::damage::DamageTracker;
 use crate::fast::globals::{DepthTargets, SceneGlobals};
 use crate::fast::layers::{TileCache, composite, raster};
 use crate::fast::pass_state::PassState;
@@ -54,6 +55,8 @@ pub(crate) struct FrameState {
     pub(crate) globals: SceneGlobals,
     pub(crate) depth: DepthTargets,
     pub(crate) layers: TileCache,
+    /// What the window shows, to tell what a frame changes.
+    pub(crate) damage: DamageTracker,
     paints: Vec<PathPaint>,
     curves: Vec<PathCurve>,
     tiles: Vec<PathTile>,
@@ -65,19 +68,8 @@ impl FrameState {
     pub(crate) fn invalidate_layer_caches(&mut self) {
         self.masks = Masks::default();
         self.layers.clear();
+        self.damage.reset();
     }
-}
-
-#[cfg(any(test, feature = "headless-renderer"))]
-pub(crate) fn check_headless_device(
-    context: &crate::WgpuContext,
-    state: &mut FrameState,
-) -> Result<()> {
-    if context.device_lost() {
-        state.invalidate_layer_caches();
-        anyhow::bail!("GPU device was lost during headless rendering");
-    }
-    Ok(())
 }
 
 /// The GPU objects a frame is recorded with, borrowed from whoever owns them:

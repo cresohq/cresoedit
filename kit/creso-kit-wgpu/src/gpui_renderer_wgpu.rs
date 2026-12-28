@@ -9,6 +9,7 @@ mod wgpu_context;
 mod wgpu_renderer;
 
 pub use cosmic_text_system::*;
+pub use fast::damage::Drawn;
 pub use fast::dynamic_textures::WgpuDynamicTexture;
 pub use fast::wgpu_context::{release_gpu_context, wgpu_context};
 pub use wgpu;

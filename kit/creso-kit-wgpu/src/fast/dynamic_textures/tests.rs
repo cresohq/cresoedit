@@ -106,7 +106,6 @@ fn draw_other(
         &target.create_view(&Default::default()),
         size(DevicePixels(side as i32), DevicePixels(side as i32)),
         wgpu::Color::BLACK,
-        None,
     )
     .unwrap();
     let stride = (side * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);

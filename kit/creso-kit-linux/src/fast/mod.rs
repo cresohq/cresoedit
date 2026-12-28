@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Everything gpui-fast adds to the Linux platform lives under this module.
 //!
 //! The rest of this crate is kept as close to upstream GPUI (Zed's
@@ -11,6 +12,8 @@
 pub(crate) mod composition;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) mod popup_host;
+#[cfg(feature = "wayland")]
+pub(crate) mod present_changes;
 #[cfg(feature = "wayland")]
 pub(crate) mod wayland_connection;
 #[cfg(feature = "wayland")]

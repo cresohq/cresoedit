@@ -70,6 +70,9 @@ struct WgpuAtlasTextures {
     storage: WgpuAtlasStorage,
     pending_uploads: FxHashMap<(AtlasTextureId, u32), PendingUpload>,
     next_texture_generation: u64,
+    /// How many tiles were uploaded so far, which tells whether a sprite may look different
+    /// than when its tile was last drawn.
+    uploads: u64,
     dropped_textures: bool,
     dropped_texture_count: u64,
     reclaim_poll: Arc<Mutex<ReclaimPollState>>,
@@ -96,6 +99,7 @@ impl WgpuAtlas {
             storage: WgpuAtlasStorage::default(),
             pending_uploads: FxHashMap::default(),
             next_texture_generation: 0,
+            uploads: 0,
             dropped_textures: false,
             dropped_texture_count: 0,
             reclaim_poll: Arc::new(Mutex::new(ReclaimPollState::default())),
@@ -117,6 +121,11 @@ impl WgpuAtlas {
 
     pub fn before_frame(&self) {
         self.state.lock().backend.flush_uploads();
+    }
+
+    /// How many tiles [`Self::before_frame`] uploaded so far.
+    pub(crate) fn uploads(&self) -> u64 {
+        self.state.lock().backend.uploads
     }
 
     pub fn take_dropped_textures(&self) -> bool {
@@ -510,6 +519,7 @@ impl WgpuAtlasTextures {
     }
 
     fn flush_uploads(&mut self) {
+        self.uploads += self.pending_uploads.len() as u64;
         for ((id, _), upload) in self.pending_uploads.drain() {
             let Some(texture) = self.storage.get(id) else {
                 continue;

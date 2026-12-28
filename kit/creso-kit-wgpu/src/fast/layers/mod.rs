@@ -11,6 +11,8 @@ pub(crate) mod tile_cache;
 pub(crate) use tile_cache::TileCache;
 
 #[cfg(test)]
+mod damage_tests;
+#[cfg(test)]
 mod plain_pipeline_tests;
 #[cfg(test)]
 mod tests;

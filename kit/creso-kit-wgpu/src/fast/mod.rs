@@ -14,6 +14,7 @@ pub(crate) mod bind_group_layouts;
 pub(crate) mod bind_groups;
 pub(crate) mod colr_v1;
 pub(crate) mod composition;
+pub(crate) mod damage;
 pub(crate) mod dynamic_textures;
 pub(crate) mod frame;
 pub(crate) mod globals;

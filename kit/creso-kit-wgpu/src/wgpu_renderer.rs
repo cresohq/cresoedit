@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub(crate) use crate::fast::bind_group_layouts::WgpuBindGroupLayouts;
+use crate::fast::damage::{Changes, Damage, Drawn};
 use crate::fast::instance_sizing::{self, InstanceSizing};
 use crate::fast::pipeline_cache::PipelineKey;
 use crate::fast::pipelines::WgpuPipelines;
@@ -208,7 +209,7 @@ impl WgpuRenderer {
         }
     }
 
-    fn core_mut(&mut self) -> Option<&mut WgpuRendererCore> {
+    pub(crate) fn core_mut(&mut self) -> Option<&mut WgpuRendererCore> {
         match &mut self.state {
             RendererState::Ready { core, .. } | RendererState::Unconfigured { core } => Some(core),
             RendererState::Released => None,
@@ -494,6 +495,7 @@ impl WgpuRenderer {
         self.is_bgr = is_bgr;
         if let Some(core) = self.core_mut() {
             core.is_bgr = is_bgr;
+            core.fast_frame.damage.reset();
         }
     }
 
@@ -514,6 +516,7 @@ impl WgpuRenderer {
         };
         crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
         core.rebuild_pipelines(format, new_alpha_mode);
+        core.fast_frame.damage.reset();
 
         if let RendererState::Ready { surface, core } = &self.state {
             surface.configure(&core.resources.device, &self.surface_config);
@@ -556,13 +559,14 @@ impl WgpuRenderer {
         }
     }
 
-    pub fn draw(&mut self, scene: &Scene) -> bool {
+    /// Draws `scene`, or nothing if `changes` allows to tell that the surface shows it already.
+    pub(crate) fn draw_whole(&mut self, scene: &Scene, changes: Changes) -> Drawn {
         // Bail out early if the surface has been unconfigured (the
         // window's surface is gone or being replaced).  Attempting to acquire
         // a texture from an unconfigured surface can block indefinitely on
         // some drivers (Adreno).
         let RendererState::Ready { surface, core } = &mut self.state else {
-            return false;
+            return Drawn::Failed;
         };
 
         if let Some(error) = self.last_surface_error.take().or_else(|| {
@@ -584,10 +588,19 @@ impl WgpuRenderer {
                 crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
                 self.needs_redraw = true;
                 self.failed_frame_count = 0;
-                return false;
+                return Drawn::Failed;
             }
         } else {
             self.failed_frame_count = 0;
+        }
+
+        let shown = (self.surface_config.width, self.surface_config.height);
+        let damage = match changes {
+            Changes::Unknown => Damage::Full,
+            Changes::Compared => core.changes(scene, shown),
+        };
+        if damage.is_nothing() {
+            return Drawn::Unchanged;
         }
 
         let frame = match surface.get_current_texture() {
@@ -596,18 +609,18 @@ impl WgpuRenderer {
                 // Textures must be destroyed before the surface can be reconfigured.
                 drop(frame);
                 surface.configure(&core.resources.device, &self.surface_config);
-                return false;
+                return Drawn::Failed;
             }
             wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 surface.configure(&core.resources.device, &self.surface_config);
-                return false;
+                return Drawn::Failed;
             }
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return false;
+                return Drawn::Failed;
             }
             wgpu::CurrentSurfaceTexture::Validation => {
                 self.last_surface_error = Some("Surface texture validation error".to_string());
-                return false;
+                return Drawn::Failed;
             }
         };
 
@@ -623,15 +636,19 @@ impl WgpuRenderer {
         });
         if let Err(error) = core.render_frame(scene, &frame_view, size, wgpu::Color::TRANSPARENT) {
             log::error!("{error:#}");
-            return false;
+            core.fast_frame.damage.reset();
+            return Drawn::Failed;
         }
 
-        core.resources.queue.present(frame);
+        core.resources
+            .queue
+            .present_with_damage(frame, &damage.regions());
+        core.note_presented(scene, shown, changes);
         core.resources.pipelines.complete();
         if core.atlas.take_dropped_textures() {
             core.atlas.schedule_reclaim_poll();
         }
-        true
+        Drawn::Presented
     }
 }
 
@@ -947,23 +964,6 @@ impl WgpuRendererCore {
 }
 
 impl WgpuRenderer {
-    /// Mark the surface as unconfigured so rendering is skipped until a new
-    /// surface is provided via [`replace_surface`](Self::replace_surface).
-    ///
-    /// This does **not** drop the renderer — the device, queue, atlas, and
-    /// pipelines stay alive.  Use this when the native window is destroyed
-    /// but you intend to re-create the surface later without losing cached
-    /// atlas textures.
-    pub fn unconfigure_surface(&mut self) {
-        self.state = match std::mem::replace(&mut self.state, RendererState::Released) {
-            RendererState::Ready { core, surface } => {
-                drop(surface);
-                RendererState::Unconfigured { core }
-            }
-            state @ (RendererState::Unconfigured { .. } | RendererState::Released) => state,
-        };
-    }
-
     /// Replace the wgpu surface with a new one (e.g. after the native window
     /// was recreated).  Keeps the device, queue, atlas, and
     /// all pipelines intact so cached `AtlasTextureId`s remain valid.
@@ -1053,14 +1053,7 @@ impl WgpuRenderer {
             .as_ref()
             .is_none_or(|ctx| ctx.device_lost());
 
-        let config = WgpuSurfaceConfig {
-            size: gpui::Size {
-                width: gpui::DevicePixels(self.surface_config.width as i32),
-                height: gpui::DevicePixels(self.surface_config.height as i32),
-            },
-            transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
-            preferred_present_mode: Some(self.surface_config.present_mode),
-        };
+        let config = self.current_config();
 
         let surface = if needs_new_context {
             log::warn!("GPU device lost, recreating context...");
@@ -1208,7 +1201,10 @@ impl WgpuHeadlessRenderer {
     }
 
     fn check_gpu_errors(&mut self) -> anyhow::Result<()> {
-        crate::fast::frame::check_headless_device(&self.context, &mut self.core.fast_frame)?;
+        if self.context.device_lost() {
+            self.core.fast_frame.invalidate_layer_caches();
+            anyhow::bail!("GPU device was lost during headless rendering");
+        }
         if let Some(error) = self
             .context
             .errors()

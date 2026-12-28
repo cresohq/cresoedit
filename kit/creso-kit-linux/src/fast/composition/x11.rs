@@ -30,6 +30,7 @@ use x11rb::{
     xcb_ffi::XCBConnection,
 };
 
+use super::x11_raw_window::RawWindow;
 use crate::linux::{
     X11WindowStatePtr, XINPUT_ALL_DEVICE_GROUPS, check_reply, get_reply, xcb_flush,
 };
@@ -527,6 +528,22 @@ impl OverlayWindow {
         .log_err();
         self.renderer
     }
+}
+
+/// Makes the surface of `window` again after its device was lost or it gave its images back
+/// while it was hidden. Returns whether the renderer can draw this frame already.
+pub(crate) fn restore(renderer: &mut WgpuRenderer, window: &RawWindow) -> bool {
+    if renderer.device_lost() {
+        if let Err(err) = renderer.recover(window) {
+            log::warn!("GPU recovery failed, will retry on next frame: {err}");
+        }
+        return false;
+    }
+    let restored = renderer.restore_hidden(window);
+    if let Err(err) = &restored {
+        log::warn!("The window's surface could not be made, will retry on next frame: {err}");
+    }
+    restored.is_ok()
 }
 
 /// The overlay window's handle for creating its renderer's surface.

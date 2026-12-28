@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Paths kept from one frame to the next.
 //!
 //! Upstream builds a path's outline (stroking it with tiny-skia) and bins its
@@ -19,7 +20,7 @@ use anyhow::Error;
 use gpui_util::collections::FxHashMap;
 use lyon_path::Event;
 
-use crate::{Path, PathBuilder, PathCurve, PathStyle, PathTiles};
+use crate::{PaintedPath, Path, PathBuilder, PathCurve, PathStyle, PathTiles};
 
 /// How many shapes a generation keeps before the older one is let go.
 const KEPT: usize = 2048;
@@ -280,6 +281,21 @@ fn shape_key(
         key.extend(dash_array.iter().map(|dash| dash.0.to_bits()));
     }
     key
+}
+
+impl PaintedPath {
+    /// Whether `other` paints the same pixels at the same place in the scene's order. Tiles are
+    /// mostly shared from one frame to the next, and copied when a mask cuts some of them off.
+    pub fn draws_the_same(&self, other: &Self) -> bool {
+        let (paint, other_paint) = (&self.paint, &other.paint);
+        (Rc::ptr_eq(&self.tiles, &other.tiles) || self.tiles == other.tiles)
+            && self.order == other.order
+            && self.bounds == other.bounds
+            && paint.bounds == other_paint.bounds
+            && paint.content_mask == other_paint.content_mask
+            && paint.color == other_paint.color
+            && paint.even_odd == other_paint.even_odd
+    }
 }
 
 #[cfg(test)]

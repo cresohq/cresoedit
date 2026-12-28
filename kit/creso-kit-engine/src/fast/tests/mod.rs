@@ -12,6 +12,7 @@ mod dynamic_textures;
 mod em_metrics;
 mod font_resolution;
 mod glyph_transform;
+mod hidden_window;
 mod input_modality;
 mod interactive_text;
 pub(super) mod layers;
