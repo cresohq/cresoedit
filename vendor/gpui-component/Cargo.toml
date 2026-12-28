@@ -39,7 +39,6 @@ resolver = "2"
 ignored = ["gpui_macros"]
 
 [features]
-decimal = ["gpui-base/decimal"]
 default = []
 inspector = [
     "gpui_macros/inspector",
@@ -78,24 +77,12 @@ name = "alert_a11y"
 path = "tests/alert_a11y.rs"
 
 [[test]]
-name = "candlestick_bench"
-path = "tests/candlestick_bench.rs"
-
-[[test]]
 name = "combobox_editor_semantics"
 path = "tests/combobox_editor_semantics.rs"
 
 [[test]]
-name = "command_bench"
-path = "tests/command_bench.rs"
-
-[[test]]
 name = "integration"
 path = "tests/integration/main.rs"
-
-[[test]]
-name = "table_bench"
-path = "tests/table_bench.rs"
 
 [dependencies.anyhow]
 version = "1"
@@ -219,10 +206,7 @@ version = "1.10"
 
 [dev-dependencies.gpui]
 version = "0.1.24"
-features = [
-    "test-support",
-    "bench-support",
-]
+features = ["test-support"]
 package = "gpui-fast"
 
 [dev-dependencies.gpui-kit-assets]

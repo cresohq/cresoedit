@@ -38,11 +38,6 @@ repository = "https://github.com/longbridge/gpui-fast"
 resolver = "2"
 
 [features]
-bench-support = [
-    "gpui/bench-support",
-    "headless-renderer",
-    "gpui_platform_apple/bench-support",
-]
 default = ["gpui/default"]
 font-kit = ["gpui_platform_apple/font-kit"]
 headless-renderer = [

@@ -47,21 +47,6 @@ default = ["bundled"]
 name = "gpui_kit_assets"
 path = "src/lib.rs"
 
-[[example]]
-name = "extra_assets"
-path = "examples/extra_assets.rs"
-required-features = ["bundled"]
-
-[[example]]
-name = "full_assets"
-path = "examples/full_assets.rs"
-required-features = ["bundled"]
-
-[[example]]
-name = "selected_assets"
-path = "examples/selected_assets.rs"
-required-features = ["bundled"]
-
 [[test]]
 name = "icons"
 path = "tests/icons.rs"

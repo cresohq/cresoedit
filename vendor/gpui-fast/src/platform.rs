@@ -11,10 +11,10 @@ pub mod layer_shell;
 /// Types for configuring parent-anchored popup windows such as menus, dropdowns and tooltips.
 pub mod popup;
 
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 mod threaded_dispatcher;
 
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 mod test;
 
 #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
@@ -157,13 +157,13 @@ pub enum ActivationPolicy {
     Accessory,
 }
 
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use test::*;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use test::TestDispatcher;
 
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 pub use threaded_dispatcher::ThreadedDispatcher;
 
 #[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
@@ -1346,7 +1346,7 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Inform the adapter of updated window bounds.
     fn a11y_update_window_bounds(&self) {}
 
-    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    #[cfg(any(test, feature = "test-support"))]
     fn as_test(&mut self) -> Option<&mut TestWindow> {
         None
     }
@@ -1379,36 +1379,7 @@ pub trait PlatformHeadlessRenderer {
 
     /// Returns the sprite atlas used by this renderer.
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
-
-    /// Waits for frames submitted by [`Self::render_scene`] since the last call to
-    /// finish, then returns their GPU statistics. Fails with [`GpuStatsUnsupported`]
-    /// when this renderer can't measure GPU work.
-    #[cfg(feature = "bench-support")]
-    fn take_gpu_stats(&mut self) -> Result<GpuStats> {
-        Err(GpuStatsUnsupported.into())
-    }
 }
-
-/// GPU statistics for frames submitted by [`PlatformHeadlessRenderer::render_scene`].
-#[cfg(feature = "bench-support")]
-#[derive(Clone, Debug, Default)]
-pub struct GpuStats {
-    /// How long the GPU spent executing each frame, in submission order.
-    pub frame_times: Vec<std::time::Duration>,
-    /// How many times vertex shaders ran for each frame, in submission order.
-    /// Unlike frame times, this doesn't depend on GPU clocks or load.
-    pub vertex_shader_invocations: Vec<u64>,
-    /// How many times fragment shaders ran for each frame, in submission order.
-    /// Unlike frame times, this doesn't depend on GPU clocks or load.
-    pub fragment_shader_invocations: Vec<u64>,
-}
-
-/// Returned by [`PlatformHeadlessRenderer::take_gpu_stats`] when the renderer
-/// can't measure GPU work.
-#[cfg(feature = "bench-support")]
-#[derive(Debug, thiserror::Error)]
-#[error("this renderer can't measure GPU work")]
-pub struct GpuStatsUnsupported;
 
 /// Type alias for runnables with metadata.
 /// Previously an enum with a single variant, now simplified to a direct type alias.
@@ -1460,14 +1431,14 @@ pub trait PlatformDispatcher: Send + Sync {
         ActivityGuard::noop()
     }
 
-    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    #[cfg(any(test, feature = "test-support"))]
     fn as_test(&self) -> Option<&TestDispatcher> {
         None
     }
 
     // This cfg must match the `threaded_dispatcher` module's, which implements
     // this method whenever it compiles.
-    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    #[cfg(any(test, feature = "test-support"))]
     fn as_threaded(&self) -> Option<&ThreadedDispatcher> {
         None
     }
@@ -1740,7 +1711,7 @@ pub trait PlatformAtlas {
     /// since the last call.
     fn take_glyphs_invalidated(&self) -> bool;
 
-    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    #[cfg(any(test, feature = "test-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
         false
     }
@@ -1960,7 +1931,7 @@ impl PlatformAtlas for HeadlessAtlas {
         self.glyphs_invalidated.take()
     }
 
-    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+    #[cfg(any(test, feature = "test-support"))]
     fn contains(&self, key: &AtlasKey) -> bool {
         self.state.lock().contains(key)
     }

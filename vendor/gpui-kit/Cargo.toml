@@ -42,16 +42,11 @@ assets = [
     "gpui-kit-assets/bundled",
 ]
 component = ["dep:gpui-component"]
-decimal = [
-    "component",
-    "gpui-component/decimal",
-]
 default = [
     "component",
     "assets",
     "x11",
 ]
-hot-reload = ["gpui/hot-reload"]
 inspector = [
     "gpui/inspector",
     "gpui-base/inspector",

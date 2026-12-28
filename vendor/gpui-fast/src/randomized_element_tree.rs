@@ -18,8 +18,7 @@ use std::{
 };
 
 /// Dispatched to no one: the action generated elements register handlers for. Not
-/// registered, so builds that enable `bench-support` through feature unification (such as
-/// the workspace's tests) don't gain an action namespace.
+/// registered, so builds with `test-support` don't gain an action namespace.
 #[derive(Clone, Default, PartialEq, crate::Action)]
 #[action(namespace = randomized_element_tree, no_json, no_register)]
 pub struct RandomizedElementTreeAction;
@@ -2344,7 +2343,6 @@ enum RandomizedChildMutation {
     Popup,
 }
 
-#[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
 fn render_node(
     node: &RandomizedElementNode,
     entities: &RandomizedElementEntities,
@@ -2423,7 +2421,6 @@ fn render_rich_text(
     }
 }
 
-#[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
 fn render_node_body(
     node: &RandomizedElementNode,
     entities: Option<&RandomizedElementEntities>,

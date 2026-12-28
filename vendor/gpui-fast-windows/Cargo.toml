@@ -38,11 +38,6 @@ repository = "https://github.com/longbridge/gpui-fast"
 resolver = "2"
 
 [features]
-bench-support = [
-    "gpui/bench-support",
-    "headless-renderer",
-    "gpui_renderer_d3d11?/bench-support",
-]
 d3d11 = ["dep:gpui_renderer_d3d11"]
 default = [
     "gpui/default",

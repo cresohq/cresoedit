@@ -197,7 +197,6 @@ gpui-fast-windows = { path = "vendor/gpui-fast-windows" }
 gpui-kit = { path = "vendor/gpui-kit" }
 gpui-kit-assets = { path = "vendor/gpui-kit-assets" }
 gpui-pre-macros = { path = "vendor/gpui-pre-macros" }
-gpui_bench_metrics = { path = "vendor/gpui_bench_metrics" }
 gpui_derive_refineable = { path = "vendor/gpui_derive_refineable" }
 gpui_http_client = { path = "vendor/gpui_http_client" }
 gpui_refineable = { path = "vendor/gpui_refineable" }

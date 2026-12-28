@@ -302,8 +302,6 @@ fn is_under(taffy: &TaffyTree<NodeContext>, mut node: taffy::NodeId, root: taffy
 fn remove_node(taffy: &mut TaffyTree<NodeContext>, id: LayoutId) {
     if let Some(context) = taffy.get_node_context_mut(id.into()) {
         let released: Box<MeasureFn> = Box::new(|_, _, _, _| Size::default());
-        #[cfg(feature = "stacker")]
-        let released = crate::taffy::StackSafe::new(released);
         context.measure = released;
     }
     taffy.remove(id.into()).expect(EXPECT_MESSAGE);
@@ -923,8 +921,6 @@ impl TaffyLayoutEngine {
                 let measure = MeasureLog::logged(&log, move |known, available, window, cx| {
                     measure(&state, known, available, window, cx)
                 });
-                #[cfg(feature = "stacker")]
-                let measure = crate::taffy::StackSafe::new(measure);
                 context.measure = measure;
                 let node = self
                     .retention
@@ -1230,8 +1226,6 @@ fn request_measured_node(
     };
     let log = vouching.clone().unwrap_or_default();
     let measure = MeasureLog::logged(&log, measure);
-    #[cfg(feature = "stacker")]
-    let measure = crate::taffy::StackSafe::new(measure);
 
     let (key, id) = match engine.claim(key) {
         Claim::Reused(key, id) => (key, id),

@@ -18,9 +18,6 @@ use taffy::{
     tree::NodeId,
 };
 
-#[cfg(feature = "stacker")]
-type StackSafe<T> = stacksafe::StackSafe<T>;
-#[cfg(not(feature = "stacker"))]
 type StackSafe<T> = T;
 
 type NodeContext = StackSafe<Box<dyn Measure>>;
@@ -44,7 +41,6 @@ trait Measure: Any {
 ///
 /// Unlike the rest of a layout request, this reads the node's context, which with the
 /// `stacker` feature may only be done from a stack-safe function.
-#[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
 fn replace_measure_in_place<K, F>(
     previous: &mut NodeContext,
     mut key: K,
@@ -88,8 +84,6 @@ where
         + 'static,
 {
     let measure: Box<dyn Measure> = Box::new(KeyedMeasure { key, measure });
-    #[cfg(feature = "stacker")]
-    let measure = StackSafe::new(measure);
     measure
 }
 
@@ -453,7 +447,6 @@ impl TaffyLayoutEngine {
         Ok(edges)
     }
 
-    #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
     pub(crate) fn compute_layout(
         &mut self,
         id: LayoutId,

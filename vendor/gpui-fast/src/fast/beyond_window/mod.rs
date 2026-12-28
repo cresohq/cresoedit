@@ -24,7 +24,7 @@
 pub(crate) mod bands;
 pub(crate) mod outside_press;
 pub(crate) mod present;
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) mod test_host;
 
 use std::ops::Range;

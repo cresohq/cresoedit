@@ -1000,7 +1000,7 @@ pub(crate) struct HandleId {
 
 /// Tracks entity handle allocations to detect leaks.
 ///
-/// The leak detector is enabled in tests and when the `leak-detection` feature is active.
+/// The leak detector is enabled in tests and in builds with the `GPUI_LEAK_DETECTION` environment variable.
 /// It tracks every `Entity<T>` and `AnyEntity` handle that is created and released,
 /// allowing you to verify that all handles to an entity have been properly dropped.
 ///

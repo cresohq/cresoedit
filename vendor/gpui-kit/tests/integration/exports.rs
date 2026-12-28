@@ -106,10 +106,3 @@ mod assets {
 /// The opt-in facade feature enables GPUI's feature-gated profiler API.
 #[cfg(feature = "profiler")]
 use gpui_kit::profiler::WindowProfiler;
-
-/// The selected engine exposes Subsecond on targets with a patch transport.
-#[cfg(all(
-    feature = "hot-reload",
-    any(target_os = "macos", target_os = "linux", target_os = "windows")
-))]
-use gpui_kit::subsecond::HotFn;

@@ -44,16 +44,6 @@ pub fn current_platform(headless: bool) -> Rc<dyn Platform> {
     }
 }
 
-/// Returns the current platform's [`current_text_system`] for benchmark contexts, built once
-/// per thread and shared by every context on it.
-#[cfg(feature = "bench-support")]
-pub fn bench_text_system() -> std::sync::Arc<dyn gpui::PlatformTextSystem> {
-    thread_local! {
-        static TEXT_SYSTEM: std::sync::Arc<dyn gpui::PlatformTextSystem> = current_text_system();
-    }
-    TEXT_SYSTEM.with(|text_system| text_system.clone())
-}
-
 /// Returns a new instance of the current platform's real text system, built without a
 /// [`Platform`].
 ///

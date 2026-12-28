@@ -179,14 +179,6 @@ impl WgpuContext {
 
                     match Self::create_device(&adapter).await {
                         Ok((device, queue, dual_source_blending, color_texture_format)) => {
-                            #[cfg(feature = "bench-support")]
-                            if adapter_info.device_type == wgpu::DeviceType::Cpu {
-                                log::error!(
-                                    "Headless renderer selected software adapter {:?}; \
-                                     benchmark results measure CPU software rendering, not hardware GPU rendering",
-                                    adapter_info.name
-                                );
-                            }
                             return Ok((
                                 adapter,
                                 device,
@@ -293,12 +285,6 @@ impl WgpuContext {
             .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
 
         let mut required_features = wgpu::Features::empty();
-        // Lets benchmarks measure frames on the GPU when the adapter supports it.
-        #[cfg(feature = "bench-support")]
-        {
-            required_features |= adapter.features()
-                & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::PIPELINE_STATISTICS_QUERY);
-        }
         if dual_source_blending {
             required_features |= wgpu::Features::DUAL_SOURCE_BLENDING;
         } else {

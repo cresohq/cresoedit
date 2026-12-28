@@ -38,10 +38,6 @@ repository = "https://github.com/longbridge/gpui-fast"
 resolver = "2"
 
 [features]
-bench-support = [
-    "gpui/bench-support",
-    "headless-renderer",
-]
 headless-renderer = [
     "gpui/headless-renderer",
     "dep:image",

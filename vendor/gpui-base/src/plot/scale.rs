@@ -20,8 +20,6 @@ pub trait PlotValue: sealed::Sealed + Copy + PartialOrd + Num + ToPrimitive + 's
 
 impl PlotValue for f32 {}
 impl PlotValue for f64 {}
-#[cfg(feature = "decimal")]
-impl PlotValue for rust_decimal::Decimal {}
 
 pub trait Scale<T> {
     /// Get the tick of the scale.

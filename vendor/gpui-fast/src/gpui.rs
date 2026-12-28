@@ -14,12 +14,6 @@ pub extern crate accesskit;
 pub extern crate http_client;
 #[cfg(any(test, feature = "test-support"))]
 pub extern crate proptest;
-/// Subsecond entry points for hot-patching callbacks outside GPUI's render boundaries.
-#[cfg(all(
-    feature = "hot-reload",
-    any(target_os = "macos", target_os = "linux", target_os = "windows")
-))]
-pub extern crate subsecond;
 
 extern crate self as gpui;
 
@@ -73,18 +67,14 @@ mod debug_overlay;
 #[cfg(feature = "profiler")]
 pub use debug_overlay::*;
 
-#[cfg(gpui_hot_reload)]
-mod hot_reload;
 pub mod queue;
 
-#[cfg(any(test, feature = "bench-support"))]
+#[cfg(test)]
 pub mod randomized_element_tree;
 
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
-mod bench;
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 mod seeds;
-#[cfg(any(test, feature = "test-support", feature = "bench-support"))]
+#[cfg(any(test, feature = "test-support"))]
 pub use seeds::calculate_seeds;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -96,8 +86,6 @@ pub use test::*;
 #[doc(hidden)]
 pub mod private {
     pub use anyhow;
-    #[cfg(feature = "bench-support")]
-    pub use criterion;
     pub use inventory;
     pub use rand;
     pub use schemars;
@@ -139,7 +127,7 @@ pub use geometry::*;
 pub use gestures::*;
 pub use global::*;
 pub use gpui_macros::{
-    AppContext, IntoElement, Render, VisualContext, bench, property_test, register_action, test,
+    AppContext, IntoElement, Render, VisualContext, property_test, register_action, test,
 };
 pub use gpui_shared_string::*;
 pub use gpui_util::arc_cow::ArcCow;

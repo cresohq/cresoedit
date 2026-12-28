@@ -303,15 +303,6 @@ impl D3D11Renderer {
         self.atlas.clone()
     }
 
-    #[cfg(feature = "bench-support")]
-    pub(crate) fn device_context(&self) -> &ID3D11DeviceContext {
-        &self
-            .devices
-            .as_ref()
-            .expect("offscreen renderers keep their devices")
-            .device_context
-    }
-
     /// Submits recorded commands to the GPU without waiting for them.
     #[cfg(any(test, feature = "headless-renderer"))]
     pub(crate) fn flush(&self) {

@@ -100,7 +100,7 @@ pub use ::gpui::*;
 #[cfg(any(feature = "inspector", debug_assertions))]
 pub use gpui_macros::derive_inspector_reflection;
 pub use gpui_macros::{
-    Action, AppContext, IntoElement, Render, VisualContext, bench, border_style_methods,
+    Action, AppContext, IntoElement, Render, VisualContext, border_style_methods,
     box_shadow_style_methods, cursor_style_methods, margin_style_methods, overflow_style_methods,
     padding_style_methods, position_style_methods, property_test, register_action, style_helpers,
     test, visibility_style_methods,

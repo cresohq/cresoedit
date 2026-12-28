@@ -44,9 +44,6 @@ use std::{
 
 use super::{ImageCacheProvider, uniform_list::UniformChildBounds};
 
-#[cfg(feature = "stacker")]
-type StackSafe<T> = stacksafe::StackSafe<T>;
-#[cfg(not(feature = "stacker"))]
 type StackSafe<T> = T;
 
 const DRAG_THRESHOLD: f64 = 2.;
@@ -1963,10 +1960,6 @@ impl InteractiveElement for Div {
 
 impl ParentElement for Div {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
-        #[cfg(feature = "stacker")]
-        self.children
-            .extend(elements.into_iter().map(StackSafe::new));
-        #[cfg(not(feature = "stacker"))]
         self.children.extend(elements);
     }
 }
@@ -2005,7 +1998,6 @@ impl Element for Div {
         }
     }
 
-    #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
     fn request_layout(
         &mut self,
         global_id: Option<&GlobalElementId>,
@@ -2041,7 +2033,6 @@ impl Element for Div {
         (layout_id, DivFrameState { child_layout_ids })
     }
 
-    #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
     fn prepaint(
         &mut self,
         global_id: Option<&GlobalElementId>,
@@ -2148,7 +2139,6 @@ impl Element for Div {
         )
     }
 
-    #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
     fn paint(
         &mut self,
         global_id: Option<&GlobalElementId>,

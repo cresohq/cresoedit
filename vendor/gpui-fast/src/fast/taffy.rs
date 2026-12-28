@@ -31,9 +31,6 @@ use taffy::{
     tree::NodeId,
 };
 
-#[cfg(feature = "stacker")]
-pub(crate) type StackSafe<T> = stacksafe::StackSafe<T>;
-#[cfg(not(feature = "stacker"))]
 pub(crate) type StackSafe<T> = T;
 
 pub(crate) type MeasureFn =
@@ -208,7 +205,6 @@ impl TaffyLayoutEngine {
         Ok(edges)
     }
 
-    #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
     pub fn compute_layout(
         &mut self,
         id: LayoutId,
