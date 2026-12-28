@@ -63,8 +63,6 @@ pub struct ThemeColor {
     pub accent: Hsla,
     /// Used for accent text color.
     pub accent_foreground: Hsla,
-    /// Accordion background color.
-    pub accordion: Hsla,
     /// Default background color.
     pub background: Hsla,
     /// Default border color
@@ -125,28 +123,8 @@ pub struct ThemeColor {
     pub button_warning_foreground: Hsla,
     /// Button warning hover background color, fallback to `warning_hover`.
     pub button_warning_hover: Hsla,
-    /// Background color for GroupBox.
-    pub group_box: Hsla,
-    /// Text color for GroupBox.
-    pub group_box_foreground: Hsla,
     /// Input caret color (Blinking cursor).
     pub caret: Hsla,
-    /// Chart 1 color (`chart.1` in the theme file).
-    pub chart_1: Hsla,
-    /// Chart 2 color (`chart.2` in the theme file).
-    pub chart_2: Hsla,
-    /// Chart 3 color (`chart.3` in the theme file).
-    pub chart_3: Hsla,
-    /// Chart 4 color (`chart.4` in the theme file).
-    pub chart_4: Hsla,
-    /// Chart 5 color (`chart.5` in the theme file).
-    pub chart_5: Hsla,
-    /// Bullish color for candlestick charts (upward price movement).
-    pub chart_bullish: Hsla,
-    /// Bearish color for candlestick charts (downward price movement).
-    pub chart_bearish: Hsla,
-    /// Chart grid line color.
-    pub chart_grid: Hsla,
     /// Danger background color.
     pub danger: Hsla,
     /// Danger active background color.
@@ -155,22 +133,12 @@ pub struct ThemeColor {
     pub danger_foreground: Hsla,
     /// Danger hover background color.
     pub danger_hover: Hsla,
-    /// Description List label background color.
-    pub description_list_label: Hsla,
-    /// Description List label foreground color.
-    pub description_list_label_foreground: Hsla,
-    /// Drag border color.
-    pub drag_border: Hsla,
-    /// Drop target background color.
-    pub drop_target: Hsla,
     /// Default text color.
     pub foreground: Hsla,
     /// Info background color.
     pub info: Hsla,
     /// Info active background color.
     pub info_active: Hsla,
-    /// Info text color.
-    pub info_foreground: Hsla,
     /// Info hover background color.
     pub info_hover: Hsla,
     /// Border color for inputs such as Input, Select, etc.
@@ -185,16 +153,10 @@ pub struct ThemeColor {
     pub list: Hsla,
     /// Background color for active ListItem.
     pub list_active: Hsla,
-    /// Border color for active ListItem.
-    pub list_active_border: Hsla,
-    /// Stripe background color for even ListItem.
-    pub list_even: Hsla,
     /// Background color for List header.
     pub list_head: Hsla,
     /// Hover background color for ListItem.
     pub list_hover: Hsla,
-    /// Text color for the part of a list row that matches the search query.
-    pub list_highlight_foreground: Hsla,
     /// Muted backgrounds such as Skeleton and Switch.
     pub muted: Hsla,
     /// Muted text color, as used in disabled text.
@@ -211,8 +173,6 @@ pub struct ThemeColor {
     pub primary_foreground: Hsla,
     /// Hover primary background color.
     pub primary_hover: Hsla,
-    /// Progress bar background color.
-    pub progress_bar: Hsla,
     /// Used for focus ring.
     pub ring: Hsla,
     /// Scrollbar background color.
@@ -237,24 +197,12 @@ pub struct ThemeColor {
     pub sidebar_accent: Hsla,
     /// Sidebar accent text color.
     pub sidebar_accent_foreground: Hsla,
-    /// Sidebar border color.
-    pub sidebar_border: Hsla,
-    /// Sidebar text color.
-    pub sidebar_foreground: Hsla,
-    /// Sidebar primary background color.
-    pub sidebar_primary: Hsla,
-    /// Sidebar primary text color.
-    pub sidebar_primary_foreground: Hsla,
-    /// Skeleton background color.
-    pub skeleton: Hsla,
     /// Slider bar background color.
     pub slider_bar: Hsla,
     /// Slider thumb background color.
     pub slider_thumb: Hsla,
     /// Success background color.
     pub success: Hsla,
-    /// Success text color.
-    pub success_foreground: Hsla,
     /// Success hover background color.
     pub success_hover: Hsla,
     /// Success active background color.
@@ -271,46 +219,26 @@ pub struct ThemeColor {
     pub tab_active_foreground: Hsla,
     /// TabBar background color.
     pub tab_bar: Hsla,
-    /// TabBar segmented background color.
-    pub tab_bar_segmented: Hsla,
     /// Tab text color.
     pub tab_foreground: Hsla,
     /// Table background color.
     pub table: Hsla,
-    /// Table active item background color.
-    pub table_active: Hsla,
-    /// Table active item border color.
-    pub table_active_border: Hsla,
-    /// Stripe background color for even TableRow.
-    pub table_even: Hsla,
     /// Table head background color.
     pub table_head: Hsla,
     /// Table head text color.
     pub table_head_foreground: Hsla,
-    /// Table footer background color.
-    pub table_foot: Hsla,
-    /// Table footer text color.
-    pub table_foot_foreground: Hsla,
     /// Table item hover background color.
     pub table_hover: Hsla,
-    /// Table row border color.
-    pub table_row_border: Hsla,
     /// TitleBar background color, use for Window title bar.
     pub title_bar: Hsla,
-    /// TitleBar border color.
-    pub title_bar_border: Hsla,
     /// StatusBar background color, use for the bottom status bar.
     pub status_bar: Hsla,
-    /// StatusBar border color.
-    pub status_bar_border: Hsla,
     /// Warning background color.
     pub warning: Hsla,
     /// Warning active background color.
     pub warning_active: Hsla,
     /// Warning hover background color.
     pub warning_hover: Hsla,
-    /// Warning foreground color.
-    pub warning_foreground: Hsla,
     /// Overlay background color.
     pub overlay: Hsla,
     /// Window border color.
@@ -338,8 +266,6 @@ pub struct ThemeColor {
     pub yellow_light: Hsla,
     /// The base magenta color.
     pub magenta: Hsla,
-    /// The base magenta light color.
-    pub magenta_light: Hsla,
     /// The base cyan color.
     pub cyan: Hsla,
     /// The base cyan light color.
@@ -409,7 +335,6 @@ macro_rules! define_theme_tokens {
 define_theme_tokens! {
     accent,
     accent_foreground,
-    accordion,
     background,
     border,
     button,
@@ -440,29 +365,14 @@ define_theme_tokens! {
     button_warning_active,
     button_warning_foreground,
     button_warning_hover,
-    group_box,
-    group_box_foreground,
     caret,
-    chart_1,
-    chart_2,
-    chart_3,
-    chart_4,
-    chart_5,
-    chart_bullish,
-    chart_bearish,
-    chart_grid,
     danger,
     danger_active,
     danger_foreground,
     danger_hover,
-    description_list_label,
-    description_list_label_foreground,
-    drag_border,
-    drop_target,
     foreground,
     info,
     info_active,
-    info_foreground,
     info_hover,
     input,
     link,
@@ -470,11 +380,8 @@ define_theme_tokens! {
     link_hover,
     list,
     list_active,
-    list_active_border,
-    list_even,
     list_head,
     list_hover,
-    list_highlight_foreground,
     muted,
     muted_foreground,
     popover,
@@ -483,7 +390,6 @@ define_theme_tokens! {
     primary_active,
     primary_foreground,
     primary_hover,
-    progress_bar,
     ring,
     scrollbar,
     scrollbar_thumb,
@@ -496,15 +402,9 @@ define_theme_tokens! {
     sidebar,
     sidebar_accent,
     sidebar_accent_foreground,
-    sidebar_border,
-    sidebar_foreground,
-    sidebar_primary,
-    sidebar_primary_foreground,
-    skeleton,
     slider_bar,
     slider_thumb,
     success,
-    success_foreground,
     success_hover,
     success_active,
     switch,
@@ -513,26 +413,16 @@ define_theme_tokens! {
     tab_active,
     tab_active_foreground,
     tab_bar,
-    tab_bar_segmented,
     tab_foreground,
     table,
-    table_active,
-    table_active_border,
-    table_even,
     table_head,
     table_head_foreground,
-    table_foot,
-    table_foot_foreground,
     table_hover,
-    table_row_border,
     title_bar,
-    title_bar_border,
     status_bar,
-    status_bar_border,
     warning,
     warning_active,
     warning_hover,
-    warning_foreground,
     overlay,
     window_border,
     red,
@@ -544,7 +434,6 @@ define_theme_tokens! {
     yellow,
     yellow_light,
     magenta,
-    magenta_light,
     cyan,
     cyan_light,
 }

@@ -123,9 +123,6 @@ version = "0.2"
 [dependencies.once_cell]
 version = "1.19.0"
 
-[dependencies.paste]
-version = "1"
-
 [dependencies.regex]
 version = "1"
 

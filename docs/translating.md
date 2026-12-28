@@ -19,7 +19,7 @@ checked every text yet. Its terms and style are in
    |---|---|
    | `name` | The language's name in the language itself, as Settings shows it. |
    | `plural` | The plural rule: `other` (one form, such as Chinese and Japanese), `one_other` (English, German), `zero_one_other` (French), `east_slavic` (Russian, Ukrainian), or `polish`. A language that needs another rule adds it in `src/plural.rs`. |
-   | `component_locale` | The locale of the UI component library for its own texts, such as `zh-CN`. |
+   | `component_locale` | The locale of the UI component library for its own texts, such as `zh-CN`. It knows only `en` and `zh-CN`: add your language to every text in `vendor/gpui-component/locales/ui.yml`. |
    | `system_locales` | The system languages this one is chosen for on the first start, as the start of a language tag: `["de"]` covers `de-DE` and `de-AT`. |
 
 3. Translate the values. Leave out what you do not translate: it stays English.

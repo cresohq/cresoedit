@@ -351,15 +351,9 @@ pub(crate) struct ShadcnColors {
     pub(crate) black: ShadcnColor,
     pub(crate) white: ShadcnColor,
     #[serde(with = "color_scales")]
-    pub(crate) slate: ColorScales,
-    #[serde(with = "color_scales")]
     pub(crate) gray: ColorScales,
     #[serde(with = "color_scales")]
-    pub(crate) zinc: ColorScales,
-    #[serde(with = "color_scales")]
     pub(crate) neutral: ColorScales,
-    #[serde(with = "color_scales")]
-    pub(crate) stone: ColorScales,
     #[serde(with = "color_scales")]
     pub(crate) red: ColorScales,
     #[serde(with = "color_scales")]
@@ -437,55 +431,6 @@ where
     }
 }
 
-macro_rules! color_method {
-    ($color:tt, $scale:tt) => {
-        paste::paste! {
-            #[inline]
-            #[allow(unused)]
-            pub fn [<$color _ $scale>]() -> Hsla {
-                if let Some(color) = DEFAULT_COLORS.$color.get(&($scale as usize)) {
-                    return color.hsla;
-                }
-
-                black()
-            }
-        }
-    };
-}
-
-macro_rules! color_methods {
-    ($color:tt) => {
-        paste::paste! {
-            /// Get color by scale number.
-            ///
-            /// The possible scale numbers are:
-            /// 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950
-            ///
-            /// If the scale number is not found, it will return black color.
-            #[inline]
-            pub fn [<$color>](scale: usize) -> Hsla {
-                if let Some(color) = DEFAULT_COLORS.$color.get(&scale) {
-                    return color.hsla;
-                }
-
-                black()
-            }
-        }
-
-        color_method!($color, 50);
-        color_method!($color, 100);
-        color_method!($color, 200);
-        color_method!($color, 300);
-        color_method!($color, 400);
-        color_method!($color, 500);
-        color_method!($color, 600);
-        color_method!($color, 700);
-        color_method!($color, 800);
-        color_method!($color, 900);
-        color_method!($color, 950);
-    };
-}
-
 pub fn black() -> Hsla {
     DEFAULT_COLORS.black.hsla
 }
@@ -493,29 +438,6 @@ pub fn black() -> Hsla {
 pub fn white() -> Hsla {
     DEFAULT_COLORS.white.hsla
 }
-
-color_methods!(slate);
-color_methods!(gray);
-color_methods!(zinc);
-color_methods!(neutral);
-color_methods!(stone);
-color_methods!(red);
-color_methods!(orange);
-color_methods!(amber);
-color_methods!(yellow);
-color_methods!(lime);
-color_methods!(green);
-color_methods!(emerald);
-color_methods!(teal);
-color_methods!(cyan);
-color_methods!(sky);
-color_methods!(blue);
-color_methods!(indigo);
-color_methods!(violet);
-color_methods!(purple);
-color_methods!(fuchsia);
-color_methods!(pink);
-color_methods!(rose);
 
 /// Try to parse the color, HEX or [Tailwind Color](https://tailwindcss.com/docs/colors) expression.
 ///
@@ -526,7 +448,7 @@ color_methods!(rose);
 ///
 /// Or the Tailwind Color format:
 ///
-/// - `name` - The color name `black`, `white`, or any other defined in `crate::color`.
+/// - `name` - The color name `black`, `white`, or any other defined in [`ColorName`].
 /// - `name-scale` - The color name with scale.
 /// - `name/opacity` - The color name with opacity, `opacity` should be an integer between 0 and 100.
 /// - `name-scale/opacity` - The color name with scale and opacity.
@@ -782,16 +704,12 @@ mod tests {
         assert_eq!(white(), hsl(0.0, 0.0, 100.0));
         assert_eq!(black(), hsl(0.0, 0.0, 0.0));
 
-        assert_eq!(slate_50(), hsl(210.0, 40.0, 98.0));
-        assert_eq!(slate_100(), hsl(210.0, 40.0, 96.1));
-        assert_eq!(slate_900(), hsl(222.2, 47.4, 11.2));
-
-        assert_eq!(red_50(), hsl(0.0, 85.7, 97.3));
-        assert_eq!(yellow_100(), hsl(54.9, 96.7, 88.0));
-        assert_eq!(green_200(), hsl(141.0, 78.9, 85.1));
-        assert_eq!(cyan_300(), hsl(187.0, 92.4, 69.0));
-        assert_eq!(blue_400(), hsl(213.1, 93.9, 67.8));
-        assert_eq!(indigo_500(), hsl(238.7, 83.5, 66.7));
+        assert_eq!(ColorName::Red.scale(50), hsl(0.0, 85.7, 97.3));
+        assert_eq!(ColorName::Yellow.scale(100), hsl(54.9, 96.7, 88.0));
+        assert_eq!(ColorName::Green.scale(200), hsl(141.0, 78.9, 85.1));
+        assert_eq!(ColorName::Cyan.scale(300), hsl(187.0, 92.4, 69.0));
+        assert_eq!(ColorName::Blue.scale(400), hsl(213.1, 93.9, 67.8));
+        assert_eq!(ColorName::Indigo.scale(500), hsl(238.7, 83.5, 66.7));
     }
 
     #[test]
@@ -932,15 +850,18 @@ mod tests {
         );
         assert_eq!(try_parse_color("black").ok(), Some(crate::black()));
         assert_eq!(try_parse_color("white-800").ok(), Some(crate::white()));
-        assert_eq!(try_parse_color("red").ok(), Some(crate::red_500()));
-        assert_eq!(try_parse_color("blue-600").ok(), Some(crate::blue_600()));
+        assert_eq!(try_parse_color("red").ok(), Some(ColorName::Red.scale(500)));
+        assert_eq!(
+            try_parse_color("blue-600").ok(),
+            Some(ColorName::Blue.scale(600))
+        );
         assert_eq!(
             try_parse_color("pink/33").ok(),
-            Some(crate::pink_500().opacity(0.33))
+            Some(ColorName::Pink.scale(500).opacity(0.33))
         );
         assert_eq!(
             try_parse_color("orange-300/66").ok(),
-            Some(crate::orange_300().opacity(0.66))
+            Some(ColorName::Orange.scale(300).opacity(0.66))
         );
     }
 
@@ -965,8 +886,8 @@ mod tests {
             try_parse_background("linear-gradient(to right, red-500 25%, blue-600 75%)").unwrap(),
             gpui::linear_gradient(
                 90.,
-                gpui::linear_color_stop(crate::red_500(), 0.25),
-                gpui::linear_color_stop(crate::blue_600(), 0.75)
+                gpui::linear_color_stop(ColorName::Red.scale(500), 0.25),
+                gpui::linear_color_stop(ColorName::Blue.scale(600), 0.75)
             )
         );
     }

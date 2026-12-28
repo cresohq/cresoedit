@@ -87,9 +87,6 @@ pub struct ThemeConfigColors {
     /// Used for accent text color.
     #[serde(rename = "accent.foreground")]
     pub accent_foreground: Option<SharedString>,
-    /// Accordion background color.
-    #[serde(rename = "accordion.background")]
-    pub accordion: Option<SharedString>,
     /// Default background color.
     #[serde(rename = "background")]
     pub background: Option<SharedString>,
@@ -180,39 +177,9 @@ pub struct ThemeConfigColors {
     /// Button warning hover background color, fallback to `warning_hover`.
     #[serde(rename = "button.warning.hover.background")]
     pub button_warning_hover: Option<SharedString>,
-    /// Background color for GroupBox.
-    #[serde(rename = "group_box.background")]
-    pub group_box: Option<SharedString>,
-    /// Text color for GroupBox.
-    #[serde(rename = "group_box.foreground")]
-    pub group_box_foreground: Option<SharedString>,
     /// Input caret color (Blinking cursor).
     #[serde(rename = "caret")]
     pub caret: Option<SharedString>,
-    /// Chart 1 color.
-    #[serde(rename = "chart.1")]
-    pub chart_1: Option<SharedString>,
-    /// Chart 2 color.
-    #[serde(rename = "chart.2")]
-    pub chart_2: Option<SharedString>,
-    /// Chart 3 color.
-    #[serde(rename = "chart.3")]
-    pub chart_3: Option<SharedString>,
-    /// Chart 4 color.
-    #[serde(rename = "chart.4")]
-    pub chart_4: Option<SharedString>,
-    /// Chart 5 color.
-    #[serde(rename = "chart.5")]
-    pub chart_5: Option<SharedString>,
-    /// Bullish color for candlestick charts (upward price movement).
-    #[serde(rename = "chart.bullish")]
-    pub chart_bullish: Option<SharedString>,
-    /// Bearish color for candlestick charts (downward price movement).
-    #[serde(rename = "chart.bearish")]
-    pub chart_bearish: Option<SharedString>,
-    /// Chart grid line color.
-    #[serde(rename = "chart.grid")]
-    pub chart_grid: Option<SharedString>,
     /// Danger background color.
     #[serde(rename = "danger.background")]
     pub danger: Option<SharedString>,
@@ -225,18 +192,6 @@ pub struct ThemeConfigColors {
     /// Danger hover background color.
     #[serde(rename = "danger.hover.background")]
     pub danger_hover: Option<SharedString>,
-    /// Description List label background color.
-    #[serde(rename = "description_list.label.background")]
-    pub description_list_label: Option<SharedString>,
-    /// Description List label foreground color.
-    #[serde(rename = "description_list.label.foreground")]
-    pub description_list_label_foreground: Option<SharedString>,
-    /// Drag border color.
-    #[serde(rename = "drag.border")]
-    pub drag_border: Option<SharedString>,
-    /// Drop target background color.
-    #[serde(rename = "drop_target.background")]
-    pub drop_target: Option<SharedString>,
     /// Default text color.
     #[serde(rename = "foreground")]
     pub foreground: Option<SharedString>,
@@ -246,9 +201,6 @@ pub struct ThemeConfigColors {
     /// Info active background color.
     #[serde(rename = "info.active.background")]
     pub info_active: Option<SharedString>,
-    /// Info text color.
-    #[serde(rename = "info.foreground")]
-    pub info_foreground: Option<SharedString>,
     /// Info hover background color.
     #[serde(rename = "info.hover.background")]
     pub info_hover: Option<SharedString>,
@@ -270,21 +222,12 @@ pub struct ThemeConfigColors {
     /// Background color for active ListItem.
     #[serde(rename = "list.active.background")]
     pub list_active: Option<SharedString>,
-    /// Border color for active ListItem.
-    #[serde(rename = "list.active.border")]
-    pub list_active_border: Option<SharedString>,
-    /// Stripe background color for even ListItem.
-    #[serde(rename = "list.even.background")]
-    pub list_even: Option<SharedString>,
     /// Background color for List header.
     #[serde(rename = "list.head.background")]
     pub list_head: Option<SharedString>,
     /// Hover background color for ListItem.
     #[serde(rename = "list.hover.background")]
     pub list_hover: Option<SharedString>,
-    /// Text color for the part of a list row that matches the search query.
-    #[serde(rename = "list.highlight.foreground")]
-    pub list_highlight_foreground: Option<SharedString>,
     /// Muted backgrounds such as Skeleton and Switch.
     #[serde(rename = "muted.background")]
     pub muted: Option<SharedString>,
@@ -309,9 +252,6 @@ pub struct ThemeConfigColors {
     /// Hover primary background color.
     #[serde(rename = "primary.hover.background")]
     pub primary_hover: Option<SharedString>,
-    /// Progress bar background color.
-    #[serde(rename = "progress.bar.background")]
-    pub progress_bar: Option<SharedString>,
     /// Used for focus ring.
     #[serde(rename = "ring")]
     pub ring: Option<SharedString>,
@@ -348,21 +288,6 @@ pub struct ThemeConfigColors {
     /// Sidebar accent text color.
     #[serde(rename = "sidebar.accent.foreground")]
     pub sidebar_accent_foreground: Option<SharedString>,
-    /// Sidebar border color.
-    #[serde(rename = "sidebar.border")]
-    pub sidebar_border: Option<SharedString>,
-    /// Sidebar text color.
-    #[serde(rename = "sidebar.foreground")]
-    pub sidebar_foreground: Option<SharedString>,
-    /// Sidebar primary background color.
-    #[serde(rename = "sidebar.primary.background")]
-    pub sidebar_primary: Option<SharedString>,
-    /// Sidebar primary text color.
-    #[serde(rename = "sidebar.primary.foreground")]
-    pub sidebar_primary_foreground: Option<SharedString>,
-    /// Skeleton background color.
-    #[serde(rename = "skeleton.background")]
-    pub skeleton: Option<SharedString>,
     /// Slider bar background color.
     #[serde(rename = "slider.background")]
     pub slider_bar: Option<SharedString>,
@@ -372,9 +297,6 @@ pub struct ThemeConfigColors {
     /// Success background color.
     #[serde(rename = "success.background")]
     pub success: Option<SharedString>,
-    /// Success text color.
-    #[serde(rename = "success.foreground")]
-    pub success_foreground: Option<SharedString>,
     /// Success hover background color.
     #[serde(rename = "success.hover.background")]
     pub success_hover: Option<SharedString>,
@@ -399,54 +321,27 @@ pub struct ThemeConfigColors {
     /// TabBar background color.
     #[serde(rename = "tab_bar.background")]
     pub tab_bar: Option<SharedString>,
-    /// TabBar segmented background color.
-    #[serde(rename = "tab_bar.segmented.background")]
-    pub tab_bar_segmented: Option<SharedString>,
     /// Tab text color.
     #[serde(rename = "tab.foreground")]
     pub tab_foreground: Option<SharedString>,
     /// Table background color.
     #[serde(rename = "table.background")]
     pub table: Option<SharedString>,
-    /// Table active item background color.
-    #[serde(rename = "table.active.background")]
-    pub table_active: Option<SharedString>,
-    /// Table active item border color.
-    #[serde(rename = "table.active.border")]
-    pub table_active_border: Option<SharedString>,
-    /// Stripe background color for even TableRow.
-    #[serde(rename = "table.even.background")]
-    pub table_even: Option<SharedString>,
     /// Table header background color.
     #[serde(rename = "table.head.background")]
     pub table_head: Option<SharedString>,
     /// Table header text color.
     #[serde(rename = "table.head.foreground")]
     pub table_head_foreground: Option<SharedString>,
-    /// Table footer background color.
-    #[serde(rename = "table.foot.background")]
-    pub table_foot: Option<SharedString>,
-    /// Table footer text color.
-    #[serde(rename = "table.foot.foreground")]
-    pub table_foot_foreground: Option<SharedString>,
     /// Table item hover background color.
     #[serde(rename = "table.hover.background")]
     pub table_hover: Option<SharedString>,
-    /// Table row border color.
-    #[serde(rename = "table.row.border")]
-    pub table_row_border: Option<SharedString>,
     /// TitleBar background color, use for Window title bar.
     #[serde(rename = "title_bar.background")]
     pub title_bar: Option<SharedString>,
-    /// TitleBar border color.
-    #[serde(rename = "title_bar.border")]
-    pub title_bar_border: Option<SharedString>,
     /// StatusBar background color, use for the bottom status bar.
     #[serde(rename = "status_bar.background")]
     pub status_bar: Option<SharedString>,
-    /// StatusBar border color.
-    #[serde(rename = "status_bar.border")]
-    pub status_bar_border: Option<SharedString>,
     /// Warning background color.
     #[serde(rename = "warning.background")]
     pub warning: Option<SharedString>,
@@ -456,9 +351,6 @@ pub struct ThemeConfigColors {
     /// Warning hover background color.
     #[serde(rename = "warning.hover.background")]
     pub warning_hover: Option<SharedString>,
-    /// Warning foreground color.
-    #[serde(rename = "warning.foreground")]
-    pub warning_foreground: Option<SharedString>,
     /// Overlay background color.
     #[serde(rename = "overlay")]
     pub overlay: Option<SharedString>,
@@ -491,8 +383,6 @@ pub struct ThemeConfigColors {
     /// Base magenta color.
     #[serde(rename = "base.magenta")]
     magenta: Option<String>,
-    #[serde(rename = "base.magenta.light")]
-    magenta_light: Option<String>,
     /// Base red color.
     #[serde(rename = "base.red")]
     red: Option<String>,
@@ -589,10 +479,6 @@ impl ThemeColor {
             fallback = self.background.blend(self.blue.opacity(0.8))
         );
         apply_color!(magenta);
-        apply_color!(
-            magenta_light,
-            fallback = self.background.blend(self.magenta.opacity(0.8))
-        );
         apply_color!(yellow);
         apply_color!(
             yellow_light,
@@ -667,7 +553,6 @@ impl ThemeColor {
         apply_background_color!(button_secondary_hover, fallback = tokens.secondary_hover);
         apply_background_color!(button_secondary_active, fallback = tokens.secondary_active);
         apply_background_color!(success, fallback = self.green);
-        apply_color!(success_foreground, fallback = self.primary_foreground);
         apply_background_color!(
             success_hover,
             fallback = self.background.blend(self.success.opacity(hover_opacity))
@@ -690,7 +575,6 @@ impl ThemeColor {
             fallback = self.success.mix_oklab(transparent, 0.4)
         );
         apply_background_color!(info, fallback = self.cyan);
-        apply_color!(info_foreground, fallback = self.primary_foreground);
         apply_background_color!(
             info_hover,
             fallback = self.background.blend(self.info.opacity(hover_opacity))
@@ -710,7 +594,6 @@ impl ThemeColor {
             fallback = self.info.mix_oklab(transparent, 0.4)
         );
         apply_background_color!(warning, fallback = self.yellow);
-        apply_color!(warning_foreground, fallback = self.primary_foreground);
         apply_background_color!(
             warning_hover,
             fallback = self.background.blend(self.warning.opacity(0.9))
@@ -736,26 +619,7 @@ impl ThemeColor {
         // Other colors
         apply_background_color!(accent, fallback = tokens.secondary);
         apply_color!(accent_foreground, fallback = self.foreground);
-        apply_background_color!(accordion, fallback = tokens.background);
-        apply_background_color!(
-            group_box,
-            fallback = self
-                .background
-                .blend(
-                    self.secondary
-                        .opacity(if config.mode.is_dark() { 0.3 } else { 0.4 })
-                )
-        );
-        apply_color!(group_box_foreground, fallback = self.foreground);
         apply_color!(caret, fallback = self.primary);
-        apply_color!(chart_1, fallback = self.blue.lighten(0.4));
-        apply_color!(chart_2, fallback = self.blue.lighten(0.2));
-        apply_color!(chart_3, fallback = self.blue);
-        apply_color!(chart_4, fallback = self.blue.darken(0.2));
-        apply_color!(chart_5, fallback = self.blue.darken(0.4));
-        apply_color!(chart_bullish, fallback = self.green);
-        apply_color!(chart_bearish, fallback = self.red);
-        apply_color!(chart_grid, fallback = self.border.opacity(0.6));
         apply_background_color!(danger, fallback = self.red);
         apply_background_color!(danger_active, fallback = self.danger.darken(active_darken));
         apply_color!(danger_foreground, fallback = self.primary_foreground);
@@ -776,16 +640,6 @@ impl ThemeColor {
             button_danger_active,
             fallback = self.danger.mix_oklab(transparent, 0.4)
         );
-        apply_background_color!(
-            description_list_label,
-            fallback = self.background.blend(self.border.opacity(0.2))
-        );
-        apply_color!(
-            description_list_label_foreground,
-            fallback = self.muted_foreground
-        );
-        apply_color!(drag_border, fallback = self.primary.opacity(0.65));
-        apply_background_color!(drop_target, fallback = self.primary.opacity(0.2));
         apply_color!(link, fallback = self.primary);
         apply_color!(link_active, fallback = self.link);
         apply_color!(link_hover, fallback = self.link);
@@ -794,17 +648,10 @@ impl ThemeColor {
             list_active,
             fallback = self.background.blend(self.primary.opacity(0.1))
         );
-        apply_color!(
-            list_active_border,
-            fallback = self.background.blend(self.primary.opacity(0.6))
-        );
-        apply_background_color!(list_even, fallback = tokens.list);
         apply_background_color!(list_head, fallback = tokens.list);
         apply_background_color!(list_hover, fallback = self.accent.opacity(0.6));
-        apply_color!(list_highlight_foreground, fallback = self.blue);
         apply_background_color!(popover, fallback = tokens.background);
         apply_color!(popover_foreground, fallback = self.foreground);
-        apply_background_color!(progress_bar, fallback = tokens.primary);
         apply_color!(ring, fallback = self.blue);
         apply_background_color!(scrollbar, fallback = tokens.background);
         apply_background_color!(scrollbar_thumb, fallback = tokens.accent);
@@ -816,14 +663,6 @@ impl ThemeColor {
         );
         apply_background_color!(sidebar_accent, fallback = tokens.accent);
         apply_color!(sidebar_accent_foreground, fallback = self.accent_foreground);
-        apply_color!(sidebar_border, fallback = self.border);
-        apply_color!(sidebar_foreground, fallback = self.foreground);
-        apply_background_color!(sidebar_primary, fallback = tokens.primary);
-        apply_color!(
-            sidebar_primary_foreground,
-            fallback = self.primary_foreground
-        );
-        apply_background_color!(skeleton, fallback = tokens.secondary);
         apply_background_color!(slider_bar, fallback = tokens.primary);
         apply_background_color!(slider_thumb, fallback = self.primary_foreground);
         apply_background_color!(switch, fallback = tokens.secondary_active);
@@ -832,28 +671,19 @@ impl ThemeColor {
         apply_background_color!(tab_active, fallback = tokens.background);
         apply_color!(tab_active_foreground, fallback = self.foreground);
         apply_background_color!(tab_bar, fallback = tokens.background);
-        apply_background_color!(tab_bar_segmented, fallback = tokens.secondary);
         apply_color!(tab_foreground, fallback = self.foreground);
         apply_background_color!(table, fallback = tokens.list);
-        apply_background_color!(table_active, fallback = tokens.list_active);
-        apply_color!(table_active_border, fallback = self.list_active_border);
-        apply_background_color!(table_even, fallback = tokens.list_even);
         apply_background_color!(table_head, fallback = tokens.list_head);
         apply_color!(table_head_foreground, fallback = self.muted_foreground);
-        apply_background_color!(table_foot, fallback = tokens.list_head);
-        apply_color!(table_foot_foreground, fallback = self.muted_foreground);
         apply_background_color!(table_hover, fallback = tokens.list_hover);
-        apply_color!(table_row_border, fallback = self.border);
         apply_background_color!(title_bar, fallback = tokens.background);
-        apply_color!(title_bar_border, fallback = self.border);
         apply_background_color!(status_bar, fallback = tokens.title_bar);
-        apply_color!(status_bar_border, fallback = self.title_bar_border);
         apply_background_color!(overlay);
         apply_color!(window_border, fallback = self.border);
 
         // TODO: Apply default fallback colors to highlight.
 
-        // Ensure opacity for list_active, table_active, and a derived selection.
+        // Ensure opacity for list_active and a derived selection.
         let clamp_alpha = |raw: Option<&str>, color: Hsla, background: Background, max: f32| {
             let base = color.a;
             let target = base.min(max);
@@ -871,12 +701,6 @@ impl ThemeColor {
             colors.list_active.as_deref(),
             self.list_active,
             tokens.list_active.background,
-            0.2,
-        );
-        (self.table_active, tokens.table_active) = clamp_alpha(
-            colors.table_active.as_deref(),
-            self.table_active,
-            tokens.table_active.background,
             0.2,
         );
         // Selection is painted under the text, so a theme's own
@@ -952,7 +776,9 @@ impl Theme {
 mod tests {
     use gpui::{linear_color_stop, linear_gradient, px};
 
-    use crate::{Colorize as _, Theme, ThemeConfig, ThemeMode, ThemeSet, try_parse_color};
+    use crate::{
+        ColorName, Colorize as _, Theme, ThemeConfig, ThemeMode, ThemeSet, try_parse_color,
+    };
 
     #[test]
     fn test_legacy_config_without_semantic_tokens_is_unchanged() {
@@ -981,63 +807,6 @@ mod tests {
         assert_eq!(theme.window_radius, px(0.));
         theme.apply_config(&std::rc::Rc::new(config));
         assert_eq!(theme.window_radius, px(10.));
-    }
-
-    #[test]
-    fn test_apply_config_reads_the_chart_colors() {
-        let config = serde_json::from_value::<ThemeConfig>(serde_json::json!({
-            "name": "Palette",
-            "mode": "light",
-            "colors": {
-                "chart.1": "#111111",
-                "chart.2": "not a color",
-                "chart.3": "#333333",
-                "chart.bullish": "#00ff00",
-                "chart.bearish": "#ff0000",
-                "chart.grid": "#eeeeee"
-            }
-        }))
-        .unwrap();
-
-        let mut theme = Theme::default();
-        theme.apply_config(&std::rc::Rc::new(config));
-
-        // The keys match the fields; an unparsable or missing one falls back
-        // to the ramp of the base blue.
-        assert_eq!(theme.chart_1, try_parse_color("#111111").unwrap());
-        assert_eq!(theme.chart_2, theme.blue.lighten(0.2));
-        assert_eq!(theme.chart_3, try_parse_color("#333333").unwrap());
-        assert_eq!(theme.chart_4, theme.blue.darken(0.2));
-        assert_eq!(theme.chart_5, theme.blue.darken(0.4));
-        assert_eq!(theme.tokens.chart_3.color, theme.chart_3);
-        assert_eq!(theme.chart_bullish, try_parse_color("#00ff00").unwrap());
-        assert_eq!(theme.chart_bearish, try_parse_color("#ff0000").unwrap());
-        assert_eq!(theme.chart_grid, try_parse_color("#eeeeee").unwrap());
-
-        theme.apply_config(&std::rc::Rc::new(ThemeConfig::default()));
-        assert_eq!(theme.chart_grid, theme.border.opacity(0.6));
-    }
-
-    #[test]
-    fn test_apply_config_reads_the_list_highlight_foreground_color() {
-        let config = serde_json::from_value::<ThemeConfig>(serde_json::json!({
-            "name": "Highlight",
-            "mode": "light",
-            "colors": {
-                "list.highlight.foreground": "#ff8800"
-            }
-        }))
-        .unwrap();
-
-        let mut theme = Theme::default();
-        theme.apply_config(&std::rc::Rc::new(config));
-        assert_eq!(
-            theme.list_highlight_foreground,
-            try_parse_color("#ff8800").unwrap()
-        );
-
-        theme.apply_config(&std::rc::Rc::new(ThemeConfig::default()));
-        assert_eq!(theme.list_highlight_foreground, theme.blue);
     }
 
     #[test]
@@ -1075,8 +844,8 @@ mod tests {
             theme.tokens.button_primary_hover.background,
             linear_gradient(
                 90.,
-                linear_color_stop(crate::red_500(), 0.25),
-                linear_color_stop(crate::blue_600(), 0.75)
+                linear_color_stop(ColorName::Red.scale(500), 0.25),
+                linear_color_stop(ColorName::Blue.scale(600), 0.75)
             )
         );
         assert_eq!(theme.mode, ThemeMode::Light);
@@ -1105,10 +874,6 @@ mod tests {
         assert_eq!(theme.tokens.background.background, theme.background.into());
         assert_eq!(theme.button_primary, try_parse_color("#1E293B").unwrap());
         assert_eq!(theme.background, try_parse_color("#FFFFFF").unwrap());
-        assert_ne!(
-            theme.tokens.progress_bar.background,
-            theme.progress_bar.into()
-        );
         assert_ne!(
             theme.tokens.scrollbar_thumb.background,
             theme.scrollbar_thumb.into()
@@ -1154,11 +919,9 @@ mod tests {
             "name": "Highlight",
             "mode": "light",
             "colors": {
-                // Solid above the cap: must be capped to 0.2, not attenuated twice.
-                "list.active.background": "#3b82f6",
                 // Gradient with a faint `from` stop and an opaque `to` stop: the
                 // `to` stop must be clamped independently, not left at full alpha.
-                "table.active.background": "linear-gradient(#bfdbfe33, #3b82f6)",
+                "list.active.background": "linear-gradient(#bfdbfe33, #3b82f6)",
                 // A theme's own selection is painted under the text and kept
                 // as given, gradient stops included.
                 "selection.background": "linear-gradient(#3b82f600, #3b82f6)",
@@ -1169,15 +932,11 @@ mod tests {
         let mut theme = Theme::default();
         theme.apply_config(&std::rc::Rc::new(config));
 
-        // Solid: representative color and rendered background both capped at 0.2.
         let blue = try_parse_color("#3b82f6").unwrap();
-        assert_eq!(theme.list_active, blue.alpha(0.2));
-        assert_eq!(theme.tokens.list_active.background, blue.alpha(0.2).into());
-
         // Gradient: the opaque `to` stop is clamped to 0.2, not left fully opaque.
         let faint = try_parse_color("#bfdbfe33").unwrap();
         assert_eq!(
-            theme.tokens.table_active.background,
+            theme.tokens.list_active.background,
             linear_gradient(
                 180.,
                 linear_color_stop(faint.alpha(faint.a.min(0.2)), 0.),
@@ -1195,5 +954,17 @@ mod tests {
                 linear_color_stop(blue, 1.),
             )
         );
+
+        // Solid above the cap: representative color and rendered background are
+        // both capped at 0.2, not attenuated twice.
+        let config = serde_json::from_value::<ThemeConfig>(serde_json::json!({
+            "name": "Solid",
+            "mode": "light",
+            "colors": { "list.active.background": "#3b82f6" }
+        }))
+        .unwrap();
+        theme.apply_config(&std::rc::Rc::new(config));
+        assert_eq!(theme.list_active, blue.alpha(0.2));
+        assert_eq!(theme.tokens.list_active.background, blue.alpha(0.2).into());
     }
 }

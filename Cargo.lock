@@ -3542,7 +3542,6 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-speech",
  "once_cell",
- "paste",
  "raw-window-handle",
  "regex",
  "resvg",
