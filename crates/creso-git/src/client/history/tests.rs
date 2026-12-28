@@ -1,22 +1,8 @@
 use std::error::Error;
 use std::fs;
-use std::process::Command;
 
 use crate::GitRepo;
-
-fn git(dir: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
-    let status = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
-        .args(args)
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("git {args:?} failed").into())
-    }
-}
+use crate::client::test_support::git;
 
 #[test]
 fn reads_head_blobs_and_ignored_paths() -> Result<(), Box<dyn Error>> {

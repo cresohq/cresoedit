@@ -22,13 +22,6 @@ fn splits_files_and_keeps_their_hunks() {
 }
 
 #[test]
-fn content_lines_that_look_like_headers_are_kept() {
-    let diff =
-        "diff --git a/doc.md b/doc.md\n--- a/doc.md\n+++ b/doc.md\n@@ -0,0 +1 @@\n+++ b/other\n";
-    assert_eq!(paths(diff), ["doc.md"]);
-}
-
-#[test]
 fn empty_diff_has_no_files() {
     assert_eq!(split_patch_by_file("").len(), 0);
 }
@@ -43,51 +36,57 @@ fn quoted_non_ascii_name_is_unquoted() {
 }
 
 #[test]
-fn unquoted_non_ascii_name_is_kept() {
-    let diff = "diff --git a/ä.txt b/ä.txt\n--- a/ä.txt\n+++ b/ä.txt\n@@ -1 +1 @@\n-a\n+b\n";
-    assert_eq!(paths(diff), ["ä.txt"]);
-}
-
-#[test]
-fn quoted_name_without_content_lines_uses_header() {
-    let diff = "diff --git \"a/\\303\\244.png\" \"b/\\303\\244.png\"\nnew file mode 100644\nBinary files /dev/null and \"b/\\303\\244.png\" differ\n";
-    assert_eq!(paths(diff), ["ä.png"]);
-}
-
-#[test]
-fn quoted_deleted_file_uses_old_name() {
-    let diff = "diff --git \"a/gone \\\"x\\\".txt\" \"b/gone \\\"x\\\".txt\"\ndeleted file mode 100644\n--- \"a/gone \\\"x\\\".txt\"\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
-    assert_eq!(paths(diff), ["gone \"x\".txt"]);
-}
-
-#[test]
-fn rename_whose_old_name_contains_b_slash_uses_rename_to() {
-    let diff = "diff --git a/dir.txt b/new b/dir.txt\nsimilarity index 100%\nrename from dir.txt b/new\nrename to dir.txt\n";
-    assert_eq!(paths(diff), ["dir.txt"]);
-}
-
-#[test]
-fn rename_with_changes_uses_new_line() {
-    let diff = "diff --git a/x b/y b/z\nsimilarity index 90%\nrename from x b/y\nrename to z\n--- a/x b/y\n+++ b/z\n@@ -1 +1 @@\n-a\n+b\n";
-    assert_eq!(paths(diff), ["z"]);
-}
-
-#[test]
-fn quoted_rename_to_is_unquoted() {
-    let diff = "diff --git a/old.txt \"b/\\303\\251t\\303\\251.txt\"\nsimilarity index 100%\nrename from old.txt\nrename to \"\\303\\251t\\303\\251.txt\"\n";
-    assert_eq!(paths(diff), ["été.txt"]);
-}
-
-#[test]
-fn unchanged_name_containing_b_slash_is_split_in_the_middle() {
-    let diff = "diff --git a/a b/c b/a b/c\nnew file mode 100644\nBinary files /dev/null and b/a b/c differ\n";
-    assert_eq!(paths(diff), ["a b/c"]);
-}
-
-#[test]
-fn name_with_space_drops_the_trailing_tab() {
-    let diff = "diff --git a/my file.txt b/my file.txt\n--- a/my file.txt\t\n+++ b/my file.txt\t\n@@ -1 +1 @@\n-a\n+b\n";
-    assert_eq!(paths(diff), ["my file.txt"]);
+fn every_way_git_names_a_file_gives_its_new_path() {
+    let cases = [
+        (
+            "content lines that look like headers are kept",
+            "diff --git a/doc.md b/doc.md\n--- a/doc.md\n+++ b/doc.md\n@@ -0,0 +1 @@\n+++ b/other\n",
+            "doc.md",
+        ),
+        (
+            "unquoted non ascii name is kept",
+            "diff --git a/ä.txt b/ä.txt\n--- a/ä.txt\n+++ b/ä.txt\n@@ -1 +1 @@\n-a\n+b\n",
+            "ä.txt",
+        ),
+        (
+            "quoted name without content lines uses header",
+            "diff --git \"a/\\303\\244.png\" \"b/\\303\\244.png\"\nnew file mode 100644\nBinary files /dev/null and \"b/\\303\\244.png\" differ\n",
+            "ä.png",
+        ),
+        (
+            "quoted deleted file uses old name",
+            "diff --git \"a/gone \\\"x\\\".txt\" \"b/gone \\\"x\\\".txt\"\ndeleted file mode 100644\n--- \"a/gone \\\"x\\\".txt\"\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n",
+            "gone \"x\".txt",
+        ),
+        (
+            "rename whose old name contains ` b/` uses rename to",
+            "diff --git a/dir.txt b/new b/dir.txt\nsimilarity index 100%\nrename from dir.txt b/new\nrename to dir.txt\n",
+            "dir.txt",
+        ),
+        (
+            "rename with changes uses new line",
+            "diff --git a/x b/y b/z\nsimilarity index 90%\nrename from x b/y\nrename to z\n--- a/x b/y\n+++ b/z\n@@ -1 +1 @@\n-a\n+b\n",
+            "z",
+        ),
+        (
+            "quoted rename to is unquoted",
+            "diff --git a/old.txt \"b/\\303\\251t\\303\\251.txt\"\nsimilarity index 100%\nrename from old.txt\nrename to \"\\303\\251t\\303\\251.txt\"\n",
+            "été.txt",
+        ),
+        (
+            "unchanged name containing ` b/` is split in the middle",
+            "diff --git a/a b/c b/a b/c\nnew file mode 100644\nBinary files /dev/null and b/a b/c differ\n",
+            "a b/c",
+        ),
+        (
+            "name with space drops the trailing tab",
+            "diff --git a/my file.txt b/my file.txt\n--- a/my file.txt\t\n+++ b/my file.txt\t\n@@ -1 +1 @@\n-a\n+b\n",
+            "my file.txt",
+        ),
+    ];
+    for (case, diff, path) in cases {
+        assert_eq!(paths(diff), [path], "{case}");
+    }
 }
 
 #[test]

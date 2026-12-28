@@ -1,27 +1,14 @@
 use std::error::Error;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use tempfile::tempdir;
 
 use super::{GitDirs, RefsFingerprint, RefsOverview};
 use crate::GitRepo;
+use crate::client::test_support::git;
 
 type TestResult = Result<(), Box<dyn Error>>;
-
-fn git(dir: &Path, args: &[&str]) -> TestResult {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["-c", "user.name=Creso Test", "-c", "user.email=t@creso.dev"])
-        .args(args)
-        .output()?;
-    if !out.status.success() {
-        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&out.stderr)).into());
-    }
-    Ok(())
-}
 
 fn commit(dir: &Path, text: &str) -> TestResult {
     fs::write(dir.join("a.txt"), text)?;

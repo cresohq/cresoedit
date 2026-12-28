@@ -5,21 +5,10 @@ use std::path::{Path, PathBuf};
 
 use super::{UpdateOutcome, finish_update, update, write_outcome};
 use crate::install::Lock;
-use crate::registry::FileRegistry;
-use crate::test_support::{FakeShell, FlakyRegistry, setup_exe};
-use crate::{InstallOptions, Locations, Payload, SetupError, install};
+use crate::test_support::{FakeShell, FlakyRegistry, options, registry, setup_exe};
+use crate::{Locations, Payload, install};
 
 type TestResult = Result<(), Box<dyn Error>>;
-
-fn options(root: &Path, version: &str) -> InstallOptions {
-    InstallOptions {
-        locations: Locations::sandbox(root),
-        version: version.to_owned(),
-        explorer: None,
-        path: None,
-        allow_downgrade: false,
-    }
-}
 
 fn package(root: &Path, version: &str) -> Result<Payload, Box<dyn Error>> {
     let files = [("cresoedit.exe", version), ("bin/cresoedit.exe", version)];
@@ -28,10 +17,6 @@ fn package(root: &Path, version: &str) -> Result<Payload, Box<dyn Error>> {
         &format!("setup-{version}.exe"),
         &files,
     )?)?)
-}
-
-fn registry(root: &Path) -> Result<FileRegistry, SetupError> {
-    FileRegistry::open(&root.join("registry.json"))
 }
 
 /// Installs `version` the normal way, as the user did before updating.

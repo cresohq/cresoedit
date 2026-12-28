@@ -5,16 +5,8 @@ use std::process::Command;
 use tempfile::tempdir;
 
 use super::GitRepo;
-use super::test_support::{commit, lossy, stash_options};
+use super::test_support::{commit, git as run_setup_git, lossy, stash_options};
 use crate::compute_gutter_marks;
-
-fn run_setup_git(dir: &std::path::Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
-    let status = Command::new("git").arg("-C").arg(dir).args(args).status()?;
-    if !status.success() {
-        return Err(format!("git {args:?} failed").into());
-    }
-    Ok(())
-}
 
 #[test]
 fn full_git_lifecycle_on_temp_repo() -> Result<(), Box<dyn Error>> {
@@ -257,7 +249,10 @@ fn commit_show_returns_patch_for_head() -> Result<(), Box<dyn Error>> {
     repo.stage_file("note.txt")?;
     commit(&repo, "second")?;
     let patch = repo.commit_show("HEAD")?;
-    assert!(patch.contains("-one") || patch.contains("+two") || patch.contains("two"));
+    assert!(
+        patch.contains("\n-one\n") && patch.contains("\n+two\n"),
+        "{patch}"
+    );
     Ok(())
 }
 

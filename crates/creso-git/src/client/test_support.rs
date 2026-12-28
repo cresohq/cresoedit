@@ -1,7 +1,30 @@
 //! Shorthands for unit tests that drive [`GitRepo`] through the options-based API the app uses.
 
+use std::error::Error;
+use std::path::Path;
+use std::process::Command;
+
 use super::GitRepo;
 use crate::{CommitOptions, GitError, StashOptions};
+
+/// Runs `git` in `dir` for what a test prepares, with an identity for its commits.
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn Error>> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args([
+            "-c",
+            "user.name=Creso Test",
+            "-c",
+            "user.email=test@cresoedit.dev",
+        ])
+        .args(args)
+        .output()?;
+    if !out.status.success() {
+        return Err(format!("git {args:?}: {}", String::from_utf8_lossy(&out.stderr)).into());
+    }
+    Ok(())
+}
 
 /// Commits the staged changes with `message`.
 pub(crate) fn commit(repo: &GitRepo, message: &str) -> Result<String, GitError> {

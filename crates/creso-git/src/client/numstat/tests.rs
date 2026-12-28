@@ -1,20 +1,7 @@
 use std::fs;
-use std::process::Command;
 
+use super::super::test_support::git;
 use super::*;
-
-fn git(dir: &Path, args: &[&str]) -> Result<(), Box<dyn std::error::Error>> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).output()?;
-    if !out.status.success() {
-        return Err(format!(
-            "git {:?} failed: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        )
-        .into());
-    }
-    Ok(())
-}
 
 #[test]
 fn parses_numstat_z_records_including_binary_and_spaces() {
@@ -111,5 +98,51 @@ fn computes_diff_stats_for_modified_staged_untracked_and_clean_files()
             has_staged: false,
         })
     );
+    Ok(())
+}
+
+#[test]
+fn before_the_first_commit_staged_and_later_edits_are_added_up()
+-> Result<(), Box<dyn std::error::Error>> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    git(root, &["init", "-b", "main"])?;
+    fs::write(root.join("new.rs"), "one\ntwo\n")?;
+    git(root, &["add", "new.rs"])?;
+    fs::write(root.join("new.rs"), "one\nchanged\nadded\n")?;
+
+    let stats = GitRepo::discover(root)?.path_diff_stats(&[String::from("new.rs")])?;
+    assert_eq!(
+        stats.get("new.rs"),
+        Some(&FileDiffStat {
+            kind: FileChangeKind::Added,
+            additions: 4,
+            deletions: 1,
+            is_binary: false,
+            has_unstaged: true,
+            has_staged: true,
+        })
+    );
+    Ok(())
+}
+
+/// Counts of zero would look like a change without any lines.
+#[test]
+fn a_failing_diff_is_reported() -> Result<(), Box<dyn std::error::Error>> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path();
+    git(root, &["init", "-b", "main"])?;
+    fs::write(root.join("a.rs"), "one\n")?;
+    git(root, &["add", "a.rs"])?;
+    fs::write(root.join("a.rs"), "one\ntwo\n")?;
+    // Without the staged content `git status` still works, but `git diff` cannot count lines.
+    let objects = root.join(".git/objects");
+    fs::remove_dir_all(&objects)?;
+    fs::create_dir(&objects)?;
+
+    let repo = GitRepo::discover(root)?;
+    assert_eq!(repo.status()?.staged.len(), 1);
+    let stats = repo.path_diff_stats(&[String::from("a.rs")]);
+    assert!(stats.is_err(), "{stats:?}");
     Ok(())
 }

@@ -2,33 +2,14 @@ use std::error::Error;
 use std::fs;
 use std::path::Path;
 
-use crate::install::{InstallOptions, install};
-use crate::registry::FileRegistry;
-use crate::test_support::{FakeShell, setup_exe};
-use crate::{Locations, Payload, SetupError, uninstall};
+use crate::test_support::{FakeShell, registry, run_setup};
+use crate::{Locations, SetupError, uninstall};
 
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn installed(root: &Path, shell: &FakeShell, version: &str) -> Result<Locations, Box<dyn Error>> {
-    let exe = setup_exe(
-        root,
-        &format!("setup-{version}.exe"),
-        &[("cresoedit.exe", version), ("bin/cresoedit.exe", version)],
-    )?;
-    let options = InstallOptions {
-        locations: Locations::sandbox(root),
-        version: version.to_owned(),
-        explorer: None,
-        path: None,
-        allow_downgrade: false,
-    };
-    let mut registry = FileRegistry::open(&root.join("registry.json"))?;
-    install(&mut Payload::open(&exe)?, &options, &mut registry, shell)?;
-    Ok(options.locations)
-}
-
-fn registry(root: &Path) -> Result<FileRegistry, SetupError> {
-    FileRegistry::open(&root.join("registry.json"))
+    run_setup(root, version, shell)?;
+    Ok(Locations::sandbox(root))
 }
 
 #[test]
