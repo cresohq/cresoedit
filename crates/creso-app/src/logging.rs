@@ -1,9 +1,14 @@
 //! Daily log file appender with a bounded number of kept files.
 
+pub(crate) mod writer;
+
+use std::io;
 use std::path::Path;
 
 use creso_core::bug_report::APP_LOG_NAME;
 use tracing_appender::rolling::{Builder, InitError, RollingFileAppender, Rotation};
+
+use self::writer::{LogGuard, LogWriter};
 
 /// Number of daily log files kept in the logs directory (including today's).
 pub(crate) const MAX_LOG_FILES: usize = 14;
@@ -24,6 +29,15 @@ pub(crate) fn build_file_appender(dir: &Path) -> Result<RollingFileAppender, Ini
         .filename_prefix(APP_LOG_NAME)
         .max_log_files(MAX_LOG_FILES)
         .build(dir)
+}
+
+/// Opens the daily log in `dir` and starts the thread that writes to it.
+///
+/// # Errors
+///
+/// Returns why the log file cannot be opened or the thread cannot be started.
+pub(crate) fn open_log(dir: &Path) -> io::Result<(LogWriter, LogGuard)> {
+    writer::write_in_background(build_file_appender(dir).map_err(io::Error::other)?)
 }
 
 #[cfg(test)]

@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use creso_core::{AppConfig, LogLevel, ensure_logs_dir, write_crash_report};
-use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
 
@@ -29,7 +28,7 @@ fn resolve_env_filter(config_level: LogLevel) -> EnvFilter {
     EnvFilter::new(config_level.default_env_filter())
 }
 
-fn init_logging(config_level: LogLevel) -> Option<WorkerGuard> {
+fn init_logging(config_level: LogLevel) -> Option<logging::writer::LogGuard> {
     let filter = resolve_env_filter(config_level);
 
     let stdout_layer = tracing_subscriber::fmt::layer()
@@ -38,11 +37,10 @@ fn init_logging(config_level: LogLevel) -> Option<WorkerGuard> {
         .with_target(true);
 
     let file_layer_and_guard = match ensure_logs_dir() {
-        Ok(dir) => match logging::build_file_appender(&dir) {
-            Ok(appender) => {
-                let (non_blocking, guard) = tracing_appender::non_blocking(appender);
+        Ok(dir) => match logging::open_log(&dir) {
+            Ok((writer, guard)) => {
                 let layer = tracing_subscriber::fmt::layer()
-                    .with_writer(non_blocking)
+                    .with_writer(writer)
                     .with_ansi(false)
                     .with_target(true);
                 Some((layer, guard))
