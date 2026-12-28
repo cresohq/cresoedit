@@ -135,7 +135,6 @@ file with CRLF line ends.
 | Dead keys, Compose, emoji | `´` + `e`, a Compose sequence, the emoji picker of the system (macOS: Ctrl+Cmd+Space). | |
 | Right-to-left text | Open the file with Arabic and Hebrew lines of the reference pictures (`src/notes/scripts.txt`): it is drawn from right to left, the arrow keys move as the eye sees it, the caret sits at the right edge, clicks and selections over mixed text are right. | |
 | Wide and missing glyphs | Chinese, Thai, and symbols that the editor font lacks come from other fonts, without cut tops, and later columns stay right. | |
-| Spelling (macOS) | Where the system checks a text field, unknown words are underlined and the context menu offers words. | |
 | Touch | On a touch screen: tap sets the caret, long press selects a word with two handles and the menu, dragging a handle moves that end, a swipe scrolls with momentum and selects nothing. | |
 | Pen and touchpad | Pinch, two-finger scroll, tap to click, three-finger drag on macOS. | |
 | Focus | Tab leaves a single-line field but indents in the editor. A closed menu or dialog gives the focus back to the text. Keys never reach a hidden editor. | |
@@ -154,7 +153,7 @@ file with CRLF line ends.
 
 | Feature | How to check | Sources |
 |---|---|---|
-| Context menu | Right-click text, a selection, a misspelled word, and the gutter: each has its own items; unavailable ones are gray. Paste goes to where it should. In Markdown it offers the preview. | |
+| Context menu | Right-click text, a selection, and the gutter: each has its own items; unavailable ones are gray. Paste goes to where it should. In Markdown it offers the preview. | |
 | Copy the path with the line | Right-click a line number: absolute and relative. | |
 | Edit with Agent | Ctrl+Shift+I with a selection and on an empty line: a box opens below, Enter sends, the proposal shows as a diff, Ctrl+Enter accepts, Escape rejects. Editing the lines meanwhile drops the proposal and says so. | `shortcut:edit_with_agent` `command:editor_edit_with_agent` `menu:edit_with_agent` `setting:inline_edit_agent` `setting:inline_edit_model` |
 | Merge conflicts | Both sides have their color, the bar above has its buttons, each choice is one undo step. Next and previous conflict jump. Resolving the last one and saving stages the file. | [Resolving conflicts](../user/git-and-github.md#resolving-conflicts) `shortcut:next_conflict` `shortcut:previous_conflict` `shortcut:accept_current` `shortcut:accept_incoming` `shortcut:accept_both` `shortcut:resolve_conflict` `shortcut:resolve_all_conflicts` `command:git_next_conflict` `command:git_previous_conflict` `command:git_accept_current` `command:git_accept_incoming` `command:git_accept_both` `command:git_resolve_conflict_with_agent` `command:git_resolve_all_conflicts_with_agent` |
@@ -393,6 +392,7 @@ the sources; do not edit it by hand. Our own patches of these crates are in
 <!-- generated kit parts: begin -->
 | Module | Part | Used in |
 |---|---|---|
+| `base` | `ColorPickerState` | creso-ui/color_preview, creso-ui/modals |
 | `base` | `ElementExt` | creso-ui-git/git_panel, creso-ui-terminal/terminal_panel, creso-ui/split_view, creso-ui/workspace |
 | `base` | `ElementExt::keep_text_selection` | creso-ui-git/git_panel |
 | `base` | `ElementExt::on_prepaint` | creso-ui-terminal/terminal_panel, creso-ui/split_view, creso-ui/workspace |
@@ -488,13 +488,11 @@ the sources; do not edit it by hand. Our own patches of these crates are in
 | `component::button` | `ButtonVariants` | creso-ui-extensions/extension_dialogs, creso-ui-extensions/extension_panel, creso-ui-extensions/form, creso-ui-git/gh_setup, creso-ui-git/git_panel, creso-ui-git/github_actions, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui-shared/documentation, creso-ui-shared/file_find, creso-ui-shared/selectable_markdown, creso-ui/agent_panel, creso-ui/agent_setup, creso-ui/bug_report, creso-ui/color_preview, creso-ui/environments, creso-ui/extension_settings, creso-ui/file_find, creso-ui/formatter_install, creso-ui/inline_edit, creso-ui/install_prompt, creso-ui/language_tools, creso-ui/local_history, creso-ui/modals, creso-ui/onboarding, creso-ui/preview_toolbar, creso-ui/project_rename, creso-ui/projects_panel, creso-ui/search_panel, creso-ui/settings_modal, creso-ui/sidebar, creso-ui/split_view, creso-ui/ssh_remote, creso-ui/tasks, creso-ui/updater, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::button` | `ButtonVariants::danger` | creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/agent_panel, creso-ui/local_history, creso-ui/modals, creso-ui/settings_modal, creso-ui/workspace_profiles |
 | `component::button` | `ButtonVariants::ghost` | creso-ui-extensions/extension_dialogs, creso-ui-extensions/extension_panel, creso-ui-extensions/form, creso-ui-git/gh_setup, creso-ui-git/git_panel, creso-ui-git/github_actions, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui-shared/documentation, creso-ui-shared/file_find, creso-ui-shared/selectable_markdown, creso-ui/agent_panel, creso-ui/color_preview, creso-ui/environments, creso-ui/extension_settings, creso-ui/file_find, creso-ui/formatter_install, creso-ui/inline_edit, creso-ui/install_prompt, creso-ui/language_tools, creso-ui/local_history, creso-ui/modals, creso-ui/onboarding, creso-ui/preview_toolbar, creso-ui/project_rename, creso-ui/projects_panel, creso-ui/search_panel, creso-ui/settings_modal, creso-ui/sidebar, creso-ui/split_view, creso-ui/ssh_remote, creso-ui/tasks, creso-ui/workspace, creso-ui/workspace_profiles |
-| `component::button` | `ButtonVariants::info` | creso-ui/workspace |
 | `component::button` | `ButtonVariants::link` | creso-ui/formatter_install, creso-ui/workspace |
 | `component::button` | `ButtonVariants::primary` | creso-ui-extensions/extension_dialogs, creso-ui-extensions/extension_panel, creso-ui-extensions/form, creso-ui-git/gh_setup, creso-ui-git/git_panel, creso-ui-git/github_actions, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/agent_panel, creso-ui/agent_setup, creso-ui/bug_report, creso-ui/color_preview, creso-ui/environments, creso-ui/extension_settings, creso-ui/formatter_install, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/local_history, creso-ui/modals, creso-ui/onboarding, creso-ui/project_rename, creso-ui/settings_modal, creso-ui/ssh_remote, creso-ui/tasks, creso-ui/updater, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::button` | `ButtonVariants::secondary` | creso-ui-git/git_panel, creso-ui/agent_panel, creso-ui/local_history, creso-ui/modals, creso-ui/workspace |
 | `component::button` | `ButtonVariants::text` | creso-ui-pilot/pilot, creso-ui/agent_panel, creso-ui/color_preview, creso-ui/file_find, creso-ui/local_history, creso-ui/settings_modal, creso-ui/ssh_remote, creso-ui/workspace |
 | `component::checkbox` | `Checkbox` | creso-ui-extensions/form, creso-ui/agent_setup, creso-ui/formatter_install, creso-ui/onboarding |
-| `component::color_picker` | `ColorPickerState` | creso-ui/color_preview, creso-ui/modals |
 | `component::dialog` | `Dialog` | creso-ui/modals |
 | `component::dialog` | `DialogFooter` | creso-ui/agent_panel, creso-ui/modals, creso-ui/updater, creso-ui/workspace |
 | `component::diff` | `Diff` | creso-ui-git/git_panel, creso-ui/local_history |
@@ -549,7 +547,6 @@ the sources; do not edit it by hand. Our own patches of these crates are in
 | `component::input` | `Position` | creso-ui/file_find, creso-ui/quick_open_query, creso-ui/workspace |
 | `component::input` | `RangeDecoration` | creso-ui/workspace |
 | `component::input` | `RangeDecorationCollection` | creso-ui/workspace |
-| `component::input` | `RangeDecorationStyle` | creso-ui/workspace |
 | `component::input` | `Redo` | creso-ui-shared/actions, creso-ui/menu, creso-ui/sidebar, creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `Rope` | creso-ui/agent_panel, creso-ui/color_preview, creso-ui/completion, creso-ui/editor_urls, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/snippets, creso-ui/symbol_navigation |
 | `component::input` | `RopeExt` | creso-ui/breadcrumbs, creso-ui/completion, creso-ui/creso_mcp, creso-ui/editor_urls, creso-ui/file_find, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/minimap, creso-ui/sidebar, creso-ui/snippets, creso-ui/symbol_navigation, creso-ui/workspace |
@@ -583,7 +580,6 @@ the sources; do not edit it by hand. Our own patches of these crates are in
 | `component::input` | `ToggleCodeActions` | creso-ui/workspace |
 | `component::input` | `Undo` | creso-ui-shared/actions, creso-ui/menu, creso-ui/sidebar, creso-ui/split_view, creso-ui/workspace |
 | `component::input` | `default_context_menu` | creso-ui/workspace |
-| `component::input` | `spelling_context_menu` | creso-ui/workspace |
 | `component::menu` | `DropdownMenu` | creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/agent_panel, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::menu` | `DropdownMenu::dropdown_menu` | creso-ui-git/git_panel, creso-ui-git/pull_requests, creso-ui-pilot/pilot, creso-ui-pilot/routines, creso-ui/agent_panel, creso-ui/modals, creso-ui/settings_modal, creso-ui/split_view, creso-ui/workspace, creso-ui/workspace_profiles |
 | `component::menu` | `DropdownMenu::dropdown_menu_with_anchor` | creso-ui-git/git_panel, creso-ui/workspace |

@@ -33,7 +33,6 @@ combined command above. To rerun one workflow with an exact name:
 
 ```sh
 cargo test -p gpui-kit --features test-support --test integration --locked -- input::history::paste_is_atomic_and_separate_from_surrounding_typing --exact
-cargo test -p gpui-kit --features test-support --test integration --locked -- input_focus::reverse_tab_cycles_three_inputs_with_passive_addons --exact
 ```
 
 These commands are reproduction instructions, not a record of passing results.

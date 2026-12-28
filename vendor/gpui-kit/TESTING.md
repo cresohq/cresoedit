@@ -9,11 +9,6 @@ Enable `gpui-kit/test-support` under development dependencies and import
 `gpui_kit::test::{TestWindowExt, TestAppContextExt, TestSupportExt, ElementSnapshot}`.
 The implementation uses GPUI public APIs, with no fork, Cargo patch or separate crate.
 
-Read the [testing guide](../../website/docs/test.md) for
-setup, a compiled application workflow, the control coverage matrix, scoped IDs,
-state assertions, mouse/keyboard/scroll/drag operations, async waits and CI.
-The [Chinese guide](../../website/zh-CN/docs/test.md) covers the same API.
-
 For a component regression example, start with the
 [Input, Textarea and Editor suite](tests/integration/input/README.md). It groups real editing
 workflows by behavior and explains how to add a case without bypassing focus,
@@ -60,9 +55,6 @@ remain necessary.
 - Clicks use real hit testing. `click_at` provides a local offset for clipped targets.
 - Instrumentation adds no layout container, but evaluates computed style an extra time.
   Snapshots cannot infer an unobserved ancestor's opacity or inspect pixels.
-- The component suites cover disclosures, date/calendar selection, virtualized Table/Tree,
-  modal forms, notifications, nested menus and Dock drag/zoom workflows. See the guide's
-  per-suite contract matrix; this is not exhaustive option coverage or packaged-app automation.
 
 Input, Textarea and Editor keep their component IDs on the outer frame for hit
 testing, layout and addon scopes. `window.find(component_id)` reads role, label,
@@ -174,11 +166,6 @@ even when focus tracking was placed before `.test_support()`. Review the builder
 and assert both unfocused and focused snapshots when adding a control; do not treat
 absence of a panic as proof of correct registration. Debug prints detected omissions
 as `focused: <binding missed>` rather than `None`.
-
-When a component stores an observed native base, forward its public `track_focus`
-method to that base as well as forwarding `interactivity()`. The trait's default
-setter alone bypasses observation. `native_parts_forward_their_public_focus_binding`
-protects this builder path with real Table and Accordion parts.
 
 Queued actions must finish before subsequent test edits mutate the values they read.
 Legacy GPUI animations use wall time, so a test-clock wait is not an animation clock.
