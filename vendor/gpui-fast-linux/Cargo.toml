@@ -53,7 +53,6 @@ wayland = [
     "wayland-cursor",
     "wayland-protocols",
     "wayland-protocols-plasma",
-    "wayland-protocols-wlr",
     "filedescriptor",
     "memmap2",
     "xkbcommon",
@@ -156,14 +155,6 @@ optional = true
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.notify-rust]
 version = "4"
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.oo7]
-version = "0.7.3"
-features = [
-    "async-std",
-    "native_crypto",
-]
-default-features = false
-
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.open]
 version = "5.2.0"
 optional = true
@@ -219,11 +210,6 @@ features = [
 optional = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-protocols-plasma]
-version = "0.3.9"
-features = ["client"]
-optional = true
-
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.wayland-protocols-wlr]
 version = "0.3.9"
 features = ["client"]
 optional = true

@@ -156,7 +156,6 @@ features = [
     "NSColor",
     "NSControl",
     "NSCursor",
-    "NSDocumentController",
     "NSDragging",
     "NSDraggingItem",
     "NSEvent",
@@ -195,12 +194,8 @@ default-features = false
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2-core-video]
 version = "0.3.2"
-features = [
-    "CVBuffer",
-    "CVImageBuffer",
-    "CVHostTime",
-]
 default-features = false
+features = ["CVHostTime"]
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2-foundation]
 version = "0.3.2"
@@ -208,23 +203,15 @@ features = [
     "NSArray",
     "NSAttributedString",
     "NSBundle",
-    "NSCoder",
     "NSData",
-    "NSDate",
     "NSDictionary",
-    "NSEnumerator",
     "NSError",
-    "NSGeometry",
-    "NSNull",
-    "NSObjCRuntime",
     "NSObject",
     "NSProcessInfo",
     "NSRange",
-    "NSRunLoop",
     "NSSet",
     "NSString",
     "NSURL",
-    "NSValue",
     "objc2-core-foundation",
     "std",
 ]

@@ -35,9 +35,6 @@ license = "Apache-2.0"
 repository = "https://github.com/longbridge/gpui-kit"
 resolver = "2"
 
-[package.metadata.cargo-machete]
-ignored = ["gpui_macros"]
-
 [features]
 default = []
 speech = [
@@ -93,32 +90,12 @@ package = "gpui-fast"
 version = "1.1.0"
 default-features = false
 
-[dependencies.gpui_macros]
-version = "=0.3.16"
-package = "gpui-pre-macros"
-
-[dependencies.itertools]
-version = "0.14.0"
-
-[dependencies.jiff]
-version = "1.0"
-
 [dependencies.log]
 version = "0.4"
 
 [dependencies.lsp-types]
 version = "0.97.0"
 features = ["proposed"]
-
-[dependencies.markdown]
-version = "1.0.0"
-features = ["serde"]
-
-[dependencies.notify]
-version = "9.0.0"
-
-[dependencies.num-traits]
-version = "0.2"
 
 [dependencies.once_cell]
 version = "1.19.0"
@@ -179,9 +156,6 @@ version = "1"
 [dependencies.unicode-width]
 version = "0.2"
 
-[dependencies.uuid]
-version = "1.10"
-
 [dev-dependencies.gpui]
 version = "0.1.24"
 features = ["test-support"]
@@ -202,9 +176,6 @@ features = [
 ]
 default-features = false
 package = "gpui-fast-platform"
-
-[dev-dependencies.indoc]
-version = "2"
 
 [dev-dependencies.tree-sitter-c]
 version = "0.24.1"
@@ -240,9 +211,6 @@ version = "0.24.0"
 version = "0.6"
 optional = true
 
-[target.'cfg(target_os = "macos")'.dependencies.core-text]
-version = "=21.0.0"
-
 [target.'cfg(target_os = "macos")'.dependencies.objc2]
 version = "0.6"
 
@@ -252,10 +220,6 @@ features = [
     "NSMenu",
     "NSMenuItem",
     "NSView",
-    "NSWindow",
-    "NSResponder",
-    "NSEvent",
-    "NSImage",
 ]
 
 [target.'cfg(target_os = "macos")'.dependencies.objc2-av-foundation]
@@ -317,23 +281,13 @@ package = "gpui-fast-apple"
 [target.'cfg(target_os = "windows")'.dependencies.raw-window-handle]
 version = "0.6.2"
 
-[target.'cfg(target_os = "windows")'.dependencies.resvg]
-version = "0.49.0"
-
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62"
 features = [
-    "Wdk",
     "Wdk_System",
-    "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
-    "Win32_Graphics_GdiPlus",
-    "Win32_System_Com",
-    "Win32_System_Com_StructuredStorage",
     "Win32_System_LibraryLoader",
-    "Win32_System_Memory",
-    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]
 
