@@ -20,7 +20,7 @@ struct InputFocus {
 }
 
 impl Render for InputFocus {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().flex().flex_col().p_4().gap_4().children(
             INPUT_IDS.into_iter().enumerate().map(|(ix, id)| {
                 Input::new(&self.inputs[ix])

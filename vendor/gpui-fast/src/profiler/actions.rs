@@ -152,8 +152,6 @@ impl core::fmt::Debug for ActionTiming {
     }
 }
 
-impl ActionTiming {}
-
 impl ActionTiming {
     #[doc(hidden)]
     pub fn runtime(&self) -> Duration {

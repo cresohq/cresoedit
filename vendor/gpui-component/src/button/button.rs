@@ -376,8 +376,6 @@ impl Disableable for Button {
     }
 }
 
-impl crate::FocusableExt for Button {}
-
 impl Selectable for Button {
     fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;

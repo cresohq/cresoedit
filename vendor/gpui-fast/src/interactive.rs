@@ -187,8 +187,6 @@ impl InputEvent for MouseDownEvent {
 }
 impl MouseEvent for MouseDownEvent {}
 
-impl MouseDownEvent {}
-
 /// A mouse up event from the platform
 #[derive(Clone, Debug, Default)]
 pub struct MouseUpEvent {
@@ -213,8 +211,6 @@ impl InputEvent for MouseUpEvent {
 }
 
 impl MouseEvent for MouseUpEvent {}
-
-impl MouseUpEvent {}
 
 /// A click event, generated when a mouse button is pressed and released.
 #[derive(Clone, Debug, Default)]
@@ -410,8 +406,6 @@ pub enum MouseButton {
     /// A navigation button, such as back or forward.
     Navigate(NavigationDirection),
 }
-
-impl MouseButton {}
 
 /// A navigation direction, such as back or forward.
 #[derive(Hash, Default, PartialEq, Eq, Copy, Clone, Debug)]

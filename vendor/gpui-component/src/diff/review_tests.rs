@@ -1,9 +1,7 @@
-use std::{cell::RefCell, rc::Rc};
-
-use gpui::{AppContext, Empty, ListOffset, TestAppContext, px, size};
+use gpui::{AppContext, Empty, TestAppContext, px, size};
 
 use super::{
-    DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffMode, DiffSide, DiffState,
+    DiffFile, DiffFileStatus, DiffLinePosition, DiffLineRange, DiffSide, DiffState,
     state::{DisplayRow, FoldExpansion},
 };
 
@@ -126,5 +124,3 @@ fn files_report_git_status() {
         ]
     );
 }
-
-const MERGE: &str = "start\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feature\nmiddle\n<<<<<<< HEAD\na\n||||||| base\nb\n=======\nc\n>>>>>>> other\nend\n";

@@ -49,7 +49,7 @@ struct MultilineField {
 }
 
 impl Render for MultilineField {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(match &self.state {
             MultilineState::Textarea(state) => Textarea::new(state).h(px(160.)).into_any_element(),
             MultilineState::Editor(state) => Editor::new(state).h(px(160.)).into_any_element(),

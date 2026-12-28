@@ -306,7 +306,11 @@ pub(super) fn render_overlays<M: OverlayMode>(
     cx: &mut App,
 ) -> Vec<AnyElement> {
     M::install_action_handler(state, cx);
-    if !InputOverlayHost::is_needed(state.read(cx), cx) {
+    let Some(snapshot) = M::lsp_snapshot(state.read(cx), cx) else {
+        // Without language features there is no host, and writing the global would count as a change.
+        return Vec::new();
+    };
+    if !snapshot.has_overlay() {
         InputOverlayRegistry::remove(state.entity_id(), cx);
         return Vec::new();
     }
@@ -331,7 +335,7 @@ pub(super) fn render_overlays<M: OverlayMode>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{AppContext as _, ParentElement, Render, SharedString, Styled, div};
+    use gpui::{AppContext as _, Render, SharedString, div};
     use gpui_base::input::CodeActionItem;
     use gpui_base::input::DiagnosticEntry;
     use lsp_types::{CodeAction, CompletionItem, Hover, HoverContents, MarkedString};
@@ -416,7 +420,7 @@ mod tests {
         let window = cx.add_empty_window();
         let editor =
             window.update(|window, cx| cx.new(|cx| crate::input::EditorState::new(window, cx)));
-        let (completion, code_actions) = window.update(|window, cx| {
+        let (completion, code_actions) = window.update(|_, cx| {
             let host = InputOverlayHost::new(editor.clone(), cx);
             let menus = host.lsp.as_ref().unwrap();
             (menus.completion.downgrade(), menus.code_actions.downgrade())

@@ -23,13 +23,3 @@ pub trait Global: 'static {
     // Use additional traits with blanket implementations to attach functionality
     // to types that implement `Global`.
 }
-
-/// A trait for reading a global value from the context.
-pub trait ReadGlobal {}
-
-impl<T: Global> ReadGlobal for T {}
-
-/// A trait for updating a global value in the context.
-pub trait UpdateGlobal {}
-
-impl<T: Global> UpdateGlobal for T {}

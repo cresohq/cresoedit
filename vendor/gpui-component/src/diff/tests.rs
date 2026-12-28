@@ -1,5 +1,3 @@
-use std::{cell::RefCell, rc::Rc};
-
 use gpui::{AppContext, Empty, ListOffset, TestAppContext, px, size};
 
 use super::{

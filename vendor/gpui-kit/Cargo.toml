@@ -120,7 +120,6 @@ version = "0.1.24"
 features = [
     "font-kit",
     "wayland",
-    "runtime_shaders",
 ]
 default-features = false
 package = "gpui-fast-platform"

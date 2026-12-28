@@ -1,11 +1,11 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
     AnyWindowHandle, Bounds, Decorations, DevicePixels, DispatchEventResult, DisplayId, GpuSpecs,
-    HeadlessAtlas, KeyDownEvent, Pixels, Platform, PlatformAtlas, PlatformDisplay,
-    PlatformHeadlessRenderer, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
-    PromptButton, RequestFrameOptions, Scene, Size, TestDisplay, TestPlatform,
-    TextInputConfiguration, TextInputStateChange, WindowAppearance, WindowBackgroundAppearance,
-    WindowBounds, WindowControlArea, WindowParams, WindowVisibility,
+    HeadlessAtlas, Pixels, Platform, PlatformAtlas, PlatformDisplay, PlatformHeadlessRenderer,
+    PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, RequestFrameOptions,
+    Scene, Size, TestDisplay, TestPlatform, TextInputConfiguration, TextInputStateChange,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowParams,
+    WindowVisibility,
 };
 use gpui_util::ResultExt as _;
 #[cfg(any(test, feature = "test-support"))]
@@ -26,9 +26,6 @@ pub(crate) struct TestWindowState {
     pub(crate) handle: AnyWindowHandle,
     display: Rc<dyn PlatformDisplay>,
     pub(crate) title: Option<String>,
-    pub(crate) edited: bool,
-    pub(crate) document_path: Option<std::path::PathBuf>,
-    pub(crate) previewed_file: Option<(std::path::PathBuf, Vec<crate::KeybindingKeystroke>)>,
     platform: Weak<TestPlatform>,
     // TODO: Replace with `Rc`
     sprite_atlas: Arc<dyn PlatformAtlas>,
@@ -120,9 +117,6 @@ impl TestWindow {
             sprite_atlas,
             renderer,
             title: Default::default(),
-            edited: false,
-            document_path: None,
-            previewed_file: None,
             should_close_handler: None,
             close_callback: None,
             hit_test_window_control_callback: None,
@@ -399,9 +393,9 @@ impl PlatformWindow for TestWindow {
     fn prompt(
         &self,
         _level: crate::PromptLevel,
-        msg: &str,
-        detail: Option<&str>,
-        answers: &[PromptButton],
+        _msg: &str,
+        _detail: Option<&str>,
+        _answers: &[PromptButton],
     ) -> Option<futures::channel::oneshot::Receiver<usize>> {
         Some(
             self.0
@@ -409,7 +403,7 @@ impl PlatformWindow for TestWindow {
                 .platform
                 .upgrade()
                 .expect("platform dropped")
-                .prompt(msg, detail, answers),
+                .prompt(),
         )
     }
 

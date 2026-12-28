@@ -4467,19 +4467,6 @@ mod tests {
         );
     }
 
-    fn selected_code_block(code: &str, lang: Option<&str>) -> BlockNode {
-        let block = CodeBlock::new(
-            code.to_string().into(),
-            lang.map(|l| l.to_string().into()),
-            None::<Span>,
-        );
-        if let Ok(mut state) = block.state.lock() {
-            let len = state.text.len();
-            state.selection = Some((0..len).into());
-        }
-        BlockNode::CodeBlock(block)
-    }
-
     #[test]
     fn code_block_equality_includes_code_content() {
         let first = CodeBlock::new("let value = 1;".into(), Some("rust".into()), None::<Span>);

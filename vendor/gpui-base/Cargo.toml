@@ -147,7 +147,6 @@ version = "0.1.24"
 features = [
     "font-kit",
     "wayland",
-    "runtime_shaders",
     "x11",
 ]
 default-features = false

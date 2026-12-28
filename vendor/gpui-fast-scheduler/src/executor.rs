@@ -700,8 +700,6 @@ enum FallibleTaskState<T> {
     Rendezvous(RendezvousReceiver<T>),
 }
 
-impl<T> FallibleTask<T> {}
-
 impl<T: 'static> Future for FallibleTask<T> {
     type Output = Option<T>;
 

@@ -2377,7 +2377,7 @@ pub(super) mod test_fonts {
     };
 
     use super::InlineHighlight;
-    use gpui::{HighlightStyle, SharedString, StyleRefinement};
+    use gpui::{HighlightStyle, SharedString};
 
     pub(crate) const BODY: &str = "Body";
     pub(crate) const MONO: &str = "Mono";
@@ -2597,7 +2597,7 @@ mod tests {
     use super::{
         GlyphBox, InlineHighlight, aligned_row_left, combine_highlights, range_boxes, text_runs,
     };
-    use gpui::{FontWeight, HighlightStyle, SharedString, TextAlign, TextStyle, point, px};
+    use gpui::{FontWeight, HighlightStyle, SharedString, TextAlign, TextStyle, px};
     use std::ops::Range;
 
     fn mono(style: HighlightStyle) -> InlineHighlight {

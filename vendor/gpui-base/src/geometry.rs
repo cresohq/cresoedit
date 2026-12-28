@@ -30,8 +30,6 @@ impl Display for Placement {
     }
 }
 
-impl Placement {}
-
 // The local Anchor enum has been removed. Use gpui::Anchor instead.
 
 /// A enum for defining the side of the element.

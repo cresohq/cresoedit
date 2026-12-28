@@ -2,19 +2,16 @@
 use crate::{
     Action, AnyView, AnyWindowHandle, App, AppCell, AppContext, AsyncApp, AvailableSpace,
     BackgroundExecutor, BorrowAppContext, Bounds, Capslock, ClipboardItem, Decorations, DisplayId,
-    DrawPhase, Drawable, Element, Empty, EntityId, EventEmitter, ForegroundExecutor, Global,
-    InputEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Platform, PlatformTextSystem, Point, Render, Result,
-    SharedString, Size, SystemNotification, SystemNotificationResponse, Task, TestDispatcher,
-    TestPlatform, TestWindow, TextSystem, VisualContext, Window, WindowBounds, WindowHandle,
-    WindowOptions, WindowVisibility, app::GpuiMode, window::ElementArenaScope,
+    DrawPhase, Drawable, Element, Empty, EntityId, ForegroundExecutor, Global, InputEvent,
+    Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Platform, PlatformTextSystem, Point, Render, Result, SharedString, Size,
+    SystemNotification, SystemNotificationResponse, Task, TestDispatcher, TestPlatform, TestWindow,
+    TextSystem, VisualContext, Window, WindowBounds, WindowHandle, WindowOptions, app::GpuiMode,
+    window::ElementArenaScope,
 };
-use anyhow::{anyhow, bail};
-use futures::{Stream, StreamExt, channel::oneshot};
+use futures::channel::oneshot;
 
-use std::{
-    cell::RefCell, future::Future, ops::Deref, path::PathBuf, rc::Rc, sync::Arc, time::Duration,
-};
+use std::{cell::RefCell, future::Future, ops::Deref, path::PathBuf, rc::Rc, sync::Arc};
 
 pub(crate) fn test_window(app: &AppCell, window: AnyWindowHandle) -> TestWindow {
     app.borrow_mut()
@@ -552,12 +549,6 @@ impl TestAppContext {
     }
 }
 
-impl<T: 'static> Entity<T> {}
-
-impl<V: 'static> Entity<V> {}
-
-impl<V> Entity<V> {}
-
 use derive_more::{Deref, DerefMut};
 
 use super::{Context, Entity};
@@ -907,8 +898,6 @@ impl VisualContext for VisualTestContext {
             .expect("window was unexpectedly closed")
     }
 }
-
-impl AnyWindowHandle {}
 
 #[cfg(test)]
 mod tests {

@@ -25,13 +25,12 @@
 //! ```
 
 use crate::{
-    AnyWindowHandle, App, AppCell, AppContext, AsyncApp, BackgroundExecutor, BorrowAppContext,
-    Bounds, ClipboardItem, Context, Entity, ForegroundExecutor, Global, InputEvent, Keystroke,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Platform,
-    PlatformTextSystem, Point, Render, Size, Task, TestDispatcher, TestPlatform, TextSystem,
-    Window, WindowBounds, WindowHandle, WindowOptions, app::GpuiMode,
+    AnyWindowHandle, App, AppCell, AppContext, BackgroundExecutor, BorrowAppContext, Bounds,
+    Context, Entity, ForegroundExecutor, Global, InputEvent, MouseMoveEvent, Pixels,
+    PlatformTextSystem, Point, Render, TestDispatcher, TestPlatform, Window, WindowBounds,
+    WindowHandle, WindowOptions, app::GpuiMode,
 };
-use std::{future::Future, rc::Rc, sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc};
 
 /// A test application context with a clean API.
 ///
@@ -41,10 +40,8 @@ pub struct TestApp {
     app: Rc<AppCell>,
     platform: Rc<TestPlatform>,
     background_executor: BackgroundExecutor,
-    foreground_executor: ForegroundExecutor,
     #[allow(dead_code)]
     dispatcher: TestDispatcher,
-    text_system: Arc<TextSystem>,
 }
 
 impl TestApp {
@@ -71,13 +68,10 @@ impl TestApp {
         let dispatcher = TestDispatcher::new(seed);
         let foreground_executor = ForegroundExecutor::new(Arc::new(dispatcher.clone()));
         let background_executor = foreground_executor.background_executor();
-        let platform = match platform_text_system.clone() {
+        let platform = match platform_text_system {
             Some(ts) => TestPlatform::with_text_system(foreground_executor.clone(), ts),
             None => TestPlatform::new(foreground_executor.clone()),
         };
-        let text_system = Arc::new(TextSystem::new(
-            platform_text_system.unwrap_or_else(|| platform.text_system.clone()),
-        ));
 
         let app = App::new_app(platform.clone(), asset_source);
         app.borrow_mut().mode = GpuiMode::test();
@@ -86,9 +80,7 @@ impl TestApp {
             app,
             platform,
             background_executor,
-            foreground_executor,
             dispatcher,
-            text_system,
         }
     }
 

@@ -179,8 +179,6 @@ pub enum Bias {
     Right,
 }
 
-impl Bias {}
-
 /// A B+ tree in which each leaf node contains `Item`s of type `T` and a `Summary`s for each `Item`.
 /// Each internal node contains a `Summary` of the items in its subtree.
 ///

@@ -488,10 +488,7 @@ impl RenderOnce for Dialog {
 pub(crate) mod tests {
     use super::*;
     use gpui::{Context, Render, point};
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+    use std::{cell::Cell, rc::Rc};
 
     /// Whether a dialog is shown, kept by the application as the window's
     /// root does.
@@ -566,23 +563,25 @@ pub(crate) mod tests {
                     gpui::red(),
                     self.background_clicks.clone(),
                 ))
-                .children(self.dialog.show(
-                    Dialog::new(cx)
-                        .backdrop(
-                            div()
-                                .debug_selector(|| "backdrop".into())
-                                .absolute()
-                                .size_full()
-                                .bg(gpui::blue())
-                                .occlude(),
-                        )
-                        .popup(DialogPopup::new().size(px(200.)).child(clicking_popover(
-                            "inner",
-                            "inner-popover",
-                            gpui::green(),
-                            self.inner_clicks.clone(),
-                        ))),
-                ))
+                .children(
+                    self.dialog.show(
+                        Dialog::new(cx)
+                            .backdrop(
+                                div()
+                                    .debug_selector(|| "backdrop".into())
+                                    .absolute()
+                                    .size_full()
+                                    .bg(gpui::blue())
+                                    .occlude(),
+                            )
+                            .popup(DialogPopup::new().size(px(200.)).child(clicking_popover(
+                                "inner",
+                                "inner-popover",
+                                gpui::green(),
+                                self.inner_clicks.clone(),
+                            ))),
+                    ),
+                )
         }
     }
 
@@ -618,7 +617,7 @@ pub(crate) mod tests {
             .debug_bounds("background-popover")
             .expect("the background popover opens");
 
-        cx.update(|window, cx| dialog.open(window));
+        cx.update(|window, _| dialog.open(window));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         assert!(dialog.is_open());
         let backdrop = cx.debug_bounds("backdrop").unwrap();
@@ -714,17 +713,19 @@ pub(crate) mod tests {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
                 let attempts = self.attempts.clone();
                 let button_focus = self.button_focus.clone();
-                div().children(self.handle.show(Dialog::new(cx)
-                    .focus_handle(self.focus.clone())
-                    .on_cancel(move |_, _, _| {
-                        attempts.set(attempts.get() + 1);
-                        attempts.get() > 1
-                    })
-                    .popup(
-                        DialogClose::new().trigger(move |button| {
-                            button.size(px(100.)).track_focus(&button_focus)
-                        }),
-                    )))
+                div().children(
+                    self.handle.show(
+                        Dialog::new(cx)
+                            .focus_handle(self.focus.clone())
+                            .on_cancel(move |_, _, _| {
+                                attempts.set(attempts.get() + 1);
+                                attempts.get() > 1
+                            })
+                            .popup(DialogClose::new().trigger(move |button| {
+                                button.size(px(100.)).track_focus(&button_focus)
+                            })),
+                    ),
+                )
             }
         }
 
@@ -826,11 +827,13 @@ pub(crate) mod tests {
         struct Harness(Shown);
         impl Render for Harness {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-                div().children(self.0.show(
-                    Dialog::new(cx)
-                        .backdrop(div().absolute().size_full())
-                        .popup(DialogPopup::new().size(px(100.))),
-                ))
+                div().children(
+                    self.0.show(
+                        Dialog::new(cx)
+                            .backdrop(div().absolute().size_full())
+                            .popup(DialogPopup::new().size(px(100.))),
+                    ),
+                )
             }
         }
 

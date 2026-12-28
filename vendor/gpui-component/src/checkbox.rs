@@ -100,8 +100,6 @@ impl Disableable for Checkbox {
     }
 }
 
-impl crate::FocusableExt for Checkbox {}
-
 impl Selectable for Checkbox {
     fn selected(self, selected: bool) -> Self {
         self.checked(selected)

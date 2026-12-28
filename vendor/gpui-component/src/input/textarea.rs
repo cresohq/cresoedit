@@ -109,8 +109,3 @@ impl RenderOnce for Textarea {
         self.into_input()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-}

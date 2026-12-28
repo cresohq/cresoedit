@@ -201,9 +201,6 @@ impl<E: ParentElement> ParentElement for SpringAnimationElement<E> {
     }
 }
 
-impl<E> SpringAnimationElement<E> {
-}
-
 impl<E: ParentElement> ParentElement for AnimationElement<E> {
     fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
         let Some(element) = &mut self.element else {
@@ -212,9 +209,6 @@ impl<E: ParentElement> ParentElement for AnimationElement<E> {
 
         element.extend(elements);
     }
-}
-
-impl<E> AnimationElement<E> {
 }
 
 struct AnimationState {

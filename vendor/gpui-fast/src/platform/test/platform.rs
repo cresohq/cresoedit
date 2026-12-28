@@ -1,10 +1,10 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    ActivityGuard, AnyWindowHandle, ClipboardItem, CursorStyle, DummyKeyboardMapper,
-    ForegroundExecutor, Keymap, OwnedMenu, Platform, PlatformDisplay, PlatformHeadlessRenderer,
-    PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem, PromptButton, SharedString,
-    SystemNotification, SystemNotificationResponse, Task, TestDisplay, TestWindow, ThermalState,
-    WindowAppearance, WindowParams,
+    AnyWindowHandle, ClipboardItem, CursorStyle, DummyKeyboardMapper, ForegroundExecutor, Keymap,
+    OwnedMenu, Platform, PlatformDisplay, PlatformHeadlessRenderer, PlatformKeyboardLayout,
+    PlatformKeyboardMapper, PlatformTextSystem, SharedString, SystemNotification,
+    SystemNotificationResponse, Task, TestDisplay, TestWindow, ThermalState, WindowAppearance,
+    WindowParams,
 };
 #[cfg(any(test, feature = "test-support"))]
 use crate::{DisplayId, NoopTextSystem, PathPromptOptions};
@@ -17,10 +17,7 @@ use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::{Rc, Weak},
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -34,10 +31,6 @@ pub(crate) struct TestPlatform {
     displays_changed_callback: RefCell<Option<Box<dyn FnMut()>>>,
     pub(crate) active_cursor: Mutex<CursorStyle>,
     current_clipboard_item: Mutex<Option<ClipboardItem>>,
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    current_primary_item: Mutex<Option<ClipboardItem>>,
-    #[cfg(target_os = "macos")]
-    current_find_pasteboard_item: Mutex<Option<ClipboardItem>>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) prompts: RefCell<TestPrompts>,
     pub(crate) opened_url: RefCell<Option<String>>,
@@ -48,21 +41,10 @@ pub(crate) struct TestPlatform {
     pub(crate) fast_thermal_state_queries: Cell<usize>,
     pub(crate) expect_restart:
         RefCell<Option<oneshot::Sender<(Option<PathBuf>, Vec<std::ffi::OsString>)>>>,
-    idle_sleep_prevention_count: Arc<AtomicUsize>,
-    idle_sleep_prevention_delay: Cell<Duration>,
-    idle_sleep_prevention_fails: Cell<bool>,
     headless_renderer_factory:
         Option<Box<dyn Fn() -> anyhow::Result<Option<Box<dyn PlatformHeadlessRenderer>>>>>,
     weak: Weak<Self>,
     menus: RefCell<Vec<OwnedMenu>>,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-struct TestPrompt {
-    msg: String,
-    detail: Option<String>,
-    answers: Vec<String>,
-    tx: oneshot::Sender<usize>,
 }
 
 #[derive(Default)]
@@ -77,8 +59,8 @@ pub(crate) struct TestSystemNotifications {
 #[cfg(any(test, feature = "test-support"))]
 #[derive(Default)]
 pub(crate) struct TestPrompts {
-    multiple_choice: VecDeque<TestPrompt>,
-    new_path: VecDeque<(PathBuf, oneshot::Sender<Result<Option<PathBuf>>>)>,
+    multiple_choice: VecDeque<oneshot::Sender<usize>>,
+    new_path: VecDeque<oneshot::Sender<Result<Option<PathBuf>>>>,
     paths: VecDeque<(
         PathPromptOptions,
         oneshot::Sender<Result<Option<Vec<PathBuf>>>>,
@@ -104,19 +86,9 @@ impl TestPlatform {
         Self::with_platform(foreground_executor, text_system, None)
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn simulate_display_added(
-        &self,
-        display_id: DisplayId,
-        refresh_interval: Option<Duration>,
-    ) {
-        self.connect_display(display_id, refresh_interval);
-        self.report_displays_changed();
-    }
-
     /// Adds a display without telling App yet, as when the platform's
     /// notifications about a window arrive before those about displays.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     pub(crate) fn connect_display(
         &self,
         display_id: DisplayId,
@@ -187,13 +159,6 @@ impl TestPlatform {
             active_window: Default::default(),
             expect_restart: Default::default(),
             current_clipboard_item: Mutex::new(None),
-            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            current_primary_item: Mutex::new(None),
-            #[cfg(target_os = "macos")]
-            current_find_pasteboard_item: Mutex::new(None),
-            idle_sleep_prevention_count: Arc::new(AtomicUsize::new(0)),
-            idle_sleep_prevention_delay: Cell::new(Duration::ZERO),
-            idle_sleep_prevention_fails: Cell::new(false),
             weak: weak.clone(),
             opened_url: Default::default(),
             opened_path: Default::default(),
@@ -202,20 +167,6 @@ impl TestPlatform {
             headless_renderer_factory,
             menus: Default::default(),
         })
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn simulate_new_path_selection(
-        &self,
-        select_path: impl FnOnce(&std::path::Path) -> Option<std::path::PathBuf>,
-    ) {
-        let (path, tx) = self
-            .prompts
-            .borrow_mut()
-            .new_path
-            .pop_front()
-            .expect("no pending new path prompt");
-        tx.send(Ok(select_path(&path))).ok();
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -247,59 +198,11 @@ impl TestPlatform {
         !self.prompts.borrow().paths.is_empty()
     }
 
+    /// Keeps the prompt open, as nothing answers it.
     #[cfg(any(test, feature = "test-support"))]
-    #[track_caller]
-    pub(crate) fn simulate_prompt_answer(&self, response: &str) {
-        let prompt = self
-            .prompts
-            .borrow_mut()
-            .multiple_choice
-            .pop_front()
-            .expect("no pending multiple choice prompt");
-        let Some(ix) = prompt.answers.iter().position(|a| a == response) else {
-            panic!(
-                "PROMPT: {}\n{:?}\n{:?}\nCannot respond with {}",
-                prompt.msg, prompt.detail, prompt.answers, response
-            )
-        };
-        prompt.tx.send(ix).ok();
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn has_pending_prompt(&self) -> bool {
-        !self.prompts.borrow().multiple_choice.is_empty()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn pending_prompt(&self) -> Option<(String, String)> {
-        let prompts = self.prompts.borrow();
-        let prompt = prompts.multiple_choice.front()?;
-        Some((
-            prompt.msg.clone(),
-            prompt.detail.clone().unwrap_or_default(),
-        ))
-    }
-
-    /// Queues the prompt so a test can later inspect or answer it through
-    /// [`Self::pending_prompt`] and [`Self::simulate_prompt_answer`].
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn prompt(
-        &self,
-        msg: &str,
-        detail: Option<&str>,
-        answers: &[PromptButton],
-    ) -> oneshot::Receiver<usize> {
+    pub(crate) fn prompt(&self) -> oneshot::Receiver<usize> {
         let (tx, rx) = oneshot::channel();
-        let answers: Vec<String> = answers.iter().map(|s| s.label().to_string()).collect();
-        self.prompts
-            .borrow_mut()
-            .multiple_choice
-            .push_back(TestPrompt {
-                msg: msg.to_string(),
-                detail: detail.map(|s| s.to_string()),
-                answers,
-                tx,
-            });
+        self.prompts.borrow_mut().multiple_choice.push_back(tx);
         rx
     }
 
@@ -307,12 +210,7 @@ impl TestPlatform {
     /// for later inspection; dropping the sender immediately cancels the
     /// returned receiver instead of leaving it pending indefinitely.
     #[cfg(not(any(test, feature = "test-support")))]
-    pub(crate) fn prompt(
-        &self,
-        _msg: &str,
-        _detail: Option<&str>,
-        _answers: &[PromptButton],
-    ) -> oneshot::Receiver<usize> {
+    pub(crate) fn prompt(&self) -> oneshot::Receiver<usize> {
         oneshot::channel().1
     }
 
@@ -336,26 +234,6 @@ impl TestPlatform {
                 }
             })
             .detach();
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn did_prompt_for_new_path(&self) -> bool {
-        !self.prompts.borrow().new_path.is_empty()
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn active_idle_sleep_preventions(&self) -> usize {
-        self.idle_sleep_prevention_count.load(Ordering::SeqCst)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn set_idle_sleep_prevention_delay(&self, delay: Duration) {
-        self.idle_sleep_prevention_delay.set(delay);
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn set_idle_sleep_prevention_fails(&self, fails: bool) {
-        self.idle_sleep_prevention_fails.set(fails);
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -532,19 +410,15 @@ impl Platform for TestPlatform {
         oneshot::channel().1
     }
 
-    /// Queues the prompt so a test can later answer it through
-    /// [`Self::simulate_new_path_selection`].
+    /// Keeps the prompt open, as nothing answers it.
     #[cfg(any(test, feature = "test-support"))]
     fn prompt_for_new_path(
         &self,
-        directory: &std::path::Path,
+        _directory: &std::path::Path,
         _suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<std::path::PathBuf>>> {
         let (tx, rx) = oneshot::channel();
-        self.prompts
-            .borrow_mut()
-            .new_path
-            .push_back((directory.to_path_buf(), tx));
+        self.prompts.borrow_mut().new_path.push_back(tx);
         rx
     }
 

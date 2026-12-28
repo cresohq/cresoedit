@@ -775,9 +775,7 @@ impl Theme {
 mod tests {
     use gpui::{linear_color_stop, linear_gradient, px};
 
-    use crate::{
-        ColorName, Colorize as _, Theme, ThemeConfig, ThemeMode, ThemeSet, try_parse_color,
-    };
+    use crate::{ColorName, Theme, ThemeConfig, ThemeMode, ThemeSet, try_parse_color};
 
     #[test]
     fn test_legacy_config_without_semantic_tokens_is_unchanged() {

@@ -1,7 +1,5 @@
 // Modified by Longbridge for gpui-fast.
 #[cfg(feature = "profiler")]
-use crate::DebugFrameOverlayMode;
-#[cfg(feature = "profiler")]
 use crate::profiler;
 use crate::subscription::SingleSubscriberSet;
 use crate::taffy::TaffyLayoutEngine;
@@ -307,8 +305,6 @@ pub(crate) struct WindowFocusEvent {
     pub(crate) previous_focus_path: SmallVec<[FocusId; 8]>,
     pub(crate) current_focus_path: SmallVec<[FocusId; 8]>,
 }
-
-impl WindowFocusEvent {}
 
 slotmap::new_key_type! {
     /// A globally unique identifier for a focusable element.
@@ -1595,8 +1591,6 @@ pub struct Window {
     /// The hitbox that has captured the pointer, if any.
     /// While captured, mouse events route to this hitbox regardless of hit testing.
     pub(crate) captured_hitbox: Option<HitboxId>,
-    #[cfg(feature = "profiler")]
-    debug_frame_overlay: crate::debug_overlay::DebugFrameOverlay,
     pub(crate) a11y: A11y,
 }
 
@@ -2740,8 +2734,6 @@ impl Window {
             prompt: None,
             client_inset: None,
             captured_hitbox: None,
-            #[cfg(feature = "profiler")]
-            debug_frame_overlay: crate::debug_overlay::DebugFrameOverlay::new(),
             a11y: {
                 let mut a11y = A11y::new(
                     a11y_active_flag,
@@ -4029,16 +4021,6 @@ impl Window {
                 self.glyph_cache.clear();
             }
             self.draw_roots(cx);
-            #[cfg(feature = "profiler")]
-            {
-                let viewport_size = self.viewport_size;
-                let scale_factor = self.scale_factor();
-                self.debug_frame_overlay.paint(
-                    &mut self.next_frame.scene,
-                    viewport_size,
-                    scale_factor,
-                );
-            }
         }
         self.dirty_views.clear();
         self.next_frame.window_active = self.active.get();
@@ -4161,10 +4143,8 @@ impl Window {
         {
             self.window_profiler
                 .set_refresh_interval(self.refresh_interval(cx));
-            let draw_duration = self
-                .window_profiler
+            self.window_profiler
                 .end_draw(frame_dirty.dirty_at, frame_dirty.invalidations);
-            self.debug_frame_overlay.record_frame(draw_duration);
         }
 
         // Exit the scope to obtain the arena-clear token this draw owes; the
@@ -7111,7 +7091,7 @@ impl Window {
         {
             for listener in &global_listeners {
                 #[cfg(feature = "profiler")]
-                self.window_profiler.begin_action_handler(action, cx);
+                self.window_profiler.begin_action_handler(action);
                 listener(action.as_any(), DispatchPhase::Capture, cx);
                 #[cfg(feature = "profiler")]
                 self.window_profiler.end_action_handler();
@@ -7145,7 +7125,7 @@ impl Window {
                 let any_action = action.as_any();
                 if action_type == any_action.type_id() {
                     #[cfg(feature = "profiler")]
-                    self.window_profiler.begin_action_handler(action, cx);
+                    self.window_profiler.begin_action_handler(action);
                     listener(any_action, DispatchPhase::Capture, self, cx);
                     #[cfg(feature = "profiler")]
                     self.window_profiler.end_action_handler();
@@ -7169,7 +7149,7 @@ impl Window {
                 if action_type == any_action.type_id() {
                     cx.propagate_event = false; // Actions stop propagation by default during the bubble phase
                     #[cfg(feature = "profiler")]
-                    self.window_profiler.begin_action_handler(action, cx);
+                    self.window_profiler.begin_action_handler(action);
                     listener(any_action, DispatchPhase::Bubble, self, cx);
                     #[cfg(feature = "profiler")]
                     self.window_profiler.end_action_handler();
@@ -7190,7 +7170,7 @@ impl Window {
                 cx.propagate_event = false; // Actions stop propagation by default during the bubble phase
 
                 #[cfg(feature = "profiler")]
-                self.window_profiler.begin_action_handler(action, cx);
+                self.window_profiler.begin_action_handler(action);
                 listener(action.as_any(), DispatchPhase::Bubble, cx);
                 #[cfg(feature = "profiler")]
                 self.window_profiler.end_action_handler();
@@ -7799,8 +7779,6 @@ pub enum ElementId {
     /// A byte array ID (used for text-anchors)
     OpaqueId([u8; 20]),
 }
-
-impl ElementId {}
 
 impl Display for ElementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

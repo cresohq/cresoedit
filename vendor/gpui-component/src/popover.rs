@@ -188,8 +188,8 @@ impl RenderOnce for Popover {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{button::Button, h_flex, theme::Theme};
-    use gpui::{Bounds, Context, MouseButton, Pixels, Point, Render, div, point, px, size};
+    use crate::{button::Button, theme::Theme};
+    use gpui::{Bounds, Context, Pixels, Point, Render, div, point, px};
     use gpui_base::Popup as BasePopup;
     use std::{cell::RefCell, rc::Rc};
 

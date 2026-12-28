@@ -47,16 +47,6 @@ impl SelectionGeometry {
         self.runs.clear();
     }
 
-    /// Where each painted run of `side`'s line `line_ix` sits.
-    #[cfg(test)]
-    pub fn run_bounds(&self, side: DiffSide, line_ix: usize) -> Vec<Bounds<Pixels>> {
-        self.runs
-            .iter()
-            .filter(|run| run.side == side && run.line_ix == line_ix)
-            .map(|run| run.bounds)
-            .collect()
-    }
-
     /// The widest painted source line, measured from its first text run.
     pub fn painted_width(&self) -> Pixels {
         self.runs

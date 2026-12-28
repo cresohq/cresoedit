@@ -171,7 +171,6 @@ version = "0.1.24"
 features = [
     "font-kit",
     "wayland",
-    "runtime_shaders",
     "x11",
 ]
 default-features = false
@@ -272,10 +271,7 @@ version = "0.6.2"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies.gpui_apple]
 version = "0.1.24"
-features = [
-    "font-kit",
-    "runtime_shaders",
-]
+features = ["font-kit"]
 package = "gpui-fast-apple"
 
 [target.'cfg(target_os = "windows")'.dependencies.raw-window-handle]

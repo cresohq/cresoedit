@@ -450,8 +450,6 @@ where
 
 pub struct Deferred<F: FnOnce()>(Option<F>);
 
-impl<F: FnOnce()> Deferred<F> {}
-
 impl<F: FnOnce()> Drop for Deferred<F> {
     fn drop(&mut self) {
         if let Some(f) = self.0.take() {

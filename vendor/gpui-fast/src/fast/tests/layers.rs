@@ -2833,16 +2833,16 @@ mod decisions {
 /// Tests of which scroll containers get a layer and for how long (M4).
 mod policies {
     use super::decisions::{
-        LayerPage, decision, frame_after, page, promote, scroll, scroll_and, scroller_id, viewport,
+        LayerPage, decision, frame_after, page, promote, scroll, scroll_and, scroller_id,
     };
     use super::invalidation::{draw, with_window};
     use crate::fast::layers::policy::Decision;
     use crate::{
-        AnyElement, AnyWindowHandle, DevicePixels, GlobalElementId, InteractiveElement as _,
-        IntoElement, ParentElement as _, Styled as _, TestAppContext, WindowHandle, anchored,
-        canvas, deferred, div, point, px, size,
+        AnyElement, AnyWindowHandle, GlobalElementId, InteractiveElement as _, IntoElement,
+        ParentElement as _, Styled as _, TestAppContext, WindowHandle, anchored, canvas, deferred,
+        div, point, px, size,
     };
-    use std::{cell::RefCell, ops::Range, rc::Rc};
+    use std::{ops::Range, rc::Rc};
 
     /// Puts `extra` at the top of the page's scroll container.
     fn with_extra(

@@ -17,8 +17,6 @@ mod unavailable {
     #[derive(Clone)]
     pub(crate) enum GraphicsSession {}
 
-    impl GraphicsSession {}
-
     pub(crate) enum GraphicsRenderer {}
 
     impl GraphicsRenderer {

@@ -152,7 +152,7 @@ impl<E: Element> Element for A11yDisabled<E> {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use gpui::{AppContext as _, Context, IntoElement, Render, RenderOnce, TestAppContext, canvas};
+    use gpui::{Context, IntoElement, Render, RenderOnce, TestAppContext, canvas};
 
     use super::*;
     use crate::{Button, Checkbox, Switch};

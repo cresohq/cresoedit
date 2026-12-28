@@ -44,7 +44,6 @@ headless-renderer = [
     "gpui/headless-renderer",
     "gpui_platform_apple/headless-renderer",
 ]
-runtime_shaders = ["gpui_platform_apple/runtime_shaders"]
 test-support = [
     "gpui/test-support",
     "headless-renderer",

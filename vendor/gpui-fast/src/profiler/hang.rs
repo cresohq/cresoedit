@@ -166,8 +166,6 @@ pub enum HangTrigger {
     BlockingWork,
 }
 
-impl HangTrigger {}
-
 impl HangDetector {
     /// Creates a detector reporting single events at or above `threshold`,
     /// late frames, and blocking work of at least `frame_budget` (see

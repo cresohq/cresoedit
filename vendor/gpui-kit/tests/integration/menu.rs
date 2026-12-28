@@ -4,16 +4,14 @@ use gpui_kit::component::{
     input::{Copy, Input, InputState, SelectAll, Textarea, TextareaState},
     menu::{DropdownMenu, PopupMenu, PopupMenuItem},
     native_menu::NativeMenu,
-    text::{TextView, TextViewState},
 };
-use gpui_kit::test::{ClickOptions, TestAppContextExt, TestSupportExt, TestWindowExt};
+use gpui_kit::test::{TestAppContextExt, TestSupportExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable as _,
-    InputEvent, KeyDownEvent, KeyUpEvent, Keystroke, LongPressEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, SharedString, TestAppContext,
-    TouchPhase, Window, WindowHandle, actions, base::Root, div, point, prelude::*, px, size,
+    AnyWindowHandle, AppContext, Context, Entity, Focusable as _, InputEvent, KeyDownEvent,
+    KeyUpEvent, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    Point, ScrollDelta, TestAppContext, Window, actions, div, point, prelude::*, px, size,
 };
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::time::Duration;
 
 actions!(menu_test, [Save, Unavailable]);
 

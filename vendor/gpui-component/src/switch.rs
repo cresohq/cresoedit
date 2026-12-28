@@ -1,6 +1,5 @@
 use crate::{
-    ActiveTheme, Disableable, FocusableExt, Sizable, Size, StyleSized as _, StyledExt,
-    ThemeStyled as _,
+    ActiveTheme, Disableable, Sizable, Size, StyleSized as _, StyledExt, ThemeStyled as _,
     styled::is_focus_visible,
     text::Text,
     tooltip::{ManagedTooltipExt as _, Tooltip},
@@ -133,8 +132,6 @@ impl Disableable for Switch {
         self
     }
 }
-
-impl FocusableExt for Switch {}
 
 impl RenderOnce for Switch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {

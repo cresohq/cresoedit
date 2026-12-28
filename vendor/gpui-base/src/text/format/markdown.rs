@@ -1807,7 +1807,6 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
 mod tests {
     use super::*;
     use crate::text::node::TextScript;
-    use gpui::ParentElement;
 
     #[test]
     fn parser_panic_falls_back_to_plain_text() {
@@ -3504,5 +3503,4 @@ mod tests {
         assert_eq!(document.text(), "spent $5 and $10 today\n");
         assert!(document.to_markdown().contains("spent $5 and $10 today"));
     }
-
 }

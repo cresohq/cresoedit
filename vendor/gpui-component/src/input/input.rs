@@ -139,8 +139,6 @@ impl Selectable for Input {
     }
 }
 
-impl crate::FocusableExt for Input {}
-
 impl Input {
     /// The element each atomic inline token renders as, in place of the default
     /// [`InputToken`](super::InputToken); editing and history stay
@@ -1112,9 +1110,6 @@ mod tests {
 
     #[gpui::test]
     fn clicking_input_padding_focuses_text_state(cx: &mut gpui::TestAppContext) {
-        use std::cell::Cell;
-
-        use crate::button::Button;
         use gpui::{AppContext as _, Focusable as _, Modifiers, Render, point};
 
         struct PaddingClickHarness {

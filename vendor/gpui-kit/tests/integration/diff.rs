@@ -4,14 +4,13 @@ use crate::common;
 
 use gpui_kit::component::{
     button::Button,
-    diff::{Diff, DiffFile, DiffLineRange, DiffMode, DiffSide, DiffState},
-    input::{Input, InputState},
+    diff::{Diff, DiffFile, DiffMode, DiffSide, DiffState},
 };
 use gpui_kit::test::{TestSupportExt as _, TestWindowExt as _};
 use gpui_kit::{
-    App, AppContext, Context, ElementId, Entity, Focusable as _, InputEvent as _, Modifiers,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollDelta,
-    TestAppContext, Window, WindowHandle, div, point, prelude::*, px, size,
+    App, AppContext, Context, Entity, InputEvent as _, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollDelta, TestAppContext, Window,
+    WindowHandle, div, point, prelude::*, px, size,
 };
 
 struct Review {

@@ -1,11 +1,10 @@
 use crate::common;
 
-use gpui_kit::base::Slider as BaseSlider;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
-use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::test::{TestEventExt, TestWindowExt};
 use gpui_kit::{
-    AppContext, Context, Entity, MouseButton, Role, Subscription, TestAppContext, Window, div,
-    point, prelude::*, px, size,
+    AppContext, Context, Entity, MouseButton, Subscription, TestAppContext, Window, div, point,
+    prelude::*, px, size,
 };
 use std::{cell::RefCell, rc::Rc};
 

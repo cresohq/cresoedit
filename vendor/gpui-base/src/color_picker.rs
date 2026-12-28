@@ -223,9 +223,9 @@ impl ColorPickerState {
             focus_handle: cx.focus_handle(),
             value: None,
             preview: None,
-hex_input,
+            hex_input,
             sliders,
-_subscriptions: subscriptions,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -364,7 +364,7 @@ impl Render for ColorPickerState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Element as _, TestAppContext, accesskit, hsla, px};
+    use gpui::{TestAppContext, hsla};
     use std::{cell::RefCell, rc::Rc};
 
     #[test]
@@ -434,7 +434,10 @@ mod tests {
         });
 
         state.read_with(cx, |state, _| {
-            assert_eq!(state.displayed_color().map(hex_string).as_deref(), Some("#00FF00"));
+            assert_eq!(
+                state.displayed_color().map(hex_string).as_deref(),
+                Some("#00FF00")
+            );
         });
     }
 
@@ -488,9 +491,7 @@ mod tests {
         let (state, cx) = state(cx);
 
         let committed = cx.update(|window, cx| {
-            state.update(cx, |state, cx| {
-                state.commit_hex("#ff0000", window, cx)
-            })
+            state.update(cx, |state, cx| state.commit_hex("#ff0000", window, cx))
         });
 
         state.read_with(cx, |state, _| {
@@ -498,5 +499,4 @@ mod tests {
             assert_eq!(state.displayed_color(), committed);
         });
     }
-
 }

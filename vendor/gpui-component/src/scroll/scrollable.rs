@@ -331,18 +331,6 @@ mod tests {
         div().h(px(height)).flex_shrink_0()
     }
 
-    fn item(selector: &'static str, width: f32) -> Div {
-        div()
-            .w(px(width))
-            .h(px(20.))
-            .flex_shrink_0()
-            .debug_selector(move || selector.to_string())
-    }
-
-    fn plain_item(width: f32) -> Div {
-        div().w(px(width)).h(px(20.)).flex_shrink_0()
-    }
-
     struct FocusForm {
         nested: bool,
         overlay: Option<ScrollHandle>,

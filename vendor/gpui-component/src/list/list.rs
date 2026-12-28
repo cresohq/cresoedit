@@ -626,7 +626,7 @@ mod measurement_tests {
     #[gpui::test]
     fn scroll_bounce_list_accepts_a_reverse_wheel_during_return(cx: &mut TestAppContext) {
         cx.update(crate::init);
-        let (view, cx) = cx.add_window_view(|window, cx| {
+        let (view, cx) = cx.add_window_view(|_, cx| {
             BounceList(cx.new(|cx| ListState::new(Delegate { counts: vec![40] }, cx)))
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -784,7 +784,7 @@ mod measurement_tests {
         }
         fn render_item(
             &mut self,
-            index: IndexPath,
+            _: IndexPath,
             _: &mut Window,
             _: &mut Context<ListState<Self>>,
         ) -> Option<TestItem> {
@@ -941,7 +941,7 @@ mod measurement_tests {
     ) -> (Vec<IndexPath>, Option<IndexPath>) {
         cx.update(crate::init);
         let (view, cx) =
-            cx.add_window_view(|window, cx| ChoicesView(cx.new(|cx| ListState::new(Choices, cx))));
+            cx.add_window_view(|_, cx| ChoicesView(cx.new(|cx| ListState::new(Choices, cx))));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let list = view.read_with(cx, |view, _| view.0.clone());
         let confirmed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));

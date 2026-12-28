@@ -28,8 +28,6 @@ pub enum Axis {
     Horizontal,
 }
 
-impl Axis {}
-
 /// A trait for accessing the given unit along a certain axis.
 pub trait Along {
     /// The unit associated with this type
@@ -406,8 +404,6 @@ where
     }
 }
 
-impl<T> Size<T> where T: Clone + Debug + Default + PartialEq + Half {}
-
 impl Size<Pixels> {
     /// Scales the size by a given factor.
     ///
@@ -553,8 +549,6 @@ impl From<Size<Pixels>> for Size<AbsoluteLength> {
         }
     }
 }
-
-impl Size<Length> {}
 
 impl Size<Length> {
     /// Returns a `Size` with both width and height set to `auto`, which allows the layout engine to determine the size.
@@ -880,8 +874,6 @@ where
     }
 }
 
-impl<T> Bounds<T> where T: Add<T, Output = T> + Clone + Debug + Default + PartialEq {}
-
 impl<T> Bounds<T>
 where
     T: Add<T, Output = T> + Sub<Output = T> + Clone + Debug + Default + PartialEq,
@@ -1067,11 +1059,6 @@ impl<T: PartialOrd + Add<T, Output = T> + Sub<Output = T> + Clone + Debug + Defa
             self.union(other)
         }
     }
-}
-
-impl<T> Bounds<T> where
-    T: Add<T, Output = T> + Sub<T, Output = T> + Clone + Debug + Default + PartialEq
-{
 }
 
 impl<T, Rhs> Mul<Rhs> for Bounds<T>
@@ -1944,8 +1931,6 @@ impl Edges<AbsoluteLength> {
         }
     }
 }
-
-impl Edges<Pixels> {}
 
 impl<T> Along for Edges<T>
 where

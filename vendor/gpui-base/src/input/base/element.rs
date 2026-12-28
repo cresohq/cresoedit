@@ -5117,8 +5117,8 @@ fn has_background(runs: &[TextRun]) -> bool {
 mod tests {
     use super::*;
     use crate::input::{
-        Editor, EditorMode, EditorState, FoldRange, GutterDecoration,
-        GutterDecorationCollection, Position, RangeDecoration, Redo, TextDecoration, Undo,
+        Editor, EditorMode, EditorState, FoldRange, GutterDecoration, Position,
+        RangeDecoration, Redo, TextDecoration, Undo,
     };
     use crate::input::{InputHit, InputHitArea};
     use crate::{ScrollbarMode, ScrollbarStyles, ScrollbarTheme, Theme};

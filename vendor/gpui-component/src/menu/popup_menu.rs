@@ -1280,7 +1280,7 @@ mod tests {
         }
 
         impl Render for MenuHost {
-            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
                 div().size_full().when(self.shown, |this| {
                     this.child(
                         deferred(

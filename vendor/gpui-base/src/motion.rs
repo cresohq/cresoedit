@@ -555,9 +555,7 @@ mod tests {
         time::Duration,
     };
 
-    use gpui::{
-        Empty, IntoElement, Render, TestAppContext, VisualTestContext, WindowHandle, px, size,
-    };
+    use gpui::{Empty, IntoElement, Render, TestAppContext, WindowHandle, px, size};
 
     use super::*;
 

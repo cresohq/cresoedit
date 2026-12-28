@@ -77,7 +77,7 @@ impl Render for Picker {
 #[gpui_kit::test]
 fn list_click_confirms_as_secondary_with_the_secondary_modifier(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    let (handle, picker) = common::open_window(cx, Some(size(px(320.), px(240.))), |window, cx| {
+    let (handle, picker) = common::open_window(cx, Some(size(px(320.), px(240.))), |_, cx| {
         cx.new(|cx| Picker {
             list: cx.new(|cx| ListState::new(Choices { confirmed: vec![] }, cx)),
         })

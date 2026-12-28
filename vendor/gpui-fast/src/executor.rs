@@ -25,8 +25,6 @@ pub struct ForegroundExecutor {
     dispatcher: Arc<dyn PlatformDispatcher>,
     // CresoEdit patch: see `fast::misc::overdue_tasks`.
     overdue_tasks: Option<Arc<crate::fast::misc::overdue_tasks::OverdueTasks>>,
-    #[cfg(feature = "profiler")]
-    foreground_runnables: Option<crate::profiler::journal::ForegroundRunnableCounter>,
 }
 
 /// A thread-safe handle for spawning `Send` futures on the main thread.
@@ -277,8 +275,6 @@ impl ForegroundExecutor {
                 ),
                 dispatcher,
                 overdue_tasks: None,
-                #[cfg(feature = "profiler")]
-                foreground_runnables: None,
             };
         }
 
@@ -287,8 +283,6 @@ impl ForegroundExecutor {
             inner: platform_scheduler.foreground_executor(),
             dispatcher,
             overdue_tasks: platform_scheduler.overdue_tasks.clone(),
-            #[cfg(feature = "profiler")]
-            foreground_runnables: Some(platform_scheduler.foreground_runnable_counter()),
         }
     }
 

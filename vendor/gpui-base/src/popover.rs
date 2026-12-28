@@ -426,7 +426,7 @@ impl RenderOnce for Popover {
 mod tests {
     use super::*;
     use crate::Selectable;
-    use crate::test_frame::draw_next_frame;
+
     use gpui::{AppContext as _, Context, Render, point, px};
     use std::{cell::RefCell, rc::Rc};
 

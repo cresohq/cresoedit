@@ -13,8 +13,6 @@ use gpui_kit::{
     test::TestWindowExt,
 };
 
-use std::{cell::RefCell, rc::Rc};
-
 struct Constraints {
     input: Entity<InputState>,
     previous_focus: Option<FocusHandle>,

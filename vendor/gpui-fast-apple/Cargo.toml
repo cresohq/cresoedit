@@ -46,7 +46,6 @@ font-kit = [
     "dep:pathfinder_geometry",
 ]
 headless-renderer = ["gpui/headless-renderer"]
-runtime_shaders = []
 test-support = [
     "gpui/test-support",
     "headless-renderer",

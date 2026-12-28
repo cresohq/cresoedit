@@ -1,13 +1,9 @@
-use std::{cell::RefCell, rc::Rc};
-
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement as _, Render,
-    Styled as _, TestAppContext, VisualTestContext, Window, div, px,
+    AppContext, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    TestAppContext, VisualTestContext, Window, div, px,
 };
 
-use gpui_base::TestTextExt as _;
-
-use super::{Diff, DiffFile, DiffLinePosition, DiffSide, DiffState, document::fixture};
+use super::{Diff, DiffFile, DiffState};
 
 fn single_file(patch: &str) -> DiffFile {
     let mut files = DiffFile::parse(patch).unwrap();

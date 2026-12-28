@@ -10,10 +10,10 @@ mod tests {
         GlobalElementId, Hitbox, InspectorElementId, InteractiveElement as _, IntoElement,
         LayoutId, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels,
         Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText,
-        TestAppContext, VisualTestContext, Window, div, point, px, relative,
+        TestAppContext, VisualTestContext, Window, div, point, px,
     };
     use gpui_base::{
-        AutoScroll, TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun,
+        TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun,
     };
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
@@ -35,11 +35,6 @@ mod tests {
                 text,
                 document_order: 0,
             }
-        }
-
-        fn document_order(mut self, document_order: u64) -> Self {
-            self.document_order = document_order;
-            self
         }
     }
 

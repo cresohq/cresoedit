@@ -1,11 +1,11 @@
-pub use crate::component_traits::{Collapsible, Disableable, Selectable};
+pub use crate::component_traits::{Disableable, Selectable};
 pub use crate::sizing::{Sizable, Size, StyleSized};
 use gpui::{
     App, Bounds, BoxShadow, Corners, Edges, FocusHandle, Hsla, InteractiveElement as _,
     ParentElement, Pixels, StyleRefinement, Styled, Window, canvas, div, hsla,
     prelude::FluentBuilder as _, px,
 };
-pub use gpui_base::{FocusableExt, RoleOverride, StyledExt, h_flex, v_flex};
+pub use gpui_base::{RoleOverride, StyledExt, h_flex, v_flex};
 use std::{cell::RefCell, rc::Rc};
 
 use crate::ActiveTheme as _;
@@ -100,7 +100,7 @@ pub trait ThemeStyled: Styled + Sized {
     ///
     /// Calling this turns the ring on; gate it with `when` for the conditions
     /// that decide whether the control shows one at all — its focus state,
-    /// [`FocusableExt::focus_ring`], appearance, and so on.
+    /// appearance, and so on.
     ///
     /// The ring sits outside the element's border, so an ancestor that clips
     /// its content will cut it off — leave it a few pixels of room, or don't
@@ -133,7 +133,7 @@ impl<T: Styled + Sized> ThemeStyled for T {
     ///
     /// Calling this turns the ring on; gate it with `when` for the conditions
     /// that decide whether the control shows one at all — its focus state,
-    /// [`crate::FocusableExt::focus_ring`], appearance, and so on.
+    /// appearance, and so on.
     ///
     /// The ring sits outside the element's border, so an ancestor that clips
     /// its content will cut it off — leave it a few pixels of room, or don't
@@ -352,5 +352,3 @@ struct FocusRingSlot {
 /// ring goes, and the overlay paints it there once every item is painted.
 #[derive(Clone, Default)]
 pub(crate) struct FocusRingLayer(Rc<RefCell<FocusRingSlot>>);
-
-impl FocusRingLayer {}

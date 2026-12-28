@@ -53,7 +53,7 @@ impl Clock for SystemClock {
 
 use crate::SharedString;
 #[cfg(feature = "profiler")]
-use crate::{Action, App, WindowId};
+use crate::{Action, WindowId};
 
 #[doc(hidden)]
 #[derive(Debug, Copy, Clone)]
@@ -1056,7 +1056,7 @@ impl WindowProfiler {
     }
 
     /// Records the beginning of an action handler.
-    pub fn begin_action_handler(&mut self, action: &(dyn Action + 'static), cx: &mut App) {
+    pub fn begin_action_handler(&mut self, action: &(dyn Action + 'static)) {
         journal::begin_foreground_turn();
         let start = self.now();
         let name = actions::update_running_action(action, start);

@@ -36,19 +36,9 @@ pub trait Disableable {
     fn disabled(mut self, disabled: bool) -> Self;
 }
 
-/// A component that exposes whether its UI layer should draw a focus ring.
-///
-/// This trait carries state only. Focus-ring geometry and presentation belong
-/// to the component's visual layer.
-pub trait FocusableExt: Sized {
-}
-
-/// An element or component that exposes collapsed state.
-pub trait Collapsible {}
-
 #[cfg(test)]
 mod tests {
-    use super::{FocusableExt, Selectable};
+    use super::Selectable;
 
     /// A trigger that only knows about selection, the way every trigger did
     /// before `open` existed.

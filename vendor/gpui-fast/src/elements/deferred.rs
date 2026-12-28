@@ -82,8 +82,6 @@ impl Element for Deferred {
     }
 }
 
-impl Deferred {}
-
 #[cfg(test)]
 mod tests {
     use std::{cell::Cell, rc::Rc};

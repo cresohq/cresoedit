@@ -307,21 +307,6 @@ mod tests {
         (cx, result)
     }
 
-    /// The end thumb's size, and how far its center stands from the slider
-    /// root's left edge.
-    fn end_thumb(window: &Window, state: &Entity<SliderState>) -> (gpui::Size<Pixels>, Pixels) {
-        use gpui_base::test_support as observation;
-
-        let root = observation::find(window, &[], &("slider", state.entity_id()).into())
-            .expect("the slider root is observed");
-        let thumb = observation::find(window, &[], &("slider-thumb", 0u32).into())
-            .expect("the end thumb is observed");
-        (
-            thumb.bounds().size,
-            thumb.bounds().center().x - root.bounds().left(),
-        )
-    }
-
     // The observation helpers come from gpui-base's `test_support` module,
     // which exists only with the `test-support` feature.
     #[gpui::test]

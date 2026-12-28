@@ -20,17 +20,13 @@ fn main() {
 
 fn write_placeholder_shaders() {
     let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set"));
-    for name in ["shaders.metallib", "stitched_shaders.metal"] {
-        let path = out_dir.join(name);
-        std::fs::write(&path, [])
-            .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
-    }
+    let path = out_dir.join("stitched_shaders.metal");
+    std::fs::write(&path, [])
+        .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
 }
 
 #[cfg(target_os = "macos")]
 mod apple_build {
-    #[cfg(not(feature = "runtime_shaders"))]
-    use std::ffi::OsString;
     use std::{
         env,
         path::{Path, PathBuf},
@@ -41,10 +37,7 @@ mod apple_build {
     pub(super) fn run() {
         let header_path = generate_shader_bindings();
 
-        #[cfg(feature = "runtime_shaders")]
         emit_stitched_shaders(&header_path);
-        #[cfg(not(feature = "runtime_shaders"))]
-        compile_metal_shaders(&header_path);
     }
 
     fn generate_shader_bindings() -> PathBuf {
@@ -133,9 +126,8 @@ mod apple_build {
         PathBuf::from(root)
     }
 
-    /// To enable runtime compilation, we need to "stitch" the shaders file with the generated header
+    /// The app compiles the shaders at startup: we need to "stitch" the shaders file with the generated header
     /// so that it is self-contained.
-    #[cfg(feature = "runtime_shaders")]
     fn emit_stitched_shaders(header_path: &Path) {
         fn stitch_header(header: &Path, shader_path: &Path) -> std::io::Result<PathBuf> {
             let header_contents = std::fs::read_to_string(header)?;
@@ -151,86 +143,5 @@ mod apple_build {
         let shader_path = PathBuf::from(shader_source_path);
         stitch_header(header_path, &shader_path).unwrap();
         println!("cargo:rerun-if-changed={shader_source_path}");
-    }
-
-    #[cfg(not(feature = "runtime_shaders"))]
-    fn compile_metal_shaders(header_path: &Path) {
-        use std::process::{self, Command};
-
-        println!("cargo:rerun-if-env-changed=SDKROOT");
-        println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
-
-        // Build scripts run on the host, so the target platform must come from
-        // Cargo's environment rather than `cfg!`.
-        let target_os = env::var("CARGO_CFG_TARGET_OS")
-            .expect("Cargo sets CARGO_CFG_TARGET_OS for build scripts");
-        if target_os != "macos" {
-            println!("cargo::error=unsupported Metal shader target: target_os={target_os}");
-            process::exit(1);
-        }
-        let sdk = env::var_os("SDKROOT").unwrap_or_else(|| OsString::from("macosx"));
-
-        let shader_path = "./src/shaders.metal";
-        let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-        let air_output_path = out_dir.join("shaders.air");
-        let metallib_output_path = out_dir.join("shaders.metallib");
-        println!("cargo:rerun-if-changed={}", shader_path);
-
-        // The metal compiler records the resolved absolute path of its input
-        // unconditionally. Compile a copy staged in OUT_DIR so the recorded
-        // location is the build's canonical output directory, never the
-        // checkout (corgi rejects artifacts that embed the build path).
-        let staged_shader_path = out_dir.join("shaders.metal");
-        crate::fast_rounded_clip_shader::stage(shader_path, &staged_shader_path);
-
-        // When targeting macOS 12+, both `metal` and `metallib` also record
-        // their working directory in the metallib. Run them from OUT_DIR so
-        // that path isn't the checkout either.
-        let output = Command::new("xcrun")
-            .current_dir(&out_dir)
-            .arg("-sdk")
-            .arg(&sdk)
-            .args([
-                "metal",
-                "-gline-tables-only",
-                "-mmacosx-version-min=12.0",
-                "-MO",
-                "-c",
-            ])
-            .arg(&staged_shader_path)
-            .args(["-include", header_path.to_str().unwrap(), "-o"])
-            .arg(&air_output_path)
-            .output()
-            .unwrap();
-
-        if !output.status.success() {
-            println!(
-                "cargo::error=metal shader compilation failed:\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            process::exit(1);
-        }
-
-        let output = Command::new("xcrun")
-            .current_dir(&out_dir)
-            .arg("-sdk")
-            .arg(&sdk)
-            .arg("metallib")
-            .arg(&air_output_path)
-            .arg("-o")
-            .arg(metallib_output_path)
-            .output()
-            .unwrap();
-
-        if !output.status.success() {
-            println!(
-                "cargo::error=metallib compilation failed:\n{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            process::exit(1);
-        }
-
-        // Nothing reads the .air intermediate after this point.
-        std::fs::remove_file(&air_output_path).unwrap();
     }
 }

@@ -58,7 +58,6 @@ pub use checkbox::{
     Checkbox, CheckboxIndicator, CheckboxIndicatorStyles, CheckboxState, CheckboxStyles,
 };
 pub use color_picker::{ColorPickerEvent, ColorPickerState, HslaSliders};
-pub use component_traits::FocusableExt;
 pub use component_traits::{Disableable, Selectable};
 pub use dialog::{Dialog, DialogBackdrop, DialogClose, DialogPopup, DialogTitle};
 pub use element_ext::ElementExt;

@@ -6559,16 +6559,6 @@ mod tests {
         }
     }
 
-    fn press_at_point(position: Point<Pixels>, cx: &mut gpui::VisualTestContext) {
-        cx.simulate_event(MouseDownEvent {
-            position,
-            modifiers: gpui::Modifiers::default(),
-            button: MouseButton::Left,
-            click_count: 1,
-            first_mouse: false,
-        });
-    }
-
     /// The middle of the character at `index` of `text`, as it was painted.
     fn painted_position(text: &str, index: usize, window: &Window, cx: &App) -> Point<Pixels> {
         let state = WindowSelectionState::existing(window, cx).unwrap();

@@ -60,11 +60,6 @@ mod util;
 mod view;
 mod window;
 
-#[cfg(feature = "profiler")]
-mod debug_overlay;
-#[cfg(feature = "profiler")]
-pub use debug_overlay::*;
-
 pub mod queue;
 
 #[cfg(test)]
@@ -239,8 +234,6 @@ pub trait AppContext {
 /// Returned by [Context::reserve_entity] to later be passed to [Context::insert_entity].
 /// Allows you to obtain the [EntityId] for a entity before it is created.
 pub struct Reservation<T>(pub(crate) Slot<T>);
-
-impl<T: 'static> Reservation<T> {}
 
 /// This trait is used for the different visual contexts in GPUI that
 /// require a window to be present.

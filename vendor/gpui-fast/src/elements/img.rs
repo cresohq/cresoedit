@@ -191,8 +191,6 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
     }
 }
 
-impl Img {}
-
 impl Deref for Stateful<Img> {
     type Target = Img;
 
