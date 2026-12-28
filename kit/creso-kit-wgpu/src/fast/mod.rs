@@ -21,6 +21,7 @@ pub(crate) mod limits;
 pub(crate) mod parallel;
 pub(crate) mod pass_state;
 pub(crate) mod pipeline_cache;
+pub(crate) mod pipelines;
 pub(crate) mod rounded_clip;
 pub(crate) mod surface_config;
 pub(crate) mod synthetic_italic;
