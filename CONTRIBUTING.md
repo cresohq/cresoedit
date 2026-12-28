@@ -62,6 +62,7 @@ cargo install --locked cargo-deny --version 0.22.2
 | `creso-workbook` | Excel workbooks for the Tables extension |
 | `creso-ui` | Native GPU UI on `creso-kit`, window and workspace |
 | `creso-ui-shared` | Shared UI actions, presentation helpers, and UI state |
+| `creso-ui-chat` | The chat panel: conversation, message field, chat tabs, dictation, and the agent accounts in the settings |
 | `creso-ui-agents`, `creso-ui-extensions`, `creso-ui-git`, `creso-ui-pilot`, `creso-ui-terminal` | Agent sessions, extension views, Git and GitHub views, Pilot and Routines, and the terminal panel |
 | `creso-cli` | Agent chat in the terminal (`cresocli`), without GPUI |
 | `creso-app` | Thin binary entrypoint |

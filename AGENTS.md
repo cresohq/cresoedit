@@ -37,7 +37,8 @@ Library crates (no UI):
 - `creso-update`: in-app updates of the Linux packages and of the `cresocli` command (macOS app updates: Sparkle in `creso-ui`).
 
 UI and programs:
-- `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, extensions, Git, Pilot, terminal.
+- `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, chat panel, extensions, Git, Pilot, terminal.
+- `creso-ui-chat`: the chat panel. Its logic is written on `Chat`, which is any workspace that implements `ChatHost` (`src/host.rs`): what the chat needs from the window becomes a method there, never the workspace itself. `creso-ui/src/chat_host.rs` implements it, and the rest of `creso-ui` reaches the chat through `chat()` and `with_chat()`.
 - `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`.
 - `creso-app`: thin binary entrypoint (`cresoedit`).
 
@@ -93,7 +94,7 @@ The engine (`creso-kit-engine`) reuses a view from the last frame unless somethi
 - **Do not `update` entities while drawing** (in `render`, row builders, element callbacks) unless the entity is the view being built. An update while the window draws counts as a write, and every other subtree that read the entity is rebuilt. Use `read` where no `Context<T>` is needed, and build listeners from a `WeakEntity` instead of `cx.listener`.
 - **Mutations in a render without `cx.notify()` are invisible to retained views** that were not rebuilt in that frame. Notify when render-time state changes what other views show.
 - **`.cached(style)` needs a definite slot:** use it when the outer size is known from the style (fixed width/height or `flex_1` in a sized parent). The cached view's root must fill the slot itself (`size_full()`/`w_full()`). Under a cached ancestor, a dirty child view must also be cached, or the ancestor is rebuilt instead of spliced.
-- **A `list`/`uniform_list` only reuses its painted rows** while the view that renders it is notified by nothing but the scroll. Keep timers, inputs, and other changing state out of that view (see `agent_panel/conversation/timeline.rs`, `ElapsedClock` in `agent_panel/surface.rs`).
+- **A `list`/`uniform_list` only reuses its painted rows** while the view that renders it is notified by nothing but the scroll. Keep timers, inputs, and other changing state out of that view (see `conversation/timeline.rs`, `ElapsedClock` in `surface.rs` of `creso-ui-chat`).
 - **Measure with real events:** a frame drawn after `Window::refresh()` bypasses all retained views and scroll layers. Count renders with `RUST_LOG=creso_render=trace` in debug builds (`docs/performance.md`).
 
 ### 3.3 New features: free when unused, configurable
