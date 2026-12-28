@@ -40,9 +40,6 @@ proc-macro = true
 name = "icon_named_numeric"
 path = "tests/icon_named_numeric.rs"
 
-[dependencies.proc-macro-crate]
-version = "3.5"
-
 [dependencies.proc-macro2]
 version = "1.0"
 

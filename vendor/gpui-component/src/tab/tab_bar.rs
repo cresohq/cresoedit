@@ -136,13 +136,6 @@ impl TabBar {
         self
     }
 
-    /// Show the menu button only while the tabs do not fit in the bar. The
-    /// dock uses this so tab groups that fit look as before.
-    pub(crate) fn menu_when_overflowing(mut self) -> Self {
-        self.menu_when_overflowing = true;
-        self
-    }
-
     /// Set the maximum width of each tab. Labels longer than this width are
     /// truncated with an ellipsis. Does not apply to icon-only tabs. The
     /// overflow menu still shows the full label.

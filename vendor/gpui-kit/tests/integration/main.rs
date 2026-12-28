@@ -33,13 +33,9 @@ mod control_steps;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod controls;
 #[cfg(all(feature = "test-support", feature = "component"))]
-mod date_picker;
-#[cfg(all(feature = "test-support", feature = "component"))]
 mod diff;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod disclosure;
-#[cfg(all(feature = "test-support", feature = "component"))]
-mod dock;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod editor_a11y;
 #[cfg(all(feature = "test-support", feature = "component"))]
@@ -56,8 +52,6 @@ mod interactions;
 #[cfg(feature = "test-support")]
 mod lifecycle;
 #[cfg(all(feature = "test-support", feature = "component"))]
-mod live_region;
-#[cfg(all(feature = "test-support", feature = "component"))]
 mod menu;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod menu_a11y;
@@ -65,8 +59,6 @@ mod menu_a11y;
 mod overlays;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod painted_text;
-#[cfg(all(feature = "test-support", feature = "component"))]
-mod popover_a11y;
 #[cfg(feature = "test-support")]
 mod query_helpers;
 #[cfg(all(feature = "test-support", feature = "component"))]

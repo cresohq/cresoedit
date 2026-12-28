@@ -74,18 +74,10 @@ mod always {
 #[cfg(feature = "component")]
 mod component {
     use gpui_kit::component::button::*;
-    use gpui_kit::component::plot::{IntoPlot, Plot};
     use gpui_kit::component::{ActiveTheme, Root, Size};
     use gpui_kit::*;
 
     type Sizing = Size;
-
-    #[derive(IntoPlot)]
-    struct DerivedPlot;
-
-    impl Plot for DerivedPlot {
-        fn paint(&mut self, _: Bounds<Pixels>, _: &mut Window, _: &mut App) {}
-    }
 
     fn theme(cx: &App) -> Hsla {
         cx.theme().background

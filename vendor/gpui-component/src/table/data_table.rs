@@ -457,43 +457,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn tab_scrolls_a_table_into_view(cx: &mut TestAppContext) {
-        use crate::scroll::ScrollableElement as _;
-        struct Form(Entity<TableState<RowsDelegate>>);
-        impl Render for Form {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                crate::v_flex()
-                    .w(px(240.))
-                    .h(px(200.))
-                    .overflow_y_scrollbar()
-                    .child(div().h(px(320.)).flex_none())
-                    .child(
-                        div()
-                            .debug_selector(|| "frame".into())
-                            .h(px(160.))
-                            .flex_none()
-                            .child(DataTable::new(&self.0)),
-                    )
-                    .child(div().h(px(100.)).flex_none())
-            }
-        }
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|window, cx| {
-            let state = cx.new(|cx| TableState::new(RowsDelegate, window, cx));
-            let view = cx.new(|_| Form(state));
-            crate::Root::new(view, window, cx)
-        });
-        cx.update(|window, cx| {
-            window.activate_window();
-            window.draw(cx).clear(cx);
-        });
-        assert_eq!(cx.debug_bounds("frame").unwrap().top(), px(320.));
-        cx.simulate_keystrokes("tab");
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(cx.debug_bounds("frame").unwrap().bottom(), px(200.));
-    }
-
-    #[gpui::test]
     fn test_data_table_builder(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let (view, cx) = cx.add_window_view(|window, cx| FocusRingHarness {

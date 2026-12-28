@@ -6,11 +6,10 @@ use gpui::{
     Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
     Window, canvas, ease_in_out, px, relative,
 };
+use gpui_base::plot::shape::{Arc, ArcData};
 use gpui_base::{Progress as BaseProgress, Transition, transition};
 use std::f32::consts::TAU;
 use std::time::Duration;
-
-use crate::plot::shape::{Arc, ArcData};
 
 /// A circular progress indicator element.
 #[derive(IntoElement)]

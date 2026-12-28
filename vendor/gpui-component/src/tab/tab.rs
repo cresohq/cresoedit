@@ -114,15 +114,6 @@ impl TabVariant {
         }
     }
 
-    /// The text colour of a resting tab, so a control placed inside it can
-    /// match.
-    pub(crate) fn foreground(&self, selected: bool, cx: &App) -> Hsla {
-        match selected {
-            true => self.selected(cx).fg,
-            false => self.normal(cx).fg,
-        }
-    }
-
     /// Default 0.75rem to match a dock tab bar's px_3
     pub(crate) fn inner_paddings(&self, size: Size) -> Edges<Rems> {
         let mut padding_x = match size {
