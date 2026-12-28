@@ -5,7 +5,6 @@ use super::{
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{explorer, extensions, search};
-use crate::agent_panel::{Chat, ChatContext};
 use crate::app_state::{self, AppState, SharedAgentProfiles};
 use crate::chat_host::{ChatWiring, chat_services};
 use crate::git_panel::SidebarTab;
@@ -18,6 +17,7 @@ use creso_kit::component::input::{InputEvent, InputState};
 use creso_kit::{
     AppContext, Context, Entity, FocusHandle, Subscription, UniformListScrollHandle, Window,
 };
+use creso_ui_chat::{Chat, ChatContext};
 use std::collections::{HashMap, HashSet};
 
 const fn initial_sidebar_tab(has_pending_project: bool, has_saved_projects: bool) -> SidebarTab {
@@ -252,10 +252,13 @@ impl CresoWorkspace {
         }));
         window_subscriptions.push(super::extensions::watch_inventory(window, cx));
         window_subscriptions.push(super::extensions::watch_saved_documents(window, cx));
-        window_subscriptions
-            .push(cx.observe_global::<crate::speech_models::SpeechModels>(|_this, cx| cx.notify()));
+        window_subscriptions.push(
+            cx.observe_global::<creso_ui_chat::speech_models::SpeechModels>(|_this, cx| {
+                cx.notify();
+            }),
+        );
         window_subscriptions.push(cx.observe_global::<SharedAgentProfiles>(|ws, cx| {
-            ws.with_chat(cx, crate::agent_panel::Chat::sync_shared_agent_profiles);
+            ws.with_chat(cx, creso_ui_chat::Chat::sync_shared_agent_profiles);
         }));
         window_subscriptions.push(
             cx.observe_global::<crate::environments::EnvironmentRegistry>(

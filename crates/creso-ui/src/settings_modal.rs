@@ -105,7 +105,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) speech_vocabulary_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
-    pub(crate) providers: crate::agent_panel::ProviderSettings,
+    pub(crate) providers: creso_ui_chat::ProviderSettings,
     /// Settings → Providers Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
     /// Settings → Providers custom servers: their status and the editor.
@@ -225,15 +225,15 @@ fn prepare_search(
     if saved_projects_section_visible(&query) {
         refresh_saved_project_folders(ws, false, cx);
     }
-    if crate::agent_panel::agent_provider_cards_visible(&query) {
+    if creso_ui_chat::agent_provider_cards_visible(&query) {
         crate::agent_registry::SharedCliState::ensure_all_detected(cx);
     }
-    if crate::agent_panel::codex_accounts_visible(&query) {
+    if creso_ui_chat::codex_accounts_visible(&query) {
         creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
     }
-    if crate::agent_panel::claude_settings_visible(&query) {
+    if creso_ui_chat::claude_settings_visible(&query) {
         ws.with_chat(cx, |chat, cx| {
-            crate::agent_panel::open_api_key_settings(chat, window, cx);
+            creso_ui_chat::open_api_key_settings(chat, window, cx);
         });
     }
     if ollama::section_visible(&query) {

@@ -8,13 +8,13 @@ use creso_kit::{
 };
 
 use super::CresoWorkspace;
-use crate::agent_panel::{AGENT_BAR_REMS, AgentPanelLayout};
 use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
 use crate::split_view::TAB_BAR_REMS;
 use crate::window_chrome::{
     buttons_above_modal, has_traffic_lights, left_corner, panel_strip_height, right_corner,
 };
 use crate::window_frame::{CornerRows, HeldCorners, TopRow};
+use creso_ui_chat::{AGENT_BAR_REMS, AgentPanelLayout};
 use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
 

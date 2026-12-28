@@ -361,7 +361,7 @@ impl CresoWorkspace {
             cx,
             |ws, compact, cx| {
                 if ws.config.agent_chat_tabs_compact != compact {
-                    ws.with_chat(cx, crate::agent_panel::Chat::toggle_agent_chat_tabs_compact);
+                    ws.with_chat(cx, creso_ui_chat::Chat::toggle_agent_chat_tabs_compact);
                     cx.notify();
                 }
             },

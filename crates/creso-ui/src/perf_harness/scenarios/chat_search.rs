@@ -8,7 +8,6 @@ use creso_kit::{TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile, check};
 use crate::actions::ToggleAgentFullscreen;
-use crate::agent_panel::ChatSearchTarget;
 
 /// Covers the search's typing pause.
 const SEARCH_SETTLE: Duration = Duration::from_millis(400);
@@ -93,14 +92,10 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
                 .map(|session| session.chat_id.clone())
         })
     });
-    let target = ChatSearchTarget {
-        chat_id: chat_id.unwrap_or_default(),
-        archived: false,
-        message_index: Some(0),
-    };
+    let target = chat_id.unwrap_or_default();
     harness.update_workspace(cx, |workspace, window, cx| {
         workspace.with_chat(cx, |chat, cx| {
-            crate::agent_panel::open_chat_search_hit(chat, &target, window, cx);
+            chat.open_chat_search_hit_for_perf(target, window, cx);
         });
     });
     cx.run_until_parked();
@@ -242,14 +237,10 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
         "after restoring"
     );
     // The search is still open and its hit opens the restored chat.
-    let target = ChatSearchTarget {
-        chat_id: chat_id.clone(),
-        archived: false,
-        message_index: Some(0),
-    };
+    let target = chat_id.clone();
     harness.update_workspace(cx, |workspace, window, cx| {
         workspace.with_chat(cx, |chat, cx| {
-            crate::agent_panel::open_chat_search_hit(chat, &target, window, cx);
+            chat.open_chat_search_hit_for_perf(target, window, cx);
         });
     });
     cx.run_until_parked();

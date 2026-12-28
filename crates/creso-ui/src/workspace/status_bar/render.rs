@@ -3,7 +3,6 @@ use super::{
     model::{EnvironmentBadge, GitBadges, StatusBarModel, one_line},
 };
 use crate::{
-    agent_panel::AgentStatusBadge,
     color_preview::literal_to_hsla,
     git_panel::SidebarTab,
     workspace::{StatusLevel, StatusNotice},
@@ -17,6 +16,7 @@ use creso_kit::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px, rems,
 };
+use creso_ui_chat::AgentStatusBadge;
 impl Render for StatusBarView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("status_bar");

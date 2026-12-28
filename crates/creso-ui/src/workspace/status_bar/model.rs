@@ -5,12 +5,12 @@ use creso_core::{FileDisplay, LineEnding, StatusBarItems, TextEncoding};
 use creso_kit::App;
 
 use super::super::{CresoWorkspace, StatusNotice};
-use crate::agent_panel::AgentStatusBadge;
 use crate::app_state;
 use crate::git_panel::{
     GitOperationStatus,
     status_sync::{StatusBarSyncModel, status_bar_sync_model},
 };
+use creso_ui_chat::AgentStatusBadge;
 
 #[derive(PartialEq, Eq)]
 pub(super) struct GitBadges {

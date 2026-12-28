@@ -96,11 +96,11 @@ use creso_kit::{
 };
 use creso_projects::FsSnapshot;
 
-use crate::agent_panel::AgentPanelView;
 use crate::chat_host::ChatWiring;
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::terminal_panel::TerminalView;
+use creso_ui_chat::AgentPanelView;
 pub(crate) use search::ProjectSearchInputs;
 use state::{ExplorerWorkspaceState, GitWorkspaceState, ModalWorkspaceState, SearchWorkspaceState};
 

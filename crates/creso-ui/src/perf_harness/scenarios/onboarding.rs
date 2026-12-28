@@ -94,7 +94,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
         assert_eq!(active_step(&harness, cx), Some(step));
         // The Dictation step is the first to look for downloaded models.
         let models_probed = harness.read_workspace(cx, |_, cx| {
-            cx.global::<crate::speech_models::SpeechModels>()
+            cx.global::<creso_ui_chat::speech_models::SpeechModels>()
                 .probe_started()
         });
         let at_dictation = expected

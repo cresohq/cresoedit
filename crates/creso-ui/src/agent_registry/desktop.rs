@@ -5,8 +5,8 @@ use creso_kit::App;
 use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 
 use super::AgentRegistry;
-use crate::agent_panel::AgentPanelView;
 use crate::app_state::{AppState, open_windows_with_ids};
+use creso_ui_chat::AgentPanelView;
 
 pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
     let (Some(registry), Some(app)) = (

@@ -5,7 +5,6 @@ use creso_agents::ProviderId;
 use creso_kit::{Modifiers, TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile};
-use crate::agent_panel::show_chat_tip;
 
 const TIP: &str = "agent-chat-tip";
 
@@ -62,7 +61,7 @@ fn show_tip(harness: &Harness, cx: &TestAppContext) {
         let chat = ws.chat().agent_state(cx).active_chat_id.clone();
         assert!(chat.is_some(), "no chat is open");
         ws.with_chat(cx, |ws, cx| {
-            show_chat_tip(ws, chat.unwrap_or_default(), ProviderId::Claude, None, cx);
+            ws.show_chat_tip_for_perf(chat.unwrap_or_default(), ProviderId::Claude, cx);
         });
     });
 }

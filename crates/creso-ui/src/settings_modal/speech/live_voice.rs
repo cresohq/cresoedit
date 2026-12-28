@@ -6,8 +6,8 @@ use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
 use creso_speech::VOICE_MODEL_BYTES;
 
 use crate::settings_modal::section::SettingsSection;
-use crate::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 
 pub(super) fn render_section(
     ws: &CresoWorkspace,

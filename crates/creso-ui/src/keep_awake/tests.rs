@@ -6,8 +6,8 @@ use creso_core::keep_awake::KeepAwakeMode;
 use creso_kit::{App, BorrowAppContext, TestAppContext};
 
 use super::KeepAwake;
-use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_panel::state::AgentSessionState;
 
 fn start(mode: KeepAwakeMode, cx: &TestAppContext) {
     cx.update(|cx| {

@@ -76,7 +76,7 @@ impl CresoWorkspace {
                 this.with_chat(cx, |chat, cx| chat.begin_rename_agent_chat(window, cx));
             }))
             .on_action(cx.listener(|this, _: &ArchiveAgentChat, _, cx| {
-                this.with_chat(cx, crate::agent_panel::Chat::archive_context_menu_agent_chat);
+                this.with_chat(cx, creso_ui_chat::Chat::archive_context_menu_agent_chat);
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentChatMark, _, cx| {
                 this.with_chat(cx, |chat, cx| chat.toggle_context_menu_agent_chat_mark(cx));

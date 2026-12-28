@@ -109,7 +109,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
         cx,
     );
     crate::remote_bridge::RemoteService::set_read_aloud_enabled(config.read_aloud, cx);
-    crate::live_voice::set_voice_speed(config.voice_speed, cx);
+    creso_ui_chat::live_voice::set_voice_speed(config.voice_speed, cx);
     crate::pilot::PilotHub::apply_setting(config.ai_workspace.pilot, cx);
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
     crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);

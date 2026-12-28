@@ -18,7 +18,6 @@ macro_rules! render_span {
 }
 
 mod actions;
-mod agent_panel;
 mod agent_registry;
 mod agent_setup;
 mod app_icons;
@@ -60,7 +59,6 @@ mod language_addons;
 mod language_tools;
 mod launch;
 mod live_call;
-mod live_voice;
 mod local_history;
 mod menu;
 mod minimap;
@@ -75,7 +73,6 @@ mod project_rename;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;
-mod read_aloud;
 mod remote_bridge;
 mod resize_handle;
 mod routines;
@@ -84,7 +81,6 @@ mod settings_modal;
 mod shell_command;
 mod sidebar;
 mod snippets;
-mod speech_models;
 mod split_view;
 mod ssh_remote;
 mod sticky_scroll;
@@ -98,7 +94,6 @@ mod ui_scale;
 mod unsaved_backups;
 mod updater;
 mod user_error;
-mod whisper_recognizer;
 mod workspace;
 mod workspace_profiles;
 

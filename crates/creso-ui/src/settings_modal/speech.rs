@@ -5,7 +5,6 @@ mod live_voice;
 use super::controls::setting_field;
 use super::section::setting_row_layout;
 use super::section::{SettingsSection, settings_page};
-use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
 use creso_kit::component::{
@@ -18,6 +17,7 @@ use creso_kit::{
     Window, div,
 };
 use creso_speech::SPEECH_MODELS;
+use creso_ui_chat::speech_models::{SpeechModelState, SpeechModels};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 impl CresoWorkspace {

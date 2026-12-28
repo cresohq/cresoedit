@@ -10,7 +10,7 @@ use creso_kit::{Context, TestAppContext, VisualTestContext, WeakEntity, point};
 use super::super::fixture::check;
 use super::super::fixture::{Harness, OpenFile, swipe};
 use crate::actions::ToggleAgentFullscreen;
-use crate::agent_panel::AgentPanelView;
+use creso_ui_chat::AgentPanelView;
 
 /// Longer than a window waits after the last scroll.
 const IDLE: Duration = Duration::from_secs(4);

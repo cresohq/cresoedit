@@ -232,7 +232,9 @@ impl CresoWorkspace {
             OnboardingStep::GitIdentity => git_identity::enter_step(self, window, cx),
             OnboardingStep::Extensions => extensions::enter_step(self, window, cx),
             OnboardingStep::Dictation => {
-                drop(crate::speech_models::SpeechModels::ensure_probed(cx));
+                drop(creso_ui_chat::speech_models::SpeechModels::ensure_probed(
+                    cx,
+                ));
             }
             OnboardingStep::Welcome
             | OnboardingStep::Shortcuts

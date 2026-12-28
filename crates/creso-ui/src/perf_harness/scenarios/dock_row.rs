@@ -1,7 +1,7 @@
 //! Layout checks for the top row of the agent dock (#713): on both sides, at every width and
 //! zoom, with and without window buttons, its buttons stay inside the dock, next to each other,
 //! and leave space that moves the window. The decision what fits is a sum of widths
-//! (`agent_panel/dock_row.rs`), so this also checks those sums against the real layout.
+//! (`dock_row.rs` in `creso-ui-chat`), so this also checks those sums against the real layout.
 //!
 //! These count no renders.
 

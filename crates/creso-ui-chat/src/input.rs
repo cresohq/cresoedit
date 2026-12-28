@@ -1,0 +1,671 @@
+//! Prompt composer, context attachments, and queued prompts.
+
+use std::collections::HashSet;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+
+use creso_agents::{AttachedImage, ContextAttachment, LocalSessionId, MAX_CLIPBOARD_IMAGE_BYTES};
+use creso_core::{DocumentId, copy_line};
+use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
+use creso_kit::{ClipboardEntry, ClipboardItem, Window};
+
+use super::file_mention::mention_attachment;
+use super::inline_attachments::{
+    extract_prompt_with_inline_attachments, inline_insert_padding, inline_token_for_attachment,
+    large_paste_attachment, next_inline_token_id, normalize_newlines, prefers_plain_text_paste,
+};
+use super::text_handoff::named_text_attachment;
+use crate::{Chat, ChatContext};
+use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::image_paste::ImagePasteOutcome;
+use creso_ui_shared::clipboard::{clipboard_paths, read_clipboard};
+
+use scheduled::validate_schedule;
+
+/// A copied editor selection that can be pasted as a context attachment.
+#[derive(Debug, Clone)]
+pub(super) struct CapturedEditorCopy {
+    text: String,
+    attachment: ContextAttachment,
+}
+
+mod queue;
+mod scheduled;
+
+pub(crate) use queue::QueuedPromptEdit;
+
+impl Chat {
+    /// Focuses the agent prompt composer immediately so the user can type without an extra click.
+    pub fn focus_agent_prompt_input(&self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.agent_state(cx)
+            .prompt_input
+            .clone()
+            .update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    /// Attaches one or more workspace/Finder file paths (e.g. from drag-and-drop) to the active agent.
+    pub(crate) fn attach_dropped_paths_to_agent(
+        &mut self,
+        paths: Vec<PathBuf>,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
+        {
+            self.start_selected_chat(
+                provider,
+                creso_ui_agents::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
+        }
+        let mut seen = HashSet::new();
+        let mut added = 0_usize;
+        for path in paths {
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            self.insert_inline_attachment(mention_attachment(&path), window, cx);
+            added = added.saturating_add(1);
+        }
+        if added > 0 {
+            self.set_info(tr_n!("agents.input.attached_files_to_agent_prompt", added));
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    /// Attaches an editor tab dragged onto the agent panel as a context chip.
+    pub(crate) fn attach_dropped_tab_to_agent(
+        &mut self,
+        doc_id: DocumentId,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        let Some(doc) = self.document(doc_id) else {
+            return;
+        };
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(doc.display_name()), Path::to_path_buf);
+        self.attach_dropped_paths_to_agent(vec![path], window, cx);
+    }
+
+    /// Intercepts `Copy` (`⌘C` / Edit → Copy) during the capture phase on code editors.
+    ///
+    /// When text is selected, propagates normally to `creso-kit`'s built-in selection copy and
+    /// records multi-line selections so pasting into the agent composer attaches a
+    /// `file:start-end` context chip like `⌘⇧L`.
+    ///
+    /// When nothing is selected, copies the entire active line onto the clipboard (matching
+    /// empty-selection `⌘X`) and stops propagation so `InputState::copy` does not overwrite
+    /// the clipboard with an empty string.
+    pub fn capture_editor_copy(&self, doc_id: DocumentId, cx: &mut ChatContext<'_>) {
+        let Some(editor) = self.document_editor(doc_id) else {
+            cx.propagate();
+            return;
+        };
+        if !editor.read(cx).selected_range().is_empty() {
+            cx.propagate();
+            let last_editor_copy = self.extract_multiline_editor_copy(doc_id, cx);
+            self.update_agent_state(cx, |agents| agents.last_editor_copy = last_editor_copy);
+            return;
+        }
+
+        let copied = {
+            let editor = editor.read(cx);
+            let cursor = editor.selected_range().start;
+            copy_line(editor.value().as_ref(), cursor)
+        };
+        if let Some(line) = copied {
+            self.update_agent_state(cx, |agents| agents.last_editor_copy = None);
+            cx.write_to_clipboard(ClipboardItem::new_string(line));
+            cx.notify();
+        }
+    }
+
+    fn extract_multiline_editor_copy(
+        &self,
+        doc_id: DocumentId,
+        cx: &ChatContext<'_>,
+    ) -> Option<CapturedEditorCopy> {
+        let doc = self.document(doc_id)?;
+        let state = self.document_editor(doc_id)?.read(cx);
+        let text = state.value();
+        let (line_range, excerpt) = selected_lines(text.as_ref(), state.selected_range())?;
+        let excerpt = excerpt.filter(|text| text.contains('\n'))?;
+        let (start_line, end_line) = line_range;
+        let display = doc.display_name();
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(&display), Path::to_path_buf);
+        Some(CapturedEditorCopy {
+            text: excerpt.to_owned(),
+            attachment: ContextAttachment {
+                label: format!("{display}:{start_line}-{end_line}"),
+                path,
+                line_range: Some((start_line, end_line)),
+                snippet: Some(excerpt.to_owned()),
+                image: None,
+                prompt_skill: false,
+                inline_range: None,
+            },
+        })
+    }
+
+    pub(super) fn paste_agent_clipboard(
+        &mut self,
+        local_id: LocalSessionId,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        // The textarea handles plain text, including ⌘⇧V and Ctrl+⇧V, as a normal paste.
+        if !prefers_plain_text_paste(window.modifiers().shift)
+            && let Some(item) = read_clipboard(cx)
+            && self.try_paste_agent_attachment(local_id, &item, window, cx)
+        {
+            cx.stop_propagation();
+        }
+    }
+
+    fn try_paste_agent_attachment(
+        &mut self,
+        local_id: LocalSessionId,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        let paths = clipboard_paths(item).cloned().collect::<Vec<_>>();
+        if !paths.is_empty() {
+            self.attach_dropped_paths_to_agent(paths, window, cx);
+            return true;
+        }
+
+        let Some(image) = item.entries().iter().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        }) else {
+            if self.try_paste_editor_snippet_to_agent(item, window, cx) {
+                return true;
+            }
+            return self.try_paste_large_text_as_attachment(item, window, cx);
+        };
+        let Some(supports_images) = self.agent_session(local_id, cx).map(|s| s.supports_images)
+        else {
+            return false;
+        };
+        if supports_images == Some(false) {
+            self.set_error(tr!("agents.shared.this_agent_does_not_accept_image"));
+            cx.notify();
+            return true;
+        }
+        if image.bytes.len() > MAX_CLIPBOARD_IMAGE_BYTES {
+            self.set_error(tr!("agents.input.clipboard_images_must_be_12_mib"));
+            cx.notify();
+            return true;
+        }
+        let cwd = self.bound_agent_cwd(cx);
+        let Some(paste) = AgentRegistry::begin_image_paste(&cwd, local_id, cx) else {
+            return false;
+        };
+        let image = image.bytes.clone();
+        let decode = cx
+            .background_executor()
+            .spawn(async move { AttachedImage::from_bytes(&image) });
+        // The registry resolves the paste in the chat it was pasted into, even when this window
+        // has switched projects or closed in the meantime.
+        cx.spawn(async move |workspace, cx| {
+            let decoded = decode.await;
+            let outcome = cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, cx));
+            if let ImagePasteOutcome::Failed(err) = outcome {
+                let _ = workspace.update(cx, |this, _| {
+                    this.report_error(&err);
+                });
+            }
+        })
+        .detach();
+        cx.notify();
+        true
+    }
+
+    /// Intercepts `⌘V` / `Ctrl+V` in the agent prompt composer: if the clipboard matches a
+    /// multi-line code selection copied from a CresoEdit editor, attaches it as a context chip
+    /// instead of pasting raw lines into the input box.
+    ///
+    /// `⌘⇧V` / `Ctrl+⇧V` bypasses this path (see [`Self::paste_agent_clipboard`]) so the
+    /// textarea inserts the plain clipboard text.
+    pub(crate) fn try_paste_editor_snippet_to_agent(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        let Some(pasted) = item.text() else {
+            return false;
+        };
+        let Some(captured) = self.agent_state(cx).last_editor_copy.clone() else {
+            return false;
+        };
+        if normalize_newlines(&pasted) != normalize_newlines(&captured.text) {
+            return false;
+        }
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
+        {
+            self.start_selected_chat(
+                provider,
+                creso_ui_agents::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
+        }
+        if self.active_agent_session_id(cx).is_some() {
+            let label = captured.attachment.label.clone();
+            self.insert_inline_attachment(captured.attachment, window, cx);
+            self.set_info(tr!("agents.input.attached_to_agent_prompt", label));
+            return true;
+        }
+        false
+    }
+
+    /// Turns long clipboard text pastes into an inline context chip instead of flooding the prompt.
+    ///
+    /// Pastes with more than [`super::inline_attachments::LARGE_PASTE_LINE_THRESHOLD`] lines become an attachment labeled from
+    /// the first word of the text (e.g. `@error (52 lines)`). Shorter pastes still go into the
+    /// composer. `⌘⇧V` / `Ctrl+⇧V` bypasses this via [`Self::paste_agent_clipboard`].
+    fn try_paste_large_text_as_attachment(
+        &mut self,
+        item: &ClipboardItem,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        let Some(pasted) = item.text() else {
+            return false;
+        };
+        let Some(chip) = large_paste_attachment(&pasted) else {
+            return false;
+        };
+        let label = chip.label.clone();
+        self.insert_inline_attachment(chip, window, cx);
+        self.set_info(tr!("agents.input.attached_to_agent_prompt", label));
+        true
+    }
+
+    /// Sends the current prompt input to `local_id`, or queues it if the agent is currently busy.
+    /// With `steer`, a queued prompt goes into the running turn when the agent can take it.
+    pub(crate) fn send_agent_prompt(
+        &mut self,
+        local_id: LocalSessionId,
+        steer: bool,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        if self
+            .agent_session(local_id, cx)
+            .is_some_and(super::AgentSessionState::send_blocked)
+        {
+            return;
+        }
+        if self.defer_send_until_local_transcript(local_id, cx) {
+            return;
+        }
+        let input_entity = self.agent_state(cx).prompt_input.clone();
+        let content = input_entity.read(cx).content();
+        let Some((prompt, attachments)) = self.agent_session(local_id, cx).and_then(|session| {
+            let (prompt, attachments) = extract_prompt_with_inline_attachments(
+                &content,
+                &self.agent_state(cx).inline_attachments,
+                &session.attachments,
+            );
+            if prompt.is_empty() && attachments.is_empty() {
+                None
+            } else {
+                Some((prompt, attachments))
+            }
+        }) else {
+            return;
+        };
+
+        let schedule_open = self.config().planned_messages_enabled
+            && self.agent_state(cx).schedule_picker.is_some();
+        let Ok(scheduled_for) =
+            validate_schedule(schedule_open, || self.agent_schedule_send_at(cx))
+        else {
+            self.set_info(tr!("agents.input.enter_a_valid_hour_0_23"));
+            cx.notify();
+            return;
+        };
+        let local_id = self.ensure_agent_session_connected(local_id, cx);
+        if self
+            .agent_session(local_id, cx)
+            .is_none_or(|session| !session.hub_connected)
+        {
+            cx.notify();
+            return;
+        }
+
+        // A pending Cursor plan keeps `WaitingForApproval` (busy). Without dismissing it first,
+        // Enter only enqueues the prompt and `dispatch_next_queued_prompt` never runs.
+        if self
+            .agent_session(local_id, cx)
+            .is_some_and(|session| session.pending_plan.is_some())
+        {
+            self.respond_agent_plan(local_id, false, cx);
+        }
+
+        let Some((hub_connected, run_state)) = self
+            .agent_session(local_id, cx)
+            .map(|s| (s.hub_connected, s.run_state))
+        else {
+            return;
+        };
+        if !hub_connected {
+            cx.notify();
+            return;
+        }
+
+        let cwd = self.bound_agent_cwd(cx);
+        if let Some(send_at) = scheduled_for {
+            AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                s.attachments.clear();
+                s.scheduled_prompts.enqueue(prompt, attachments, send_at);
+            });
+            AgentRegistry::persist_live_session(&cwd, local_id, cx);
+            self.clear_agent_schedule_picker(cx);
+            AgentRegistry::ensure_working_timer_running(cx);
+        } else if run_state.is_busy() {
+            let first_while_connecting =
+                AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
+                    s.queue_user_prompt(prompt, attachments, run_state)
+                });
+            if first_while_connecting.is_none() {
+                tracing::warn!(local_id, cwd = %cwd.display(), "Queued prompt has no chat");
+            }
+            if first_while_connecting == Some(true) {
+                self.update_agent_ui(local_id, cx, |ui| ui.pin_timeline_to_bottom());
+            }
+            if steer {
+                self.steer_last_queued_prompt(local_id, cx);
+            }
+        } else {
+            if !self.dispatch_agent_prompt(local_id, &prompt, &attachments, cx) {
+                cx.notify();
+                return;
+            }
+            AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
+                s.attachments.clear();
+            });
+        }
+
+        self.update_agent_state(cx, |agents| agents.inline_attachments.clear());
+        self.update_agent_state(cx, |agents| agents.expanded_skill_draft = None);
+        self.stop_agent_dictation_for_send(cx);
+        input_entity.update(cx, |state, cx| state.set_value("", window, cx));
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn dispatch_agent_prompt(
+        &self,
+        local_id: LocalSessionId,
+        prompt: &str,
+        attachments: &[ContextAttachment],
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        let cwd = self.bound_agent_cwd(cx);
+        AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, cx)
+    }
+
+    /// Cancels an active agent turn.
+    pub(crate) fn cancel_agent_turn(&mut self, local_id: LocalSessionId, cx: &mut ChatContext<'_>) {
+        let cwd = self.bound_agent_cwd(cx);
+        let result = AgentRegistry::cancel_turn(&cwd, local_id, cx);
+        self.finish_agent_request(result, cx);
+    }
+
+    /// Attaches the active editor file/selection, or a focused terminal selection, as a context
+    /// chip on the focused agent session (`⌘⇧L`).
+    pub fn attach_active_editor_context_to_agent(
+        &mut self,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        if self.attach_terminal_selection_to_agent(window, cx) {
+            return;
+        }
+
+        let Some(doc) = self.active_document() else {
+            self.set_info(tr!("agents.input.open_a_file_first_to_attach"));
+            cx.notify();
+            return;
+        };
+        let doc_id = doc.id();
+        let path = doc
+            .path()
+            .map_or_else(|| PathBuf::from(doc.display_name()), Path::to_path_buf);
+        let display = doc.display_name();
+
+        let (line_range, snippet) = self
+            .document_editor(doc_id)
+            .and_then(|editor| {
+                let state = editor.read(cx);
+                selected_lines(state.value().as_ref(), state.selected_range())
+                    .map(|(range, excerpt)| (Some(range), excerpt.map(ToOwned::to_owned)))
+            })
+            .unwrap_or_default();
+
+        let label = match line_range {
+            Some((s, e)) => format!("{display}:{s}-{e}"),
+            None => display,
+        };
+        let chip = ContextAttachment {
+            label,
+            path,
+            line_range,
+            snippet,
+            image: None,
+            prompt_skill: false,
+            inline_range: None,
+        };
+        self.insert_inline_attachment(chip, window, cx);
+    }
+
+    /// When the terminal canvas is focused and has a non-empty selection, attaches that text as a
+    /// context chip (`⌘⇧L`). Returns `true` when a terminal selection was attached.
+    fn attach_terminal_selection_to_agent(
+        &mut self,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) -> bool {
+        let Some(text) = self.terminal_selection(window, cx) else {
+            return false;
+        };
+        let line_count = text.lines().count().max(1);
+        let label = tr_n!("agents.input.terminal_selection_lines", line_count);
+        let chip = ContextAttachment {
+            label,
+            path: PathBuf::from("terminal"),
+            line_range: None,
+            snippet: Some(text),
+            image: None,
+            prompt_skill: false,
+            inline_range: None,
+        };
+        self.insert_inline_attachment(chip, window, cx);
+        true
+    }
+
+    fn ensure_agent_composer_ready(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        if !self.config().agent_dock_visible && !self.is_chat_fullscreen() {
+            self.config_mut().agent_dock_visible = true;
+            self.save_config(cx);
+        }
+        if self.active_agent_session_id(cx).is_none()
+            && let Some(provider) = self.default_chat_provider(cx)
+        {
+            self.start_selected_chat(
+                provider,
+                creso_ui_agents::agent_registry::ChatStart::default(),
+                window,
+                cx,
+            );
+        }
+    }
+
+    /// Starts a new chat with the default agent and attaches `text` to its prompt as a chip
+    /// named `name`. Nothing is sent: the prompt is focused so the user can add an instruction.
+    pub fn attach_text_to_new_agent_chat(
+        &mut self,
+        name: &str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        let Some(chip) = named_text_attachment(name, text) else {
+            return;
+        };
+        let Some(provider) = self.default_chat_provider(cx) else {
+            self.set_error(tr!("agents.input.install_an_agent_cli_in_settings"));
+            self.open_provider_settings(window, cx);
+            return;
+        };
+        let previous = self.active_agent_session_id(cx);
+        self.start_selected_chat(
+            provider,
+            creso_ui_agents::agent_registry::ChatStart::default(),
+            window,
+            cx,
+        );
+        let started = self.active_agent_session_id(cx);
+        if started.is_none() || started == previous {
+            // `start_selected_chat` already reported why the chat could not start.
+            return;
+        }
+        let label = chip.label.clone();
+        self.insert_inline_attachment(chip, window, cx);
+        self.set_info(tr!("agents.input.attached_to_a_new_agent_chat", label));
+    }
+
+    /// Inserts a non-image context chip inline at the composer cursor, falling back to the top
+    /// attachment bar only if the textarea cannot accept tokens right now (e.g. active IME).
+    fn insert_inline_attachment(
+        &mut self,
+        chip: ContextAttachment,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        self.ensure_agent_composer_ready(window, cx);
+        let token_id = self.update_agent_state(cx, |agents| {
+            next_inline_token_id(&mut agents.inline_attachment_seq)
+        });
+        let token = inline_token_for_attachment(&token_id, &chip);
+        let token_id_for_lookup = token_id.clone();
+
+        let inserted = self
+            .agent_state(cx)
+            .prompt_input
+            .clone()
+            .update(cx, |input, cx| {
+                let text = input.value();
+                let selection = input.selected_range();
+                let (lead_space, trail_space) = inline_insert_padding(text.as_ref(), selection);
+                input.replace_with_token(token, window, cx)?;
+                if let Some(mut span_range) = input
+                    .tokens()
+                    .iter()
+                    .find(|span| span.token().id().as_ref() == token_id_for_lookup.as_str())
+                    .map(InlineTokenSpan::range)
+                {
+                    if lead_space {
+                        input.set_selected_range(span_range.start..span_range.start, cx);
+                        input.insert(" ", window, cx);
+                        span_range = (span_range.start + 1)..(span_range.end + 1);
+                    }
+                    input.set_selected_range(span_range.end..span_range.end, cx);
+                    if trail_space {
+                        input.insert(" ", window, cx);
+                    }
+                }
+                Ok::<(), InlineTokenError>(())
+            });
+
+        if inserted.is_ok() {
+            self.update_agent_state(cx, |agents| {
+                agents.inline_attachments.insert(token_id, chip)
+            });
+            self.focus_agent_prompt_input(window, cx);
+            cx.notify();
+        } else {
+            self.push_agent_context_chip(chip, window, cx);
+        }
+    }
+
+    fn push_agent_context_chip(
+        &mut self,
+        chip: ContextAttachment,
+        window: &mut Window,
+        cx: &mut ChatContext<'_>,
+    ) {
+        self.ensure_agent_composer_ready(window, cx);
+        if let Some(active_id) = self.active_agent_session_id(cx) {
+            let cwd = self.bound_agent_cwd(cx);
+            // Already inside a `Chat` update (e.g. ⌘V paste); skip the
+            // registry window notify and refresh via `cx.notify` below.
+            AgentRegistry::with_session_mut(&cwd, active_id, false, cx, |s| {
+                s.attachments.push(chip);
+            });
+        }
+        self.focus_agent_prompt_input(window, cx);
+        cx.notify();
+    }
+}
+
+type SelectedLines<'a> = ((usize, usize), Option<&'a str>);
+
+fn selected_lines(text: &str, selection: Range<usize>) -> Option<SelectedLines<'_>> {
+    if selection.start == selection.end {
+        return None;
+    }
+    let start = selection.start.min(selection.end).min(text.len());
+    let end = selection.start.max(selection.end).min(text.len());
+    let start_line = text.get(..start).map_or(1, line_number);
+    let end_line = text.get(..end).map_or(start_line, line_number);
+    Some(((start_line, end_line), text.get(start..end)))
+}
+
+fn line_number(prefix: &str) -> usize {
+    prefix.bytes().filter(|&byte| byte == b'\n').count() + 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_lines_and_excerpt_for_forward_and_backward_selections() {
+        let text = "one\nβeta\nend";
+        let start = "one\n".len();
+        let end = "one\nβeta\n".len();
+        assert_eq!(
+            selected_lines(text, start..end),
+            Some(((2, 3), Some("βeta\n")))
+        );
+        let backward = Range {
+            start: end,
+            end: start,
+        };
+        assert_eq!(
+            selected_lines(text, backward),
+            Some(((2, 3), Some("βeta\n")))
+        );
+        assert_eq!(selected_lines(text, start..start), None);
+        assert_eq!(
+            selected_lines(text, start + 1..text.len() + 3),
+            Some(((1, 3), None))
+        );
+    }
+}

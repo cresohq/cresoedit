@@ -1,0 +1,43 @@
+[package]
+name = "creso-ui-chat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+async-channel.workspace = true
+creso-agents.workspace = true
+creso-core.workspace = true
+creso-extension-api.workspace = true
+creso-git.workspace = true
+creso-i18n.workspace = true
+creso-kit.workspace = true
+creso-live.workspace = true
+creso-media.workspace = true
+creso-projects.workspace = true
+creso-remote.workspace = true
+creso-speech.workspace = true
+creso-ssh.workspace = true
+creso-ui-agents.workspace = true
+creso-ui-git.workspace = true
+creso-ui-pilot.workspace = true
+creso-ui-shared.workspace = true
+creso-ui-terminal.workspace = true
+dirs.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+creso-kit = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

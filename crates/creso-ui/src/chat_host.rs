@@ -15,11 +15,6 @@ use creso_kit::{
 };
 use creso_projects::ProjectFile;
 
-use crate::agent_panel::{
-    AgentPanelView, AgentStatusBadge, Chat, ChatContext, ChatDiffOpenMode, ChatHost,
-    ChatRenderContext, ChatServices, ChatSettingsPage, ChatWindowState, ProviderSettings,
-    TargetDiff,
-};
 use crate::agent_registry::targets::Offer;
 use crate::git_panel::AiCommitGenState;
 use crate::modals::ActiveModal;
@@ -27,6 +22,11 @@ use crate::pilot::PilotProject;
 use crate::settings_modal::{SettingsCategory, set_chat_tips};
 use crate::terminal_panel::FollowedTask;
 use crate::workspace::{CresoWorkspace, merge_conflicts, navigation, pull_requests};
+use creso_ui_chat::{
+    AgentPanelView, AgentStatusBadge, Chat, ChatContext, ChatDiffOpenMode, ChatHost,
+    ChatRenderContext, ChatServices, ChatSettingsPage, ChatWindowState, ProviderSettings,
+    TargetDiff,
+};
 
 /// What the workspace keeps for the chat besides its panel.
 pub(crate) struct ChatWiring {
@@ -38,7 +38,7 @@ pub(crate) struct ChatWiring {
 impl ChatWiring {
     pub(crate) fn new(window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) -> Self {
         let workspace = cx.weak_entity();
-        let handle = crate::agent_panel::ChatHandle::new(workspace.clone());
+        let handle = creso_ui_chat::ChatHandle::new(workspace.clone());
         Self {
             state: ChatWindowState::new(window, &mut ChatContext::new(cx, handle)),
             workspace,

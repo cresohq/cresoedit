@@ -10,12 +10,12 @@ use creso_ui_agents::host::{AgentHost, QueueEdit};
 use super::{
     AgentRegistry, EphemeralFailure, EphemeralResult, desktop, sanitize_ai_commit_message,
 };
-use crate::agent_panel::SessionViewUi;
 use crate::app_state::{
     AppState, OpenWindow, notify_open_windows, open_windows, open_windows_with_ids,
 };
 use crate::git_panel::AiCommitGenState;
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::SessionViewUi;
 
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(AgentHost {
@@ -57,15 +57,8 @@ fn update_queue_edit(
     action: QueueEdit,
     cx: &mut App,
 ) -> bool {
-    update_chat_ui_in_windows(cwd, chat_id, cx, |ui| match action {
-        QueueEdit::Check { resume_queue } => {
-            if let Some(edit) = ui.queue_edit.as_mut().filter(|edit| edit.id == prompt_id) {
-                edit.resume_queue |= resume_queue;
-                return true;
-            }
-            false
-        }
-        QueueEdit::Discard => ui.discard_queue_edit(prompt_id),
+    update_chat_ui_in_windows(cwd, chat_id, cx, |ui| {
+        ui.update_queue_edit(prompt_id, action)
     })
 }
 
@@ -177,10 +170,8 @@ fn select_chat_in_attached_windows(canonical_cwd: &Path, chat_id: &str, cx: &mut
                 agents.active_chat_id = Some(chat_id.to_owned());
                 agents.show_archive_drawer = false;
             });
-            ws.agent_panel.update(
-                cx,
-                crate::agent_panel::AgentPanelView::close_archive_preview,
-            );
+            ws.agent_panel
+                .update(cx, creso_ui_chat::AgentPanelView::close_archive_preview);
             cx.notify();
         });
     }

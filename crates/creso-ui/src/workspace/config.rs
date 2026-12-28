@@ -106,7 +106,7 @@ impl CresoWorkspace {
     fn apply_config_services(&self, cx: &mut Context<'_, Self>) {
         self.chat().sync_agent_panel_config(&mut self.chat_cx(cx));
         crate::local_history::LocalHistory::apply_settings(&self.config.local_history, cx);
-        crate::whisper_recognizer::WhisperDictation::set_vocabulary(
+        creso_ui_chat::whisper_recognizer::WhisperDictation::set_vocabulary(
             &self.config.speech_vocabulary,
             cx,
         );

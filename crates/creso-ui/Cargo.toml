@@ -39,6 +39,7 @@ creso-update.workspace = true
 creso-media.workspace = true
 creso-ssh.workspace = true
 creso-ui-agents.workspace = true
+creso-ui-chat.workspace = true
 creso-ui-extensions.workspace = true
 creso-ui-git.workspace = true
 creso-ui-pilot.workspace = true
@@ -68,6 +69,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["N
 [dev-dependencies]
 # The version accesskit_unix, _macos and _windows of creso-kit-engine use.
 accesskit_consumer = "0.39.3"
+creso-ui-chat = { workspace = true, features = ["test-support"] }
 creso-ui-extensions = { workspace = true, features = ["test-support"] }
 creso-ui-shared = { workspace = true, features = ["test-support"] }
 creso-ui-terminal = { workspace = true, features = ["test-support"] }

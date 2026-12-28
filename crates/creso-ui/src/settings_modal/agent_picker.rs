@@ -13,9 +13,9 @@ use creso_kit::{
     StatefulInteractiveElement as _, Styled as _, div, rems,
 };
 
-use crate::agent_panel::provider_icon;
 use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::provider_icon;
 
 /// Stores the picked provider (`None` = Auto) in the config.
 pub(super) type SelectAgent =

@@ -19,9 +19,9 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::agent_registry::SharedCliState;
 use crate::app_state;
-use crate::live_voice::calls;
-use crate::speech_models::{DictationModel, SpeechModels};
-use crate::whisper_recognizer::WhisperDictation;
+use creso_ui_chat::live_voice::calls;
+use creso_ui_chat::speech_models::{DictationModel, SpeechModels};
+use creso_ui_chat::whisper_recognizer::WhisperDictation;
 
 /// Starts or resumes the call a phone asks for.
 pub(crate) fn open(caller: LiveCaller, bridge: RemoteBridge, cx: &mut App) {

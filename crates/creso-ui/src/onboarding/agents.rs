@@ -13,10 +13,11 @@ use creso_kit::{
 };
 
 use crate::actions::{KeyStyle, shortcut_text};
-use crate::agent_panel::{CliTaskProgress, provider_icon};
 use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
+use creso_ui_agents::agent_panel::state::CliTaskProgress;
+use creso_ui_chat::provider_icon;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
 /// The keys are [`shortcut_text`] templates, so they reflect the chosen style and overrides.
@@ -485,7 +486,7 @@ mod tests {
 
     use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
     use crate::actions::SHORTCUT_SPECS;
-    use crate::agent_panel::CliTaskProgress;
+    use creso_ui_agents::agent_panel::state::CliTaskProgress;
 
     #[test]
     fn shortcut_list_covers_core_actions() {
