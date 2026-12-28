@@ -144,7 +144,7 @@ fn approval_changes_and_plan_exits_set_claudes_mode() -> Result<(), Box<dyn std:
     };
     let (cmd_tx, cmd_rx) = async_channel::unbounded();
     let (event_tx, events) = async_channel::unbounded();
-    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming);
+    let mux = multiplex_session_input("acp-test", 7, &cmd_rx, incoming)?;
     let mode_is = |wanted: &'static str| {
         move |event: &AgentEvent| {
             reported_mode(std::slice::from_ref(event)).as_deref() == Some(wanted)

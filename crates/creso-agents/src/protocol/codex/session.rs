@@ -72,7 +72,13 @@ pub(crate) fn run_codex_session(
         return;
     };
 
-    let mux_rx = multiplex_session_input("codex", local_id, cmd_rx, incoming_rx);
+    let mux_rx = match multiplex_session_input("codex", local_id, cmd_rx, incoming_rx) {
+        Ok(mux_rx) => mux_rx,
+        Err(err) => {
+            rpc.shutdown();
+            return crate::server_chat::report_failure(local_id, &err.into(), event_tx);
+        }
+    };
 
     while let Ok(item) = mux_rx.recv() {
         match item {
