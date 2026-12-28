@@ -30,46 +30,18 @@ impl AgentPanelView {
         if wakeup.is_none() && work.tasks().is_empty() {
             return None;
         }
-        let accent = background_accent(cx);
         let count = work.tasks().len();
         let header = if count == 0 {
             String::from(tr!("agents.background.waiting_for_wake_up"))
         } else {
             tr!("agents.background.running_in_background", count)
         };
-        let mut strip = div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_2()
-            .py_1p5()
-            .rounded_md()
-            .bg(accent.opacity(0.1))
-            .border_1()
-            .border_color(accent.opacity(0.7))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(
-                        Icon::new(if count == 0 {
-                            LucideIcon::Clock
-                        } else {
-                            LucideIcon::Terminal
-                        })
-                        .xsmall()
-                        .text_color(accent),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(accent)
-                            .child(header),
-                    ),
-            );
+        let icon = if count == 0 {
+            LucideIcon::Clock
+        } else {
+            LucideIcon::Terminal
+        };
+        let mut strip = running_work_strip(icon, header, background_accent(cx));
         if let Some(wakeup) = wakeup {
             let local_id = session.state.local_id;
             let cancel = Button::new("agent-wakeup-cancel")
@@ -142,6 +114,35 @@ impl AgentPanelView {
 
 /// Longest text of a row in the strips above the composer; the row cuts it at its width.
 pub(super) const MAX_ROW_CHARS: usize = 400;
+
+/// The box above the composer that lists running work, titled `title` in `accent`.
+pub(super) fn running_work_strip(icon: LucideIcon, title: String, accent: Hsla) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .px_2()
+        .py_1p5()
+        .rounded_md()
+        .bg(accent.opacity(0.1))
+        .border_1()
+        .border_color(accent.opacity(0.7))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_1p5()
+                .child(Icon::new(icon).xsmall().text_color(accent))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(accent)
+                        .child(title),
+                ),
+        )
+}
 
 /// One icon + label row with optional action buttons. The label can be a whole shell script.
 fn background_row(

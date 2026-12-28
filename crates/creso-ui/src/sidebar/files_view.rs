@@ -4,6 +4,7 @@
 //! handlers call the workspace through a weak handle. A workspace notification that changes
 //! nothing the Explorer shows leaves it as it was drawn.
 
+use crate::workspace::workspace_listener;
 use creso_projects::FlatTreeRow;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -57,10 +58,7 @@ impl FilesView {
         handler: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
         + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        let workspace = self.workspace.clone();
-        move |event, window, cx| {
-            let _ = workspace.update(cx, |ws, cx| handler(ws, event, window, cx));
-        }
+        workspace_listener(&self.workspace, handler)
     }
 }
 

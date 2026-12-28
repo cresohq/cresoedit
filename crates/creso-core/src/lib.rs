@@ -93,7 +93,7 @@ pub use encoding::{
     DecodeError, DecodedText, ENCODING_CHOICES, OpenEncoding, TextEncoding, UnrepresentableChar,
 };
 pub use file_kind::FileKind;
-pub use file_uri::file_uri_path;
+pub use file_uri::{file_uri_path, percent_decode_bytes};
 pub use git_settings::{GitSettings, PostCommitCommand, ROOT_REPO_KEY, WorkspaceGitPanelState};
 pub use image_size::{PixelSize, format_image_size_label, read_pixel_size};
 pub use indent_detect::{detect_indent_width, detect_rope_indent_width};

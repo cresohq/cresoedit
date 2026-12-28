@@ -1,8 +1,9 @@
 //! Integrated terminal display and local shell preferences.
 
+use crate::path_picker::pick_file;
 use creso_core::config::TerminalSettings;
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::{Context, Div, ParentElement, PathPromptOptions, Styled, Window, div, rems};
+use gpui_kit::{Context, Div, ParentElement, Styled, Window, div};
 
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
@@ -86,38 +87,23 @@ fn terminal_font_row(
     ws.render_setting_row(
         label,
         tr!("settings.terminal.text_size_before_interface_zoom"),
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(CresoWorkspace::render_step_button(
-                "settings-terminal-smaller",
-                "−",
-                cx,
-                move |ws, window, cx| set_terminal_font(ws, size - 0.5, window, cx),
-            ))
-            .child(
-                div()
-                    .w(rems(3.5))
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .child(tr!("settings.terminal.px", size)),
-            )
-            .child(CresoWorkspace::render_step_button(
-                "settings-terminal-larger",
-                "+",
-                cx,
-                move |ws, window, cx| set_terminal_font(ws, size + 0.5, window, cx),
-            ))
-            .child(CresoWorkspace::render_step_button(
-                "settings-terminal-font-reset",
-                tr!("common.reset"),
-                cx,
-                |ws, window, cx| {
-                    set_terminal_font(ws, TerminalSettings::default().font_size, window, cx);
-                },
-            )),
+        CresoWorkspace::render_stepper(
+            ("settings-terminal-smaller", "settings-terminal-larger"),
+            3.5,
+            tr!("settings.terminal.px", size),
+            cx,
+            move |ws, up, window, cx| {
+                set_terminal_font(ws, if up { size + 0.5 } else { size - 0.5 }, window, cx);
+            },
+        )
+        .child(CresoWorkspace::render_step_button(
+            "settings-terminal-font-reset",
+            tr!("common.reset"),
+            cx,
+            |ws, window, cx| {
+                set_terminal_font(ws, TerminalSettings::default().font_size, window, cx);
+            },
+        )),
         cx,
     )
 }
@@ -188,17 +174,9 @@ fn terminal_settings_changed(
 }
 
 fn choose_terminal_shell(window: &Window, cx: &Context<'_, CresoWorkspace>) {
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some(tr!("settings.terminal.choose_shell_executable").into()),
-    });
+    let picked = pick_file(tr!("settings.terminal.choose_shell_executable"), cx);
     cx.spawn_in(window, async move |this, cx| {
-        let Ok(Ok(Some(paths))) = receiver.await else {
-            return;
-        };
-        let Some(path) = paths.into_iter().next() else {
+        let Ok(Some(path)) = picked.await else {
             return;
         };
         let shell = cx

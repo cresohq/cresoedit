@@ -21,7 +21,6 @@ use gpui_kit::{
 use self::form::{FormText, SecretPlan, parse, scope_label};
 use super::SettingsModalState;
 use super::section::{SettingsSection, settings_query_matches};
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 const SECTION_KEYWORDS: &[&str] = &["mcp", "model context protocol", "tools", "servers"];
@@ -47,10 +46,7 @@ struct McpServerEditor {
 }
 
 fn editor_mut(ws: &mut CresoWorkspace) -> Option<&mut McpServerEditor> {
-    match &mut ws.modal.active {
-        Some(ActiveModal::Settings(settings)) => settings.mcp_servers.editor.as_mut(),
-        _ => None,
-    }
+    ws.modal.settings_mut()?.mcp_servers.editor.as_mut()
 }
 
 fn close_editor(
@@ -58,7 +54,7 @@ fn close_editor(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.mcp_servers.editor = None;
         settings.focus_handle.focus(window, cx);
     }
@@ -105,7 +101,7 @@ fn open_mcp_server_editor(
     let env = area(text.env, "PGHOST=localhost", window, cx);
     let secrets = area(text.secrets, "PGPASSWORD=…", window, cx);
     key.update(cx, |input, cx| input.focus(window, cx));
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     settings.mcp_servers.editor = Some(McpServerEditor {

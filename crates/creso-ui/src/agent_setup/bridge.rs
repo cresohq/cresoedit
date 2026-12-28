@@ -159,13 +159,7 @@ fn open_settings(caller: &CallerIdentity, section: &str, cx: &mut App) -> Result
             window.activate_window();
             target.workspace.update(cx, |ws, cx| {
                 // An open Settings window may hold edits the user has not saved.
-                if !matches!(
-                    ws.modal.active,
-                    Some(crate::modals::ActiveModal::Settings(_))
-                ) {
-                    ws.open_settings_modal(window, cx);
-                }
-                ws.set_settings_category(category, window, cx);
+                ws.open_settings_at(category, window, cx);
             });
         })
         .map_err(|_| no_window())

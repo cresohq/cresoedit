@@ -1,4 +1,3 @@
-use super::controls::button_group;
 use super::section::SettingsSection;
 use crate::workspace::CresoWorkspace;
 use creso_core::{DEFAULT_SIDEBAR_WIDTH, SidebarPosition};
@@ -40,25 +39,26 @@ impl CresoWorkspace {
     }
 
     fn render_sidebar_position_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let pos = self.config.sidebar_position;
         self.render_setting_row(
             label,
             tr!("settings.sidebar.choose_which_side_of_the_editor"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-sidebar-left",
-                    tr!("settings.sidebar.left"),
-                    pos == SidebarPosition::Left,
-                    cx,
-                    |this, _, cx| this.set_sidebar_position(SidebarPosition::Left, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-sidebar-right",
-                    tr!("settings.sidebar.right"),
-                    pos == SidebarPosition::Right,
-                    cx,
-                    |this, _, cx| this.set_sidebar_position(SidebarPosition::Right, cx),
-                )),
+            Self::render_choices(
+                self.config.sidebar_position,
+                [
+                    (
+                        SidebarPosition::Left,
+                        "settings-sidebar-left",
+                        tr!("settings.sidebar.left"),
+                    ),
+                    (
+                        SidebarPosition::Right,
+                        "settings-sidebar-right",
+                        tr!("settings.sidebar.right"),
+                    ),
+                ],
+                cx,
+                Self::set_sidebar_position,
+            ),
             cx,
         )
     }

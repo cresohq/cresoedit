@@ -84,7 +84,7 @@ pub(in crate::workspace) fn render_toast(
         "extension-update-toast",
         toast.title(),
         toast.detail(),
-        close,
+        Some(close),
         actions,
         cx,
     ))

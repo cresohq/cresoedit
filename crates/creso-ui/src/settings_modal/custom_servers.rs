@@ -23,7 +23,6 @@ use gpui_kit::{
 
 use self::status::{ServerStatus, agents_line};
 use super::section::{SettingsSection, settings_names_match, settings_query_matches};
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 const TITLE: creso_i18n::Key = tr_key!("settings.custom_servers.custom_servers");
@@ -100,10 +99,9 @@ pub(crate) fn open_settings_page(ws: &mut CresoWorkspace, cx: &Context<'_, Creso
 }
 
 fn settings_mut(ws: &mut CresoWorkspace) -> Option<&mut CustomServerSettings> {
-    match ws.modal.active.as_mut()? {
-        ActiveModal::Settings(settings) => Some(&mut settings.custom_servers),
-        _ => None,
-    }
+    ws.modal
+        .settings_mut()
+        .map(|settings| &mut settings.custom_servers)
 }
 
 /// Lists the models of `server` off the UI thread and shows the result in its row.
@@ -217,7 +215,7 @@ fn close_editor(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.custom_servers.editor = None;
         settings.focus_handle.focus(window, cx);
     }
@@ -352,9 +350,7 @@ pub(crate) fn render_section(
     query: &str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Option<Div> {
-    let Some(ActiveModal::Settings(settings)) = ws.modal.active.as_ref() else {
-        return None;
-    };
+    let settings = ws.modal.settings()?;
     let mut section = SettingsSection::new(TITLE, query, KEYWORDS);
     let servers = &ws.agent_state(cx).profiles.custom_servers;
     let matches = section.query().is_empty()

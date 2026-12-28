@@ -201,13 +201,9 @@ impl CresoWorkspace {
         );
     }
 
-    pub(super) fn on_workspace_undo(
-        &mut self,
-        _: &Undo,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if super::custom_editor::text_tabs::undo(self, false, cx) {
+    /// Undoes or redoes in the active tab, moving the focus into its editor first.
+    fn undo_or_redo(&mut self, redo: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if super::custom_editor::text_tabs::undo(self, redo, cx) {
             return;
         }
         if let Some(doc_id) = self.active_focused_doc_id()
@@ -215,8 +211,17 @@ impl CresoWorkspace {
             && !slot.state.read(cx).focus_handle(cx).is_focused(window)
         {
             slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-            window.dispatch_action(Box::new(Undo), cx);
+            window.dispatch_action(if redo { Box::new(Redo) } else { Box::new(Undo) }, cx);
         }
+    }
+
+    pub(super) fn on_workspace_undo(
+        &mut self,
+        _: &Undo,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.undo_or_redo(false, window, cx);
     }
 
     pub(super) fn on_workspace_redo(
@@ -225,16 +230,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if super::custom_editor::text_tabs::undo(self, true, cx) {
-            return;
-        }
-        if let Some(doc_id) = self.active_focused_doc_id()
-            && let Some(slot) = self.editors.get(&doc_id)
-            && !slot.state.read(cx).focus_handle(cx).is_focused(window)
-        {
-            slot.state.update(cx, |editor, cx| editor.focus(window, cx));
-            window.dispatch_action(Box::new(Redo), cx);
-        }
+        self.undo_or_redo(true, window, cx);
     }
 
     /// Demo tabs for a first look at the editor (File → Open Demo Tabs).

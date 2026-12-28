@@ -65,7 +65,7 @@ pub(crate) fn open_settings_page(
     let workspace = cx.weak_entity();
     let window_id = ws.window_id;
     let root = ws.explorer.root_path().map(std::path::Path::to_path_buf);
-    if let Some(crate::modals::ActiveModal::Settings(settings)) = &mut ws.modal.active
+    if let Some(settings) = ws.modal.settings_mut()
         && settings.profiles.is_none()
     {
         settings.profiles = Some(gpui_kit::AppContext::new(cx, |cx| {

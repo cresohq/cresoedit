@@ -12,7 +12,7 @@ use gpui_kit::{
 
 use super::section::settings_names_match;
 use super::{SettingsCategory, SettingsModalState, settings_query_matches};
-use crate::{modals::ActiveModal, workspace::CresoWorkspace};
+use crate::workspace::CresoWorkspace;
 
 #[derive(Default)]
 pub(crate) struct SkillSettings {
@@ -30,8 +30,7 @@ struct SkillEditor {
 
 impl CresoWorkspace {
     pub(crate) fn open_skills_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(SettingsCategory::Skills, window, cx);
+        self.open_settings_at(SettingsCategory::Skills, window, cx);
     }
 
     pub(crate) fn create_skill_from_chat(
@@ -42,7 +41,7 @@ impl CresoWorkspace {
     ) {
         self.open_settings_modal(window, cx);
         self.open_skill_editor(name, None, window, cx);
-        if let Some(ActiveModal::Settings(settings)) = &mut self.modal.active {
+        if let Some(settings) = self.modal.settings_mut() {
             settings.skills.return_to_chat = true;
         }
     }
@@ -55,7 +54,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.set_settings_category(SettingsCategory::Skills, window, cx);
-        let Some(ActiveModal::Settings(settings)) = &mut self.modal.active else {
+        let Some(settings) = self.modal.settings_mut() else {
             return;
         };
         let text = original.as_ref().map_or("", |(_, text)| text.as_str());
@@ -90,7 +89,7 @@ impl CresoWorkspace {
     }
 
     fn finish_skill_edit(&mut self, delete: bool, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(ActiveModal::Settings(settings)) = &mut self.modal.active else {
+        let Some(settings) = self.modal.settings_mut() else {
             return;
         };
         let Some(editor) = &mut settings.skills.editor else {
@@ -289,7 +288,7 @@ impl CresoWorkspace {
             .small()
             .label(tr!("common.cancel"))
             .on_click(cx.listener(|this, _, window, cx| {
-                if let Some(ActiveModal::Settings(settings)) = &mut this.modal.active {
+                if let Some(settings) = this.modal.settings_mut() {
                     settings.skills.editor = None;
                     settings.focus_handle.focus(window, cx);
                     cx.notify();

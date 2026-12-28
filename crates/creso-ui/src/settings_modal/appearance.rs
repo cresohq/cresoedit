@@ -103,37 +103,21 @@ impl CresoWorkspace {
             crate::actions::shortcut_text(tr_template!(
                 "settings.appearance.zoom_this_window_only_including_the"
             )),
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .child(Self::render_step_button(
-                    "settings-scale-dec",
-                    "−",
-                    cx,
-                    |this, window, cx| this.adjust_ui_scale(-UI_SCALE_STEP, window, cx),
-                ))
-                .child(
-                    div()
-                        .w(rems(3.25))
-                        .flex()
-                        .justify_center()
-                        .text_xs()
-                        .child(format!("{scale_pct:.0} %")),
-                )
-                .child(Self::render_step_button(
-                    "settings-scale-inc",
-                    "+",
-                    cx,
-                    |this, window, cx| this.adjust_ui_scale(UI_SCALE_STEP, window, cx),
-                ))
-                .child(Self::render_step_button(
-                    "settings-scale-reset",
-                    tr!("common.reset"),
-                    cx,
-                    Self::reset_ui_scale,
-                )),
+            Self::render_stepper(
+                ("settings-scale-dec", "settings-scale-inc"),
+                3.25,
+                format!("{scale_pct:.0} %"),
+                cx,
+                |ws, up, window, cx| {
+                    ws.adjust_ui_scale(if up { UI_SCALE_STEP } else { -UI_SCALE_STEP }, window, cx);
+                },
+            )
+            .child(Self::render_step_button(
+                "settings-scale-reset",
+                tr!("common.reset"),
+                cx,
+                Self::reset_ui_scale,
+            )),
             cx,
         )
     }
@@ -171,9 +155,7 @@ impl CresoWorkspace {
                             tr!("settings.appearance.change")
                         })
                         .on_click(cx.listener(|ws, _, _, cx| {
-                            if let Some(crate::modals::ActiveModal::Settings(state)) =
-                                &mut ws.modal.active
-                            {
+                            if let Some(state) = ws.modal.settings_mut() {
                                 state.show_icon_choices = !state.show_icon_choices;
                                 cx.notify();
                             }

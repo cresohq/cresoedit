@@ -357,10 +357,10 @@ pub(crate) fn open_settings_page(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let opened = matches!(
-        &ws.modal.active,
-        Some(crate::modals::ActiveModal::Settings(settings)) if settings.extensions.is_some()
-    );
+    let opened = ws
+        .modal
+        .settings()
+        .is_some_and(|settings| settings.extensions.is_some());
     if opened {
         return;
     }
@@ -370,7 +370,7 @@ pub(crate) fn open_settings_page(
     let workspace = cx.weak_entity();
     let editor =
         cx.new(|cx| ExtensionSettingsEditor::new(workspace, entries, root, stored, window, cx));
-    if let Some(crate::modals::ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.extensions = Some(editor);
     }
 }

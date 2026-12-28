@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::workspace::workspace_listener;
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
 use gpui_kit::{
@@ -299,10 +300,7 @@ impl AgentPanelView {
         listener: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
         + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        let workspace = self.workspace.clone();
-        move |event, window, cx| {
-            let _ = workspace.update(cx, |workspace, cx| listener(workspace, event, window, cx));
-        }
+        workspace_listener(&self.workspace, listener)
     }
 
     pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {

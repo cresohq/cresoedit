@@ -229,15 +229,13 @@ fn run_action(
             }
         }
         GoodToKnowAction::EnableRemoteCompanion => {
-            ws.open_settings_modal(window, cx);
-            ws.set_settings_category(SettingsCategory::Remote, window, cx);
+            ws.open_settings_at(SettingsCategory::Remote, window, cx);
         }
         GoodToKnowAction::OpenCresoPilot => {
             crate::workspace::pull_requests::open_pilot_view(ws, window, cx);
         }
         GoodToKnowAction::OpenLocalHistorySettings => {
-            ws.open_settings_modal(window, cx);
-            ws.set_settings_category(SettingsCategory::Files, window, cx);
+            ws.open_settings_at(SettingsCategory::Files, window, cx);
         }
         GoodToKnowAction::OpenSettings => {
             ws.open_settings_modal(window, cx);

@@ -13,8 +13,7 @@ use gpui_kit::{
     div,
 };
 
-use crate::modals::ActiveModal;
-use crate::settings_modal::{SettingsModalState, setting_row_layout};
+use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
 pub(crate) struct AccountCodeForm {
@@ -51,15 +50,8 @@ impl AccountCodeForm {
     }
 }
 
-pub(super) fn agent_settings_mut(ws: &mut CresoWorkspace) -> Option<&mut SettingsModalState> {
-    match ws.modal.active.as_mut()? {
-        ActiveModal::Settings(settings) => Some(settings),
-        _ => None,
-    }
-}
-
 fn submit_account_code(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(settings) = agent_settings_mut(ws) else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let Some(form) = &settings.account_code_form else {
@@ -83,9 +75,7 @@ pub(super) fn render_account_code_form(
     if provider != ProviderId::Antigravity {
         return None;
     }
-    let ActiveModal::Settings(settings) = ws.modal.active.as_ref()? else {
-        return None;
-    };
+    let settings = ws.modal.settings()?;
     let form = settings
         .account_code_form
         .as_ref()
@@ -109,7 +99,7 @@ pub(super) fn render_account_code_form(
                         .small()
                         .label(tr!("common.cancel"))
                         .on_click(cx.listener(|ws, _, _, cx| {
-                            if let Some(settings) = agent_settings_mut(ws) {
+                            if let Some(settings) = ws.modal.settings_mut() {
                                 settings.account_code_form = None;
                                 cx.notify();
                             }

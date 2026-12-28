@@ -1,5 +1,6 @@
 //! Window-local state for the workspace's Git, search, Explorer, and modal features.
 
+use crate::settings_modal::SettingsModalState;
 use creso_core::DocumentId;
 use creso_git::{BranchInfo, CommitNode, GitIdentity, GitRepo, RepoSummary, StashEntry};
 use creso_projects::{ExplorerTree, ProjectFile, ProjectWatcher, TextSearchResult};
@@ -252,6 +253,24 @@ impl ExplorerWorkspaceState {
     #[cfg(test)]
     pub(crate) fn drop_watcher_for_perf(&mut self) {
         self.watcher = None;
+    }
+}
+
+impl ModalWorkspaceState {
+    /// The state of the Settings window while it is open.
+    pub(crate) fn settings(&self) -> Option<&SettingsModalState> {
+        match &self.active {
+            Some(ActiveModal::Settings(settings)) => Some(settings),
+            _ => None,
+        }
+    }
+
+    /// Mutable counterpart of [`Self::settings`].
+    pub(crate) fn settings_mut(&mut self) -> Option<&mut SettingsModalState> {
+        match &mut self.active {
+            Some(ActiveModal::Settings(settings)) => Some(settings),
+            _ => None,
+        }
     }
 }
 

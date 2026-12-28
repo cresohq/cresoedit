@@ -5,10 +5,10 @@
 
 use creso_agents::{ActiveSubagent, AgentRunState, active_subagents};
 use gpui_kit::assets::IconName as LucideIcon;
-use gpui_kit::component::{ActiveTheme, Icon, Sizable};
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::{App, Div, FontWeight, ParentElement, Styled, div, px};
 
-use super::background::MAX_ROW_CHARS;
+use super::background::{MAX_ROW_CHARS, running_work_strip};
 use super::formatting::{active_subagents_heading, subagent_activity, subagent_heading};
 use super::subagents::{subagent_accent, subagent_status_badge, subagent_status_style};
 use crate::agent_panel::AgentSessionRef;
@@ -24,32 +24,11 @@ pub(super) fn render_active_subagents_strip(session: AgentSessionRef<'_>, cx: &A
     if active.is_empty() {
         return None;
     }
-    let accent = subagent_accent(cx);
-    let strip = div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .px_2()
-        .py_1p5()
-        .rounded_md()
-        .bg(accent.opacity(0.1))
-        .border_1()
-        .border_color(accent.opacity(0.7))
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(Icon::new(LucideIcon::Bot).xsmall().text_color(accent))
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(accent)
-                        .child(active_subagents_heading(active.len())),
-                ),
-        );
+    let strip = running_work_strip(
+        LucideIcon::Bot,
+        active_subagents_heading(active.len()),
+        subagent_accent(cx),
+    );
     Some(
         strip.children(
             active

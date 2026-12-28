@@ -195,7 +195,7 @@ pub(crate) fn search_input(
             if !matches!(event, InputEvent::Change) {
                 return;
             }
-            if let Some(crate::modals::ActiveModal::Settings(state)) = &mut ws.modal.active {
+            if let Some(state) = ws.modal.settings_mut() {
                 state.search_scope = None;
                 if state.show_modified {
                     cx.notify();

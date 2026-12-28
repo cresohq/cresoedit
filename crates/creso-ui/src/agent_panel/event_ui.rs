@@ -51,6 +51,18 @@ impl CresoWorkspace {
         cx.notify();
     }
 
+    /// Shows why a request to the running agent failed and redraws the panel.
+    pub(super) fn finish_agent_request<E: std::fmt::Display>(
+        &mut self,
+        result: Result<(), E>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Err(err) = result {
+            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
+        }
+        cx.notify();
+    }
+
     /// Sends the user's approval decision back to the paused agent subprocess.
     pub(crate) fn respond_agent_permission(
         &mut self,
@@ -60,12 +72,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) =
-            AgentRegistry::respond_permission(&cwd, local_id, request_id, option_id, cx)
-        {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-        cx.notify();
+        let result = AgentRegistry::respond_permission(&cwd, local_id, request_id, option_id, cx);
+        self.finish_agent_request(result, cx);
     }
 
     /// Accepts or rejects a pending Cursor plan (`cursor/create_plan`).
@@ -76,10 +84,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-        cx.notify();
+        let result = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, cx);
+        self.finish_agent_request(result, cx);
     }
 
     /// Turns delegation to other agents on or off for one chat.

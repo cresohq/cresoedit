@@ -1,6 +1,5 @@
 //! Category navigation and scoped search.
 use super::{SettingsCategory, SettingsModalState, SettingsPage};
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable as _};
@@ -166,7 +165,7 @@ pub(super) fn render_settings_category_nav(
             tr!("settings.navigation.all_results"),
             cx,
             |ws, _, cx| {
-                if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+                if let Some(state) = ws.modal.settings_mut() {
                     state.search_scope = None;
                     state.recording_shortcut = None;
                     cx.notify();
@@ -220,7 +219,7 @@ pub(super) fn render_settings_category_nav(
                 .child(div().min_w(px(0.)).child(label.text()))
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if filtering {
-                        if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+                        if let Some(state) = ws.modal.settings_mut() {
                             state.search_scope = Some(category);
                             state.category = category;
                             state.recording_shortcut = None;

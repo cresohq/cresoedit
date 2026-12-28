@@ -1,5 +1,4 @@
 //! Assignment buttons and the inline editor for custom roles.
-use crate::modals::ActiveModal;
 use crate::settings_modal::{
     SettingsModalState,
     section::{SettingsSection, settings_query_matches},
@@ -153,7 +152,7 @@ fn open(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let original = role.map(|role| role.name.clone());
@@ -184,7 +183,7 @@ fn open(
 }
 
 fn close(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.role_editor = None;
         settings.focus_handle.focus(window, cx);
         cx.notify();
@@ -192,7 +191,7 @@ fn close(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Cres
 }
 
 fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let Some(editor) = &mut settings.role_editor else {
@@ -217,7 +216,7 @@ fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Creso
 }
 
 fn remove(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
-    let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active else {
+    let Some(settings) = ws.modal.settings_mut() else {
         return;
     };
     let Some(editor) = &mut settings.role_editor else {
@@ -243,7 +242,7 @@ fn render_editor(editor: &RoleEditor, cx: &Context<'_, CresoWorkspace>) -> Div {
         .checked(editor.read_only)
         .accessibility_label(String::from(tr!("settings.roles.read_only_role")))
         .on_change(cx.listener(|ws, checked, _, cx| {
-            if let Some(ActiveModal::Settings(settings)) = &mut ws.modal.active
+            if let Some(settings) = ws.modal.settings_mut()
                 && let Some(editor) = &mut settings.role_editor
             {
                 editor.read_only = *checked;

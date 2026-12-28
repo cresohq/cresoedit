@@ -11,7 +11,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 /// Characters added or removed per click on the chat tooltip length stepper.
 const TOOLTIP_CHARS_STEP: usize = 8;
 use gpui_kit::component::{ActiveTheme, Sizable, switch::Switch};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use gpui_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(crate) fn render_agent_preferences(
@@ -191,33 +191,19 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let font_size = self.config.agent_input_font_size;
-        let steps = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(Self::render_step_button(
+        let steps = Self::render_stepper(
+            (
                 "settings-agent-input-font-dec",
-                "−",
-                cx,
-                |this, _, cx| this.adjust_agent_input_font_size(-1.0, cx),
-            ))
-            .child(
-                div()
-                    .w(rems(3.25))
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .child(tr!(
-                        "settings.agents.px",
-                        font_size = format_args!("{font_size:.0}")
-                    )),
-            )
-            .child(Self::render_step_button(
                 "settings-agent-input-font-inc",
-                "+",
-                cx,
-                |this, _, cx| this.adjust_agent_input_font_size(1.0, cx),
-            ));
+            ),
+            3.25,
+            tr!(
+                "settings.agents.px",
+                font_size = format_args!("{font_size:.0}")
+            ),
+            cx,
+            |ws, up, _, cx| ws.adjust_agent_input_font_size(if up { 1.0 } else { -1.0 }, cx),
+        );
         self.render_setting_row(
             label,
             tr!("settings.agents.text_in_the_chat_composer"),
@@ -332,30 +318,16 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let chars = self.config.agent_tooltip_title_chars;
-        let steps = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(Self::render_step_button(
+        let steps = Self::render_stepper(
+            (
                 "settings-agent-tooltip-chars-dec",
-                "−",
-                cx,
-                |this, _, cx| this.step_agent_tooltip_title_chars(false, cx),
-            ))
-            .child(
-                div()
-                    .w(rems(3.25))
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .child(chars.to_string()),
-            )
-            .child(Self::render_step_button(
                 "settings-agent-tooltip-chars-inc",
-                "+",
-                cx,
-                |this, _, cx| this.step_agent_tooltip_title_chars(true, cx),
-            ));
+            ),
+            3.25,
+            chars.to_string(),
+            cx,
+            |ws, up, _, cx| ws.step_agent_tooltip_title_chars(up, cx),
+        );
         self.render_setting_row(
             label,
             tr!("settings.agents.characters_of_a_chat_title_shown"),
@@ -369,34 +341,28 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let compact = self.config.agent_chat_tabs_compact;
-        let choices = [
-            (
-                true,
-                "settings-chat-tabs-compact",
-                tr!("settings.agents.compact"),
-            ),
-            (
-                false,
-                "settings-chat-tabs-expanded",
-                tr!("settings.agents.expanded"),
-            ),
-        ]
-        .into_iter()
-        .fold(button_group(), |row, (choice, id, label)| {
-            row.child(Self::render_pill_choice(
-                id,
-                label,
-                compact == choice,
-                cx,
-                move |this, _, cx| {
-                    if this.config.agent_chat_tabs_compact != choice {
-                        this.toggle_agent_chat_tabs_compact(cx);
-                        cx.notify();
-                    }
-                },
-            ))
-        });
+        let choices = Self::render_choices(
+            self.config.agent_chat_tabs_compact,
+            [
+                (
+                    true,
+                    "settings-chat-tabs-compact",
+                    tr!("settings.agents.compact"),
+                ),
+                (
+                    false,
+                    "settings-chat-tabs-expanded",
+                    tr!("settings.agents.expanded"),
+                ),
+            ],
+            cx,
+            |ws, compact, cx| {
+                if ws.config.agent_chat_tabs_compact != compact {
+                    ws.toggle_agent_chat_tabs_compact(cx);
+                    cx.notify();
+                }
+            },
+        );
         self.render_setting_row(
             label,
             tr!("settings.agents.compact_keeps_the_agent_docks_chat"),
@@ -406,34 +372,28 @@ impl CresoWorkspace {
     }
 
     fn render_clock_format_setting_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let current = self.config.clock_format;
-        let choices = [
-            (
-                ClockFormat::System,
-                "settings-clock-system",
-                tr!("settings.shared.system"),
-            ),
-            (
-                ClockFormat::TwelveHour,
-                "settings-clock-12h",
-                tr!("settings.agents.12_hour"),
-            ),
-            (
-                ClockFormat::TwentyFourHour,
-                "settings-clock-24h",
-                tr!("settings.agents.24_hour"),
-            ),
-        ]
-        .into_iter()
-        .fold(button_group(), |row, (format, id, label)| {
-            row.child(Self::render_pill_choice(
-                id,
-                label,
-                current == format,
-                cx,
-                move |this, _, cx| this.set_clock_format(format, cx),
-            ))
-        });
+        let choices = Self::render_choices(
+            self.config.clock_format,
+            [
+                (
+                    ClockFormat::System,
+                    "settings-clock-system",
+                    tr!("settings.shared.system"),
+                ),
+                (
+                    ClockFormat::TwelveHour,
+                    "settings-clock-12h",
+                    tr!("settings.agents.12_hour"),
+                ),
+                (
+                    ClockFormat::TwentyFourHour,
+                    "settings-clock-24h",
+                    tr!("settings.agents.24_hour"),
+                ),
+            ],
+            cx,
+            Self::set_clock_format,
+        );
         self.render_setting_row(
             label,
             tr!("settings.agents.times_of_archived_agent_chats_system"),

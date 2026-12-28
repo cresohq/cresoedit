@@ -7,7 +7,6 @@ use creso_remote::{FirewallPortStatus, LinuxFirewallHint};
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
 use gpui_kit::{ClipboardItem, Context, Div, ParentElement, Styled, div, px, rgb};
 
-use crate::modals::ActiveModal;
 use crate::settings_modal::section::{settings_names_match, settings_query_matches};
 use crate::workspace::CresoWorkspace;
 
@@ -58,10 +57,9 @@ pub(crate) fn remote_firewall_section_visible(query: &str) -> bool {
 }
 
 fn settings_firewall_mut(ws: &mut CresoWorkspace) -> Option<&mut RemoteFirewallState> {
-    match &mut ws.modal.active {
-        Some(ActiveModal::Settings(settings)) => Some(&mut settings.remote_firewall),
-        _ => None,
-    }
+    ws.modal
+        .settings_mut()
+        .map(|settings| &mut settings.remote_firewall)
 }
 
 /// Checks the Linux host firewall off the UI thread when Remote Companion is enabled in LAN mode.

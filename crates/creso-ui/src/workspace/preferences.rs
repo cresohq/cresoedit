@@ -159,6 +159,20 @@ impl CresoWorkspace {
         }
     }
 
+    /// Shows the Settings page `category`. An open Settings window stays open: it may hold edits
+    /// that are not saved.
+    pub(crate) fn open_settings_at(
+        &mut self,
+        category: SettingsCategory,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.modal.settings().is_none() {
+            self.open_settings_modal(window, cx);
+        }
+        self.set_settings_category(category, window, cx);
+    }
+
     pub(crate) fn open_settings_modal(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.cancel_theme_preview(window, cx);
         // Settings → Speech lists which Whisper models are on disk.
@@ -269,7 +283,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let search = if let Some(ActiveModal::Settings(state)) = &mut self.modal.active {
+        let search = if let Some(state) = self.modal.settings_mut() {
             state.category = category;
             state.recording_shortcut = None;
             state.shortcut_lookup = ShortcutLookup::default();
@@ -408,12 +422,13 @@ impl CresoWorkspace {
     pub(crate) fn set_tab_size(&mut self, size: usize, cx: &mut Context<'_, Self>) {
         self.config.tab_size = size.clamp(1, 16);
         self.sync_all_editor_indentation(cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.tab_size",
-            tab_size = self.config.tab_size
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.tab_size",
+                tab_size = self.config.tab_size
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn set_image_toolbar_position(
@@ -422,12 +437,13 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         self.config.image_toolbar_position = position;
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.preview_toolbar",
-            position = creso_i18n::library_text(position.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.preview_toolbar",
+                position = creso_i18n::library_text(position.display_name())
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn open_image_toolbar_context_menu(
@@ -548,21 +564,20 @@ impl CresoWorkspace {
         let scale = self.config.adjust_ui_scale(delta);
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.preferences.interface_zoom",
-            scale = format_args!("{:.0}", scale * 100.0)
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.preferences.interface_zoom",
+                scale = format_args!("{:.0}", scale * 100.0)
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn reset_ui_scale(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let scale = self.config.reset_ui_scale();
         crate::ui_scale::apply(scale, window, cx);
         self.sync_terminal_grid_size(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!("workspace.preferences.interface_zoom_reset_to_100"));
-        cx.notify();
+        self.persist_config_with_info(tr!("workspace.preferences.interface_zoom_reset_to_100"), cx);
     }
 
     /// Applies the `symbol_navigation` preference live: clears index/caches when turned off,

@@ -1,13 +1,9 @@
 use creso_agents::ProviderId;
-use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
-    Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rems,
-};
+use gpui_kit::{Context, IntoElement, StatefulInteractiveElement};
 
 use crate::agent_registry::SharedCliState;
 use crate::workspace::CresoWorkspace;
-use crate::workspace::toast_card::TOAST_WIDTH_REMS;
+use crate::workspace::toast_card::{action_button, close_button, toast_card};
 
 mod later;
 
@@ -88,121 +84,34 @@ impl CresoWorkspace {
         {
             return None;
         }
-        let theme = cx.theme();
-        let fg = theme.popover_foreground;
-        let muted = theme.muted_foreground;
-        let hover = theme.secondary_hover;
-        let title = tr_n!("agents.cli_toast.cli_updates_available", outdated.len());
-        let detail = Self::cli_update_toast_detail(&outdated, cx);
-
-        Some(
-            div()
-                .id("cli-update-toast")
-                .occlude()
-                .w(rems(TOAST_WIDTH_REMS))
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_lg()
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.popover)
-                .text_color(fg)
-                .shadow_lg()
-                .on_scroll(|_, _, cx| cx.stop_propagation())
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_start()
-                        .justify_between()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_0p5()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .child(
-                                    div()
-                                        .text_sm()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(title),
-                                )
-                                .child(div().text_xs().text_color(muted).child(detail)),
-                        )
-                        .child(
-                            div()
-                                .id("cli-update-toast-dismiss")
-                                .px_1()
-                                .rounded_sm()
-                                .cursor_pointer()
-                                .text_xs()
-                                .text_color(muted)
-                                .hover(move |s| s.bg(hover).text_color(fg))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.postpone_cli_updates(cx);
-                                }))
-                                .child("×"),
-                        ),
-                )
-                .child(Self::render_cli_update_toast_actions(
-                    outdated.len() == 1,
-                    cx,
-                )),
-        )
-    }
-
-    fn render_cli_update_toast_actions(single_update: bool, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let hover = theme.secondary_hover;
-        div()
-            .flex()
-            .flex_row()
-            .justify_end()
-            .gap_1p5()
-            .child(
-                div()
-                    .id("cli-update-toast-later")
-                    .px_2p5()
-                    .py_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_xs()
-                    .bg(theme.secondary)
-                    .text_color(theme.secondary_foreground)
-                    .hover(move |s| s.bg(hover))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.postpone_cli_updates(cx);
-                    }))
-                    .child(tr!("common.later")),
-            )
-            .child(
-                div()
-                    .id("cli-update-toast-update")
-                    .px_2p5()
-                    .py_1()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_xs()
-                    .bg(theme.primary)
-                    .text_color(theme.primary_foreground)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.update_outdated_clis_from_toast(cx);
-                    }))
-                    .child(if single_update {
-                        tr!("common.update")
-                    } else {
-                        tr!("agents.shared.update_all")
-                    }),
-            )
+        let close =
+            close_button("cli-update-toast-dismiss", cx).on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.postpone_cli_updates(cx);
+            }));
+        let later = action_button("cli-update-toast-later", tr!("common.later"), false, cx)
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.postpone_cli_updates(cx);
+            }));
+        let update_label = if outdated.len() == 1 {
+            tr!("common.update")
+        } else {
+            tr!("agents.shared.update_all")
+        };
+        let update = action_button("cli-update-toast-update", update_label, true, cx).on_click(
+            cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.update_outdated_clis_from_toast(cx);
+            }),
+        );
+        Some(toast_card(
+            "cli-update-toast",
+            tr_n!("agents.cli_toast.cli_updates_available", outdated.len()),
+            Self::cli_update_toast_detail(&outdated, cx),
+            Some(close),
+            vec![later, update],
+            cx,
+        ))
     }
 }

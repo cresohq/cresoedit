@@ -428,10 +428,8 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::cancel_turn(&cwd, local_id, cx) {
-            self.report_error(crate::user_error::ErrorDomain::Agent, &err);
-        }
-        cx.notify();
+        let result = AgentRegistry::cancel_turn(&cwd, local_id, cx);
+        self.finish_agent_request(result, cx);
     }
 
     /// Attaches the active editor file/selection, or a focused terminal selection, as a context

@@ -175,8 +175,7 @@ impl CresoWorkspace {
 
     /// Opens Settings → Speech (used when no Whisper model is installed yet).
     pub(crate) fn open_speech_settings(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(crate::settings_modal::SettingsCategory::Speech, window, cx);
+        self.open_settings_at(crate::settings_modal::SettingsCategory::Speech, window, cx);
     }
 
     fn handle_agent_speech_event(

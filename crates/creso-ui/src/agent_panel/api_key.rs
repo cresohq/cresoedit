@@ -19,8 +19,6 @@ use gpui_kit::{
 mod key_state;
 
 use self::key_state::{KeyState, KeyTone, REMOVE_DETAIL};
-use super::account_login::agent_settings_mut;
-use crate::modals::ActiveModal;
 use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
@@ -43,7 +41,11 @@ pub(crate) fn open_settings_page(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if agent_settings_mut(ws).is_none_or(|settings| settings.api_key_form.is_some()) {
+    if ws
+        .modal
+        .settings_mut()
+        .is_none_or(|settings| settings.api_key_form.is_some())
+    {
         return;
     }
     let input = cx.new(|cx| {
@@ -56,7 +58,7 @@ pub(crate) fn open_settings_page(
             set_api_key(ws, window, cx);
         }
     });
-    if let Some(settings) = agent_settings_mut(ws) {
+    if let Some(settings) = ws.modal.settings_mut() {
         settings.api_key_form = Some(ApiKeyForm {
             input,
             state: KeyState::Missing,
@@ -69,7 +71,7 @@ pub(crate) fn open_settings_page(
 }
 
 fn form_mut(ws: &mut CresoWorkspace) -> Option<&mut ApiKeyForm> {
-    agent_settings_mut(ws)?.api_key_form.as_mut()
+    ws.modal.settings_mut()?.api_key_form.as_mut()
 }
 
 fn set_api_key(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, CresoWorkspace>) {
@@ -181,9 +183,7 @@ pub(super) fn render_api_key_block(
     if provider != PROVIDER {
         return None;
     }
-    let ActiveModal::Settings(settings) = ws.modal.active.as_ref()? else {
-        return None;
-    };
+    let settings = ws.modal.settings()?;
     let form = settings.api_key_form.as_ref()?;
     let theme = cx.theme();
     let muted = theme.muted_foreground;

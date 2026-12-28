@@ -4,13 +4,12 @@ use super::section::{SettingsSection, settings_page};
 use crate::local_history::{
     self, ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE,
 };
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use creso_core::{AutosaveTiming, FileDisplay};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use gpui_kit::{Context, Div, ParentElement};
 
 impl CresoWorkspace {
     pub(super) fn render_settings_files(
@@ -143,25 +142,26 @@ impl CresoWorkspace {
     }
 
     fn render_file_display_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let mode = self.config.file_display;
         self.render_setting_row(
             label,
             tr!("settings.files.show_the_full_relative_path_or"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-file-display-path",
-                    tr!("settings.files.relative_path"),
-                    mode == FileDisplay::Path,
-                    cx,
-                    |this, _, cx| this.set_file_display(FileDisplay::Path, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-file-display-name",
-                    tr!("settings.files.file_name"),
-                    mode == FileDisplay::Name,
-                    cx,
-                    |this, _, cx| this.set_file_display(FileDisplay::Name, cx),
-                )),
+            Self::render_choices(
+                self.config.file_display,
+                [
+                    (
+                        FileDisplay::Path,
+                        "settings-file-display-path",
+                        tr!("settings.files.relative_path"),
+                    ),
+                    (
+                        FileDisplay::Name,
+                        "settings-file-display-name",
+                        tr!("settings.files.file_name"),
+                    ),
+                ],
+                cx,
+                Self::set_file_display,
+            ),
             cx,
         )
     }
@@ -199,9 +199,10 @@ impl CresoWorkspace {
                         "settings-local-history-keep-dec",
                         "settings-local-history-keep-inc",
                     ),
+                    4.0,
                     tr_n!("settings.files.days", settings.keep_days),
                     cx,
-                    local_history::step_keep,
+                    |ws, up, _, cx| local_history::step_keep(ws, up, cx),
                 ),
                 cx,
             )
@@ -216,9 +217,10 @@ impl CresoWorkspace {
                         "settings-local-history-size-dec",
                         "settings-local-history-size-inc",
                     ),
+                    4.0,
                     settings.max_size_label(),
                     cx,
-                    local_history::step_max_size,
+                    |ws, up, _, cx| local_history::step_max_size(ws, up, cx),
                 ),
                 cx,
             )
@@ -236,13 +238,11 @@ impl CresoWorkspace {
     }
 
     fn local_history_usage(&self) -> LocalHistoryUsage {
-        match &self.modal.active {
-            Some(ActiveModal::Settings(settings)) => {
-                let settings: &SettingsModalState = settings;
+        self.modal
+            .settings()
+            .map_or(LocalHistoryUsage::Unknown, |settings| {
                 settings.local_history_usage
-            }
-            _ => LocalHistoryUsage::Unknown,
-        }
+            })
     }
 
     fn render_clear_buttons(&self, cx: &Context<'_, Self>) -> Div {
@@ -266,42 +266,5 @@ impl CresoWorkspace {
                         local_history::clear(this, ClearScope::All, window, cx);
                     })),
             )
-    }
-
-    /// `−` value `+` control; `step` receives whether to go up.
-    fn render_stepper(
-        ids: (&'static str, &'static str),
-        value: String,
-        cx: &Context<'_, Self>,
-        step: fn(&mut Self, bool, &mut Context<'_, Self>),
-    ) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(Self::render_step_button(
-                ids.0,
-                "−",
-                cx,
-                move |this, _, cx| {
-                    step(this, false, cx);
-                },
-            ))
-            .child(
-                div()
-                    .w(rems(4.0))
-                    .flex()
-                    .justify_center()
-                    .text_xs()
-                    .child(value),
-            )
-            .child(Self::render_step_button(
-                ids.1,
-                "+",
-                cx,
-                move |this, _, cx| {
-                    step(this, true, cx);
-                },
-            ))
     }
 }

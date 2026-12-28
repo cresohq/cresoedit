@@ -18,6 +18,20 @@ use crate::bracket_colors::{BracketColorizer, BracketPalette};
 use crate::modals::ActiveModal;
 use crate::theme::ThemeCatalog;
 
+/// Settings a new config changes that need more than redrawing the editors.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one independent flag per setting that changed"
+)]
+#[derive(Clone, Copy)]
+struct ConfigDifferences {
+    explorer_ignore: bool,
+    color_extensions: bool,
+    symbol_navigation: bool,
+    brackets: bool,
+    editorconfig: bool,
+}
+
 impl CresoWorkspace {
     pub(crate) fn toggle_extension_editor_recovery(&mut self, cx: &mut Context<'_, Self>) {
         self.config.extension_editor_recovery = !self.config.extension_editor_recovery;
@@ -74,8 +88,17 @@ impl CresoWorkspace {
         off: &'static str,
         cx: &mut Context<'_, Self>,
     ) {
+        self.persist_config_with_info(if enabled { on } else { off }, cx);
+    }
+
+    /// Saves a setting that was just changed and names its new value in the status bar.
+    pub(crate) fn persist_config_with_info(
+        &mut self,
+        info: impl Into<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.persist_config_async(cx);
-        self.set_info(if enabled { on } else { off });
+        self.set_info(info);
         cx.notify();
     }
 
@@ -122,12 +145,13 @@ impl CresoWorkspace {
 
     pub(crate) fn set_file_display(&mut self, display: FileDisplay, cx: &mut Context<'_, Self>) {
         self.config.file_display = display;
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.config.file_list_labels",
-            value = creso_i18n::library_text(display.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.config.file_list_labels",
+                value = creso_i18n::library_text(display.display_name())
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_file_display(&mut self, cx: &mut Context<'_, Self>) {
@@ -171,12 +195,13 @@ impl CresoWorkspace {
         }
         self.config.shortcut_style = style;
         self.reapply_keybindings(cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.config.shortcut_style",
-            style = creso_i18n::library_text(style.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.config.shortcut_style",
+                style = creso_i18n::library_text(style.display_name())
+            ),
+            cx,
+        );
     }
 
     /// Switches the keymap preset (Default or Emacs); user key changes stay on top of it.
@@ -190,12 +215,13 @@ impl CresoWorkspace {
         }
         self.config.keymap_preset = preset;
         self.reapply_keybindings(cx);
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.config.keymap_preset",
-            preset = creso_i18n::library_text(preset.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.config.keymap_preset",
+                preset = creso_i18n::library_text(preset.display_name())
+            ),
+            cx,
+        );
     }
 
     pub(crate) fn sync_shared_config(
@@ -206,53 +232,17 @@ impl CresoWorkspace {
     ) {
         // Keep this window's panel layout and UI zoom local while adopting shared
         // preferences (theme, fonts, keybindings, …) from a sibling's config persist.
-        let explorer_ignore_changed =
-            next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
-        let color_exts_changed =
-            next.color_picker_extensions != self.config.color_picker_extensions;
-        let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
-        let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
-        let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
-        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
-        let blame_was_enabled = self.config.git.inline_blame;
         next.preserve_window_layout(&self.config);
-        self.replace_config(next, window, cx);
-        self.sync_inline_blame_setting(blame_was_enabled, window, cx);
-        crate::language_tools::rebuild(self, cx);
-        self.apply_outline_sidebar_setting();
-        self.sync_local_history_recording(true, cx);
-        self.release_minimaps_when_off(cx);
+        let changes = self.adopt_config(next, window, cx);
         self.sync_agent_panel_config(cx);
         self.apply_window_ui_scale(window, cx);
-        self.sync_all_editor_soft_wrap(window, cx);
-        if show_whitespace_changed {
-            self.sync_all_editor_show_whitespace(window, cx);
-        }
-        self.sync_all_editor_surround_selection(cx);
-        self.sync_all_editor_indent_guides(window, cx);
-        self.sync_all_editor_sticky_scroll(cx);
         self.sync_terminal_grid_size(window, cx);
         for id in self.editors.keys().copied() {
             self.recolor_editor_gutter(id, cx);
         }
-        if color_exts_changed {
-            crate::language_tools::colors::refresh(self, cx);
-        }
-        if symbol_nav_changed {
-            self.apply_symbol_navigation_setting(window, cx);
-        }
-        if brackets_changed {
-            self.sync_all_bracket_colors(cx);
-        }
+        self.apply_config_differences(changes, window, cx);
         // Another window may have switched the shared theme.
         self.refresh_bracket_palette(cx);
-        if editorconfig_changed {
-            self.apply_editorconfig_setting(window, cx);
-        }
-        self.sync_all_editor_indentation(cx);
-        if explorer_ignore_changed {
-            self.refresh_explorer_ignore_rules(cx);
-        }
         cx.notify();
     }
 
@@ -273,24 +263,40 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let explorer_ignore_changed =
-            next.explorer_respect_gitignore != self.config.explorer_respect_gitignore;
-        let color_exts_changed =
-            next.color_picker_extensions != self.config.color_picker_extensions;
-        let symbol_nav_changed = next.symbol_navigation != self.config.symbol_navigation;
-        let show_whitespace_changed = next.show_whitespace != self.config.show_whitespace;
-        let brackets_changed = next.bracket_pair_colors != self.config.bracket_pair_colors;
-        let editorconfig_changed = next.editorconfig != self.config.editorconfig;
-        let blame_was_enabled = self.config.git.inline_blame;
         let auto_check_changed = next.auto_check_updates != self.config.auto_check_updates;
+        let changes = self.adopt_config(next, window, cx);
+        if auto_check_changed {
+            crate::updater::set_auto_check(self.config.auto_check_updates, cx);
+        }
+        self.reapply_keybindings(cx);
+        self.sync_terminal_grid_size(window, cx);
+        self.refresh_appearance(window, cx);
+        self.apply_config_differences(changes, window, cx);
+    }
+
+    /// Replaces the config with `next` and updates the open editors. What is left to do after the
+    /// theme and fonts are in place is returned for [`Self::apply_config_differences`].
+    fn adopt_config(
+        &mut self,
+        next: AppConfig,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> ConfigDifferences {
+        let ours = &self.config;
+        let changes = ConfigDifferences {
+            explorer_ignore: next.explorer_respect_gitignore != ours.explorer_respect_gitignore,
+            color_extensions: next.color_picker_extensions != ours.color_picker_extensions,
+            symbol_navigation: next.symbol_navigation != ours.symbol_navigation,
+            brackets: next.bracket_pair_colors != ours.bracket_pair_colors,
+            editorconfig: next.editorconfig != ours.editorconfig,
+        };
+        let show_whitespace_changed = next.show_whitespace != ours.show_whitespace;
+        let blame_was_enabled = ours.git.inline_blame;
         self.replace_config(next, window, cx);
         self.sync_inline_blame_setting(blame_was_enabled, window, cx);
         crate::language_tools::rebuild(self, cx);
         self.apply_outline_sidebar_setting();
         self.sync_local_history_recording(true, cx);
-        if auto_check_changed {
-            crate::updater::set_auto_check(self.config.auto_check_updates, cx);
-        }
         self.release_minimaps_when_off(cx);
         self.sync_all_editor_soft_wrap(window, cx);
         if show_whitespace_changed {
@@ -299,23 +305,29 @@ impl CresoWorkspace {
         self.sync_all_editor_surround_selection(cx);
         self.sync_all_editor_indent_guides(window, cx);
         self.sync_all_editor_sticky_scroll(cx);
-        self.reapply_keybindings(cx);
-        self.sync_terminal_grid_size(window, cx);
-        self.refresh_appearance(window, cx);
-        if color_exts_changed {
+        changes
+    }
+
+    fn apply_config_differences(
+        &mut self,
+        changes: ConfigDifferences,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if changes.color_extensions {
             crate::language_tools::colors::refresh(self, cx);
         }
-        if symbol_nav_changed {
+        if changes.symbol_navigation {
             self.apply_symbol_navigation_setting(window, cx);
         }
-        if brackets_changed {
+        if changes.brackets {
             self.sync_all_bracket_colors(cx);
         }
-        if editorconfig_changed {
+        if changes.editorconfig {
             self.apply_editorconfig_setting(window, cx);
         }
         self.sync_all_editor_indentation(cx);
-        if explorer_ignore_changed {
+        if changes.explorer_ignore {
             self.refresh_explorer_ignore_rules(cx);
         }
     }

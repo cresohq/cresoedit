@@ -13,7 +13,6 @@ use crate::actions::{
     KeyStyle, RunExtensionCommand, SHORTCUT_SPECS, format_shortcut_display,
     keystroke_to_binding_string, same_binding,
 };
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 
 #[derive(Default)]
@@ -174,7 +173,7 @@ pub(in crate::settings_modal) fn lookup_controls(
             listening,
             cx,
             move |ws, window, cx| {
-                if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+                if let Some(state) = ws.modal.settings_mut() {
                     state.recording_shortcut = None;
                     state.shortcut_lookup = if listening {
                         ShortcutLookup::Idle
@@ -192,7 +191,7 @@ pub(in crate::settings_modal) fn lookup_controls(
                 tr!("settings.lookup.clear"),
                 cx,
                 |ws, _, cx| {
-                    if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+                    if let Some(state) = ws.modal.settings_mut() {
                         state.recording_shortcut = None;
                         state.shortcut_lookup = ShortcutLookup::Idle;
                         cx.notify();

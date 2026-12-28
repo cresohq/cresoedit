@@ -6,8 +6,8 @@
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    Context, ElementId, FocusHandle, InteractiveElement, MouseButton, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    App, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::modals::ActiveModal;
@@ -17,10 +17,10 @@ use crate::workspace::CresoWorkspace;
 pub(crate) fn modal_card(
     id: impl Into<ElementId>,
     width_px: f32,
-    title: impl Into<String>,
+    title: impl IntoElement,
     subtitle: Option<String>,
     focus_handle: Option<&FocusHandle>,
-    cx: &Context<'_, CresoWorkspace>,
+    cx: &App,
 ) -> Stateful<gpui_kit::Div> {
     let theme = cx.theme();
     let fg = theme.popover_foreground;
@@ -36,7 +36,7 @@ pub(crate) fn modal_card(
         .py_2p5()
         .border_b_1()
         .border_color(theme.border)
-        .child(div().text_sm().text_color(fg).child(title.into()));
+        .child(div().text_sm().text_color(fg).child(title));
 
     if let Some(sub) = subtitle {
         header = header.child(div().text_xs().text_color(muted).child(sub));
@@ -63,6 +63,41 @@ pub(crate) fn modal_card(
     }
 
     card.child(header)
+}
+
+/// Builds the small card that asks for a new name: a title, a note, then what the caller adds.
+pub(crate) fn name_prompt_card(
+    id: &'static str,
+    title: &'static str,
+    note: impl IntoElement,
+    cx: &App,
+) -> Stateful<gpui_kit::Div> {
+    let theme = cx.theme();
+    div()
+        .id(id)
+        .flex()
+        .flex_col()
+        .w(px(420.0))
+        .gap_3()
+        .p_3()
+        .rounded_lg()
+        .bg(theme.popover)
+        .text_color(theme.popover_foreground)
+        .border_1()
+        .border_color(theme.border)
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .text_sm()
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child(note),
+        )
 }
 
 impl CresoWorkspace {

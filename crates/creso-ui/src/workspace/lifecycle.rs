@@ -368,12 +368,13 @@ impl CresoWorkspace {
             return;
         }
         self.config.log_level = level;
-        self.persist_config_async(cx);
-        self.set_info(tr!(
-            "workspace.lifecycle.log_level_set_to_restart_cresoedit",
-            level = creso_i18n::library_text(level.display_name())
-        ));
-        cx.notify();
+        self.persist_config_with_info(
+            tr!(
+                "workspace.lifecycle.log_level_set_to_restart_cresoedit",
+                level = creso_i18n::library_text(level.display_name())
+            ),
+            cx,
+        );
     }
 }
 

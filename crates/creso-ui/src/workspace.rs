@@ -51,7 +51,9 @@ mod git_worktree;
 mod image_viewer;
 pub(crate) mod input_history;
 mod lifecycle;
+mod listener;
 pub(crate) use lifecycle::StartupNotice;
+pub(crate) use listener::workspace_listener;
 #[cfg(test)]
 pub(crate) use session::editor_state;
 pub(crate) mod markdown_preview;

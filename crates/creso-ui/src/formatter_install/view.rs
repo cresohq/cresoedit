@@ -1,12 +1,10 @@
 //! Rendering of the missing-formatter modal.
 
+use crate::modals::modal_card;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
-use gpui_kit::{
-    Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
+use gpui_kit::{Context, Div, FontWeight, IntoElement, ParentElement, Render, Styled, Window, div};
 
 use super::{FormatterInstall, InstallPhase};
 use crate::install_prompt::{command_box, output_box};
@@ -16,36 +14,17 @@ const CARD_WIDTH_PX: f32 = 480.0;
 impl Render for FormatterInstall {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("FormatterInstall");
-        let theme = cx.theme();
-        let header = div()
-            .px_4()
-            .py_2p5()
-            .border_b_1()
-            .border_color(theme.border)
-            .text_sm()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(tr!(
-                "app.formatter_install.is_not_installed",
-                tool = self.tool
-            ));
-        div()
-            .id("formatter-install-card")
-            .track_focus(&self.focus_handle)
-            .flex()
-            .flex_col()
-            .w(px(CARD_WIDTH_PX))
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .border_1()
-            .border_color(theme.border)
-            .rounded_xl()
-            .shadow_xl()
-            .overflow_hidden()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(header)
-            .child(self.render_body(cx))
-            .child(self.render_footer(cx))
+        let title = tr!("app.formatter_install.is_not_installed", tool = self.tool);
+        modal_card(
+            "formatter-install-card",
+            CARD_WIDTH_PX,
+            div().font_weight(FontWeight::SEMIBOLD).child(title),
+            None,
+            Some(&self.focus_handle),
+            cx,
+        )
+        .child(self.render_body(cx))
+        .child(self.render_footer(cx))
     }
 }
 

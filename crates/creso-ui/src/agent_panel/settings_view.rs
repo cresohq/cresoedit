@@ -8,7 +8,7 @@ use gpui_kit::{
     Context, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, px,
 };
 
-use crate::agent_panel::{CliTaskProgress, account_login, api_key};
+use crate::agent_panel::{CliTaskProgress, api_key};
 use crate::agent_registry::SharedCliState;
 use crate::settings_modal::section::{SettingsSection, settings_page};
 use crate::settings_modal::setting_row_layout;
@@ -35,7 +35,7 @@ impl CresoWorkspace {
         window: &mut gpui_kit::Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(settings) = account_login::agent_settings_mut(self) else {
+        let Some(settings) = self.modal.settings_mut() else {
             return;
         };
         settings.expanded_providers.insert(provider);

@@ -2,7 +2,6 @@
 //! Keep accounts, project data, secrets and installation state out of this view.
 use super::SettingsModalState;
 use super::section::settings_query_matches;
-use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
 use gpui_kit::component::{
@@ -19,7 +18,7 @@ pub(super) fn filter_button(
         .label(tr!("settings.modified.modified"))
         .when(settings.show_modified, ButtonVariants::primary)
         .on_click(cx.listener(|ws, _, window, cx| {
-            if let Some(ActiveModal::Settings(state)) = &mut ws.modal.active {
+            if let Some(state) = ws.modal.settings_mut() {
                 state.show_modified = !state.show_modified;
                 state.recording_shortcut = None;
                 state.search_scope = None;

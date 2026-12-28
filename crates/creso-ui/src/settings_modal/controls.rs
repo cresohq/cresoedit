@@ -189,6 +189,60 @@ impl CresoWorkspace {
             .child(label)
     }
 
+    /// One button per choice `(value, id, label)`; the one for `current` is highlighted.
+    pub(super) fn render_choices<T: Copy + PartialEq + 'static>(
+        current: T,
+        choices: impl IntoIterator<Item = (T, &'static str, &'static str)>,
+        cx: &Context<'_, Self>,
+        set: impl Fn(&mut Self, T, &mut Context<'_, Self>) + Copy + 'static,
+    ) -> Div {
+        choices
+            .into_iter()
+            .fold(button_group(), |row, (choice, id, label)| {
+                row.child(Self::render_pill_choice(
+                    id,
+                    label,
+                    current == choice,
+                    cx,
+                    move |ws, _, cx| set(ws, choice, cx),
+                ))
+            })
+    }
+
+    /// `−` value `+`, with the value centered in `width_rems`; `step` receives whether to go up.
+    pub(super) fn render_stepper(
+        ids: (&'static str, &'static str),
+        width_rems: f32,
+        value: impl IntoElement,
+        cx: &Context<'_, Self>,
+        step: impl Fn(&mut Self, bool, &mut Window, &mut Context<'_, Self>) + Copy + 'static,
+    ) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(Self::render_step_button(
+                ids.0,
+                "−",
+                cx,
+                move |ws, window, cx| step(ws, false, window, cx),
+            ))
+            .child(
+                div()
+                    .w(rems(width_rems))
+                    .flex()
+                    .justify_center()
+                    .text_xs()
+                    .child(value),
+            )
+            .child(Self::render_step_button(
+                ids.1,
+                "+",
+                cx,
+                move |ws, window, cx| step(ws, true, window, cx),
+            ))
+    }
+
     pub(super) fn render_step_button<F>(
         id: &'static str,
         label: &'static str,

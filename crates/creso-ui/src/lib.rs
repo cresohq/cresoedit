@@ -63,6 +63,7 @@ mod menu;
 mod minimap;
 mod modals;
 mod onboarding;
+mod path_picker;
 #[cfg(test)]
 mod perf_harness;
 mod pilot;

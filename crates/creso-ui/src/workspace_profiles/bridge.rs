@@ -184,13 +184,7 @@ pub(crate) fn remove(ws: &mut CresoWorkspace, id: &str, cx: &mut WorkspaceCx<'_>
 
 /// Opens Settings → Workspace Profiles.
 pub(crate) fn open_manage(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut WorkspaceCx<'_>) {
-    if !matches!(
-        &ws.modal.active,
-        Some(crate::modals::ActiveModal::Settings(_))
-    ) {
-        ws.open_settings_modal(window, cx);
-    }
-    ws.set_settings_category(SettingsCategory::Profiles, window, cx);
+    ws.open_settings_at(SettingsCategory::Profiles, window, cx);
 }
 
 /// Saves `id` as this project's profile, or as the window's own choice without a project.

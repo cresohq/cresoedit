@@ -5,8 +5,9 @@ use creso_projects::{QuickOpenMatch, fuzzy_search_files};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
+    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 
 use crate::command_palette::{PaletteCommand, workspace_commands};
@@ -472,27 +473,8 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
         run: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> impl IntoElement {
-        let theme = cx.theme();
-        let selected_surface = theme.sidebar_accent;
-
-        div()
-            .id(("quick-open-command-row", index))
-            .px_3()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(if is_selected {
-                selected_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if is_selected {
-                theme.sidebar_accent_foreground
-            } else {
-                theme.popover_foreground
-            })
+        quick_open_row("quick-open-command-row", index, is_selected, cx)
             .text_sm()
-            .hover(move |row| row.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
             .child(label.to_owned())
     }
@@ -505,9 +487,6 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let selected_surface = theme.sidebar_accent;
-        let selected_text = theme.sidebar_accent_foreground;
-        let default_text = theme.popover_foreground;
         let muted_text = theme.muted_foreground;
         let active_badge = theme.primary;
         let dirty_dot = theme.warning;
@@ -521,27 +500,11 @@ impl CresoWorkspace {
             column,
         );
 
-        div()
-            .id(("quick-open-tab-row", index))
+        quick_open_row("quick-open-tab-row", index, is_selected, cx)
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_3()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(if is_selected {
-                selected_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if is_selected {
-                selected_text
-            } else {
-                default_text
-            })
-            .hover(move |s| s.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_quick_open_tab(doc_id, line, column, window, cx);
             }))
@@ -558,22 +521,11 @@ impl CresoWorkspace {
                     .when(tab.is_dirty, |row| {
                         row.child(div().text_xs().text_color(dirty_dot).child("●"))
                     })
-                    .child(
-                        div()
-                            .text_sm()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .child(tab.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .text_xs()
-                            .text_color(muted_text)
-                            .truncate()
-                            .child(tab.parent_dir.clone()),
-                    ),
+                    .children(file_name_and_folder(
+                        tab.name.clone(),
+                        tab.parent_dir.clone(),
+                        cx,
+                    )),
             )
             .child(
                 div()
@@ -604,9 +556,6 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let selected_surface = theme.sidebar_accent;
-        let selected_text = theme.sidebar_accent_foreground;
-        let default_text = theme.popover_foreground;
         let muted_text = theme.muted_foreground;
 
         let full_path = item.full_path.clone();
@@ -628,27 +577,11 @@ impl CresoWorkspace {
             column,
         );
 
-        div()
-            .id(("quick-open-row", index))
+        quick_open_row("quick-open-row", index, is_selected, cx)
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_3()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(if is_selected {
-                selected_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if is_selected {
-                selected_text
-            } else {
-                default_text
-            })
-            .hover(move |s| s.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
                 this.git.clear_active_diff();
@@ -675,22 +608,7 @@ impl CresoWorkspace {
                     .gap_2()
                     .overflow_hidden()
                     .child(self.file_icon(Some(path_ref), item.language, 16., cx))
-                    .child(
-                        div()
-                            .text_sm()
-                            .flex_shrink_0()
-                            .whitespace_nowrap()
-                            .child(file_name),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex_1()
-                            .text_xs()
-                            .text_color(muted_text)
-                            .truncate()
-                            .child(parent_dir),
-                    ),
+                    .children(file_name_and_folder(file_name, parent_dir, cx)),
             )
             .child(
                 div()
@@ -700,4 +618,47 @@ impl CresoWorkspace {
                     .child(lang_name),
             )
     }
+}
+
+/// A clickable row of the Quick Open list; the caller adds the click and the content.
+pub(crate) fn quick_open_row(
+    id: &'static str,
+    index: usize,
+    is_selected: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let theme = cx.theme();
+    let selected_surface = theme.sidebar_accent;
+    let (surface, text) = if is_selected {
+        (selected_surface, theme.sidebar_accent_foreground)
+    } else {
+        (theme.popover, theme.popover_foreground)
+    };
+    div()
+        .id((id, index))
+        .px_3()
+        .py_1p5()
+        .rounded_md()
+        .cursor_pointer()
+        .bg(surface)
+        .text_color(text)
+        .hover(move |row| row.bg(selected_surface))
+}
+
+/// A file name with its muted folder, which is cut when the row is too narrow.
+fn file_name_and_folder(name: String, folder: String, cx: &App) -> [Div; 2] {
+    [
+        div()
+            .text_sm()
+            .flex_shrink_0()
+            .whitespace_nowrap()
+            .child(name),
+        div()
+            .min_w_0()
+            .flex_1()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .truncate()
+            .child(folder),
+    ]
 }

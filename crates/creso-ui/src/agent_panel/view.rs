@@ -381,8 +381,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(
+        self.open_settings_at(
             crate::settings_modal::SettingsCategory::Delegation,
             window,
             cx,
@@ -395,8 +394,7 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.open_settings_modal(window, cx);
-        self.set_settings_category(
+        self.open_settings_at(
             crate::settings_modal::SettingsCategory::Providers,
             window,
             cx,

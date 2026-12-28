@@ -2,21 +2,22 @@
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    App, Div, ElementId, FontWeight, InteractiveElement, MouseButton, ParentElement, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, div, px, rems,
+    App, Div, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, div, px, rems,
 };
 
 /// Width of every corner toast. Not a share of the parent: the toast stack takes its width from its
 /// cards, so a percentage changes between measuring and placing them, and a detail that wraps only
 /// in the narrower pass pushes the card into the status bar.
-pub(crate) const TOAST_WIDTH_REMS: f32 = 18.4;
+const TOAST_WIDTH_REMS: f32 = 18.4;
 
-/// A toast card. The caller positions it (see `render_corner_toasts`).
-pub(super) fn toast_card(
+/// A toast card; without `close` it cannot be dismissed. The caller positions it (see
+/// `render_corner_toasts`).
+pub(crate) fn toast_card(
     id: &'static str,
-    title: impl Into<SharedString>,
+    title: impl IntoElement,
     detail: impl Into<SharedString>,
-    close: Stateful<Div>,
+    close: Option<Stateful<Div>>,
     actions: Vec<Stateful<Div>>,
     cx: &App,
 ) -> Stateful<Div> {
@@ -31,7 +32,7 @@ pub(super) fn toast_card(
             div()
                 .text_sm()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title.into()),
+                .child(title),
         )
         .child(
             div()
@@ -65,7 +66,7 @@ pub(super) fn toast_card(
                 .justify_between()
                 .gap_2()
                 .child(text)
-                .child(close),
+                .children(close),
         );
     if actions.is_empty() {
         return card;
@@ -81,7 +82,7 @@ pub(super) fn toast_card(
 }
 
 /// The × of a toast.
-pub(super) fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
+pub(crate) fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
     let theme = cx.theme();
     let (fg, hover) = (theme.popover_foreground, theme.secondary_hover);
     div()
@@ -96,7 +97,7 @@ pub(super) fn close_button(id: &'static str, cx: &App) -> Stateful<Div> {
 }
 
 /// A button of a toast; `primary` for the one it is about.
-pub(super) fn action_button(
+pub(crate) fn action_button(
     id: impl Into<ElementId>,
     label: &'static str,
     primary: bool,

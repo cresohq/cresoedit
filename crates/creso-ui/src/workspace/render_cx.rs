@@ -8,6 +8,7 @@
 
 use std::ops::Deref;
 
+use crate::workspace::workspace_listener;
 use gpui_kit::{App, Context, WeakEntity, Window};
 
 use super::CresoWorkspace;
@@ -35,10 +36,7 @@ impl<'a> RenderCx<'a> {
         listener: impl Fn(&mut CresoWorkspace, &E, &mut Window, &mut Context<'_, CresoWorkspace>)
         + 'static,
     ) -> impl Fn(&E, &mut Window, &mut App) + 'static {
-        let workspace = self.workspace.clone();
-        move |event: &E, window: &mut Window, cx: &mut App| {
-            let _ = workspace.update(cx, |this, cx| listener(this, event, window, cx));
-        }
+        workspace_listener(&self.workspace, listener)
     }
 }
 

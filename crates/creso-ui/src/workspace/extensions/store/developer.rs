@@ -1,4 +1,4 @@
-//! The extension developer's tools: **Load Extension Folder…**, **Reload**, broken development
+//! The extension developer's tools: **Reload**, broken development
 //! folders in the list, **Show Log**, and the **Install from URL…** field.
 
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use creso_extensions::logs;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::{Disableable, Sizable};
-use gpui_kit::{Context, Div, ParentElement, PathPromptOptions, Styled, Window, div, px};
+use gpui_kit::{Context, Div, ParentElement, Styled, Window, div, px};
 
 use super::super::panel::{extension_row, message};
 use super::filter::matches_type;
@@ -32,38 +32,6 @@ pub(super) fn folder_label(folder: &Path) -> String {
         || folder.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
-}
-
-/// Asks for an unpacked extension folder and loads it as a development extension.
-pub(in crate::workspace::extensions) fn load_extension_folder(
-    window: &Window,
-    cx: &Context<'_, CresoWorkspace>,
-) {
-    let receiver = cx.prompt_for_paths(PathPromptOptions {
-        files: false,
-        directories: true,
-        multiple: false,
-        prompt: Some(tr!("extensions.developer.load_extension_folder_runs_its_dev").into()),
-    });
-    cx.spawn_in(window, async move |this, cx| match receiver.await {
-        Ok(Ok(Some(paths))) => {
-            if let Some(folder) = paths.into_iter().next() {
-                let _ = this.update_in(cx, |ws, window, cx| {
-                    ws.change_addons(window, cx, move |store| {
-                        store.add_development_folder(&folder).map(drop)
-                    });
-                });
-            }
-        }
-        Ok(Err(error)) => {
-            let _ = this.update(cx, |ws, cx| {
-                ws.extensions.addons.local_error = Some(error.to_string());
-                cx.notify();
-            });
-        }
-        _ => {}
-    })
-    .detach();
 }
 
 /// Re-reads every manifest, development folders included, and restarts extension processes.

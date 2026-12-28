@@ -83,7 +83,7 @@ impl CresoWorkspace {
                             .label(tr!("extensions.panel.install_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
-                                Self::import_addon(window, cx, false);
+                                super::store::import_addon(window, cx, false);
                             })),
                     )
                     .child(
@@ -91,7 +91,7 @@ impl CresoWorkspace {
                             .label(tr!("extensions.panel.install_trusted_native_zip"))
                             .small()
                             .on_click(cx.listener(|_, _, window, cx| {
-                                Self::import_addon(window, cx, true);
+                                super::store::import_addon(window, cx, true);
                             })),
                     )
                     .child(

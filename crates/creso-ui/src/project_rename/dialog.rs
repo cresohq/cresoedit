@@ -1,5 +1,6 @@
 //! The Rename Project dialog.
 
+use crate::modals::name_prompt_card;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
 
@@ -8,9 +9,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _};
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    AppContext as _, Context, Entity, IntoElement, ParentElement as _, Styled as _, Subscription,
+    Window, div, prelude::FluentBuilder as _,
 };
 
 use super::Renamed;
@@ -158,65 +158,44 @@ pub(crate) fn render_rename_project_card(
 ) -> impl IntoElement {
     let theme = cx.theme();
     let name = new_folder_name(&modal.root, &modal.input.read(cx).value());
-    div()
-        .id("rename-project-card")
-        .flex()
-        .flex_col()
-        .w(px(420.0))
-        .gap_3()
-        .p_3()
-        .rounded_lg()
-        .bg(theme.popover)
-        .text_color(theme.popover_foreground)
-        .border_1()
-        .border_color(theme.border)
-        .on_click(|_, _, cx| cx.stop_propagation())
-        .child(
-            div()
-                .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .child(tr!("app.project_rename.rename_project")),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(tr!(
-                    "app.project_rename.renames_the_folder_on_disk",
-                    path = compact_home_path(&modal.root)
-                )),
-        )
-        .child(Input::new(&modal.input).disabled(modal.running))
-        .when_some(modal.error.clone(), |card, error| {
-            card.child(div().text_xs().text_color(theme.danger).child(error))
-        })
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .gap_2()
-                .child(
-                    Button::new("cancel-rename-project")
-                        .small()
-                        .ghost()
-                        .label(tr!("common.cancel"))
-                        .disabled(modal.running)
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
-                        ),
-                )
-                .child(
-                    Button::new("submit-rename-project")
-                        .small()
-                        .primary()
-                        .label(tr!("common.rename"))
-                        .loading(modal.running)
-                        .disabled(modal.running || name.is_none())
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            submit_rename_project(this, window, cx);
-                        })),
-                ),
-        )
+    name_prompt_card(
+        "rename-project-card",
+        tr!("app.project_rename.rename_project"),
+        tr!(
+            "app.project_rename.renames_the_folder_on_disk",
+            path = compact_home_path(&modal.root)
+        ),
+        cx,
+    )
+    .child(Input::new(&modal.input).disabled(modal.running))
+    .when_some(modal.error.clone(), |card, error| {
+        card.child(div().text_xs().text_color(theme.danger).child(error))
+    })
+    .child(
+        div()
+            .flex()
+            .justify_end()
+            .gap_2()
+            .child(
+                Button::new("cancel-rename-project")
+                    .small()
+                    .ghost()
+                    .label(tr!("common.cancel"))
+                    .disabled(modal.running)
+                    .on_click(cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx))),
+            )
+            .child(
+                Button::new("submit-rename-project")
+                    .small()
+                    .primary()
+                    .label(tr!("common.rename"))
+                    .loading(modal.running)
+                    .disabled(modal.running || name.is_none())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        submit_rename_project(this, window, cx);
+                    })),
+            ),
+    )
 }
 
 #[cfg(test)]

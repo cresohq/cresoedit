@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use crate::workspace::CresoWorkspace;
+use creso_core::percent_decode_bytes;
 pub(crate) use creso_ui_shared::markdown_urls::linkify_markdown_urls;
 use gpui_kit::{App, WeakEntity, Window};
 
@@ -139,35 +140,7 @@ fn decode_file_uri_path(file_part: &str) -> Option<String> {
 }
 
 fn percent_decode_path(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes.get(i) == Some(&b'%')
-            && let (Some(h), Some(l)) = (
-                bytes.get(i + 1).and_then(|b| from_hex_digit(*b)),
-                bytes.get(i + 2).and_then(|b| from_hex_digit(*b)),
-            )
-        {
-            out.push((h << 4) | l);
-            i += 3;
-            continue;
-        }
-        if let Some(b) = bytes.get(i) {
-            out.push(*b);
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-const fn from_hex_digit(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
+    String::from_utf8_lossy(&percent_decode_bytes(input)).into_owned()
 }
 
 fn split_path_line_column(path: &str) -> (String, usize, usize) {

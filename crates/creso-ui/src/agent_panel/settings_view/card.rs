@@ -12,7 +12,6 @@ use super::search::CODEX_NETWORK_LABEL;
 use super::status_badge::{cli_command_preview, format_cli_status_badge};
 use crate::agent_panel::{CliTaskProgress, account_login, api_key, provider_icon};
 use crate::agent_registry::SharedCliState;
-use crate::modals::ActiveModal;
 use crate::settings_modal::setting_row_layout;
 use crate::workspace::CresoWorkspace;
 
@@ -69,7 +68,7 @@ fn provider_summary(
                 .hover(move |style| style.bg(hover))
                 .on_click(cx.listener(move |ws, _, window, cx| {
                     if expanded {
-                        if let Some(settings) = account_login::agent_settings_mut(ws) {
+                        if let Some(settings) = ws.modal.settings_mut() {
                             settings.expanded_providers.remove(&provider);
                             cx.notify();
                         }
@@ -157,7 +156,10 @@ pub(super) fn render_provider_settings_card(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let expanded = show_match
-        || matches!(&ws.modal.active, Some(ActiveModal::Settings(settings)) if settings.expanded_providers.contains(&provider));
+        || ws
+            .modal
+            .settings()
+            .is_some_and(|settings| settings.expanded_providers.contains(&provider));
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let cli = cx.try_global::<SharedCliState>();

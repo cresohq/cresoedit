@@ -1,7 +1,7 @@
 mod minimap;
 
 use super::SettingsModalState;
-use super::controls::{button_group, setting_field};
+use super::controls::setting_field;
 use super::section::{SettingsSection, settings_page};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
@@ -9,7 +9,7 @@ use crate::workspace::formatting::reset_formatter_prompts;
 use creso_core::ImageToolbarPosition;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable as _, input::Input};
-use gpui_kit::{Context, Div, ParentElement, Styled, div, rems};
+use gpui_kit::{Context, Div};
 
 const EDITORCONFIG_KEYWORDS: &[&str] = &[
     "editorconfig",
@@ -232,31 +232,15 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     tr!("settings.editor.most_scope_lines_pinned_at_once"),
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .child(Self::render_step_button(
-                            "settings-sticky-scroll-dec",
-                            "−",
-                            cx,
-                            |this, _, cx| this.adjust_sticky_scroll_max_lines(-1, cx),
-                        ))
-                        .child(
-                            div()
-                                .w(rems(3.25))
-                                .flex()
-                                .justify_center()
-                                .text_xs()
-                                .child(lines.to_string()),
-                        )
-                        .child(Self::render_step_button(
-                            "settings-sticky-scroll-inc",
-                            "+",
-                            cx,
-                            |this, _, cx| this.adjust_sticky_scroll_max_lines(1, cx),
-                        )),
+                    Self::render_stepper(
+                        ("settings-sticky-scroll-dec", "settings-sticky-scroll-inc"),
+                        3.25,
+                        lines.to_string(),
+                        cx,
+                        |ws, up, _, cx| {
+                            ws.adjust_sticky_scroll_max_lines(if up { 1 } else { -1 }, cx)
+                        },
+                    ),
                     cx,
                 )
             },
@@ -442,29 +426,26 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let pos = self.config.image_toolbar_position;
         self.render_setting_row(
             label,
             tr!("settings.editor.place_the_image_svg_preview_bar"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-image-toolbar-top",
-                    tr!("settings.editor.top"),
-                    pos == ImageToolbarPosition::Top,
-                    cx,
-                    |this, _, cx| {
-                        this.set_image_toolbar_position(ImageToolbarPosition::Top, cx);
-                    },
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-image-toolbar-bottom",
-                    tr!("settings.editor.bottom"),
-                    pos == ImageToolbarPosition::Bottom,
-                    cx,
-                    |this, _, cx| {
-                        this.set_image_toolbar_position(ImageToolbarPosition::Bottom, cx);
-                    },
-                )),
+            Self::render_choices(
+                self.config.image_toolbar_position,
+                [
+                    (
+                        ImageToolbarPosition::Top,
+                        "settings-image-toolbar-top",
+                        tr!("settings.editor.top"),
+                    ),
+                    (
+                        ImageToolbarPosition::Bottom,
+                        "settings-image-toolbar-bottom",
+                        tr!("settings.editor.bottom"),
+                    ),
+                ],
+                cx,
+                Self::set_image_toolbar_position,
+            ),
             cx,
         )
     }
@@ -474,29 +455,22 @@ impl CresoWorkspace {
             tr_key!("settings.shared.indentation"),
             &["indent_with_tabs", "tabs", "spaces", "hard tabs"],
             |label| {
-                let choice = |id, title, tabs| {
-                    Self::render_pill_choice(
-                        id,
-                        title,
-                        self.config.indent_with_tabs == tabs,
-                        cx,
-                        move |this, _, cx| this.set_indent_with_tabs(tabs, cx),
-                    )
-                };
                 self.render_setting_row(
                     label,
                     tr!("settings.editor.use_spaces_or_tabs_unless_editorconfig"),
-                    button_group()
-                        .child(choice(
-                            "settings-indent-spaces",
-                            tr!("settings.editor.spaces"),
-                            false,
-                        ))
-                        .child(choice(
-                            "settings-indent-tabs",
-                            tr!("settings.editor.tabs"),
-                            true,
-                        )),
+                    Self::render_choices(
+                        self.config.indent_with_tabs,
+                        [
+                            (
+                                false,
+                                "settings-indent-spaces",
+                                tr!("settings.editor.spaces"),
+                            ),
+                            (true, "settings-indent-tabs", tr!("settings.editor.tabs")),
+                        ],
+                        cx,
+                        Self::set_indent_with_tabs,
+                    ),
                     cx,
                 )
             },
@@ -509,32 +483,19 @@ impl CresoWorkspace {
     }
 
     fn render_editor_tab_size_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
-        let tab_size = self.config.tab_size;
         self.render_setting_row(
             label,
             tr!("settings.editor.columns_per_indentation_level"),
-            button_group()
-                .child(Self::render_pill_choice(
-                    "settings-tab-2",
-                    "2",
-                    tab_size == 2,
-                    cx,
-                    |this, _, cx| this.set_tab_size(2, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-tab-4",
-                    "4",
-                    tab_size == 4,
-                    cx,
-                    |this, _, cx| this.set_tab_size(4, cx),
-                ))
-                .child(Self::render_pill_choice(
-                    "settings-tab-8",
-                    "8",
-                    tab_size == 8,
-                    cx,
-                    |this, _, cx| this.set_tab_size(8, cx),
-                )),
+            Self::render_choices(
+                self.config.tab_size,
+                [
+                    (2, "settings-tab-2", "2"),
+                    (4, "settings-tab-4", "4"),
+                    (8, "settings-tab-8", "8"),
+                ],
+                cx,
+                Self::set_tab_size,
+            ),
             cx,
         )
     }

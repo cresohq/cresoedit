@@ -2,13 +2,14 @@
 
 use std::path::Path;
 
+use crate::modals::modal_card;
 use creso_projects::ProjectTask;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{
-    AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use super::TasksLoad;
@@ -20,7 +21,6 @@ const LIST_MAX_HEIGHT_PX: f32 = 360.0;
 impl Render for TaskPicker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         render_span!("TaskPicker");
-        let theme = cx.theme();
         let (title, hint) = match &self.form {
             Some(form) if form.editing.is_some() => (
                 tr!("tasks.picker_view.edit_task"),
@@ -35,43 +35,19 @@ impl Render for TaskPicker {
                 tr!("tasks.picker_view.enter_to_run_esc"),
             ),
         };
-        let header = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .px_4()
-            .py_2p5()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(div().text_sm().child(title))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(hint),
-            );
         let body = self
             .form
             .as_ref()
             .map_or_else(|| self.render_list(cx), |form| Self::render_form(form, cx));
-        div()
-            .id("task-picker-card")
-            .track_focus(&self.focus_handle)
-            .flex()
-            .flex_col()
-            .w(px(CARD_WIDTH_PX))
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .border_1()
-            .border_color(theme.border)
-            .rounded_xl()
-            .shadow_xl()
-            .overflow_hidden()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(header)
-            .child(body)
+        modal_card(
+            "task-picker-card",
+            CARD_WIDTH_PX,
+            title,
+            Some(hint.to_owned()),
+            Some(&self.focus_handle),
+            cx,
+        )
+        .child(body)
     }
 }
 

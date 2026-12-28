@@ -39,26 +39,25 @@ pub(crate) fn agent_provider_cards_visible(query: &str) -> bool {
         .any(|provider| provider_card_matches(provider_query, provider))
 }
 
-/// Only read the credential store for searches that reveal the Claude Code details.
-pub(crate) fn claude_settings_visible(query: &str) -> bool {
+/// Whether the settings search `query` opens the details of `provider`'s card.
+fn provider_details_visible(query: &str, provider: ProviderId) -> bool {
     let query = query.trim().to_lowercase();
     let section = SettingsSection::new(
         tr_key!("agents.settings_view.providers"),
         &query,
         PROVIDERS_KEYWORDS,
     );
-    !section.query().is_empty() && provider_card_matches(section.query(), ProviderId::Claude)
+    !section.query().is_empty() && provider_card_matches(section.query(), provider)
+}
+
+/// Only read the credential store for searches that reveal the Claude Code details.
+pub(crate) fn claude_settings_visible(query: &str) -> bool {
+    provider_details_visible(query, ProviderId::Claude)
 }
 
 /// Only read the Codex accounts' reset credits for searches that open the Codex card.
 pub(crate) fn codex_accounts_visible(query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    let section = SettingsSection::new(
-        tr_key!("agents.settings_view.providers"),
-        &query,
-        PROVIDERS_KEYWORDS,
-    );
-    !section.query().is_empty() && provider_card_matches(section.query(), ProviderId::Codex)
+    provider_details_visible(query, ProviderId::Codex)
 }
 
 /// Whether the Providers section's `query` matches `provider`'s card.

@@ -421,36 +421,9 @@ fn stepper(
     cx: &Context<'_, CresoWorkspace>,
     step: fn(&mut CresoWorkspace, bool),
 ) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_1()
-        .child(CresoWorkspace::render_step_button(
-            ids.0,
-            "−",
-            cx,
-            move |ws, _, cx| {
-                step(ws, false);
-                ws.persist_config_async(cx);
-                cx.notify();
-            },
-        ))
-        .child(
-            div()
-                .w(rems(3.75))
-                .flex()
-                .justify_center()
-                .text_xs()
-                .child(value),
-        )
-        .child(CresoWorkspace::render_step_button(
-            ids.1,
-            "+",
-            cx,
-            move |ws, _, cx| {
-                step(ws, true);
-                ws.persist_config_async(cx);
-                cx.notify();
-            },
-        ))
+    CresoWorkspace::render_stepper(ids, 3.75, value, cx, move |ws, up, _, cx| {
+        step(ws, up);
+        ws.persist_config_async(cx);
+        cx.notify();
+    })
 }

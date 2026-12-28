@@ -8,7 +8,7 @@ use creso_agents::{
 };
 use gpui_kit::{App, Context, Window};
 
-use super::account_login::{AccountCodeForm, agent_settings_mut};
+use super::account_login::AccountCodeForm;
 use super::mark_exited;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
@@ -162,12 +162,12 @@ impl CresoWorkspace {
                 ));
             }
             Ok(Some(AccountLogin::Code(sender))) => {
-                if agent_settings_mut(self).is_none() {
+                if self.modal.settings_mut().is_none() {
                     self.open_provider_settings(window, cx);
                     self.expand_provider(provider, window, cx);
                 }
                 let form = AccountCodeForm::new(sender, window, cx);
-                if let Some(settings) = agent_settings_mut(self) {
+                if let Some(settings) = self.modal.settings_mut() {
                     settings.account_code_form = Some(form);
                 }
             }

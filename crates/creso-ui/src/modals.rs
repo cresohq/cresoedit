@@ -32,8 +32,8 @@ pub(crate) mod shell;
 pub(crate) use branches::{BranchCreation, BranchPickerMode};
 pub(crate) use confirm_dialog::ConfirmDialog;
 pub(crate) use git_dialog::GitDialogState;
-pub(crate) use quick_open::{QUICK_OPEN_LIMIT, QuickOpenItem};
-pub(crate) use shell::modal_card;
+pub(crate) use quick_open::{QUICK_OPEN_LIMIT, QuickOpenItem, quick_open_row};
+pub(crate) use shell::{modal_card, name_prompt_card};
 
 /// Active overlay modal shown on top of the workspace.
 pub(crate) enum ActiveModal {
@@ -271,60 +271,39 @@ impl CresoWorkspace {
         input: &Entity<InputState>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        let theme = cx.theme();
         let can_submit = !input.read(cx).value().trim().is_empty();
-
-        div()
-            .id("rename-agent-chat-card")
-            .flex()
-            .flex_col()
-            .w(px(420.0))
-            .gap_3()
-            .p_3()
-            .rounded_lg()
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .border_1()
-            .border_color(theme.border)
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(tr!("dialogs.modals.rename_chat")),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(tr!("dialogs.modals.choose_a_name_that_stays_even")),
-            )
-            .child(Input::new(input))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap_2()
-                    .child(
-                        Button::new("cancel-rename-agent-chat")
-                            .small()
-                            .ghost()
-                            .label(tr!("common.cancel"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
-                            ),
-                    )
-                    .child(
-                        Button::new("submit-rename-agent-chat")
-                            .small()
-                            .primary()
-                            .label(tr!("common.rename"))
-                            .disabled(!can_submit)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.submit_rename_agent_chat(window, cx);
-                            })),
-                    ),
-            )
+        name_prompt_card(
+            "rename-agent-chat-card",
+            tr!("dialogs.modals.rename_chat"),
+            tr!("dialogs.modals.choose_a_name_that_stays_even"),
+            cx,
+        )
+        .child(Input::new(input))
+        .child(
+            div()
+                .flex()
+                .justify_end()
+                .gap_2()
+                .child(
+                    Button::new("cancel-rename-agent-chat")
+                        .small()
+                        .ghost()
+                        .label(tr!("common.cancel"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.dismiss_modal(window, cx)),
+                        ),
+                )
+                .child(
+                    Button::new("submit-rename-agent-chat")
+                        .small()
+                        .primary()
+                        .label(tr!("common.rename"))
+                        .disabled(!can_submit)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.submit_rename_agent_chat(window, cx);
+                        })),
+                ),
+        )
     }
 
     fn render_git_profile_current_row(&self, cx: &Context<'_, Self>) -> impl IntoElement {

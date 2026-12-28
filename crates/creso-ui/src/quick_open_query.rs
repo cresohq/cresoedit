@@ -3,13 +3,13 @@
 
 use std::path::Path;
 
+use crate::modals::quick_open_row;
 use creso_core::{Document, DocumentId};
 use creso_projects::SymbolDef;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::Position;
 use gpui_kit::{
-    Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled,
-    Window, div,
+    Context, IntoElement, ParentElement, StatefulInteractiveElement, Styled, Window, div,
 };
 
 use crate::workspace::CresoWorkspace;
@@ -252,7 +252,6 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let selected_surface = theme.sidebar_accent;
         let clamped_line = line.clamp(1, max_lines.max(1));
         let subtitle = if column > 1 {
             tr!(
@@ -265,27 +264,11 @@ impl CresoWorkspace {
             tr!("app.quick_open_query.line_of", clamped_line, max_lines)
         };
 
-        div()
-            .id(("quick-open-line-row", index))
+        quick_open_row("quick-open-line-row", index, is_selected, cx)
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_3()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(if is_selected {
-                selected_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if is_selected {
-                theme.sidebar_accent_foreground
-            } else {
-                theme.popover_foreground
-            })
-            .hover(move |row| row.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
                 this.jump_to_line_in_active_editor(clamped_line, column, window, cx);
@@ -312,7 +295,6 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let selected_surface = theme.sidebar_accent;
         let accent = theme.primary;
         let muted = theme.muted_foreground;
         let path = symbol.path.clone();
@@ -328,28 +310,12 @@ impl CresoWorkspace {
             format!("{}:{line}", symbol.relative_path)
         };
 
-        div()
-            .id(("quick-open-symbol-row", index))
+        quick_open_row("quick-open-symbol-row", index, is_selected, cx)
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
             .gap_2()
-            .px_3()
-            .py_1p5()
-            .rounded_md()
-            .cursor_pointer()
-            .bg(if is_selected {
-                selected_surface
-            } else {
-                theme.popover
-            })
-            .text_color(if is_selected {
-                theme.sidebar_accent_foreground
-            } else {
-                theme.popover_foreground
-            })
-            .hover(move |row| row.bg(selected_surface))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.dismiss_modal(window, cx);
                 if in_current_file {

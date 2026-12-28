@@ -179,7 +179,7 @@ pub(super) fn render_toast(
         "language-prompt",
         model.title,
         model.detail,
-        close,
+        Some(close),
         actions,
         cx,
     ))
