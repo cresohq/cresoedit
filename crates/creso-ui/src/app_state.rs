@@ -5,6 +5,7 @@
 
 mod config_sync;
 mod placement;
+mod profiles_sync;
 mod quit;
 mod session;
 mod shared;
@@ -17,7 +18,6 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use creso_agents::AgentProfilesConfig;
 use creso_core::{AppConfig, AppMetadata, AppSession, LoadedConfig, WindowSession};
 use creso_projects::ProjectStore;
 use gpui_kit::{
@@ -131,7 +131,8 @@ pub(crate) fn bootstrap(
     );
     crate::desktop_shortcuts::apply(&config);
 
-    let config_writer = config_sync::start(&config, replace_unreadable, cx);
+    let profile_events = profiles_sync::start(cx);
+    let config_writer = config_sync::start(&config, replace_unreadable, profile_events, cx);
     let project_writer = spawn_coalesced_writer(cx, |store: ProjectStore| {
         if let Err(err) = store.save() {
             warn!(?err, "Failed to save projects.toml");
@@ -142,16 +143,6 @@ pub(crate) fn bootstrap(
             warn!(?err, "Failed to save session.toml");
         }
     });
-
-    let agent_profile_writer = spawn_coalesced_writer(cx, |config: AgentProfilesConfig| {
-        if let Err(err) = config.save_default() {
-            warn!(?err, "Failed to save agents.json");
-        }
-    });
-    cx.set_global(SharedAgentProfiles::new(
-        AgentProfilesConfig::load_default(),
-        agent_profile_writer,
-    ));
 
     let window_closed_sub = cx.on_window_closed(|cx, window_id| {
         handle_window_closed(window_id, cx);

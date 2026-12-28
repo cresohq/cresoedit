@@ -52,6 +52,7 @@ pub mod local_history_settings;
 pub mod merge_conflict;
 pub mod nav_history;
 pub mod session;
+mod settings_lock;
 pub mod snippets;
 pub mod sticky_scroll;
 pub mod tabs;
@@ -76,7 +77,8 @@ pub use config::{
     MAX_TERMINAL_HEIGHT, MAX_UI_SCALE, MAX_VOICE_SPEED, MIN_AGENT_DOCK_WIDTH,
     MIN_AGENT_TOOLTIP_TITLE_CHARS, MIN_FONT_SIZE, MIN_MINIMAP_WIDTH, MIN_SIDEBAR_WIDTH,
     MIN_TERMINAL_HEIGHT, MIN_UI_SCALE, MIN_VOICE_SPEED, SCHEMA_VERSION, ShortcutStyle,
-    SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, merge_three_way,
+    SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, edit_agent_delegation,
+    merge_three_way,
 };
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, FileCopy,
@@ -129,6 +131,7 @@ pub use session::{
     AppSession, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH,
     SCHEMA_VERSION as SESSION_SCHEMA_VERSION, WindowGeometry, WindowMode, WindowSession,
 };
+pub use settings_lock::with_settings_lock;
 pub use tabs::{ClosedTabEntry, OpenOutcome, TabManager};
 pub use unsaved::{
     BufferBackup, MAX_SLOT_AGE, RestoredBuffer, RestoredDocument, SlotId, SlotSummary, UnsavedStore,

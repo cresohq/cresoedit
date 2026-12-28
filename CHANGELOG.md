@@ -14,6 +14,7 @@ announcement start with these bullets.
 - `cresocli` now supports an explicit opt-in `--dangerously-skip-permissions` flag for a single run (prints a warning, auto-approves only unique allow-once requests, logs every approval, never writes desktop config, and still asks for plans and unrecognized requests). Thanks @triadwoozie for the contribution (#740).
 - `cresocli` can switch the provider, account, or model inside a chat with `/provider`, `/profile`, and `/model`, takes the conversation along, shows token use and quotas with `/usage`, and offers to switch when a usage limit is reached. Thanks @triadwoozie for the contribution (#738).
 - `cresocli --delegate` lets the agent hand subtasks to the agents allowed under Settings → Delegation, asks you about their permissions in the same chat, and lists them with `/agents`. Thanks @triadwoozie for the contribution (#739).
+- `cresocli config` shows and changes accounts, providers, default models, and delegation from the terminal, so you can set up `cresocli` without the app. An open app takes the changes over and keeps its own.
 
 ### Changes
 

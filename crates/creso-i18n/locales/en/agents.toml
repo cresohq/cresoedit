@@ -372,6 +372,7 @@ steps_open_to_review = "{step_count} steps — open to review"
 [profiles]
 active_account_set_to = "Active {provider} account set to “{label}”."
 agent_approval_mode = "Agent approval mode: {mode}"
+agents_json_cannot_be_used = "agents.json cannot be used ({reason}). Changes to accounts and providers are not saved until it is fixed."
 codex_network_access_disabled = "Codex network access disabled"
 codex_network_access_enabled = "Codex network access enabled"
 created_profile_click_sign_in_to = "Created {provider} profile “{profile}” — click Sign In to authenticate it."

@@ -128,8 +128,9 @@ pub(crate) fn resolve_launch_spec(
     let provider = opts.provider.unwrap_or(profiles.default_provider);
     if !profiles.is_provider_enabled(provider) {
         return Err(format!(
-            "{} is disabled in settings (enable it in CresoEdit Settings -> Providers)",
-            provider.display_name()
+            "{} is disabled in settings (enable it with `cresocli config provider enable {}`)",
+            provider.display_name(),
+            provider.as_str()
         ));
     }
     let profile = resolve_profile(profiles, provider, opts.profile.as_deref())?;

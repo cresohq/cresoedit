@@ -41,10 +41,10 @@ pub use creso_mcp::delegation::ChatDelegation;
 
 pub use chat_search::{ChatMatch, ChatSearchQuery, Snippet, search_chat};
 pub use cli_manager::{
-    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, InstallPreview, PI_CLI_DETECTED_DETAIL, detect_clis,
-    find_standalone_claude_cli, find_standalone_pi_cli, install_preview, install_unavailable,
-    probe_account_hint, resolve_binary, spawn_account_login, spawn_install_cli, spawn_update_cli,
-    update_shell_command,
+    AccountLogin, CLAUDE_CLI_DETECTED_DETAIL, InstallPreview, PI_CLI_DETECTED_DETAIL,
+    TerminalLogin, detect_clis, find_standalone_claude_cli, find_standalone_pi_cli,
+    install_preview, install_unavailable, probe_account_hint, resolve_binary, spawn_account_login,
+    spawn_install_cli, spawn_update_cli, terminal_login, update_shell_command,
 };
 pub use credentials::{API_KEY_ACCOUNT_LABEL, ApiKey, CredentialStore};
 pub use custom_server::{
@@ -86,7 +86,10 @@ pub use ollama::{
 pub use oneshot::{
     CODEX_FAST_MODEL, oneshot_low_effort_config, oneshot_model_choice, pick_fast_oneshot_model,
 };
-pub use profiles::{AgentProfilesConfig, ChatProfile, ChatStartOptions, WorkspaceAgentPrefs};
+pub use profiles::{
+    AgentProfilesConfig, ChatProfile, ChatStartOptions, ProfilesChange, ProfilesDiskCheck,
+    ProfilesFileSync, ProfilesWrite, WorkspaceAgentPrefs,
+};
 pub use prompt_format::{HANDOFF_CHANGED_FILES_LIMIT, HandoffFileChange, format_history_handoff};
 pub use protocol::codex::{new_idempotency_key, read_codex_rate_limits, redeem_codex_reset_credit};
 pub use quota::{AccountQuota, QuotaProbeSpec, cached_account_quota, read_account_quota};

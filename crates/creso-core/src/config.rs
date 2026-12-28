@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat_tips::ChatTipsProgress;
 
+mod delegation_file;
 mod extension_lists;
 mod extension_settings;
 mod extension_status;
@@ -30,6 +31,7 @@ mod terminal;
 mod todo_markers;
 mod types;
 
+pub use delegation_file::edit_agent_delegation;
 pub use extension_settings::{ExtensionSettings, ExtensionValues};
 pub use file_sync::{ConfigChange, ConfigFileSync, DiskCheck, WriteOutcome, merge_three_way};
 pub use keybindings::KeyOverrides;

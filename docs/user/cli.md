@@ -87,6 +87,7 @@ cresocli --provider claude     # start a chat
 
 | Command or option | Does |
 |---|---|
+| `config` | Shows or changes accounts, providers, and delegation (see [Settings](#settings)) |
 | `update` | Installs the latest release (see [Updates](#updates)) |
 | `--list-providers` | Lists the agents, whether they are installed, and their accounts |
 | `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
@@ -109,7 +110,7 @@ If several requests arrive at once, they wait in line and are asked one after th
 
 ## Subagents
 
-With `cresocli --delegate`, the agent of the chat can hand subtasks to other agents. It uses the same settings as the app: only the agents allowed under **Settings → Delegation** are started, with the parallel and time limits set there.
+With `cresocli --delegate`, the agent of the chat can hand subtasks to other agents. It uses the same settings as the app: only the agents allowed with [`cresocli config delegation`](#delegation) or in the app under **Settings → Delegation** are started, with the parallel and time limits set there.
 
 - `/agents` lists the subagents of the chat. `/delegate off` stops the agent from starting more, `/delegate on` allows it again. Turning it on needs a chat started with `--delegate`.
 - When a subagent needs permission, the question appears in your chat and names the subagent. With `--dangerously-skip-permissions`, requests of read-only subagents still ask.
@@ -118,7 +119,61 @@ With `cresocli --delegate`, the agent of the chat can hand subtasks to other age
 
 ## Settings
 
-`cresocli` reads the accounts and provider settings of the CresoEdit app and never changes them. Your global `AGENTS.md` applies too.
+`cresocli` and the CresoEdit app share their settings, so you can set up `cresocli` without the app, and a change in one applies to the other. If the app is open, it takes a change over at once and keeps its own. Your global `AGENTS.md` applies too.
+
+```bash
+cresocli config             # show the settings and where they are stored
+cresocli config --help      # all commands
+```
+
+Only `cresocli config` commands change settings. Starting a chat, `/provider`, `/profile`, `/model`, and `/delegate` never do. A wrong value or a settings file that cannot be read changes nothing: the command names the problem and ends with an exit code other than 0, so it also works in scripts. `<account>` is the ID or the name of an account. API keys are never shown.
+
+### Accounts
+
+| Command | Does |
+|---|---|
+| `cresocli config account list [provider]` | Lists the accounts; `*` marks the active one of each provider |
+| `cresocli config account add <provider> <name>` | Adds an account and makes it the active one. Not for providers with a single sign-in: Antigravity, OpenCode, and Pi |
+| `cresocli config account login <provider> [account]` | Signs in with the provider's own CLI, to the active account if you name none |
+| `cresocli config account use <provider> <account>` | Makes an account the active one, which new chats use |
+| `cresocli config account remove <provider> <account>` | Removes an account. Its folder with the sign-in stays, and the command names it |
+
+### Providers
+
+| Command | Does |
+|---|---|
+| `cresocli config provider list` | Lists the providers, whether they are on, and their models; `*` marks the default |
+| `cresocli config provider enable <provider>`, `disable <provider>` | Turns a provider on or off. The default provider cannot be turned off |
+| `cresocli config provider default <provider>` | New chats start with this provider |
+| `cresocli config provider model <provider> <model>` | New chats of the provider start with this model; `default` leaves the choice to its CLI. In a project where you picked another model in the app, that one stays |
+
+### Delegation
+
+| Command | Does |
+|---|---|
+| `cresocli config delegation on`, `off` | Lets chats hand subtasks to other agents, or not (see [Subagents](#subagents)) |
+| `cresocli config delegation list` | Lists the allowed agents with their numbers |
+| `cresocli config delegation add <provider> [options]` | Allows an agent |
+| `cresocli config delegation set <agent> [options]` | Changes an allowed agent |
+| `cresocli config delegation remove <agent>` | Removes an allowed agent |
+
+`<agent>` is the number in the list, or the provider if only one agent has it. Options:
+
+- `--account <account>`: the account; `active` always means the active one of the provider
+- `--model <model>`: the model; `default` leaves the choice to the CLI
+- `--role <role>`: a role such as `fast` or `review`, repeated for several. With `set`, they replace the old ones; `--no-roles` removes all
+- `--provider <provider>`, `--enable`, `--disable`: only with `set`
+
+```bash
+cresocli config account add claude Work
+cresocli config account login claude Work
+cresocli config delegation add claude --account Work --model opus --role review
+cresocli config delegation on
+```
+
+A changed list of agents is written to `config.toml` as one list, without comments between its entries.
+
+API keys and model servers can only be set up in the app. Your own roles and the limits for subagents can also be changed in [`config.toml`](settings.md).
 
 ## Still missing
 
