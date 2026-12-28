@@ -90,9 +90,6 @@ pub(crate) enum Prepainted {
 pub(crate) struct Children {
     decision: Decision,
     scroll_offset: Point<Pixels>,
-    /// Whether the container has a layer entry and bypasses it this frame:
-    /// its prepaint ends noting whether its content placed a surface.
-    without_layer: bool,
 }
 
 /// Whether the content of a layer is being prepainted or painted: nested
@@ -101,33 +98,6 @@ pub(crate) struct Children {
 #[inline]
 pub(crate) fn inside_layer(window: &Window) -> bool {
     window.fast_layers.painting.is_some()
-}
-
-impl Window {
-    /// The bounds a native or external GPU surface placed by the element
-    /// being prepainted shows within, for the element to clip the surface
-    /// to rather than [`Window::content_mask`]. While a scroll layer's
-    /// content is painted, the content mask also covers the overscan painted
-    /// around the viewport, which a surface clipped to it would show over;
-    /// hitboxes are clipped to the viewport the same way
-    /// (`fast::layers::input::hitbox_mask`).
-    pub fn surface_clip(&self) -> Bounds<Pixels> {
-        let mask = self.content_mask().bounds;
-        match &self.fast_layers.painting {
-            Some(painting) => mask.intersect(&painting.viewport),
-            None => mask,
-        }
-    }
-
-    /// Notes that the element being prepainted placed a native view it
-    /// manages itself, such as a child window, at its bounds. A frame that
-    /// composites a scroll layer does not prepaint the layer's content, so a
-    /// view placed from it would stay where it was; content that notes a
-    /// placement is kept off its layer and prepainted on every scroll.
-    /// Composition surfaces and [`crate::NativeView`] note theirs already.
-    pub fn note_native_view_placement(&self) {
-        crate::fast::composition::note_native_view_placement(self);
-    }
 }
 
 /// Decides what the container `id`, prepainting its children at
@@ -151,7 +121,6 @@ pub(crate) fn begin_children(
         return Children {
             decision: Decision::Bypass,
             scroll_offset,
-            without_layer: false,
         };
     }
     begin_scrolling_children(
@@ -182,7 +151,6 @@ fn begin_scrolling_children(
     let bypass = Children {
         decision: Decision::Bypass,
         scroll_offset,
-        without_layer: false,
     };
     if !COMPILED {
         return bypass;
@@ -207,10 +175,7 @@ fn begin_scrolling_children(
     }
     match decision {
         Decision::Bypass => {
-            return Children {
-                without_layer: true,
-                ..bypass
-            };
+            return bypass;
         }
         Decision::Composite => {
             layer_mut(window, id).prepainted = Some(Prepainted::Composite {
@@ -255,7 +220,6 @@ fn begin_scrolling_children(
     Children {
         decision,
         scroll_offset,
-        without_layer: false,
     }
 }
 
@@ -275,17 +239,7 @@ pub(crate) fn prepaint_children(
 
 /// Ends what [`begin_children`] began, once the children are prepainted.
 #[inline(always)]
-pub(crate) fn end_children(
-    window: &mut Window,
-    cx: &mut App,
-    id: Option<&GlobalElementId>,
-    children: Children,
-) {
-    if children.without_layer
-        && let Some(id) = id
-    {
-        policy::note_surfaces_without_layer(window, id);
-    }
+pub(crate) fn end_children(window: &mut Window, cx: &mut App, children: Children) {
     if children.decision != Decision::Repaint {
         return;
     }
@@ -300,7 +254,6 @@ fn end_repainted_children(window: &mut Window, cx: &mut App) {
         return;
     };
     painting.prepaint_range.end = window.prepaint_index();
-    policy::note_surfaces_placed(window, &painting.id);
     painting.a11y = crate::fast::a11y::capture(window, &painting.prepaint_range);
     if let Some(recording) = painting.recording.take() {
         painting.dependencies = cx.finish_recording_dependencies(recording).all;

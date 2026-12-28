@@ -242,8 +242,6 @@ pub(crate) struct Globals {
     pub(crate) qh: QueueHandle<WaylandClientStatePtr>,
     pub(crate) activation: Option<xdg_activation_v1::XdgActivationV1>,
     pub(crate) compositor: wl_compositor::WlCompositor,
-    pub(crate) fast_subcompositor:
-        Option<wayland_client::protocol::wl_subcompositor::WlSubcompositor>,
     pub(crate) cursor_shape_manager: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     pub(crate) data_device_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
     pub(crate) wm_base: xdg_wm_base::XdgWmBase,
@@ -303,7 +301,6 @@ impl Globals {
                 .bind(&qh, 1..=6, ())
                 .context("Wayland compositor does not provide xdg_wm_base")?,
             viewporter: globals.bind(&qh, 1..=1, ()).ok(),
-            fast_subcompositor: globals.bind(&qh, 1..=1, ()).ok(),
             fractional_scale_manager: globals.bind(&qh, 1..=1, ()).ok(),
             decoration_manager: globals.bind(&qh, 1..=1, ()).ok(),
             layer_shell: globals.bind(&qh, 1..=5, ()).ok(),
@@ -2505,7 +2502,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 state.button_pressed = None;
 
                 if let Some(window) =
-                    crate::fast::composition::wayland::get_pointer_window(&mut state, &surface.id())
+                    crate::fast::composition::wayland::get_input_window(&mut state, &surface.id())
                 {
                     state.mouse_focused_window = Some(window.clone());
 

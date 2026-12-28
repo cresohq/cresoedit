@@ -1086,19 +1086,6 @@ impl PlatformWindow for WindowsWindow {
         crate::fast::teardown::draw(self, scene);
     }
 
-    fn draw_composed(&self, scene: ComposedScene<'_>) {
-        crate::fast::composition::draw_composed(self, scene);
-        crate::fast::frame_schedule::schedule_frame(self);
-    }
-
-    fn enable_window_composition(&self) -> anyhow::Result<()> {
-        crate::fast::composition::enable_window_composition(self)
-    }
-
-    fn set_composition_order(&self, surfaces: &[PlatformCompositionSurface]) -> anyhow::Result<()> {
-        crate::fast::composition::set_composition_order(self, surfaces)
-    }
-
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {
         crate::fast::popup_host::host(self)
     }

@@ -33,7 +33,6 @@ impl Layer {
     fn record_range(&mut self, kind: PrimitiveKind, indices: Range<usize>) {
         self.max_kind = self.max_kind.max(kind);
         self.max_shared_kind = self.max_shared_kind.min(kind.max_shared_kind());
-        self.has_native_view |= kind == PrimitiveKind::NativeView;
         match self.primitives.last_mut() {
             Some(range) if range.end == indices.start => range.end = indices.end,
             _ => self.primitives.push(indices),

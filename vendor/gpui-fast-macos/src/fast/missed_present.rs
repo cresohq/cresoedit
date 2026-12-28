@@ -14,7 +14,7 @@ use gpui_platform_apple::display_link::DisplayLinkFrames;
 
 use crate::window::MacWindowState;
 
-/// After a draw: when any of the window's renderers got no drawable, keeps
+/// After a draw: when the window's renderer got no drawable, keeps
 /// the view link ticking so the next tick presents again.
 pub(crate) fn after_draw(state: &MacWindowState, view_frames: Option<&Rc<DisplayLinkFrames>>) {
     if let Some(view_frames) = view_frames
@@ -28,5 +28,4 @@ pub(crate) fn after_draw(state: &MacWindowState, view_frames: Option<&Rc<Display
 /// must present even if nothing re-rendered.
 pub(crate) fn require_presentation(state: &MacWindowState) -> bool {
     state.renderer.fast_missed_present()
-        || crate::fast::composition::surfaces_missed_present(&state.fast_composition)
 }

@@ -128,8 +128,6 @@ pub struct MetalRenderer {
     presents_with_transaction: bool,
     /// For headless rendering, tracks whether output should be opaque
     opaque: bool,
-    /// Whether the last scene drawn to the layer let native views show through it.
-    shows_native_views: bool,
     pub(crate) fast_layers: crate::fast::layers::TileCache,
     pub(crate) fast_missed_present: crate::fast::missed_present::MissedPresent,
     pub(crate) command_queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
@@ -143,7 +141,6 @@ pub struct MetalRenderer {
     pub(crate) polychrome_sprites_pipeline_state:
         Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    native_views_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     depth_write_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_test_state: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     depth_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
@@ -330,15 +327,6 @@ impl MetalRenderer {
             MTLPixelFormat::BGRA8Unorm,
             true,
         )?;
-        let native_views_pipeline_state = build_pipeline_state(
-            &device,
-            &library,
-            "native_views",
-            "native_view_vertex",
-            "native_view_fragment",
-            MTLPixelFormat::BGRA8Unorm,
-            true, // fast rounded clips blend partially covered native-view holes.
-        )?;
 
         let depth_write_state = build_depth_stencil_state(&device, true)?;
         let depth_test_state = build_depth_stencil_state(&device, false)?;
@@ -371,7 +359,6 @@ impl MetalRenderer {
             is_apple_gpu,
             is_unified_memory,
             opaque,
-            shows_native_views: false,
             fast_layers: Default::default(),
             fast_missed_present: crate::fast::missed_present::MissedPresent::default(),
             command_queue,
@@ -383,7 +370,6 @@ impl MetalRenderer {
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
             surfaces_pipeline_state,
-            native_views_pipeline_state,
             depth_write_state,
             depth_test_state,
             depth_texture: None,
@@ -431,7 +417,7 @@ impl MetalRenderer {
     pub fn update_transparency(&mut self, transparent: bool) {
         self.opaque = !transparent;
         if let Some(layer) = &self.layer {
-            layer.setOpaque(self.opaque && !self.shows_native_views);
+            layer.setOpaque(self.opaque);
         }
     }
 
@@ -449,13 +435,6 @@ impl MetalRenderer {
                 return;
             }
         };
-        // Native views sit beneath the layer, so it can only be opaque, and
-        // eligible for direct-to-display presentation, while none are showing.
-        let shows_native_views = !scene.native_views.is_empty();
-        if shows_native_views != self.shows_native_views {
-            self.shows_native_views = shows_native_views;
-            layer.setOpaque(self.opaque && !shows_native_views);
-        }
         // A frame presented with the window's resize transaction first waits for
         // the frames already committed, so none drawn at an older size is
         // presented after it.
@@ -806,9 +785,6 @@ impl MetalRenderer {
                         return Err(error);
                     }
                 }
-                PrimitiveBatch::NativeViews(range) => {
-                    self.draw_native_views(range, instance_bindings, &command_encoder)
-                }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
         }
@@ -883,35 +859,6 @@ impl MetalRenderer {
                 4,
                 quad_count,
                 0,
-            );
-        }
-    }
-
-    fn draw_native_views(
-        &self,
-        native_views: Range<usize>,
-        instance_bindings: &InstanceBindings,
-        command_encoder: &ProtocolObject<dyn MTLRenderCommandEncoder>,
-    ) {
-        if native_views.is_empty() {
-            return;
-        }
-
-        command_encoder.setRenderPipelineState(&self.native_views_pipeline_state);
-        // SAFETY: The SurfaceBounds instances match the shader layout and slot.
-        // Metal retains the buffer, and writer.finish publishes its writes.
-        unsafe {
-            command_encoder.setVertexBuffer_offset_atIndex(
-                Some(&instance_bindings.native_views.buffer),
-                instance_bindings.native_views.offset,
-                SurfaceInputIndex::Surfaces as usize,
-            );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::TriangleStrip,
-                0,
-                4,
-                native_views.len(),
-                native_views.start,
             );
         }
     }
@@ -1388,7 +1335,6 @@ fn build_pipeline_state(
     color_attachment.setSourceAlphaBlendFactor(MTLBlendFactor::One);
     color_attachment.setDestinationRGBBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
     color_attachment.setDestinationAlphaBlendFactor(MTLBlendFactor::OneMinusSourceAlpha);
-    crate::fast::rounded_clip::configure_native_hole_blend(label, &color_attachment);
     descriptor.setDepthAttachmentPixelFormat(MTLPixelFormat::Depth32Float);
 
     device
@@ -1424,7 +1370,6 @@ pub(crate) struct InstanceBindings {
     monochrome_sprites: InstanceBinding,
     pub(crate) polychrome_sprites: InstanceBinding,
     surfaces: InstanceBinding,
-    native_views: InstanceBinding,
 }
 
 // Shared by fast layer tiles and clipped child scenes.
@@ -1450,12 +1395,6 @@ pub(crate) fn write_instances(
         surfaces: writer.write_iter(scene.surfaces.iter().map(|surface| SurfaceBounds {
             bounds: surface.bounds,
             content_mask: surface.content_mask,
-        }))?,
-        native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
-            SurfaceBounds {
-                bounds: native_view.bounds,
-                content_mask: native_view.content_mask,
-            }
         }))?,
     })
 }

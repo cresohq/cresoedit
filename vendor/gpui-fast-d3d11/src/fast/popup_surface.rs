@@ -2,9 +2,7 @@
 //! What a popup's window shows: a swap chain of its own on a DirectComposition
 //! target of its window, drawn with its owner's renderer.
 //!
-//! The renderer draws the popup's scene the way window composition draws a
-//! surface other than the window's (`fast::composition`): it is lent the
-//! popup's render target for the draw. A popup also differs in size from
+//! The renderer is lent the popup's render target for the draw. A popup also differs in size from
 //! the window, so it lends its depth buffer and viewport too, and its own
 //! frame state, whose tile cache and buffers then follow the popup's scene
 //! rather than alternating with the window's. The global params buffer is

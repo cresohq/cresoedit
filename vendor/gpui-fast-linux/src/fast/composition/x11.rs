@@ -1,47 +1,22 @@
 // Modified by Longbridge for gpui-fast.
-//! Window composition on X11 (zed-industries/zed#62379).
+//! The windows popups are drawn in on X11 (`fast::popup_host::x11`):
+//! transparent override-redirect windows, which a compositing manager blends
+//! over what is below them. Their input is delivered to the window they
+//! belong to.
 //!
-//! X11 draws every GPUI composition surface into the window itself: a child
-//! window with the same ARGB visual as its parent replaces the parent's pixels
-//! instead of blending over them, so GPUI overlays cannot be child windows.
-//! Native surfaces are child windows, and the GPUI content stacked above one
-//! is cut out of its shape (the SHAPE extension) so the window's pixels and
-//! input show through.
-//!
-//! A cutout can only replace native pixels, so shadows and translucent
-//! content (a dialog's backdrop) cannot cover a native surface that way. When
-//! a compositing manager blends windows with an ARGB visual, the GPUI content
-//! stacked above the native surfaces is instead drawn into a transparent
-//! override-redirect window kept over the window, which the compositing
-//! manager blends over the native content. Its input shape uses GPUI hitboxes, so
-//! input elsewhere reaches the windows below it, and its input is delivered
-//! to the window it covers.
-//!
-//! The overlay window and the window's popups (`fast::popup_host::x11`) are
-//! children of the root, so they are stacked above the root's child holding
+//! They are children of the root, so they are stacked above the root's child holding
 //! the window: the window itself, or the frame a reparenting window manager
 //! put it in. They are restacked when one is shown, when the window manager
 //! restacks that top-level window and when the window is activated, not on
 //! every frame.
 
-use super::whole_scene_layer;
+use std::{cell::RefCell, num::NonZeroU32, ptr::NonNull, rc::Rc};
 
-use std::{
-    cell::RefCell,
-    num::NonZeroU32,
-    ptr::NonNull,
-    rc::{Rc, Weak},
-};
-
-use anyhow::{Context as _, anyhow};
-use gpui::{
-    Bounds, ComposedScene, CompositionSurfaceId, DevicePixels, PlatformCompositionSurface,
-    PlatformCompositionSurfaceContent, PlatformSurfaceAttachment, PlatformWindow, Point, Scene,
-    Size,
-};
+use anyhow::Context as _;
+use gpui::{Bounds, DevicePixels, Point, Size};
 use gpui_renderer_wgpu::{WgpuRenderer, WgpuSurfaceConfig, wgpu};
 use gpui_util::ResultExt as _;
-use gpui_util::collections::{FxHashMap, FxHashSet};
+use gpui_util::collections::FxHashMap;
 use raw_window_handle as rwh;
 use x11rb::{
     connection::{Connection as _, RequestConnection as _},
@@ -55,7 +30,7 @@ use x11rb::{
 };
 
 use crate::linux::{
-    X11Window, X11WindowStatePtr, XINPUT_ALL_DEVICE_GROUPS, check_reply, get_reply, xcb_flush,
+    X11WindowStatePtr, XINPUT_ALL_DEVICE_GROUPS, check_reply, get_reply, xcb_flush,
 };
 
 /// An X11 window's composition state, held by `X11WindowState`.
@@ -73,17 +48,13 @@ impl Composition {
             x_window,
             depth,
             visual_id,
-            base_surface: None,
-            native_surfaces: Vec::new(),
-            order: Vec::new(),
-            occluders: FxHashMap::default(),
             overlay: Overlay::Unknown,
-            input_windows: Vec::new(),
         })))
     }
 
-    /// Destroys the native surfaces' child windows; called when the window
-    /// is dropped, before its renderer and X window are destroyed.
+    /// Destroys the window's popups and frees what they were made with;
+    /// called when the window is dropped, before its renderer and X window
+    /// are destroyed.
     pub(crate) fn destroy(&self) {
         self.0.borrow_mut().destroy();
     }
@@ -95,7 +66,7 @@ impl Composition {
         if !composition.overlay_supported() {
             return None;
         }
-        let Overlay::Supported { root, colormap, .. } = composition.overlay else {
+        let Overlay::Supported { root, colormap } = composition.overlay else {
             return None;
         };
         Some(PopupVisual {
@@ -122,167 +93,7 @@ struct X11Composition {
     x_window: xproto::Window,
     depth: u8,
     visual_id: u32,
-    base_surface: Option<CompositionSurfaceId>,
-    native_surfaces: Vec<Weak<RefCell<X11NativeSurfaceState>>>,
-    order: Vec<PlatformCompositionSurface>,
-    occluders: FxHashMap<CompositionSurfaceId, Vec<Bounds<DevicePixels>>>,
     overlay: Overlay,
-    input_windows: Vec<xproto::Window>,
-}
-
-struct X11NativeSurfaceState {
-    xcb: Rc<XCBConnection>,
-    x_window: xproto::Window,
-    parent_window: xproto::Window,
-    bounds: Bounds<DevicePixels>,
-    parent_origin: Point<DevicePixels>,
-    visible: bool,
-    mapped: bool,
-    /// Window-coordinate rectangles of GPUI content stacked above this surface.
-    occluders: Vec<Bounds<DevicePixels>>,
-    applied_shape: Option<(Bounds<DevicePixels>, Vec<Bounds<DevicePixels>>)>,
-    destroyed: bool,
-}
-
-impl X11NativeSurfaceState {
-    fn apply(&mut self) -> anyhow::Result<()> {
-        if self.destroyed {
-            return Ok(());
-        }
-        let origin = self.bounds.origin - self.parent_origin;
-        check_reply(
-            || "X11 ConfigureWindow for a native surface failed.",
-            self.xcb.configure_window(
-                self.x_window,
-                &xproto::ConfigureWindowAux::new()
-                    .x(origin.x.0)
-                    .y(origin.y.0)
-                    .width(self.bounds.size.width.0.max(1) as u32)
-                    .height(self.bounds.size.height.0.max(1) as u32),
-            ),
-        )?;
-        self.apply_shape()?;
-        let should_map = self.visible && !self.bounds.is_empty();
-        if should_map != self.mapped {
-            if should_map {
-                check_reply(
-                    || "X11 MapWindow for a native surface failed.",
-                    self.xcb.map_window(self.x_window),
-                )?;
-            } else {
-                check_reply(
-                    || "X11 UnmapWindow for a native surface failed.",
-                    self.xcb.unmap_window(self.x_window),
-                )?;
-            }
-            self.mapped = should_map;
-        }
-        xcb_flush(&self.xcb);
-        Ok(())
-    }
-
-    fn apply_shape(&mut self) -> anyhow::Result<()> {
-        let local_bounds = Bounds::new(Point::default(), self.bounds.size);
-        let cutouts = self
-            .occluders
-            .iter()
-            .map(|occluder| {
-                let occluder = Bounds::new(occluder.origin - self.bounds.origin, occluder.size);
-                occluder.intersect(&local_bounds)
-            })
-            .filter(|occluder| !occluder.is_empty())
-            .collect::<Vec<_>>();
-        let shape = (self.bounds, cutouts);
-        if self.applied_shape.as_ref() == Some(&shape) {
-            return Ok(());
-        }
-        let (_, cutouts) = &shape;
-        if cutouts.is_empty() {
-            check_reply(
-                || "X11 ShapeMask reset for a native surface failed.",
-                self.xcb.shape_mask(
-                    shape::SO::SET,
-                    shape::SK::BOUNDING,
-                    self.x_window,
-                    0,
-                    0,
-                    x11rb::NONE,
-                ),
-            )?;
-        } else {
-            check_reply(
-                || "X11 ShapeRectangles for a native surface failed.",
-                self.xcb.shape_rectangles(
-                    shape::SO::SET,
-                    shape::SK::BOUNDING,
-                    xproto::ClipOrdering::UNSORTED,
-                    self.x_window,
-                    0,
-                    0,
-                    &[x11_rectangle(local_bounds)],
-                ),
-            )?;
-            check_reply(
-                || "X11 ShapeRectangles cutout for a native surface failed.",
-                self.xcb.shape_rectangles(
-                    shape::SO::SUBTRACT,
-                    shape::SK::BOUNDING,
-                    xproto::ClipOrdering::UNSORTED,
-                    self.x_window,
-                    0,
-                    0,
-                    &cutouts
-                        .iter()
-                        .copied()
-                        .map(x11_rectangle)
-                        .collect::<Vec<_>>(),
-                ),
-            )?;
-        }
-        self.applied_shape = Some(shape);
-        Ok(())
-    }
-
-    fn destroy(&mut self) {
-        INPUT_WINDOWS.with(|windows| windows.borrow_mut().remove(&self.x_window));
-        if std::mem::replace(&mut self.destroyed, true) {
-            return;
-        }
-        self.release_foreign_children().log_err();
-        check_reply(
-            || "X11 DestroyWindow for a native surface failed.",
-            self.xcb.destroy_window(self.x_window),
-        )
-        .log_err();
-        xcb_flush(&self.xcb);
-    }
-
-    /// Moves the windows other clients made in the surface (a WebKitGTK view, for one) to the
-    /// root window, unmapped. Destroying the surface would destroy them too, and the client that
-    /// owns them would then name windows that no longer exist: GDK aborts the process on the
-    /// `BadWindow` error. Moved out, they stay valid until their owner destroys them.
-    fn release_foreign_children(&self) -> anyhow::Result<()> {
-        let tree = get_reply(
-            || "X11 QueryTree for a native surface failed.",
-            self.xcb.query_tree(self.x_window),
-        )?;
-        let setup = self.xcb.setup();
-        let foreign =
-            |window: &xproto::Window| *window & !setup.resource_id_mask != setup.resource_id_base;
-        for child in tree.children.iter().filter(|child| foreign(child)) {
-            check_reply(
-                || "X11 UnmapWindow for a native view failed.",
-                self.xcb.unmap_window(*child),
-            )
-            .log_err();
-            check_reply(
-                || "X11 ReparentWindow for a native view failed.",
-                self.xcb.reparent_window(*child, tree.root, 0, 0),
-            )
-            .log_err();
-        }
-        Ok(())
-    }
 }
 
 fn x11_rectangle(bounds: Bounds<DevicePixels>) -> xproto::Rectangle {
@@ -294,141 +105,14 @@ fn x11_rectangle(bounds: Bounds<DevicePixels>) -> xproto::Rectangle {
     }
 }
 
-fn scene_occluders(scene: &Scene, opaque_only: bool) -> Vec<Bounds<DevicePixels>> {
-    super::occluders::scene_occluders(scene, opaque_only)
-}
-
 impl X11Composition {
-    fn native_surface(
-        &mut self,
-        attachment: &dyn PlatformSurfaceAttachment,
-    ) -> anyhow::Result<Rc<RefCell<X11NativeSurfaceState>>> {
-        let handle = attachment
-            .platform_handle()?
-            .downcast::<rwh::RawWindowHandle>()
-            .map_err(|_| anyhow!("native surface is not backed by an X11 window"))?;
-        let rwh::RawWindowHandle::Xcb(handle) = *handle else {
-            anyhow::bail!("native surface is not backed by an X11 window");
-        };
-        self.native_surfaces
-            .retain(|surface| surface.strong_count() > 0);
-        self.native_surfaces
-            .iter()
-            .filter_map(Weak::upgrade)
-            .find(|surface| surface.borrow().x_window == handle.window.get())
-            .context("native surface belongs to another window")
-    }
-
-    fn apply_order(&mut self) -> anyhow::Result<()> {
-        let base = self
-            .base_surface
-            .context("composition has no GPUI base surface")?;
-        let order = self.order.clone();
-        let mut native_states = FxHashMap::default();
-        for surface in &order {
-            if let PlatformCompositionSurfaceContent::Native(attachment)
-            | PlatformCompositionSurfaceContent::ExternalGpu(attachment) = &surface.content
-            {
-                native_states.insert(surface.id, self.native_surface(attachment.as_ref())?);
-            }
-        }
-
-        let mut origins = FxHashMap::default();
-        for surface in &order {
-            origins.insert(surface.id, surface.window_origin);
-        }
-        origins.insert(base, Point::default());
-
-        for (index, surface) in order.iter().enumerate() {
-            let Some(state) = native_states.get(&surface.id) else {
-                continue;
-            };
-            // A native child can only nest inside another native child; GPUI
-            // surfaces are all drawn into the window itself.
-            let (parent_window, parent_origin) = surface
-                .parent
-                .and_then(|parent| {
-                    native_states.get(&parent).map(|parent_state| {
-                        (
-                            parent_state.borrow().x_window,
-                            origins.get(&parent).copied().unwrap_or_default(),
-                        )
-                    })
-                })
-                .unwrap_or((self.x_window, Point::default()));
-
-            let occluders = order[index + 1..]
-                .iter()
-                .filter(|above| above.id != base)
-                .filter_map(|above| self.occluders.get(&above.id))
-                .flatten()
-                .copied()
-                .collect::<Vec<_>>();
-
-            let mut state = state.borrow_mut();
-            if state.parent_window != parent_window {
-                check_reply(
-                    || "X11 ReparentWindow for a native surface failed.",
-                    self.xcb
-                        .reparent_window(state.x_window, parent_window, 0, 0),
-                )?;
-                state.parent_window = parent_window;
-                // Reparenting unmaps a mapped window.
-                state.mapped = false;
-            }
-            state.parent_origin = parent_origin;
-            if let Some(bounds) = surface.window_bounds {
-                state.bounds = bounds;
-            }
-            state.occluders = occluders;
-            // Raising each surface in bottom-to-top order leaves siblings
-            // stacked in composition order.
-            check_reply(
-                || "X11 ConfigureWindow stacking for a native surface failed.",
-                self.xcb.configure_window(
-                    state.x_window,
-                    &xproto::ConfigureWindowAux::new().stack_mode(xproto::StackMode::ABOVE),
-                ),
-            )?;
-            state.apply()?;
-        }
-        Ok(())
-    }
-
     fn destroy(&mut self) {
         // Its popups go first: they are made with its colormap.
         crate::fast::popup_host::x11::destroyed(&self.xcb, self.x_window);
         STACKS.with_borrow_mut(|stacks| stacks.remove(&self.x_window));
-        INPUT_WINDOWS.with(|windows| {
-            let mut windows = windows.borrow_mut();
-            for id in self.input_windows.drain(..) {
-                windows.remove(&id);
-            }
-        });
-        for surface in self
-            .native_surfaces
-            .drain(..)
-            .filter_map(|surface| surface.upgrade())
+        if let Overlay::Supported { colormap, .. } =
+            std::mem::replace(&mut self.overlay, Overlay::Unknown)
         {
-            surface.borrow_mut().destroy();
-        }
-        self.order.clear();
-        self.occluders.clear();
-        self.base_surface = None;
-        if let Overlay::Supported {
-            colormap,
-            window,
-            spare_renderer,
-            ..
-        } = std::mem::replace(&mut self.overlay, Overlay::Unknown)
-        {
-            for mut renderer in window
-                .map(|window| window.destroy(&self.xcb))
-                .into_iter()
-                .chain(spare_renderer)
-            {
-                renderer.destroy();
-            }
             check_reply(
                 || "X11 FreeColormap for the overlay window failed.",
                 self.xcb.free_colormap(colormap),
@@ -438,36 +122,12 @@ impl X11Composition {
         }
     }
 
-    /// The GPUI surfaces stacked above a native surface, drawn into the overlay
-    /// window when the window has one.
-    fn surfaces_above_native(&self) -> FxHashSet<CompositionSurfaceId> {
-        let Some(first_native) = self.order.iter().position(|surface| {
-            matches!(
-                surface.content,
-                PlatformCompositionSurfaceContent::Native(_)
-                    | PlatformCompositionSurfaceContent::ExternalGpu(_)
-            )
-        }) else {
-            return FxHashSet::default();
-        };
-        self.order[first_native + 1..]
-            .iter()
-            .filter(|surface| matches!(surface.content, PlatformCompositionSurfaceContent::Gpui))
-            .map(|surface| surface.id)
-            .collect()
-    }
-
-    /// Whether GPUI content above native surfaces can go into an overlay
-    /// window, deciding it the first time it is asked.
+    /// Whether popups can go into overlay windows, deciding it the first time
+    /// it is asked.
     fn overlay_supported(&mut self) -> bool {
         if matches!(self.overlay, Overlay::Unknown) {
             self.overlay = match self.detect_overlay_support() {
-                Ok(Some((root, colormap))) => Overlay::Supported {
-                    root,
-                    colormap,
-                    window: None,
-                    spare_renderer: None,
-                },
+                Ok(Some((root, colormap))) => Overlay::Supported { root, colormap },
                 Ok(None) => Overlay::Unsupported,
                 Err(error) => {
                     log::warn!("X11 composition overlay window unavailable: {error:#}");
@@ -528,131 +188,16 @@ impl X11Composition {
         )?;
         Ok(Some((root, colormap)))
     }
-
-    /// Draws `scene`, the GPUI content above the native surfaces, into the
-    /// overlay window, creating it on first use and unmapping it when the
-    /// scene and its input region are empty.
-    fn draw_overlay(
-        &mut self,
-        window: &X11Window,
-        scene: &Scene,
-        input: Vec<Bounds<DevicePixels>>,
-    ) -> anyhow::Result<()> {
-        let Overlay::Supported {
-            root,
-            colormap,
-            window: overlay,
-            spare_renderer,
-        } = &mut self.overlay
-        else {
-            return Ok(());
-        };
-        if scene.is_empty() && input.is_empty() {
-            if let Some(overlay) = overlay.take() {
-                *spare_renderer = Some(overlay.destroy(&self.xcb));
-                xcb_flush(&self.xcb);
-            }
-            return Ok(());
-        }
-
-        let state = window.0.state.borrow();
-        let Some(window_renderer) = state.renderer.as_ref() else {
-            return Ok(());
-        };
-        if window_renderer.device_lost() {
-            return Ok(());
-        }
-        let size = window_renderer.viewport_size();
-        if overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.renderer.device_lost())
-            && let Some(lost) = overlay.take()
-        {
-            lost.destroy(&self.xcb).destroy();
-        }
-        if spare_renderer
-            .as_ref()
-            .is_some_and(|renderer| renderer.device_lost())
-            && let Some(mut lost) = spare_renderer.take()
-        {
-            lost.destroy();
-        }
-        let overlay = match overlay {
-            Some(overlay) => overlay,
-            None => {
-                let created = OverlayWindow::new(
-                    &self.xcb,
-                    window_renderer,
-                    spare_renderer.take(),
-                    self.x_window,
-                    *root,
-                    *colormap,
-                    self.depth,
-                    self.visual_id,
-                    size,
-                )?;
-                INPUT_WINDOWS.with(|windows| {
-                    windows.borrow_mut().insert(
-                        created.x_window,
-                        InputWindow {
-                            window: window.0.clone(),
-                            native: None,
-                            origin: Point::default(),
-                        },
-                    )
-                });
-                overlay.insert(created)
-            }
-        };
-        drop(state);
-
-        let origin = get_reply(
-            || "X11 TranslateCoordinates for the overlay window failed.",
-            self.xcb.translate_coordinates(self.x_window, *root, 0, 0),
-        )?;
-        overlay.set_geometry(
-            &self.xcb,
-            Point::new(
-                DevicePixels(origin.dst_x.into()),
-                DevicePixels(origin.dst_y.into()),
-            ),
-            size,
-        )?;
-        overlay.set_input(&self.xcb, input)?;
-        overlay.map(&self.xcb, self.x_window, StackPlace::Bottom)?;
-        overlay.renderer.draw(scene);
-        xcb_flush(&self.xcb);
-        Ok(())
-    }
-
-    /// Destroys the overlay window rather than unmapping it, keeping its
-    /// renderer for the next one: compositors that raise a window with only
-    /// its mapped transients (Hyprland) would leave a remapped overlay window
-    /// below its floating parent, while a new window stacks on top.
-    fn hide_overlay(&mut self) {
-        if let Overlay::Supported {
-            window,
-            spare_renderer,
-            ..
-        } = &mut self.overlay
-            && let Some(overlay) = window.take()
-        {
-            *spare_renderer = Some(overlay.destroy(&self.xcb));
-            xcb_flush(&self.xcb);
-        }
-    }
 }
 
 thread_local! {
-    /// Existing overlay routing plus opted-in native pointer slots. Native
-    /// entries never participate in keyboard or window-configuration lookup.
+    /// The popup windows, by X window, and the window each one's input goes to.
     static INPUT_WINDOWS: RefCell<FxHashMap<xproto::Window, InputWindow>> =
         RefCell::default();
 }
 
 struct InputWindow {
     window: X11WindowStatePtr,
-    native: Option<Weak<dyn PlatformSurfaceAttachment>>,
     /// Where a popup window is in the window's coordinates.
     origin: Point<gpui::Pixels>,
 }
@@ -669,72 +214,46 @@ pub(crate) fn route_popup(
             x_window,
             InputWindow {
                 window: window.clone(),
-                native: None,
                 origin,
             },
         )
     });
 }
 
-/// Overlays and opted-in native slots share the existing window dispatcher.
+/// The window that popup window `x_window` belongs to.
 pub(crate) fn input_window(x_window: xproto::Window) -> Option<X11WindowStatePtr> {
     INPUT_WINDOWS.with(|windows| {
         windows
             .borrow()
             .get(&x_window)
-            .filter(|input| input.native.is_none())
             .map(|input| input.window.clone())
     })
 }
 
-pub(crate) fn pointer_window(x_window: xproto::Window) -> Option<X11WindowStatePtr> {
-    INPUT_WINDOWS.with(|windows| {
-        let windows = windows.borrow();
-        let input = windows.get(&x_window)?;
-        if let Some(native) = &input.native {
-            native.upgrade()?;
-        }
-        Some(input.window.clone())
-    })
-}
-
 pub(crate) fn pointer_window_id(x_window: xproto::Window) -> xproto::Window {
-    pointer_window(x_window).map_or(x_window, |window| window.x_window)
+    input_window(x_window).map_or(x_window, |window| window.x_window)
 }
 
-/// Native XInput coordinates are local to the slot, including during its grab.
+/// `position` in window `x_window`, in the coordinates of the window it belongs to.
 pub(crate) fn pointer_position(
     x_window: xproto::Window,
     position: Point<gpui::Pixels>,
-    scale: f32,
 ) -> Point<gpui::Pixels> {
-    let Some((native, origin)) = INPUT_WINDOWS.with(|windows| {
+    INPUT_WINDOWS.with(|windows| {
         windows
             .borrow()
             .get(&x_window)
-            .map(|input| (input.native.clone(), input.origin))
-    }) else {
-        return position;
-    };
-    native
-        .and_then(|native| native.upgrade())
-        .map_or(position + origin, |native| {
-            position + native.bounds().to_pixels(scale).origin
-        })
+            .map_or(position, |input| position + input.origin)
+    })
 }
 
-/// Whether a window draws the GPUI content above its native surfaces into an
-/// overlay window.
+/// Whether a window can show popups in windows of their own.
 enum Overlay {
     Unknown,
     Unsupported,
     Supported {
         root: xproto::Window,
         colormap: xproto::Colormap,
-        window: Option<OverlayWindow>,
-        /// The renderer of the last destroyed overlay window, reused by the
-        /// next one: its pipelines take tens of milliseconds to create.
-        spare_renderer: Option<WgpuRenderer>,
     },
 }
 
@@ -978,18 +497,13 @@ impl OverlayWindow {
         Ok(())
     }
 
-    /// Maps the window the first time it is called, stacked at `place` among
-    /// the windows kept above window `owner`.
-    pub(crate) fn map(
-        &mut self,
-        xcb: &XCBConnection,
-        owner: xproto::Window,
-        place: StackPlace,
-    ) -> anyhow::Result<()> {
+    /// Maps the window the first time it is called, stacked above the windows
+    /// kept above window `owner`.
+    pub(crate) fn map(&mut self, xcb: &XCBConnection, owner: xproto::Window) -> anyhow::Result<()> {
         if self.mapped {
             return Ok(());
         }
-        stack(xcb, owner, self.x_window, place);
+        stack(xcb, owner, self.x_window);
         check_reply(
             || "X11 MapWindow for the overlay window failed.",
             xcb.map_window(self.x_window),
@@ -1051,8 +565,7 @@ thread_local! {
     static STACKS: RefCell<FxHashMap<xproto::Window, Stack>> = RefCell::default();
 }
 
-/// The override-redirect windows kept above a window: its overlay window and
-/// its popups.
+/// The override-redirect windows kept above a window: its popups.
 ///
 /// They are children of the root, so they can only be stacked relative to
 /// another child of the root: the window's top-level window, which is the
@@ -1067,18 +580,9 @@ struct Stack {
     /// The window below the top-level window and its geometry, from its last
     /// `ConfigureNotify`.
     configured: Option<(xproto::Window, [i32; 4])>,
-    /// Bottom to top: the overlay window, then the popups in the order they
-    /// were shown, so a submenu is above its menu.
+    /// Bottom to top: the popups in the order they were shown, so a submenu is
+    /// above its menu.
     windows: Vec<xproto::Window>,
-}
-
-/// Where a window goes among the windows kept above a window.
-#[derive(Clone, Copy)]
-pub(crate) enum StackPlace {
-    /// Right above the window, below its popups: the overlay window.
-    Bottom,
-    /// Above all the others: a popup being shown.
-    Top,
 }
 
 impl Stack {
@@ -1161,17 +665,14 @@ fn top_level(xcb: &XCBConnection, window: xproto::Window) -> anyhow::Result<xpro
     Ok(top_level)
 }
 
-/// Puts `window`, about to be mapped, at `place` among the windows kept above
-/// window `owner`, and stacks it there.
-fn stack(xcb: &XCBConnection, owner: xproto::Window, window: xproto::Window, place: StackPlace) {
+/// Puts `window`, about to be mapped, above the windows kept above window
+/// `owner`.
+fn stack(xcb: &XCBConnection, owner: xproto::Window, window: xproto::Window) {
     STACKS.with_borrow_mut(|stacks| {
         let stack = stacks.entry(owner).or_default();
         stack.windows.retain(|stacked| *stacked != window);
-        let index = match place {
-            StackPlace::Bottom => 0,
-            StackPlace::Top => stack.windows.len(),
-        };
-        stack.windows.insert(index, window);
+        let index = stack.windows.len();
+        stack.windows.push(window);
         stack.restack(xcb, owner, index);
     });
 }
@@ -1247,201 +748,4 @@ pub(crate) fn observe_stacking(xcb: &XCBConnection, event: &Event) {
         }
         _ => {}
     }
-}
-
-/// `PlatformWindow::draw_composed`: draws every GPUI surface into the window
-/// in composition order, so later surfaces paint over earlier ones as they
-/// would when stacked, and cuts the overlays' content out of the native
-/// surfaces below them.
-pub(crate) fn draw_composed(window: &X11Window, scene: ComposedScene<'_>) {
-    let composition = window.0.state.borrow().fast_composition.0.clone();
-    let mut composition = composition.borrow_mut();
-    let Some(base_surface) = composition.base_surface else {
-        drop(composition);
-        window.draw(scene.scene());
-        return;
-    };
-
-    let track_occluders = composition
-        .native_surfaces
-        .iter()
-        .any(|surface| surface.strong_count() > 0);
-    let overlay_surfaces = if track_occluders && composition.overlay_supported() {
-        composition.surfaces_above_native()
-    } else {
-        FxHashSet::default()
-    };
-    // Content drawn into the overlay window is drawn into the window too, and
-    // its opaque parts are cut out of the native surfaces: when the compositor
-    // stacks the overlay window below the window (Hyprland renders a pinned
-    // window above every other), menus and dialogs still show, only without
-    // the shadows and backdrops blended over native content.
-    // With one full target and all other lists empty, the old combined output
-    // replays the full stream once, then finishes it. Overlay and occluder
-    // scenes still follow their own membership rules below.
-    let whole_scene = whole_scene_layer(scene.scene(), scene.layers());
-    let mut window_scene = Scene::default();
-    let mut overlay_scene = Scene::default();
-    let mut overlay_input = Vec::new();
-    let mut occluders = FxHashMap::default();
-    for layer in scene.layers() {
-        let in_overlay = overlay_surfaces.contains(&layer.surface);
-        if in_overlay {
-            overlay_input.extend(
-                scene
-                    .layer_hitboxes(layer)
-                    .iter()
-                    .map(|hitbox| hitbox.bounds.to_device_pixels(window.scale_factor())),
-            );
-        }
-        let cuts_out = track_occluders && layer.surface != base_surface;
-        let mut layer_scene = Scene::default();
-        for range in &layer.ranges {
-            let replayed = if whole_scene.is_some() {
-                Ok(())
-            } else {
-                window_scene.replay_balanced(range.clone(), scene.scene())
-            }
-            .and_then(|()| {
-                if in_overlay {
-                    overlay_scene.replay_balanced(range.clone(), scene.scene())
-                } else {
-                    Ok(())
-                }
-            })
-            .and_then(|()| {
-                if cuts_out {
-                    layer_scene.replay_balanced(range.clone(), scene.scene())
-                } else {
-                    Ok(())
-                }
-            });
-            if let Err(error) = replayed {
-                log::error!("replaying X11 composition scene: {error:#}");
-                return;
-            }
-        }
-        if cuts_out {
-            layer_scene.finish();
-            occluders.insert(layer.surface, scene_occluders(&layer_scene, in_overlay));
-        }
-    }
-    let window_scene = match whole_scene {
-        Some((_, whole_scene)) => whole_scene,
-        None => {
-            window_scene.finish();
-            &window_scene
-        }
-    };
-    overlay_scene.finish();
-
-    if occluders != composition.occluders {
-        composition.occluders = occluders;
-        composition.apply_order().log_err();
-    }
-    if overlay_surfaces.is_empty() {
-        composition.hide_overlay();
-    } else if let Err(error) = composition.draw_overlay(window, &overlay_scene, overlay_input) {
-        log::error!("drawing the X11 composition overlay window: {error:#}");
-    }
-    drop(composition);
-    window.draw(window_scene);
-}
-
-/// `PlatformWindow::enable_window_composition`: composition needs the SHAPE
-/// extension to cut overlays out of native surfaces.
-pub(crate) fn enable_window_composition(window: &X11Window) -> anyhow::Result<()> {
-    let shape = window
-        .0
-        .xcb
-        .extension_information(shape::X11_EXTENSION_NAME)
-        .context("X11 QueryExtension for SHAPE failed")?;
-    anyhow::ensure!(
-        shape.is_some(),
-        "the X11 server does not support the SHAPE extension"
-    );
-    Ok(())
-}
-
-/// `PlatformWindow::set_composition_order`: reparents, restacks and reshapes
-/// the native surfaces in `surfaces`' order.
-pub(crate) fn set_composition_order(
-    window: &X11Window,
-    surfaces: &[PlatformCompositionSurface],
-) -> anyhow::Result<()> {
-    let base_surface = surfaces
-        .iter()
-        .find_map(|surface| match surface.content {
-            PlatformCompositionSurfaceContent::Gpui => Some(surface.id),
-            PlatformCompositionSurfaceContent::Native(_)
-            | PlatformCompositionSurfaceContent::ExternalGpu(_) => None,
-        })
-        .context("composition has no GPUI base surface")?;
-    let composition = window.0.state.borrow().fast_composition.0.clone();
-    let mut composition = composition.borrow_mut();
-    composition.base_surface = Some(base_surface);
-    composition.order = surfaces.to_vec();
-    composition
-        .occluders
-        .retain(|id, _| surfaces.iter().any(|surface| surface.id == *id));
-    composition.apply_order()?;
-    // A window without a native surface presents plainly, which never draws
-    // or hides the overlay window, so it goes with the last native surface.
-    if !surfaces.iter().any(|surface| {
-        matches!(
-            surface.content,
-            PlatformCompositionSurfaceContent::Native(_)
-                | PlatformCompositionSurfaceContent::ExternalGpu(_)
-        )
-    }) {
-        composition.hide_overlay();
-    }
-    let inputs = surfaces
-        .iter()
-        .filter(|surface| match &surface.content {
-            PlatformCompositionSurfaceContent::Native(attachment)
-            | PlatformCompositionSurfaceContent::ExternalGpu(attachment) => {
-                attachment.input_forwarding()
-            }
-            PlatformCompositionSurfaceContent::Gpui => false,
-        })
-        .map(|surface| {
-            let attachment = match &surface.content {
-                PlatformCompositionSurfaceContent::Native(attachment)
-                | PlatformCompositionSurfaceContent::ExternalGpu(attachment) => attachment,
-                PlatformCompositionSurfaceContent::Gpui => {
-                    anyhow::bail!("GPUI surface cannot forward native input")
-                }
-            };
-            let handle = attachment
-                .platform_handle()?
-                .downcast::<rwh::RawWindowHandle>()
-                .map_err(|_| anyhow!("native X11 input surface has no window handle"))?;
-            let id = match *handle {
-                rwh::RawWindowHandle::Xcb(handle) => handle.window.get(),
-                rwh::RawWindowHandle::Xlib(handle) => u32::try_from(handle.window)?,
-                _ => anyhow::bail!("native input surface requires an X11 window"),
-            };
-            anyhow::ensure!(id != 0, "native X11 input window is null");
-            Ok((
-                id,
-                InputWindow {
-                    window: window.0.clone(),
-                    native: Some(Rc::downgrade(attachment)),
-                    origin: Point::default(),
-                },
-            ))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    INPUT_WINDOWS.with(|windows| {
-        let mut windows = windows.borrow_mut();
-        for id in composition.input_windows.drain(..) {
-            windows.remove(&id);
-        }
-        for (id, input) in inputs {
-            windows.insert(id, input);
-            composition.input_windows.push(id);
-        }
-    });
-    Ok(())
 }

@@ -116,7 +116,6 @@ pub struct D3D11Renderer {
     /// meaning we lost all the allocated gpu textures and scene resources.
     pub(crate) skip_draws: bool,
     pub(crate) fast_frame: crate::fast::frame::FrameState,
-    pub(crate) fast_composition: crate::fast::composition::DirectXComposition,
     pub(crate) fast_recovery: crate::fast::device_recovery::RecoveryState,
     pub(crate) fast_partial: crate::fast::partial::Partial,
 }
@@ -292,7 +291,6 @@ impl D3D11Renderer {
             height: 1,
             skip_draws: false,
             fast_frame,
-            fast_composition: crate::fast::composition::DirectXComposition::default(),
             fast_recovery: crate::fast::device_recovery::RecoveryState::default(),
             fast_partial,
         })
@@ -418,7 +416,6 @@ impl D3D11Renderer {
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
         crate::fast::layers::release_tiles(self);
-        crate::fast::composition::release(self);
         let target = self.target;
 
         unsafe {
@@ -476,7 +473,6 @@ impl D3D11Renderer {
         self.globals = globals;
         self.pipelines = pipelines;
         self.direct_composition = direct_composition;
-        crate::fast::composition::recreate(self)?;
         self.skip_draws = true;
         Ok(())
     }
@@ -569,8 +565,6 @@ impl D3D11Renderer {
                     self.draw_polychrome_sprites(texture_id, range.start, range.len())
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
-                // Native views are only composited on macOS.
-                PrimitiveBatch::NativeViews(_) => Ok(()),
             }
             .with_context(|| {
                 format!(
@@ -752,7 +746,6 @@ impl D3D11Renderer {
                 resources.depth_stencil_view.as_ref(),
             );
         }
-        crate::fast::composition::resize(self)?;
 
         Ok(())
     }

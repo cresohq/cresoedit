@@ -131,6 +131,5 @@ pub(crate) fn draw_order(primitive: &Primitive) -> DrawOrder {
         Primitive::SubpixelSprite(sprite) => sprite.order,
         Primitive::PolychromeSprite(sprite) => sprite.order,
         Primitive::Surface(surface) => surface.order,
-        Primitive::NativeView(native_view) => native_view.order,
     }
 }

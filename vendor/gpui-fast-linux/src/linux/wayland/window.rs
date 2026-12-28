@@ -120,7 +120,6 @@ pub(crate) struct WaylandWindowState {
     /// Taken when the window is dropped. Its GPU objects use the Wayland connection, so they
     /// mustn't outlive the window, which a display mode switch relies on.
     pub(crate) renderer: Option<WgpuRenderer>,
-    pub(crate) fast_composition: crate::fast::composition::wayland::Composition,
     bounds: Bounds<Pixels>,
     scale: f32,
     input_handler: Option<PlatformInputHandler>,
@@ -629,12 +628,6 @@ impl WaylandWindowState {
         }
 
         Ok(Self {
-            fast_composition: crate::fast::composition::wayland::Composition::new(
-                &globals,
-                &client,
-                &surface,
-                bounds.size,
-            ),
             surface_state,
             parent,
             children: FxHashMap::default(),
@@ -779,7 +772,6 @@ impl Drop for WaylandWindow {
 
         let client = state.client.clone();
 
-        crate::fast::composition::wayland::Composition::destroy(&state.fast_composition);
         state.renderer.take();
 
         // Destroy blur first, this has no dependencies.
@@ -1548,11 +1540,6 @@ impl WaylandWindowStatePtr {
             if let Some(renderer) = &mut state.renderer {
                 renderer.update_drawable_size(device_bounds.size);
             }
-            crate::fast::composition::wayland::Composition::resize(
-                &state.fast_composition,
-                device_bounds.size,
-                state.scale,
-            );
             (state.bounds.size, state.scale)
         };
 
@@ -2075,11 +2062,7 @@ impl PlatformWindow for WaylandWindow {
                     .cast::<std::ffi::c_void>(),
             };
             match renderer.recover(&raw_window) {
-                Ok(()) => {
-                    crate::fast::composition::wayland::Composition::renderers_lost(
-                        &state.fast_composition,
-                    );
-                }
+                Ok(()) => {}
                 Err(err) => {
                     log::warn!("GPU recovery failed, will retry on next frame: {err}");
                 }
@@ -2108,26 +2091,11 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
-    fn draw_composed(&self, scene: gpui::ComposedScene<'_>) {
-        crate::fast::composition::wayland::draw_composed(self, scene)
-    }
-
     // CresoEdit patch
     fn release_scroll_layers(&self) {
         if let Some(renderer) = &mut self.borrow_mut().renderer {
             renderer.release_scroll_layers();
         }
-    }
-
-    fn enable_window_composition(&self) -> anyhow::Result<()> {
-        crate::fast::composition::wayland::enable_window_composition(self)
-    }
-
-    fn set_composition_order(
-        &self,
-        fast_surfaces: &[gpui::PlatformCompositionSurface],
-    ) -> anyhow::Result<()> {
-        crate::fast::composition::wayland::set_composition_order(self, fast_surfaces)
     }
 
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {

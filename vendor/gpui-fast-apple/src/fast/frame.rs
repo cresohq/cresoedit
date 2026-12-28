@@ -212,9 +212,6 @@ impl MetalRenderer {
                         surface_textures,
                     )?;
                 }
-                PrimitiveBatch::NativeViews(range) => {
-                    self.draw_native_views(range, instance_bindings, command_encoder)
-                }
                 PrimitiveBatch::SubpixelSprites { .. } => unreachable!(),
             }
         }

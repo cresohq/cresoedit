@@ -439,10 +439,6 @@ fn move_with_clip(
             mv(&mut surface.bounds);
             mask(&mut surface.content_mask.bounds);
         }
-        Primitive::NativeView(native_view) => {
-            mv(&mut native_view.bounds);
-            mask(&mut native_view.content_mask.bounds);
-        }
     }
 }
 

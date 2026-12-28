@@ -289,12 +289,6 @@ fn hash_primitive(primitive: &Primitive, tile: &Bounds<ScaledPixels>, hasher: &m
             hash_bounds(&surface.bounds, hasher);
             hash_mask(&surface.content_mask, tile, hasher);
         }
-        Primitive::NativeView(native_view) => {
-            // Like a surface, a native view's pixels come from outside.
-            hasher.write_u8(8);
-            hash_bounds(&native_view.bounds, hasher);
-            hash_mask(&native_view.content_mask, tile, hasher);
-        }
     }
 }
 

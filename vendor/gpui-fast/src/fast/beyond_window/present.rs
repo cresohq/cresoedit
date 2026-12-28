@@ -46,10 +46,21 @@ struct ShownPopup {
     shift: Point<Pixels>,
 }
 
+/// Presents the frame last drawn. The popups the frame draws beyond the
+/// window are presented first, and the window draws the rest.
+pub(crate) fn present(window: &mut Window) {
+    if !present_popups(window) {
+        window.platform_window.draw(&window.rendered_frame.scene);
+        return;
+    }
+    let tails = super::bands::split_tails(&mut window.rendered_frame.scene);
+    window.platform_window.draw(&window.rendered_frame.scene);
+    super::bands::restore_tails(&mut window.rendered_frame.scene, tails);
+}
+
 /// Presents the rendered frame's popups and hides those it no longer draws.
-/// Returns the operations the popups drew, which the window leaves out,
-/// unless it draws none.
-pub(crate) fn present_popups(window: &mut Window) -> Option<Vec<Range<usize>>> {
+/// Returns whether popups drew operations, which the window leaves out.
+pub(crate) fn present_popups(window: &mut Window) -> bool {
     if window
         .rendered_frame
         .scene
@@ -58,11 +69,13 @@ pub(crate) fn present_popups(window: &mut Window) -> Option<Vec<Range<usize>>> {
         .is_empty()
         && window.fast_popups.shown.is_empty()
     {
-        return None;
+        return false;
     }
     let scale = window.scale_factor();
     let scene = &window.rendered_frame.scene;
-    let host = window.platform_window.popup_host()?;
+    let Some(host) = window.platform_window.popup_host() else {
+        return false;
+    };
     let mut drawn = BTreeMap::<u32, Vec<Range<usize>>>::new();
     for (band, range) in scene.fast_popups.operations.popup_ranges(scene.len()) {
         drawn.entry(band).or_default().push(range);
@@ -196,9 +209,7 @@ pub(crate) fn present_popups(window: &mut Window) -> Option<Vec<Range<usize>>> {
     if stale_room {
         window.refresh();
     }
-    let mut ranges: Vec<_> = drawn.into_values().flatten().collect();
-    ranges.sort_by_key(|range| range.start);
-    (!ranges.is_empty()).then_some(ranges)
+    !drawn.is_empty()
 }
 
 /// Puts in `target` the operations `ranges` of `source` drew, moved by
@@ -280,33 +291,6 @@ fn moved_copy(
     Ok(())
 }
 
-/// Leaves the operations `popups` (sorted) out of `layers`, a split of the
-/// frame's scene the window draws.
-pub(crate) fn leave_out(
-    layers: &mut [crate::fast::composition::ComposedSceneLayer],
-    popups: &[Range<usize>],
-) {
-    for layer in layers {
-        let mut kept = Vec::with_capacity(layer.ranges.len());
-        for range in &layer.ranges {
-            let mut start = range.start;
-            for popup in popups {
-                if popup.end <= start || popup.start >= range.end {
-                    continue;
-                }
-                if popup.start > start {
-                    kept.push(start..popup.start);
-                }
-                start = start.max(popup.end);
-            }
-            if start < range.end {
-                kept.push(start..range.end);
-            }
-        }
-        layer.ranges = kept;
-    }
-}
-
 /// What the operations `ranges` of `scene` draw, in device pixels.
 fn painted_bounds(scene: &Scene, ranges: &[Range<usize>]) -> Option<Bounds<ScaledPixels>> {
     ranges
@@ -386,13 +370,10 @@ fn input_regions(frame: &Frame, band: u32, bounds: Bounds<Pixels>) -> Vec<Bounds
 
 #[cfg(test)]
 mod tests {
-    use super::{frame, leave_out, moved_copy};
+    use super::{frame, moved_copy};
     use crate::{
         ContentMask, Corners, PaintOperation, Quad, Scene,
-        fast::{
-            composition::ComposedSceneLayer,
-            rounded_clip::{self, ClipOperation, Shape},
-        },
+        fast::rounded_clip::{self, ClipOperation, Shape},
     };
 
     fn quad(bounds: Bounds<ScaledPixels>) -> Quad {
@@ -490,16 +471,6 @@ mod tests {
         assert_eq!(quads(&target), vec![bounds(20., 100., 20., 20.)]);
     }
 
-    #[test]
-    fn popup_operations_are_left_out_of_the_window_layers() {
-        let surface = crate::CompositionSurfaceId::default();
-        let mut layers = vec![ComposedSceneLayer {
-            surface,
-            ranges: vec![0..10, 12..20],
-        }];
-        leave_out(&mut layers, &[3..5, 9..13, 18..30]);
-        assert_eq!(layers[0].ranges, vec![0..3, 5..9, 13..18]);
-    }
     use crate::{Bounds, ScaledPixels, point, size};
 
     const M: ScaledPixels = ScaledPixels(32.);

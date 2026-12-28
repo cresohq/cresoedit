@@ -2,8 +2,7 @@
 //! Popups shown beyond a window on X11.
 //!
 //! Each popup is a transparent override-redirect window with the window's
-//! ARGB visual, like the window composition's overlay window
-//! (`fast::composition::x11::OverlayWindow`), drawn by a renderer sharing the
+//! ARGB visual (`fast::composition::x11::OverlayWindow`), drawn by a renderer sharing the
 //! window's sprite atlas: transient for the window (or for the popup it was
 //! opened from), typed `_NET_WM_WINDOW_TYPE_POPUP_MENU` (`_TOOLTIP` when
 //! nothing in it can be hit), taking no input focus. Its input shape is what
@@ -36,7 +35,7 @@ use x11rb::{
 };
 
 use crate::{
-    fast::composition::x11::{OverlayWindow, PopupVisual, StackPlace, restack, route_popup},
+    fast::composition::x11::{OverlayWindow, PopupVisual, restack, route_popup},
     linux::{X11Window, X11WindowStatePtr, get_reply, xcb_flush},
 };
 
@@ -321,7 +320,7 @@ fn place_and_draw(
     // can present from another thread, and a window's content drawn while it
     // is unmapped is not kept under a compositing manager. Until then it is
     // its transparent background.
-    popup.window.map(xcb, ptr.x_window, StackPlace::Top)?;
+    popup.window.map(xcb, ptr.x_window)?;
     popup.window.renderer.draw(scene);
     xcb_flush(xcb);
     Ok(())

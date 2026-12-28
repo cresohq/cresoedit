@@ -1102,64 +1102,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_hit_test_window_control(&self, callback: Box<dyn FnMut() -> Option<WindowControlArea>>);
     fn on_close(&self, callback: Box<dyn FnOnce()>);
 
-    /// Adds a platform view beneath the window's rendered content, hidden
-    /// until a drawn scene contains a [`PaintNativeView`](crate::PaintNativeView)
-    /// for it. Dropping the returned value removes the view from the window.
-    /// Returns `None` when the platform cannot composite native views.
-    ///
-    /// # Safety
-    ///
-    /// `view` must point to a live view of the kind this platform embeds,
-    /// which is not in another view hierarchy.
-    unsafe fn attach_native_view(
-        &self,
-        _id: crate::NativeViewId,
-        _view: std::ptr::NonNull<std::ffi::c_void>,
-    ) -> Option<Box<dyn std::any::Any>> {
-        None
-    }
-    /// Gives keyboard input to the native view, or back to the window's own
-    /// content for `None`.
-    fn set_focused_native_view(&self, _id: Option<crate::NativeViewId>) {}
-    /// Registers the callback that decides whether a mouse event at a
-    /// position belongs to a native view instead of the window's content.
-    fn on_hit_test_native_view(
-        &self,
-        _callback: Box<dyn FnMut(Point<Pixels>) -> Option<crate::NativeViewId>>,
-    ) {
-    }
-    /// Registers the callback invoked when the user moves keyboard input to
-    /// a native view through the platform, such as by clicking in it.
-    fn on_native_view_focused(&self, _callback: Box<dyn FnMut(crate::NativeViewId)>) {}
-    /// Registers the callback offered each key press before the native view
-    /// that has keyboard input, which returns whether it used the key.
-    ///
-    /// The native view receives the keys it doesn't use, and the ones the
-    /// view doesn't use either arrive afterwards as ordinary input.
-    fn on_key_down_before_native_view(
-        &self,
-        _callback: Box<dyn FnMut(crate::KeyDownEvent) -> bool>,
-    ) {
-    }
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
-    fn draw_composed(&self, scene: crate::fast::composition::ComposedScene<'_>) {
-        crate::fast::composition::draw_uncomposed(self, scene)
-    }
     /// CresoEdit patch: releases the tiles of the window's scroll layers, which
     /// the core dropped. A renderer without it keeps them until it has drawn
     /// enough frames without them.
     fn release_scroll_layers(&self) {}
-    fn enable_window_composition(&self) -> Result<()> {
-        crate::fast::composition::unsupported("window composition")
-    }
-    fn set_composition_order(
-        &self,
-        _fast_surfaces: &[crate::fast::composition::PlatformCompositionSurface],
-    ) -> Result<()> {
-        crate::fast::composition::unsupported("surface ordering")
-    }
     fn popup_host(&self) -> Option<&dyn crate::fast::beyond_window::PlatformPopupHost> {
         None
     }
@@ -2024,12 +1973,6 @@ impl PlatformInputHandler {
     #[allow(dead_code)]
     pub fn apple_press_and_hold_enabled(&mut self) -> bool {
         self.handler.apple_press_and_hold_enabled()
-    }
-
-    /// Ends a composition from inside an update, where [`Self::unmark_text`]
-    /// cannot borrow the app.
-    pub(crate) fn unmark_text_during_update(&mut self, window: &mut Window, cx: &mut App) {
-        self.handler.unmark_text(window, cx);
     }
 
     pub fn dispatch_input(&mut self, input: &str, window: &mut Window, cx: &mut App) {

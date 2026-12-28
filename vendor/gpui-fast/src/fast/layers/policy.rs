@@ -112,16 +112,6 @@ pub(crate) struct LayerPolicy {
     /// Whether the content, as last painted into the layer, prepainted an
     /// anchored element.
     content_anchored: bool,
-    /// How many surfaces the window had placed when the container was last
-    /// looked at, before its content was prepainted. See
-    /// [`note_surfaces_placed`].
-    surfaces_placed: u64,
-    /// Whether the content, last prepainted without a layer, placed a
-    /// native or external GPU surface. A layer is not tried while it does:
-    /// the frame trying it prepaints the content under the layer's wider
-    /// mask, which a web view takes for its clip and would show outside the
-    /// container for that frame. See [`note_surfaces_without_layer`].
-    surfaces_without_layer: bool,
     /// Recent rebuilding work, relative to drawing the visible content.
     work: WorkBudget,
     /// Backoff survives dropping the record and its cached rows.
@@ -144,7 +134,6 @@ impl LayerPolicy {
 /// not composited in another.
 #[derive(Clone, PartialEq)]
 struct LayerContext {
-    composition_surface: Option<crate::fast::composition::CompositionSurfaceId>,
     bounds: Bounds<Pixels>,
     content_size: Size<Pixels>,
     content_mask: ContentMask<Pixels>,
@@ -157,7 +146,6 @@ struct LayerContext {
 impl LayerContext {
     fn current(window: &Window, bounds: Bounds<Pixels>, content_size: Size<Pixels>) -> Self {
         LayerContext {
-            composition_surface: crate::fast::composition::input_surface(window),
             bounds,
             content_size,
             content_mask: window.content_mask(),
@@ -339,8 +327,7 @@ pub(crate) fn decide(
             Decision::Repaint
         }
         None if streak >= PROMOTE_AFTER_SCROLLED_FRAMES
-            && retry_at.is_none_or(|at| frame >= at)
-            && !policy.surfaces_without_layer =>
+            && retry_at.is_none_or(|at| frame >= at) =>
         {
             Decision::Repaint
         }
@@ -364,7 +351,6 @@ pub(crate) fn decide(
 
     let starting_cache = decision == Decision::Repaint && layer.record.is_none();
     let owner = invalidate::owner_view(window);
-    let surfaces_placed = crate::fast::composition::surfaces_placed(window);
     let layer = window.fast_layers.layers.get_mut(id).unwrap();
     layer.rows.rerendered = rerendered && decision == Decision::Composite;
     let policy = &mut layer.policy;
@@ -377,7 +363,6 @@ pub(crate) fn decide(
         policy.last_scrolled_frame = Some(frame);
     }
     policy.last_seen_frame = frame;
-    policy.surfaces_placed = surfaces_placed;
     policy.last_offset = Some(scroll_offset);
     policy.last_decision = Some(decision);
     policy.change_history = history;
@@ -479,40 +464,6 @@ pub(crate) fn note_unchanged_repaint(window: &mut Window, id: &GlobalElementId) 
     }
 }
 
-/// Notes that the content of the container `id`, prepainted into its layer
-/// since the container was looked at, placed a native or external GPU
-/// surface (a web view), if it did. A composited frame does not prepaint the
-/// content and would leave the surface where it was, so the container is
-/// kept off its layer as for an anchored element.
-pub(crate) fn note_surfaces_placed(window: &mut Window, id: &GlobalElementId) {
-    let placed = crate::fast::composition::surfaces_placed(window);
-    let layers = &mut window.fast_layers;
-    if layers
-        .layers
-        .get(id)
-        .is_some_and(|layer| layer.policy.surfaces_placed != placed)
-    {
-        layers.scrolls.anchored.push(id.clone());
-    }
-}
-
-/// Notes whether the content of the container `id`, prepainted without its
-/// layer since the container was looked at this frame, placed a native or
-/// external GPU surface. Called where such a prepaint ends; the container
-/// is not promoted while its content holds one (see
-/// [`LayerPolicy::surfaces_without_layer`]).
-pub(crate) fn note_surfaces_without_layer(window: &mut Window, id: &GlobalElementId) {
-    let placed = crate::fast::composition::surfaces_placed(window);
-    let frame = window.fast_layers.frame;
-    if let Some(layer) = window.fast_layers.layers.get_mut(id)
-        && layer.record.is_none()
-        && layer.policy.last_seen_frame == frame
-        && layer.policy.last_decision == Some(Decision::Bypass)
-    {
-        layer.policy.surfaces_without_layer = layer.policy.surfaces_placed != placed;
-    }
-}
-
 /// Records work completed for the layer in this frame. One unit is the
 /// work of drawing its visible content directly; overscan and rows rebuilt
 /// for hover count too. The next prepaint can fall back before doing more.
@@ -545,9 +496,9 @@ fn fits(window: &Window, record: &LayerRecord) -> bool {
 
 /// Whether the content `record` holds of the scroll container `id` can be
 /// composited from a layer this frame (spec §5.6, §6.5): it deferred no
-/// draws (anchored popovers), placed no anchored element or native surface,
-/// handles no text input (a focused input is inside), and nothing in it
-/// asked for an animation frame.
+/// draws (anchored popovers), placed no anchored element, handles no text
+/// input (a focused input is inside), and nothing in it asked for an
+/// animation frame.
 fn eligible(
     window: &Window,
     id: &GlobalElementId,

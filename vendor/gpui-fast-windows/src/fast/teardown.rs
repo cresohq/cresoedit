@@ -466,22 +466,9 @@ mod tests {
 
     /// Waits for `window`'s popup to show, destroys its HWND during its next
     /// frame and waits for GPUI to have removed it.
-    async fn destroy_while_drawing(
-        cx: &mut AsyncApp,
-        window: WindowHandle<DestroyedWhileDrawing>,
-        composed: bool,
-    ) {
+    async fn destroy_while_drawing(cx: &mut AsyncApp, window: WindowHandle<DestroyedWhileDrawing>) {
         let (hwnd, seen) = window
             .update(cx, |view, window, _| {
-                if composed {
-                    // A surface besides the base and overlay ones splits the
-                    // scene, so the window draws through `draw_composed`.
-                    window
-                        .enable_window_composition()
-                        .unwrap()
-                        .create_gpui_surface(None)
-                        .unwrap();
-                }
                 let hwnd = hwnd_of(window);
                 native_tests::count_presents(hwnd);
                 native_tests::take_draws_after_destroy();
@@ -533,9 +520,8 @@ mod tests {
         assert!(window_source.contains("crate::fast::teardown::spawn_unless_destroyed("));
     }
 
-    /// Destroys the HWND of a maximized window drawn plainly, then of a
-    /// window drawn through `draw_composed`, each in the middle of a frame,
-    /// with a popup shown and a fullscreen change queued. The in-flight frame
+    /// Destroys the HWND of a maximized window, then of a windowed one, each
+    /// in the middle of a frame, with a popup shown and a fullscreen change queued. The in-flight frame
     /// reaches the popup host and queries bounds even after destruction.
     #[test]
     fn destroying_a_window_while_it_draws_logs_nothing() {
@@ -547,7 +533,7 @@ mod tests {
             let seen = seen.clone();
             move |cx| {
                 cx.set_quit_mode(QuitMode::Explicit);
-                let [plain, composed] = [(true, 120., &seen[0]), (false, 480., &seen[1])].map(
+                let [maximized, windowed] = [(true, 120., &seen[0]), (false, 480., &seen[1])].map(
                     |(maximized, x, seen)| {
                         let bounds = Bounds::new(point(px(x), px(120.)), size(px(320.), px(200.)));
                         let window_bounds = if maximized {
@@ -570,8 +556,8 @@ mod tests {
                     },
                 );
                 cx.spawn(async move |cx| {
-                    destroy_while_drawing(cx, plain.await.unwrap(), false).await;
-                    destroy_while_drawing(cx, composed.await.unwrap(), true).await;
+                    destroy_while_drawing(cx, maximized.await.unwrap()).await;
+                    destroy_while_drawing(cx, windowed.await.unwrap()).await;
                     unsafe { PostQuitMessage(0) };
                 })
                 .detach();

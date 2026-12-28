@@ -68,12 +68,9 @@ use std::{
 use uuid::Uuid;
 
 pub(crate) mod a11y;
-mod native_view;
 mod prompts;
 
 pub use a11y::A11ySubtreeBuilder;
-use native_view::NativeViewState;
-pub use native_view::{NativeView, NativeViewId};
 
 use self::a11y::A11y;
 use self::a11y::ROOT_NODE_ID;
@@ -1053,8 +1050,6 @@ pub(crate) struct Frame {
     pub(crate) mouse_listeners: Vec<Option<AnyMouseListener>>,
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
-    pub(crate) fast_composition_starts: crate::fast::composition::SurfaceStarts,
-    pub(crate) fast_composition_input: crate::fast::composition::SurfaceInput,
     pub(crate) hitboxes: Vec<Hitbox>,
     pub(crate) window_control_hitboxes: Vec<(WindowControlArea, Hitbox)>,
     pub(crate) deferred_draws: Vec<DeferredDraw>,
@@ -1112,8 +1107,6 @@ impl Frame {
             mouse_listeners: Vec::new(),
             dispatch_tree,
             scene: Scene::default(),
-            fast_composition_starts: crate::fast::composition::SurfaceStarts::default(),
-            fast_composition_input: crate::fast::composition::SurfaceInput::default(),
             hitboxes: Vec::new(),
             window_control_hitboxes: Vec::new(),
             deferred_draws: Vec::new(),
@@ -1138,13 +1131,11 @@ impl Frame {
         self.mouse_listeners.clear();
         self.dispatch_tree.clear();
         self.scene.clear();
-        crate::fast::composition::SurfaceStarts::clear(&mut self.fast_composition_starts);
         self.input_handlers.clear();
         self.tooltip_requests.clear();
         self.cursor_styles.clear();
         self.painted_images.clear();
         self.hitboxes.clear();
-        crate::fast::composition::SurfaceInput::clear(&mut self.fast_composition_input);
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
         self.tab_stops.clear();
@@ -1174,9 +1165,6 @@ impl Frame {
     }
 
     pub(crate) fn hit_test(&self, position: Point<Pixels>) -> HitTest {
-        if let Some(hit_test) = crate::fast::composition::hit_test(self, position) {
-            return hit_test;
-        }
         let mut set_hover_hitbox_count = false;
         let mut hit_test = HitTest::default();
         for hitbox in self.hitboxes.iter().rev() {
@@ -1545,7 +1533,6 @@ pub struct Window {
     pub(crate) fast_glyph_bounds: crate::fast::glyphs::GlyphBoundsCache,
     pub(crate) fast_glyph_transformation: crate::fast::glyph_transform::GlyphTransformation,
     pub(crate) fast_layers: crate::fast::layers::WindowLayers,
-    pub(crate) fast_composition: crate::fast::composition::WindowCompositionHandle,
     pub(crate) fast_popups: crate::fast::beyond_window::WindowPopups,
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
@@ -1560,8 +1547,6 @@ pub struct Window {
     pub(crate) rendered_frame: Frame,
     pub(crate) next_frame: Frame,
     next_hitbox_id: HitboxId,
-    native_views: Vec<std::rc::Weak<NativeViewState>>,
-    next_native_view_id: u64,
     pub(crate) next_tooltip_id: TooltipId,
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
@@ -2603,40 +2588,6 @@ impl Window {
             })
         });
         crate::fast::misc::reentrant_window::register(&*platform_window, handle, cx.to_async());
-        platform_window.on_hit_test_native_view({
-            let mut cx = cx.to_async();
-            Box::new(move |position| {
-                // The platform can ask while this window is already being
-                // updated, in which case the event stays with GPUI.
-                handle
-                    .update(&mut cx, |_, window, _| {
-                        window.hit_test_native_view(position)
-                    })
-                    .ok()
-                    .flatten()
-            })
-        });
-        platform_window.on_key_down_before_native_view({
-            let mut cx = cx.to_async();
-            Box::new(move |event| {
-                handle
-                    .update(&mut cx, |_, window, cx| {
-                        window.dispatch_key_down_before_native_view(event, cx)
-                    })
-                    .unwrap_or(false)
-            })
-        });
-        platform_window.on_native_view_focused({
-            let mut cx = cx.to_async();
-            Box::new(move |id| {
-                handle
-                    .update(&mut cx, |_, window, cx| window.focus_native_view(id, cx))
-                    .with_context(|| {
-                        format!("focusing a native view in window {:?}", handle.window_id())
-                    })
-                    .log_err();
-            })
-        });
         platform_window.on_move_tab_to_new_window({
             let mut cx = cx.to_async();
             Box::new(move || {
@@ -2741,7 +2692,6 @@ impl Window {
             fast_glyph_bounds: crate::fast::glyphs::GlyphBoundsCache::default(),
             fast_glyph_transformation: crate::fast::glyph_transform::GlyphTransformation::default(),
             fast_layers: crate::fast::layers::WindowLayers::default(),
-            fast_composition: crate::fast::composition::WindowCompositionHandle::default(),
             fast_popups: Default::default(),
             rendered_entity_stack: Vec::new(),
             element_offset_stack: Vec::new(),
@@ -2754,8 +2704,6 @@ impl Window {
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone())),
             next_frame_callbacks,
             next_hitbox_id: HitboxId(0),
-            native_views: Vec::new(),
-            next_native_view_id: 0,
             next_tooltip_id: TooltipId::default(),
             tooltip_bounds: None,
             dirty_views: FxHashSet::default(),
@@ -3060,10 +3008,7 @@ impl Window {
         let old_path = old_focus
             .map(|id| self.rendered_frame.dispatch_tree.focus_path(id))
             .unwrap_or_default();
-
-        self.end_composition_before_focusing_native_view(handle.id, cx);
         self.focus = Some(handle.id);
-        self.sync_native_view_focus();
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.clear_pending_keystrokes(cx);
 
@@ -3089,7 +3034,6 @@ impl Window {
             self.focus_generation = self.focus_generation.wrapping_add(1);
         }
         self.focus = None;
-        self.sync_native_view_focus();
         if old_focus.is_some() {
             self.notify_focus_changed(old_focus, None, &old_path, &[], cx);
         }
@@ -4261,7 +4205,7 @@ impl Window {
         let _foreground_turn = profiler::journal::foreground_turn();
         #[cfg(feature = "profiler")]
         let present_start = self.window_profiler.now();
-        crate::fast::composition::present(self);
+        crate::fast::beyond_window::present::present(self);
         #[cfg(feature = "profiler")]
         self.window_profiler.record_present(
             present_start,
@@ -4322,10 +4266,9 @@ impl Window {
             .as_mut()
             .unwrap()
             .stretch_auto_size_to_fill(root_layout_id, root_size, scale_factor);
-        crate::fast::composition::begin_base_prepaint(self);
+        crate::fast::beyond_window::begin_frame(self);
         root_element.prepaint_as_root(Point::default(), root_size.into(), self, cx);
 
-        crate::fast::composition::begin_overlay_prepaint(self);
         self.prepaint_deferred_draws(cx);
 
         let mut prompt_element = None;
@@ -4352,17 +4295,14 @@ impl Window {
         }
 
         crate::fast::stats::FramePhaseTimes::end_prepaint(&mut self.fast_layout.phase_times);
-        crate::fast::composition::finish_input(self);
         self.mouse_hit_test = crate::fast::pointer::hit_test(self, &self.next_frame);
 
         // Now actually paint the elements.
         #[cfg(feature = "profiler")]
         let paint_start = self.window_profiler.now();
         self.invalidator.set_phase(DrawPhase::Paint);
-        crate::fast::composition::begin_base(self);
         root_element.paint(self, cx);
 
-        crate::fast::composition::begin_overlay(self);
         self.paint_deferred_draws(cx);
 
         if let Some(mut prompt_element) = prompt_element {
@@ -4707,7 +4647,7 @@ impl Window {
 
     pub(crate) fn reuse_paint(&mut self, range: Range<PaintIndex>) {
         crate::fast::retained::reuse_paint_records(self, &range);
-        crate::fast::composition::reuse_starts(self, &range);
+        crate::fast::beyond_window::bands::reuse_paint(self, &range);
         // Cached elements still exist in the frame even when their paint methods don't run.
         #[cfg(any(test, feature = "test-support"))]
         for (selector, bounds) in &self.rendered_frame.debug_bounds_records
@@ -6039,7 +5979,6 @@ impl Window {
             behavior,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
-        crate::fast::composition::record_input(self, id);
         hitbox
     }
 
@@ -6441,7 +6380,6 @@ impl Window {
         crate::fast::dependencies::AmbientInput::stamp_changes(ambient, self, cx);
         crate::fast::layers::input::before_dispatch(self, cx, &event);
 
-        let native_target = crate::fast::composition::event_target(self, &event);
         if let Some(any_mouse_event) = event.mouse_event() {
             self.dispatch_mouse_event(any_mouse_event, cx);
         } else if let Some(any_key_event) = event.keyboard_event() {
@@ -6449,12 +6387,6 @@ impl Window {
         } else if let Some(touch_event) = event.touch_event() {
             self.dispatch_touch_event(touch_event, cx);
         }
-        crate::fast::composition::dispatch_native(
-            self,
-            &event,
-            native_target,
-            &mut cx.propagate_event,
-        );
         crate::fast::layers::wheel::end_dispatch(self, cx);
         if let PlatformInput::LongPress(long_press) = &event {
             match long_press.phase {
@@ -6660,7 +6592,7 @@ impl Window {
         }
 
         // Bubble phase, where most normal handlers do their work.
-        if crate::fast::composition::bubble_mouse(self, event, cx) {
+        if cx.propagate_event {
             for listener in mouse_listeners.iter_mut().rev() {
                 let listener = listener.as_mut().unwrap();
                 listener(event, DispatchPhase::Bubble, self, cx);

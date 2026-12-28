@@ -1,9 +1,6 @@
 // Modified by Longbridge for gpui-fast.
-//! Renderers for the extra surfaces of a window that uses window composition
-//! (zed-industries/zed#62379).
-//!
-//! A platform that stacks GPUI overlays as surfaces of their own (Wayland
-//! subsurfaces) draws each with a renderer of its own, created here from the
+//! Renderers for the popups of a window that are drawn on surfaces of their
+//! own (`fast::popup_host` in `gpui-fast-linux`), created here from the
 //! window's renderer so the two share a device and a sprite atlas.
 
 use crate::wgpu_renderer::create_surface;

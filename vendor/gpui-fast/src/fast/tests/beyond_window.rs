@@ -232,7 +232,7 @@ impl Fixture {
             if window.invalidator.is_dirty() {
                 window.draw(cx).clear(cx);
             }
-            crate::fast::composition::present(window);
+            crate::fast::beyond_window::present::present(window);
         })
         .unwrap();
     }
@@ -526,7 +526,7 @@ fn a_popup_keeps_its_identity(cx: &mut TestAppContext, placement: Placement) {
     });
     cx.update_window(fixture.window, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
     })
     .unwrap();
     assert_eq!(fixture.presents_and_hides(cx), (3, 0));
@@ -630,7 +630,7 @@ fn frames_without_popups_leave_nothing_behind(cx: &mut TestAppContext) {
     assert!(empty);
     assert_eq!(popups, 0);
     let presented = fixture.read(cx, |window| {
-        crate::fast::beyond_window::present::present_popups(window).is_some()
+        crate::fast::beyond_window::present::present_popups(window)
     });
     assert!(!presented);
 }
@@ -643,7 +643,7 @@ fn a_press_the_window_cannot_see_reaches_only_the_popups(cx: &mut TestAppContext
     cx.update_window(fixture.window, |_, window, cx| {
         window.focus(&field, cx);
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         window.dispatch_event(
             PlatformInput::MouseMove(MouseMoveEvent {
                 position: point(px(30.), px(30.)),
@@ -802,7 +802,7 @@ fn a_hint_shown_while_hovered_stays_shown(cx: &mut TestAppContext) {
             if window.invalidator.is_dirty() {
                 window.draw(cx).clear(cx);
             }
-            crate::fast::composition::present(window);
+            crate::fast::beyond_window::present::present(window);
         })
         .unwrap();
     };
@@ -972,7 +972,7 @@ fn custom_run(cx: &mut TestAppContext, room: Option<Bounds<Pixels>>, beyond: boo
         if window.invalidator.is_dirty() {
             window.draw(cx).clear(cx);
         }
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         let color: Hsla = rgb(CUSTOM).into();
         let scale = window.scale_factor();
         let quad = window
@@ -1081,7 +1081,7 @@ fn a_full_window_layer_not_opted_in_is_left_as_it_was(cx: &mut TestAppContext) {
     let any: AnyWindowHandle = window.into();
     cx.update_window(any, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         let scale = window.scale_factor();
         let viewport = window.viewport_size();
         let orders = |color: u32| {
@@ -1171,7 +1171,7 @@ fn where_the_platform_places_popups_anchored_ones_are_described_to_it(cx: &mut T
     cx.update_window(fixture.window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
     })
     .unwrap();
     assert_eq!(top(cx), top_before - 300.);
@@ -1194,7 +1194,7 @@ fn where_the_platform_places_popups_the_area_is_unknown(cx: &mut TestAppContext)
     let any: AnyWindowHandle = window.into();
     cx.update_window(any, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         let viewport = window.viewport_size();
         with_host(window, |host| {
             assert_eq!(host.shown.len(), 1, "still shown on a popup");
@@ -1254,7 +1254,7 @@ fn where_the_platform_places_popups_each_placement_starts_from_the_layout(cx: &m
             );
             window.refresh();
             window.draw(cx).clear(cx);
-            crate::fast::composition::present(window);
+            crate::fast::beyond_window::present::present(window);
         })
         .unwrap();
     };
@@ -1371,7 +1371,7 @@ fn a_layer_is_placed_in_the_screen_it_is_attached_on(cx: &mut TestAppContext) {
     let any: AnyWindowHandle = window.into();
     cx.update_window(any, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         // The rooms are the ones presenting asks for: nothing to draw again.
         assert!(!window.invalidator.is_dirty());
         let scale = window.scale_factor();
@@ -1443,7 +1443,7 @@ fn where_the_platform_places_popups_a_childs_own_offset_is_described(cx: &mut Te
     let any: AnyWindowHandle = window.into();
     cx.update_window(any, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
         let scale = window.scale_factor();
         let color: Hsla = rgb(SUBMENU).into();
         let drawn = window
@@ -1535,7 +1535,7 @@ fn where_the_platform_places_popups_one_placed_by_the_app_keeps_its_frame(cx: &m
     };
     cx.update_window(any, |_, window, cx| {
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
     })
     .unwrap();
     let (id, bounds, left) = presented(cx);
@@ -1549,7 +1549,7 @@ fn where_the_platform_places_popups_one_placed_by_the_app_keeps_its_frame(cx: &m
             );
             window.refresh();
             window.draw(cx).clear(cx);
-            crate::fast::composition::present(window);
+            crate::fast::beyond_window::present::present(window);
         })
         .unwrap();
         assert_eq!(presented(cx), (id, bounds, left));
@@ -1598,7 +1598,7 @@ fn where_the_platform_places_popups_a_moved_frame_stays_on_device_pixels(cx: &mu
     cx.update_window(any, |_, window, cx| {
         assert_eq!(window.scale_factor(), 1.25);
         window.draw(cx).clear(cx);
-        crate::fast::composition::present(window);
+        crate::fast::beyond_window::present::present(window);
     })
     .unwrap();
     let (id, bounds, _) = frame(cx);
@@ -1616,7 +1616,7 @@ fn where_the_platform_places_popups_a_moved_frame_stays_on_device_pixels(cx: &mu
             );
             window.refresh();
             window.draw(cx).clear(cx);
-            crate::fast::composition::present(window);
+            crate::fast::beyond_window::present::present(window);
         })
         .unwrap();
         let (_, bounds, _) = frame(cx);

@@ -9,9 +9,8 @@
 //!
 //! What the buffer holds is kept with the buffer ([`UploadedGlobals`] in
 //! `DirectXGlobalElements`), not with a frame's state: the renderer draws
-//! more than one target through the same buffer — the window, the other
-//! GPUI surfaces of window composition, and popups shown beyond the window,
-//! each with a frame state of its own and a viewport of its own size — and
+//! more than one target through the same buffer — the window and the popups
+//! shown beyond it, each with a frame state of its own and a viewport of its own size — and
 //! the buffer holds what the last of them wrote.
 
 use std::cell::Cell;

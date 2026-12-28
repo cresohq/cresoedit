@@ -694,7 +694,6 @@ pub(crate) fn set_draw_order(primitive: &mut crate::scene::Primitive, order: Dra
         Primitive::SubpixelSprite(p) => p.order = order,
         Primitive::PolychromeSprite(p) => p.order = order,
         Primitive::Surface(p) => p.order = order,
-        Primitive::NativeView(p) => p.order = order,
     }
 }
 
@@ -825,14 +824,14 @@ impl QuadRun {
 /// Replays a top-level layer of the previous scene (`operations` starts at its
 /// `StartLayer`) the way painting it would insert it: one place in the drawing
 /// order for the union of what it painted, in one pass instead of collecting
-/// it as a pending layer. Gives up (`None`) on nested layers, rounded clips and
-/// native views, which the general path handles; otherwise returns how many
+/// it as a pending layer. Gives up (`None`) on nested layers and rounded
+/// clips, which the general path handles; otherwise returns how many
 /// operations it replayed.
 pub(crate) fn replay_flat_layer(
     scene: &mut Scene,
     operations: &[crate::scene::PaintOperation],
 ) -> Option<usize> {
-    use crate::scene::{PaintOperation, Primitive};
+    use crate::scene::PaintOperation;
     if scene.fast_purpose == ScenePurpose::RowRecording {
         return None;
     }
@@ -845,7 +844,6 @@ pub(crate) fn replay_flat_layer(
     let mut clipped_away = smallvec::SmallVec::<[usize; 4]>::new();
     for (index, operation) in operations.iter().enumerate().skip(1) {
         match operation {
-            PaintOperation::Primitive(Primitive::NativeView(_)) => return None,
             PaintOperation::Primitive(primitive) => {
                 let bounds = primitive.clipped_bounds();
                 if bounds.is_empty() {

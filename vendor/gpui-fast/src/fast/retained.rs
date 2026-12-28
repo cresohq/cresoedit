@@ -161,7 +161,6 @@ pub(crate) enum PaintStatus {
 /// place it was drawn in and what it inherited there.
 #[derive(Clone, PartialEq)]
 pub(crate) struct RetainedContext {
-    pub(crate) composition_surface: Option<crate::fast::composition::CompositionSurfaceId>,
     /// The popup band it was drawn in (`fast::beyond_window::bands`).
     pub(crate) popup_band: u32,
     pub(crate) bounds: Bounds<Pixels>,
@@ -796,7 +795,6 @@ impl Window {
             && context.content_mask == self.content_mask()
             && context.text_style == self.text_style()
             && context.rem_size == self.rem_size()
-            && context.composition_surface == crate::fast::composition::input_surface(self)
             && context.popup_band == crate::fast::beyond_window::bands::prepaint_band(self)
     }
 
@@ -1103,7 +1101,6 @@ impl Window {
                 paint: PaintStatus::Unpainted,
                 nested: 0,
                 context: Rc::new(RetainedContext {
-                    composition_surface: None,
                     popup_band: 0,
                     bounds: Bounds::default(),
                     element_offset: crate::Point::default(),
@@ -1180,7 +1177,6 @@ impl Window {
             };
         }
         let context = RetainedContext {
-            composition_surface: crate::fast::composition::input_surface(self),
             popup_band: crate::fast::beyond_window::bands::prepaint_band(self),
             bounds,
             element_offset: self.element_offset(),

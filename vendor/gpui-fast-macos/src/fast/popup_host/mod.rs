@@ -433,12 +433,9 @@ fn sync_visibility(parent: usize) {
 unsafe fn create_panel(window_state: &Rc<Mutex<MacWindowState>>) -> Option<Panel> {
     let renderer = {
         let state = window_state.lock();
-        renderer::new_overlay_renderer(
-            state.fast_composition.renderer_context.clone(),
-            &state.renderer,
-        )
-        .inspect_err(|error| log::error!("popup renderer: {error:#}"))
-        .ok()?
+        renderer::new_overlay_renderer(state.fast_renderer_context.clone(), &state.renderer)
+            .inspect_err(|error| log::error!("popup renderer: {error:#}"))
+            .ok()?
     };
     unsafe {
         let (panel_class, view_class) = classes();

@@ -437,8 +437,6 @@ pub(crate) fn draw_scene_masked(
             }
             // Upstream draws nothing for surfaces on Windows either.
             PrimitiveBatch::Surfaces(_) => Ok(()),
-            // Native views are only composited on macOS.
-            PrimitiveBatch::NativeViews(_) => Ok(()),
         }
         .with_context(|| scene_too_large(scene))?;
     }

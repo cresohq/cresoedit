@@ -264,7 +264,6 @@ struct Inherited {
     element_offset_stack: Vec<Point<Pixels>>,
     rem_size_override_stack: SmallVec<[Pixels; 8]>,
     element_opacity: f32,
-    composition_surface: crate::fast::composition::GapSurface,
     popup_band: crate::fast::beyond_window::bands::GapBand,
 }
 
@@ -277,12 +276,10 @@ impl Window {
         rebuild: &Rebuild,
         content_mask: ContentMask<Pixels>,
         opacity: f32,
-        composition_surface: Option<crate::fast::composition::CompositionSurfaceId>,
         popup_band: u32,
     ) -> Inherited {
         let parent_ids = &id.ids[..id.ids.len() - 1];
         Inherited {
-            composition_surface: crate::fast::composition::enter_gap(self, composition_surface),
             popup_band: crate::fast::beyond_window::bands::enter_gap(self, popup_band),
             element_id_stack: mem::replace(&mut self.element_id_stack, {
                 let mut stack = crate::window::ElementIdStack::default();
@@ -315,7 +312,6 @@ impl Window {
         self.element_offset_stack = inherited.element_offset_stack;
         self.rem_size_override_stack = inherited.rem_size_override_stack;
         self.element_opacity = inherited.element_opacity;
-        crate::fast::composition::leave_gap(self, inherited.composition_surface);
         crate::fast::beyond_window::bands::leave_gap(self, inherited.popup_band);
     }
 
@@ -791,7 +787,6 @@ impl Window {
             &rebuild,
             context.content_mask,
             context.opacity,
-            context.composition_surface,
             context.popup_band,
         );
         // Named for the view's type, as where it was first drawn (see [`rebuildable`]),
@@ -1108,7 +1103,6 @@ impl Window {
                 &rebuild,
                 context.content_mask,
                 context.opacity,
-                context.composition_surface,
                 context.popup_band,
             );
             // What its element's prepaint does, inside the view around it.
@@ -1375,7 +1369,6 @@ impl Window {
                 &rebuild,
                 context.content_mask,
                 context.opacity,
-                context.composition_surface,
                 context.popup_band,
             );
             // What its element's paint does, inside the view around it.

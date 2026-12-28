@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, HitboxId, Hsla,
-    NativeViewId, Path, PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
+    AtlasTextureId, AtlasTile, Background, Bounds, ContentMask, Corners, Edges, Hsla, Path,
+    PathTiles, Pixels, Point, Radians, ScaledPixels, Size, TimedTransformation,
     bounds_tree::BoundsTree, point,
 };
 use smallvec::SmallVec;
@@ -46,9 +46,6 @@ struct Layer {
     bounds: Bounds<ScaledPixels>,
     max_kind: PrimitiveKind,
     max_shared_kind: PrimitiveKind,
-    /// Whether a native view was painted in the layer, which then can't be
-    /// drawn as one: what was painted after the view has to cover it.
-    has_native_view: bool,
 }
 
 #[derive(Default)]
@@ -66,7 +63,6 @@ pub struct Scene {
     pub subpixel_sprites: Vec<SubpixelSprite>,
     pub polychrome_sprites: Vec<PolychromeSprite>,
     pub surfaces: Vec<PaintSurface>,
-    pub native_views: Vec<PaintNativeView>,
     animations: Vec<SpriteAnimation>,
     pub(crate) sort_scratch: crate::fast::scene::SortScratch,
     pub(crate) fast_purpose: crate::fast::scene::ScenePurpose,
@@ -94,7 +90,6 @@ impl Scene {
         self.surfaces.clear();
         crate::fast::layers::scene::SceneLayers::clear(&mut self.layers);
         crate::fast::beyond_window::bands::ScenePopups::clear(&mut self.fast_popups);
-        self.native_views.clear();
         self.animations.clear();
     }
 
@@ -150,8 +145,7 @@ impl Scene {
             primitives: SmallVec::new(),
             bounds: Bounds::default(),
             max_kind: PrimitiveKind::Shadow,
-            max_shared_kind: PrimitiveKind::NativeView,
-            has_native_view: false,
+            max_shared_kind: PrimitiveKind::Surface,
         });
         self.paint_operations
             .push(PaintOperation::StartLayer(bounds));
@@ -171,59 +165,9 @@ impl Scene {
         if layer.primitives.is_empty() {
             return;
         }
-        if layer.has_native_view {
-            self.insert_layer_around_native_views(layer);
-            return;
-        }
         let order =
             crate::fast::beyond_window::bands::order(self, layer.bounds, layer.primitives[0].start);
         crate::scene::fast_layer_primitives::push_layer_primitives(self, layer, order);
-    }
-
-    /// Inserts a layer that a native view was painted in.
-    ///
-    /// A layer's primitives share one place in the drawing order, where they
-    /// are drawn by kind and not in the order they were painted. A native
-    /// view erases what is drawn before it, so the layer is inserted in parts:
-    /// what was painted before each view, the view, and what was painted after.
-    fn insert_layer_around_native_views(&mut self, layer: Layer) {
-        let mut part = Vec::new();
-        for index in layer.primitives.into_iter().flatten() {
-            let PaintOperation::Primitive(primitive) = &self.paint_operations[index] else {
-                continue;
-            };
-            let primitive = (index, primitive.clone()); // fast: with its index
-            if primitive.1.kind() == PrimitiveKind::NativeView {
-                self.insert_layer_part(std::mem::take(&mut part));
-                self.insert_layer_part(vec![primitive]);
-            } else {
-                part.push(primitive);
-            }
-        }
-        self.insert_layer_part(part);
-    }
-
-    fn insert_layer_part(&mut self, primitives: Vec<(usize, Primitive)>) {
-        let Some((_, first)) = primitives.first() else {
-            return;
-        };
-        let mut bounds = first.clipped_bounds();
-        let mut max_kind = PrimitiveKind::Shadow;
-        let mut max_shared_kind = PrimitiveKind::NativeView;
-        for (_, primitive) in &primitives {
-            let kind = primitive.kind();
-            bounds = bounds.join(&primitive.clipped_bounds());
-            max_kind = max_kind.max(kind);
-            max_shared_kind = max_shared_kind.min(kind.max_shared_kind());
-        }
-        let order = crate::fast::beyond_window::bands::order(self, bounds, primitives[0].0);
-        for (index, primitive) in primitives {
-            // fast: the painted primitive keeps its draw order too (fast::layers reads it).
-            if let PaintOperation::Primitive(painted) = &mut self.paint_operations[index] {
-                crate::fast::scene::set_draw_order(painted, order);
-            }
-            self.push_primitive(primitive, order);
-        }
     }
 
     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
@@ -306,10 +250,6 @@ impl Scene {
                 surface.order = order;
                 self.surfaces.push(surface);
             }
-            Primitive::NativeView(native_view) => self.native_views.push(PaintNativeView {
-                order,
-                ..native_view
-            }),
         }
     }
 
@@ -359,12 +299,24 @@ impl Scene {
         quads.flush(self); // fast
     }
 
+    /// Returns whether the scene contains no drawable primitives.
+    ///
+    /// A scene may have paint operations that only open and close empty layers,
+    /// so `len() == 0` is not equivalent to having no visible primitives.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.shadows.is_empty()
+            && self.quads.is_empty()
+            && self.paths.is_empty()
+            && self.underlines.is_empty()
+            && self.monochrome_sprites.is_empty()
+            && self.subpixel_sprites.is_empty()
+            && self.polychrome_sprites.is_empty()
+            && self.surfaces.is_empty()
+    }
+
     pub fn finish(&mut self) {
         debug_assert!(self.layer_stack.is_empty(), "unbalanced scene layers");
         crate::fast::scene::sort_in_drawing_order(self);
-        self.native_views
-            .sort_by_key(|native_view| native_view.order);
-        self.keep_first_painted_native_views();
 
         // Sorting moved the sprites, so animations learn where theirs ended up.
         if !self.animations.is_empty() {
@@ -376,34 +328,6 @@ impl Scene {
         }
     }
 
-    /// Drops every occurrence of a native view but the one painted first,
-    /// because a platform view can only be in one place.
-    ///
-    /// That is the occurrence whose hitbox takes the view's mouse input. It
-    /// isn't always the first in the drawing order, which depends on what each
-    /// occurrence overlaps.
-    pub(crate) fn keep_first_painted_native_views(&mut self) {
-        let native_views = &self.native_views;
-        let is_repeated = native_views.iter().enumerate().any(|(index, native_view)| {
-            native_views[..index]
-                .iter()
-                .any(|earlier| earlier.id == native_view.id)
-        });
-        if !is_repeated {
-            return;
-        }
-        let mut first_painted: Vec<(NativeViewId, HitboxId)> = Vec::new();
-        for operation in &self.paint_operations {
-            if let PaintOperation::Primitive(Primitive::NativeView(native_view)) = operation
-                && !first_painted.iter().any(|(id, _)| *id == native_view.id)
-            {
-                first_painted.push((native_view.id, native_view.hitbox_id));
-            }
-        }
-        self.native_views
-            .retain(|native_view| first_painted.contains(&(native_view.id, native_view.hitbox_id)));
-    }
-
     #[cfg_attr(
         all(
             any(target_os = "linux", target_os = "freebsd"),
@@ -412,8 +336,6 @@ impl Scene {
         allow(dead_code)
     )]
     pub fn batches(&self) -> impl Iterator<Item = PrimitiveBatch> + '_ {
-        let (native_views, fast_native_indices) =
-            crate::fast::rounded_clip_scene::native_batches(self);
         BatchIterator {
             shadows_start: 0,
             shadows_iter: self.shadows.iter().peekable(),
@@ -431,9 +353,6 @@ impl Scene {
             polychrome_sprites_iter: self.polychrome_sprites.iter().peekable(),
             surfaces_start: 0,
             surfaces_iter: self.surfaces.iter().peekable(),
-            native_views_start: 0,
-            native_views_iter: native_views.iter().peekable(),
-            fast_native_indices,
         }
     }
 }
@@ -467,7 +386,6 @@ pub(crate) enum PrimitiveKind {
     SubpixelSprite,
     PolychromeSprite,
     Surface,
-    NativeView,
 }
 
 impl PrimitiveKind {
@@ -482,12 +400,9 @@ impl PrimitiveKind {
             Self::MonochromeSprite => Self::Underline,
             Self::SubpixelSprite => Self::MonochromeSprite,
             Self::PolychromeSprite => Self::SubpixelSprite,
-            kind @ (Self::Shadow
-            | Self::Quad
-            | Self::Path
-            | Self::Underline
-            | Self::Surface
-            | Self::NativeView) => kind,
+            kind @ (Self::Shadow | Self::Quad | Self::Path | Self::Underline | Self::Surface) => {
+                kind
+            }
         }
     }
 }
@@ -510,7 +425,6 @@ pub enum Primitive {
     SubpixelSprite(SubpixelSprite),
     PolychromeSprite(PolychromeSprite),
     Surface(PaintSurface),
-    NativeView(PaintNativeView),
 }
 
 #[expect(missing_docs)]
@@ -525,7 +439,6 @@ impl Primitive {
             Primitive::SubpixelSprite(_) => PrimitiveKind::SubpixelSprite,
             Primitive::PolychromeSprite(_) => PrimitiveKind::PolychromeSprite,
             Primitive::Surface(_) => PrimitiveKind::Surface,
-            Primitive::NativeView(_) => PrimitiveKind::NativeView,
         }
     }
 
@@ -539,7 +452,6 @@ impl Primitive {
             Primitive::SubpixelSprite(sprite) => &sprite.bounds,
             Primitive::PolychromeSprite(sprite) => &sprite.bounds,
             Primitive::Surface(surface) => &surface.bounds,
-            Primitive::NativeView(native_view) => &native_view.bounds,
         }
     }
 
@@ -552,8 +464,7 @@ impl Primitive {
             | Primitive::Path(_)
             | Primitive::Underline(_)
             | Primitive::PolychromeSprite(_)
-            | Primitive::Surface(_)
-            | Primitive::NativeView(_) => TransformationMatrix::unit(),
+            | Primitive::Surface(_) => TransformationMatrix::unit(),
         }
     }
 
@@ -574,7 +485,6 @@ impl Primitive {
             Primitive::SubpixelSprite(sprite) => &sprite.content_mask,
             Primitive::PolychromeSprite(sprite) => &sprite.content_mask,
             Primitive::Surface(surface) => &surface.content_mask,
-            Primitive::NativeView(native_view) => &native_view.content_mask,
         }
     }
 }
@@ -603,9 +513,6 @@ struct BatchIterator<'a> {
     polychrome_sprites_iter: Peekable<slice::Iter<'a, PolychromeSprite>>,
     surfaces_start: usize,
     surfaces_iter: Peekable<slice::Iter<'a, PaintSurface>>,
-    native_views_start: usize,
-    native_views_iter: Peekable<slice::Iter<'a, PaintNativeView>>,
-    fast_native_indices: Option<&'a [usize]>,
 }
 
 impl<'a> Iterator for BatchIterator<'a> {
@@ -641,12 +548,6 @@ impl<'a> Iterator for BatchIterator<'a> {
             (
                 self.surfaces_iter.peek().map(|s| s.order),
                 PrimitiveKind::Surface,
-            ),
-            (
-                self.native_views_iter
-                    .peek()
-                    .map(|native_view| native_view.order),
-                PrimitiveKind::NativeView,
             ),
         ];
         orders_and_kinds.sort_by_key(|(order, kind)| (order.unwrap_or(u32::MAX), *kind));
@@ -793,27 +694,6 @@ impl<'a> Iterator for BatchIterator<'a> {
                 self.surfaces_start = surfaces_end;
                 Some(PrimitiveBatch::Surfaces(surfaces_start..surfaces_end))
             }
-            PrimitiveKind::NativeView => {
-                let native_views_start = self.native_views_start;
-                let mut native_views_end = native_views_start + 1;
-                self.native_views_iter.next();
-                if let Some(indices) = self.fast_native_indices {
-                    self.native_views_start = native_views_end;
-                    let index = indices[native_views_start];
-                    return Some(PrimitiveBatch::NativeViews(index..index + 1));
-                }
-                while self
-                    .native_views_iter
-                    .next_if(|native_view| (native_view.order, batch_kind) < max_order_and_kind)
-                    .is_some()
-                {
-                    native_views_end += 1;
-                }
-                self.native_views_start = native_views_end;
-                Some(PrimitiveBatch::NativeViews(
-                    native_views_start..native_views_end,
-                ))
-            }
         }
     }
 }
@@ -846,7 +726,6 @@ pub enum PrimitiveBatch {
         range: Range<usize>,
     },
     Surfaces(Range<usize>),
-    NativeViews(Range<usize>),
 }
 
 impl PrimitiveBatch {
@@ -879,7 +758,6 @@ impl PrimitiveBatch {
                 )
             }
             Self::Surfaces(range) => format!("surfaces ({})", range.len()),
-            Self::NativeViews(range) => format!("native views ({})", range.len()),
         }
     }
 }
@@ -1207,34 +1085,6 @@ impl From<PaintSurface> for Primitive {
     }
 }
 
-/// Where a platform view shows through the scene.
-///
-/// The view sits beneath the window's rendered content, so the renderer
-/// erases everything painted earlier within these bounds, and everything
-/// painted later covers the view. The view is therefore treated as opaque.
-#[derive(Clone, Copy, Debug)]
-pub struct PaintNativeView {
-    /// The view's position among the scene's other primitives.
-    pub order: DrawOrder,
-    /// The view these bounds belong to.
-    pub id: NativeViewId,
-    /// The hitbox that decides whether a mouse position reaches the view.
-    pub hitbox_id: HitboxId,
-    /// Where the view is laid out, before clipping.
-    pub bounds: Bounds<ScaledPixels>,
-    /// The clip applied to the view.
-    pub content_mask: ContentMask<ScaledPixels>,
-    /// The color to show where the view has not caught up with these bounds,
-    /// or a transparent color for none.
-    pub background: Hsla,
-}
-
-impl From<PaintNativeView> for Primitive {
-    fn from(native_view: PaintNativeView) -> Self {
-        Primitive::NativeView(native_view)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C)]
 #[expect(missing_docs)]
@@ -1406,59 +1256,6 @@ mod tests {
     fn batch_labels(scene: &mut Scene) -> Vec<String> {
         scene.finish();
         scene.batches().map(|batch| batch.label()).collect()
-    }
-
-    #[test]
-    fn a_native_view_in_a_layer_is_covered_by_what_the_layer_paints_after_it() {
-        let mut scene = Scene::default();
-        scene.push_layer(Bounds::default());
-        scene.insert_primitive(quad(0.));
-        scene.insert_primitive(PaintNativeView {
-            order: 0,
-            id: NativeViewId::for_test(1),
-            hitbox_id: HitboxId::placeholder(),
-            bounds: square(0.),
-            content_mask: ContentMask { bounds: square(0.) },
-            background: Hsla::default(),
-        });
-        scene.insert_primitive(quad(0.));
-        // A quad beside the view shares nothing with it, so it isn't held back.
-        scene.insert_primitive(quad(20.));
-        scene.pop_layer();
-        assert_eq!(
-            batch_labels(&mut scene),
-            ["quads (1)", "native views (1)", "quads (2)"]
-        );
-    }
-
-    #[test]
-    fn a_native_view_painted_twice_is_kept_where_it_was_painted_first() {
-        let native_view = |hitbox_id: HitboxId, x: f32| PaintNativeView {
-            order: 0,
-            id: NativeViewId::for_test(1),
-            hitbox_id,
-            bounds: square(x),
-            content_mask: ContentMask { bounds: square(x) },
-            background: Hsla::default(),
-        };
-        let first_hitbox = HitboxId::placeholder();
-        let second_hitbox = first_hitbox.next();
-        let mut scene = Scene::default();
-        // The quad can't be drawn with the underline it covers, so the first
-        // occurrence, painted over both, is drawn after the second, which
-        // overlaps nothing.
-        scene.insert_primitive(underline(0.));
-        scene.insert_primitive(quad(0.));
-        scene.insert_primitive(native_view(first_hitbox, 0.));
-        scene.insert_primitive(native_view(second_hitbox, 20.));
-        scene.finish();
-
-        let shown = scene
-            .native_views
-            .iter()
-            .map(|native_view| native_view.bounds)
-            .collect::<Vec<_>>();
-        assert_eq!(shown, [square(0.)]);
     }
 
     #[test]

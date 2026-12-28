@@ -1,7 +1,7 @@
 // Modified by Longbridge for gpui-fast.
 //! Idle pausing for a window paced by the `CVDisplayLink`.
 //!
-//! Before macOS 14, or while a window hosts native views, frames come from a
+//! Before macOS 14, frames come from a
 //! `CVDisplayLink` (upstream's `display_link.rs`), which has no idle pause:
 //! an idle window in front is woken on every refresh. [`DisplayLinkIdle`]
 //! takes the window off the link after a few idle ticks, and the window's

@@ -102,62 +102,6 @@ impl Shape {
             },
         })
     }
-
-    /// Tests the geometric intersection independently of
-    /// antialiasing. Check every corner: an unusually thick opposite border
-    /// can cut through a corner's quarter ellipse.
-    fn contains(&self, position: crate::Point<ScaledPixels>) -> bool {
-        let b = self.bounds;
-        if b.is_empty() || !b.contains(&position) {
-            return false;
-        }
-        let corners = [
-            (b.origin, self.radii.top_left, 1., 1.),
-            (b.top_right(), self.radii.top_right, -1., 1.),
-            (b.bottom_right(), self.radii.bottom_right, -1., -1.),
-            (b.bottom_left(), self.radii.bottom_left, 1., -1.),
-        ];
-        corners.into_iter().all(|(corner, radius, dx, dy)| {
-            let rx = radius.width.0;
-            let ry = radius.height.0;
-            if rx == 0. || ry == 0. {
-                return true;
-            }
-            let x = (position.x.0 - corner.x.0) * dx;
-            let y = (position.y.0 - corner.y.0) * dy;
-            x >= rx || y >= ry || ((x - rx) / rx).powi(2) + ((y - ry) / ry).powi(2) <= 1.
-        })
-    }
-}
-
-/// Hitboxes use rectangular bounds. A native view under a rounded clip only
-/// receives a pointer where its opening was painted, including ancestor clips.
-pub(crate) fn hit_native_view(
-    scene: &Scene,
-    hovered: &[crate::HitboxId],
-    position: crate::Point<ScaledPixels>,
-) -> Option<crate::NativeViewId> {
-    let view = scene
-        .native_views
-        .iter()
-        .find(|view| hovered.contains(&view.hitbox_id))?;
-    let hitbox = view.hitbox_id;
-    if scene.fast_rounded_clip.native_batches.is_none() {
-        return Some(view.id);
-    }
-    let index = scene.paint_operations.iter().position(|op| {
-        matches!(op,
-            crate::scene::PaintOperation::Primitive(crate::Primitive::NativeView(painted))
-                if painted.hitbox_id == hitbox
-        )
-    })?;
-    scene
-        .fast_rounded_clip
-        .scopes
-        .iter()
-        .filter(|scope| scope.operations.contains(&index))
-        .all(|scope| scope.shape.contains(position))
-        .then_some(view.id)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -174,7 +118,6 @@ pub(crate) struct SceneClips {
     pub(crate) scopes: Vec<Scope>,
     active: Vec<usize>,
     pub(crate) compiled: bool,
-    pub(crate) native_batches: Option<Box<super::rounded_clip_scene::NativeBatches>>,
     /// The bounds trees `compile` orders the clip scenes with, kept from one
     /// frame to the next so each is replayed rather than built from scratch.
     pub(crate) trees: super::rounded_clip_scene::ClipTrees,
@@ -200,7 +143,6 @@ impl SceneClips {
 }
 
 pub(crate) fn clear(scene: &mut Scene) {
-    scene.fast_rounded_clip.native_batches = None;
     scene.fast_rounded_clip.scopes.clear();
     scene.fast_rounded_clip.active.clear();
     scene.fast_rounded_clip.compiled = false;
@@ -273,8 +215,6 @@ impl Window {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "test-support")]
-    use super::hit_native_view;
     use super::{ClipOperation, SceneClips, Shape, record};
     use crate::{
         Bounds, Corners, Edges, Overflow, Quad, ScaledPixels, Scene, Style, point, px, size,
@@ -311,85 +251,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "test-support")]
-    #[test]
-    fn clipped_native_views_preserve_placements_and_draw_each_hole_once() {
-        let bounds = shape().bounds;
-        let view = |id, hitbox_id| crate::PaintNativeView {
-            order: 0,
-            id: crate::NativeViewId::for_test(id),
-            hitbox_id,
-            bounds,
-            content_mask: crate::ContentMask { bounds },
-            background: Default::default(),
-        };
-        let first = crate::HitboxId::placeholder();
-        let second = first.next();
-        let repeated = second.next();
-        let mut scene = Scene::default();
-        record(&mut scene, ClipOperation::Begin(shape()));
-        scene.insert_primitive(view(1, first));
-        record(&mut scene, ClipOperation::End);
-        scene.insert_primitive(view(2, second));
-        scene.insert_primitive(view(1, repeated));
-        scene.finish();
-
-        let drawn_views = |s: &Scene| {
-            s.batches()
-                .flat_map(|batch| match batch {
-                    crate::PrimitiveBatch::NativeViews(range) => &s.native_views[range],
-                    _ => &[],
-                })
-                .map(|view| view.hitbox_id)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            scene
-                .native_views
-                .iter()
-                .map(|v| v.hitbox_id)
-                .collect::<Vec<_>>(),
-            [first, second]
-        );
-        assert_eq!(drawn_views(&scene), [second]);
-        let child = scene.layers.frames[0].content.scene().unwrap();
-        assert_eq!(drawn_views(child), [first]);
-        assert_eq!(
-            hit_native_view(&scene, &[first], at(32., 32.)),
-            Some(crate::NativeViewId::for_test(1))
-        );
-        assert_eq!(hit_native_view(&scene, &[first], at(1., 1.)), None);
-        assert_eq!(
-            hit_native_view(&scene, &[second], at(1., 1.)),
-            Some(crate::NativeViewId::for_test(2))
-        );
-        assert_eq!(hit_native_view(&scene, &[repeated], at(32., 32.)), None);
-    }
-
-    #[test]
-    fn rounded_clip_preserves_original_geometry_under_rectangular_cropping() {
-        let mut shape = shape();
-        shape.bounds.size.height = ScaledPixels(200.);
-        let crop = Bounds::new(at(0., 0.), size(ScaledPixels(64.), ScaledPixels(50.)));
-        assert!(!shape.contains(at(1., 1.)));
-        assert!(shape.contains(at(1., 49.)) && crop.contains(&at(1., 49.)));
-        assert!(!crop.contains(&at(32., 51.)));
-    }
-
-    #[test]
-    fn rounded_clip_does_not_give_an_inset_rect_an_ancestor_radius() {
-        let parent = shape();
-        let inset = Bounds::new(at(16., 16.), size(ScaledPixels(32.), ScaledPixels(32.)));
-        assert!(parent.contains(at(17., 17.)) && inset.contains(&at(17., 17.)));
-        assert!(
-            !Shape {
-                bounds: inset,
-                ..parent
-            }
-            .contains(at(17., 17.))
-        );
-    }
-
     #[test]
     fn transparent_unequal_borders_produce_an_elliptical_padding_edge() {
         let mut style = style(24.);
@@ -415,8 +276,6 @@ mod tests {
             shape.radii.bottom_right,
             size(ScaledPixels(44.), ScaledPixels(36.))
         );
-        assert!(!shape.contains(at(17., 9.)));
-        assert!(shape.contains(at(48., 9.)));
     }
 
     #[test]
@@ -488,22 +347,6 @@ mod tests {
         target.replay(child_start..child_end, &source);
         assert!(target.fast_rounded_clip.scopes.is_empty());
         assert_eq!(target.quads.len(), 1);
-    }
-
-    #[test]
-    fn composition_ranges_restore_and_close_enclosing_rounded_clips() {
-        let mut source = Scene::default();
-        record(&mut source, ClipOperation::Begin(shape()));
-        let start = source.len();
-        source.insert_primitive(quad());
-        let end = source.len();
-        record(&mut source, ClipOperation::End);
-        let mut surface = Scene::default();
-        surface.replay_balanced(start..end, &source).unwrap();
-        assert_eq!(surface.fast_rounded_clip.scopes.len(), 1);
-        assert_eq!(surface.fast_rounded_clip.scopes[0].shape, shape());
-        assert_eq!(surface.fast_rounded_clip.scopes[0].operations, 0..3);
-        assert!(surface.fast_rounded_clip.active.is_empty());
     }
 
     #[test]

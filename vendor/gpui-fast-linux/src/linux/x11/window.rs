@@ -1804,26 +1804,11 @@ impl PlatformWindow for X11Window {
         }
     }
 
-    fn draw_composed(&self, scene: gpui::ComposedScene<'_>) {
-        crate::fast::composition::x11::draw_composed(self, scene)
-    }
-
     // CresoEdit patch
     fn release_scroll_layers(&self) {
         if let Some(renderer) = &mut self.0.state.borrow_mut().renderer {
             renderer.release_scroll_layers();
         }
-    }
-
-    fn enable_window_composition(&self) -> anyhow::Result<()> {
-        crate::fast::composition::x11::enable_window_composition(self)
-    }
-
-    fn set_composition_order(
-        &self,
-        fast_surfaces: &[gpui::PlatformCompositionSurface],
-    ) -> anyhow::Result<()> {
-        crate::fast::composition::x11::set_composition_order(self, fast_surfaces)
     }
 
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {

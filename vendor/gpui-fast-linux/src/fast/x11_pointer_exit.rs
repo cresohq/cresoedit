@@ -15,11 +15,11 @@
 //! Other `NotifyGrab` and `NotifyUngrab` crossings, such as a window manager's passive grab for
 //! click to focus, still send nothing.
 //!
-//! A GPUI window is several X windows: its own, its popups and the input windows over its native
-//! surfaces (`fast::composition::x11`), so the grab and the crossings are paired by the GPUI
+//! A GPUI window is several X windows: its own and its popups
+//! (`fast::composition::x11`), so the grab and the crossings are paired by the GPUI
 //! window they belong to. While an XInput 2 grab lasts, the grabbing client also gets the
-//! crossings of its other windows, so a drag from the window onto one of its popups, or from a
-//! native surface onto the window, enters the window again and is no exit when it ends there.
+//! crossings of its other windows, so a drag from the window onto one of its popups enters
+//! the window again and is no exit when it ends there.
 //! When the grab ends with the pointer in the grabbing window itself, the server sends no
 //! crossing at all, so the grab is forgotten as its last button is released inside.
 

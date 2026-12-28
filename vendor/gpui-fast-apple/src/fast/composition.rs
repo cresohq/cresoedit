@@ -1,12 +1,10 @@
 // Modified by Longbridge for gpui-fast.
-//! Renderers for the extra GPUI surfaces of a composed window.
+//! Renderers for the popups a window draws beyond its own bounds.
 //!
-//! Ported from zed-industries/zed#62379. A window that composes native views
-//! between GPUI's base content and its overlays draws each GPUI surface on a
-//! `CAMetalLayer` of its own. Every surface's renderer shares the window
-//! renderer's device and sprite atlas, so glyphs and images rasterized for
-//! one surface are there for the others, and the tiles a frame's scene refers
-//! to are valid whichever surface draws them.
+//! Each popup is drawn on a `CAMetalLayer` of its own. Its renderer shares the
+//! window renderer's device and sprite atlas, so glyphs and images rasterized
+//! for one are there for the others, and the tiles a frame's scene refers to
+//! are valid whichever draws them.
 
 use std::sync::Arc;
 
@@ -16,7 +14,7 @@ use parking_lot::Mutex;
 
 use crate::metal_renderer::{Context, InstanceBufferPool, MetalRenderer, Renderer};
 
-/// A renderer for an overlay surface above `base`: transparent, on its own
+/// A renderer for a popup above the window `base` draws: transparent, on its own
 /// layer, sharing `base`'s device and sprite atlas.
 pub(crate) fn new_overlay_renderer(context: Context, base: &Renderer) -> Result<Renderer> {
     new_sharing_atlas(base, context, true)

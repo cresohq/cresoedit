@@ -1778,19 +1778,8 @@ fn record_layout_keys(window: &mut Window) -> (usize, usize) {
 }
 
 /// Ends what [`begin_uniform_list`] began, once the rows are prepainted.
-pub(crate) fn end_rows(
-    window: &mut Window,
-    cx: &mut App,
-    id: Option<&GlobalElementId>,
-    rows: Rows,
-) {
+pub(crate) fn end_rows(window: &mut Window, cx: &mut App, rows: Rows) {
     if rows.0.is_none() {
-        if COMPILED
-            && let Some(id) = id
-            && !window.fast_layers.layers.is_empty()
-        {
-            policy::note_surfaces_without_layer(window, id);
-        }
         return;
     }
     let Some(painting) = window.fast_layers.painting.take() else {
@@ -1803,7 +1792,6 @@ pub(crate) fn end_rows(
 /// Ends the prepaint of the rows of the list `id`: what it added to the
 /// frame and read is the frame's.
 fn finish_prepaint(window: &mut Window, cx: &mut App, id: &GlobalElementId) {
-    policy::note_surfaces_placed(window, id);
     let end = window.prepaint_index();
     let Some(frame) = frame_mut(window, id) else {
         return;
@@ -2752,7 +2740,6 @@ fn note_shown_without_layer(
         return;
     }
     let id = list_id(window, &state.version);
-    policy::note_surfaces_without_layer(window, &id);
     let frame = window.fast_layers.frame;
     let Some(layer) = window.fast_layers.layers.get_mut(&id) else {
         return;
