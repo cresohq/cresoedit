@@ -554,7 +554,7 @@ mod tests {
             "=".into(),
         );
         assert_eq!(
-            Kbd::format(Kbd::from_keybinding_keystroke(&key).keystroke()),
+            Kbd::format(&Kbd::from_keybinding_keystroke(&key).stroke),
             "Alt+Shift+="
         );
     }

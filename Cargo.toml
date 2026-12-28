@@ -57,8 +57,7 @@ members = [
     "extensions/hex-editor",
     "extensions/tables",
 ]
-# GPUI and patched third-party crates (see vendor/README.md); built as dependencies, not linted as
-# members.
+# Patched third-party crates (see vendor/README.md); built as dependencies, not linted as members.
 exclude = ["vendor"]
 
 [workspace.package]
@@ -109,7 +108,7 @@ num-traits = "0.2"
 nucleo-matcher = "0.3"
 portable-pty = "0.9"
 regex = "1"
-# Same exact version as gpui-base so documents share the editor rope type (O(1) sync).
+# Same exact version as creso-kit-base so documents share the editor rope type (O(1) sync).
 ropey = { version = "=2.0.0-beta.1", features = ["metric_chars", "metric_lines_lf"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -194,12 +193,74 @@ debug = "line-tables-only"
 opt-level = 2
 debug = 0
 
+# The UI kit is optimized like the third-party crates, or debug builds draw and type too slowly.
+# `"*"` does not cover workspace members. `scripts/check-kit.py` compares this list with kit/.
+[profile.dev.package.creso-kit]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-apple]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-assets]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-base]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-component]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-d3d11]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-derive-refineable]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-engine]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-engine-macros]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-linux]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-macos]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-macros]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-platform]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-refineable]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-scheduler]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-shared-string]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-sum-tree]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-util]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-wgpu]
+opt-level = 2
+debug = 0
+[profile.dev.package.creso-kit-windows]
+opt-level = 2
+debug = 0
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
 
-# Every GPUI crate comes from vendor/, for all platforms, and so do other crates we patch. See
-# vendor/README.md for their origin and our changes.
+# Crates we patch. See vendor/README.md for their origin and our changes.
 [patch.crates-io]
 zbus = { path = "vendor/zbus" }

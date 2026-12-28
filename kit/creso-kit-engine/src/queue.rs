@@ -190,7 +190,7 @@ impl<T> PriorityQueueReceiver<T> {
     /// # Examples
     ///
     /// ```
-    /// use gpui::{Priority, queue::PriorityQueueReceiver};
+    /// use creso_kit_engine::{Priority, queue::PriorityQueueReceiver};
     ///
     /// let (sender, mut receiver) = PriorityQueueReceiver::new();
     /// sender.send(Priority::Medium, 42).unwrap();

@@ -300,23 +300,22 @@ fn log_error_with_caller(
     let file = caller.file();
     #[cfg(windows)]
     let file = caller.file().replace('\\', "/");
-    // In this codebase all crates reside in a `crates` directory,
-    // so discard the prefix up to that segment to find the crate name
-    let file = file.split_once("crates/");
-    let target = file.as_ref().and_then(|(_, s)| s.split_once("/src/"));
-
-    let module_path = target.map(|(krate, module)| {
+    // The folder of a crate is the one that holds `src`, wherever the crate is.
+    let file = file.rsplit_once("/src/").map(|(folder, module)| {
+        let krate = folder.rsplit('/').next().unwrap_or(folder);
+        (krate, module.trim_end_matches(".rs"))
+    });
+    let target = file.map(|(krate, module)| {
         if module.starts_with(krate) {
-            module.trim_end_matches(".rs").replace('/', "::")
+            module.replace('/', "::")
         } else {
-            krate.to_owned() + "::" + &module.trim_end_matches(".rs").replace('/', "::")
+            krate.to_owned() + "::" + &module.replace('/', "::")
         }
     });
-    let file = file.map(|(_, file)| format!("crates/{file}"));
     log::logger().log(
         &log::Record::builder()
-            .target(module_path.as_deref().unwrap_or(""))
-            .module_path(file.as_deref())
+            .target(target.as_deref().unwrap_or(""))
+            .module_path(target.as_deref())
             .args(arguments)
             .file(Some(caller.file()))
             .line(Some(caller.line()))
@@ -567,8 +566,8 @@ mod logging_tests {
         }
 
         fn log(&self, record: &Record<'_>) {
-            assert_eq!(record.target(), "gpui_util::lib");
-            assert_eq!(record.module_path(), Some("crates/gpui_util/src/lib.rs"));
+            assert_eq!(record.target(), "creso-kit-util::lib");
+            assert_eq!(record.module_path(), Some("creso-kit-util::lib"));
             assert_eq!(record.file(), Some(file!()));
             assert_eq!(record.level(), Level::Error);
             RECORDS.with_borrow_mut(|records| {

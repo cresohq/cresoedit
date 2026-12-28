@@ -13,14 +13,14 @@
 //! ## Example
 //!
 //! ```
-//! use gpui;
+//! use creso_kit_engine;
 //!
-//! #[gpui::test]
+//! #[creso_kit_engine::test]
 //! async fn test_example(cx: &TestAppContext) {
 //!   assert!(true)
 //! }
 //!
-//! #[gpui::test]
+//! #[creso_kit_engine::test]
 //! async fn test_collaboration_example(cx_a: &TestAppContext, cx_b: &TestAppContext) {
 //!   assert!(true)
 //! }

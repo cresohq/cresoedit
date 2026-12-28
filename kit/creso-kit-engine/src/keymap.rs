@@ -338,10 +338,7 @@ mod tests {
     use crate as gpui;
     use gpui::{NoAction, Unbind};
 
-    actions!(
-        test_only,
-        [ActionAlpha, ActionBeta, ActionGamma, ActionDelta,]
-    );
+    actions!(test_only, [ActionAlpha, ActionBeta, ActionGamma,]);
 
     #[test]
     fn test_keymap() {

@@ -1,0 +1,3 @@
+# Clippy reads the nearest clippy.toml: the kit does not use the settings of the app around it.
+allow-private-module-inception = true
+avoid-breaking-exported-api = false

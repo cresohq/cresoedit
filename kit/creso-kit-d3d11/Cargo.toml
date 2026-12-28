@@ -59,5 +59,29 @@ windows-core = "0.62"
 [target.'cfg(target_os = "windows")'.build-dependencies]
 find-msvc-tools = "0.1.11"
 
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
+image = "0.25.1"
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
 [lints.rust]
-unexpected_cfgs = { level = "allow", priority = 0 }
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

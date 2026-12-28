@@ -1,3 +1,8 @@
+#![cfg_attr(
+    any(target_os = "macos", target_os = "windows"),
+    allow(unused_imports, reason = "the tests of drawn menus run only on Linux")
+)]
+
 use crate::{common, menu_items::MenuItems as _};
 use creso_kit::component::{
     button::Button,

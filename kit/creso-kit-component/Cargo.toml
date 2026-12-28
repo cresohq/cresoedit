@@ -70,6 +70,9 @@ unicode-segmentation = "1"
 unicode-width = "0.2"
 
 [dev-dependencies]
+gpui-base = { path = "../creso-kit-base", package = "creso-kit-base", features = ["test-support"] }
+# The tests use what `test-support` adds to this crate.
+creso-kit-component = { path = ".", features = ["test-support"] }
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
 gpui-kit-assets = { path = "../creso-kit-assets", package = "creso-kit-assets", default-features = false, features = [
     "bundled",
@@ -134,20 +137,25 @@ windows = { version = "0.62", features = [
 windows-collections = { version = "0.3", optional = true }
 windows-future = { version = "0.3", optional = true }
 
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
+[lints.rust]
+unused_must_use = "deny"
+
 [lints.clippy]
+style = { level = "allow", priority = -1 }
 almost_complete_range = "allow"
 arc_with_non_send_sync = "allow"
 borrowed_box = "allow"
 dbg_macro = "deny"
+large_enum_variant = "allow"
 let_underscore_future = "allow"
 manual_is_multiple_of = "allow"
 map_entry = "allow"
-module_inception = "allow"
-non_canonical_partial_ord_impl = "allow"
-redundant_clone = "deny"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
 reversed_empty_ranges = "allow"
 single_range_in_vec_init = "allow"
 todo = "deny"
+too_many_arguments = "allow"
 type_complexity = "allow"
 useless_conversion = "allow"
-style = { level = "allow", priority = -1 }

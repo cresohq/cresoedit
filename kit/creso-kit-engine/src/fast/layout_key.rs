@@ -2,8 +2,8 @@
 //! The path of keys from the root of the element tree that matches an element to the layout node it had last frame.
 
 use crate::{
-    AnyElement, App, AvailableSpace, ElementId, LayoutId, Pixels, SharedString, Size, Style, Window,
-    fast::stats::FramePhaseTimes,
+    AnyElement, App, AvailableSpace, ElementId, LayoutId, Pixels, SharedString, Size, Style,
+    Window, fast::stats::FramePhaseTimes,
 };
 use gpui_util::collections::FxHasher;
 use smallvec::SmallVec;

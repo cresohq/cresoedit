@@ -35,7 +35,7 @@ pub fn highlight_prefix(query: &str, item: &CompletionItem) -> Vec<Range<usize>>
 /// popover without growing the [`InputBaseState`] API.
 ///
 /// ```
-/// use gpui_base::input::CompletionMenuOptions;
+/// use creso_kit_base::input::CompletionMenuOptions;
 /// let options = CompletionMenuOptions {
 ///     max_width: gpui::px(480.),
 /// };

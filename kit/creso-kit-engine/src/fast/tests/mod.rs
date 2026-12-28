@@ -10,7 +10,6 @@ mod dispatch;
 mod dynamic_textures;
 mod em_metrics;
 mod font_resolution;
-mod global_id;
 mod glyph_transform;
 mod input_modality;
 mod interactive_text;

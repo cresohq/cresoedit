@@ -499,6 +499,7 @@ mod tests {
     use KeyBindingContextPredicate::*;
 
     #[test]
+    #[allow(dead_code, reason = "only has to compile")]
     fn test_actions_definition() {
         {
             actions!(test_only, [A, B, C, D, E, F, G]);

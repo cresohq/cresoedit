@@ -52,6 +52,10 @@ struct ListOptions {
     paddings: EdgesRefinement<DefiniteLength>,
 }
 
+#[allow(
+    clippy::derivable_impls,
+    reason = "in tests a field has another default"
+)]
 impl Default for ListOptions {
     fn default() -> Self {
         Self {

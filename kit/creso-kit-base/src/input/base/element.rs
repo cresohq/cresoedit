@@ -4878,7 +4878,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
                     Bounds::default()
                 },
                 line_number_x: &number_x,
-                text_mask: text_mask.clone(),
+                text_mask,
                 background: editor_background,
                 gutter_background: editor_style
                     .editor_gutter_background

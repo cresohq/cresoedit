@@ -164,11 +164,10 @@ mod tests {
     use gpui::{FontRun, FontStyle, PlatformTextSystem, RenderGlyphParams, point, px};
     use std::borrow::Cow;
 
-    const LILEX: &[u8] = include_bytes!("../../../../assets/fonts/lilex/Lilex-Regular.ttf");
-    const PLEX: &[u8] =
-        include_bytes!("../../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf");
+    const LILEX: &[u8] = include_bytes!("../../../test-fonts/lilex/Lilex-Regular.ttf");
+    const PLEX: &[u8] = include_bytes!("../../../test-fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf");
     const PLEX_ITALIC: &[u8] =
-        include_bytes!("../../../../assets/fonts/ibm-plex-sans/IBMPlexSans-Italic.ttf");
+        include_bytes!("../../../test-fonts/ibm-plex-sans/IBMPlexSans-Italic.ttf");
 
     fn text_system() -> Result<CosmicTextSystem> {
         let system = CosmicTextSystem::new_without_system_fonts("Lilex");

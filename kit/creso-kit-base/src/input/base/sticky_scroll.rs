@@ -403,7 +403,7 @@ impl StickyScrollLayout {
                     ),
                     frame.background,
                 ));
-                window.with_content_mask(frame.text_mask.clone(), |window| {
+                window.with_content_mask(frame.text_mask, |window| {
                     _ = row.text.paint(
                         point(frame.text_x, y),
                         line_height,

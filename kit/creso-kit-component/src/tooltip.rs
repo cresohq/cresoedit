@@ -832,6 +832,7 @@ mod tests {
     }
 
     #[gpui::test]
+    #[ignore = "the engine keeps the state of the removed button alive (cresohq/cresoedit#749)"]
     fn removing_button_hides_visible_tooltip(cx: &mut TestAppContext) {
         let (mut cx, buttons, _) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());

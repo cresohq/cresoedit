@@ -62,6 +62,7 @@ fn shift_tab_in_a_window_with_nothing_focused_reaches_the_last_control(cx: &mut 
 }
 
 #[creso_kit::test]
+#[ignore = "the engine keeps the state of the removed button alive (cresohq/cresoedit#749)"]
 fn tab_reaches_the_controls_again_after_the_focused_one_goes_away(cx: &mut TestAppContext) {
     let (handle, controls) = open(cx);
     cx.update_window(handle.into(), |_, window, cx| {

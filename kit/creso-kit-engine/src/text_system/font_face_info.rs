@@ -197,7 +197,7 @@ mod tests {
 
     const COLOR_FONT: &[u8] = include_bytes!("../../test_fonts/GpuiTestColor.ttf");
     const COLOR_V1_FONT: &[u8] = include_bytes!("../../test_fonts/GpuiTestColorV1.ttf");
-    const LILEX: &[u8] = include_bytes!("../../../../assets/fonts/lilex/Lilex-Regular.ttf");
+    const LILEX: &[u8] = include_bytes!("../../../test-fonts/lilex/Lilex-Regular.ttf");
 
     const LAYERS: ColorGlyphSupport = ColorGlyphSupport {
         colr: ColrSupport::Layers,

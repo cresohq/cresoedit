@@ -18,10 +18,8 @@ font-kit = ["gpui_platform_apple/font-kit"]
 headless-renderer = ["gpui/headless-renderer", "gpui_platform_apple/headless-renderer"]
 test-support = ["gpui/test-support", "headless-renderer", "gpui_platform_apple/test-support"]
 
-[dependencies]
-gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
-
 [target.'cfg(target_os = "macos")'.dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", default-features = false }
 accesskit = { version = "0.25.2", features = ["enumn"] }
 accesskit_macos = "0.27.3"
 anyhow = "1.0.86"
@@ -137,5 +135,29 @@ smallvec = { version = "1.6", features = ["union", "const_new"] }
 strum = { version = "0.28", features = ["derive"] }
 uuid = { version = "1.1", features = ["serde"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }
+gpui_platform_apple = { path = "../creso-kit-apple", package = "creso-kit-apple", features = ["test-support"] }
+
+# The rules of every crate of the kit (kit/README.md); scripts/check-kit.py keeps them equal.
 [lints.rust]
-unexpected_cfgs = { level = "allow", priority = 0 }
+unused_must_use = "deny"
+
+[lints.clippy]
+style = { level = "allow", priority = -1 }
+almost_complete_range = "allow"
+arc_with_non_send_sync = "allow"
+borrowed_box = "allow"
+dbg_macro = "deny"
+large_enum_variant = "allow"
+let_underscore_future = "allow"
+manual_is_multiple_of = "allow"
+map_entry = "allow"
+nonminimal_bool = "allow"
+only_used_in_recursion = "allow"
+reversed_empty_ranges = "allow"
+single_range_in_vec_init = "allow"
+todo = "deny"
+too_many_arguments = "allow"
+type_complexity = "allow"
+useless_conversion = "allow"

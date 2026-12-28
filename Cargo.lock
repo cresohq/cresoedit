@@ -1943,6 +1943,7 @@ dependencies = [
 name = "creso-kit"
 version = "0.1.0"
 dependencies = [
+ "creso-kit",
  "creso-kit-assets",
  "creso-kit-base",
  "creso-kit-component",
@@ -2005,6 +2006,7 @@ dependencies = [
  "aho-corasick",
  "anyhow",
  "ashpd",
+ "creso-kit-base",
  "creso-kit-engine",
  "creso-kit-platform",
  "creso-kit-sum-tree",
@@ -2044,6 +2046,7 @@ dependencies = [
  "creso-kit-apple",
  "creso-kit-assets",
  "creso-kit-base",
+ "creso-kit-component",
  "creso-kit-engine",
  "creso-kit-platform",
  "creso-kit-sum-tree",
@@ -2124,6 +2127,7 @@ dependencies = [
  "async-task",
  "backtrace",
  "bitflags 2.13.2",
+ "creso-kit-engine",
  "creso-kit-engine-macros",
  "creso-kit-refineable",
  "creso-kit-scheduler",
@@ -2159,6 +2163,7 @@ dependencies = [
  "slotmap",
  "smallvec",
  "spin 0.10.1",
+ "static_assertions",
  "strum",
  "taffy",
  "thiserror 2.0.21",
@@ -2344,6 +2349,7 @@ dependencies = [
  "itertools 0.14.0",
  "libloading",
  "log",
+ "naga",
  "parking_lot",
  "profiling",
  "raw-window-handle",

@@ -555,7 +555,6 @@ mod easing {
         };
         beat(0.2, 0.06, 1.0) + beat(0.4, 0.05, 0.58)
     }
-
 }
 
 #[cfg(test)]
@@ -683,7 +682,6 @@ mod tests {
     fn test_animation_parent() {
         div()
             .id("id")
-            //
             .with_animation(
                 "animation",
                 Animation::new(Duration::from_secs(1)),

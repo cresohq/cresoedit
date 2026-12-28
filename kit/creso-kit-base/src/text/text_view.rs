@@ -888,7 +888,7 @@ mod tests {
             self.renders.fetch_add(1, Ordering::Relaxed);
             div().child(TextView::markdown(
                 "stateless-markdown",
-                include_str!("../../../../README.md"),
+                include_str!("../../README.md"),
             ))
         }
     }

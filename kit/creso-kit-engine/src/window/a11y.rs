@@ -647,10 +647,7 @@ impl A11yNodeBuilder {
 
         // Every child reference must point to a node in the update.
         for (id, node) in &mut update.nodes {
-            let has_invalid_child = node
-                .children()
-                .iter()
-                .any(|child_id| !in_tree(child_id));
+            let has_invalid_child = node.children().iter().any(|child_id| !in_tree(child_id));
             if has_invalid_child {
                 let children = node.children();
                 let invalid_count = children

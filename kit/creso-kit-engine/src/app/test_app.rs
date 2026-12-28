@@ -69,8 +69,8 @@ impl TestApp {
         let foreground_executor = ForegroundExecutor::new(Arc::new(dispatcher.clone()));
         let background_executor = foreground_executor.background_executor();
         let platform = match platform_text_system {
-            Some(ts) => TestPlatform::with_text_system(foreground_executor.clone(), ts),
-            None => TestPlatform::new(foreground_executor.clone()),
+            Some(ts) => TestPlatform::with_text_system(foreground_executor, ts),
+            None => TestPlatform::new(foreground_executor),
         };
 
         let app = App::new_app(platform.clone(), asset_source);

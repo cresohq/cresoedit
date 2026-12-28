@@ -7,8 +7,10 @@ use std::any::Any;
 /// For example:
 ///
 /// ```
+/// # extern crate creso_kit_engine as gpui;
 /// use gpui::actions;
 /// actions!(editor, [MoveUp, MoveDown, MoveLeft, MoveRight, Newline]);
+/// # fn main() {}
 /// ```
 ///
 /// This will create actions with names like `editor::MoveUp`, `editor::MoveDown`, etc.
@@ -40,8 +42,10 @@ macro_rules! actions {
 /// struct action for each listed action name in the given namespace.
 ///
 /// ```
+/// # extern crate creso_kit_engine as gpui;
 /// use gpui::actions;
 /// actions!(editor, [MoveUp, MoveDown, MoveLeft, MoveRight, Newline]);
+/// # fn main() {}
 /// ```
 ///
 /// # Derive Macro
@@ -49,12 +53,14 @@ macro_rules! actions {
 /// More complex data types can also be actions, by using the derive macro for `Action`:
 ///
 /// ```
+/// # extern crate creso_kit_engine as gpui;
 /// use gpui::Action;
 /// #[derive(Clone, PartialEq, Action)]
 /// #[action(namespace = editor)]
 /// pub struct SelectNext {
 ///     pub replace_newest: bool,
 /// }
+/// # fn main() {}
 /// ```
 ///
 /// The derive macro for `Action` requires that the type implement `Clone` and `PartialEq`.

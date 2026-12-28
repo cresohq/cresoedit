@@ -495,10 +495,10 @@ mod tests {
 
         /// An editor for `text` with the C grammar and folding on, in a test
         /// window that renders it.
-        fn editor<'a>(
-            cx: &'a mut TestAppContext,
+        fn editor(
+            cx: &mut TestAppContext,
             text: String,
-        ) -> (Entity<EditorState>, &'a mut VisualTestContext) {
+        ) -> (Entity<EditorState>, &mut VisualTestContext) {
             cx.update(crate::init);
             let (harness, cx) = cx.add_window_view(move |window, cx| {
                 let state = cx.new(|cx| {

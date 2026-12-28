@@ -104,7 +104,13 @@ fn default_filter_covers_every_workspace_crate() -> Result<(), Box<dyn Error>> {
 
 #[test]
 fn default_filter_keeps_other_crates_and_render_spans_off() {
-    for target in ["gpui::window", "wgpu_core::device", "hyper::proto"] {
+    for target in [
+        "creso_kit_engine::window",
+        "creso_kit::test",
+        "creso-kit-engine::window",
+        "wgpu_core::device",
+        "hyper::proto",
+    ] {
         assert!(!passes(LogLevel::Trace, target, Level::ERROR), "{target}");
     }
     // Render spans stay opt-in: they would otherwise fire on every view render.
