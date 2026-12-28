@@ -318,3 +318,23 @@ fn reads_capped_job_logs() -> Result<(), Box<dyn Error>> {
     assert!(log.text.ends_with("line 29999 padding padding"));
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn the_run_list_is_read_and_an_unreadable_answer_is_an_error() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let answer = dir.path().join("answer.json");
+    let binary = fake_gh(dir.path(), &format!("cat '{}'", answer.display()))?;
+    let gh = GhCli::new(binary, None);
+
+    fs::write(&answer, RUN_LIST)?;
+    let ids: Vec<_> = gh.list_runs("o/r")?.iter().map(|run| run.id).collect();
+    assert_eq!(ids, [101, 102]);
+    let recorded = fs::read_to_string(dir.path().join("args.txt"))?;
+    assert!(recorded.starts_with("run list --repo o/r "), "{recorded:?}");
+
+    // An empty list would look like a repository without runs.
+    fs::write(&answer, "<html>")?;
+    assert!(matches!(gh.list_runs("o/r"), Err(GhError::Json(_))));
+    Ok(())
+}
