@@ -97,7 +97,7 @@ use creso_kit::{
 };
 use creso_projects::FsSnapshot;
 
-use crate::agent_panel::{AgentPanelLayout, AgentPanelView};
+use crate::agent_panel::{AgentPanelMount, AgentPanelView};
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::IconPackRegistry;
 use crate::terminal_panel::TerminalView;
@@ -191,7 +191,7 @@ pub(crate) struct CresoWorkspace {
     pub(crate) terminal_open: bool,
     pub(crate) terminal: Entity<TerminalView>,
     pub(crate) agent_fullscreen_open: bool,
-    pub(crate) agent_layout: Option<AgentPanelLayout>,
+    pub(crate) agent_mount: AgentPanelMount,
     pub(crate) agent_panel: Entity<AgentPanelView>,
     pub(crate) status: status_bar::WorkspaceStatus,
     pub(crate) modal: ModalWorkspaceState,

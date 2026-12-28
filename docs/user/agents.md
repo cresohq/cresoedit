@@ -4,7 +4,7 @@ CresoEdit runs the agent CLIs you already use (Claude Code, Codex, and others) i
 
 ## Dock and AI workspace
 
-- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
+- **Agent dock** (`⌘L`): chats next to your code, on the side opposite the sidebar. Its top row has a **+** button per provider that starts a chat, and on the right Creso Pilot, the archive, the full-window view, the provider settings, and **×** to hide the dock. In a narrow dock, the **+** buttons move below that row. Its chat tabs wrap onto several lines or scroll in one row (`agent_chat_tabs_compact`).
 - **Full-window AI workspace** (`⌘I`): the agent gets the whole window. Its left sidebar has the entries **Pull requests**, **Actions**, **Creso Pilot** (`⌘⌥P`), and **Routines**, then your chats, and at the bottom the **Archive**, which opens with a click. Turn off entries you do not use under **Settings → Agents → AI workspace**; **Chat width** there sets how wide a chat gets. Collapse the sidebar with the button at the top left: your open chats then show as a row of tabs above the chat (`ai_workspace.chat_tabs`). It can show two chats side by side.
 - **Attach the current file or selection** to the chat with `⌘⇧L`, or drag files and tabs onto the message box. Attached items appear above the message; click one to remove it.
 - Several chats can run at the same time, in one project or across projects.
@@ -125,9 +125,9 @@ While only such work is left, the chat's status is **Background** instead of Rea
 Each subagent has a card in the chat with its role, task, status, tool calls and answer. To let a chat delegate to other providers, accounts or models, open **Settings → AI → Delegation**. Delegation starts off.
 
 1. Turn on **Let chats delegate to other agents** and add the allowed agents. Set **Parallel subagents** (default 2, at most 4) and the **Time limit** (default 15 minutes).
-2. In a chat, click **Delegation off** in the header to switch it on.
+2. In a chat, click the delegation icon in the header (two linked boxes) to switch it on. The icon is filled while delegation is on; its tooltip names the state, **Delegation off** or **Delegation on**.
 
-If delegation is on in Settings but no allowed agent is usable (none added, all switched off, or their provider or account is gone), the switch reads **Delegation: no agents** and opens **Settings → AI → Delegation**.
+If delegation is on in Settings but no allowed agent is usable (none added, all switched off, or their provider or account is gone), the icon has a small dot, its tooltip starts with **Delegation: no agents**, and a click opens **Settings → AI → Delegation**.
 
 **How the agent is told.** With delegation on and at least one usable agent, CresoEdit tells the chat's agent to use its `delegate_task` tool instead of its own subagent tool (such as Claude Code's Agent tool) and to use the `review` role for reviews. It also lists the roles your agents have, with their descriptions and whether they are read-only. Claude Code and Codex get this once in their system prompt; other providers get it with the first message. Every later message carries a one-line reminder, so the agent keeps using delegation in long chats and after compaction. If you turn delegation on in a running chat, the next message brings the full guidance. Neither the guidance nor the reminder appears in the chat, in the saved chat, or in the Remote Companion. Without a usable agent, nothing is sent and the agent works as usual.
 

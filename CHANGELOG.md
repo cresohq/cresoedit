@@ -18,6 +18,8 @@ announcement start with these bullets.
 
 ### Changes
 
+- **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
+- **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.
 - The terminal program is now called `cresocli` instead of `creso`; all commands, options, settings, and accounts stay the same. If you downloaded `creso` 4.6.0, install `cresocli` once by hand, because `creso update` does not find it; Homebrew moves you over with `brew upgrade` ([how to switch](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#switch-from-creso)).
 
 ### Performance

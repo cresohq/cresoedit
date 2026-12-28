@@ -23,6 +23,7 @@ mod conversation;
 mod dictation_text;
 mod dictation_waveform;
 mod dock;
+mod dock_row;
 mod event_ui;
 mod events;
 mod file_mention;
@@ -86,7 +87,7 @@ pub(crate) use settings_view::{
     agent_provider_cards_visible, claude_settings_visible, codex_accounts_visible,
 };
 pub(crate) use state::{AgentSessionState, CliTaskProgress};
-pub(crate) use surface::{AgentPanelLayout, AgentPanelView, AgentStatusBadge};
+pub(crate) use surface::{AgentPanelLayout, AgentPanelMount, AgentPanelView, AgentStatusBadge};
 pub(crate) use view::{AGENT_BAR_REMS, AgentSessionRef, SessionViewUi};
 
 use state::SpeechCancelMode;

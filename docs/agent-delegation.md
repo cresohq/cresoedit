@@ -11,9 +11,9 @@ in the same chat as a subagent block. There is no separate chat or orchestration
    agent you can pick a model and built-in or custom roles, or temporarily disable the agent.
    **Parallel subagents** (default 2, at most 4, across all chats) and **Time limit**
    (default 15 minutes) guard against runaway cost.
-2. In a chat, click **Delegation off** in the header to switch it to **Delegation on**. The
-   switch is saved with the chat and applies from the next connection: an idle chat reconnects
-   with the next message.
+2. In a chat, click the delegation icon in the header. It is filled while delegation is on, and
+   its tooltip names the state (**Delegation off**, **Delegation on**). The switch is saved with
+   the chat and applies from the next connection: an idle chat reconnects with the next message.
 
 Everything is off by default. While delegation is off in Settings or for a chat, nothing is
 attached to the chat's agent and no process or timer runs.

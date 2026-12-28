@@ -112,7 +112,6 @@ impl AgentPanelView {
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let fg = theme.foreground;
 
         let left = div()
             .flex()
@@ -132,13 +131,6 @@ impl AgentPanelView {
                     .on_click(cx.listener(|_, _, _, cx| {
                         cx.emit(AgentPanelEvent::ToggleFullscreen);
                     })),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .font_weight(creso_kit::FontWeight::SEMIBOLD)
-                    .text_color(fg)
-                    .child(tr!("agents.agent_panel.ai_workspace")),
             )
             .child(self.render_new_agent_buttons(cx).flex_nowrap());
 

@@ -58,7 +58,8 @@ Forward through jumps (`go_back_and_forward_through_jumps`,
 after the sidebar hides, config notices, Settings opening the config file,
 Workspace Profiles, the Environment Manager, onboarding, shortcuts, the todo
 explorer, terminal find, Creso Pilot manual tests, outside changes without a
-project, the outline setting, and the fit of chat tabs and the diff header.
+project, the outline setting, and the fit of chat tabs, the diff header, and the
+top row of the agent dock.
 
 The script builds Tables, the Hex Editor, the SDK `perf_status` and `todo_lint`
 examples and registers them in temporary development folders. The harness drains
