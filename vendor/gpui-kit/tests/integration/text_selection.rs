@@ -20,9 +20,7 @@ struct CompatibleSelectionView {
     top_padding: Pixels,
     style: gpui_kit::base::TextViewStyle,
     heading_font_size: Pixels,
-    extensions: component::text::MarkdownExtensions,
     show_plain_text: bool,
-    highlighter_color: Option<u32>,
     font_size: Option<Pixels>,
 }
 
@@ -40,9 +38,7 @@ impl CompatibleSelectionView {
             top_padding: px(0.),
             style,
             heading_font_size: px(16.),
-            extensions: Default::default(),
             show_plain_text: false,
-            highlighter_color: None,
             font_size: None,
         }
     }
@@ -61,28 +57,14 @@ impl Render for CompatibleSelectionView {
                         .child(SelectableText::new("plain-adapter", "Plain adapter")),
                 )
             })
-            .child(
-                div().w(self.width).child(
-                    TextView::new(&self.text_view)
-                        .selectable(true)
-                        .style(self.style.clone().with_heading({
-                            let font_size = self.heading_font_size;
-                            move |_| gpui_kit::StyleRefinement::default().text_size(font_size)
-                        }))
-                        .markdown_extensions(self.extensions.clone())
-                        .when_some(self.highlighter_color, |this, color| {
-                            this.code_block_highlighter(move |block| {
-                                vec![(
-                                    0..block.code().len(),
-                                    gpui_kit::HighlightStyle {
-                                        background_color: Some(gpui_kit::rgb(color).into()),
-                                        ..Default::default()
-                                    },
-                                )]
-                            })
-                        }),
+            .child(div().w(self.width).child(
+                TextView::new(&self.text_view).selectable(true).style(
+                    self.style.clone().with_heading({
+                        let font_size = self.heading_font_size;
+                        move |_| gpui_kit::StyleRefinement::default().text_size(font_size)
+                    }),
                 ),
-            )
+            ))
     }
 }
 
@@ -500,7 +482,7 @@ fn completed_cross_renderer_selection_survives_rich_text_reflow(cx: &mut TestApp
 }
 
 #[gpui_kit::test]
-fn highlighter_change_preserves_selection_but_parser_change_clears_it(cx: &mut TestAppContext) {
+fn highlighter_change_preserves_selection(cx: &mut TestAppContext) {
     const HIGHLIGHT: u32 = 0x12abcd;
     let (view, mut test_cx) = setup_compatible_selection(cx);
     let cx = &mut test_cx;
@@ -513,9 +495,19 @@ fn highlighter_change_preserves_selection_but_parser_change_clears_it(cx: &mut T
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let (_, _, selected, range) = select_compatible_partial(&view, cx);
-    view.update(cx, |view, cx| {
-        view.highlighter_color = Some(HIGHLIGHT);
-        cx.notify();
+    cx.update(|_, cx| {
+        gpui_kit::base::TextViewDefaults::global(cx)
+            .with_code_block_highlighter(|block| {
+                vec![(
+                    0..block.code().len(),
+                    gpui_kit::HighlightStyle {
+                        background_color: Some(gpui_kit::rgb(HIGHLIGHT).into()),
+                        ..Default::default()
+                    },
+                )]
+            })
+            .install(cx);
+        view.update(cx, |_, cx| cx.notify());
     });
     for _ in 0..3 {
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -527,19 +519,6 @@ fn highlighter_change_preserves_selection_but_parser_change_clears_it(cx: &mut T
         );
     }
     assert!(!painted_background_bounds(HIGHLIGHT, cx).is_empty());
-    view.update(cx, |view, cx| {
-        view.extensions = component::text::MarkdownExtensions::default().parser_revision(1);
-        cx.notify();
-    });
-    cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert_eq!(window_selected_text(cx), "");
-    assert_eq!(copy_selection(cx), COPY_SENTINEL);
-    assert!(
-        state
-            .read_with(cx, |state, _| state.selected_source_range())
-            .is_none()
-    );
 }
 
 /// Text selected outside a focused input, as in a chat where the composer

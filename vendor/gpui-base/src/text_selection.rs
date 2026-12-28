@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, Element, ElementId, Entity, EntityId,
-    EventEmitter, Global, GlobalElementId, Half, Hitbox, HitboxBehavior, Hsla, InputEvent as _,
+    App, AppContext as _, Bounds, Context, Element, ElementId, Entity, EntityId, EventEmitter,
+    Global, GlobalElementId, Half, Hitbox, HitboxBehavior, Hsla, InputEvent as _,
     InspectorElementId, IntoElement, LayoutId, LineLayout, LongPressEvent, MouseButton,
     MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta,
     ScrollEvent, ShapedGlyph, ShapedRun, SharedString, Style, Subscription, TextLayout,
@@ -96,6 +96,7 @@ impl TextSelectionEndpoint {
     }
 
     /// Returns the participant-relative content point.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn content_point(&self) -> Point<Pixels> {
         self.point
     }
@@ -224,13 +225,9 @@ pub struct TextSelectionRegistration {
     bounds: Bounds<Pixels>,
     scroll_offset: Point<Pixels>,
     scope: TextSelectionScopeId,
-    /// The innermost element marked with
-    /// [`crate::ElementExt::contain_text_selection`] around the participant.
-    containment: Containment,
     document_order: u64,
     paint_order: bool,
     text_bounds: Vec<Bounds<Pixels>>,
-    self_scroll: bool,
     selection_edges: Option<(Bounds<Pixels>, Bounds<Pixels>)>,
     rendered: Option<WeakEntity<RenderedMarker>>,
 }
@@ -243,11 +240,9 @@ impl TextSelectionRegistration {
             bounds,
             scroll_offset: Point::default(),
             scope: TextSelectionScopeId::default(),
-            containment: None,
             document_order: 0,
             paint_order: false,
             text_bounds: Vec::new(),
-            self_scroll: false,
             selection_edges: None,
             rendered: None,
         }
@@ -288,15 +283,6 @@ impl TextSelectionRegistration {
             .is_some_and(|marker| marker.upgrade().is_some())
     }
 
-    /// Marks a participant that scrolls its own content in response to
-    /// [`TextSelectionEvent::AutoScroll`]. Drag auto-scroll then drives it
-    /// directly, measured against its own bounds, instead of synthesizing a
-    /// wheel event for the nearest scrollable ancestor.
-    pub(crate) fn with_self_scroll(mut self, self_scroll: bool) -> Self {
-        self.self_scroll = self_scroll;
-        self
-    }
-
     /// Sets the participant's content scroll offset.
     pub fn with_scroll_offset(mut self, scroll_offset: Point<Pixels>) -> Self {
         self.scroll_offset = scroll_offset;
@@ -304,6 +290,7 @@ impl TextSelectionRegistration {
     }
 
     /// Sets the opaque selection scope.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_scope(mut self, scope: TextSelectionScopeId) -> Self {
         self.scope = scope;
         self
@@ -339,26 +326,31 @@ impl TextSelectionRegistration {
     }
 
     /// Returns the participant's window-coordinate bounds.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn bounds(&self) -> Bounds<Pixels> {
         self.bounds
     }
 
     /// Returns the participant's content scroll offset.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn scroll_offset(&self) -> Point<Pixels> {
         self.scroll_offset
     }
 
     /// Returns the opaque selection scope.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn scope(&self) -> TextSelectionScopeId {
         self.scope
     }
 
     /// Returns the stable logical document order.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn document_order(&self) -> u64 {
         self.document_order
     }
 
     /// Returns the glyph-bearing bounds used to reject blank-only gestures.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn text_bounds(&self) -> &[Bounds<Pixels>] {
         &self.text_bounds
     }
@@ -418,21 +410,25 @@ impl TextSelectionRun {
     }
 
     /// Returns the run's logical order within its participant.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn document_order(&self) -> u64 {
         self.document_order
     }
 
     /// Returns the exact text used to produce the layout.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn text(&self) -> &SharedString {
         &self.text
     }
 
     /// Returns the laid-out glyph geometry.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn layout(&self) -> &TextLayout {
         &self.layout
     }
 
     /// Returns the run's window-coordinate paint bounds.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn bounds(&self) -> Bounds<Pixels> {
         self.bounds
     }
@@ -454,6 +450,7 @@ impl TextSelectionProjection {
     }
 
     /// Returns whether the participant participates in the selection.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn is_active(&self) -> bool {
         self.is_active
     }
@@ -1189,8 +1186,6 @@ type ContentKeyResolver = Rc<dyn Fn(Point<Pixels>, &App) -> Option<TextSelection
 pub enum TextSelectionEvent {
     /// The participant's window-selection projection changed.
     SelectionChanged(Option<TextSelectionSnapshot>),
-    /// The active drag requests vertical auto-scroll, or `None` to stop.
-    AutoScroll(Option<Pixels>),
     /// Window selection cleared the participant's participant-local state.
     Cleared,
     /// The touch selection the participant takes part in changed: it
@@ -1375,10 +1370,6 @@ impl SelectableTextState {
         self.clear.clone()
     }
 
-    fn set_auto_scroll(&self, delta: Option<Pixels>, cx: &mut Context<Self>) {
-        cx.emit(TextSelectionEvent::AutoScroll(delta));
-    }
-
     fn focus(&self, window: &mut Window, cx: &mut App) {
         if let Some(callback) = self.on_focus.clone() {
             window.defer(cx, move |window, cx| callback(window, cx));
@@ -1509,7 +1500,6 @@ impl TextSelectionHandle {
         if let Some(scope) = current_text_selection_scope(window_id, cx) {
             registration.scope = scope;
         }
-        registration.containment = current_text_selection_containment(window_id, cx);
         let Some(state) = WindowSelectionState::existing(window, cx) else {
             return;
         };
@@ -1902,7 +1892,6 @@ struct WindowSelectionState {
     /// Participants given an updated snapshot while drawing. Their observers
     /// run after the frame, including adapters which registered after paint.
     draw_changed: RefCell<HashMap<EntityId, WeakEntity<SelectableTextState>>>,
-    refresh_held_cursor: Cell<bool>,
     touch_edges_moved: Cell<bool>,
     #[cfg(test)]
     snapshot_visits: Cell<usize>,
@@ -1921,17 +1910,6 @@ struct WindowSelectionState {
     /// hits again. GPUI cannot tell the two apart, so an entry stays for the
     /// window's lifetime: one per element id.
     keep_regions: HashMap<GlobalElementId, Hitbox>,
-    /// Where each element marked with
-    /// [`crate::ElementExt::contain_text_selection`] was drawn, with how many
-    /// such elements enclose it and when it was drawn. Kept like
-    /// `keep_regions`.
-    containment_regions: HashMap<GlobalElementId, ContainmentRegion>,
-    /// Counts the containment regions drawn, to order overlapping ones.
-    containment_draws: u64,
-    /// The containment the current drag stays in, taken from where it was
-    /// pressed. `None` when the gesture started on a participant's text, and
-    /// the anchor's containment applies.
-    drag_containment: Option<Containment>,
     /// This entity, so that touch changes can notify observers from paths that
     /// only hold an [`App`].
     entity_id: Option<EntityId>,
@@ -2183,7 +2161,6 @@ impl WindowSelectionState {
             || self.cursor.is_some()
             || self.pending_extension_anchor.is_some()
             || self.is_selecting
-            || self.refresh_held_cursor.get()
             || self.touch.active
     }
 
@@ -2197,17 +2174,6 @@ impl WindowSelectionState {
     ) {
         let mut participants = self.participants.borrow_mut();
         let previous = participants.get(&selection.entity_id());
-        if self.is_selecting
-            && registration.self_scroll
-            && self.anchor.as_ref().and_then(SelectionEndpoint::entity_id)
-                == Some(selection.entity_id())
-            && previous.is_some_and(|previous| {
-                previous.registration.scroll_offset != registration.scroll_offset
-                    || previous.registration.bounds != registration.bounds
-            })
-        {
-            self.refresh_held_cursor.set(true);
-        }
         // The handles sit on the painted ends; when those moved — a scroll, a
         // reflow, a select-all — whoever draws the handles needs to know.
         if self.touch.active
@@ -2299,7 +2265,7 @@ impl WindowSelectionState {
             self.anchor = None;
             self.cursor = None;
         }
-        self.stop_anchor_auto_scroll(cx);
+        self.auto_scroll.stop();
         self.publish_snapshots(cx);
     }
 
@@ -2313,12 +2279,11 @@ impl WindowSelectionState {
         self.draw_changed.get_mut().clear();
         self.table_cell_anchor.set(None);
         self.touch_select_all = false;
-        self.stop_anchor_auto_scroll(cx);
+        self.auto_scroll.stop();
         self.anchor = None;
         self.cursor = None;
         self.pending_extension_anchor = None;
         self.unit = None;
-        self.drag_containment = None;
         self.is_selecting = false;
         self.did_hit_text = false;
         if self.touch.reset() {
@@ -2402,6 +2367,7 @@ impl WindowSelectionState {
     }
 
     /// Returns whether a drag or a participant-local selection is active.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_selection(&self, cx: &App) -> bool {
         self.snapshot().is_some()
             || self.participants.borrow().values().any(|registration| {
@@ -2441,7 +2407,7 @@ impl WindowSelectionState {
             self.table_cell_anchor.set(None);
             self.touch_select_all = false;
         }
-        self.stop_anchor_auto_scroll(cx);
+        self.auto_scroll.stop();
         self.anchor = None;
         self.cursor = None;
         self.pending_extension_anchor = None;
@@ -2708,19 +2674,12 @@ impl WindowSelectionState {
             SelectionEdge::Start => point(held.left() - nudge, held.center().y),
             SelectionEdge::End => point(held.left() + nudge, held.center().y),
         };
-        let anchor = self.endpoint(anchor_point, None, None, cx);
+        let anchor = self.endpoint(anchor_point, None, cx);
         let drag = EdgeDrag::begin(edge, snapshot.edge(edge), finger);
-        let containment = self.containment_of(&anchor);
-        let cursor = self.endpoint(
-            drag.text_position(finger),
-            Some(window),
-            containment.as_ref(),
-            cx,
-        );
+        let cursor = self.endpoint(drag.text_position(finger), Some(window), cx);
         self.did_hit_text = anchor.inside_text || cursor.inside_text;
         self.anchor = Some(anchor);
         self.cursor = Some(cursor);
-        self.drag_containment = None;
         self.is_selecting = true;
         self.touch.active = true;
         self.touch.menu_open = false;
@@ -2806,7 +2765,7 @@ impl WindowSelectionState {
         }
         // Beside a participant's text, as on its blank space, the clicks
         // still select its nearest word or line.
-        let hit = self.endpoint(position, Some(window), None, cx);
+        let hit = self.endpoint(position, Some(window), cx);
         if !hit.inside {
             return None;
         }
@@ -2816,7 +2775,6 @@ impl WindowSelectionState {
         let unit = self.unit_of(&participant, start, end, click_count, cx)?;
         self.anchor = Some(unit.start.clone());
         self.cursor = Some(unit.end.clone());
-        self.drag_containment = None;
         self.did_hit_text = true;
         self.is_selecting = false;
         participant.update(cx, |state, cx| state.focus(window, cx));
@@ -2986,25 +2944,14 @@ impl WindowSelectionState {
         if !extend && !already_prepared {
             self.clear(cx);
         }
-        let (endpoint, containment) = self.press_endpoint(position, window.as_deref(), cx);
+        let endpoint = self.endpoint(position, window.as_deref(), cx);
         let focus_participant = endpoint
             .inside
             .then(|| endpoint.participant.clone())
             .flatten();
-        // A shift-click extends only within the containment it lands in.
-        let previous_anchor = previous_anchor
-            .filter(|anchor| self.containment_of(anchor).as_ref() == Some(&containment));
-        // Nor by the unit of a double or triple click there.
-        if self.unit.as_ref().is_some_and(|unit| {
-            self.containment_of(&unit.start)
-                .is_some_and(|unit_containment| unit_containment != containment)
-        }) {
-            self.unit = None;
-        }
         let anchor = previous_anchor.unwrap_or_else(|| endpoint.clone());
         self.anchor = Some(anchor.clone());
         self.cursor = Some(endpoint.clone());
-        self.drag_containment = Some(containment);
         self.did_hit_text = anchor.inside_text || endpoint.inside_text;
         self.is_selecting = true;
         // A shift-click after a double or triple click extends by its unit.
@@ -3023,12 +2970,7 @@ impl WindowSelectionState {
         if !self.is_selecting {
             return;
         }
-        let containment = self.drag_containment.clone().or_else(|| {
-            self.anchor
-                .as_ref()
-                .and_then(|anchor| self.containment_of(anchor))
-        });
-        let endpoint = self.endpoint(position, window, containment.as_ref(), cx);
+        let endpoint = self.endpoint(position, window, cx);
         match self.unit.clone() {
             Some(unit) => self.extend_unit(&unit, position, endpoint, cx),
             None => {
@@ -3036,19 +2978,14 @@ impl WindowSelectionState {
                 self.cursor = Some(endpoint);
             }
         }
-        if window.is_none() {
-            self.update_participant_auto_scroll(position, cx);
-        }
         self.publish_snapshots(cx);
     }
 
-    /// The participant under `position`, or the nearest one before it. With
-    /// `within`, only participants in that containment count.
+    /// The participant under `position`, or the nearest one before it.
     fn endpoint(
         &mut self,
         position: Point<Pixels>,
         window: Option<&Window>,
-        within: Option<&Containment>,
         cx: &App,
     ) -> SelectionEndpoint {
         self.prune_dead_participants();
@@ -3058,7 +2995,6 @@ impl WindowSelectionState {
 
         for registration in self.participants.borrow().values() {
             if registration.registration.scope != self.active_scope
-                || within.is_some_and(|within| registration.registration.containment != *within)
                 || registration.participant.upgrade().is_none()
             {
                 continue;
@@ -3217,9 +3153,6 @@ impl WindowSelectionState {
         let Some(cursor_registration) = self.participants.borrow().get(&cursor).cloned() else {
             return false;
         };
-        if registration.registration.containment != anchor_registration.registration.containment {
-            return false;
-        }
         let start = anchor_registration
             .document_order
             .min(cursor_registration.document_order);
@@ -3243,13 +3176,6 @@ impl WindowSelectionState {
         let Some((_, registration)) = self.anchor_registration() else {
             return;
         };
-        // Exactly one writer per drag: a participant that scrolls its own
-        // content is notified directly; anything else gets a synthetic wheel.
-        if registration.self_scroll {
-            self.auto_scroll.stop();
-            self.update_participant_auto_scroll(position, cx);
-            return;
-        }
         // Keeps the synthesized wheel event hit-testing inside the viewport.
         const HIT_TEST_INSET: Pixels = px(1.);
         // No text is hidden in either direction, or the viewport leaves an
@@ -3257,7 +3183,7 @@ impl WindowSelectionState {
         let Some(visible_bounds) = self.auto_scroll_viewport(&registration).filter(|bounds| {
             bounds.size.width >= HIT_TEST_INSET * 2. && bounds.size.height >= HIT_TEST_INSET * 2.
         }) else {
-            self.stop_anchor_auto_scroll(cx);
+            self.auto_scroll.stop();
             return;
         };
         let delta = AutoScroll::compute_delta(position.y, visible_bounds);
@@ -3328,9 +3254,7 @@ impl WindowSelectionState {
         let mut bottom = None::<Pixels>;
         for participant in self.participants.borrow().values() {
             let registration = &participant.registration;
-            if registration.scope != self.active_scope
-                || registration.containment != anchor.containment
-            {
+            if registration.scope != self.active_scope {
                 continue;
             }
             let mask = registration.hitbox.content_mask.bounds;
@@ -3349,31 +3273,6 @@ impl WindowSelectionState {
             point(anchor_mask.left(), top.unwrap_or(-NO_EDGE)),
             point(anchor_mask.right(), bottom.unwrap_or(NO_EDGE)),
         ))
-    }
-
-    /// Drives the anchor participant's own scrolling, measured against the
-    /// visible portion of the participant's element bounds.
-    fn update_participant_auto_scroll(&self, position: Point<Pixels>, cx: &mut App) {
-        let Some((participant, registration)) = self.anchor_registration() else {
-            return;
-        };
-        let visible_bounds = registration
-            .bounds
-            .intersect(&registration.hitbox.content_mask.bounds);
-        let delta = if visible_bounds.size.width > px(0.) && visible_bounds.size.height > px(0.) {
-            AutoScroll::compute_delta(position.y, visible_bounds)
-        } else {
-            None
-        };
-        participant.update(cx, |state, cx| state.set_auto_scroll(delta, cx));
-    }
-
-    fn stop_anchor_auto_scroll(&mut self, cx: &mut App) {
-        self.auto_scroll.stop();
-        let Some(participant) = self.anchor_participant() else {
-            return;
-        };
-        participant.update(cx, |state, cx| state.set_auto_scroll(None, cx));
     }
 
     /// The live participant owning the anchor of the current gesture.
@@ -3399,56 +3298,6 @@ impl WindowSelectionState {
         Some((participant, registration.registration))
     }
 
-    /// The containment of the participant `endpoint` lies in, `None` when no
-    /// participant registered this frame holds it.
-    fn containment_of(&self, endpoint: &SelectionEndpoint) -> Option<Containment> {
-        let id = endpoint.entity_id()?;
-        let participants = self.participants.borrow();
-        Some(participants.get(&id)?.registration.containment.clone())
-    }
-
-    /// Where a press at `position` anchors, and the containment its drag
-    /// stays in. A press on a participant takes that participant's
-    /// containment, even where its text overflows the marked element. One
-    /// on blank space takes the innermost marked element under it, so the
-    /// fallback to a nearby participant never crosses into another region.
-    fn press_endpoint(
-        &mut self,
-        position: Point<Pixels>,
-        window: Option<&Window>,
-        cx: &App,
-    ) -> (SelectionEndpoint, Containment) {
-        let hit = self.endpoint(position, window, None, cx);
-        if self.containment_regions.is_empty() {
-            return (hit, None);
-        }
-        if hit.inside
-            && let Some(containment) = self.containment_of(&hit)
-        {
-            return (hit, containment);
-        }
-        let containment = self.containment_at(position, window);
-        let endpoint = self.endpoint(position, window, Some(&containment), cx);
-        (endpoint, containment)
-    }
-
-    /// The innermost element marked with
-    /// [`crate::ElementExt::contain_text_selection`] at `position`, `None`
-    /// outside every one. Without a window, by bounds alone (tests).
-    fn containment_at(&self, position: Point<Pixels>, window: Option<&Window>) -> Containment {
-        if self.containment_regions.is_empty() {
-            return None;
-        }
-        self.containment_regions
-            .iter()
-            .filter(|(_, region)| {
-                region.hitbox.bounds.contains(&position)
-                    && window.is_none_or(|window| region.hitbox.is_hovered_at(position, window))
-            })
-            .max_by_key(|(_, region)| (region.depth, region.drawn))
-            .map(|(id, _)| id.clone())
-    }
-
     fn prune_dead_participants(&mut self) {
         self.participants
             .get_mut()
@@ -3468,34 +3317,12 @@ struct PendingTextSelectionScopes(HashMap<gpui::WindowId, TextSelectionScopeId>)
 
 impl Global for PendingTextSelectionScopes {}
 
-/// The element marked with [`crate::ElementExt::contain_text_selection`] that
-/// a participant was painted in, `None` outside any.
-type Containment = Option<GlobalElementId>;
-
-/// Where an element marked with [`crate::ElementExt::contain_text_selection`]
-/// was last drawn.
-struct ContainmentRegion {
-    hitbox: Hitbox,
-    /// How many such elements enclose it.
-    depth: usize,
-    /// When it was drawn: of two overlapping regions at the same depth, the
-    /// later is on top.
-    drawn: u64,
-}
-
-/// What an element marks the participants painted inside it with.
-#[derive(Clone)]
-enum TextSelectionMark {
-    Scope(TextSelectionScopeId),
-    Containment(GlobalElementId),
-}
-
 #[derive(Default)]
-struct TextSelectionScopeStacks(HashMap<gpui::WindowId, Vec<TextSelectionMark>>);
+struct TextSelectionScopeStacks(HashMap<gpui::WindowId, Vec<TextSelectionScopeId>>);
 
 impl Global for TextSelectionScopeStacks {}
 
-fn push_text_selection_mark(window_id: gpui::WindowId, mark: TextSelectionMark, cx: &mut App) {
+fn push_text_selection_scope(window_id: gpui::WindowId, scope: TextSelectionScopeId, cx: &mut App) {
     if !cx.has_global::<TextSelectionScopeStacks>() {
         cx.set_global(TextSelectionScopeStacks::default());
     }
@@ -3503,10 +3330,10 @@ fn push_text_selection_mark(window_id: gpui::WindowId, mark: TextSelectionMark, 
         .0
         .entry(window_id)
         .or_default()
-        .push(mark);
+        .push(scope);
 }
 
-fn pop_text_selection_mark(window_id: gpui::WindowId, cx: &mut App) {
+fn pop_text_selection_scope(window_id: gpui::WindowId, cx: &mut App) {
     let stacks = &mut cx.global_mut::<TextSelectionScopeStacks>().0;
     let remove_stack = stacks.get_mut(&window_id).is_some_and(|stack| {
         stack.pop();
@@ -3526,44 +3353,7 @@ fn current_text_selection_scope(
             cx.global::<TextSelectionScopeStacks>()
                 .0
                 .get(&window_id)
-                .and_then(|stack| {
-                    stack.iter().rev().find_map(|mark| match mark {
-                        TextSelectionMark::Scope(scope) => Some(*scope),
-                        TextSelectionMark::Containment(_) => None,
-                    })
-                })
-        })
-        .flatten()
-}
-
-/// How many elements marked with [`crate::ElementExt::contain_text_selection`]
-/// enclose the element being drawn.
-fn text_selection_containment_depth(window_id: gpui::WindowId, cx: &App) -> usize {
-    cx.try_global::<TextSelectionScopeStacks>()
-        .and_then(|stacks| stacks.0.get(&window_id))
-        .map_or(0, |stack| {
-            stack
-                .iter()
-                .filter(|mark| matches!(mark, TextSelectionMark::Containment(_)))
-                .count()
-        })
-}
-
-fn current_text_selection_containment(
-    window_id: gpui::WindowId,
-    cx: &App,
-) -> Option<GlobalElementId> {
-    cx.has_global::<TextSelectionScopeStacks>()
-        .then(|| {
-            cx.global::<TextSelectionScopeStacks>()
-                .0
-                .get(&window_id)
-                .and_then(|stack| {
-                    stack.iter().rev().find_map(|mark| match mark {
-                        TextSelectionMark::Containment(id) => Some(id.clone()),
-                        TextSelectionMark::Scope(_) => None,
-                    })
-                })
+                .and_then(|stack| stack.last().copied())
         })
         .flatten()
 }
@@ -3574,18 +3364,9 @@ fn with_text_selection_scope<T>(
     cx: &mut App,
     callback: impl FnOnce(&mut App) -> T,
 ) -> T {
-    with_text_selection_mark(window_id, TextSelectionMark::Scope(scope), cx, callback)
-}
-
-fn with_text_selection_mark<T>(
-    window_id: gpui::WindowId,
-    mark: TextSelectionMark,
-    cx: &mut App,
-    callback: impl FnOnce(&mut App) -> T,
-) -> T {
-    push_text_selection_mark(window_id, mark, cx);
+    push_text_selection_scope(window_id, scope, cx);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(cx)));
-    pop_text_selection_mark(window_id, cx);
+    pop_text_selection_scope(window_id, cx);
     match result {
         Ok(result) => result,
         Err(payload) => std::panic::resume_unwind(payload),
@@ -3596,25 +3377,6 @@ fn with_text_selection_mark<T>(
 pub struct TextSelection;
 
 impl TextSelection {
-    /// Returns whether `position` hits selectable text in the active scope.
-    ///
-    /// Uses the current frame's registered text geometry and hitboxes without
-    /// starting or changing a selection. Blank space and text outside the active
-    /// selection scope do not match. A containing control can yield a long press
-    /// to the window's text selection before claiming the gesture itself.
-    /// Call during pointer dispatch with the event's position, so the hitboxes
-    /// reflect the point being queried. Touch-selection controls and the
-    /// elements marked with [`crate::ElementExt::keep_text_selection`] do not
-    /// match.
-    pub fn is_selectable_at(position: Point<Pixels>, window: &Window, cx: &mut App) -> bool {
-        live_text_selection_state(window, cx).is_some_and(|state| {
-            state.update(cx, |state, cx| {
-                !state.keeps_selection_at(position, window)
-                    && state.endpoint(position, Some(window), None, cx).inside_text
-            })
-        })
-    }
-
     /// Returns the currently selected text in logical document order.
     pub fn selected_text(window: &mut Window, cx: &mut App) -> String {
         let Some(state) = live_text_selection_state(window, cx) else {
@@ -3626,6 +3388,7 @@ impl TextSelection {
 
     /// Returns whether the window has a geometry selection or any participant
     /// has an active participant-local selection such as select-all.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_selection(window: &mut Window, cx: &mut App) -> bool {
         live_text_selection_state(window, cx).is_some_and(|state| state.read(cx).has_selection(cx))
     }
@@ -3697,37 +3460,6 @@ impl TextSelection {
         }
     }
 
-    /// Starts dragging one end of the touch selection from `finger`. The other
-    /// end stays; the menu closes until [`Self::end_edge_drag`].
-    pub fn begin_edge_drag(
-        edge: SelectionEdge,
-        finger: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if let Some(state) = live_text_selection_state(window, cx) {
-            state.update(cx, |state, cx| {
-                state.begin_edge_drag(edge, finger, window, cx)
-            });
-            WindowSelectionState::resolve_content_keys(&state, cx);
-        }
-    }
-
-    /// Moves the dragged end to the text under `finger`.
-    pub fn update_edge_drag(finger: Point<Pixels>, window: &mut Window, cx: &mut App) {
-        if let Some(state) = live_text_selection_state(window, cx) {
-            state.update(cx, |state, cx| state.update_edge_drag(finger, window, cx));
-            WindowSelectionState::resolve_content_keys(&state, cx);
-        }
-    }
-
-    /// Ends the handle drag and reopens the edit menu over the result.
-    pub fn end_edge_drag(window: &mut Window, cx: &mut App) {
-        if let Some(state) = live_text_selection_state(window, cx) {
-            state.update(cx, |state, cx| state.end_edge_drag(cx));
-        }
-    }
-
     /// Activates the opaque selection scope for this window.
     pub fn activate_scope(scope: TextSelectionScopeId, window: &mut Window, cx: &mut App) {
         let Some(state) = WindowSelectionState::existing(window, cx) else {
@@ -3744,6 +3476,40 @@ impl TextSelection {
         }
         let handlers = state.update(cx, |state, cx| state.set_active_scope_state(scope, cx));
         dispatch_clear_handlers(handlers, cx);
+    }
+
+    /// Starts dragging one end of the touch selection from `finger`. The other
+    /// end stays; the menu closes until [`Self::end_edge_drag`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn begin_edge_drag(
+        edge: SelectionEdge,
+        finger: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(state) = live_text_selection_state(window, cx) {
+            state.update(cx, |state, cx| {
+                state.begin_edge_drag(edge, finger, window, cx)
+            });
+            WindowSelectionState::resolve_content_keys(&state, cx);
+        }
+    }
+
+    /// Moves the dragged end to the text under `finger`.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn update_edge_drag(finger: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(state) = live_text_selection_state(window, cx) {
+            state.update(cx, |state, cx| state.update_edge_drag(finger, window, cx));
+            WindowSelectionState::resolve_content_keys(&state, cx);
+        }
+    }
+
+    /// Ends the handle drag and reopens the edit menu over the result.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn end_edge_drag(window: &mut Window, cx: &mut App) {
+        if let Some(state) = live_text_selection_state(window, cx) {
+            state.update(cx, |state, cx| state.end_edge_drag(cx));
+        }
     }
 }
 
@@ -3829,112 +3595,6 @@ pub(crate) fn text_selection_scope(
     TextSelectionScopeMarker {
         scope,
         element: element.into_element(),
-    }
-}
-
-pub(crate) fn contain_text_selection(id: ElementId, element: impl IntoElement) -> impl IntoElement {
-    TextSelectionContainment {
-        id,
-        element: element.into_any_element(),
-    }
-}
-
-/// Keeps a selection that starts in its subtree inside it, and one that starts
-/// outside out of it. Its global id tells the subtrees apart from frame to
-/// frame; its hitbox tells which one a press on blank space is in.
-struct TextSelectionContainment {
-    id: ElementId,
-    element: AnyElement,
-}
-
-impl Element for TextSelectionContainment {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        Some(self.id.clone())
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        let layout_id = self.with_mark(id, window, cx, |element, window, cx| {
-            element.request_layout(window, cx)
-        });
-        (layout_id, ())
-    }
-
-    fn prepaint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        let window_id = window.window_handle().window_id();
-        let depth = text_selection_containment_depth(window_id, cx);
-        self.with_mark(id, window, cx, |element, window, cx| {
-            element.prepaint(window, cx)
-        });
-        // Above its children, so that one which occludes the content under
-        // it does not hide the region; `Normal`, so that they are still
-        // hovered and clicked. An overlay drawn later still covers it.
-        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        if let (Some(id), Some(state)) = (id, WindowSelectionState::existing(window, cx)) {
-            state.update(cx, |state, _| {
-                state.containment_draws += 1;
-                let region = ContainmentRegion {
-                    hitbox,
-                    depth,
-                    drawn: state.containment_draws,
-                };
-                state.containment_regions.insert(id.clone(), region);
-            });
-        }
-    }
-
-    fn paint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.with_mark(id, window, cx, |element, window, cx| {
-            element.paint(window, cx)
-        });
-    }
-}
-
-impl TextSelectionContainment {
-    fn with_mark<T>(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        window: &mut Window,
-        cx: &mut App,
-        callback: impl FnOnce(&mut AnyElement, &mut Window, &mut App) -> T,
-    ) -> T {
-        let id = id
-            .expect("contain_text_selection has an element id")
-            .clone();
-        let window_id = window.window_handle().window_id();
-        let element = &mut self.element;
-        with_text_selection_mark(window_id, TextSelectionMark::Containment(id), cx, |cx| {
-            callback(element, window, cx)
-        })
     }
 }
 
@@ -4172,21 +3832,6 @@ fn schedule_selection_frame(
             if state.read(cx).touch_edges_moved.replace(false) {
                 state.update(cx, |state, cx| state.touch_changed(cx));
             }
-            // Direct participant scrolling produces no wheel event. Refresh
-            // the held cursor after paint registers the new scroll geometry.
-            if state.read(cx).refresh_held_cursor.replace(false) && state.read(cx).is_selecting {
-                state.update(cx, |state, cx| {
-                    // A handle drag holds the finger off the text; keep the
-                    // same offset, or the cursor would hop between the two.
-                    let position = window.mouse_position();
-                    let position = state
-                        .touch
-                        .drag
-                        .map_or(position, |drag| drag.text_position(position));
-                    state.update_in_window(position, window, cx);
-                });
-                WindowSelectionState::resolve_content_keys(&state, cx);
-            }
         });
     }
 }
@@ -4292,7 +3937,7 @@ fn paint_text_selection(state: &Entity<WindowSelectionState>, window: &mut Windo
                     .keeps_selection_at(event.start_position, window)
                 || !state.update(cx, |state, cx| {
                     state
-                        .endpoint(event.start_position, Some(window), None, cx)
+                        .endpoint(event.start_position, Some(window), cx)
                         .inside_text
                 })
             {
@@ -5844,52 +5489,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn clear_or_unmount_stops_auto_scroll_before_discarding_the_anchor(cx: &mut TestAppContext) {
-        for unmount in [false, true] {
-            let commands = Rc::new(RefCell::new(Vec::new()));
-            let observed = commands.clone();
-            let (mut selection_state, participant) = cx.update(|cx| {
-                let selection_state = WindowSelectionState::default();
-                let participant = FakeParticipant::new("scroll", cx);
-                participant
-                    .selection
-                    .subscribe(
-                        move |event, _| {
-                            if let TextSelectionEvent::AutoScroll(delta) = event {
-                                observed.borrow_mut().push(*delta);
-                            }
-                        },
-                        cx,
-                    )
-                    .detach();
-                (selection_state, participant)
-            });
-            cx.run_until_parked();
-            cx.update(|cx| {
-                participant.register(
-                    &mut selection_state,
-                    0.,
-                    TextSelectionScopeId::default(),
-                    0,
-                    cx,
-                );
-
-                selection_state.begin(point(px(1.), px(1.)), false, cx);
-                selection_state.update(point(px(1.), px(25.)), cx);
-                if unmount {
-                    selection_state.finish_frame(cx);
-                    selection_state.finish_frame(cx);
-                } else {
-                    selection_state.clear(cx);
-                }
-            });
-            cx.run_until_parked();
-            assert!(commands.borrow().iter().any(Option::is_some));
-            assert_eq!(commands.borrow().last(), Some(&None));
-        }
-    }
-
-    #[gpui::test]
     fn drag_auto_scroll_stops_when_the_content_mask_collapses(cx: &mut TestAppContext) {
         let window = cx.add_window(|_, cx| WindowSelectionView {
             selection: TextSelectionHandle::new("unused", cx),
@@ -6154,7 +5753,6 @@ mod tests {
     struct RetainedSelectionText {
         text: Entity<crate::text::TextViewState>,
         renders: Rc<Cell<usize>>,
-        scrollable: bool,
     }
 
     impl RetainedSelectionText {
@@ -6163,7 +5761,6 @@ mod tests {
             cx.new(|_| Self {
                 text,
                 renders: Rc::new(Cell::new(0)),
-                scrollable: false,
             })
         }
     }
@@ -6174,7 +5771,7 @@ mod tests {
             div()
                 .w(px(240.))
                 .h(px(32.))
-                .child(crate::text::TextView::new(&self.text).scrollable(self.scrollable))
+                .child(crate::text::TextView::new(&self.text))
         }
     }
 
@@ -6369,69 +5966,6 @@ mod tests {
                 );
             });
         }
-    }
-
-    #[gpui::test]
-    fn scrolling_selected_text_does_not_rebuild_unrelated_document_order(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (root, cx) = cx.add_window_view(|_, cx| {
-            let scrolling = RetainedSelectionText::new("alpha\n\nbravo\n\ncharlie\n\ndelta", cx);
-            scrolling.update(cx, |text, _| text.scrollable = true);
-            RetainedSelectionRoot {
-                texts: vec![scrolling, RetainedSelectionText::new("unrelated", cx)],
-            }
-        });
-        draw_selection_frame(cx);
-        draw_selection_frame(cx);
-        assert_eq!(select_retained_texts(0, false, cx).trim(), "alpha");
-        draw_selection_frame(cx);
-        draw_selection_frame(cx);
-        let unrelated = root.read_with(cx, |root, cx| root.texts[1].read(cx).renders.clone());
-        let before = unrelated.get();
-        let previous_offset = cx.update(|window, cx| {
-            let state = WindowSelectionState::existing(window, cx).unwrap();
-            let registration = state
-                .read(cx)
-                .participants
-                .borrow()
-                .values()
-                .find(|participant| participant.registration.self_scroll)
-                .unwrap()
-                .registration
-                .clone();
-            let offset = registration.scroll_offset;
-            window.dispatch_event(
-                gpui::PlatformInput::Scroll(ScrollEvent {
-                    position: registration.bounds.center(),
-                    delta: ScrollDelta::Pixels(point(px(0.), px(-20.))),
-                    touch_phase: TouchPhase::Moved,
-                    ..Default::default()
-                }),
-                cx,
-            );
-            offset
-        });
-        for _ in 0..3 {
-            draw_selection_frame(cx);
-        }
-        cx.update(|window, cx| {
-            let state = WindowSelectionState::existing(window, cx).unwrap();
-            let participants = state.read(cx).participants.borrow();
-            let scrolling = participants
-                .values()
-                .find(|participant| participant.registration.self_scroll)
-                .unwrap();
-            assert_ne!(
-                scrolling.registration.scroll_offset, previous_offset,
-                "the content must actually scroll"
-            );
-            assert!(!state.read(cx).refresh_held_cursor.get());
-        });
-        assert_eq!(
-            unrelated.get(),
-            before,
-            "a content scroll must not request a full order rebuild"
-        );
     }
 
     #[gpui::test]
@@ -7025,81 +6559,6 @@ mod tests {
         }
     }
 
-    /// Two texts contained together, then one contained on its own.
-    struct ContainedTextsView;
-
-    impl Render for ContainedTextsView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let text = |ix: usize, text: &'static str| {
-                crate::SelectableText::new(("text", ix), text).document_order(ix as u64)
-            };
-            div().size_full().child(TextSelectionLayer).child(
-                div()
-                    .w(px(400.))
-                    .child(
-                        div()
-                            .child(text(0, "alpha"))
-                            .child(text(1, "beta"))
-                            .contain_text_selection("first"),
-                    )
-                    .child(
-                        div()
-                            .child(text(2, "gamma"))
-                            .contain_text_selection("second"),
-                    ),
-            )
-        }
-    }
-
-    #[gpui::test]
-    fn a_drag_stays_in_the_element_containing_its_start(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| ContainedTextsView);
-        painted_selection(cx);
-
-        press_at("alpha", 0, 1, false, cx);
-        assert_eq!(drag_to("beta", 2, cx), "alpha\nbe");
-        assert_eq!(drag_to("gamma", 3, cx), "alpha\nbeta");
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "alpha\nbeta");
-
-        press_at("gamma", 3, 1, false, cx);
-        assert_eq!(drag_to("alpha", 0, cx), "gam");
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "gam");
-    }
-
-    /// Two contained panes side by side, the left text lower than the right,
-    /// the right one's content occluding what is under it.
-    struct SideBySidePanesView;
-
-    impl Render for SideBySidePanesView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let text = |ix: usize, text: &'static str| {
-                crate::SelectableText::new(("text", ix), text).document_order(ix as u64)
-            };
-            div().size_full().child(TextSelectionLayer).child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .child(
-                        div()
-                            .w(px(200.))
-                            .h(px(200.))
-                            .pt(px(40.))
-                            .child(text(0, "left pane"))
-                            .contain_text_selection("left"),
-                    )
-                    .child(
-                        div()
-                            .w(px(200.))
-                            .h(px(200.))
-                            .child(div().size_full().occlude().child(text(1, "right pane")))
-                            .contain_text_selection("right"),
-                    ),
-            )
-        }
-    }
-
     fn press_at_point(position: Point<Pixels>, cx: &mut gpui::VisualTestContext) {
         cx.simulate_event(MouseDownEvent {
             position,
@@ -7108,161 +6567,6 @@ mod tests {
             click_count: 1,
             first_mouse: false,
         });
-    }
-
-    #[gpui::test]
-    fn a_blank_press_in_a_contained_element_stays_in_it(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| SideBySidePanesView);
-        painted_selection(cx);
-
-        // Below the right pane's text: anchored at its end, not at the
-        // left pane's text, whose top is the nearest above the press.
-        press_at_point(point(px(300.), px(150.)), cx);
-        assert_eq!(drag_to("right pane", 3, cx), "ht pane");
-        assert_eq!(drag_to("left pane", 3, cx), "");
-        release(1, cx);
-
-        // Beside the left pane's text, above it.
-        press_at_point(point(px(150.), px(10.)), cx);
-        assert_eq!(drag_to("left pane", 4, cx), "left");
-        assert_eq!(drag_to("right pane", 3, cx), "");
-        release(1, cx);
-    }
-
-    #[gpui::test]
-    fn a_shift_click_after_a_double_click_stays_out_of_other_panes(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| SideBySidePanesView);
-        painted_selection(cx);
-
-        press_at("left pane", 1, 2, false, cx);
-        release(2, cx);
-        assert_eq!(painted_selection(cx), "left");
-
-        press_at("right pane", 7, 1, true, cx);
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "");
-    }
-
-    /// Uncontained text around a contained element.
-    struct TextAroundContainedView;
-
-    impl Render for TextAroundContainedView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let text = |ix: usize, text: &'static str| {
-                crate::SelectableText::new(("text", ix), text).document_order(ix as u64)
-            };
-            div().size_full().child(TextSelectionLayer).child(
-                div()
-                    .w(px(400.))
-                    .child(text(0, "before"))
-                    .child(
-                        div()
-                            .pb(px(40.))
-                            .child(text(1, "inside"))
-                            .contain_text_selection("contained"),
-                    )
-                    .child(div().h(px(40.)))
-                    .child(text(2, "after")),
-            )
-        }
-    }
-
-    #[gpui::test]
-    fn a_drag_from_outside_never_reaches_contained_text(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| TextAroundContainedView);
-        painted_selection(cx);
-
-        press_at("before", 0, 1, false, cx);
-        assert_eq!(drag_to("inside", 3, cx), "before");
-        assert_eq!(drag_to("after", 3, cx), "before\naft");
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "before\naft");
-
-        // On the uncontained blank space between the contained element and
-        // `after`: anchored at the end of `before`, the uncontained text
-        // above, not in the contained text right above the press.
-        let gap = cx.update(|window, cx| {
-            let after = painted_position("after", 0, window, cx);
-            point(after.x, after.y - px(20.))
-        });
-        press_at_point(gap, cx);
-        assert_eq!(drag_to("inside", 3, cx), "");
-        assert_eq!(drag_to("after", 3, cx), "aft");
-        release(1, cx);
-
-        // From the contained text, a drag never leaves it.
-        press_at("inside", 0, 1, false, cx);
-        assert_eq!(drag_to("after", 3, cx), "inside");
-        // Above it, the cursor goes to its start.
-        assert_eq!(drag_to("before", 2, cx), "");
-        release(1, cx);
-    }
-
-    #[gpui::test]
-    fn a_shift_click_in_another_contained_element_starts_over(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| ContainedTextsView);
-        painted_selection(cx);
-
-        press_at("alpha", 0, 1, false, cx);
-        release(1, cx);
-        press_at("beta", 2, 1, true, cx);
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "alpha\nbe");
-
-        press_at("gamma", 3, 1, true, cx);
-        assert_eq!(painted_selection(cx), "");
-        assert_eq!(drag_to("gamma", 1, cx), "am");
-        release(1, cx);
-        assert_eq!(painted_selection(cx), "am");
-    }
-
-    /// A contained element inside another.
-    struct NestedContainedView;
-
-    impl Render for NestedContainedView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let text = |ix: usize, text: &'static str| {
-                crate::SelectableText::new(("text", ix), text).document_order(ix as u64)
-            };
-            div().size_full().child(TextSelectionLayer).child(
-                div()
-                    .w(px(400.))
-                    .child(text(0, "outer one"))
-                    .child(
-                        div()
-                            .pb(px(40.))
-                            .child(text(1, "inner"))
-                            .contain_text_selection("inner"),
-                    )
-                    .child(text(2, "outer two"))
-                    .contain_text_selection("outer"),
-            )
-        }
-    }
-
-    #[gpui::test]
-    fn nested_contained_elements_keep_their_own_text(cx: &mut TestAppContext) {
-        let (_, cx) = cx.add_window_view(|_, _| NestedContainedView);
-        painted_selection(cx);
-
-        // The inner element's text is left out of a selection across it.
-        press_at("outer one", 0, 1, false, cx);
-        assert_eq!(drag_to("outer two", 3, cx), "outer one\nout");
-        release(1, cx);
-
-        press_at("inner", 0, 1, false, cx);
-        assert_eq!(drag_to("outer two", 3, cx), "inner");
-        release(1, cx);
-
-        // Blank space in the inner element, below its text.
-        let blank = cx.update(|window, cx| {
-            let inner = painted_position("inner", 2, window, cx);
-            point(inner.x, inner.y + px(25.))
-        });
-        press_at_point(blank, cx);
-        assert_eq!(drag_to("inner", 2, cx), "ner");
-        assert_eq!(drag_to("outer one", 0, cx), "inner");
-        release(1, cx);
     }
 
     /// The middle of the character at `index` of `text`, as it was painted.

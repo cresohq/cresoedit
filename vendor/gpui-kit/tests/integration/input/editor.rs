@@ -15,15 +15,14 @@ use crate::common;
 
 struct EditorFixture {
     state: Entity<EditorState>,
-    readonly: bool,
 }
 
 impl Render for EditorFixture {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             .p_4()
-            .child(Editor::new(&self.state).readonly(self.readonly).size_full())
+            .child(Editor::new(&self.state).size_full())
     }
 }
 
@@ -32,19 +31,9 @@ fn editor(
     language: &'static str,
     value: &'static str,
 ) -> (WindowHandle<gpui_kit::base::Root>, Entity<EditorState>) {
-    editor_with_readonly(cx, language, value, false)
-}
-
-fn editor_with_readonly(
-    cx: &mut TestAppContext,
-    language: &'static str,
-    value: &'static str,
-    readonly: bool,
-) -> (WindowHandle<gpui_kit::base::Root>, Entity<EditorState>) {
     cx.update(gpui_kit::init);
     let (handle, view) = common::open_window(cx, Some(size(px(800.), px(480.))), |window, cx| {
         cx.new(|cx| EditorFixture {
-            readonly,
             state: cx.new(|cx| {
                 EditorState::new(window, cx)
                     .language(language)
@@ -239,33 +228,6 @@ fn tab_and_shift_tab_preserve_multiline_selection_and_undo(cx: &mut TestAppConte
         window.press("secondary-z", cx);
         assert_eq!(state.read(cx).value(), "one\n  two");
         assert_eq!(state.read(cx).selected_range(), 0..9);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn readonly_editor_rejects_indentation_and_keeps_multiline_text_copyable(cx: &mut TestAppContext) {
-    let value = "  one\n    中🦀";
-    let (handle, state) = editor_with_readonly(cx, "rust", value, true);
-    cx.update_window(handle.into(), |_, window, cx| {
-        for key in ["tab", "shift-tab"] {
-            window.click(("input", state.entity_id()), cx);
-            window.press("secondary-a", cx);
-            window.press(key, cx);
-            assert_eq!(state.read(cx).value(), value, "read-only {key}");
-            assert_eq!(state.read(cx).selected_range(), 0..value.len());
-            assert_eq!(
-                window.find(("input", state.entity_id())).value(),
-                Some(value)
-            );
-        }
-        window.click(("input", state.entity_id()), cx);
-        window.press("secondary-a", cx);
-        window.press("secondary-c", cx);
-        assert_eq!(
-            cx.read_from_clipboard().unwrap().text().as_deref(),
-            Some(value)
-        );
     })
     .unwrap();
 }
@@ -511,7 +473,6 @@ fn custom_search_editor(
     cx.update(gpui_kit::init);
     let (handle, view) = common::open_window(cx, Some(size(px(800.), px(480.))), |window, cx| {
         cx.new(|cx| EditorFixture {
-            readonly: false,
             state: cx.new(|cx| EditorState::new(window, cx).default_value(value.clone())),
         })
     });
@@ -889,49 +850,6 @@ fn multicursor_paste_broadcasts_when_clipboard_line_count_differs(cx: &mut TestA
         assert_eq!(state.read(cx).value(), "ab\ncd\nef");
         window.input("!", cx);
         assert_eq!(state.read(cx).value(), "a!b\nc!d\ne!f");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn readonly_editor_rejects_native_mutations_and_keeps_search_available(cx: &mut TestAppContext) {
-    let value = "alpha\nbeta";
-    let (handle, state) = editor_with_readonly(cx, "plaintext", value, true);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click(("input", state.entity_id()), cx);
-        window.press("secondary-a", cx);
-        cx.write_to_clipboard(ClipboardItem::new_string("replacement".into()));
-        window.input("ignored", cx);
-        assert_eq!(state.read(cx).value(), value);
-        for key in [
-            "backspace",
-            "delete",
-            "enter",
-            "secondary-v",
-            "secondary-x",
-            "secondary-]",
-            "secondary-[",
-            "secondary-z",
-            redo_shortcut(),
-        ] {
-            window.press(key, cx);
-            assert_eq!(state.read(cx).value(), value, "readonly {key}");
-            assert_eq!(
-                state.read(cx).selected_range(),
-                0..value.len(),
-                "readonly {key}"
-            );
-        }
-        window.press("left", cx);
-        window.press("down", cx);
-        assert_eq!(state.read(cx).cursor(), 6);
-        state.update(cx, |state, cx| {
-            state.set_search_query("beta", true, cx);
-            assert!(!state.replace_current_search_match("ignored", window, cx));
-            assert_eq!(state.replace_all_search_matches("ignored", window, cx), 0);
-        });
-        assert_eq!(matched_ranges(&state, cx), [6..10]);
-        assert_eq!(state.read(cx).value(), value);
     })
     .unwrap();
 }

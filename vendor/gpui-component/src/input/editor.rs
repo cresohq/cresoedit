@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, DefiniteLength, Entity, IntoElement, RenderOnce, SharedString, StyleRefinement, Styled,
-    Window, prelude::FluentBuilder as _, relative,
+    App, Entity, IntoElement, RenderOnce, StyleRefinement, Styled, Window,
+    prelude::FluentBuilder as _, relative,
 };
 
-use super::{EditorState, GutterStyle, Input};
+use super::{EditorState, Input};
 use crate::native_menu::NativeMenu;
-use crate::{ActiveTheme as _, RoleOverride, Sizable, Size, StyledExt as _};
+use crate::{ActiveTheme as _, Sizable, Size, StyledExt as _};
 
 /// A code editor takes its rows from the font, so that a smaller or larger
 /// font keeps its leading in proportion.
@@ -17,104 +17,29 @@ const EDITOR_LINE_HEIGHT: f32 = 1.5;
 #[derive(IntoElement)]
 pub struct Editor {
     state: Entity<EditorState>,
-    gutter_style: GutterStyle,
     style: StyleRefinement,
     size: Size,
-    height: Option<DefiniteLength>,
-    appearance: bool,
     bordered: bool,
-    disabled: bool,
-    readonly: bool,
-    tab_index: isize,
-    role: RoleOverride,
-    aria_label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
 
     /// An optional context menu builder to allow a custom context menu.
     ///
     /// If set, this overrides the built-in context menu.
     context_menu_builder: Option<Rc<dyn Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu>>,
-
-    paste_handler: Option<Rc<dyn Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool>>,
 }
 
 impl Editor {
     pub fn new(state: &Entity<EditorState>) -> Self {
         Self {
             state: state.clone(),
-            gutter_style: GutterStyle::default(),
             style: StyleRefinement::default(),
             size: Size::default(),
-            height: None,
-            appearance: true,
             bordered: true,
-            disabled: false,
-            readonly: false,
-            tab_index: 0,
-            role: RoleOverride::default(),
-            aria_label: None,
-            accessibility_id: None,
             context_menu_builder: None,
-            paste_handler: None,
         }
-    }
-
-    /// Overrides specified line-number properties for this editor.
-    ///
-    /// Omitting this on a later render restores the inherited defaults.
-    pub fn gutter_style(mut self, style: GutterStyle) -> Self {
-        self.gutter_style.apply_overrides(style);
-        self
-    }
-
-    pub fn h(mut self, height: impl Into<DefiniteLength>) -> Self {
-        self.height = Some(height.into());
-        self
-    }
-
-    pub fn appearance(mut self, appearance: bool) -> Self {
-        self.appearance = appearance;
-        self
     }
 
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Set the editor to read-only, default is `false`.
-    ///
-    /// Unlike [`Self::disabled`], a read-only editor keeps the normal appearance
-    /// and still can be focused, selected and copied, it only rejects the changes
-    /// made by the user.
-    pub fn readonly(mut self, readonly: bool) -> Self {
-        self.readonly = readonly;
-        self
-    }
-
-    pub fn tab_index(mut self, index: isize) -> Self {
-        self.tab_index = index;
-        self
-    }
-
-    pub fn role(mut self, role: impl Into<RoleOverride>) -> Self {
-        self.role = role.into();
-        self
-    }
-
-    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.aria_label = Some(label.into());
-        self
-    }
-
-    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -131,19 +56,6 @@ impl Editor {
         f: impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu + 'static,
     ) -> Self {
         self.context_menu_builder = Some(Rc::new(f));
-        self
-    }
-
-    /// Intercept paste payloads (images, files) before the default text insertion.
-    ///
-    /// `true` consumes the paste so nothing is inserted, `false` falls through
-    /// to `clipboard.text()`. Copied files arrive as `ExternalPaths` through
-    /// the same hook.
-    pub fn on_paste(
-        mut self,
-        handler: impl Fn(&gpui::ClipboardItem, &mut Window, &mut App) -> bool + 'static,
-    ) -> Self {
-        self.paste_handler = Some(Rc::new(handler));
         self
     }
 }
@@ -167,7 +79,6 @@ impl Styled for Editor {
 impl RenderOnce for Editor {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         Input::from_state(self.state.clone())
-            .gutter_style(self.gutter_style)
             // Source code wants a monospace font at a code size, and rows that
             // follow that size. These come first so that a text style set on
             // this editor refines over them: `.text_sm()` and `.font_family()`
@@ -176,21 +87,10 @@ impl RenderOnce for Editor {
             .text_size(cx.theme().mono_font_size)
             .line_height(relative(EDITOR_LINE_HEIGHT))
             .with_size(self.size)
-            .appearance(self.appearance)
             .bordered(self.bordered)
             .focus_bordered(false)
-            .disabled(self.disabled)
-            .readonly(self.readonly)
-            .tab_index(self.tab_index)
-            .role(self.role)
-            .when_some(self.height, |this, height| this.h(height))
-            .when_some(self.aria_label, |this, label| this.aria_label(label))
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
             .when_some(self.context_menu_builder, |this, build| {
                 this.context_menu(move |menu, window, cx| build(menu, window, cx))
-            })
-            .when_some(self.paste_handler, |this, handler| {
-                this.on_paste(move |item, window, cx| handler(item, window, cx))
             })
             .refine_style(&self.style)
     }
@@ -204,34 +104,12 @@ mod tests {
     };
     use gpui::{
         AppContext as _, Context, InteractiveElement as _, ParentElement as _, Pixels, Render,
+        SharedString,
         TestAppContext, VisualTestContext, div, px, rems,
     };
 
-    #[gpui::test]
-    fn test_editor_gutter_style_builder(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        cx.add_window_view(|window, cx| {
-            let state = cx.new(|cx| EditorState::new(window, cx));
-            let defaults = GutterStyle::default()
-                .with_gap(px(12.))
-                .with_line_number_color(gpui::rgb(0x808080).into())
-                .with_active_line_number_color(gpui::rgb(0xeeeeee).into())
-                .with_line_number_font_family("Number Font")
-                .with_line_number_font_size(px(12.));
-            let editor = Editor::new(&state)
-                .gutter_style(defaults.clone())
-                .gutter_style(GutterStyle::default().with_gap(px(0.)));
-            assert_eq!(editor.gutter_style, defaults.with_gap(px(0.)));
-            Harness {
-                state,
-                text_size: None,
-            }
-        });
-    }
-
     struct GutterHarness {
         state: Entity<EditorState>,
-        overrides: Option<GutterStyle>,
     }
 
     impl Render for GutterHarness {
@@ -239,88 +117,9 @@ mod tests {
             div().size_full().child(
                 Editor::new(&self.state)
                     .font_family(".SystemUIFont")
-                    .text_size(rems(1.))
-                    .when_some(self.overrides.clone(), |this, style| {
-                        this.gutter_style(style)
-                    }),
+                    .text_size(rems(1.)),
             )
         }
-    }
-
-    #[gpui::test]
-    fn gutter_overrides_and_removal_reach_the_rendered_editor(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (view, cx) = cx.add_window_view(|window, cx| GutterHarness {
-            state: cx.new(|cx| EditorState::new(window, cx).default_value("hello\nworld")),
-            overrides: None,
-        });
-        let state = view.read_with(cx, |view, _| view.state.clone());
-        let measure = |cx: &mut VisualTestContext| {
-            cx.update(|window, cx| {
-                window.refresh();
-                window.draw(cx).clear(cx);
-                let state = state.read(cx);
-                let caret = state
-                    .prepaint_caret_geometry()
-                    .expect("editor must prepaint");
-                (
-                    caret.cursor_bounds().left() - caret.input_bounds().left(),
-                    caret.line_height(),
-                    state.range_to_bounds(&(0..1)).unwrap().size.width,
-                )
-            })
-        };
-        let baseline = measure(cx);
-
-        view.update(cx, |view, cx| {
-            view.overrides = Some(
-                GutterStyle::default()
-                    .with_gap(px(18.))
-                    .with_line_number_font_family(".SystemUIFont")
-                    .with_line_number_font_size(px(16.)),
-            );
-            cx.notify();
-        });
-        let configured = measure(cx);
-        assert_eq!(configured.0 - baseline.0, px(12.));
-        assert_eq!((configured.1, configured.2), (baseline.1, baseline.2));
-
-        view.update(cx, |view, cx| {
-            view.overrides = Some(GutterStyle::default().with_gap(px(0.)));
-            cx.notify();
-        });
-        let overridden = measure(cx);
-        assert_eq!(configured.0 - overridden.0, px(18.));
-
-        view.update(cx, |view, cx| {
-            view.overrides = Some(
-                GutterStyle::default()
-                    .with_gap(px(0.))
-                    .with_line_number_font_size(px(24.)),
-            );
-            cx.notify();
-        });
-        let changed = measure(cx);
-        // Gutter typography must remain independent of the body metrics.
-        assert!(changed.0 > overridden.0);
-        assert_eq!((changed.1, changed.2), (baseline.1, baseline.2));
-
-        view.update(cx, |view, cx| {
-            view.overrides = Some(
-                GutterStyle::default()
-                    .with_gap(px(24.))
-                    .with_line_number_font_size(px(24.)),
-            );
-            cx.notify();
-        });
-        let restored = measure(cx);
-        assert_eq!(restored.0 - changed.0, px(24.));
-
-        view.update(cx, |view, cx| {
-            view.overrides = None;
-            cx.notify();
-        });
-        assert_eq!(measure(cx), baseline);
     }
 
     struct Harness {
@@ -384,11 +183,6 @@ mod tests {
                         .folding(false)
                         .default_value("hello\nworld")
                 }),
-                overrides: Some(
-                    GutterStyle::default()
-                        .with_gap(rems(0.75))
-                        .with_line_number_font_size(rems(0.75)),
-                ),
             });
             view = Some(editor.clone());
             let content = cx.new(|_| ZoomHarness {
@@ -433,7 +227,8 @@ mod tests {
             (16., 1., 24.),
         ] {
             let measured = measure(cx, Some(rem_size));
-            let expected_width = baseline.0 * scale;
+            // The digits scale; the gap before the text stays 6px.
+            let expected_width = (baseline.0 - px(6.)) * scale + px(6.);
             // Shaping and gutter-coordinate subtraction round independently in
             // f32; allow arithmetic roundoff rather than a visible pixel offset.
             let tolerance = measured.0.abs().max(expected_width.abs()) * (4. * f32::EPSILON);
@@ -446,11 +241,6 @@ mod tests {
         assert_eq!(measure(cx, None), baseline);
         let zoomed = measure(cx, Some(24.));
         assert_eq!(measure(cx, None), zoomed);
-        view.read_with(cx, |view, _| {
-            let style = view.overrides.as_ref().unwrap();
-            assert_eq!(style.gap(), Some(rems(0.75).into()));
-            assert_eq!(style.line_number_font_size(), Some(rems(0.75).into()));
-        });
     }
 
     /// The row height the editor laid out with, which follows its font size.
@@ -869,26 +659,5 @@ mod tests {
         on_line_number.extend(defaults.iter().cloned());
         assert_eq!(opened[0], on_line_number);
         assert_eq!(opened[1], defaults);
-    }
-
-    #[gpui::test]
-    fn test_on_paste_builder(cx: &mut TestAppContext) {
-        use gpui::{AppContext as _, Render};
-
-        struct PasteProbe;
-        impl Render for PasteProbe {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div()
-            }
-        }
-
-        cx.update(crate::init);
-        let _ = cx.add_window_view(|window, cx| {
-            let state = cx.new(|cx| EditorState::new(window, cx));
-            assert!(Editor::new(&state).paste_handler.is_none());
-            let editor = Editor::new(&state).on_paste(|_, _, _| true);
-            assert!(editor.paste_handler.is_some());
-            PasteProbe
-        });
     }
 }

@@ -1,8 +1,7 @@
 use crate::{highlighter::HighlightTheme, scroll::ScrollbarMode};
 use gpui::{App, Global, Hsla, IsZero as _, Pixels, SharedString, Window, WindowAppearance, px};
 pub use gpui_base::{
-    ColorTokens, RadiusTokens, SemanticThemeTokens, ShadowTokens, SpacingTokens, TextStyleToken,
-    TypographyTokens,
+    ColorTokens, RadiusTokens, SemanticThemeTokens, TextStyleToken, TypographyTokens,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -431,9 +430,7 @@ impl Theme {
         let mut tokens = SemanticThemeTokens::default();
         tokens.colors = self.color_tokens();
         tokens.radius = self.radius_tokens();
-        tokens.spacing = self.spacing_tokens();
         tokens.typography = self.typography_tokens();
-        tokens.shadow = self.shadow_tokens();
         tokens
     }
 
@@ -447,19 +444,11 @@ impl Theme {
         colors.background = self.background;
         colors.foreground = self.foreground;
         colors.surface = self.popover;
-        colors.surface_foreground = self.popover_foreground;
         colors.primary = self.primary;
-        colors.primary_foreground = self.primary_foreground;
-        colors.secondary = self.secondary;
-        colors.secondary_foreground = self.secondary_foreground;
-        colors.muted = self.muted;
         colors.muted_foreground = self.muted_foreground;
         colors.accent = self.accent;
-        colors.accent_foreground = self.accent_foreground;
         colors.destructive = self.danger;
-        colors.destructive_foreground = self.danger_foreground;
         colors.border = self.border;
-        colors.input = self.input;
         colors.ring = self.ring;
         colors.selection = self.selection;
         colors
@@ -481,37 +470,11 @@ impl Theme {
         }
     }
 
-    /// Returns the next surface radius above the existing `xl` theme tier.
-    ///
-    /// Larger surface tiers derive from the same application-controlled base
-    /// radius, so adjusting or squaring the theme updates every tier together.
-    pub fn radius_2xl(&self) -> Pixels {
-        self.radius * 2.5
-    }
-
-    /// Returns the surface radius above [`Self::radius_2xl`].
-    pub fn radius_3xl(&self) -> Pixels {
-        self.radius * 3.
-    }
-
-    /// Returns the surface radius above [`Self::radius_3xl`].
-    pub fn radius_4xl(&self) -> Pixels {
-        self.radius * 3.5
-    }
-
     pub fn radius_tokens(&self) -> RadiusTokens {
         let mut radius = RadiusTokens::default();
-        radius.none = px(0.);
         radius.sm = self.radius / 2.;
         radius.md = self.radius;
-        radius.lg = self.radius_lg;
-        radius.xl = self.radius * 2.;
-        radius.full = self.radius_full();
         radius
-    }
-
-    pub fn spacing_tokens(&self) -> SpacingTokens {
-        SpacingTokens::default()
     }
 
     pub fn typography_tokens(&self) -> TypographyTokens {
@@ -521,56 +484,6 @@ impl Theme {
         tokens.md.size = self.font_size;
         tokens.mono_md.size = self.mono_font_size;
         tokens
-    }
-
-    pub fn shadow_tokens(&self) -> ShadowTokens {
-        if self.shadow {
-            ShadowTokens::elevations(self.transparent.alpha(0.18))
-        } else {
-            ShadowTokens::default()
-        }
-    }
-
-    /// Applies the subset of semantic tokens representable by the legacy
-    /// theme. Scale-only spacing and elevation details have no legacy storage;
-    /// legacy components therefore keep their existing behavior.
-    pub fn apply_semantic_tokens(&mut self, tokens: &SemanticThemeTokens) {
-        let colors = tokens.colors;
-        self.background = colors.background;
-        self.foreground = colors.foreground;
-        self.popover = colors.surface;
-        self.popover_foreground = colors.surface_foreground;
-        self.primary = colors.primary;
-        self.primary_foreground = colors.primary_foreground;
-        self.secondary = colors.secondary;
-        self.secondary_foreground = colors.secondary_foreground;
-        self.muted = colors.muted;
-        self.muted_foreground = colors.muted_foreground;
-        self.accent = colors.accent;
-        self.accent_foreground = colors.accent_foreground;
-        self.danger = colors.destructive;
-        self.danger_foreground = colors.destructive_foreground;
-        self.border = colors.border;
-        self.input = colors.input;
-        self.ring = colors.ring;
-
-        self.tokens.background = colors.background.into();
-        self.tokens.popover = colors.surface.into();
-        self.tokens.primary = colors.primary.into();
-        self.tokens.secondary = colors.secondary.into();
-        self.tokens.muted = colors.muted.into();
-        self.tokens.accent = colors.accent.into();
-        self.tokens.danger = colors.destructive.into();
-
-        self.radius = tokens.radius.md;
-        self.radius_lg = tokens.radius.lg;
-        self.font_family = tokens.typography.sans.clone();
-        self.mono_font_family = tokens.typography.mono.clone();
-        self.font_size = tokens.typography.md.size;
-        self.mono_font_size = tokens.typography.mono_md.size;
-        self.shadow = !tokens.shadow.sm.is_empty()
-            || !tokens.shadow.md.is_empty()
-            || !tokens.shadow.lg.is_empty();
     }
 }
 
@@ -591,52 +504,14 @@ mod semantic_token_tests {
     }
 
     #[test]
-    fn applying_semantic_tokens_only_updates_generic_legacy_colors() {
-        let mut theme = Theme::default();
-        let component_color = theme.button_primary;
-        let mut tokens = theme.semantic_tokens();
-        tokens.colors.primary = Hsla::default().alpha(0.25);
-        tokens.colors.destructive = Hsla::default().alpha(0.75);
-        tokens.radius.md = px(10.);
-
-        theme.apply_semantic_tokens(&tokens);
-
-        assert_eq!(theme.primary, tokens.colors.primary);
-        assert_eq!(theme.tokens.primary.color, tokens.colors.primary);
-        assert_eq!(theme.danger, tokens.colors.destructive);
-        assert_eq!(theme.radius, px(10.));
-        assert_eq!(theme.button_primary, component_color);
-    }
-
-    #[test]
     fn square_themes_square_off_pills_and_circles() {
         let mut theme = Theme::default();
         assert_eq!(theme.radius_full(), RADIUS_FULL);
-        assert_eq!(theme.radius_tokens().full, RADIUS_FULL);
 
         // An application asking for square corners gets them everywhere, not
         // just on the elements whose radius happens to come from `radius`.
         theme.radius = px(0.);
         assert_eq!(theme.radius_full(), px(0.));
-        assert_eq!(theme.radius_tokens().full, px(0.));
-    }
-
-    #[test]
-    fn larger_surface_radii_follow_the_theme_radius() {
-        let mut theme = Theme::default();
-        assert!(theme.radius_tokens().xl < theme.radius_2xl());
-        assert!(theme.radius_2xl() < theme.radius_3xl());
-        assert!(theme.radius_3xl() < theme.radius_4xl());
-
-        theme.radius = px(10.);
-        assert_eq!(theme.radius_2xl(), px(25.));
-        assert_eq!(theme.radius_3xl(), px(30.));
-        assert_eq!(theme.radius_4xl(), px(35.));
-
-        theme.radius = px(0.);
-        assert_eq!(theme.radius_2xl(), px(0.));
-        assert_eq!(theme.radius_3xl(), px(0.));
-        assert_eq!(theme.radius_4xl(), px(0.));
     }
 
     #[test]
@@ -656,17 +531,6 @@ mod semantic_token_tests {
         assert_eq!(system_scrollbar_mode(false, true), ScrollbarMode::Always);
         assert_eq!(system_scrollbar_mode(true, false), ScrollbarMode::Scrolling);
         assert_eq!(system_scrollbar_mode(false, false), ScrollbarMode::Hover);
-    }
-
-    #[test]
-    fn disabled_legacy_shadows_project_to_empty_elevations() {
-        let mut theme = Theme::default();
-        theme.shadow = false;
-
-        let shadows = theme.shadow_tokens();
-        assert!(shadows.sm.is_empty());
-        assert!(shadows.md.is_empty());
-        assert!(shadows.lg.is_empty());
     }
 }
 
@@ -721,14 +585,6 @@ impl ThemeMode {
     #[inline(always)]
     pub fn is_dark(&self) -> bool {
         matches!(self, Self::Dark)
-    }
-
-    /// Return lower_case theme name: `light`, `dark`.
-    pub fn name(&self) -> &'static str {
-        match self {
-            ThemeMode::Light => "light",
-            ThemeMode::Dark => "dark",
-        }
     }
 }
 
@@ -1009,19 +865,6 @@ mod base_theme_projection_tests {
         });
     }
 
-    #[test]
-    fn default_motion_tokens_form_a_coherent_semantic_scale() {
-        let theme = Theme::default();
-        let motion = theme.motion_tokens();
-
-        assert_eq!(motion.duration_instant, Duration::ZERO);
-        assert!(motion.duration_fast < motion.duration_normal);
-        assert!(motion.duration_normal < motion.duration_slow);
-        assert!(motion.distance_short.0 < motion.distance_medium.0);
-        assert_eq!(motion.easing_enter.sample(0.0), 0.0);
-        assert_eq!(motion.easing_enter.sample(1.0), 1.0);
-    }
-
     fn assert_styled_projection(cx: &App) {
         let theme = Theme::global(cx);
         let base = gpui_base::Theme::global(cx);
@@ -1054,19 +897,11 @@ mod base_theme_projection_tests {
             color!(background);
             color!(foreground);
             color!(surface);
-            color!(surface_foreground);
             color!(primary);
-            color!(primary_foreground);
-            color!(secondary);
-            color!(secondary_foreground);
-            color!(muted);
             color!(muted_foreground);
             color!(accent);
-            color!(accent_foreground);
             color!(destructive);
-            color!(destructive_foreground);
             color!(border);
-            color!(input);
             color!(ring);
             color!(selection);
         }

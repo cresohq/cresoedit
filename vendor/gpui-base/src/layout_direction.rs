@@ -17,7 +17,7 @@
 //! mirrors with it; physical helpers (`pl`, `left`, `flex_row`, `justify_start`,
 //! …) keep their physical meaning.
 
-use gpui::{AbsoluteLength, App, DefiniteLength, Global, JustifyContent, Length, Styled};
+use gpui::{ App, DefiniteLength, Global, JustifyContent, Length, Styled};
 
 /// The horizontal direction an interface is laid out and navigated in.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
@@ -48,6 +48,7 @@ impl LayoutDirection {
     }
 
     /// Sets the direction for the whole application and redraws its windows.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_global(self, cx: &mut App) {
         if cx.try_global::<GlobalLayoutDirection>().map(|d| d.0) == Some(self) {
             return;
@@ -162,48 +163,6 @@ pub trait LogicalStyledExt: Styled + Sized {
         Length
     );
 
-    /// Border width on the start edge.
-    fn border_s(mut self, width: impl Into<AbsoluteLength>, cx: &App) -> Self {
-        let width = Some(width.into());
-        let widths = &mut self.style().border_widths;
-        if LayoutDirection::global(cx).start_is_left() {
-            widths.left = width;
-        } else {
-            widths.right = width;
-        }
-        self
-    }
-
-    /// Border width on the end edge.
-    fn border_e(mut self, width: impl Into<AbsoluteLength>, cx: &App) -> Self {
-        let width = Some(width.into());
-        let widths = &mut self.style().border_widths;
-        if LayoutDirection::global(cx).start_is_left() {
-            widths.right = width;
-        } else {
-            widths.left = width;
-        }
-        self
-    }
-
-    /// Corner radius of both start corners.
-    fn rounded_s(self, radius: impl Into<AbsoluteLength> + Clone, cx: &App) -> Self {
-        if LayoutDirection::global(cx).start_is_left() {
-            self.rounded_l(radius)
-        } else {
-            self.rounded_r(radius)
-        }
-    }
-
-    /// Corner radius of both end corners.
-    fn rounded_e(self, radius: impl Into<AbsoluteLength> + Clone, cx: &App) -> Self {
-        if LayoutDirection::global(cx).start_is_left() {
-            self.rounded_r(radius)
-        } else {
-            self.rounded_l(radius)
-        }
-    }
-
     /// A horizontal flex row whose first child sits on the start edge:
     /// `flex_row` in LTR, `flex_row_reverse` in RTL.
     fn flex_row_dir(self, cx: &App) -> Self {
@@ -212,16 +171,6 @@ pub trait LogicalStyledExt: Styled + Sized {
         } else {
             self.flex().flex_row()
         }
-    }
-
-    /// Packs a row's children against the edge its first child sits on — the
-    /// start edge of a [`flex_row_dir`](Self::flex_row_dir) row.
-    ///
-    /// `justify_start` is the physical left edge even in a reversed row, so it
-    /// does not follow the layout direction; this is CSS `flex-start`.
-    fn justify_flex_start(mut self) -> Self {
-        self.style().justify_content = Some(JustifyContent::FlexStart);
-        self
     }
 
     /// Packs a row's children against the edge its last child sits on — the
@@ -238,15 +187,6 @@ pub trait LogicalStyledExt: Styled + Sized {
             self.text_left()
         } else {
             self.text_right()
-        }
-    }
-
-    /// Aligns text to the end edge: `text_right` in LTR, `text_left` in RTL.
-    fn text_end(self, cx: &App) -> Self {
-        if LayoutDirection::global(cx).start_is_left() {
-            self.text_right()
-        } else {
-            self.text_left()
         }
     }
 }
@@ -282,19 +222,17 @@ mod tests {
             crate::init(cx);
             assert_eq!(LayoutDirection::global(cx), LayoutDirection::Ltr);
 
-            let mut ltr = div().ps(px(4.), cx).me(px(8.), cx).border_s(px(1.), cx);
+            let mut ltr = div().ps(px(4.), cx).me(px(8.), cx);
             let style = ltr.style();
             assert_eq!(style.padding.left, Some(px(4.).into()));
             assert_eq!(style.margin.right, Some(px(8.).into()));
-            assert_eq!(style.border_widths.left, Some(px(1.).into()));
 
             LayoutDirection::Rtl.set_global(cx);
-            let mut rtl = div().ps(px(4.), cx).me(px(8.), cx).border_s(px(1.), cx);
+            let mut rtl = div().ps(px(4.), cx).me(px(8.), cx);
             let style = rtl.style();
             assert_eq!(style.padding.right, Some(px(4.).into()));
             assert_eq!(style.padding.left, None);
             assert_eq!(style.margin.left, Some(px(8.).into()));
-            assert_eq!(style.border_widths.right, Some(px(1.).into()));
         });
     }
 
@@ -337,19 +275,11 @@ mod tests {
                 div().text_start(cx).style().text.text_align,
                 Some(TextAlign::Left)
             );
-            assert_eq!(
-                div().text_end(cx).style().text.text_align,
-                Some(TextAlign::Right)
-            );
 
             LayoutDirection::Rtl.set_global(cx);
             assert_eq!(
                 div().text_start(cx).style().text.text_align,
                 Some(TextAlign::Right)
-            );
-            assert_eq!(
-                div().text_end(cx).style().text.text_align,
-                Some(TextAlign::Left)
             );
         });
     }

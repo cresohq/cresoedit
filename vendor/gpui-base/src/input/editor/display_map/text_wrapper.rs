@@ -664,6 +664,7 @@ impl TextWrapper {
     }
 
     /// Iterate buffer lines in order.
+    #[cfg(any(test, feature = "test-support"))]
     #[inline]
     pub(crate) fn iter_lines(&self) -> impl Iterator<Item = &LineItem> {
         self.lines.iter()
@@ -1134,9 +1135,7 @@ impl TextWrapper {
         let mut wrap_line = |line_str: &str, wrap_width: Pixels, line_start: usize| {
             let mut fragments = Vec::new();
             let mut offset = 0;
-            let mut inlays = Vec::new();
             let mut has_elements = false;
-            // An inlay, whose range is empty, may sit at either end of the line.
             let first = metrics.partition_point(|(r, _)| r.end < line_start);
             for (range, width) in &metrics[first..] {
                 if range.start > line_start + line_str.len() {
@@ -1150,11 +1149,7 @@ impl TextWrapper {
                 {
                     continue;
                 }
-                if range.is_empty() {
-                    inlays.push((range.start, *width));
-                } else {
-                    has_elements = true;
-                }
+                has_elements = true;
                 if offset < range.start {
                     fragments.push(LineFragment::text(&line_str[offset..range.start]));
                 }
@@ -1162,50 +1157,20 @@ impl TextWrapper {
                 offset = range.end;
             }
             if !has_elements {
-                // A line drawn partly in another weight or style, or with inlays between its
-                // characters, is measured as drawn. The shortcuts below, and the cache, know
-                // only the wrapper's font and the text.
+                // A line drawn partly in another weight or style is measured as drawn. The
+                // shortcuts below, and the cache, know only the wrapper's font and the text.
                 let line_end = line_start + line_str.len();
                 let first = spans.partition_point(|span| span.range.end <= line_start);
                 let last = spans.partition_point(|span| span.range.start < line_end);
                 let line_spans = &spans[first..last.max(first)];
-                if (!line_spans.is_empty() || !inlays.is_empty()) && !line_str.is_empty() {
+                if !line_spans.is_empty() && !line_str.is_empty() {
                     return measured_wrap_ranges(
                         line_str,
                         wrap_width,
                         wrapping_indent,
                         &mut scratch,
                         |range| {
-                            // The text between two inlays is drawn as its own piece, with
-                            // its own tab stops. An inlay at a wrap boundary starts the next
-                            // row.
-                            let mut width = px(0.);
-                            let mut start = range.start;
-                            for &(at, inlay_width) in &inlays {
-                                if at < range.start {
-                                    continue;
-                                }
-                                if at > range.end || (at == range.end && at < line_str.len()) {
-                                    break;
-                                }
-                                if start < at {
-                                    width += styled(
-                                        &line_str[start..at],
-                                        line_start + start,
-                                        line_spans,
-                                    );
-                                    start = at;
-                                }
-                                width += inlay_width;
-                            }
-                            if start < range.end {
-                                width += styled(
-                                    &line_str[start..range.end],
-                                    line_start + start,
-                                    line_spans,
-                                );
-                            }
-                            width
+                            styled(&line_str[range.clone()], line_start + range.start, line_spans)
                         },
                     );
                 }

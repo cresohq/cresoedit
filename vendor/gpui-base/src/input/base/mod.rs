@@ -1,8 +1,8 @@
 use crate::{StateStyle, StyledExt as _, TestSupportExt as _, a11y_disabled::A11yDisabledExt as _};
 use gpui::{
     AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement, ParentElement,
-    Refineable as _, RenderOnce, Role, SharedString, StatefulInteractiveElement, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _,
+    Refineable as _, RenderOnce, Role, StatefulInteractiveElement, StyleRefinement, Styled, Window,
+    div, prelude::FluentBuilder as _,
 };
 
 /// What the input can offer to its context menu, at the moment it is opened.
@@ -24,7 +24,6 @@ use gpui::{
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputContextMenuCapabilities {
     disabled: bool,
-    readonly: bool,
     code_editor: bool,
     selection: bool,
     masked: bool,
@@ -39,11 +38,6 @@ impl InputContextMenuCapabilities {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
-        self
-    }
-
-    pub fn readonly(mut self, readonly: bool) -> Self {
-        self.readonly = readonly;
         self
     }
 
@@ -78,26 +72,24 @@ impl InputContextMenuCapabilities {
         self.disabled
     }
 
-    pub fn is_readonly(&self) -> bool {
-        self.readonly
-    }
-
     /// Returns true if the user is allowed to change the text.
     ///
     /// The items that write to the input (Cut, Paste, Code Actions) belong to
     /// this, the reading ones (Copy, Go to Definition) do not.
     pub fn is_editable(&self) -> bool {
-        !self.disabled && !self.readonly
+        !self.disabled
     }
 
     pub fn is_code_editor(&self) -> bool {
         self.code_editor
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_selection(&self) -> bool {
         self.selection
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_masked(&self) -> bool {
         self.masked
     }
@@ -132,7 +124,6 @@ pub struct InputBase {
     focused: bool,
     disabled: bool,
     has_semantic_owner: bool,
-    role: crate::RoleOverride,
 }
 
 impl InputBase {
@@ -145,12 +136,7 @@ impl InputBase {
             focused: false,
             disabled: false,
             has_semantic_owner: false,
-            role: crate::RoleOverride::Implicit,
         }
-    }
-    pub fn role(mut self, role: impl Into<crate::RoleOverride>) -> Self {
-        self.role = role.into();
-        self
     }
 
     pub fn focused(mut self, focused: bool) -> Self {
@@ -167,10 +153,9 @@ impl InputBase {
     /// those semantics through this frame's component ID.
     ///
     /// Because the inner editor already owns the native text accessibility
-    /// node, setting a semantic owner downgrades an implicit role on this frame
+    /// node, setting a semantic owner downgrades this frame
     /// to presentational (no native accessibility node) so assistive technology
-    /// does not see a duplicate outer `Role::TextInput`. An explicit
-    /// [`Self::role`] override still takes precedence regardless of call order.
+    /// does not see a duplicate outer `Role::TextInput`.
     ///
     /// `editor` must identify the input, textarea or editor state rendered below
     /// this frame, without intervening element IDs. Anonymous layout wrappers
@@ -208,27 +193,14 @@ impl InputBase {
         self
     }
 
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.base = self.base.aria_label(label.into());
-        self
-    }
-
     fn resolved_role(&self) -> Option<Role> {
-        match self.role {
-            crate::RoleOverride::Implicit if self.has_semantic_owner => None,
-            role => role.resolve(|| Role::TextInput),
-        }
+        (!self.has_semantic_owner).then_some(Role::TextInput)
     }
 
     fn resolved_style(&self) -> StyleRefinement {
         crate::state_style::resolve_style(
             &self.style,
-            [
-                self.focused.then_some(&self.semantic_styles.focused),
-                self.disabled.then_some(&self.semantic_styles.disabled),
-            ]
-            .into_iter()
-            .flatten(),
+            self.focused.then_some(&self.semantic_styles.focused),
         )
     }
 }
@@ -236,18 +208,11 @@ impl InputBase {
 #[derive(Default)]
 pub struct InputStyles {
     focused: StyleRefinement,
-    disabled: StyleRefinement,
 }
 
 impl InputStyles {
     pub fn focused(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.focused
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
-    pub fn disabled(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.disabled
             .refine(&build(StateStyle::default()).into_refinement());
         self
     }
@@ -299,11 +264,7 @@ mod tests {
         let _ = InputBase::new("input")
             .focused(true)
             .disabled(false)
-            .styles(|styles| {
-                styles
-                    .focused(|style| style.border_1())
-                    .disabled(|style| style.opacity(0.5))
-            })
+            .styles(|styles| styles.focused(|style| style.border_1()))
             .child("value")
             .opacity(0.8);
     }
@@ -315,21 +276,10 @@ mod tests {
             .border_color(gpui::red())
             .styles(|styles| styles.focused(|style| style.border_color(gpui::blue())));
         assert_eq!(focused.resolved_style().border_color, Some(gpui::blue()));
-
-        let disabled = InputBase::new("disabled")
-            .focused(true)
-            .disabled(true)
-            .opacity(1.)
-            .styles(|styles| {
-                styles
-                    .focused(|style| style.opacity(0.8))
-                    .disabled(|style| style.opacity(0.5))
-            });
-        assert_eq!(disabled.resolved_style().opacity, Some(0.5));
     }
 
     #[gpui::test]
-    fn semantic_owner_downgrades_implicit_role_to_presentational(cx: &mut gpui::TestAppContext) {
+    fn semantic_owner_makes_the_frame_presentational(cx: &mut gpui::TestAppContext) {
         use gpui::{AppContext as _, Element as _, Render};
 
         struct Empty;
@@ -342,43 +292,14 @@ mod tests {
         let owner = cx.update(|cx| cx.new(|_| ()).entity_id());
         let (_, cx) = cx.add_window_view(|_, _| Empty);
         cx.update(|window, cx| {
-            let default_frame = InputBase::new("default")
-                .accessibility_label("Email")
-                .accessibility_id("login.email")
-                .render(window, cx)
-                .into_element();
+            let default_frame = InputBase::new("default").render(window, cx).into_element();
             assert_eq!(default_frame.a11y_role(), Some(Role::TextInput));
-            let mut node = gpui::accesskit::Node::new(Role::TextInput);
-            default_frame.write_a11y_info(&mut node);
-            assert_eq!(node.label(), Some("Email"));
-            assert_eq!(node.author_id(), Some("login.email"));
 
             let delegated = InputBase::new("delegated")
                 .semantic_owner(owner)
                 .render(window, cx)
                 .into_element();
             assert_eq!(delegated.a11y_role(), None);
-
-            let explicit_after = InputBase::new("explicit-after")
-                .semantic_owner(owner)
-                .role(Role::Group)
-                .render(window, cx)
-                .into_element();
-            assert_eq!(explicit_after.a11y_role(), Some(Role::Group));
-
-            let explicit_before = InputBase::new("explicit-before")
-                .role(Role::Group)
-                .semantic_owner(owner)
-                .render(window, cx)
-                .into_element();
-            assert_eq!(explicit_before.a11y_role(), Some(Role::Group));
-
-            let explicit_presentational = InputBase::new("explicit-presentational")
-                .semantic_owner(owner)
-                .role(crate::RoleOverride::Presentational)
-                .render(window, cx)
-                .into_element();
-            assert_eq!(explicit_presentational.a11y_role(), None);
         });
     }
 }

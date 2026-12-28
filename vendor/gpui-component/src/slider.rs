@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{ActiveTheme, AxisExt, StyledExt, ThemeStyled as _};
+use crate::{ActiveTheme, StyledExt, ThemeStyled as _};
 #[allow(deprecated)]
 pub use gpui_base::slider::{SliderEvent, SliderState, SliderValue};
 use gpui_base::{
@@ -8,10 +8,10 @@ use gpui_base::{
 };
 
 use gpui::{
-    App, Axis, Background, Corners, DefiniteLength, ElementId, Entity, EntityId, Hsla,
+    App, Background, Corners, DefiniteLength, ElementId, Entity, EntityId, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Rems,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder as _, px, relative, rems,
+    RenderOnce, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
+    prelude::FluentBuilder as _, px, relative, rems,
 };
 
 /// Offset that centers the 1rem thumb across the 0.375rem bar.
@@ -100,80 +100,16 @@ impl ThumbRing {
 #[derive(IntoElement)]
 pub struct Slider {
     state: Entity<SliderState>,
-    axis: Axis,
     style: StyleRefinement,
-    disabled: bool,
-    accessibility_label: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    reverse: bool,
-    tab_stop: bool,
-    tab_index: isize,
 }
 
 impl Slider {
     /// Create a new [`Slider`] element bind to the [`SliderState`].
     pub fn new(state: &Entity<SliderState>) -> Self {
         Self {
-            axis: Axis::Horizontal,
             state: state.clone(),
             style: StyleRefinement::default(),
-            disabled: false,
-            accessibility_label: None,
-            accessibility_id: None,
-            reverse: false,
-            tab_stop: true,
-            tab_index: 0,
         }
-    }
-
-    /// As a horizontal slider.
-    pub fn horizontal(mut self) -> Self {
-        self.axis = Axis::Horizontal;
-        self
-    }
-
-    /// Set the disabled state of the slider, default: false
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Sets the label exposed to accessibility clients.
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessibility_label = Some(label.into());
-        self
-    }
-
-    /// Sets the author-provided identifier exposed to accessibility clients (AXIdentifier on macOS, AutomationId on Windows, AT-SPI id on Linux).
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    /// Set the tab stop for the slider, default is true.
-    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.tab_stop = tab_stop;
-        self
-    }
-
-    /// Set the tab index for the slider, default is 0.
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.tab_index = tab_index;
-        self
-    }
-
-    /// Reverse the filled (highlighted) side of the track, default: false.
-    ///
-    /// By default the track is filled from the min end to the thumb. With
-    /// `reverse`, the fill goes from the thumb to the max end instead — useful
-    /// when the slider represents a remaining amount (e.g. time left).
-    ///
-    /// This only changes the visual fill; values, events and interactions are
-    /// unaffected. It applies to single-value sliders and is ignored for
-    /// range sliders.
-    pub fn reverse(mut self) -> Self {
-        self.reverse = true;
-        self
     }
 }
 
@@ -185,16 +121,10 @@ impl Styled for Slider {
 
 impl RenderOnce for Slider {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let axis = self.axis;
         let state = self.state.read(cx);
         let is_range = state.value().is_range();
         let percentage = state.percentage();
-        let (bar_start, bar_end) = if self.reverse && !is_range {
-            // Fill from the thumb to the max end (remaining side).
-            (relative(percentage.end), relative(0.))
-        } else {
-            (relative(percentage.start), relative(1. - percentage.end))
-        };
+        let (bar_start, bar_end) = (relative(percentage.start), relative(1. - percentage.end));
         let rem_size = window.rem_size();
 
         let bar_color = self
@@ -246,22 +176,13 @@ impl RenderOnce for Slider {
 
         let thumb = |position: DefiniteLength, start: bool, ring: ThumbRing| {
             SliderThumb::new(&self.state)
-                .axis(axis)
                 .start(start)
-                .disabled(self.disabled)
                 .absolute()
                 // In rems, like the thumb (`size_4`) and the bar (`h_1p5`)
                 // they center it on, so they hold at any rem size.
-                .when(axis.is_horizontal(), |this| {
-                    this.top(THUMB_CROSS_OFFSET)
-                        .inset_s(position, cx)
-                        .ms(THUMB_MAIN_OFFSET, cx)
-                })
-                .when(axis.is_vertical(), |this| {
-                    this.bottom(position)
-                        .left(THUMB_CROSS_OFFSET)
-                        .mb(THUMB_MAIN_OFFSET)
-                })
+                .top(THUMB_CROSS_OFFSET)
+                .inset_s(position, cx)
+                .ms(THUMB_MAIN_OFFSET, cx)
                 .flex()
                 .items_center()
                 .justify_center()
@@ -270,11 +191,7 @@ impl RenderOnce for Slider {
                 .bg(bar_color.opacity(0.5))
                 .size_4()
                 .p(px(1.))
-                // A disabled thumb stands on its value and keeps its look; only
-                // the pointer state that the hover ring and the drag need is
-                // dropped.
-                .when(!self.disabled, |this| {
-                    this.on_hover({
+                .on_hover({
                         let interaction = ring.interaction.clone();
                         move |entered, _, cx| {
                             let entered = *entered;
@@ -291,7 +208,6 @@ impl RenderOnce for Slider {
                     .capture_any_mouse_down(ring.press_listener(true))
                     .capture_any_mouse_up(ring.press_listener(false))
                     .on_mouse_up_out(MouseButton::Left, ring.press_listener(false))
-                })
                 // The ring grows outward from the thumb's edge: inset by
                 // its own width so its inner edge sits flush against it.
                 .child(
@@ -316,60 +232,37 @@ impl RenderOnce for Slider {
         };
 
         BaseSlider::new(&self.state)
-            .axis(axis)
-            .disabled(self.disabled)
-            // Keep the current focus in the dispatch tree when the slider is
-            // disabled while focused, so Tab can still leave in either direction.
-            .when(!self.disabled || is_focused, |this| {
-                this.track_focus(
-                    &focus_handle
-                        .tab_index(self.tab_index)
-                        .tab_stop(self.tab_stop && !self.disabled),
-                )
-            })
-            .when_some(self.accessibility_label, |this, label| {
-                this.accessibility_label(label)
-            })
-            .when_some(self.accessibility_id, |this, id| this.accessibility_id(id))
+            .track_focus(&focus_handle.tab_index(0).tab_stop(true))
             .flex()
             .flex_1()
             .items_center()
             .justify_center()
-            .when(axis.is_vertical(), |this| this.h(px(120.)))
-            .when(axis.is_horizontal(), |this| this.w_full())
+            .w_full()
             .refine_style(&self.style)
             .bg(cx.theme().transparent)
             .text_color(cx.theme().foreground)
             .child(
                 SliderTrack::new(&self.state)
-                    .axis(axis)
-                    .disabled(self.disabled)
                     .flex()
-                    .when(axis.is_horizontal(), |this| {
-                        this.items_center().h_6().w_full()
-                    })
-                    .when(axis.is_vertical(), |this| {
-                        this.justify_center().w_6().h_full()
-                    })
+                    .items_center()
+                    .h_6()
+                    .w_full()
                     .flex_shrink_0()
                     .child(
                         SliderIndicator::new(&self.state)
                             .relative()
-                            .when(axis.is_horizontal(), |this| this.w_full().h_1p5())
-                            .when(axis.is_vertical(), |this| this.h_full().w_1p5())
+                            .w_full()
+                            .h_1p5()
                             .bg(bar_color.opacity(0.2))
                             .active(|this| this.bg(bar_color.opacity(0.4)))
                             .corner_radii(radius)
                             .child(
                                 div()
                                     .absolute()
-                                    .when(axis.is_horizontal(), |this| {
-                                        // The fill runs from the start edge: the right in RTL.
-                                        this.h_full().inset_s(bar_start, cx).inset_e(bar_end, cx)
-                                    })
-                                    .when(axis.is_vertical(), |this| {
-                                        this.w_full().bottom(bar_start).top(bar_end)
-                                    })
+                                    // The fill runs from the start edge: the right in RTL.
+                                    .h_full()
+                                    .inset_s(bar_start, cx)
+                                    .inset_e(bar_end, cx)
                                     .bg(bar_color)
                                     .rounded_full_style(cx),
                             )
@@ -390,34 +283,26 @@ mod tests {
 
     struct Harness {
         state: Entity<SliderState>,
-        disabled: bool,
     }
 
     impl Render for Harness {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div()
-                .w(px(100.))
-                .h(px(24.))
-                .child(Slider::new(&self.state).disabled(self.disabled))
+            div().w(px(100.)).h(px(24.)).child(Slider::new(&self.state))
         }
     }
 
-    fn harness(
-        cx: &mut TestAppContext,
-        disabled: bool,
-    ) -> (&mut gpui::VisualTestContext, Entity<SliderState>) {
-        harness_at(cx, disabled, 0.)
+    fn harness(cx: &mut TestAppContext) -> (&mut gpui::VisualTestContext, Entity<SliderState>) {
+        harness_at(cx, 0.)
     }
 
     fn harness_at(
         cx: &mut TestAppContext,
-        disabled: bool,
         value: f32,
     ) -> (&mut gpui::VisualTestContext, Entity<SliderState>) {
         cx.update(crate::theme::init);
         let state = cx.new(|_| SliderState::new().default_value(value));
         let result = state.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Harness { state, disabled });
+        let (_, cx) = cx.add_window_view(move |_, _| Harness { state });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, result)
     }
@@ -439,26 +324,9 @@ mod tests {
 
     // The observation helpers come from gpui-base's `test_support` module,
     // which exists only with the `test-support` feature.
-    #[cfg(feature = "test-support")]
-    #[gpui::test]
-    fn disabled_slider_keeps_its_thumb_on_the_value(cx: &mut TestAppContext) {
-        let enabled = {
-            let (cx, state) = harness_at(cx, false, 40.);
-            cx.update(|window, _| end_thumb(window, &state))
-        };
-        let disabled = {
-            let (cx, state) = harness_at(cx, true, 40.);
-            cx.update(|window, _| end_thumb(window, &state))
-        };
-        assert_eq!(
-            disabled, enabled,
-            "disabling a slider changes its interaction, not where its thumb stands"
-        );
-    }
-
     #[gpui::test]
     fn pointer_updates_the_migrated_state(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (cx, state) = harness(cx);
         cx.simulate_click(point(px(50.), px(12.)), Modifiers::default());
         cx.update(|_, cx| assert!((state.read(cx).value().end() - 50.).abs() < 1.));
     }
@@ -474,24 +342,10 @@ mod tests {
 
     #[gpui::test]
     fn tab_reaches_the_slider_and_keys_step_it(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, false);
+        let (cx, state) = harness(cx);
         tab_then_press(cx, "right right");
         cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(2.)));
         cx.simulate_keystrokes("end");
         cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(100.)));
-    }
-
-    #[gpui::test]
-    fn tab_skips_a_disabled_slider(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, true);
-        tab_then_press(cx, "right end");
-        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(0.)));
-    }
-
-    #[gpui::test]
-    fn disabled_slider_is_inert(cx: &mut TestAppContext) {
-        let (cx, state) = harness(cx, true);
-        cx.simulate_click(point(px(50.), px(12.)), Modifiers::default());
-        cx.update(|_, cx| assert_eq!(state.read(cx).value(), SliderValue::Single(0.)));
     }
 }

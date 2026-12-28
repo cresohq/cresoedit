@@ -14,9 +14,6 @@ pub(crate) struct InlineFragment {
     pub(crate) text: Option<ShapedLine>,
     /// An unshaped span of a windowed long line, measured cell by cell.
     pub(crate) cells: Option<Rc<CellIndex>>,
-    /// For an inlay, whose `range` is empty: whether the caret at its offset is drawn
-    /// before it rather than after.
-    pub(crate) caret_before: bool,
 }
 
 impl InlineFragment {
@@ -94,7 +91,6 @@ impl InputLine {
                 width: start_x,
                 text: None,
                 cells: Some(cells.clone()),
-                caret_before: false,
             });
         }
         let shaped_width = shaped.width;
@@ -105,7 +101,6 @@ impl InputLine {
             width: shaped_width,
             text: Some(shaped),
             cells: None,
-            caret_before: false,
         });
         if end < len {
             // Anchored on the cell grid (which the shaped window matches for a verified
@@ -117,7 +112,6 @@ impl InputLine {
                 width: (cells.width() - end_x).max(px(0.)),
                 text: None,
                 cells: Some(cells.clone()),
-                caret_before: false,
             });
         }
         let width = fragments.last().map_or(px(0.), |f| f.x + f.width);
@@ -191,7 +185,7 @@ impl InputLine {
             Content::Hinted(line) => line.x_for_index(ix),
             Content::Inline(fragments) => {
                 for f in fragments {
-                    if ix < f.range.end || (ix == f.range.start && f.caret_before) {
+                    if ix < f.range.end {
                         return f.x_for_index(ix);
                     }
                 }
@@ -217,8 +211,7 @@ impl InputLine {
                             .clamp(f.range.start, f.range.end);
                     }
                     if x <= f.x + f.width {
-                        // A click on an inlay lands on its offset.
-                        return f.text.as_ref().filter(|_| !f.range.is_empty()).map_or(
+                        return f.text.as_ref().map_or(
                             if x - f.x < f.width / 2. {
                                 f.range.start
                             } else {
@@ -233,7 +226,6 @@ impl InputLine {
         }
     }
     /// The left and right edges of the characters in `range`, which lie in one fragment.
-    /// Unlike [`Self::x_for_index`], an inlay at either end is outside them.
     pub(crate) fn x_range_for_chars(&self, range: Range<usize>) -> (Pixels, Pixels) {
         match &self.content {
             Content::Text(_) => {

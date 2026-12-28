@@ -3,7 +3,7 @@
 use std::{ops::Range, rc::Rc};
 
 use gpui::{
-    App, Bounds, Context, Font, Hsla, Pixels, Point, SharedString, TextRun, Window, point, size,
+    App, Context, Font, Hsla, Pixels, Point, SharedString, TextRun, Window,
 };
 use ropey::Rope;
 
@@ -72,33 +72,9 @@ impl InlineHint {
     }
 
     /// The UTF-8 byte offset in the buffer.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn offset(&self) -> usize {
         self.offset
-    }
-
-    /// The text drawn.
-    pub fn text(&self) -> &SharedString {
-        &self.text
-    }
-
-    /// Which text the hint belongs to.
-    pub fn side(&self) -> InlineHintSide {
-        self.side
-    }
-
-    /// The color of the text.
-    pub fn color(&self) -> Hsla {
-        self.color
-    }
-
-    /// The color of the background, if any.
-    pub fn background(&self) -> Option<Hsla> {
-        self.background
-    }
-
-    /// The application-defined id, `0` unless set.
-    pub fn id(&self) -> u64 {
-        self.id
     }
 }
 
@@ -126,8 +102,6 @@ pub trait InlineHintProvider {
 pub struct InlineHintHit {
     /// The id set with [`InlineHint::with_id`].
     pub id: u64,
-    /// The hint's box, padding included, in window coordinates.
-    pub bounds: Bounds<Pixels>,
 }
 
 impl InputBaseState<EditorMode> {
@@ -167,15 +141,11 @@ impl InputBaseState<EditorMode> {
             let row = ((position.y - top) / line_height).floor() as usize;
             let input_line = line.wrapped_lines.get(row)?;
             let x = origin_x + line.row_x(row, last_layout.content_width);
-            let y = top + line_height * row as f32;
             return input_line
                 .hint_boxes()
                 .into_iter()
                 .find(|&(left, width, _)| position.x >= x + left && position.x < x + left + width)
-                .map(|(left, width, id)| InlineHintHit {
-                    id,
-                    bounds: Bounds::new(point(x + left, y), size(width, line_height)),
-                });
+                .map(|(_, _, id)| InlineHintHit { id });
         }
         None
     }

@@ -1,88 +1,47 @@
 use std::{
     cell::RefCell,
-    ops::{Range, RangeInclusive},
+    
     rc::Rc,
 };
 
 use crate::{
-    GlobalState, TextSelectionContentKey, TextSelectionCoverage, TextSelectionEndpoint,
+    GlobalState, TextSelectionCoverage, TextSelectionEndpoint,
     TextSelectionEvent, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun,
     TextSelectionSnapshot,
 };
-use gpui::{App, Bounds, EntityId, Hitbox, Pixels, Point, WeakEntity, Window};
+use gpui::{App, Bounds, Hitbox, Pixels, Point, WeakEntity, Window};
 
 use super::{
-    TextViewState, hit_test::PaintedMarker, inline::InlineSelectionProjection,
-    inline_object::InlineObjectSelectionProjection, node::CustomBlockSelectionProjection,
+    TextViewState, inline::InlineSelectionProjection,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct CachedBlockEndpoint {
-    endpoint: TextSelectionEndpoint,
-    block_ix: Option<usize>,
-}
-
+/// The selection the view was last told about.
 #[derive(Default)]
-struct VirtualBlockSelection {
-    anchor: Option<CachedBlockEndpoint>,
-    cursor: Option<CachedBlockEndpoint>,
+struct SeenSelection {
+    ends: Option<(TextSelectionEndpoint, TextSelectionEndpoint)>,
     coverage: TextSelectionCoverage,
     is_selecting: bool,
 }
 
-impl VirtualBlockSelection {
-    fn update(&mut self, snapshot: Option<TextSelectionSnapshot>, entity_id: EntityId) -> bool {
-        let Some(snapshot) = snapshot else {
-            let changed = self.anchor.is_some() || self.cursor.is_some();
-            *self = Self::default();
-            return changed;
-        };
+impl SeenSelection {
+    fn new(snapshot: Option<TextSelectionSnapshot>) -> Self {
+        snapshot.map_or_else(Self::default, |snapshot| Self {
+            ends: Some((snapshot.anchor(), snapshot.cursor())),
+            coverage: snapshot.coverage(),
+            is_selecting: snapshot.is_selecting(),
+        })
+    }
 
-        // Origin and scroll changes only alter the window projection. They must
-        // not turn a held logical range back into a hit test in reflowed text.
-        let changed = self.anchor.map(|cached| cached.endpoint) != Some(snapshot.anchor())
-            || self.cursor.map(|cached| cached.endpoint) != Some(snapshot.cursor())
-            || self.coverage != snapshot.coverage()
-            || self.is_selecting != snapshot.is_selecting();
-        self.coverage = snapshot.coverage();
-        self.is_selecting = snapshot.is_selecting();
-
-        Self::update_endpoint(&mut self.anchor, snapshot.anchor(), entity_id);
-        Self::update_endpoint(&mut self.cursor, snapshot.cursor(), entity_id);
+    /// Records `snapshot` and returns whether it differs. Origin and scroll
+    /// changes only alter the window projection. They must not turn a held
+    /// logical range back into a hit test in reflowed text.
+    fn update(&mut self, snapshot: Option<TextSelectionSnapshot>) -> bool {
+        let next = Self::new(snapshot);
+        let changed = self.ends != next.ends
+            || (snapshot.is_some()
+                && (self.coverage != next.coverage || self.is_selecting != next.is_selecting));
+        *self = next;
         changed
-    }
-
-    fn update_endpoint(
-        cached: &mut Option<CachedBlockEndpoint>,
-        endpoint: TextSelectionEndpoint,
-        entity_id: EntityId,
-    ) {
-        if cached.is_some_and(|cached| cached.endpoint == endpoint) {
-            return;
-        }
-        let block_ix = (endpoint.entity_id() == Some(entity_id))
-            .then(|| endpoint.content_key().map(|key| key.value() as usize))
-            .flatten();
-        *cached = Some(CachedBlockEndpoint { endpoint, block_ix });
-    }
-
-    fn block_range(&self, entity_id: EntityId, last: usize) -> Option<RangeInclusive<usize>> {
-        let anchor = self.anchor?;
-        let cursor = self.cursor?;
-        match self.coverage {
-            TextSelectionCoverage::Full => Some(0..=last),
-            TextSelectionCoverage::FromStart => Some(0..=anchor.block_ix.or(cursor.block_ix)?),
-            TextSelectionCoverage::ToEnd => Some(anchor.block_ix.or(cursor.block_ix)?..=last),
-            TextSelectionCoverage::Bounded => {
-                if anchor.endpoint.entity_id() != Some(entity_id)
-                    || cursor.endpoint.entity_id() != Some(entity_id)
-                {
-                    return None;
-                }
-                let (anchor, cursor) = (anchor.block_ix?, cursor.block_ix?);
-                Some(anchor.min(cursor)..=anchor.max(cursor))
-            }
-        }
     }
 }
 
@@ -91,7 +50,7 @@ impl VirtualBlockSelection {
 pub(super) struct TextViewSelectionAdapter {
     selection: TextSelectionHandle,
     // Selection endpoints shared with the clipboard callback and selection reports.
-    virtual_blocks: Rc<RefCell<VirtualBlockSelection>>,
+    seen: Rc<RefCell<SeenSelection>>,
     /// What the view's text painted this frame, shared by the adapter's
     /// clones. Inlines report it as they paint, through a read of the view's
     /// state: reporting it is not a change of the view.
@@ -105,117 +64,36 @@ pub(super) struct PaintedText {
     text_bounds: Vec<Bounds<Pixels>>,
     text_runs: Vec<TextSelectionRun>,
     /// Each with the table cell it painted in, if any.
-    pub(super) copy_projections: Vec<(CopyProjection, Option<Bounds<Pixels>>)>,
+    pub(super) copy_projections: Vec<(InlineSelectionProjection, Option<Bounds<Pixels>>)>,
     /// The caret boxes at the first and last selected character painted this
     /// frame, where the touch handles go.
     selection_edges: Option<(Bounds<Pixels>, Bounds<Pixels>)>,
-    /// What hit testing reads besides the copy projections, kept only for a
-    /// [hit-testable](TextViewState::hit_testable) view.
-    pub(super) hit_test: Option<PaintedHitTest>,
-}
-
-/// The rest of a frame that hit testing reads.
-pub(super) struct PaintedHitTest {
-    /// Lives as long as the element that painted the view stays in the
-    /// window, including frames replayed from a cached view.
-    painted: WeakEntity<PaintedMarker>,
-    /// The part of the view that showed.
-    pub(super) bounds: Bounds<Pixels>,
-    /// The revision of the document that was painted.
-    revision: usize,
-    /// Each image painted, which selects with the text around it and so has
-    /// no projection of its own, with the source it was drawn from.
-    pub(super) images: Vec<(Bounds<Pixels>, Range<usize>)>,
-}
-
-impl PaintedHitTest {
-    pub(super) fn new(
-        painted: WeakEntity<PaintedMarker>,
-        bounds: Bounds<Pixels>,
-        revision: usize,
-    ) -> Self {
-        Self {
-            painted,
-            bounds,
-            revision,
-            images: Vec::new(),
-        }
-    }
-}
-
-pub(super) enum CopyProjection {
-    Text(InlineSelectionProjection),
-    InlineObject(InlineObjectSelectionProjection),
-    CustomBlock(CustomBlockSelectionProjection),
-}
-
-impl CopyProjection {
-    fn reset(&self) {
-        if let Self::Text(projection) = self {
-            projection.reset();
-        }
-    }
-
-    fn project(&self, start: Point<Pixels>, end: Point<Pixels>) {
-        match self {
-            Self::Text(projection) => projection.project(start, end),
-            Self::InlineObject(projection) => projection.project(start, end),
-            Self::CustomBlock(projection) => projection.project(start, end),
-        }
-    }
-
-    /// Selects nothing: the selection started in a table cell this is not in.
-    fn deselect(&self) {
-        match self {
-            Self::Text(projection) => projection.reset(),
-            Self::InlineObject(projection) => projection.deselect(),
-            Self::CustomBlock(projection) => projection.deselect(),
-        }
-    }
 }
 
 impl TextViewSelectionAdapter {
     pub(super) fn new(view: WeakEntity<TextViewState>, cx: &mut App) -> Self {
         let selection = TextSelectionHandle::new("", cx);
-        let selection_id = selection.entity_id();
-        let virtual_blocks = Rc::new(RefCell::new(VirtualBlockSelection::default()));
+        let seen = Rc::new(RefCell::new(SeenSelection::default()));
         let frame = Rc::new(RefCell::new(PaintedText::default()));
 
         let view_for_events = view.clone();
-        let blocks_for_events = virtual_blocks.clone();
+        let seen_for_events = seen.clone();
         selection
             .subscribe(
                 move |event, cx| match event {
                     TextSelectionEvent::SelectionChanged(snapshot) => {
                         let snapshot = *snapshot;
                         let _ = view_for_events.update(cx, |state, cx| {
-                            let changed = blocks_for_events
-                                .borrow_mut()
-                                .update(snapshot, selection_id);
+                            let changed = seen_for_events.borrow_mut().update(snapshot);
                             if snapshot.is_none() || changed {
                                 state.preserve_inline_selection = false;
                             }
-                            let was_selecting = state.is_selecting;
                             state.is_selecting =
                                 snapshot.is_some_and(|snapshot| snapshot.is_selecting());
                             if state.is_selecting {
                                 state.end_multi_click_selection(cx);
                             }
-                            // Report a drag once it ends, and a clear.
-                            if (was_selecting && !state.is_selecting) || snapshot.is_none() {
-                                state.mark_selection_for_report();
-                            }
                             cx.notify();
-                        });
-                    }
-                    TextSelectionEvent::AutoScroll(delta) => {
-                        let delta = *delta;
-                        let _ = view_for_events.update(cx, |state, cx| {
-                            if state.scrollable {
-                                state.set_auto_scroll(delta, cx);
-                            } else if delta.is_none() {
-                                state.stop_auto_scroll();
-                            }
                         });
                     }
                     TextSelectionEvent::Cleared => {}
@@ -228,10 +106,10 @@ impl TextViewSelectionAdapter {
             .detach();
 
         let view_for_clear = view.clone();
-        let blocks_for_clear = virtual_blocks.clone();
+        let seen_for_clear = seen.clone();
         selection.clear_with(
             move |cx| {
-                blocks_for_clear.replace(VirtualBlockSelection::default());
+                seen_for_clear.replace(SeenSelection::default());
                 let _ = view_for_clear.update(cx, |state, cx| {
                     state.reset_selection();
                     cx.notify();
@@ -247,19 +125,8 @@ impl TextViewSelectionAdapter {
                     return String::new();
                 };
                 let state = view.read(cx);
-                // Use the same block bounds and projection refresh for selection reports and copy.
+                // Use the same projection refresh for selection reports and copy.
                 state.selection_adapter.selected_text(state, cx)
-            },
-            cx,
-        );
-
-        let view_for_content_key = view.clone();
-        selection.resolve_content_key_with(
-            move |point, cx| {
-                let view = view_for_content_key.upgrade()?;
-                view.read(cx)
-                    .block_ix_at(point.y)
-                    .map(|block| TextSelectionContentKey::new(block as u64))
             },
             cx,
         );
@@ -278,7 +145,7 @@ impl TextViewSelectionAdapter {
 
         Self {
             selection,
-            virtual_blocks,
+            seen,
             frame,
             layout_revision: None,
         }
@@ -300,7 +167,7 @@ impl TextViewSelectionAdapter {
     }
 
     /// Registers `projection` as it paints, with the table cell it is in.
-    pub(super) fn register_copy_projection(&self, projection: CopyProjection, cx: &App) {
+    pub(super) fn register_copy_projection(&self, projection: InlineSelectionProjection, cx: &App) {
         let cell = GlobalState::global(cx).table_cell();
         self.frame
             .borrow_mut()
@@ -308,44 +175,13 @@ impl TextViewSelectionAdapter {
             .push((projection, cell));
     }
 
-    /// Starts recording what the view paints, and what hit testing reads
-    /// when `hit_test` is given.
-    pub(super) fn begin_frame(&self, hit_test: Option<PaintedHitTest>) {
+    /// Starts recording what the view paints.
+    pub(super) fn begin_frame(&self) {
         let mut frame = self.frame.borrow_mut();
         frame.text_bounds.clear();
         frame.text_runs.clear();
         frame.copy_projections.clear();
         frame.selection_edges = None;
-        frame.hit_test = hit_test;
-    }
-
-    /// Whether this frame records what hit testing reads.
-    pub(super) fn records_hit_test(&self) -> bool {
-        self.frame.borrow().hit_test.is_some()
-    }
-
-    /// Records an image painted at `bounds` from `source`, when this frame
-    /// records what hit testing reads.
-    pub(super) fn register_image(&self, bounds: Bounds<Pixels>, source: Range<usize>) {
-        if let Some(hit_test) = &mut self.frame.borrow_mut().hit_test {
-            hit_test.images.push((bounds, source));
-        }
-    }
-
-    /// Runs `f` on the last frame painted, as long as it recorded what hit
-    /// testing reads, painted the document of `revision`, and its view is
-    /// still in the window.
-    pub(super) fn with_hit_test_frame<R>(
-        &self,
-        revision: usize,
-        f: impl FnOnce(&PaintedText, &PaintedHitTest) -> Option<R>,
-    ) -> Option<R> {
-        let frame = self.frame.borrow();
-        let hit_test = frame.hit_test.as_ref()?;
-        if hit_test.revision != revision || hit_test.painted.upgrade().is_none() {
-            return None;
-        }
-        f(&frame, hit_test)
     }
 
     /// Records one inline's painted selection ends. Inlines paint in document
@@ -364,23 +200,18 @@ impl TextViewSelectionAdapter {
         self.frame.borrow_mut().text_bounds.extend(bounds);
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn register(
         &self,
         hitbox: Hitbox,
         bounds: Bounds<Pixels>,
-        scroll_offset: Point<Pixels>,
-        self_scroll: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
         let frame = self.frame.borrow();
         self.selection.set_hit_test_runs(&frame.text_runs, cx);
         let registration = TextSelectionRegistration::new(hitbox, bounds)
-            .with_scroll_offset(scroll_offset)
             .in_paint_order()
             .with_text_bounds(frame.text_bounds.clone())
-            .with_self_scroll(self_scroll)
             .with_rendered_element(&self.selection, window, cx);
         let registration = match frame.selection_edges {
             Some((start, end)) => registration.with_selection_edges(start, end),
@@ -445,17 +276,15 @@ impl TextViewSelectionAdapter {
         let selection_id = self.selection.entity_id();
         // Read the handle itself: event subscribers may not have run
         // yet when input and Copy arrive in the same App update.
-        let mut current = VirtualBlockSelection::default();
-        current.update(self.selection.snapshot(cx), selection_id);
-        let previous = self.virtual_blocks.borrow();
-        let range_changed = current.anchor != previous.anchor
-            || current.cursor != previous.cursor
-            || current.coverage != previous.coverage;
+        let current = SeenSelection::new(self.selection.snapshot(cx));
+        let previous = self.seen.borrow();
+        let range_changed =
+            current.ends != previous.ends || current.coverage != previous.coverage;
         drop(previous);
         let anchor_cell = self.selection.table_cell_selection(cx);
         // Gesture snapshots are current before paint. Refresh the rich
         // document's byte ranges from its retained native layouts
-        // before its existing Plain/Source serializer reads them.
+        // before its serializer reads them.
         if !state.has_view_selection() && (!state.preserve_inline_selection || range_changed) {
             if let Some((start, end)) = state.selection_points(cx) {
                 // Only represented source states are refreshed.
@@ -472,24 +301,24 @@ impl TextViewSelectionAdapter {
                         end,
                     ) {
                         Some((start, end)) => projection.project(start, end),
-                        None => projection.deselect(),
+                        None => projection.reset(),
                     }
                 }
             }
         }
-        let last = state.parsed_content.document.blocks.len().saturating_sub(1);
-        let blocks = if anchor_cell.is_some() {
-            let Some(anchor) = current
-                .anchor
-                .filter(|anchor| anchor.endpoint.entity_id() == Some(selection_id))
-            else {
+        let whole = if anchor_cell.is_some() {
+            // A drag in a table cell belongs to the view it started in.
+            let starts_here = current
+                .ends
+                .is_some_and(|(anchor, _)| anchor.entity_id() == Some(selection_id));
+            if !starts_here {
                 return String::new();
-            };
-            anchor.block_ix.map(|ix| ix..=ix)
+            }
+            false
         } else {
-            current.block_range(selection_id, last)
+            current.ends.is_some() && current.coverage == TextSelectionCoverage::Full
         };
-        state.selected_text_in(blocks)
+        state.selected_text_in(whole)
     }
 
     pub(super) fn set_local_selection(&self, active: bool, cx: &mut App) {

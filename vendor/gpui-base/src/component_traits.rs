@@ -13,16 +13,6 @@ pub trait Selectable: Sized {
     fn selected(mut self, selected: bool) -> Self;
     fn is_selected(&self) -> bool;
 
-    fn secondary_selected(self, _: bool) -> Self {
-        self
-    }
-
-    /// Tells a selected item whether the items drawn right before and after
-    /// it are selected too, so a run of selected items can draw as one block.
-    fn selected_neighbors(self, _previous: bool, _next: bool) -> Self {
-        self
-    }
-
     /// Sets the open state a popover, menu or dropdown holds on its trigger
     /// while it is open.
     ///
@@ -51,15 +41,10 @@ pub trait Disableable {
 /// This trait carries state only. Focus-ring geometry and presentation belong
 /// to the component's visual layer.
 pub trait FocusableExt: Sized {
-    fn focus_ring(self, enabled: bool) -> Self;
-    fn is_focus_ring_enabled(&self) -> bool;
 }
 
 /// An element or component that exposes collapsed state.
-pub trait Collapsible {
-    fn collapsed(self, collapsed: bool) -> Self;
-    fn is_collapsed(&self) -> bool;
-}
+pub trait Collapsible {}
 
 #[cfg(test)]
 mod tests {

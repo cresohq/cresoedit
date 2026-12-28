@@ -1,7 +1,6 @@
 use crate::root::WindowState;
-use gpui::{App, Bounds, Entity, FocusHandle, Focusable as _, Pixels, SharedString, Window};
+use gpui::{App, Entity, FocusHandle, Focusable as _, Window};
 use ropey::Rope;
-use std::rc::Rc;
 
 use super::overlay;
 use super::{EditorState, InputState, TextareaState};
@@ -61,32 +60,10 @@ impl TextInputState {
         &self,
         renderer: Option<gpui_base::input::InlineTokenRenderer>,
         listener: Option<gpui_base::input::InlineTokenClickListener>,
-        secret: bool,
         cx: &mut App,
     ) {
         dispatch!(self, |state| state.update(cx, |state, _| state
-            .install_token_presentation(renderer, listener, secret)))
-    }
-
-    pub(crate) fn install_token_hover_presentation(
-        &self,
-        hover_listener: Option<gpui_base::input::InlineTokenHoverListener>,
-        cx: &mut App,
-    ) {
-        dispatch!(self, |state| state.update(cx, |state, _| state
-            .install_token_hover_presentation(hover_listener)))
-    }
-
-    /// Reads the misspelled word the context menu was opened on. It holds the
-    /// state weakly, so a handler the state keeps can own it without keeping
-    /// the state alive.
-    pub(crate) fn context_menu_misspelling(
-        &self,
-    ) -> Rc<dyn Fn(&App) -> Option<gpui_base::input::Misspelling>> {
-        dispatch!(self, |state| {
-            let state = state.downgrade();
-            Rc::new(move |cx: &App| state.upgrade()?.read(cx).context_menu_misspelling(cx))
-        })
+            .install_token_presentation(renderer, listener)))
     }
 
     pub(crate) fn entity_id(&self) -> gpui::EntityId {
@@ -129,11 +106,6 @@ impl TextInputState {
             .update(cx, |state, cx| state.set_disabled(disabled, cx)))
     }
 
-    pub(crate) fn set_readonly(&self, readonly: bool, cx: &mut App) {
-        dispatch!(self, |state| state
-            .update(cx, |state, cx| state.set_readonly(readonly, cx)))
-    }
-
     pub(crate) fn set_editor_style(&self, style: gpui_base::input::InputEditorStyle, cx: &mut App) {
         dispatch!(self, |state| state
             .update(cx, |state, _| state.set_editor_style(style)))
@@ -165,7 +137,6 @@ impl TextInputState {
         &self,
         handler: std::rc::Rc<
             dyn Fn(
-                gpui_base::input::NativeMenu,
                 gpui_base::input::InputContextMenuCapabilities,
                 gpui::Point<gpui::Pixels>,
                 &mut Window,
@@ -280,40 +251,11 @@ impl From<Entity<EditorState>> for TextInputState {
 }
 
 impl AnyInputState {
-    pub(crate) fn input_bounds(&self, cx: &App) -> Option<Bounds<Pixels>> {
-        match self {
-            Self::Input(state) => Some(state.read(cx).input_bounds()),
-            Self::Textarea(state) => Some(state.read(cx).input_bounds()),
-            Self::Editor(state) => Some(state.read(cx).input_bounds()),
-        }
-    }
-
-    pub(crate) fn set_selection_focus(&self, focus: Option<FocusHandle>, cx: &mut App) {
-        match self {
-            Self::Input(state) => {
-                state.update(cx, |state, cx| state.set_selection_focus(focus, cx))
-            }
-            Self::Textarea(state) => {
-                state.update(cx, |state, cx| state.set_selection_focus(focus, cx))
-            }
-            Self::Editor(state) => {
-                state.update(cx, |state, cx| state.set_selection_focus(focus, cx))
-            }
-        }
-    }
-
-    /// Returns the [`InputState`], if this is an `Input` state.
-    pub fn as_input(&self) -> Option<&Entity<InputState>> {
-        match self {
-            Self::Input(state) => Some(state),
-            _ => None,
-        }
-    }
-
     /// Returns the value of the input.
     ///
     /// A masked input returns its masked value, the same as what is rendered.
-    pub fn value(&self, cx: &App) -> SharedString {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn value(&self, cx: &App) -> gpui::SharedString {
         match self {
             Self::Input(state) => state.read(cx).value(),
             Self::Textarea(state) => state.read(cx).value(),

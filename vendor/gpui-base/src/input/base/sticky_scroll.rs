@@ -84,6 +84,7 @@ impl StickyScroll {
     }
 
     /// What chooses the pinned lines.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn provider(&self) -> &StickyScrollProvider {
         &self.provider
     }
@@ -126,7 +127,6 @@ pub(crate) struct StickyPaintFrame<'a> {
     pub(crate) text_x: Pixels,
     pub(crate) gutter: Bounds<Pixels>,
     pub(crate) line_number_x: &'a dyn Fn(Pixels) -> Pixels,
-    pub(crate) line_number_baseline_offset: Pixels,
     pub(crate) text_mask: Option<ContentMask<Pixels>>,
     pub(crate) background: Hsla,
     pub(crate) gutter_background: Hsla,
@@ -425,7 +425,7 @@ impl StickyScrollLayout {
                 if let Some(number) = row.number.as_ref() {
                     let x = viewport.origin.x + (frame.line_number_x)(number.width);
                     _ = number.paint(
-                        point(x, y + frame.line_number_baseline_offset),
+                        point(x, y),
                         line_height,
                         TextAlign::Left,
                         None,

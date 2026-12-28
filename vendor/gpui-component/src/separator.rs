@@ -1,30 +1,19 @@
 use crate::{ActiveTheme, StyledExt};
 use gpui::{
-    App, Axis, Div, Hsla, IntoElement, ParentElement, PathBuilder, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
+    App, Axis, Div, Hsla, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
+    div, prelude::FluentBuilder as _, px,
 };
-
-/// The style of the separator line.
-#[derive(Clone, Copy, PartialEq, Default)]
-pub enum SeparatorStyle {
-    #[default]
-    Solid,
-    Dashed,
-}
 
 /// A separator that can be either vertical or horizontal.
 ///
 /// Use it to group related content: a horizontal rule between sections of a
 /// form or menu, and a vertical rule between the items of a toolbar or status
 /// bar. The line is one pixel wide and uses the theme's border color unless
-/// [`color`](Self::color) sets another one. An optional
-/// [`label`](Self::label) is drawn centered on the line, which suits an "or"
-/// between alternative actions.
+/// [`color`](Self::color) sets another one.
 ///
 /// Start with [`horizontal`](Self::horizontal) or
-/// [`vertical`](Self::vertical); the `_dashed` constructors and
-/// [`dashed`](Self::dashed) draw a dashed line instead of a solid one. A
-/// vertical separator fills the height of its container, so give the row it
+/// [`vertical`](Self::vertical). A vertical separator
+/// fills the height of its container, so give the row it
 /// sits in a height. The element implements [`Styled`] as well, so it can be
 /// sized, colored, and spaced like any other element.
 ///
@@ -41,21 +30,13 @@ pub enum SeparatorStyle {
 ///     .child("Copy")
 ///     .child(Separator::vertical())
 ///     .child("Paste");
-///
-/// // Between sections of a form, with a centered label.
-/// let _form = div()
-///     .child("Account")
-///     .child(Separator::horizontal().label("or"))
-///     .child("Organization");
 /// ```
 #[derive(IntoElement)]
 pub struct Separator {
     base: Div,
     style: StyleRefinement,
-    label: Option<SharedString>,
     axis: Axis,
     color: Option<Hsla>,
-    line_style: SeparatorStyle,
 }
 
 impl Separator {
@@ -64,35 +45,9 @@ impl Separator {
         Self {
             base: div().h_full(),
             axis: Axis::Vertical,
-            label: None,
             color: None,
             style: StyleRefinement::default(),
-            line_style: SeparatorStyle::Solid,
         }
-    }
-
-    /// Creates a horizontal separator.
-    pub fn horizontal() -> Self {
-        Self {
-            base: div(),
-            axis: Axis::Horizontal,
-            label: None,
-            color: None,
-            style: StyleRefinement::default(),
-            line_style: SeparatorStyle::Solid,
-        }
-    }
-
-    /// Sets the label for the separator.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    /// Sets the color for the separator line.
-    pub fn color(mut self, color: impl Into<Hsla>) -> Self {
-        self.color = Some(color.into());
-        self
     }
 
     fn render_base(axis: Axis) -> Div {
@@ -104,35 +59,6 @@ impl Separator {
 
     fn render_solid(axis: Axis, color: Hsla) -> impl IntoElement {
         Self::render_base(axis).bg(color)
-    }
-
-    fn render_dashed(axis: Axis, color: Hsla) -> impl IntoElement {
-        Self::render_base(axis).child(
-            canvas(
-                move |_, _, _| {},
-                move |bounds, _, window, _| {
-                    let mut builder = PathBuilder::stroke(px(1.)).dash_array(&[px(4.), px(2.)]);
-                    let (start, end) = match axis {
-                        Axis::Horizontal => {
-                            let x = bounds.origin.x;
-                            let y = bounds.origin.y + px(0.5);
-                            (point(x, y), point(x + bounds.size.width, y))
-                        }
-                        Axis::Vertical => {
-                            let x = bounds.origin.x + px(0.5);
-                            let y = bounds.origin.y;
-                            (point(x, y), point(x, y + bounds.size.height))
-                        }
-                    };
-                    builder.move_to(start);
-                    builder.line_to(end);
-                    if let Ok(line) = builder.build() {
-                        window.paint_path(line, color);
-                    }
-                },
-            )
-            .size_full(),
-        )
     }
 }
 
@@ -146,7 +72,6 @@ impl RenderOnce for Separator {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = self.color.unwrap_or(cx.theme().border);
         let axis = self.axis;
-        let line_style = self.line_style;
 
         self.base
             .flex()
@@ -154,21 +79,6 @@ impl RenderOnce for Separator {
             .items_center()
             .justify_center()
             .refine_style(&self.style)
-            .child(match line_style {
-                SeparatorStyle::Solid => Self::render_solid(axis, color).into_any_element(),
-                SeparatorStyle::Dashed => Self::render_dashed(axis, color).into_any_element(),
-            })
-            .when_some(self.label, |this, label| {
-                this.child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .mx_auto()
-                        .text_xs()
-                        .bg(cx.theme().tokens.background)
-                        .text_color(cx.theme().muted_foreground)
-                        .child(label),
-                )
-            })
+            .child(Self::render_solid(axis, color))
     }
 }

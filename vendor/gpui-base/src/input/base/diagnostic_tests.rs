@@ -1,7 +1,7 @@
 use super::*;
 use crate::input::{
     Diagnostic, DiagnosticColors, DiagnosticSeverity, DiagnosticTag, Editor, EditorMode,
-    EditorState, HighlightStyleResolver, InputEdit, InputHighlighter, Position,
+    EditorState, FoldRange, HighlightStyleResolver, InputEdit, InputHighlighter, Position,
 };
 use gpui::{
     AppContext as _, Context, FontStyle, FontWeight, Render, StrikethroughStyle, TestAppContext,
@@ -20,10 +20,6 @@ fn syntax_style() -> HighlightStyle {
 struct DiagnosticHighlighter;
 
 impl InputHighlighter for DiagnosticHighlighter {
-    fn language(&self) -> SharedString {
-        "diagnostic-test".into()
-    }
-
     fn update(
         &mut self,
         _: Option<InputEdit>,

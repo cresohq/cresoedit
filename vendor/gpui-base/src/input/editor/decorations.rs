@@ -1,37 +1,24 @@
 use crate::input::{EditorMode, InputModeKind, TextareaExtras};
 use std::{collections::BTreeMap, ops::Range};
 
-use gpui::{App, Context, HighlightStyle, Hsla, Pixels, WeakEntity};
+use gpui::{App, Context, HighlightStyle, Hsla, WeakEntity};
 use ropey::Rope;
 use sum_tree::Bias;
 
 use super::{InputBaseState, RopeExt as _};
 
-/// Geometric presentation for an editor range decoration.
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RangeDecorationStyle {
-    /// Fill the continuous visual range.
-    Fill,
-    /// Draw a continuous one-pixel frame around the visual range.
-    #[default]
-    Frame,
-}
-
-/// A geometric decoration over a UTF-8 byte range.
+/// A fill behind a UTF-8 byte range.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RangeDecoration {
     range: Range<usize>,
-    style: RangeDecorationStyle,
     color: Option<Hsla>,
 }
 
 impl RangeDecoration {
-    /// Create a frame using the editor foreground color.
+    /// Create a fill using a tint of the editor foreground color.
     pub fn new(range: Range<usize>) -> Self {
         Self {
             range,
-            style: RangeDecorationStyle::default(),
             color: None,
         }
     }
@@ -41,26 +28,9 @@ impl RangeDecoration {
         &self.range
     }
 
-    /// The geometric paint style.
-    pub fn style(&self) -> RangeDecorationStyle {
-        self.style
-    }
-
     /// An application-owned color override, or `None` for the editor fallback.
     pub fn color(&self) -> Option<Hsla> {
         self.color
-    }
-
-    /// Choose a fill or frame without changing text layout.
-    pub fn with_style(mut self, style: RangeDecorationStyle) -> Self {
-        self.style = style;
-        self
-    }
-
-    /// Override the editor foreground fallback with an application-owned color.
-    pub fn with_color(mut self, color: Hsla) -> Self {
-        self.color = Some(color);
-        self
     }
 }
 
@@ -79,7 +49,6 @@ impl RangeDecoration {
 pub struct GutterDecoration {
     range: Range<usize>,
     color: Option<Hsla>,
-    folded_color: Option<Hsla>,
 }
 
 impl GutterDecoration {
@@ -88,7 +57,6 @@ impl GutterDecoration {
         Self {
             range,
             color: None,
-            folded_color: None,
         }
     }
 
@@ -100,92 +68,6 @@ impl GutterDecoration {
     /// The application color override, or `None` to use the editor fallback.
     pub fn color(&self) -> Option<Hsla> {
         self.color
-    }
-
-    /// The color for the bar when the range starts inside a fold, or `None` to
-    /// use [`Self::color`].
-    pub fn folded_color(&self) -> Option<Hsla> {
-        self.folded_color
-    }
-
-    /// Set the color instead of the editor foreground fallback.
-    pub fn with_color(mut self, color: Hsla) -> Self {
-        self.color = Some(color);
-        self
-    }
-
-    /// Set the color for the bar on a fold's row when the range starts inside that fold.
-    pub fn with_folded_color(mut self, color: Hsla) -> Self {
-        self.folded_color = Some(color);
-        self
-    }
-}
-
-/// The lane that an [`OverviewRulerDecoration`] uses on the vertical scrollbar track.
-///
-/// This matches Monaco's
-/// [`OverviewRulerLane`](https://microsoft.github.io/monaco-editor/typedoc/enums/editor_editor_api.editor.OverviewRulerLane.html).
-/// Its convention uses `Left` for version control, `Center` for search results,
-/// and `Right` for diagnostics.
-#[non_exhaustive]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OverviewRulerLane {
-    /// The left third of the track.
-    Left,
-    /// The middle third of the track.
-    #[default]
-    Center,
-    /// The right third of the track.
-    Right,
-    /// The whole width of the track.
-    Full,
-}
-
-/// A mark that the editor draws on the vertical scrollbar track for a UTF-8 byte range.
-///
-/// This is the counterpart of Monaco's
-/// [`overviewRuler`](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor_editor_api.editor.IModelDecorationOverviewRulerOptions.html)
-/// decoration option. Like a [`GutterDecoration`], an empty range marks a line boundary.
-///
-/// The default is an empty range at the start of the document in the center lane,
-/// in the editor foreground color.
-#[non_exhaustive]
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct OverviewRulerDecoration {
-    range: Range<usize>,
-    lane: OverviewRulerLane,
-    color: Option<Hsla>,
-}
-
-impl OverviewRulerDecoration {
-    /// Create a mark in the center lane with the editor foreground color.
-    pub fn new(range: Range<usize>) -> Self {
-        Self {
-            range,
-            lane: OverviewRulerLane::default(),
-            color: None,
-        }
-    }
-
-    /// The decoration's half-open range of UTF-8 byte offsets.
-    pub fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-
-    /// The lane that this mark uses on the track.
-    pub fn lane(&self) -> OverviewRulerLane {
-        self.lane
-    }
-
-    /// The application color override, or `None` to use the editor fallback.
-    pub fn color(&self) -> Option<Hsla> {
-        self.color
-    }
-
-    /// Set the lane that this mark uses.
-    pub fn with_lane(mut self, lane: OverviewRulerLane) -> Self {
-        self.lane = lane;
-        self
     }
 
     /// Set the color instead of the editor foreground fallback.
@@ -234,19 +116,6 @@ impl TextDecorationCollection {
         let _ = self.state.update(cx, |state, cx| {
             let decorations = normalize(&state.text, decorations);
             if state.extras.decorations.set(self.id, decorations) {
-                cx.notify();
-            }
-        });
-    }
-
-    /// Add decorations to this collection.
-    ///
-    /// This corresponds to Monaco's
-    /// [`IEditorDecorationsCollection.append`](https://microsoft.github.io/monaco-editor/typedoc/interfaces/editor_editor_api.editor.IEditorDecorationsCollection.html#append).
-    pub fn append(&self, decorations: Vec<TextDecoration>, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            let decorations = normalize(&state.text, decorations);
-            if state.extras.decorations.append(self.id, decorations) {
                 cx.notify();
             }
         });
@@ -302,22 +171,13 @@ impl RangeDecorationCollection {
         });
     }
 
-    /// Append decorations, preserving their paint order.
-    pub fn append(&self, decorations: Vec<RangeDecoration>, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            let decorations = normalize(&state.text, decorations);
-            if state.extras.range_decorations.append(self.id, decorations) {
-                cx.notify();
-            }
-        });
-    }
-
     /// Empty this collection without invalidating its handles.
     pub fn clear(&self, cx: &mut App) {
         self.set(Vec::new(), cx);
     }
 
     /// Release this collection, invalidating all of its cloned handles.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn dispose(&self, cx: &mut App) {
         let _ = self.state.update(cx, |state, cx| {
             if state
@@ -333,6 +193,7 @@ impl RangeDecorationCollection {
     }
 
     /// Read tracked UTF-8 byte ranges in insertion order.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn get_ranges(&self, cx: &App) -> Vec<Range<usize>> {
         self.state
             .read_with(cx, |state, _| {
@@ -383,16 +244,6 @@ impl GutterDecorationCollection {
         });
     }
 
-    /// Add decorations to this collection in paint order.
-    pub fn append(&self, decorations: Vec<GutterDecoration>, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            let decorations = normalize(&state.text, decorations);
-            if state.extras.gutter_decorations.append(self.id, decorations) {
-                cx.notify();
-            }
-        });
-    }
-
     /// Empty this collection and keep its handles usable. The gutter keeps its strip.
     pub fn clear(&self, cx: &mut App) {
         self.set(Vec::new(), cx);
@@ -406,105 +257,6 @@ impl GutterDecorationCollection {
                 cx.notify();
             }
         });
-    }
-
-    /// Return tracked UTF-8 byte ranges in insertion order.
-    pub fn get_ranges(&self, cx: &App) -> Vec<Range<usize>> {
-        self.state
-            .read_with(cx, |state, _| {
-                state
-                    .extras
-                    .gutter_decorations
-                    .get(self.id)
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|decoration| decoration.range.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-}
-
-/// An independently managed collection of [`OverviewRulerDecoration`] values.
-///
-/// Each clone refers to the same collection. Dropping a handle does not clear it.
-/// Call [`Self::clear`] to empty it or [`Self::dispose`] to release it. Calls after
-/// disposal or after the editor is dropped do nothing.
-#[non_exhaustive]
-#[derive(Clone, Debug)]
-pub struct OverviewRulerDecorationCollection {
-    state: WeakEntity<InputBaseState<EditorMode>>,
-    id: DecorationCollectionId,
-}
-
-/// A handle that addresses no editor, so every operation on it does nothing. It
-/// can stand in for a collection until the editor that owns one exists.
-impl Default for OverviewRulerDecorationCollection {
-    fn default() -> Self {
-        Self {
-            state: WeakEntity::new_invalid(),
-            id: DecorationCollectionId(0),
-        }
-    }
-}
-
-impl OverviewRulerDecorationCollection {
-    /// Replace this collection's decorations and clip ranges to UTF-8 boundaries.
-    pub fn set(&self, decorations: Vec<OverviewRulerDecoration>, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            let decorations = normalize(&state.text, decorations);
-            if state
-                .extras
-                .overview_ruler_decorations
-                .set(self.id, decorations)
-            {
-                cx.notify();
-            }
-        });
-    }
-
-    /// Add decorations to this collection in paint order.
-    pub fn append(&self, decorations: Vec<OverviewRulerDecoration>, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            let decorations = normalize(&state.text, decorations);
-            if state
-                .extras
-                .overview_ruler_decorations
-                .append(self.id, decorations)
-            {
-                cx.notify();
-            }
-        });
-    }
-
-    /// Empty this collection and keep its handles usable.
-    pub fn clear(&self, cx: &mut App) {
-        self.set(Vec::new(), cx);
-    }
-
-    /// Release this collection. Its cloned handles stop working.
-    pub fn dispose(&self, cx: &mut App) {
-        let _ = self.state.update(cx, |state, cx| {
-            if state.extras.overview_ruler_decorations.remove(self.id) {
-                cx.notify();
-            }
-        });
-    }
-
-    /// Return tracked UTF-8 byte ranges in insertion order.
-    pub fn get_ranges(&self, cx: &App) -> Vec<Range<usize>> {
-        self.state
-            .read_with(cx, |state, _| {
-                state
-                    .extras
-                    .overview_ruler_decorations
-                    .get(self.id)
-                    .unwrap_or_default()
-                    .iter()
-                    .map(|decoration| decoration.range.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 }
 
@@ -538,17 +290,6 @@ impl TrackedDecoration for RangeDecoration {
 }
 
 impl TrackedDecoration for GutterDecoration {
-    const KEEPS_EMPTY: bool = true;
-
-    fn range(&self) -> &Range<usize> {
-        &self.range
-    }
-    fn range_mut(&mut self) -> &mut Range<usize> {
-        &mut self.range
-    }
-}
-
-impl TrackedDecoration for OverviewRulerDecoration {
     const KEEPS_EMPTY: bool = true;
 
     fn range(&self) -> &Range<usize> {
@@ -636,10 +377,6 @@ impl<T: TrackedDecoration> DecorationEntries<T> {
         let index = DecorationIndex::new(&decorations);
         Self { decorations, index }
     }
-
-    fn reindex(&mut self) {
-        self.index = DecorationIndex::new(&self.decorations);
-    }
 }
 
 pub(crate) struct DecorationCollections<T = TextDecoration> {
@@ -674,16 +411,6 @@ impl<T: TrackedDecoration> DecorationCollections<T> {
             return false;
         };
         *current = DecorationEntries::new(decorations);
-        self.revision += 1;
-        true
-    }
-
-    fn append(&mut self, id: DecorationCollectionId, decorations: Vec<T>) -> bool {
-        let Some(current) = self.entries.get_mut(&id) else {
-            return false;
-        };
-        current.decorations.extend(decorations);
-        current.reindex();
         self.revision += 1;
         true
     }
@@ -988,6 +715,7 @@ impl<M: InputModeKind<Extras = TextareaExtras>> InputBaseState<M> {
     /// [`Self::value`]. Ranges follow later edits like an editor's decoration
     /// collections, and one whose text is deleted is dropped. A masked input
     /// draws none.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_decorations(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>) {
         let decorations = normalize(&self.text, decorations);
         if self.extras.decorations != decorations {
@@ -997,6 +725,7 @@ impl<M: InputModeKind<Extras = TextareaExtras>> InputBaseState<M> {
         }
     }
     /// The input's text decorations, as last set and moved by edits since.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn decorations(&self) -> &[TextDecoration] {
         &self.extras.decorations
     }
@@ -1093,38 +822,6 @@ impl InputBaseState<EditorMode> {
             state: cx.entity().downgrade(),
             id,
         }
-    }
-
-    /// Create a collection of marks on the vertical scrollbar track, Monaco's
-    /// overview ruler.
-    ///
-    /// Each mark uses its [lane](OverviewRulerLane) at the rows' share of the content
-    /// height. It is at least 6 px tall. Touching marks with the same color merge.
-    /// Marks draw under Base's scrollbar or one supplied with
-    /// [`Self::set_scrollbar_renderer`], so they remain visible while the thumb fades.
-    /// Ranges track edits as [gutter decorations](Self::create_gutter_decorations_collection)
-    /// do.
-    pub fn create_overview_ruler_decorations_collection(
-        &mut self,
-        decorations: Vec<OverviewRulerDecoration>,
-        cx: &mut Context<Self>,
-    ) -> OverviewRulerDecorationCollection {
-        let id = self
-            .extras
-            .overview_ruler_decorations
-            .create(normalize(&self.text, decorations));
-        cx.notify();
-        OverviewRulerDecorationCollection {
-            state: cx.entity().downgrade(),
-            id,
-        }
-    }
-
-    /// Set the width of the strip that [gutter decorations](Self::create_gutter_decorations_collection)
-    /// draw in. The default is 3 px.
-    pub fn gutter_decorations_width(mut self, width: Pixels) -> Self {
-        self.extras.gutter_decorations_width = width;
-        self
     }
 }
 
@@ -1477,17 +1174,6 @@ mod tests {
         assert_eq!(
             collections.get(second),
             Some(&[TextDecoration::new(5..6, second_style)][..])
-        );
-
-        assert!(collections.append(first, vec![TextDecoration::new(4..5, second_style)]));
-        assert_eq!(
-            collections.get(first),
-            Some(
-                &[
-                    TextDecoration::new(1..4, first_style),
-                    TextDecoration::new(4..5, second_style),
-                ][..]
-            )
         );
 
         assert!(collections.set(first, Vec::new()));

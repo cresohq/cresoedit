@@ -309,14 +309,6 @@ impl DisplayMap {
         self.rebuild_fold_projection();
     }
 
-    pub(crate) fn set_initial_folded_lines(&mut self, lines: impl IntoIterator<Item = usize>) {
-        self.pending_initial_folds.clear();
-        self.pending_initial_folds.extend(lines);
-        self.fold_map
-            .apply_initial_folds(&mut self.pending_initial_folds);
-        self.rebuild_fold_projection();
-    }
-
     /// Set a fold at the given start_line (must be in candidates)
     pub fn set_folded(&mut self, start_line: usize, folded: bool) {
         self.fold_map.set_folded(start_line, folded);
@@ -646,12 +638,6 @@ impl DisplayMap {
         }
     }
 
-    /// Initialize with text
-    pub fn set_text(&mut self, text: &Rope, cx: &mut App) {
-        self.wrap_map.set_text(text, cx);
-        self.rebuild_fold_projection();
-    }
-
     // ==================== Internal Helpers ====================
 
     /// Rebuild fold projection after wrap_map or fold state changes
@@ -769,12 +755,6 @@ impl DisplayMap {
     #[inline]
     pub(crate) fn line(&self, row: usize) -> Option<&LineItem> {
         self.wrap_map.line(row)
-    }
-
-    /// Get the rope text
-    #[inline]
-    pub fn text(&self) -> &Rope {
-        self.wrap_map.text()
     }
 
     /// Calculate how many wrap rows of a buffer line are visible (not folded)

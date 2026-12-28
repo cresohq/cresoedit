@@ -1,13 +1,11 @@
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement as _,
-    IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, Point, RenderOnce,
-    StyleRefinement, Styled, Window, canvas, point, prelude::FluentBuilder as _, px,
+    Anchor, AnyElement, App, Context, ElementId, FocusHandle, InteractiveElement as _, IntoElement,
+    ParentElement, RenderOnce, StyleRefinement, Styled, Window, prelude::FluentBuilder as _,
 };
-use std::{cell::Cell, rc::Rc};
+use std::rc::Rc;
 
-use crate::{ActiveTheme as _, ThemeStyled as _};
-use crate::{Selectable, StyledExt as _, styled::popover_ring, v_flex};
-use gpui_base::Placement;
+use crate::ThemeStyled as _;
+use crate::{Selectable, StyledExt as _, v_flex};
 use gpui_base::Popover as BasePopover;
 pub use gpui_base::PopoverState;
 
@@ -19,10 +17,6 @@ pub struct Popover {
     id: ElementId,
     style: StyleRefinement,
     anchor: Anchor,
-    offset: Option<Pixels>,
-    boundary: Option<Bounds<Pixels>>,
-    arrow: bool,
-    default_open: bool,
     open: Option<bool>,
     tracked_focus_handle: Option<FocusHandle>,
     trigger: Option<Box<dyn FnOnce(bool, &Window, &App) -> AnyElement + 'static>>,
@@ -33,10 +27,6 @@ pub struct Popover {
         >,
     >,
     children: Vec<AnyElement>,
-    /// Style for the trigger container, the element laid out in the parent
-    /// and measured to anchor the popup.
-    trigger_style: Option<StyleRefinement>,
-    mouse_button: MouseButton,
     appearance: bool,
     overlay_closable: bool,
     on_open_change: Option<Rc<dyn Fn(&bool, &mut Window, &mut App)>>,
@@ -49,18 +39,12 @@ impl Popover {
             id: id.into(),
             style: StyleRefinement::default(),
             anchor: Anchor::TopLeft,
-            offset: None,
-            boundary: None,
-            arrow: false,
             trigger: None,
-            trigger_style: None,
             content: None,
             tracked_focus_handle: None,
             children: vec![],
-            mouse_button: MouseButton::Left,
             appearance: true,
             overlay_closable: true,
-            default_open: false,
             open: None,
             on_open_change: None,
         }
@@ -76,36 +60,6 @@ impl Popover {
         self
     }
 
-    /// Gap from the trigger to the surface (or arrow tip), default 0.25rem.
-    /// Preserves the anchor and does not enable automatic flipping.
-    pub fn offset(mut self, offset: impl Into<Pixels>) -> Self {
-        self.offset = Some(offset.into());
-        self
-    }
-
-    /// Keep the popover inside `boundary`, in window coordinates, instead of
-    /// the whole window, such as the pane of a split view its trigger sits in.
-    /// It is clamped against the boundary's edges like it is against the
-    /// window's; the window's margin still applies where the two meet.
-    pub fn boundary(mut self, boundary: Bounds<Pixels>) -> Self {
-        self.boundary = Some(boundary);
-        self
-    }
-
-    /// Show an arrow pointing toward the trigger. Default is `false`.
-    /// Follows the anchor, with its base inset to avoid rounded corners.
-    /// Uses the surface background, falling back to the theme's popover color.
-    pub fn arrow(mut self, arrow: bool) -> Self {
-        self.arrow = arrow;
-        self
-    }
-
-    /// Set the mouse button to trigger the popover, default is `MouseButton::Left`.
-    pub fn mouse_button(mut self, mouse_button: MouseButton) -> Self {
-        self.mouse_button = mouse_button;
-        self
-    }
-
     /// Set the trigger element of the popover.
     pub fn trigger<T>(mut self, trigger: T) -> Self
     where
@@ -115,16 +69,6 @@ impl Popover {
             let open = trigger.is_open();
             trigger.open(open || is_open).into_any_element()
         }));
-        self
-    }
-
-    /// Set the default open state of the popover, default is `false`.
-    ///
-    /// This is only used to initialize the open state of the popover.
-    ///
-    /// And please note that if you use the `open` method, this value will be ignored.
-    pub fn default_open(mut self, open: bool) -> Self {
-        self.default_open = open;
         self
     }
 
@@ -148,16 +92,6 @@ impl Popover {
         F: Fn(&bool, &mut Window, &mut App) + 'static,
     {
         self.on_open_change = Some(Rc::new(callback));
-        self
-    }
-
-    /// Set the style for the trigger container.
-    ///
-    /// The container is the element laid out in the parent and measured to
-    /// anchor the popup, so this is where `w_full` or `flex_1` must go for the
-    /// trigger to fill its slot.
-    pub fn trigger_style(mut self, style: StyleRefinement) -> Self {
-        self.trigger_style = Some(style);
         self
     }
 
@@ -215,42 +149,17 @@ impl Styled for Popover {
     }
 }
 
-impl Popover {}
-
 impl RenderOnce for Popover {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // The arrow points at the physical corner the popup resolved to.
-        let anchor = gpui_base::logical_anchor(self.anchor, gpui_base::LayoutDirection::global(cx));
-        let arrow_size = if self.arrow {
-            window.rem_size() * 0.375
-        } else {
-            px(0.)
-        };
-        let offset = self.offset.unwrap_or(window.rem_size() * 0.25) + arrow_size;
-        let resolved = Rc::new(Cell::new(None));
-        let arrow_position = resolved.clone();
-        let arrow = self.arrow;
-        let background = self
-            .style
-            .background
-            .as_ref()
-            .and_then(gpui::Fill::color)
-            .unwrap_or_else(|| cx.theme().popover.into());
-        let ring = popover_ring(cx);
-        let radius = cx.theme().radius;
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let offset = window.rem_size() * 0.25;
         let appearance = self.appearance;
         let style = self.style;
         let children = self.children;
         let content = self.content;
-        let trigger_style = self.trigger_style;
 
         BasePopover::new(self.id)
             .anchor(self.anchor)
             .offset(offset)
-            .when_some(self.boundary, |this, boundary| this.boundary(boundary))
-            .on_position(move |position, trigger| resolved.set(Some((position, trigger))))
-            .mouse_button(self.mouse_button)
-            .default_open(self.default_open)
             .overlay_closable(self.overlay_closable)
             .content(move |state, window, cx| {
                 v_flex()
@@ -263,52 +172,8 @@ impl RenderOnce for Popover {
                     })
                     .children(children)
                     .refine_style(&style)
-                    .when(arrow, |this| {
-                        this.child(
-                            canvas(
-                                |_, _, _| {},
-                                move |bounds, _, window, _| {
-                                    let Some((_, trigger)) = arrow_position.get() else {
-                                        return;
-                                    };
-                                    let (side, target) = arrow_anchor(anchor, trigger);
-                                    let trigger = Bounds::new(target, gpui::size(px(0.), px(0.)));
-                                    let points =
-                                        arrow_points(bounds, trigger, side, arrow_size, radius);
-                                    let mut fill = PathBuilder::fill();
-                                    fill.move_to(points[0]);
-                                    fill.line_to(points[1]);
-                                    fill.line_to(points[2]);
-                                    fill.close();
-                                    if let Ok(path) = fill.build() {
-                                        window.paint_path(path, background);
-                                    }
-                                    // The triangle ends exactly at the surface edge.
-                                    // Cover the ring and the antialiased base on both
-                                    // sides of that edge before drawing its two slopes.
-                                    window.paint_quad(gpui::fill(
-                                        arrow_join_bounds(points, side, px(1.)),
-                                        background,
-                                    ));
-                                    if appearance {
-                                        let mut outline = PathBuilder::stroke(px(1.));
-                                        outline.move_to(points[0]);
-                                        outline.line_to(points[1]);
-                                        outline.line_to(points[2]);
-                                        if let Ok(path) = outline.build() {
-                                            window.paint_path(path, ring);
-                                        }
-                                    }
-                                },
-                            )
-                            .absolute()
-                            .inset_0()
-                            .size_full(),
-                        )
-                    })
             })
             .when_some(self.trigger, |this, trigger| this.trigger_with(trigger))
-            .when_some(trigger_style, |this, style| this.refine_style(&style))
             .when_some(self.open, |this, open| this.open(open))
             .when_some(self.tracked_focus_handle, |this, handle| {
                 this.track_focus(&handle)
@@ -320,88 +185,11 @@ impl RenderOnce for Popover {
     }
 }
 
-/// The arrow follows the named anchor instead of always aiming at trigger center.
-fn arrow_anchor(anchor: Anchor, trigger: Bounds<Pixels>) -> (Placement, Point<Pixels>) {
-    match anchor {
-        Anchor::TopLeft => (Placement::Bottom, trigger.bottom_left()),
-        Anchor::TopCenter => (Placement::Bottom, trigger.bottom_center()),
-        Anchor::TopRight => (Placement::Bottom, trigger.bottom_right()),
-        Anchor::BottomLeft => (Placement::Top, trigger.origin),
-        Anchor::BottomCenter => (Placement::Top, trigger.top_center()),
-        Anchor::BottomRight => (Placement::Top, trigger.top_right()),
-        Anchor::LeftCenter => (Placement::Right, trigger.right_center()),
-        Anchor::RightCenter => (Placement::Left, trigger.left_center()),
-    }
-}
-
-/// Clamp the arrow base clear of rounded corners while aiming at the trigger.
-fn arrow_points(
-    surface: Bounds<Pixels>,
-    trigger: Bounds<Pixels>,
-    side: Placement,
-    depth: Pixels,
-    radius: Pixels,
-) -> [Point<Pixels>; 3] {
-    let horizontal = side.is_horizontal();
-    let (start, end, target) = if horizontal {
-        (surface.top(), surface.bottom(), trigger.center().y)
-    } else {
-        (surface.left(), surface.right(), trigger.center().x)
-    };
-    let half = depth.min((end - start) * 0.5);
-    let inset = (radius + half).min((end - start) * 0.5);
-    let center = target.clamp(start + inset, end - inset);
-    match side {
-        Placement::Bottom => [
-            point(center - half, surface.top()),
-            point(center, surface.top() - depth),
-            point(center + half, surface.top()),
-        ],
-        Placement::Top => [
-            point(center - half, surface.bottom()),
-            point(center, surface.bottom() + depth),
-            point(center + half, surface.bottom()),
-        ],
-        Placement::Right => [
-            point(surface.left(), center - half),
-            point(surface.left() - depth, center),
-            point(surface.left(), center + half),
-        ],
-        Placement::Left => [
-            point(surface.right(), center - half),
-            point(surface.right() + depth, center),
-            point(surface.right(), center + half),
-        ],
-    }
-}
-
-fn arrow_join_bounds(
-    points: [Point<Pixels>; 3],
-    side: Placement,
-    stroke: Pixels,
-) -> Bounds<Pixels> {
-    // Inset by the stroke width so the patch remains inside the triangle's
-    // slopes at the outer edge of the ring, including on very small surfaces.
-    if side.is_horizontal() {
-        let inset = stroke.min((points[2].y - points[0].y) * 0.5);
-        Bounds::from_corners(
-            point(points[0].x - stroke, points[0].y + inset),
-            point(points[2].x + stroke, points[2].y - inset),
-        )
-    } else {
-        let inset = stroke.min((points[2].x - points[0].x) * 0.5);
-        Bounds::from_corners(
-            point(points[0].x + inset, points[0].y - stroke),
-            point(points[2].x - inset, points[2].y + stroke),
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{button::Button, h_flex, theme::Theme};
-    use gpui::{Bounds, Context, MouseButton, Point, Render, div, point, px, size};
+    use gpui::{Bounds, Context, MouseButton, Pixels, Point, Render, div, point, px, size};
     use gpui_base::Popup as BasePopup;
     use std::{cell::RefCell, rc::Rc};
 
@@ -409,14 +197,10 @@ mod tests {
     fn test_popover_builder_chaining() {
         let popover = Popover::new("test")
             .anchor(Anchor::BottomCenter)
-            .mouse_button(MouseButton::Right)
-            .default_open(true)
             .appearance(false)
             .overlay_closable(false);
 
         assert_eq!(popover.anchor, Anchor::BottomCenter);
-        assert_eq!(popover.mouse_button, MouseButton::Right);
-        assert!(popover.default_open);
         assert!(!popover.appearance);
         assert!(!popover.overlay_closable);
     }
@@ -467,9 +251,7 @@ mod tests {
 
     struct AnchorHarness {
         anchor: Anchor,
-        offset: Option<Pixels>,
         origin: Point<Pixels>,
-        arrow: bool,
     }
 
     impl Render for AnchorHarness {
@@ -481,11 +263,9 @@ mod tests {
                     .top(self.origin.y)
                     .child(
                         Popover::new("positioned-popover")
-                            .default_open(true)
+                            .open(true)
                             .appearance(false)
-                            .arrow(self.arrow)
                             .anchor(self.anchor)
-                            .when_some(self.offset, |this, gap| this.offset(gap))
                             .trigger(Button::new("positioned-trigger").size(px(40.)))
                             .child(
                                 div()
@@ -498,13 +278,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn anchor_and_offset_position_the_surface_on_each_trigger_edge(cx: &mut gpui::TestAppContext) {
+    fn anchor_positions_the_surface_on_each_trigger_edge(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init);
         let (view, window) = cx.add_window_view(|_, _| AnchorHarness {
             anchor: Anchor::TopLeft,
-            offset: None,
             origin: point(px(200.), px(200.)),
-            arrow: false,
         });
         window.update(|window, cx| crate::test_redraw(window, cx));
         window.update(|window, cx| crate::test_redraw(window, cx));
@@ -514,19 +292,18 @@ mod tests {
         assert_eq!(legacy.top(), px(244.));
 
         for (side, x, y) in [
-            (Anchor::BottomLeft, 200., 128.),
-            (Anchor::BottomCenter, 190., 128.),
-            (Anchor::BottomRight, 180., 128.),
-            (Anchor::TopLeft, 200., 252.),
-            (Anchor::TopCenter, 190., 252.),
-            (Anchor::TopRight, 180., 252.),
-            (Anchor::RightCenter, 128., 190.),
-            (Anchor::LeftCenter, 252., 190.),
+            (Anchor::BottomLeft, 200., 136.),
+            (Anchor::BottomCenter, 190., 136.),
+            (Anchor::BottomRight, 180., 136.),
+            (Anchor::TopLeft, 200., 244.),
+            (Anchor::TopCenter, 190., 244.),
+            (Anchor::TopRight, 180., 244.),
+            (Anchor::RightCenter, 136., 190.),
+            (Anchor::LeftCenter, 244., 190.),
         ] {
             window.update(|window, cx| {
                 view.update(cx, |view, cx| {
                     view.anchor = side;
-                    view.offset = Some(px(12.));
                     cx.notify();
                 });
                 crate::test_redraw(window, cx);
@@ -547,236 +324,8 @@ mod tests {
         });
         assert_eq!(
             window.debug_bounds("positioned-content").unwrap().origin,
-            point(px(312.), px(230.))
+            point(px(304.), px(230.))
         );
-    }
-
-    struct TriggerStyleHarness {
-        styled: bool,
-    }
-
-    impl Render for TriggerStyleHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            // Keep the trigger clear of the popup's window margin so the
-            // content origin reflects only the trigger container's bounds.
-            div().size_full().child(
-                h_flex()
-                    .absolute()
-                    .left(px(100.))
-                    .top(px(100.))
-                    .w(px(200.))
-                    .child(
-                        Popover::new("trigger-style-popover")
-                            .default_open(true)
-                            .appearance(false)
-                            .offset(px(0.))
-                            .anchor(Anchor::TopRight)
-                            .when(self.styled, |this| {
-                                this.trigger_style(StyleRefinement::default().w_full())
-                            })
-                            .trigger(Button::new("styled-trigger").size(px(40.)))
-                            .child(
-                                div()
-                                    .debug_selector(|| "styled-content".into())
-                                    .size(px(20.)),
-                            ),
-                    ),
-            )
-        }
-    }
-
-    /// `trigger_style` styles the container the parent lays out and the popup
-    /// is anchored to. Applied to anything nested inside it, `w_full` would
-    /// resolve against a container that only wraps its content.
-    #[gpui::test]
-    fn trigger_style_is_applied_to_the_trigger_container(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        let (view, window) = cx.add_window_view(|_, _| TriggerStyleHarness { styled: false });
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        // Unstyled: the container wraps the 40px trigger, so the content's right
-        // edge meets the trigger's right edge at 140px.
-        assert_eq!(
-            window.debug_bounds("styled-content").unwrap().origin,
-            point(px(120.), px(140.))
-        );
-
-        window.update(|window, cx| {
-            view.update(cx, |view, cx| {
-                view.styled = true;
-                cx.notify();
-            });
-            crate::test_redraw(window, cx);
-        });
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        // `w_full` stretches the container across the 200px row, and the popup
-        // follows the container's right edge at 300px.
-        assert_eq!(
-            window.debug_bounds("styled-content").unwrap().origin,
-            point(px(280.), px(140.))
-        );
-    }
-
-    #[gpui::test]
-    fn arrow_reserves_space_without_changing_anchor_alignment(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        let (view, window) = cx.add_window_view(|_, _| AnchorHarness {
-            anchor: Anchor::TopLeft,
-            offset: Some(px(12.)),
-            origin: point(px(200.), px(8.)),
-            arrow: true,
-        });
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        // Bottom edge 48 + tip gap 12 + arrow depth 6.
-        assert_eq!(
-            window.debug_bounds("positioned-content").unwrap().origin,
-            point(px(200.), px(66.))
-        );
-        window.update(|window, cx| {
-            view.update(cx, |view, cx| {
-                view.anchor = Anchor::TopRight;
-                view.arrow = false;
-                cx.notify();
-            });
-            crate::test_redraw(window, cx);
-        });
-        assert_eq!(
-            window.debug_bounds("positioned-content").unwrap().origin,
-            point(px(180.), px(60.))
-        );
-    }
-
-    #[gpui::test]
-    fn anchor_does_not_flip_when_offset_or_arrow_is_enabled(cx: &mut gpui::TestAppContext) {
-        cx.update(crate::init);
-        let (_, window) = cx.add_window_view(|_, _| AnchorHarness {
-            anchor: Anchor::BottomCenter,
-            offset: Some(px(12.)),
-            origin: point(px(200.), px(8.)),
-            arrow: true,
-        });
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        window.update(|window, cx| crate::test_redraw(window, cx));
-        // Clamp to the window margin instead of flipping below the trigger.
-        assert_eq!(
-            window.debug_bounds("positioned-content").unwrap().top(),
-            px(8.)
-        );
-    }
-
-    #[test]
-    fn arrow_alignment_uses_the_anchor_instead_of_trigger_center() {
-        let trigger = Bounds::new(point(px(120.), px(120.)), size(px(40.), px(20.)));
-        for (anchor, side, target) in [
-            (
-                Anchor::TopLeft,
-                Placement::Bottom,
-                point(px(120.), px(140.)),
-            ),
-            (
-                Anchor::TopCenter,
-                Placement::Bottom,
-                point(px(140.), px(140.)),
-            ),
-            (
-                Anchor::TopRight,
-                Placement::Bottom,
-                point(px(160.), px(140.)),
-            ),
-            (
-                Anchor::BottomLeft,
-                Placement::Top,
-                point(px(120.), px(120.)),
-            ),
-            (
-                Anchor::BottomCenter,
-                Placement::Top,
-                point(px(140.), px(120.)),
-            ),
-            (
-                Anchor::BottomRight,
-                Placement::Top,
-                point(px(160.), px(120.)),
-            ),
-            (
-                Anchor::LeftCenter,
-                Placement::Right,
-                point(px(160.), px(130.)),
-            ),
-            (
-                Anchor::RightCenter,
-                Placement::Left,
-                point(px(120.), px(130.)),
-            ),
-        ] {
-            assert_eq!(arrow_anchor(anchor, trigger), (side, target));
-        }
-    }
-
-    #[test]
-    fn arrows_point_toward_the_trigger_on_every_resolved_side() {
-        let surface = Bounds::new(point(px(100.), px(100.)), size(px(80.), px(60.)));
-        for (side, trigger, tip) in [
-            (
-                Placement::Bottom,
-                Bounds::new(point(px(120.), px(50.)), size(px(40.), px(20.))),
-                point(px(140.), px(94.)),
-            ),
-            (
-                Placement::Top,
-                Bounds::new(point(px(120.), px(180.)), size(px(40.), px(20.))),
-                point(px(140.), px(166.)),
-            ),
-            (
-                Placement::Right,
-                Bounds::new(point(px(40.), px(120.)), size(px(40.), px(20.))),
-                point(px(94.), px(130.)),
-            ),
-            (
-                Placement::Left,
-                Bounds::new(point(px(200.), px(120.)), size(px(40.), px(20.))),
-                point(px(186.), px(130.)),
-            ),
-        ] {
-            assert_eq!(arrow_points(surface, trigger, side, px(6.), px(4.))[1], tip);
-        }
-        let clamped = arrow_points(
-            surface,
-            Bounds::new(point(px(0.), px(50.)), size(px(20.), px(20.))),
-            Placement::Bottom,
-            px(6.),
-            px(4.),
-        );
-        assert_eq!(clamped[0], point(px(104.), px(100.)));
-        assert_eq!(clamped[1], point(px(110.), px(94.)));
-    }
-
-    #[test]
-    fn arrow_join_covers_both_sides_of_the_surface_edge() {
-        let surface = Bounds::new(point(px(100.), px(100.)), size(px(80.), px(60.)));
-        let trigger = Bounds::new(point(px(120.), px(120.)), size(px(40.), px(20.)));
-        for (side, expected) in [
-            (
-                Placement::Bottom,
-                Bounds::new(point(px(135.), px(99.)), size(px(10.), px(2.))),
-            ),
-            (
-                Placement::Top,
-                Bounds::new(point(px(135.), px(159.)), size(px(10.), px(2.))),
-            ),
-            (
-                Placement::Right,
-                Bounds::new(point(px(99.), px(125.)), size(px(2.), px(10.))),
-            ),
-            (
-                Placement::Left,
-                Bounds::new(point(px(179.), px(125.)), size(px(2.), px(10.))),
-            ),
-        ] {
-            let points = arrow_points(surface, trigger, side, px(6.), px(4.));
-            assert_eq!(arrow_join_bounds(points, side, px(1.)), expected);
-        }
     }
 
     impl Render for PopoverHarness {
@@ -818,102 +367,5 @@ mod tests {
         // A change callback reports state transitions, not redundant dismissal
         // requests. The base host may see both paths, but only the first closes.
         assert_eq!(&*changes.borrow(), &[true, false]);
-    }
-
-    struct DefaultOpenHarness;
-
-    impl Render for DefaultOpenHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            Popover::new("default-open-popover")
-                .default_open(true)
-                .trigger(Button::new("default-open-trigger").label("Open"))
-                .child(
-                    div()
-                        .debug_selector(|| "default-open-content".into())
-                        .size(px(40.)),
-                )
-        }
-    }
-
-    #[gpui::test]
-    fn default_open_is_forwarded_to_the_base_popover(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| {
-            gpui_base::GlobalState::init(cx);
-            cx.set_global(Theme::default());
-            init(cx);
-        });
-        let (_, cx) = cx.add_window_view(|_, _| DefaultOpenHarness);
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-        assert!(cx.debug_bounds("default-open-content").is_some());
-    }
-
-    struct DefaultOpenNestedPopoverHarness;
-
-    impl Render for DefaultOpenNestedPopoverHarness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            Popover::new("default-open-outer")
-                .default_open(true)
-                .trigger(Button::new("default-open-outer-trigger").label("Outer"))
-                .content(|_, _, _| {
-                    div()
-                        .debug_selector(|| "default-open-outer-content".into())
-                        .size(px(40.))
-                        .child(
-                            Popover::new("default-open-inner")
-                                .trigger(
-                                    Button::new("default-open-inner-trigger")
-                                        .label("Inner")
-                                        .size(px(20.)),
-                                )
-                                .content(|_, _, _| {
-                                    div()
-                                        .debug_selector(|| "default-open-inner-content".into())
-                                        .size(px(200.))
-                                }),
-                        )
-                })
-        }
-    }
-
-    /// A popover that started open is still an open popup: a press inside a
-    /// popup opened from within it must not dismiss it, the same as for one
-    /// opened by its trigger.
-    #[gpui::test]
-    fn a_press_in_the_nested_popup_of_a_default_open_popover_keeps_it_open(
-        cx: &mut gpui::TestAppContext,
-    ) {
-        cx.update(|cx| {
-            gpui_base::GlobalState::init(cx);
-            cx.set_global(Theme::default());
-            init(cx);
-        });
-        let (_, cx) = cx.add_window_view(|_, _| DefaultOpenNestedPopoverHarness);
-        // One draw to capture the triggers, one to show the default-open content.
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-
-        let outer = cx
-            .debug_bounds("default-open-outer-content")
-            .expect("the default-open outer popover shows");
-        // The inner trigger is the only child at the outer content origin.
-        cx.simulate_click(outer.origin + point(px(10.), px(10.)), Default::default());
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-        let inner = cx
-            .debug_bounds("default-open-inner-content")
-            .expect("the inner popover opens");
-
-        let in_inner_only = point(inner.right() - px(2.), inner.top() + px(2.));
-        assert!(
-            !outer.contains(&in_inner_only),
-            "the press must land outside the outer popover: outer {outer:?}, inner {inner:?}"
-        );
-        cx.simulate_click(in_inner_only, Default::default());
-        cx.update(|window, cx| crate::test_redraw(window, cx));
-        assert!(cx.debug_bounds("default-open-inner-content").is_some());
-        assert!(
-            cx.debug_bounds("default-open-outer-content").is_some(),
-            "a press in the nested popup must not dismiss a default-open popover"
-        );
     }
 }

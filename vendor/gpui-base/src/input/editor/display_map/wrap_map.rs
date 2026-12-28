@@ -192,12 +192,6 @@ impl WrapMap {
         self.wrapper.prepare_if_need(text, cx)
     }
 
-    /// Initialize with text
-    pub(super) fn set_text(&mut self, text: &Rope, cx: &mut App) {
-        self.wrapper.set_default_text(text);
-        self.wrapper.prepare_if_need(text, cx);
-    }
-
     /// Get access to the underlying wrapper (for rendering/hit-testing)
     pub(crate) fn wrapper(&self) -> &TextWrapper {
         &self.wrapper
@@ -207,11 +201,6 @@ impl WrapMap {
     #[inline]
     pub(crate) fn line(&self, row: usize) -> Option<&LineItem> {
         self.wrapper.line(row)
-    }
-
-    /// Get the rope text
-    pub(super) fn text(&self) -> &Rope {
-        self.wrapper.text()
     }
 
     /// Calculate how many wrap rows of a buffer line are visible (not folded)

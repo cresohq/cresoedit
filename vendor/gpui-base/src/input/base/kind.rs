@@ -29,12 +29,12 @@ use ropey::Rope;
 use super::decorations::DecorationCollections;
 use super::inline_hints::InlineHintProvider;
 use super::line_decorations::LineDecorationProviders;
-use super::lsp::{ContextMenuContent, HoverDefinition, Inlay, InlineCompletion};
+use super::lsp::{ContextMenuContent, HoverDefinition, InlineCompletion};
 use super::spacers::SpacerProvider;
 use super::visible_styles::VisibleStyleProvider;
 use crate::input::{
-    GutterDecoration, HighlightStyleResolver, InputEdit, InputHighlighter, LineDecoration,
-    OverviewRulerDecoration, RangeDecoration, SyntaxContext, TextDecoration,
+    GutterDecoration, InputEdit, InputHighlighter, LineDecoration,
+    RangeDecoration, SyntaxContext, TextDecoration,
 };
 use crate::input::{HoverPopoverState, Lsp};
 use gpui::Task;
@@ -51,29 +51,7 @@ pub struct TextareaMode;
 pub struct EditorMode;
 
 pub(crate) mod sealed {
-    use super::{Inlay, InputBaseState, InputModeKind, Window};
-
-    /// Also holds the hooks the shared element calls that are not public API,
-    /// since code outside the crate cannot name this trait.
-    pub trait Sealed {
-        /// Inlay hints to draw between the characters, sorted by offset.
-        fn inlay_hints(_state: &InputBaseState<Self>) -> &[Inlay]
-        where
-            Self: InputModeKind,
-        {
-            &[]
-        }
-
-        /// Gives soft wrap the width of each inlay hint before layout.
-        fn sync_inlay_hint_widths(
-            _state: &mut InputBaseState<Self>,
-            _window: &mut Window,
-            _cx: &mut gpui::Context<InputBaseState<Self>>,
-        ) where
-            Self: InputModeKind,
-        {
-        }
-    }
+    pub trait Sealed {}
 }
 
 impl sealed::Sealed for InputMode {}
@@ -131,17 +109,6 @@ pub trait InputExtras: Default + 'static {
         Vec::new()
     }
 
-    /// Return all overview ruler decorations in paint order.
-    fn overview_ruler_decorations(&self) -> Vec<&OverviewRulerDecoration> {
-        Vec::new()
-    }
-
-    /// A number that changes whenever an overview ruler collection is created,
-    /// replaced, extended, cleared or released.
-    fn overview_ruler_revision(&self) -> u64 {
-        0
-    }
-
     /// Line decorations for the visible buffer rows, in collection order.
     fn line_decorations(
         &self,
@@ -149,11 +116,6 @@ pub trait InputExtras: Default + 'static {
         _cx: &gpui::App,
     ) -> Vec<LineDecoration> {
         Vec::new()
-    }
-
-    /// Whether any line decoration collection has a provider.
-    fn has_line_decorations(&self) -> bool {
-        false
     }
 
     /// Whether any line decoration collection's provider has gutter icons.
@@ -174,25 +136,6 @@ pub trait InputExtras: Default + 'static {
     /// CresoEdit patch: the provider of inline hints, if one is set.
     fn inline_hint_provider(&self) -> Option<Rc<dyn InlineHintProvider>> {
         None
-    }
-
-    /// Semantic-token styles for a visible range, when an LSP supplies them.
-    fn semantic_token_styles(
-        &self,
-        _text: &Rope,
-        _range: &std::ops::Range<usize>,
-        _resolver: &dyn HighlightStyleResolver,
-    ) -> Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> {
-        Vec::new()
-    }
-
-    /// Document colours to paint as swatches, when an LSP supplies them.
-    fn document_color_swatches(
-        &self,
-        _text: &Rope,
-        _range: &std::ops::Range<usize>,
-    ) -> Vec<(std::ops::Range<usize>, gpui::Hsla)> {
-        Vec::new()
     }
 
     /// The symbol range the hover popover is anchored to.
@@ -310,14 +253,6 @@ pub trait InputModeKind: sealed::Sealed + Sized + 'static {
     fn adjust_annotations_batch(
         _state: &mut InputBaseState<Self>,
         _edits: &[(std::ops::Range<usize>, usize)],
-    ) {
-    }
-
-    /// Refreshes language-server state after the text changed.
-    fn refresh_language_features(
-        _state: &mut InputBaseState<Self>,
-        _window: &mut Window,
-        _cx: &mut gpui::Context<InputBaseState<Self>>,
     ) {
     }
 
@@ -504,7 +439,6 @@ pub struct EditorExtras {
     pub(crate) range_decorations: DecorationCollections<RangeDecoration>,
     pub(crate) gutter_decorations: DecorationCollections<GutterDecoration>,
     pub(crate) gutter_decorations_width: gpui::Pixels,
-    pub(crate) overview_ruler_decorations: DecorationCollections<OverviewRulerDecoration>,
     pub(crate) line_decorations: LineDecorationProviders,
     pub(crate) spacer_provider: Option<Rc<dyn SpacerProvider>>,
     /// CresoEdit patch: application styles for the visible lines.
@@ -526,7 +460,6 @@ impl Default for EditorExtras {
             range_decorations: DecorationCollections::default(),
             gutter_decorations: DecorationCollections::default(),
             gutter_decorations_width: gpui::px(3.),
-            overview_ruler_decorations: DecorationCollections::default(),
             line_decorations: LineDecorationProviders::default(),
             spacer_provider: None,
             visible_style_provider: None,

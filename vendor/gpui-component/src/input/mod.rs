@@ -1,11 +1,10 @@
 mod clear_button;
-mod content_type;
 mod gutter_style;
 mod input;
 mod token;
 pub use gpui_base::input::{
     ActivateToken, InlineToken, InlineTokenClickEvent, InlineTokenContext, InlineTokenError,
-    InlineTokenHoverEvent, InlineTokenSpan, InputContent,
+    InlineTokenSpan, InputContent,
 };
 pub use token::InputToken;
 pub mod language_config;
@@ -14,34 +13,30 @@ pub(crate) mod popovers;
 mod syntax_context;
 
 pub(crate) use clear_button::*;
-pub use content_type::*;
 pub use gpui_base::input::CursorBlink;
 /// The shared editing engine. Internal to the framework: components reach it
 /// through the concrete state of their control, never across the public API.
 pub(crate) use gpui_base::input::InputBaseState;
 pub use gpui_base::input::{
-    Backspace, BufferPoint, CodeActionItem, CodeActionProvider, CompletionHighlighter,
-    CompletionMenuOptions, CompletionProvider, Copy, Cut, DefinitionProvider, Delete,
-    DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd, DeleteToPreviousWordStart,
-    DisplayMap, DisplayPoint, DocumentColorProvider, DocumentRangeSemanticTokensProvider,
+    Backspace, BufferPoint, CodeActionItem, CodeActionProvider, CompletionMenuOptions,
+    CompletionProvider, Copy, Cut, DefinitionProvider, Delete, DeleteToBeginningOfLine,
+    DeleteToEndOfLine, DeleteToNextWordEnd, DeleteToPreviousWordStart, DisplayMap, DisplayPoint,
     EditorState, Enter, Escape, FoldRange, GoToDefinition, GutterColumn, GutterDecoration,
     GutterDecorationCollection, HighlightStyleResolver, HoverPopoverState, HoverProvider, Indent,
-    IndentInline, InlayHintProvider, InputEdit, InputEditsEvent, InputEvent, InputHighlighter,
+    IndentInline, InputEdit, InputEditsEvent, InputEvent, InputHighlighter,
     InputHighlighterFactory, InputHit, InputHitArea, InputState, LineDecoration,
     LineDecorationCollection, LineDecorationProvider, Lsp, MoveDown, MoveEnd, MoveHome, MoveLeft,
     MovePageDown, MovePageUp, MoveRight, MoveToEnd, MoveToEndOfLine, MoveToNextWord,
-    MoveToPreviousWord, MoveToStart, MoveToStartOfLine, MoveUp, Outdent, OutdentInline,
-    OverviewRulerDecoration, OverviewRulerDecorationCollection, OverviewRulerLane, Paste, Point,
-    PrepaintCaretGeometry, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, Redo,
-    Rope, RopeExt, RopeLines, Search, SelectAll, SelectToEnd, SelectToEndOfLine,
-    SelectToNextWordEnd, SelectToPreviousWordStart, SelectToStart, SelectToStartOfLine, Selection,
-    ShowCharacterPalette, ShowCompletions, ShowDocumentHandler, ShowHover, Spacer, SpacerProvider,
-    TabSize, TextDecoration, TextDecorationCollection, TextareaState, ToggleCodeActions, Undo,
-    WrappingIndent, highlight_characters, highlight_contains, highlight_prefix,
+    MoveToPreviousWord, MoveToStart, MoveToStartOfLine, MoveUp, Outdent, OutdentInline, Paste,
+    Point, PrepaintCaretGeometry, RangeDecoration, RangeDecorationCollection, Redo, Rope, RopeExt,
+    Search, SelectAll, SelectToEnd, SelectToEndOfLine, SelectToNextWordEnd,
+    SelectToPreviousWordStart, SelectToStart, SelectToStartOfLine, Selection, ShowCharacterPalette,
+    ShowCompletions, ShowDocumentHandler, ShowHover, Spacer, SpacerProvider, TabSize,
+    TextDecoration, TextDecorationCollection, TextareaState, ToggleCodeActions, Undo,
+    WrappingIndent, highlight_prefix,
 };
-pub use gpui_base::input::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use gpui_base::input::{EditorMode, InputMode, InputModeKind, TextareaMode};
-pub use gutter_style::GutterStyle;
+pub(crate) use gutter_style::GutterLineNumbers;
 #[doc(hidden)]
 mod editor;
 mod state;

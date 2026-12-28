@@ -13,7 +13,6 @@ use markdown::{
 
 use crate::text::{
     document::ParsedDocument,
-    markdown_ext::MarkdownParseContext,
     node::{
         self, BlockNode, CodeBlock, ImageNode, InlineNode, LinkMark, NodeContext, Paragraph,
         SourceSegment, Span, Table, TableRow, TextMark,
@@ -79,9 +78,24 @@ fn plain_text_root(source: &str) -> Node {
     })
 }
 
+/// The source `node` was parsed from.
+fn node_source<'a>(source: &'a str, node: &mdast::Node) -> Option<&'a str> {
+    let position = node.position()?;
+    source.get(position.start.offset..position.end.offset)
+}
+
+fn parse_options() -> ParseOptions {
+    let mut options = ParseOptions::gfm();
+    options.constructs.math_text = true;
+    // Both fences or neither: with only `math_text` on, the inline
+    // construct swallows a `$$` block.
+    options.constructs.math_flow = true;
+    options
+}
+
 /// Parse Markdown into a tree of nodes.
 pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument, SharedString> {
-    let options = cx.markdown_extensions.parse_options();
+    let options = parse_options();
     let mut root = match to_mdast(source, &options) {
         Some(result) => result?,
         None => return Ok(ast_to_document(source, plain_text_root(source), cx)),
@@ -89,38 +103,26 @@ pub(crate) fn parse(source: &str, cx: &mut NodeContext) -> Result<ParsedDocument
     let mut prose = options;
     prose.constructs.math_text = false;
     prose.constructs.math_flow = false;
-    flatten_unclaimed_math(&mut root, source, &prose, cx);
+    flatten_math(&mut root, source, &prose, cx);
     Ok(ast_to_document(source, root, cx))
 }
 
 /// Math parsing is on by default, so prose that merely contains two dollar
-/// signs ("$5 and $10") parses as an inline math node. When no plugin claims
-/// such a node, the text between the dollars must stay ordinary Markdown:
+/// signs ("$5 and $10") parses as an inline math node. The text between the dollars must stay ordinary Markdown:
 /// emphasis, inline HTML and links inside it render as they would anywhere
 /// else, and inline HTML tags may pair with tags outside the span. Re-parse
 /// the node's source without the math constructs and, when it holds any
 /// markup, splice the result into its parent with positions shifted back into
 /// the document. Plain prose keeps the literal node, whose atomic source
 /// mapping the selection tests rely on.
-fn flatten_unclaimed_math(node: &mut Node, source: &str, options: &ParseOptions, cx: &NodeContext) {
+fn flatten_math(node: &mut Node, source: &str, options: &ParseOptions, cx: &NodeContext) {
     let Some(children) = node.children_mut() else {
         return;
     };
     let mut ix = 0;
     while ix < children.len() {
         let prose = match &children[ix] {
-            Node::InlineMath(_) => {
-                let parse_cx = MarkdownParseContext::new(source, cx.offset);
-                if cx
-                    .markdown_extensions
-                    .parse_inline(&children[ix], &parse_cx)
-                    .is_some()
-                {
-                    None
-                } else {
-                    reparse_as_prose(&children[ix], source, options)
-                }
-            }
+            Node::InlineMath(_) => reparse_as_prose(&children[ix], source, options),
             _ => None,
         };
         if let Some(prose) = prose {
@@ -129,7 +131,7 @@ fn flatten_unclaimed_math(node: &mut Node, source: &str, options: &ParseOptions,
             ix += count;
             continue;
         }
-        flatten_unclaimed_math(&mut children[ix], source, options, cx);
+        flatten_math(&mut children[ix], source, options, cx);
         ix += 1;
     }
 }
@@ -414,7 +416,7 @@ fn normalize_inline_boundaries(paragraph: &mut Paragraph) -> String {
     let mut text = String::new();
 
     for node in &mut paragraph.children {
-        if node.custom.is_some() || node.image.is_some() {
+        if node.image.is_some() {
             // Unknown rendered width: keep the white space around it.
             at_line_start = false;
             previous_white_space = false;
@@ -454,7 +456,7 @@ fn normalize_inline_boundaries(paragraph: &mut Paragraph) -> String {
 
     paragraph
         .children
-        .retain(|node| node.custom.is_some() || node.image.is_some() || !node.text.is_empty());
+        .retain(|node| node.image.is_some() || !node.text.is_empty());
     text
 }
 
@@ -687,23 +689,6 @@ fn merge_children_with_mark(
         text.push_str(&child_text);
 
         for mut node in child_paragraph.children {
-            if node.custom.is_some() {
-                push_merged(
-                    paragraph,
-                    std::mem::take(&mut merged_text),
-                    std::mem::take(&mut merged_marks),
-                    std::mem::take(&mut merged_source_segments),
-                    std::mem::take(&mut merged_soft_breaks),
-                    mark.clone(),
-                );
-                if let Some((_, existing)) = node.marks.first_mut() {
-                    existing.merge(mark.clone());
-                } else {
-                    node.marks.push((0..node.text.len(), mark.clone()));
-                }
-                paragraph.push(node);
-                continue;
-            }
             // A rendered line break ends the run: the white space after it
             // is folded like any other line start by
             // `normalize_inline_boundaries`, which only sees the break when
@@ -1126,15 +1111,6 @@ fn parse_paragraph(
         paragraph.set_span(span);
     }
 
-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
-    if let Some(mut custom) = cx.markdown_extensions.parse_inline(node, &parse_cx) {
-        custom.set_span(span);
-        let custom = custom.with_inline_source(parse_cx.node_source(node).unwrap_or_default());
-        let text = custom.as_text().to_string();
-        paragraph.push(InlineNode::custom(custom));
-        return text;
-    }
-
     let mut text = String::new();
 
     match node {
@@ -1257,27 +1233,14 @@ fn parse_paragraph(
         Node::InlineMath(raw) => {
             // Math parsing is on by default, so ordinary prose that merely
             // contains dollar signs ("spent $5 and $10") arrives here as a
-            // math node whenever no inline plugin claimed it. Emitting
+            // math node. Emitting
             // `raw.value` would drop the delimiters and restyle the run as
             // code, silently rewriting what the author typed. Fall back to the
-            // original source so unclaimed math stays literal.
-            text = parse_cx
-                .node_source(node)
+            // original source so math stays literal.
+            text = node_source(source, node)
                 .map(str::to_string)
                 .unwrap_or_else(|| raw.value.clone());
             paragraph.push(mapped_inline(source, text.clone(), node, cx));
-        }
-        Node::MdxTextExpression(raw) => {
-            text = raw.value.clone();
-            let span = node.position().map(|position| Span {
-                start: cx.offset + position.start.offset,
-                end: cx.offset + position.end.offset,
-            });
-            paragraph.push(
-                InlineNode::new(text.clone())
-                    .source_segments(code_source_segments(source, &text, span, cx.offset))
-                    .marks(vec![(0..text.len(), TextMark::default())]),
-            );
         }
         Node::Html(val) => match super::html::parse(&val.value, cx) {
             Ok(el) => {
@@ -1330,8 +1293,7 @@ fn parse_paragraph(
                 // footnote is defined as `label`, so this keeps what was
                 // written should that ever not hold.
                 None => {
-                    text = parse_cx
-                        .node_source(node)
+                    text = node_source(source, node)
                         .map_or_else(|| format!("[^{}]", reference.identifier), str::to_string);
                     paragraph.push(mapped_inline(source, text.clone(), node, cx));
                 }
@@ -1550,7 +1512,6 @@ fn footnote_list(source: &str, cx: &mut NodeContext) -> Option<BlockNode> {
                 spread: children.len() > 1,
                 children,
                 checked: None,
-                task_marker: None,
                 span,
             }
         })
@@ -1661,7 +1622,6 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
         _ => panic!("expected root node"),
     };
 
-    let has_surfaces = cx.markdown_extensions.has_block_surfaces();
     // The `align` of each `<div>` an HTML block opened and a later one
     // closes, as in a README's `<div align="center">`, a blank line, Markdown,
     // then `</div>`. The Markdown between them is aligned as in a browser.
@@ -1672,10 +1632,7 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
         .map(|node| {
             let div = html_block_div(&node);
             let align = open_divs.iter().rev().find_map(|align| *align);
-            let block = match node {
-                Node::Blockquote(quote) if has_surfaces => blockquote_to_node(source, quote, cx),
-                node => ast_to_node(source, node, cx),
-            };
+            let block = ast_to_node(source, node, cx);
             match div {
                 Some(HtmlBlockDiv::Open(align)) => {
                     open_divs.push(align);
@@ -1711,103 +1668,6 @@ fn ast_to_document(source: &str, mut root: mdast::Node, cx: &mut NodeContext) ->
     }
 }
 
-/// A top-level blockquote, which is a block surface when it opens with the
-/// marker of a registered one.
-fn blockquote_to_node(
-    source: &str,
-    mut quote: mdast::Blockquote,
-    cx: &mut NodeContext,
-) -> BlockNode {
-    let Some(name) = take_surface_marker(source, &mut quote, cx) else {
-        return ast_to_node(source, Node::Blockquote(quote), cx);
-    };
-    let children = quote
-        .children
-        .into_iter()
-        .map(|child| ast_to_node(source, child, cx))
-        .collect();
-    BlockNode::Surface {
-        name,
-        children,
-        span: new_span(quote.position, cx),
-    }
-}
-
-/// Removes the marker line that names a registered block surface from the
-/// start of `quote`, and returns that name.
-///
-/// As in a GitHub alert, the marker `[!name]` is alone on the first line of
-/// the first paragraph, and the lines after it are that paragraph's text. The
-/// name matches ASCII-case-insensitively.
-fn take_surface_marker(
-    source: &str,
-    quote: &mut mdast::Blockquote,
-    cx: &NodeContext,
-) -> Option<SharedString> {
-    let Some(Node::Paragraph(paragraph)) = quote.children.first_mut() else {
-        return None;
-    };
-    let Some(Node::Text(text)) = paragraph.children.first_mut() else {
-        return None;
-    };
-    let (line, rest) = match text.value.split_once('\n') {
-        Some((line, rest)) => (line.strip_suffix('\r').unwrap_or(line), Some(rest)),
-        None => (text.value.as_str(), None),
-    };
-    // An escaped `\[` or a character reference reads as the same text, but
-    // writes a literal, so the marker must appear as is in the source. The
-    // text of an escape starts after its backslash.
-    let start = text.position.as_ref()?.start.offset;
-    if source.get(..start)?.ends_with('\\') || !source.get(start..)?.starts_with(line) {
-        return None;
-    }
-    let name = line.strip_prefix("[!")?.strip_suffix(']')?;
-    let name = cx.markdown_extensions.block_surface_name(name)?;
-    match rest {
-        // The next line goes on in this text, which starts after the line's
-        // blockquote marker in the source.
-        Some(rest) => {
-            let rest = rest.to_string();
-            let position = text.position.as_mut()?;
-            let line_start =
-                source[position.start.offset..].find('\n')? + position.start.offset + 1;
-            let content = source[line_start..].trim_start_matches([' ', '\t']);
-            let content = content.strip_prefix('>').unwrap_or(content);
-            let content = content.trim_start_matches([' ', '\t']);
-            let offset = source.len() - content.len();
-            position.start = Point::new(position.start.line + 1, offset - line_start + 1, offset);
-            text.value = rest;
-            if text.value.is_empty() {
-                paragraph.children.remove(0);
-            }
-        }
-        // The marker ends the paragraph or a hard break ends its line.
-        None => match paragraph.children.get(1) {
-            None => {
-                paragraph.children.clear();
-            }
-            Some(Node::Break(_)) => {
-                paragraph.children.drain(..2);
-            }
-            Some(_) => return None,
-        },
-    }
-    // The paragraph starts where its first remaining child does.
-    match paragraph.children.first() {
-        Some(first) => {
-            if let Some(start) = first.position().map(|first| first.start.clone())
-                && let Some(position) = paragraph.position.as_mut()
-            {
-                position.start = start;
-            }
-        }
-        None => {
-            quote.children.remove(0);
-        }
-    }
-    Some(name)
-}
-
 fn new_span(pos: Option<markdown::unist::Position>, cx: &NodeContext) -> Option<Span> {
     let pos = pos?;
 
@@ -1817,41 +1677,7 @@ fn new_span(pos: Option<markdown::unist::Position>, cx: &NodeContext) -> Option<
     })
 }
 
-/// The `[ ]` / `[x]` marker of a task list item, which mdast does not keep.
-///
-/// The marker opens the item's first paragraph. Before it in the item come
-/// only the list marker, whitespace, line prefixes and link reference
-/// definitions, so it is the first `[` after the definitions.
-fn task_marker_span(source: &str, item: &mdast::ListItem, cx: &NodeContext) -> Option<Span> {
-    item.checked?;
-    let mut from = item.position.as_ref()?.start.offset;
-    for definition in item
-        .children
-        .iter()
-        .take_while(|child| !matches!(child, Node::Paragraph(_)))
-    {
-        from = definition.position()?.end.offset;
-    }
-    let bytes = source.as_bytes();
-    let open = from + bytes.get(from..)?.iter().position(|&byte| byte == b'[')?;
-    let close = open + bytes[open..].iter().position(|&byte| byte == b']')?;
-    Some(Span {
-        start: cx.offset + open,
-        end: cx.offset + close + 1,
-    })
-}
-
 fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockNode {
-    let span = new_span(value.position().cloned(), cx);
-    let parse_cx = MarkdownParseContext::new(source, cx.offset);
-    if let Some(mut node) = cx.markdown_extensions.parse_block(&value, &parse_cx) {
-        node.set_span(span);
-        return BlockNode::Custom {
-            node,
-            state: Default::default(),
-        };
-    }
-
     match value {
         Node::Root(_) => unreachable!("node::Root should be handled separately"),
         Node::Paragraph(val) => {
@@ -1885,7 +1711,6 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
             }
         }
         Node::ListItem(val) => {
-            let task_marker = task_marker_span(source, &val, cx);
             let children = val
                 .children
                 .into_iter()
@@ -1895,7 +1720,6 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
                 children,
                 spread: val.spread,
                 checked: val.checked,
-                task_marker,
                 span: new_span(val.position, cx),
             }
         }
@@ -1944,36 +1768,6 @@ fn ast_to_node(source: &str, value: mdast::Node, cx: &mut NodeContext) -> BlockN
                 BlockNode::Paragraph(Paragraph::new(val.value))
             }
         },
-        Node::MdxFlowExpression(val) => {
-            let span = new_span(val.position, cx);
-            let segments = code_source_segments(source, &val.value, span, cx.offset);
-            BlockNode::CodeBlock(
-                CodeBlock::new(val.value.into(), Some("mdx".into()), span)
-                    .source_segments(segments),
-            )
-        }
-        Node::Yaml(val) => BlockNode::CodeBlock(CodeBlock::new(
-            val.value.into(),
-            Some("yml".into()),
-            new_span(val.position, cx),
-        )),
-        Node::Toml(val) => BlockNode::CodeBlock(CodeBlock::new(
-            val.value.into(),
-            Some("toml".into()),
-            new_span(val.position, cx),
-        )),
-        Node::MdxJsxTextElement(val) => {
-            let mut paragraph = Paragraph::default();
-            parse_inline_children(source, &mut paragraph, &val.children, cx);
-            paragraph.span = new_span(val.position, cx);
-            BlockNode::Paragraph(paragraph)
-        }
-        Node::MdxJsxFlowElement(val) => {
-            let mut paragraph = Paragraph::default();
-            parse_inline_children(source, &mut paragraph, &val.children, cx);
-            paragraph.span = new_span(val.position, cx);
-            BlockNode::Paragraph(paragraph)
-        }
         Node::ThematicBreak(val) => BlockNode::HorizontalRule {
             span: new_span(val.position, cx),
         },
@@ -2027,8 +1821,6 @@ mod tests {
         let text: String = paragraph.children.iter().map(|c| c.text.as_ref()).collect();
         assert_eq!(text, "a\n===\n---\nb\n===");
     }
-
-    use crate::text::{MarkdownExtensions, MarkdownNode, MarkdownPlugin};
 
     /// The alignment of each top-level block of `source`.
     fn top_level_aligns(source: &str) -> Vec<(String, Option<TextAlign>)> {
@@ -2141,42 +1933,6 @@ mod tests {
             .find_map(first_code_block)
             .expect("expected code block");
         code.set_selection(selection);
-        document.selected_source_range()
-    }
-
-    fn selected_mdx_rendered_range(source: &str, selection: Range<usize>) -> Option<Range<usize>> {
-        let mut cx = NodeContext {
-            markdown_extensions: Arc::new(MarkdownExtensions::default().mdx()),
-            ..Default::default()
-        };
-        let document = parse(source, &mut cx).unwrap();
-        let paragraph = document
-            .blocks
-            .iter()
-            .find_map(first_paragraph)
-            .expect("expected MDX paragraph");
-        let rendered = paragraph.text();
-        let mut state = paragraph.state.lock().unwrap();
-        state.set_text(rendered.into());
-        state.selection = Some(selection.into());
-        drop(state);
-        document.selected_source_range()
-    }
-
-    fn selected_mdx_code(source: &str, selected_text: &str) -> Option<Range<usize>> {
-        let mut cx = NodeContext {
-            markdown_extensions: Arc::new(MarkdownExtensions::default().mdx()),
-            ..Default::default()
-        };
-        let document = parse(source, &mut cx).unwrap();
-        let code = document
-            .blocks
-            .iter()
-            .find_map(first_code_block)
-            .expect("expected MDX code block");
-        let code_text = code.code();
-        let start = code_text.find(selected_text).expect("selected MDX code");
-        code.set_selection(start..start + selected_text.len());
         document.selected_source_range()
     }
 
@@ -2531,20 +2287,6 @@ mod tests {
     }
 
     #[test]
-    fn selected_source_range_maps_mdx_text_expression_body() {
-        let source = "before {value + 1} after";
-        assert_eq!(selected_mdx_rendered_range(source, 7..16), Some(8..17));
-        assert_eq!(selected_mdx_rendered_range(source, 4..19), Some(4..21));
-    }
-
-    #[test]
-    fn selected_source_range_maps_mdx_flow_expression_body() {
-        let source = "{\n  value + 1\n}";
-        assert_eq!(selected_mdx_code(source, "value + 1"), Some(4..13));
-        assert_eq!(selected_mdx_code(source, "lue +"), Some(6..11));
-    }
-
-    #[test]
     fn selected_source_range_maps_math_block_body() {
         let source = "$$\nx + y\n$$";
         assert_eq!(selected_code_range(source, 0..5), Some(3..8));
@@ -2655,49 +2397,6 @@ mod tests {
         for source in ["- ```\n  a\\\\b\n  ```", "> ```\n> a\\\\b\n> ```"] {
             assert_eq!(selected_code_range(source, 1..2), Some(9..10));
             assert_eq!(selected_code_range(source, 2..3), Some(10..11));
-        }
-    }
-
-    fn task_markers(block: &BlockNode, markers: &mut Vec<Range<usize>>) {
-        match block {
-            BlockNode::ListItem {
-                children,
-                task_marker,
-                ..
-            } => {
-                markers.extend(task_marker.map(|span| span.start..span.end));
-                children
-                    .iter()
-                    .for_each(|child| task_markers(child, markers));
-            }
-            BlockNode::Root { children, .. }
-            | BlockNode::Blockquote { children, .. }
-            | BlockNode::List { children, .. } => children
-                .iter()
-                .for_each(|child| task_markers(child, markers)),
-            _ => {}
-        }
-    }
-
-    #[test]
-    fn task_marker_is_the_bracketed_check_wherever_the_item_text_starts() {
-        for (source, marker) in [
-            // The item text opens with a `[` of its own.
-            ("- [ ] [link](https://example.com)", "[ ]"),
-            ("> - [x] quoted", "[x]"),
-            ("- [X]\n  on the next line", "[X]"),
-            (
-                "- [a]: https://example.com\n  [ ] after a definition",
-                "[ ]",
-            ),
-        ] {
-            let document = parse(source, &mut NodeContext::default()).unwrap();
-            let mut markers = Vec::new();
-            for block in document.blocks.iter() {
-                task_markers(block, &mut markers);
-            }
-            let start = source.rfind(marker).unwrap();
-            assert_eq!(markers, vec![start..start + marker.len()], "{source:?}");
         }
     }
 
@@ -3248,7 +2947,7 @@ mod tests {
         };
         let run = &paragraph.children()[0];
 
-        assert_eq!(run.text(), "Line four. Line five.");
+        assert_eq!(run.text.as_ref(), "Line four. Line five.");
         assert_eq!(run.soft_break_ranges(), &[10..11]);
     }
 
@@ -3261,7 +2960,7 @@ mod tests {
         };
         let run = &paragraph.children()[0];
 
-        assert_eq!(run.text(), "前中文日文 tail end");
+        assert_eq!(run.text.as_ref(), "前中文日文 tail end");
         assert_eq!(run.soft_break_ranges(), &[9..9, 20..21]);
     }
 
@@ -3385,22 +3084,6 @@ mod tests {
     }
 
     #[test]
-    fn non_mapping_yaml_frontmatter_falls_back_to_code_block() {
-        let extensions = MarkdownExtensions::default().frontmatter();
-        let mut cx = NodeContext {
-            markdown_extensions: extensions.into(),
-            ..NodeContext::default()
-        };
-        let document = parse("---\n- name: example\n---", &mut cx).unwrap();
-
-        let BlockNode::CodeBlock(code_block) = &document.blocks[0] else {
-            panic!("expected YAML code block fallback");
-        };
-        assert_eq!(code_block.lang().as_deref(), Some("yml"));
-        assert_eq!(code_block.code().as_ref(), "- name: example");
-    }
-
-    #[test]
     fn fenced_yaml_remains_a_code_block() {
         let mut cx = NodeContext::default();
         let document = parse("```yaml\nname: example\n```", &mut cx).unwrap();
@@ -3410,125 +3093,6 @@ mod tests {
         };
         assert_eq!(code_block.lang().as_deref(), Some("yaml"));
         assert_eq!(code_block.code().as_ref(), "name: example");
-    }
-
-    #[derive(Debug, Clone, PartialEq)]
-    struct Ticker {
-        symbol: String,
-    }
-
-    fn parse_ticker_block(node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-        let Node::Paragraph(paragraph) = node else {
-            return None;
-        };
-        let [Node::Text(text)] = paragraph.children.as_slice() else {
-            return None;
-        };
-        let symbol = text.value.strip_prefix('$')?.to_string();
-        let node_text = format!("${symbol}");
-
-        Some(
-            MarkdownNode::new("ticker", Ticker { symbol })
-                .text(node_text)
-                .markdown(cx.node_source(node).unwrap_or_default()),
-        )
-    }
-
-    #[test]
-    fn custom_block_parser_converts_ticker_syntax_to_custom_node() {
-        let extensions = MarkdownExtensions::default().block_parser(parse_ticker_block);
-
-        let mut cx = NodeContext {
-            markdown_extensions: extensions.into(),
-            ..NodeContext::default()
-        };
-        let document = parse("$TSLA.US", &mut cx).unwrap();
-
-        let BlockNode::Custom { node, .. } = &document.blocks[0] else {
-            panic!("expected custom markdown node");
-        };
-        assert_eq!(node.name(), "ticker");
-        assert_eq!(node.as_text(), "$TSLA.US");
-        assert_eq!(node.as_markdown(), "$TSLA.US");
-        assert_eq!(
-            node.data::<Ticker>(),
-            Some(&Ticker {
-                symbol: "TSLA.US".to_string()
-            })
-        );
-        assert_eq!(document.text(), "$TSLA.US\n");
-        assert_eq!(document.to_markdown(), "$TSLA.US");
-    }
-
-    struct TickerPlugin {
-        name: &'static str,
-    }
-
-    #[test]
-    fn inline_math_is_enabled_by_default_and_respects_code_and_escapes() {
-        let extensions = MarkdownExtensions::default().plugin(
-            crate::text::markdown_ext::TestInlinePlugin::new("formula").parse_with(|node, _| {
-                let Node::InlineMath(math) = node else {
-                    return None;
-                };
-                assert_eq!(math.value, "x");
-                Some(MarkdownNode::new("formula", ()).text("formula"))
-            }),
-        );
-        let mut cx = NodeContext {
-            markdown_extensions: extensions.into(),
-            ..Default::default()
-        };
-        let document = parse(r"$x$ `$code$` \$escaped\$", &mut cx).unwrap();
-        assert_eq!(document.text(), "formula $code$ $escaped$\n");
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!()
-        };
-        assert_eq!(
-            paragraph
-                .children
-                .iter()
-                .filter(|node| node.custom.is_some())
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn inline_extensions_preserve_nodes_inside_marks_and_global_source_ranges() {
-        let source = "中文 **before $x^2$ after** and `$ignored$`";
-        let extensions = MarkdownExtensions::default().plugin(
-            crate::text::markdown_ext::TestInlinePlugin::new("test").parse_with(|node, cx| {
-                let Node::InlineMath(math) = node else {
-                    return None;
-                };
-                assert_eq!(cx.node_source(node), Some("$x^2$"));
-                Some(MarkdownNode::new("formula", math.value.clone()).text("x²"))
-            }),
-        );
-        let mut cx = NodeContext {
-            offset: 50,
-            markdown_extensions: extensions.into(),
-            ..Default::default()
-        };
-        let document = parse(source, &mut cx).unwrap();
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!()
-        };
-        let objects: Vec<_> = paragraph
-            .children
-            .iter()
-            .filter_map(|node| node.custom.as_ref())
-            .collect();
-        assert_eq!(objects.len(), 1);
-        let object = objects[0];
-        let start = source.find("$x^2$").unwrap() + 50;
-        assert_eq!(object.source_range(), Some(start..start + 5));
-        assert_eq!(object.as_text(), "x²");
-        assert_eq!(object.as_markdown(), "$x^2$");
-        assert_eq!(object.accessibility_name(), "x²");
-        assert_eq!(document.text(), "中文 before x² after and $ignored$\n");
-        assert!(document.to_markdown().contains("**before $x^2$ after**"));
     }
 
     #[test]
@@ -3583,63 +3147,6 @@ mod tests {
                 .any(|(range, mark)| mark.italic && node.text[range.clone()] == *"up $2")
         }));
         assert!(document.to_markdown().contains("$1.56"));
-    }
-
-    #[test]
-    fn claimed_inline_math_survives_prose_flattening() {
-        let extensions = MarkdownExtensions::default().plugin(
-            crate::text::markdown_ext::TestInlinePlugin::new("formula").parse_with(|node, _| {
-                let Node::InlineMath(math) = node else {
-                    return None;
-                };
-                Some(MarkdownNode::new("formula", ()).text(format!("[{}]", math.value)))
-            }),
-        );
-        let mut cx = NodeContext {
-            markdown_extensions: extensions.into(),
-            ..Default::default()
-        };
-        let document = parse("area $x^2$ costs $5 and $10", &mut cx).unwrap();
-        assert_eq!(document.text(), "area [x^2] costs [5 and ]10\n");
-    }
-
-    #[test]
-    fn raw_html_off_keeps_html_as_text() {
-        let source = "a <b>bold</b> <img src=\"https://example.com/x.png\"> <https://example.com>\n\n<div>block</div>";
-
-        let mut cx = NodeContext::default();
-        let document = parse(source, &mut cx).unwrap();
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!("expected paragraph");
-        };
-        assert_eq!(bold_runs(paragraph), ["bold"]);
-
-        let mut cx = NodeContext {
-            markdown_extensions: Arc::new(MarkdownExtensions::default().raw_html(false)),
-            ..Default::default()
-        };
-        let document = parse(source, &mut cx).unwrap();
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!("expected paragraph");
-        };
-        let text = paragraph.text();
-        assert!(
-            text.starts_with(r#"a <b>bold</b> <img src="https://example.com/x.png"> "#),
-            "{text}"
-        );
-        assert!(bold_runs(paragraph).is_empty());
-        assert!(paragraph.children.iter().all(|child| child.image.is_none()));
-        assert!(
-            paragraph
-                .children
-                .iter()
-                .any(|child| child.marks.iter().any(|(_, mark)| mark.link.is_some())),
-            "an autolink is not HTML and stays a link"
-        );
-        let BlockNode::Paragraph(block) = &document.blocks[1] else {
-            panic!("expected the HTML block as a paragraph");
-        };
-        assert_eq!(block.text(), "<div>block</div>");
     }
 
     #[test]
@@ -3989,142 +3496,13 @@ mod tests {
 
     #[test]
     fn unclaimed_inline_math_keeps_its_literal_source() {
-        // Math parsing is on by default, so prose that merely contains dollar
-        // signs parses as a math node. With no plugin to render it, the text
-        // must survive display and a Markdown round trip untouched.
+        // Prose that merely contains dollar signs parses as a math node. The
+        // text must survive display and a Markdown round trip untouched.
         let source = "spent $5 and $10 today";
         let mut cx = NodeContext::default();
         let document = parse(source, &mut cx).unwrap();
         assert_eq!(document.text(), "spent $5 and $10 today\n");
         assert!(document.to_markdown().contains("spent $5 and $10 today"));
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!()
-        };
-        assert!(paragraph.children.iter().all(|node| node.custom.is_none()));
     }
 
-    #[test]
-    fn inline_object_markdown_roundtrip_preserves_nested_emphasis() {
-        for source in [
-            "*before $x$ after*",
-            "*before **$x$** after*",
-            "**before *$x$* after**",
-        ] {
-            let mut cx = NodeContext {
-                markdown_extensions: MarkdownExtensions::default()
-                    .plugin(
-                        crate::text::markdown_ext::TestInlinePlugin::new("test").parse_with(
-                            |node, _| match node {
-                                Node::InlineMath(math) => {
-                                    Some(MarkdownNode::new("math", ()).text(math.value.clone()))
-                                }
-                                _ => None,
-                            },
-                        ),
-                    )
-                    .into(),
-                ..Default::default()
-            };
-            let original = parse(source, &mut cx).unwrap();
-            let markdown = original.to_markdown();
-            let reparsed = parse(&markdown, &mut cx).unwrap();
-            let BlockNode::Paragraph(before) = &original.blocks[0] else {
-                panic!()
-            };
-            let BlockNode::Paragraph(after) = &reparsed.blocks[0] else {
-                panic!()
-            };
-            let before_object = before
-                .children
-                .iter()
-                .find(|node| node.custom.is_some())
-                .unwrap();
-            let after_object = after
-                .children
-                .iter()
-                .find(|node| node.custom.is_some())
-                .unwrap();
-            assert_eq!(before.text(), after.text(), "{source} -> {markdown}");
-            assert_eq!(
-                before_object.marks, after_object.marks,
-                "{source} -> {markdown}"
-            );
-        }
-    }
-
-    #[test]
-    fn inline_parser_without_metadata_falls_back_to_original_source() {
-        let mut cx = NodeContext {
-            markdown_extensions: MarkdownExtensions::default()
-                .plugin(
-                    crate::text::markdown_ext::TestInlinePlugin::new("test").parse_with(
-                        |node, _| {
-                            matches!(node, Node::InlineCode(_))
-                                .then(|| MarkdownNode::new("opaque", ()))
-                        },
-                    ),
-                )
-                .into(),
-            ..Default::default()
-        };
-        let document = parse("`原子`", &mut cx).unwrap();
-        let BlockNode::Paragraph(paragraph) = &document.blocks[0] else {
-            panic!()
-        };
-        let node = paragraph.children[0].custom.as_ref().unwrap();
-        assert_eq!(node.as_text(), "`原子`");
-        assert_eq!(node.as_markdown(), "`原子`");
-        assert_eq!(node.accessibility_name(), "`原子`");
-    }
-
-    impl TickerPlugin {
-        fn new(name: &'static str) -> Self {
-            Self { name }
-        }
-    }
-
-    impl MarkdownPlugin for TickerPlugin {
-        fn is_block(&self) -> bool {
-            true
-        }
-
-        fn name(&self) -> &str {
-            self.name
-        }
-
-        fn parse(&self, node: &Node, cx: &MarkdownParseContext<'_>) -> Option<MarkdownNode> {
-            parse_ticker_block(node, cx)
-        }
-
-        fn render(
-            &self,
-            node: &MarkdownNode,
-            _window: &mut gpui::Window,
-            _cx: &mut gpui::App,
-        ) -> impl gpui::IntoElement {
-            gpui::div().child(node.as_text().to_string())
-        }
-    }
-
-    #[test]
-    fn custom_block_plugin_registers_parser_and_renderer() {
-        let extensions = MarkdownExtensions::default().plugin(TickerPlugin::new("ticker"));
-
-        let mut cx = NodeContext {
-            markdown_extensions: extensions.into(),
-            ..NodeContext::default()
-        };
-        let document = parse("$TSLA.US", &mut cx).unwrap();
-
-        let BlockNode::Custom { node, .. } = &document.blocks[0] else {
-            panic!("expected custom markdown node");
-        };
-        assert_eq!(node.name(), "ticker");
-        assert_eq!(
-            node.data::<Ticker>(),
-            Some(&Ticker {
-                symbol: "TSLA.US".to_string()
-            })
-        );
-    }
 }

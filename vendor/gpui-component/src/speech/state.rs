@@ -120,12 +120,6 @@ impl SpeechState {
         self
     }
 
-    /// Capture audio from `input` instead of the microphone.
-    pub fn input(mut self, input: impl AudioInput) -> Self {
-        self.input = Some(Rc::new(input));
-        self
-    }
-
     /// Whether to fall back to the platform's recognizer when no
     /// [`Self::recognizer`] is set, default `true`.
     ///
@@ -152,14 +146,9 @@ impl SpeechState {
         self
     }
 
-    /// Whether a recognizer and an input are configured, so that speech input
-    /// can work on this platform at all.
-    pub fn has_recognizer(&self) -> bool {
-        self.input.is_some() && self.active_recognizer().is_some()
-    }
-
     /// Whether a session can start now: [`Self::has_recognizer`] and the
     /// recognizer reports itself available.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_available(&self, cx: &App) -> bool {
         self.input.is_some()
             && self
@@ -349,10 +338,7 @@ impl SpeechState {
 
     pub(super) fn on_audio(&mut self, samples: &[i16], cx: &mut Context<Self>) {
         // CresoEdit patch: audio during the stop tail still counts.
-        let in_tail = self
-            .session
-            .as_ref()
-            .is_some_and(|session| session.in_tail);
+        let in_tail = self.session.as_ref().is_some_and(|session| session.in_tail);
         if !self.status.is_capturing() && !in_tail {
             return;
         }
@@ -396,6 +382,20 @@ impl SpeechState {
         self.meter = LevelMeter::new();
         cx.emit(event);
         cx.notify();
+    }
+
+    /// Whether a recognizer and an input are configured, so that speech input
+    /// can work on this platform at all.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn has_recognizer(&self) -> bool {
+        self.input.is_some() && self.active_recognizer().is_some()
+    }
+
+    /// Capture audio from `input` instead of the microphone.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn input(mut self, input: impl AudioInput) -> Self {
+        self.input = Some(Rc::new(input));
+        self
     }
 }
 

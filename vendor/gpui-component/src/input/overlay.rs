@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::rc::Rc;
 
 use gpui::{AnyElement, App, Entity, EntityId, Global, IntoElement, Subscription, Window};
 
@@ -7,7 +6,6 @@ use super::{
     InputBaseState, InputModeKind,
     popovers::{CodeActionMenu, CompletionMenu, DiagnosticPopover, HoverPopover},
 };
-use gpui_base::input::CompletionHighlighter;
 
 #[derive(Default)]
 struct InputOverlayRegistry {
@@ -55,11 +53,6 @@ pub(crate) struct LspOverlays {
     code_action_signature: OverlaySignature,
     hover_signature: Option<std::ops::Range<usize>>,
     diagnostic_signature: Option<std::rc::Rc<gpui_base::input::DiagnosticEntry>>,
-    /// Highlighter last copied onto the completion menu.
-    ///
-    /// Compared by `Rc` identity, so swapping the host's closure repaints an
-    /// open menu without rebuilding its items.
-    completion_highlight: Option<Rc<CompletionHighlighter>>,
 }
 
 /// What the state read out of the engine for one sync pass.
@@ -177,7 +170,6 @@ impl OverlayMode for crate::input::EditorMode {
             code_action_signature: OverlaySignature::default(),
             hover_signature: None,
             diagnostic_signature: None,
-            completion_highlight: None,
         })
     }
 
@@ -189,17 +181,6 @@ impl OverlayMode for crate::input::EditorMode {
         cx: &mut App,
     ) -> Vec<AnyElement> {
         let cursor = snapshot.cursor;
-
-        let highlight = state.read(cx).lsp().completion_highlighter().clone();
-        if lsp
-            .completion_highlight
-            .as_ref()
-            .is_none_or(|current| !Rc::ptr_eq(current, &highlight))
-        {
-            lsp.completion_highlight = Some(highlight.clone());
-            lsp.completion
-                .update(cx, |menu, cx| menu.set_highlight(highlight, cx));
-        }
 
         if snapshot.completion != lsp.completion_signature {
             lsp.completion_signature = OverlaySignature {
@@ -232,7 +213,7 @@ impl OverlayMode for crate::input::EditorMode {
             let items = state.read(cx).code_action_menu_state().items.clone();
             lsp.code_actions.update(cx, |menu, cx| {
                 if open {
-                    menu.show(cursor, items, window, cx);
+                    menu.show(items, window, cx);
                 } else {
                     menu.hide(cx);
                 }

@@ -36,26 +36,6 @@ pub trait ScrollableElement: InteractiveElement + Styled + ParentElement + Eleme
         self.scrollbar(scroll_handle, ScrollbarAxis::Vertical)
     }
 
-    /// Adds a horizontal scrollbar to the element.
-    #[track_caller]
-    fn horizontal_scrollbar<H: ScrollbarHandle + Clone>(self, scroll_handle: &H) -> Self {
-        self.scrollbar(scroll_handle, ScrollbarAxis::Horizontal)
-    }
-
-    /// Almost equivalent to [`StatefulInteractiveElement::overflow_scroll`], but adds scrollbars.
-    /// Preserves the source element as the scrollable container.
-    #[track_caller]
-    fn overflow_scrollbar(self) -> Scrollable<Self> {
-        Scrollable::new(self, ScrollbarAxis::Both)
-    }
-
-    /// Almost equivalent to [`StatefulInteractiveElement::overflow_x_scroll`], but adds Horizontal scrollbar.
-    /// Preserves the source element as the scrollable container.
-    #[track_caller]
-    fn overflow_x_scrollbar(self) -> Scrollable<Self> {
-        Scrollable::new(self, ScrollbarAxis::Horizontal)
-    }
-
     /// Almost equivalent to [`StatefulInteractiveElement::overflow_y_scroll`], but adds Vertical scrollbar.
     /// Preserves the source element as the scrollable container.
     #[track_caller]
@@ -70,7 +50,6 @@ pub struct Scrollable<E: InteractiveElement + Styled + ParentElement + Element> 
     id: ElementId,
     element: E,
     axis: ScrollbarAxis,
-    scroll_bounce: Option<bool>,
 }
 
 impl<E> Scrollable<E>
@@ -83,24 +62,7 @@ where
             id: caller_id(),
             element,
             axis: axis.into(),
-            scroll_bounce: None,
         }
-    }
-
-    /// Set a specific element id, default is the [`std::panic::Location::caller`].
-    ///
-    /// Only needed when one call site creates several scrollables, which would
-    /// otherwise share a single scroll position.
-    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
-        self.id = id.into();
-        self
-    }
-
-    /// Bounce at the vertical boundaries. On by default on macOS,
-    /// off elsewhere; horizontal-only areas do not bounce.
-    pub fn scroll_bounce(mut self, enabled: bool) -> Self {
-        self.scroll_bounce = Some(enabled);
-        self
     }
 }
 
@@ -218,7 +180,7 @@ where
                     &scroll_handle,
                     scroll_area,
                 )
-                .when_some(self.scroll_bounce, |bounce, on| bounce.enabled(on)),
+                ,
             )
             // A plain mouse wheel has only a vertical axis, which the locked
             // horizontal area above would ignore.
@@ -382,7 +344,6 @@ mod tests {
     }
 
     struct FocusForm {
-        axis: ScrollbarAxis,
         nested: bool,
         overlay: Option<ScrollHandle>,
     }
@@ -394,45 +355,23 @@ mod tests {
                 .flex_none()
                 .w(px(64.))
                 .h(px(32.));
-            let body = div()
-                .w(px(if self.axis.has_horizontal() {
-                    280.
-                } else {
-                    120.
-                }))
-                .h(px(if self.axis.has_vertical() { 240. } else { 64. }))
-                .flex_none()
-                .relative()
-                .child(
-                    div()
-                        .absolute()
-                        .right(px(16.))
-                        .bottom(px(12.))
-                        .child(target),
-                );
+            let body = div().w(px(120.)).h(px(240.)).flex_none().relative().child(
+                div()
+                    .absolute()
+                    .right(px(16.))
+                    .bottom(px(12.))
+                    .child(target),
+            );
             let area = div().w(px(120.)).h(px(64.)).flex_none();
             let form = if let Some(handle) = &self.overlay {
                 let owner = area.id("manual").track_scroll(handle).child(body);
                 let frame = div().relative().w(px(120.)).h(px(64.));
-                match self.axis {
-                    ScrollbarAxis::Vertical => frame
-                        .child(owner.overflow_y_scroll())
-                        .vertical_scrollbar(handle),
-                    ScrollbarAxis::Horizontal => frame
-                        .child(owner.overflow_x_scroll())
-                        .horizontal_scrollbar(handle),
-                    ScrollbarAxis::Both => frame
-                        .child(owner.overflow_scroll())
-                        .scrollbar(handle, self.axis),
-                }
-                .into_any_element()
+                frame
+                    .child(owner.overflow_y_scroll())
+                    .vertical_scrollbar(handle)
+                    .into_any_element()
             } else {
-                let area = match self.axis {
-                    ScrollbarAxis::Vertical => area.overflow_y_scrollbar(),
-                    ScrollbarAxis::Horizontal => area.overflow_x_scrollbar(),
-                    ScrollbarAxis::Both => area.overflow_scrollbar(),
-                };
-                area.child(body).into_any_element()
+                area.overflow_y_scrollbar().child(body).into_any_element()
             };
             if self.nested {
                 crate::v_flex()
@@ -479,7 +418,6 @@ mod tests {
         let bounds = tab_into_form(
             cx,
             FocusForm {
-                axis: ScrollbarAxis::Vertical,
                 nested: false,
                 overlay: None,
             },
@@ -489,38 +427,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn overflow_x_scrollbar_reveals_keyboard_focus(cx: &mut TestAppContext) {
-        let bounds = tab_into_form(
-            cx,
-            FocusForm {
-                axis: ScrollbarAxis::Horizontal,
-                nested: false,
-                overlay: None,
-            },
-        );
-        assert_eq!(bounds.bottom(), px(52.));
-        assert_eq!(bounds.right(), px(120.));
-    }
-
-    #[gpui::test]
-    fn overflow_scrollbar_reveals_keyboard_focus_on_both_axes(cx: &mut TestAppContext) {
-        let bounds = tab_into_form(
-            cx,
-            FocusForm {
-                axis: ScrollbarAxis::Both,
-                nested: false,
-                overlay: None,
-            },
-        );
-        assert_eq!(bounds.bottom_right(), point(px(120.), px(64.)));
-    }
-
-    #[gpui::test]
     fn nested_scrollables_reveal_the_translated_target(cx: &mut TestAppContext) {
         let bounds = tab_into_form(
             cx,
             FocusForm {
-                axis: ScrollbarAxis::Vertical,
                 nested: true,
                 overlay: None,
             },
@@ -530,24 +440,16 @@ mod tests {
 
     #[gpui::test]
     fn scrollbar_decorations_reveal_keyboard_focus(cx: &mut TestAppContext) {
-        for axis in [
-            ScrollbarAxis::Vertical,
-            ScrollbarAxis::Horizontal,
-            ScrollbarAxis::Both,
-        ] {
-            let handle = ScrollHandle::new();
-            let bounds = tab_into_form(
-                cx,
-                FocusForm {
-                    axis,
-                    nested: false,
-                    overlay: Some(handle.clone()),
-                },
-            );
-            assert_eq!(handle.offset().x < px(0.), axis.has_horizontal());
-            assert_eq!(handle.offset().y < px(0.), axis.has_vertical());
-            assert!(bounds.right() <= px(120.) && bounds.bottom() <= px(64.));
-        }
+        let handle = ScrollHandle::new();
+        let bounds = tab_into_form(
+            cx,
+            FocusForm {
+                nested: false,
+                overlay: Some(handle.clone()),
+            },
+        );
+        assert!(handle.offset().y < px(0.));
+        assert!(bounds.right() <= px(120.) && bounds.bottom() <= px(64.));
     }
 
     #[gpui::test]
@@ -809,41 +711,6 @@ mod tests {
         );
     }
 
-    struct MaxWidthScrollableTest;
-
-    impl Render for MaxWidthScrollableTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            // Six items of 50px in an area that may grow to 100px wide.
-            crate::h_flex().h(px(20.)).child(
-                crate::h_flex()
-                    .max_w(px(100.))
-                    .overflow_x_scrollbar()
-                    .child(item("max-size-first-item", 50.))
-                    .children((0..5).map(|_| plain_item(50.))),
-            )
-        }
-    }
-
-    #[gpui::test]
-    fn max_width_scrollable_scrolls_what_overflows_it(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| MaxWidthScrollableTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first_item = cx.debug_bounds("max-size-first-item").unwrap();
-        cx.simulate_event(ScrollEvent {
-            position: first_item.center(),
-            delta: ScrollDelta::Pixels(point(px(-40.), px(0.))),
-            ..Default::default()
-        });
-        draw(cx);
-        assert_eq!(
-            cx.debug_bounds("max-size-first-item").unwrap().left() - first_item.left(),
-            px(-40.)
-        );
-    }
-
     struct FlexItemScrollableTest;
 
     impl Render for FlexItemScrollableTest {
@@ -885,92 +752,6 @@ mod tests {
         let initial_y = cx.debug_bounds("flex-item-first-row").unwrap().origin.y;
         scroll(cx, 10., 50., 0., -50.);
         assert!(cx.debug_bounds("flex-item-first-row").unwrap().origin.y < initial_y);
-    }
-
-    struct HorizontalFlexItemScrollableTest;
-
-    impl Render for HorizontalFlexItemScrollableTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::h_flex()
-                .w(px(100.))
-                .h(px(40.))
-                .child(item("horizontal-flex-item-leading", 20.))
-                .child(
-                    crate::h_flex()
-                        .flex_1()
-                        .overflow_x_scrollbar()
-                        .children((0..6).map(|ix| {
-                            div()
-                                .w(px(50.))
-                                .h(px(20.))
-                                .flex_shrink_0()
-                                .when(ix == 0, |this| {
-                                    this.debug_selector(|| {
-                                        "horizontal-flex-item-first-item".to_string()
-                                    })
-                                })
-                        })),
-                )
-                .child(item("horizontal-flex-item-trailing", 20.))
-        }
-    }
-
-    #[gpui::test]
-    fn horizontal_scrollable_flex_item_shrinks_below_its_content(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| HorizontalFlexItemScrollableTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        assert_eq!(
-            cx.debug_bounds("horizontal-flex-item-leading")
-                .unwrap()
-                .left(),
-            px(0.)
-        );
-        assert_eq!(
-            cx.debug_bounds("horizontal-flex-item-trailing")
-                .unwrap()
-                .left(),
-            px(80.)
-        );
-
-        let initial_x = cx
-            .debug_bounds("horizontal-flex-item-first-item")
-            .unwrap()
-            .origin
-            .x;
-        scroll(cx, 50., 10., -50., 0.);
-        assert!(
-            cx.debug_bounds("horizontal-flex-item-first-item")
-                .unwrap()
-                .origin
-                .x
-                < initial_x
-        );
-    }
-
-    #[gpui::test]
-    fn horizontal_scrollable_scrolls_with_a_vertical_mouse_wheel(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| HorizontalFlexItemScrollableTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first_item_x = |cx: &mut VisualTestContext| {
-            cx.debug_bounds("horizontal-flex-item-first-item")
-                .unwrap()
-                .origin
-                .x
-        };
-        let initial_x = first_item_x(cx);
-        cx.simulate_event(ScrollEvent {
-            position: point(px(50.), px(10.)),
-            delta: ScrollDelta::Lines(point(0., -1.)),
-            ..Default::default()
-        });
-        draw(cx);
-        assert!(first_item_x(cx) < initial_x);
     }
 
     struct ExplicitMinHeightScrollableTest;
@@ -1077,51 +858,6 @@ mod tests {
                             })
                     })),
             )
-        }
-    }
-
-    struct HorizontalGapLayoutTest;
-
-    impl Render for HorizontalGapLayoutTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::h_flex()
-                .w(px(100.))
-                .h(px(40.))
-                .gap(px(10.))
-                .overflow_x_scrollbar()
-                .child(item("horizontal-first-item", 50.))
-                .child(item("horizontal-second-item", 50.))
-                .child(item("horizontal-last-item", 50.))
-        }
-    }
-
-    struct OverflowScrollbarVerticalTest;
-
-    impl Render for OverflowScrollbarVerticalTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::v_flex()
-                .w(px(100.))
-                .h(px(100.))
-                .gap(px(10.))
-                .overflow_scrollbar()
-                .child(row("both-axis-vertical-first-row", 50.))
-                .child(row("both-axis-vertical-second-row", 50.))
-                .child(row("both-axis-vertical-last-row", 50.))
-        }
-    }
-
-    struct OverflowScrollbarHorizontalTest;
-
-    impl Render for OverflowScrollbarHorizontalTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::h_flex()
-                .w(px(100.))
-                .h(px(40.))
-                .gap(px(10.))
-                .overflow_scrollbar()
-                .child(item("both-axis-horizontal-first-item", 50.))
-                .child(item("both-axis-horizontal-second-item", 50.))
-                .child(item("both-axis-horizontal-last-item", 50.))
         }
     }
 
@@ -1250,113 +986,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn horizontal_scrollbar_preserves_source_gap_and_scrolls(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| HorizontalGapLayoutTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first = cx.debug_bounds("horizontal-first-item").unwrap();
-        let second = cx.debug_bounds("horizontal-second-item").unwrap();
-        let last_initial_x = cx.debug_bounds("horizontal-last-item").unwrap().origin.x;
-
-        assert_eq!(second.left() - first.right(), px(10.));
-
-        scroll(cx, 10., 10., -50., 0.);
-
-        let first_after_scroll = cx.debug_bounds("horizontal-first-item").unwrap();
-        let second_after_scroll = cx.debug_bounds("horizontal-second-item").unwrap();
-        let last_after_scroll_x = cx.debug_bounds("horizontal-last-item").unwrap().origin.x;
-
-        assert_eq!(
-            second_after_scroll.left() - first_after_scroll.right(),
-            px(10.)
-        );
-        assert!(last_after_scroll_x < last_initial_x);
-    }
-
-    #[gpui::test]
-    fn overflow_scrollbar_preserves_vertical_source_gap(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| OverflowScrollbarVerticalTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first = cx.debug_bounds("both-axis-vertical-first-row").unwrap();
-        let second = cx.debug_bounds("both-axis-vertical-second-row").unwrap();
-
-        assert_eq!(second.top() - first.bottom(), px(10.));
-    }
-
-    #[gpui::test]
-    fn overflow_scrollbar_preserves_gap_and_scrolls_horizontally(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| OverflowScrollbarHorizontalTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first = cx.debug_bounds("both-axis-horizontal-first-item").unwrap();
-        let second = cx.debug_bounds("both-axis-horizontal-second-item").unwrap();
-        let last_initial_x = cx
-            .debug_bounds("both-axis-horizontal-last-item")
-            .unwrap()
-            .origin
-            .x;
-
-        assert_eq!(second.left() - first.right(), px(10.));
-
-        scroll(cx, 10., 10., -50., 0.);
-
-        let first_after_scroll = cx.debug_bounds("both-axis-horizontal-first-item").unwrap();
-        let second_after_scroll = cx.debug_bounds("both-axis-horizontal-second-item").unwrap();
-        let last_after_scroll_x = cx
-            .debug_bounds("both-axis-horizontal-last-item")
-            .unwrap()
-            .origin
-            .x;
-
-        assert_eq!(
-            second_after_scroll.left() - first_after_scroll.right(),
-            px(10.)
-        );
-        assert!(last_after_scroll_x < last_initial_x);
-    }
-
-    struct OverflowScrollbarBothAxesTest;
-
-    impl Render for OverflowScrollbarBothAxesTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().w(px(100.)).h(px(80.)).child(
-                div().size_full().overflow_scrollbar().child(
-                    div()
-                        .w(px(300.))
-                        .h(px(300.))
-                        .debug_selector(|| "both-axes-content".to_string()),
-                ),
-            )
-        }
-    }
-
-    #[gpui::test]
-    fn overflow_scrollbar_scrolls_both_axes(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| OverflowScrollbarBothAxesTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let initial = cx.debug_bounds("both-axes-content").unwrap();
-        assert_eq!(initial.origin, point(px(0.), px(0.)));
-
-        scroll(cx, 10., 10., 0., -50.);
-        let after_vertical = cx.debug_bounds("both-axes-content").unwrap();
-        assert_eq!(after_vertical.origin, point(px(0.), px(-50.)));
-
-        scroll(cx, 10., 10., -40., 0.);
-        let after_horizontal = cx.debug_bounds("both-axes-content").unwrap();
-        assert_eq!(after_horizontal.origin, point(px(-40.), px(-50.)));
-    }
-
-    #[gpui::test]
     fn multiple_scrollables_keep_independent_scroll_state(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let (_, cx) = cx.add_window_view(|_, _| IndependentScrollablesTest);
@@ -1398,99 +1027,5 @@ mod tests {
             second_after_scroll.top() - first_after_scroll.bottom(),
             px(10.)
         );
-    }
-
-    #[gpui::test]
-    fn horizontal_scrollbar_does_not_scroll_when_content_does_not_overflow(
-        cx: &mut TestAppContext,
-    ) {
-        struct HorizontalNoOverflowTest;
-
-        impl Render for HorizontalNoOverflowTest {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                crate::h_flex()
-                    .w(px(100.))
-                    .h(px(40.))
-                    .gap(px(10.))
-                    .overflow_x_scrollbar()
-                    .child(item("no-overflow-first-item", 20.))
-                    .child(item("no-overflow-second-item", 20.))
-                    .child(plain_item(20.))
-            }
-        }
-
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| HorizontalNoOverflowTest);
-        let cx: &mut VisualTestContext = cx;
-        draw(cx);
-
-        let first = cx.debug_bounds("no-overflow-first-item").unwrap();
-        let second = cx.debug_bounds("no-overflow-second-item").unwrap();
-
-        assert_eq!(second.left() - first.right(), px(10.));
-
-        scroll(cx, 10., 10., -50., 0.);
-
-        let first_after_scroll = cx.debug_bounds("no-overflow-first-item").unwrap();
-        let second_after_scroll = cx.debug_bounds("no-overflow-second-item").unwrap();
-
-        assert_eq!(first_after_scroll.left(), first.left());
-        assert_eq!(second_after_scroll.left(), second.left());
-        assert_eq!(
-            second_after_scroll.left() - first_after_scroll.right(),
-            px(10.)
-        );
-    }
-    struct IndependentDynamicScrollablesTest;
-
-    impl Render for IndependentDynamicScrollablesTest {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            crate::v_flex().w(px(100.)).children((0..2).map(|ix| {
-                crate::h_flex()
-                    .w(px(100.))
-                    .h(px(40.))
-                    .overflow_x_scrollbar()
-                    .id(format!("dynamic-scroll-{ix}"))
-                    .child(
-                        div()
-                            .w(px(200.))
-                            .h(px(20.))
-                            .flex_shrink_0()
-                            .when(ix == 0, |this| {
-                                this.debug_selector(|| "dynamic-scroll-first".to_string())
-                            })
-                            .when(ix == 1, |this| {
-                                this.debug_selector(|| "dynamic-scroll-second".to_string())
-                            }),
-                    )
-            }))
-        }
-    }
-
-    #[gpui::test]
-    fn dynamic_scrollables_with_unique_scroll_ids_keep_independent_state(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-
-        let (_, cx) = cx.add_window_view(|_, _| IndependentDynamicScrollablesTest);
-        let cx: &mut VisualTestContext = cx;
-
-        draw(cx);
-
-        let first_initial = cx.debug_bounds("dynamic-scroll-first").unwrap();
-
-        let second_initial = cx.debug_bounds("dynamic-scroll-second").unwrap();
-
-        // Scroll horizontally inside the first row.
-        scroll(cx, 10., 10., -50., 0.);
-
-        let first_after_scroll = cx.debug_bounds("dynamic-scroll-first").unwrap();
-
-        let second_after_scroll = cx.debug_bounds("dynamic-scroll-second").unwrap();
-
-        // First scrollable should move horizontally.
-        assert!(first_after_scroll.left() < first_initial.left());
-
-        // Second scrollable must keep its own independent scroll state.
-        assert_eq!(second_after_scroll.left(), second_initial.left());
     }
 }

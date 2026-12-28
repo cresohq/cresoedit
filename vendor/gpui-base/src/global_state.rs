@@ -4,7 +4,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use gpui::{App, Bounds, Entity, Global, OwnedMenu, Pixels, Point};
+use gpui::{App, Bounds, Entity, Global, Pixels, Point};
 
 use crate::text::TextViewState;
 
@@ -17,7 +17,6 @@ pub struct DeferredPopover(Rc<()>);
 
 /// Application-wide state shared by Base behaviors.
 pub struct GlobalState {
-    app_menus: Vec<OwnedMenu>,
     deferred_popovers: Vec<Weak<()>>,
     suppress_text_selection: bool,
     /// The text views being prepainted or painted, innermost last. Kept
@@ -36,7 +35,6 @@ impl Global for GlobalState {}
 impl GlobalState {
     fn new() -> Self {
         Self {
-            app_menus: Vec::new(),
             deferred_popovers: Vec::new(),
             suppress_text_selection: false,
             text_view_state_stack: RefCell::new(Vec::new()),
@@ -121,11 +119,6 @@ impl GlobalState {
     /// The table cell being prepainted or painted, if any.
     pub(crate) fn table_cell(&self) -> Option<Bounds<Pixels>> {
         self.table_cell_stack.borrow().last().copied()
-    }
-
-    /// Returns the application menus.
-    pub fn app_menus(&self) -> &[OwnedMenu] {
-        &self.app_menus
     }
 
     /// Returns whether any deferred popup currently owns an open interaction

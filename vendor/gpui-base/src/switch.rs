@@ -29,25 +29,16 @@ pub struct Switch {
     children: SmallVec<[AnyElement; 2]>,
     on_change: Option<ChangeHandler>,
     accessibility_label: Option<SharedString>,
-    tab_index: isize,
-    tab_stop: bool,
     provided_focus_handle: Option<FocusHandle>,
 }
 
 /// Semantic root styles supported by [`Switch`].
 #[derive(Default)]
 pub struct SwitchStyles {
-    checked: StyleRefinement,
     disabled: StyleRefinement,
 }
 
 impl SwitchStyles {
-    pub fn checked(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.checked
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
     pub fn disabled(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.disabled
             .refine(&build(StateStyle::default()).into_refinement());
@@ -154,70 +145,27 @@ impl RenderOnce for SwitchTrack {
     }
 }
 
-/// An unstyled switch thumb with typed checked and disabled state projection.
+/// An unstyled switch thumb with no state of its own.
 #[derive(IntoElement)]
 pub struct SwitchThumb {
     base: Div,
     style: StyleRefinement,
-    semantic_styles: SwitchThumbStyles,
-    checked: bool,
-    disabled: bool,
     children: SmallVec<[AnyElement; 1]>,
 }
 
-/// Semantic styles supported by [`SwitchThumb`].
-#[derive(Default)]
-pub struct SwitchThumbStyles {
-    checked: StyleRefinement,
-    disabled: StyleRefinement,
-}
-
-impl SwitchThumbStyles {
-    pub fn checked(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.checked
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
-    pub fn disabled(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.disabled
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-}
-
 impl SwitchThumb {
-    pub fn new(checked: bool) -> Self {
+    pub fn new() -> Self {
         Self {
             base: div(),
             style: StyleRefinement::default(),
-            semantic_styles: SwitchThumbStyles::default(),
-            checked,
-            disabled: false,
             children: SmallVec::new(),
         }
     }
+}
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    pub fn styles(mut self, build: impl FnOnce(SwitchThumbStyles) -> SwitchThumbStyles) -> Self {
-        self.semantic_styles = build(self.semantic_styles);
-        self
-    }
-
-    fn resolved_style(&self) -> StyleRefinement {
-        crate::state_style::resolve_style(
-            &self.style,
-            [
-                self.checked.then_some(&self.semantic_styles.checked),
-                self.disabled.then_some(&self.semantic_styles.disabled),
-            ]
-            .into_iter()
-            .flatten(),
-        )
+impl Default for SwitchThumb {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -235,8 +183,7 @@ impl ParentElement for SwitchThumb {
 
 impl RenderOnce for SwitchThumb {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let style = self.resolved_style();
-        self.base.children(self.children).refine_style(&style)
+        self.base.children(self.children).refine_style(&self.style)
     }
 }
 
@@ -253,8 +200,6 @@ impl Switch {
             children: SmallVec::new(),
             on_change: None,
             accessibility_label: None,
-            tab_index: 0,
-            tab_stop: true,
             provided_focus_handle: None,
         }
     }
@@ -280,12 +225,7 @@ impl Switch {
     fn resolved_style(&self) -> StyleRefinement {
         crate::state_style::resolve_style(
             &self.style,
-            [
-                self.checked.then_some(&self.semantic_styles.checked),
-                self.disabled.then_some(&self.semantic_styles.disabled),
-            ]
-            .into_iter()
-            .flatten(),
+            self.disabled.then_some(&self.semantic_styles.disabled),
         )
     }
 
@@ -304,18 +244,6 @@ impl Switch {
     /// whenever it is drawn without visible text.
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
-        self
-    }
-
-    /// Sets the focus traversal index. Use this within a GPUI tab group.
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.tab_index = tab_index;
-        self
-    }
-
-    /// Sets whether the switch participates in keyboard focus traversal.
-    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.tab_stop = tab_stop;
         self
     }
 
@@ -378,8 +306,8 @@ impl RenderOnce for Switch {
             .when(!disabled || focus_handle.is_focused(window), |this| {
                 this.track_focus(
                     &focus_handle
-                        .tab_index(self.tab_index)
-                        .tab_stop(self.tab_stop && !disabled),
+                        .tab_index(0)
+                        .tab_stop(!disabled),
                 )
             })
             .when(disabled, |this| {
@@ -481,37 +409,6 @@ mod tests {
         assert_ne!(
             gpui::Element::id(&first.base),
             gpui::Element::id(&second.base)
-        );
-    }
-
-    #[test]
-    fn thumb_projects_checked_disabled_and_instance_style_priority() {
-        let checked_color = gpui::hsla(0.6, 0.7, 0.5, 1.0);
-        let disabled_color = gpui::hsla(0.1, 0.2, 0.3, 0.5);
-        let thumb = |checked, disabled| {
-            SwitchThumb::new(checked)
-                .disabled(disabled)
-                .styles(|styles| {
-                    styles
-                        .checked(|style| style.bg(checked_color))
-                        .disabled(|style| style.bg(disabled_color))
-                })
-        };
-
-        assert_eq!(
-            thumb(true, false).resolved_style().background,
-            Some(checked_color.into())
-        );
-        assert_eq!(
-            thumb(true, true).resolved_style().background,
-            Some(disabled_color.into())
-        );
-        assert_eq!(
-            thumb(true, true)
-                .bg(checked_color)
-                .resolved_style()
-                .background,
-            Some(disabled_color.into())
         );
     }
 
@@ -638,50 +535,19 @@ mod tests {
     }
 
     #[test]
-    fn application_owned_state_styles_are_available() {
-        let _ = Switch::new("states")
-            .styles(|styles| {
-                styles
-                    .checked(|style| style.opacity(0.8))
-                    .disabled(|style| style.opacity(0.5))
-            })
-            .hover(|style| style.opacity(0.9))
-            .active(|style| style.opacity(0.8))
-            .focus_visible(|style| style.opacity(0.7));
-    }
-
-    #[test]
-    fn semantic_root_styles_follow_switch_priority() {
-        let styled = |switch: Switch| {
-            switch.styles(|styles| {
-                styles
-                    .checked(|style| style.opacity(0.8))
-                    .disabled(|style| style.opacity(0.5))
-            })
+    fn the_disabled_style_overrides_the_instance_style() {
+        let styles = |switch: Switch| {
+            switch
+                .opacity(0.9)
+                .styles(|styles| styles.disabled(|style| style.opacity(0.5)))
+                .resolved_style()
+                .opacity
         };
 
-        assert_eq!(styled(Switch::new("normal")).resolved_style().opacity, None);
+        assert_eq!(styles(Switch::new("normal")), Some(0.9));
+        assert_eq!(styles(Switch::new("checked").checked(true)), Some(0.9));
         assert_eq!(
-            styled(Switch::new("checked").checked(true))
-                .resolved_style()
-                .opacity,
-            Some(0.8)
-        );
-        assert_eq!(
-            styled(Switch::new("checked-disabled").checked(true).disabled(true))
-                .resolved_style()
-                .opacity,
-            Some(0.5)
-        );
-        assert_eq!(
-            styled(
-                Switch::new("state-over-instance")
-                    .checked(true)
-                    .disabled(true)
-                    .opacity(0.9),
-            )
-            .resolved_style()
-            .opacity,
+            styles(Switch::new("disabled").checked(true).disabled(true)),
             Some(0.5)
         );
     }

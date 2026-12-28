@@ -70,6 +70,7 @@ impl Language {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[allow(unused)]
     pub fn from_str(s: &str) -> Self {
         Self::from_name(s).unwrap_or(Self::Plain)
@@ -103,56 +104,6 @@ impl Language {
             "sql" => Some(Self::Sql),
             _ => None,
         }
-    }
-
-    #[allow(unused)]
-    pub(super) fn injection_languages(&self) -> Vec<SharedString> {
-        let mut languages: Vec<&'static str> = Vec::new();
-
-        match self {
-            #[cfg(test)]
-            Self::Markdown => {
-                languages.push("markdown_inline");
-                #[cfg(test)]
-                languages.push("html");
-            }
-            #[cfg(test)]
-            Self::Html => {
-                #[cfg(test)]
-                languages.push("javascript");
-                #[cfg(test)]
-                languages.push("css");
-            }
-            #[cfg(test)]
-            Self::Rust => {
-                languages.push("rust");
-            }
-            #[cfg(test)]
-            Self::JavaScript => {
-                languages.push("json");
-                #[cfg(test)]
-                languages.push("css");
-                #[cfg(test)]
-                languages.push("html");
-                #[cfg(test)]
-                languages.push("sql");
-                languages.push("javascript");
-            }
-            #[cfg(test)]
-            Self::Php => {
-                languages.push("php");
-                #[cfg(test)]
-                languages.push("html");
-                #[cfg(test)]
-                languages.push("css");
-                #[cfg(test)]
-                languages.push("javascript");
-                languages.push("json");
-            }
-            _ => {}
-        }
-
-        languages.into_iter().map(SharedString::from).collect()
     }
 
     /// Return the language info for the language.
@@ -248,14 +199,7 @@ impl Language {
 
         let language = tree_sitter::Language::new(language);
 
-        GrammarConfig::new(
-            self.name(),
-            language,
-            self.injection_languages(),
-            query,
-            injection,
-            locals,
-        )
+        GrammarConfig::new(self.name(), language, query, injection, locals)
     }
 }
 

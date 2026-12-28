@@ -7,7 +7,7 @@ use gpui::SharedString;
 use ropey::Rope;
 use sum_tree::{Bias, SeekTarget, SumTree};
 
-use crate::input::{Position, RopeExt as _};
+use crate::input::{Position};
 
 pub type DiagnosticRelatedInformation = lsp_types::DiagnosticRelatedInformation;
 pub(super) type CodeDescription = lsp_types::CodeDescription;
@@ -24,14 +24,7 @@ pub struct Diagnostic {
     /// client to interpret diagnostics as error, warning, info or hint.
     pub severity: DiagnosticSeverity,
 
-    /// The diagnostic's code. Can be omitted.
-    pub code: Option<SharedString>,
-
     pub code_description: Option<CodeDescription>,
-
-    /// A human-readable string describing the source of this
-    /// diagnostic, e.g. 'typescript' or 'super lint'.
-    pub source: Option<SharedString>,
 
     /// The diagnostic's message.
     pub message: SharedString,
@@ -58,13 +51,8 @@ impl From<lsp_types::Diagnostic> for Diagnostic {
                 .severity
                 .map(Into::into)
                 .unwrap_or(DiagnosticSeverity::Info),
-            code: value.code.map(|c| match c {
-                lsp_types::NumberOrString::Number(n) => SharedString::from(n.to_string()),
-                lsp_types::NumberOrString::String(s) => SharedString::from(s),
-            }),
-            code_description: value.code_description,
-            source: value.source.map(|s| s.into()),
-            message: value.message.into(),
+code_description: value.code_description,
+message: value.message.into(),
             related_information: value.related_information,
             tags: value.tags,
             data: value.data,
@@ -94,6 +82,7 @@ impl From<lsp_types::DiagnosticSeverity> for DiagnosticSeverity {
 }
 
 impl Diagnostic {
+    #[cfg(any(test, feature = "test-support"))]
     pub fn new(range: Range<impl Into<Position>>, message: impl Into<SharedString>) -> Self {
         Self {
             range: range.start.into()..range.end.into(),
@@ -102,13 +91,9 @@ impl Diagnostic {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_severity(mut self, severity: impl Into<DiagnosticSeverity>) -> Self {
         self.severity = severity.into();
-        self
-    }
-
-    pub fn with_code(mut self, code: impl Into<SharedString>) -> Self {
-        self.code = Some(code.into());
         self
     }
 }
@@ -195,40 +180,13 @@ impl DiagnosticSet {
         self.clear();
     }
 
-    pub fn push(&mut self, diagnostic: impl Into<Diagnostic>) {
-        let diagnostic = diagnostic.into();
-        let start = self.text.position_to_offset(&diagnostic.range.start);
-        let end = self.text.position_to_offset(&diagnostic.range.end);
-
-        self.diagnostics.push(
-            DiagnosticEntry {
-                range: start..end,
-                diagnostic,
-            },
-            &(),
-        );
-    }
-
-    pub fn extend<D, I>(&mut self, diagnostics: D)
-    where
-        D: IntoIterator<Item = I>,
-        I: Into<Diagnostic>,
-    {
-        for diagnostic in diagnostics {
-            self.push(diagnostic.into());
-        }
-    }
-
+    #[cfg(any(test, feature = "test-support"))]
     pub fn len(&self) -> usize {
         self.diagnostics.summary().count
     }
 
     pub fn clear(&mut self) {
         self.diagnostics = SumTree::new(&());
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.diagnostics.is_empty()
     }
 
     pub fn range(&self, range: Range<usize>) -> impl Iterator<Item = &DiagnosticEntry> {
@@ -249,9 +207,26 @@ impl DiagnosticSet {
         self.range(offset..offset + 1).next()
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[allow(unused)]
     pub fn iter(&self) -> impl Iterator<Item = &DiagnosticEntry> {
         self.diagnostics.iter()
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn push(&mut self, diagnostic: impl Into<Diagnostic>) {
+        use crate::input::RopeExt as _;
+        let diagnostic = diagnostic.into();
+        let start = self.text.position_to_offset(&diagnostic.range.start);
+        let end = self.text.position_to_offset(&diagnostic.range.end);
+
+        self.diagnostics.push(
+            DiagnosticEntry {
+                range: start..end,
+                diagnostic,
+            },
+            &(),
+        );
     }
 }
 

@@ -1,6 +1,6 @@
 use std::{ops::Range, rc::Rc, sync::Arc};
 
-use gpui::{AnyElement, Context, HighlightStyle, Hsla, SharedString, Window};
+use gpui::{AnyElement, Context, HighlightStyle, Hsla, Window};
 use ropey::Rope;
 
 use super::{EditorState, FoldRange, InputEdit};
@@ -28,8 +28,6 @@ impl HighlightStyleResolver for NoHighlightStyles {
 /// Implementations own parsing, incremental state, and language-specific
 /// behavior. Base only asks for styled ranges and fold candidates.
 pub trait InputHighlighter {
-    fn language(&self) -> SharedString;
-
     fn update(
         &mut self,
         edit: Option<InputEdit>,
@@ -80,7 +78,6 @@ pub trait InputHighlighter {
 pub type InputHighlighterFactory = Rc<dyn Fn(&str) -> Option<Box<dyn InputHighlighter>>>;
 pub type SharedHighlightStyleResolver = Arc<dyn HighlightStyleResolver>;
 pub type FoldIconRenderer = Rc<dyn Fn(usize, bool) -> AnyElement>;
-pub type FoldPlaceholderRenderer = Rc<dyn Fn(usize) -> AnyElement>;
 
 /// Where in the syntax tree an offset sits, for editing decisions.
 ///
@@ -157,8 +154,8 @@ impl InputEditorStyle {
             border: or(self.border, colors.border),
             selection,
             caret: or(self.caret, foreground),
-            // A theme without an error colour still marks errors and
-            // misspelled words, in its destructive colour.
+            // A theme without an error colour still marks errors, in
+            // its destructive colour.
             diagnostics: DiagnosticColors {
                 error: or(self.diagnostics.error, colors.destructive),
                 ..self.diagnostics

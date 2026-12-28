@@ -45,8 +45,7 @@ mod token_presentation;
 pub use inline_tokens::{InlineToken, InlineTokenError, InlineTokenSpan, InputContent};
 pub(crate) use token_presentation::InlineTokenPresentation;
 pub use token_presentation::{
-    InlineTokenClickEvent, InlineTokenClickListener, InlineTokenContext, InlineTokenHoverEvent,
-    InlineTokenHoverListener, InlineTokenRenderer,
+    InlineTokenClickEvent, InlineTokenClickListener, InlineTokenContext, InlineTokenRenderer,
 };
 #[path = "base/a11y_text.rs"]
 pub(crate) mod a11y_text;
@@ -70,11 +69,8 @@ mod task_window;
 pub(crate) use task_window::update_in_task_window;
 #[path = "base/movement.rs"]
 mod movement;
-#[path = "base/native.rs"]
-mod native;
 #[path = "base/rope_ext.rs"]
 mod rope_ext;
-mod scrollbar_presentation;
 #[path = "editor/search.rs"]
 mod search;
 #[path = "base/selection.rs"]
@@ -84,8 +80,6 @@ mod spacers;
 // CresoEdit patch: application styles for the visible lines.
 #[path = "editor/visible_styles.rs"]
 mod visible_styles;
-#[path = "base/spelling.rs"]
-mod spelling;
 #[path = "base/state.rs"]
 mod state;
 // CresoEdit patch: sticky scroll.
@@ -97,7 +91,6 @@ mod surround;
 #[path = "base/tab_stops.rs"]
 mod tab_stops;
 mod textarea;
-pub use scrollbar_presentation::{EditorScrollbarContext, EditorScrollbarRenderer};
 #[path = "base/touch.rs"]
 mod touch;
 #[path = "base/undo_manager.rs"]
@@ -111,9 +104,8 @@ pub use base::{InputBase, InputContextMenuCapabilities, InputStyles};
 pub use blink_cursor::CursorBlink;
 pub use cursor::Selection;
 pub use decorations::{
-    GutterDecoration, GutterDecorationCollection, OverviewRulerDecoration,
-    OverviewRulerDecorationCollection, OverviewRulerLane, RangeDecoration,
-    RangeDecorationCollection, RangeDecorationStyle, TextDecoration, TextDecorationCollection,
+    GutterDecoration, GutterDecorationCollection, RangeDecoration,
+    RangeDecorationCollection, TextDecoration, TextDecorationCollection,
 };
 pub use diagnostics::{
     Diagnostic, DiagnosticEntry, DiagnosticRelatedInformation, DiagnosticSet, DiagnosticSeverity,
@@ -122,7 +114,7 @@ pub use diagnostics::{
 pub use display_map::{BufferPoint, DisplayMap, DisplayPoint, FoldRange, WrappingIndent};
 pub use editor::{Editor, EditorLineNumberRenderer, EditorState};
 pub use highlighting::{
-    DiagnosticColors, FoldIconRenderer, FoldPlaceholderRenderer, HighlightStyleResolver,
+    DiagnosticColors, FoldIconRenderer, HighlightStyleResolver,
     InputEditorStyle, InputHighlighter, InputHighlighterFactory, SharedHighlightStyleResolver,
     SyntaxContext, SyntaxContextProvider,
 };
@@ -141,22 +133,17 @@ pub use language_config::{AutoClosingPair, BracketPair, IndentationRules};
 pub use layout::{GutterColumn, InputHit, InputHitArea};
 pub use line_decorations::{LineDecoration, LineDecorationCollection, LineDecorationProvider};
 pub use lsp::{
-    CodeActionItem, CodeActionMenuState, CodeActionProvider, CompletionHighlighter,
+    CodeActionItem, CodeActionMenuState, CodeActionProvider,
     // CresoEdit patch: host-expanded completion items.
     CompletionInsertHandler, CompletionInsertion, CompletionMenuOptions, CompletionMenuState,
-    CompletionProvider, DefinitionProvider, DocumentColorProvider,
-    DocumentRangeSemanticTokensProvider, HoverPopoverState, HoverProvider, InlayHintProvider,
-    InputOverlayKind, Lsp, ShowDocumentHandler, highlight_characters, highlight_contains,
+    CompletionProvider, DefinitionProvider, HoverPopoverState, HoverProvider,
+    InputOverlayKind, Lsp, ShowDocumentHandler,
     highlight_prefix,
     // CresoEdit patch: public so the host can resolve modifiers for URL hover/click.
     pointer_modifiers,
 };
 pub use lsp_types::Position;
-#[cfg(target_os = "macos")]
-#[doc(hidden)]
-pub use native::set_text_content_type;
-pub use native::{NativeMenu, NativeMenuItem};
-pub use rope_ext::{InputEdit, Point, RopeExt, RopeLines};
+pub use rope_ext::{InputEdit, Point, RopeExt};
 pub use ropey::Rope;
 pub use search::{SearchMatcher, SearchQueryMatcher, SearchSession};
 pub use spacers::{Spacer, SpacerProvider};
@@ -164,7 +151,6 @@ pub use spacers::{Spacer, SpacerProvider};
 pub use visible_styles::VisibleStyleProvider;
 // CresoEdit patch: inline hints.
 pub use inline_hints::{InlineHint, InlineHintHit, InlineHintProvider, InlineHintSide};
-pub use spelling::{CorrectSpelling, LearnSpelling, Misspelling, SpellChecker};
 pub use state::*;
 // CresoEdit patch: sticky scroll.
 pub use sticky_scroll::{

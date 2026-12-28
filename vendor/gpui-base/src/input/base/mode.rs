@@ -164,6 +164,7 @@ impl LayoutMode {
         )
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn set_auto_close(&mut self, enabled: bool) {
         if let Self::CodeEditor { auto_close, .. } = self {
             *auto_close = enabled;
@@ -280,6 +281,7 @@ impl LayoutMode {
     }
 
     /// At least 1 row be return.
+    #[cfg(any(test, feature = "test-support"))]
     #[allow(unused)]
     pub(super) fn min_rows(&self) -> usize {
         match self {
@@ -390,6 +392,7 @@ impl LayoutMode {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn set_highlighter_factory(&mut self, factory: InputHighlighterFactory) {
         if let LayoutMode::CodeEditor {
             highlighter_factory,

@@ -56,6 +56,8 @@ mod menu;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod menu_a11y;
 #[cfg(all(feature = "test-support", feature = "component"))]
+mod menu_items;
+#[cfg(all(feature = "test-support", feature = "component"))]
 mod overlays;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod painted_text;
@@ -65,14 +67,8 @@ mod query_helpers;
 mod root;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod root_focus;
-#[cfg(all(feature = "assets", feature = "test-support", feature = "component"))]
-mod search;
-#[cfg(all(feature = "test-support", feature = "component"))]
-mod semantic_controls;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod slider_steps;
-#[cfg(all(feature = "test-support", feature = "component"))]
-mod tab_focus;
 mod test_macro;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod text_selection;

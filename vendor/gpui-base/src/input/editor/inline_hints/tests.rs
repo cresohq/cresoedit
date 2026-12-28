@@ -2,7 +2,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    TestAppContext, VisualTestContext, div, hsla, px, size,
+    TestAppContext, VisualTestContext, div, hsla, point, px, size,
 };
 
 use super::*;
@@ -213,8 +213,6 @@ fn a_position_inside_a_hint_resolves_to_its_offset(cx: &mut TestAppContext) {
             .inline_hint_at(center)
             .expect("a hint under the pointer");
         assert_eq!(hit.id, 7);
-        assert_eq!(hit.bounds.origin.x, bounds.origin.x);
-        assert_eq!(hit.bounds.size.width, width);
         let before = point(bounds.origin.x - px(2.), center.y);
         assert_eq!(state.inline_hint_at(before), None);
 
@@ -363,20 +361,17 @@ fn a_hint_background_is_painted_behind_its_box(cx: &mut TestAppContext) {
     };
     let hints = vec![hint(5, InlineHintSide::After).with_background(background)];
     set_hints(&editor, &mut cx, Some(Hints::new(hints)));
-    let hit = editor.read_with(&cx, |state, _| {
+    let (left, hint_width) = editor.read_with(&cx, |state, _| {
+        let row = &state.last_layout.as_ref().unwrap().line(0).unwrap().wrapped_lines[0];
         let caret = state.range_to_bounds(&(5..5)).unwrap();
-        state.inline_hint_at(point(caret.left() + px(1.), caret.center().y))
+        (f32::from(caret.left()), f32::from(row.hint_boxes()[0].1))
     });
-    let hit = hit.expect("the hint is under the pointer");
     let painted = painted(&mut cx);
     let [(x, width)] = painted[..] else {
         panic!("one background: {painted:?}");
     };
-    assert!((x - f32::from(hit.bounds.left())).abs() < 1., "{x} {hit:?}");
-    assert!(
-        (width - f32::from(hit.bounds.size.width)).abs() < 1.,
-        "{width} {hit:?}"
-    );
+    assert!((x - left).abs() < 1., "{x} {left}");
+    assert!((width - hint_width).abs() < 1., "{width} {hint_width}");
 
     set_hints(&editor, &mut cx, None);
     assert!(painted_quads_are_gone(&mut cx, background));

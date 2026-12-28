@@ -268,7 +268,6 @@ fn register_lazy_grammar(
     let config = GrammarConfig {
         name: SharedString::from(key),
         language: None,
-        injection_languages: Vec::new(),
         highlights: SharedString::from(meta.highlights),
         injections: SharedString::from(meta.injections),
         locals: SharedString::from(meta.locals),
@@ -385,7 +384,6 @@ fn compile_grammar(
     let config = GrammarConfig::new(
         key,
         grammar.clone(),
-        Vec::new(),
         &resource.highlights,
         &resource.injections,
         &resource.locals,

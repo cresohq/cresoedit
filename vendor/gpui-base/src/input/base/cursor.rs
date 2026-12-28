@@ -12,23 +12,8 @@ impl Selection {
         Self { start, end }
     }
 
-    pub fn len(&self) -> usize {
-        self.end.saturating_sub(self.start)
-    }
-
     pub fn is_empty(&self) -> bool {
         self.start == self.end
-    }
-
-    /// Clears the selection, setting start and end to 0.
-    pub fn clear(&mut self) {
-        self.start = 0;
-        self.end = 0;
-    }
-
-    /// Checks if the given offset is within the selection range.
-    pub fn contains(&self, offset: usize) -> bool {
-        offset >= self.start && offset < self.end
     }
 }
 

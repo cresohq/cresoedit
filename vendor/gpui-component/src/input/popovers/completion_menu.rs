@@ -1,4 +1,4 @@
-use std::{ops::Range, rc::Rc};
+use std::rc::Rc;
 
 use crate::styled::concentric_radius;
 use gpui::{
@@ -8,46 +8,11 @@ use gpui::{
     prelude::FluentBuilder, px, rems,
 };
 use gpui_base::TestSupportExt as _;
-use gpui_base::input::CompletionHighlighter;
+use gpui_base::input::highlight_prefix;
 use lsp_types::CompletionItem;
 
 const MAX_MENU_HEIGHT: Pixels = px(240.);
 const POPOVER_GAP: Pixels = px(4.);
-
-/// Drop ranges a custom highlighter cannot safely paint, then order the rest.
-///
-/// A range past the label, or one that begins or ends inside a character,
-/// would split a glyph. Empty ranges paint nothing, so they go too. What
-/// remains is sorted and merged: GPUI builds text runs assuming highlights
-/// are ordered and do not overlap, and an overlap makes the run longer than
-/// the label.
-fn retained_highlight_ranges(
-    label: &str,
-    ranges: impl IntoIterator<Item = Range<usize>>,
-) -> Vec<Range<usize>> {
-    let mut ranges: Vec<Range<usize>> = ranges
-        .into_iter()
-        .filter(|range| {
-            range.start < range.end
-                && range.end <= label.len()
-                && label.is_char_boundary(range.start)
-                && label.is_char_boundary(range.end)
-        })
-        .collect();
-    ranges.sort_by_key(|range| range.start);
-
-    let mut merged: Vec<Range<usize>> = Vec::new();
-    for range in ranges {
-        if let Some(last) = merged.last_mut() {
-            if range.start <= last.end {
-                last.end = last.end.max(range.end);
-                continue;
-            }
-        }
-        merged.push(range);
-    }
-    merged
-}
 
 use crate::{
     ActiveTheme, IndexPath, Selectable, ThemeStyled as _, actions, h_flex,
@@ -65,7 +30,6 @@ struct ContextMenuDelegate {
     menu: WeakEntity<CompletionMenu>,
     items: Vec<Rc<CompletionItem>>,
     selected_ix: usize,
-    highlight: Rc<CompletionHighlighter>,
 }
 
 impl ContextMenuDelegate {
@@ -86,23 +50,16 @@ struct CompletionMenuItem {
     children: Vec<AnyElement>,
     selected: bool,
     query: SharedString,
-    highlight: Rc<CompletionHighlighter>,
 }
 
 impl CompletionMenuItem {
-    fn new(
-        ix: usize,
-        item: Rc<CompletionItem>,
-        query: SharedString,
-        highlight: Rc<CompletionHighlighter>,
-    ) -> Self {
+    fn new(ix: usize, item: Rc<CompletionItem>, query: SharedString) -> Self {
         Self {
             ix,
             item,
             children: vec![],
             selected: false,
             query,
-            highlight,
         }
     }
 }
@@ -127,21 +84,18 @@ impl RenderOnce for CompletionMenuItem {
         let item = self.item;
 
         let deprecated = item.deprecated.unwrap_or(false);
-        let highlights = retained_highlight_ranges(
-            &item.label,
-            (self.highlight)(self.query.as_ref(), item.as_ref()),
-        )
-        .into_iter()
-        .map(|range| {
-            (
-                range,
-                HighlightStyle {
-                    color: Some(cx.theme().blue),
-                    ..Default::default()
-                },
-            )
-        })
-        .collect::<Vec<_>>();
+        let highlights = highlight_prefix(self.query.as_ref(), item.as_ref())
+            .into_iter()
+            .map(|range| {
+                (
+                    range,
+                    HighlightStyle {
+                        color: Some(cx.theme().blue),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect::<Vec<_>>();
 
         MenuItemElement::new(self.ix)
             .aria_label(item.label.clone())
@@ -196,7 +150,6 @@ impl ListDelegate for ContextMenuDelegate {
             ix.row,
             item.clone(),
             self.query.clone(),
-            self.highlight.clone(),
         ))
     }
 
@@ -245,7 +198,6 @@ impl CompletionMenu {
                 menu: cx.weak_entity(),
                 items: vec![],
                 selected_ix: 0,
-                highlight: Rc::new(gpui_base::input::highlight_prefix),
             };
 
             let list = cx.new(|cx| ListState::new(menu, cx));
@@ -398,21 +350,6 @@ impl CompletionMenu {
 
         cx.notify();
     }
-
-    /// Replace the label highlighter and repaint an open menu.
-    pub(crate) fn set_highlight(
-        &mut self,
-        highlight: Rc<CompletionHighlighter>,
-        cx: &mut Context<Self>,
-    ) {
-        self.list.update(cx, |list, cx| {
-            if Rc::ptr_eq(&list.delegate().highlight, &highlight) {
-                return;
-            }
-            list.delegate_mut().highlight = highlight;
-            cx.notify();
-        });
-    }
 }
 
 impl Render for CompletionMenu {
@@ -525,20 +462,6 @@ mod tests {
                 })
                 .child(crate::input::Editor::new(&self.editor))
         }
-    }
-
-    #[test]
-    fn highlight_ranges_are_ordered_and_do_not_overlap() {
-        assert_eq!(
-            retained_highlight_ranges("flag", [2..3, 0..1]),
-            vec![0..1, 2..3]
-        );
-        assert_eq!(retained_highlight_ranges("flag", [0..3, 2..4]), vec![0..4]);
-        assert_eq!(
-            retained_highlight_ranges("flag", [0..1, 1..2, 5..9, 2..3]),
-            vec![0..3]
-        );
-        assert_eq!(retained_highlight_ranges("你", [0..1, 0..3]), vec![0..3]);
     }
 
     #[gpui::test]

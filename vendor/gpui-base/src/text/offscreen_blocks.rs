@@ -153,11 +153,11 @@ impl TextViewState {
 }
 
 /// Whether a block is as tall when it is laid out again as it was before: it holds text only, and
-/// nothing that loads or that the application draws.
+/// nothing that loads.
 fn keeps_height(block: &BlockNode) -> bool {
     let text_only = |paragraph: &Paragraph| {
         (paragraph.children().iter())
-            .all(|inline| inline.as_image().is_none() && inline.as_custom().is_none())
+            .all(|inline| inline.as_image().is_none())
     };
     match block {
         BlockNode::Root { children, .. }
@@ -177,7 +177,6 @@ fn keeps_height(block: &BlockNode) -> bool {
         | BlockNode::HorizontalRule { .. }
         | BlockNode::Definition { .. }
         | BlockNode::Unknown => true,
-        BlockNode::Surface { .. } | BlockNode::Custom { .. } => false,
     }
 }
 

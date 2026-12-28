@@ -331,7 +331,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         if self.ime_marked_range.is_some() {
             return Err(InlineTokenError::CompositionActive);
         }
-        if M::CODE_EDITOR || self.masked || self.token_is_secret() {
+        if M::CODE_EDITOR || self.masked {
             return Err(InlineTokenError::UnsupportedMode);
         }
         Ok(())

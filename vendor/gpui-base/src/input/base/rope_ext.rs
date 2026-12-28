@@ -30,54 +30,6 @@ pub struct InputEdit {
 
 use lsp_types::Position;
 
-/// An iterator over the lines of a `Rope`.
-pub struct RopeLines<'a> {
-    rope: &'a Rope,
-    row: usize,
-    end_row: usize,
-}
-
-impl<'a> RopeLines<'a> {
-    /// Create a new `RopeLines` iterator.
-    pub fn new(rope: &'a Rope) -> Self {
-        let end_row = rope.lines_len();
-        Self {
-            row: 0,
-            end_row,
-            rope,
-        }
-    }
-}
-impl<'a> Iterator for RopeLines<'a> {
-    type Item = RopeSlice<'a>;
-
-    #[inline]
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.row >= self.end_row {
-            return None;
-        }
-
-        let line = self.rope.slice_line(self.row);
-        self.row += 1;
-        Some(line)
-    }
-
-    #[inline]
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
-        self.row = self.row.saturating_add(n);
-        self.next()
-    }
-
-    #[inline]
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.end_row - self.row;
-        (len, Some(len))
-    }
-}
-
-impl std::iter::ExactSizeIterator for RopeLines<'_> {}
-impl std::iter::FusedIterator for RopeLines<'_> {}
-
 /// An extension trait for [`Rope`] to provide additional utility methods.
 pub trait RopeExt {
     /// Start offset of the line at the given row (0-based) index.
@@ -116,33 +68,6 @@ pub trait RopeExt {
     /// assert_eq!(rope.slice_line(6).to_string(), ""); // out of bounds
     /// ```
     fn slice_line(&self, row: usize) -> RopeSlice<'_>;
-
-    /// Return a slice of rows in the given range (0-based, end exclusive).
-    ///
-    /// If the range is out of bounds, it will be clamped to the valid range.
-    ///
-    /// ```
-    /// use gpui_base::input::{Rope, RopeExt};
-    /// let rope = Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope");
-    /// assert_eq!(rope.slice_lines(0..2).to_string(), "Hello\nWorld\r");
-    /// assert_eq!(rope.slice_lines(1..3).to_string(), "World\r\nThis is a test 中文");
-    /// assert_eq!(rope.slice_lines(2..5).to_string(), "This is a test 中文\nRope");
-    /// assert_eq!(rope.slice_lines(3..10).to_string(), "Rope");
-    /// assert_eq!(rope.slice_lines(5..10).to_string(), ""); // out of bounds
-    /// ```
-    fn slice_lines(&self, rows_range: Range<usize>) -> RopeSlice<'_>;
-
-    /// Return an iterator over all lines in the rope.
-    ///
-    /// Each line slice includes `\r` if present, but not `\n`.
-    ///
-    /// ```
-    /// use gpui_base::input::{Rope, RopeExt};
-    /// let rope = Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope");
-    /// let lines: Vec<_> = rope.iter_lines().map(|r| r.to_string()).collect();
-    /// assert_eq!(lines, vec!["Hello", "World\r", "This is a test 中文", "Rope"]);
-    /// ```
-    fn iter_lines(&self) -> RopeLines<'_>;
 
     /// Return the number of lines in the rope.
     ///
@@ -291,16 +216,6 @@ impl RopeExt for Rope {
         }
 
         line
-    }
-
-    fn slice_lines(&self, rows_range: Range<usize>) -> RopeSlice<'_> {
-        let start = self.line_start_offset(rows_range.start);
-        let end = self.line_end_offset(rows_range.end.saturating_sub(1));
-        self.slice(start..end)
-    }
-
-    fn iter_lines(&self) -> RopeLines<'_> {
-        RopeLines::new(&self)
     }
 
     fn line_len(&self, row: usize) -> usize {
@@ -770,16 +685,6 @@ mod tests {
     }
 
     #[test]
-    fn test_lines() {
-        let rope = Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope\r");
-        let lines: Vec<_> = rope.iter_lines().map(|r| r.to_string()).collect();
-        assert_eq!(
-            lines,
-            vec!["Hello", "World\r", "This is a test 中文", "Rope\r"]
-        );
-    }
-
-    #[test]
     fn test_eq() {
         let rope = Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope");
         assert!(rope.eq(&Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope")));
@@ -787,18 +692,6 @@ mod tests {
 
         let rope1 = rope.clone();
         assert!(rope.eq(&rope1));
-    }
-
-    #[test]
-    fn test_iter_lines() {
-        let rope = Rope::from("Hello\nWorld\r\nThis is a test 中文\nRope");
-        let lines: Vec<_> = rope
-            .iter_lines()
-            .skip(1)
-            .take(2)
-            .map(|r| r.to_string())
-            .collect();
-        assert_eq!(lines, vec!["World\r", "This is a test 中文"]);
     }
 
     #[test]

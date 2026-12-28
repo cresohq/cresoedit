@@ -31,13 +31,7 @@ impl Render for EditingForm {
             .flex_col()
             .p_4()
             .gap_4()
-            .child(
-                Input::new(&self.first)
-                    .id("editing-first")
-                    .w_80()
-                    .prefix(div().child("Name"))
-                    .suffix(div().child("Required")),
-            )
+            .child(Input::new(&self.first).id("editing-first").w_80())
             .child(Input::new(&self.second).id("editing-second").w_80())
     }
 }

@@ -4,21 +4,14 @@ use gpui::{App, Context, EntityInputHandler, Pixels, Task, Window, px};
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionResponse, InlineCompletionContext,
     InlineCompletionItem, InlineCompletionResponse, InlineCompletionTriggerKind,
-    request::Completion,
 };
 use ropey::Rope;
-use std::{cell::RefCell, ops::Range, rc::Rc, time::Duration};
+use std::{ops::Range, rc::Rc, time::Duration};
 
 use crate::input::{InputBaseState, ShowCompletions};
 
 /// Default debounce duration for inline completions.
 const DEFAULT_INLINE_COMPLETION_DEBOUNCE: Duration = Duration::from_millis(300);
-
-/// Decides which bytes of a completion label the menu paints as the match.
-///
-/// `query` is the word typed since the menu opened. Returned ranges are byte
-/// offsets into [`CompletionItem::label`].
-pub type CompletionHighlighter = dyn Fn(&str, &CompletionItem) -> Vec<Range<usize>>;
 
 /// Highlight a prefix of the completion label, matching today's menu.
 ///
@@ -36,85 +29,10 @@ pub fn highlight_prefix(query: &str, item: &CompletionItem) -> Vec<Range<usize>>
     if end == 0 { Vec::new() } else { vec![0..end] }
 }
 
-/// Highlight the first case-insensitive occurrence of `query` in the label.
-///
-/// An empty query, or a query that does not occur as a contiguous span,
-/// paints nothing.
-pub fn highlight_contains(query: &str, item: &CompletionItem) -> Vec<Range<usize>> {
-    let query: Vec<char> = query.chars().collect();
-    if query.is_empty() {
-        return Vec::new();
-    }
-
-    let label: Vec<(usize, char)> = item.label.char_indices().collect();
-    let Some(last_start) = label.len().checked_sub(query.len()) else {
-        return Vec::new();
-    };
-
-    for start in 0..=last_start {
-        let matched = query
-            .iter()
-            .zip(label[start..].iter())
-            .all(|(query_char, (_, label_char))| chars_eq_ignore_case(*query_char, *label_char));
-        if !matched {
-            continue;
-        }
-
-        let byte_start = label[start].0;
-        let (last_index, last_char) = label[start + query.len() - 1];
-        return vec![byte_start..last_index + last_char.len_utf8()];
-    }
-    Vec::new()
-}
-
-/// Highlight each character of `query` in order, skipping characters in between.
-///
-/// Matching is case-insensitive. Adjacent hits merge into one range, so a
-/// contiguous match still paints as a single span. A query that cannot be
-/// matched in full paints nothing.
-pub fn highlight_characters(query: &str, item: &CompletionItem) -> Vec<Range<usize>> {
-    if query.is_empty() {
-        return Vec::new();
-    }
-
-    let mut ranges: Vec<Range<usize>> = Vec::new();
-    let mut rest = item.label.as_str();
-    let mut base = 0usize;
-    for query_char in query.chars() {
-        let Some((index, matched)) = rest
-            .char_indices()
-            .find(|(_, label_char)| chars_eq_ignore_case(query_char, *label_char))
-        else {
-            return Vec::new();
-        };
-
-        let start = base + index;
-        let end = start + matched.len_utf8();
-        let next = index + matched.len_utf8();
-        base += next;
-        rest = &rest[next..];
-        if let Some(last) = ranges.last_mut() {
-            if last.end == start {
-                last.end = end;
-                continue;
-            }
-        }
-        ranges.push(start..end);
-    }
-    ranges
-}
-
-fn chars_eq_ignore_case(left: char, right: char) -> bool {
-    left == right
-        || left.eq_ignore_ascii_case(&right)
-        || left.to_lowercase().eq(right.to_lowercase())
-}
-
 /// Display options for the LSP completion popover.
 ///
 /// Accessed through [`super::Lsp::completion_menu`] so embedders can tweak the
-/// popover without growing the [`InputBaseState`] API. Label highlighting is
-/// configured separately, on [`super::Lsp::completion_highlighter`].
+/// popover without growing the [`InputBaseState`] API.
 ///
 /// ```
 /// use gpui_base::input::CompletionMenuOptions;
@@ -191,15 +109,6 @@ pub trait CompletionProvider {
     #[inline]
     fn inline_completion_debounce(&self) -> Duration {
         DEFAULT_INLINE_COMPLETION_DEBOUNCE
-    }
-
-    fn resolve_completions(
-        &self,
-        _completion_indices: Vec<usize>,
-        _completions: Rc<RefCell<Box<[Completion]>>>,
-        _: &mut App,
-    ) -> Task<Result<bool>> {
-        Task::ready(Ok(false))
     }
 
     /// Determines if the completion should be triggered based on the given byte offset.
@@ -318,12 +227,11 @@ impl InputBaseState<EditorMode> {
     /// keybinding; applications can dispatch [`ShowCompletions`] in the
     /// `Input && mode == editor` context or call this method from a command.
     ///
-    /// Disabled/readonly editors, IME preedit, and an already-open completion
+    /// Disabled editors, IME preedit, and an already-open completion
     /// menu are left alone. A new request cancels the previous overlay request
     /// and inline suggestion, and closes the code-action menu.
     pub fn show_completions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.disabled
-            || self.readonly
             || self.completion_inserting
             || self.ime_marked_range.is_some()
             || self.extras.context_menu_content.completion.open
@@ -403,7 +311,6 @@ impl InputBaseState<EditorMode> {
                     || editor.cursor() != new_offset
                     || editor.ime_marked_range.is_some()
                     || editor.disabled
-                    || editor.readonly
                 {
                     return;
                 }

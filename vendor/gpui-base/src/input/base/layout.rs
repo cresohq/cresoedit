@@ -41,6 +41,7 @@ impl GutterColumn {
 
     /// Return every column once, those listed first and the rest in their
     /// default order.
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn order(columns: impl IntoIterator<Item = Self>) -> [Self; 4] {
         let mut order = Self::DEFAULT_ORDER;
         let mut len = 0;

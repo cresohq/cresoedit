@@ -113,8 +113,7 @@ pub(crate) struct ActiveDialog {
     builder: Rc<dyn Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static>,
     /// Whether closing plays an exit transition, refreshed on every render.
     ///
-    /// `DialogEntrance::None`, reduced motion, and a zero theme duration all
-    /// close in a single frame.
+    /// Reduced motion closes in a single frame.
     exit_enabled: Rc<Cell<bool>>,
     /// Set until the first frame that shows the dialog has been drawn, when
     /// focus moves from the dialog container to its first tab stop.

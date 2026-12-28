@@ -155,7 +155,7 @@ mod tests {
     use gpui::{AppContext as _, Context, IntoElement, Render, RenderOnce, TestAppContext, canvas};
 
     use super::*;
-    use crate::{Button, Checkbox, Slider, Switch, slider::SliderState};
+    use crate::{Button, Checkbox, Switch};
 
     /// The accessibility node a rendered control writes.
     fn node_of(element: impl IntoElement) -> accesskit::Node {
@@ -175,7 +175,6 @@ mod tests {
             let captured = self.captured.clone();
             canvas(
                 move |_, window, cx| {
-                    let slider = cx.new(|_| SliderState::new());
                     let mut nodes = captured.lock().unwrap();
                     nodes.clear();
                     for disabled in [false, true] {
@@ -207,11 +206,6 @@ mod tests {
                                     .render(window, cx),
                             ),
                         ));
-                        nodes.push((
-                            "slider",
-                            disabled,
-                            node_of(Slider::new(&slider).disabled(disabled).render(window, cx)),
-                        ));
                     }
                 },
                 |_, _, _, _| {},
@@ -229,18 +223,10 @@ mod tests {
         cx.update(|window, cx| window.draw(cx).clear(cx));
 
         let nodes = captured.lock().unwrap();
-        assert_eq!(nodes.len(), 10);
+        assert_eq!(nodes.len(), 8);
         for (name, disabled, node) in nodes.iter() {
             assert_ne!(node.role(), gpui::Role::Unknown, "{name} wrote no node");
             assert_eq!(node.is_disabled(), *disabled, "{name}, disabled {disabled}");
-            if *name == "slider" {
-                // Nor does assistive technology move a disabled slider.
-                assert_eq!(
-                    node.supports_action(accesskit::Action::Increment),
-                    !disabled,
-                    "slider, disabled {disabled}"
-                );
-            }
         }
     }
 

@@ -123,16 +123,15 @@ impl Render for Labels {
             .flex()
             .flex_col()
             .child(Label::new("Account details"))
-            .child(Label::new("CPU").secondary("12%").id("cpu"))
-            .child(Label::new("hunter2").masked(true).id("password"))
+            .child(Label::new("CPU").id("cpu"))
             .child(Label::new("").id("empty"))
             .children((0..2usize).map(|ix| Label::new(format!("Row {ix}")).id(("row", ix))))
     }
 }
 
 /// Plain text is not in the accessibility tree, so a label is a `Label` node
-/// whose value is its text. A masked label keeps its text out of the tree, and
-/// labels built by one line in a loop are told apart by their ids.
+/// whose value is its text. Labels
+/// built by one line in a loop are told apart by their ids.
 #[gpui_kit::test]
 fn labels_expose_their_text_to_assistive_technology(cx: &mut TestAppContext) {
     cx.update(gpui_component::init);
@@ -144,7 +143,7 @@ fn labels_expose_their_text_to_assistive_technology(cx: &mut TestAppContext) {
 
         let cpu = window.find("cpu");
         assert_eq!(cpu.role(), Some(gpui_kit::Role::Label));
-        assert_eq!(cpu.value(), Some("CPU 12%"));
+        assert_eq!(cpu.value(), Some("CPU"));
         for (ix, text) in ["Row 0", "Row 1"].into_iter().enumerate() {
             assert_eq!(window.find(("row", ix)).value(), Some(text));
         }
@@ -153,11 +152,9 @@ fn labels_expose_their_text_to_assistive_technology(cx: &mut TestAppContext) {
             label.role() == Some(gpui_kit::Role::Label) && label.value() == Some("Account details")
         }));
 
-        for hidden in ["password", "empty"] {
-            let label = window.find(hidden);
-            assert_eq!(label.role(), None, "{hidden}");
-            assert_eq!(label.value(), None, "{hidden}");
-        }
+        let empty = window.find("empty");
+        assert_eq!(empty.role(), None);
+        assert_eq!(empty.value(), None);
     })
     .unwrap();
 }
@@ -172,7 +169,6 @@ impl Render for Painted {
             .flex_col()
             .child(Label::new("Hello"))
             .child(Kbd::new(Keystroke::parse("ctrl-s").unwrap()))
-            .child(Kbd::label("⌘1–9"))
             .child(
                 Button::new("save")
                     .label("Save")
@@ -203,7 +199,6 @@ fn painted_text_is_observed(cx: &mut TestAppContext) {
         assert!(label.visible());
         assert!(label.path().contains(&"painted".into()));
         find(&Kbd::format(&Keystroke::parse("ctrl-s").unwrap()));
-        find("⌘1–9");
         find("A painted paragraph.");
 
         let save = window.find("save");

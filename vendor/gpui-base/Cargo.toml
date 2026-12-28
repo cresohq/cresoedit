@@ -48,10 +48,6 @@ path = "src/lib.rs"
 doctest = false
 
 [[test]]
-name = "block_surface"
-path = "tests/block_surface.rs"
-
-[[test]]
 name = "element_ext"
 path = "tests/element_ext.rs"
 

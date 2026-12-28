@@ -121,8 +121,7 @@ impl LevelMeter {
                     self.levels.pop_front();
                 }
                 self.peak = (self.peak * PEAK_DECAY).max(self.smoothed);
-                self.levels
-                    .push_back(normalize(self.smoothed, self.peak));
+                self.levels.push_back(normalize(self.smoothed, self.peak));
                 self.sum = 0.;
                 self.count = 0;
                 self.recorded += 1;

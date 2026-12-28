@@ -1,7 +1,7 @@
 use gpui::{
     Action, FocusHandle, Half, InteractiveElement as _, IntoElement, KeyBinding, KeyContext,
     KeybindingKeystroke, Keystroke, OperatingSystem, ParentElement as _, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, relative,
+    StyleRefinement, Styled, Window, div, relative,
 };
 
 use gpui_base::TestTextExt as _;
@@ -13,9 +13,7 @@ use crate::{ActiveTheme, StyledExt};
 pub struct Kbd {
     style: StyleRefinement,
     stroke: Keystroke,
-    label: Option<SharedString>,
     appearance: bool,
-    outline: bool,
 }
 
 impl From<Keystroke> for Kbd {
@@ -30,39 +28,19 @@ impl Kbd {
         Self {
             style: StyleRefinement::default(),
             stroke,
-            label: None,
             appearance: true,
-            outline: false,
         }
     }
 
-    /// Create a new Kbd element that shows `label` as it is, for a hint that
-    /// is not one keystroke: `Esc`, `⌘1–9`, `↑↓`, `Enter / Tab`.
-    pub fn label(label: impl Into<SharedString>) -> Self {
-        Self {
-            label: Some(label.into()),
-            ..Self::new(Keystroke::default())
-        }
-    }
-
-    /// The text this tag shows: its label, or its keystroke formatted for the
-    /// given runtime operating system.
+    /// The text this tag shows: its keystroke formatted for the given runtime
+    /// operating system.
     fn text(&self, os: OperatingSystem) -> SharedString {
-        match &self.label {
-            Some(label) => label.clone(),
-            None => Self::format_for_os(&self.stroke, os).into(),
-        }
+        Self::format_for_os(&self.stroke, os).into()
     }
 
     /// Set the appearance of the keybinding, default is `true`.
     pub fn appearance(mut self, appearance: bool) -> Self {
         self.appearance = appearance;
-        self
-    }
-
-    /// Use outline style for the keybinding, default is `false`.
-    pub fn outline(mut self) -> Self {
-        self.outline = true;
         self
     }
 
@@ -120,22 +98,6 @@ impl Kbd {
             key: key.key().into(),
             key_char: None,
         })
-    }
-
-    /// Return the Platform specific keybinding string by KeyStroke using the
-    /// compile-time target OS.
-    ///
-    /// macOS: https://support.apple.com/en-us/HT201236
-    /// Windows: https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
-    pub fn format(key: &Keystroke) -> String {
-        let os = if cfg!(target_os = "macos") {
-            OperatingSystem::Mac
-        } else if cfg!(target_os = "windows") {
-            OperatingSystem::Windows
-        } else {
-            OperatingSystem::Linux
-        };
-        Self::format_for_os(key, os)
     }
 
     /// Return the OS-specific keybinding string for `key` using the runtime
@@ -214,6 +176,23 @@ impl Kbd {
         parts.push(&keys);
         parts.join(separator)
     }
+
+    /// Return the Platform specific keybinding string by KeyStroke using the
+    /// compile-time target OS.
+    ///
+    /// macOS: https://support.apple.com/en-us/HT201236
+    /// Windows: https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn format(key: &Keystroke) -> String {
+        let os = if cfg!(target_os = "macos") {
+            OperatingSystem::Mac
+        } else if cfg!(target_os = "windows") {
+            OperatingSystem::Windows
+        } else {
+            OperatingSystem::Linux
+        };
+        Self::format_for_os(key, os)
+    }
 }
 
 impl Styled for Kbd {
@@ -233,17 +212,9 @@ impl RenderOnce for Kbd {
         div()
             // Lets a test ask whether a given shortcut hint was painted this
             // frame; a no-op outside test-support builds.
-            .debug_selector(|| match &self.label {
-                Some(label) => format!("kbd:{label}"),
-                None => format!("kbd:{}", self.stroke.unparse(os)),
-            })
+            .debug_selector(|| format!("kbd:{}", self.stroke.unparse(os)))
             .text_color(cx.theme().muted_foreground)
             .bg(cx.theme().tokens.muted)
-            .when(self.outline, |this| {
-                this.border_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().tokens.background)
-            })
             .py_0p5()
             .px_1()
             .min_w_5()
@@ -564,29 +535,6 @@ mod tests {
                 "Down"
             );
         }
-    }
-
-    #[test]
-    fn label_shows_its_text_as_given() {
-        use super::Kbd;
-        use gpui::{Keystroke, OperatingSystem};
-
-        for label in ["Esc", "⌘1–9", "↑↓", "Enter / Tab", "cmd-a"] {
-            assert_eq!(Kbd::label(label).text(OperatingSystem::Mac).as_ref(), label);
-            assert_eq!(
-                Kbd::label(label).text(OperatingSystem::Windows).as_ref(),
-                label
-            );
-        }
-        let stroke = Keystroke::parse("cmd-a").unwrap();
-        assert_eq!(
-            Kbd::new(stroke.clone()).text(OperatingSystem::Mac).as_ref(),
-            "⌘A"
-        );
-        assert_eq!(
-            Kbd::new(stroke).text(OperatingSystem::Windows).as_ref(),
-            "Win+A"
-        );
     }
 
     #[cfg(target_os = "windows")]

@@ -1,5 +1,4 @@
 use super::CONTENT_CONTEXT;
-use super::entrance::{DialogEntrance, EntranceSurface};
 use crate::root::WindowState;
 use gpui_base::TestSupportExt as _;
 use std::{rc::Rc, sync::LazyLock, time::Duration};
@@ -25,14 +24,12 @@ pub static ANIMATION_DURATION: LazyLock<Duration> = LazyLock::new(|| Duration::f
 pub use gpui_base::actions::{Cancel, Confirm};
 
 type OkHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static>;
-type CancelHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static>;
 type CloseHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// What the dialog does when it is confirmed, cancelled or closed.
 #[derive(Clone, Default)]
 pub struct DialogButtonProps {
     pub(crate) on_ok: Option<OkHandler>,
-    pub(crate) on_cancel: Option<CancelHandler>,
     pub(crate) on_close: Option<CloseHandler>,
 }
 
@@ -48,27 +45,9 @@ impl DialogButtonProps {
         self
     }
 
-    /// Sets the callback for when the dialog is has been canceled.
-    ///
-    /// The callback should return `true` to close the dialog, if return `false` the dialog will not be closed.
-    pub fn on_cancel(
-        mut self,
-        on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
-    ) -> Self {
-        self.on_cancel = Some(Rc::new(on_cancel));
-        self
-    }
-
     /// The confirm callback, defaulting to one that closes the dialog.
     pub(crate) fn ok_handler(&self) -> OkHandler {
         self.on_ok
-            .clone()
-            .unwrap_or_else(|| Rc::new(|_, _, _| true))
-    }
-
-    /// The cancel callback, defaulting to one that closes the dialog.
-    pub(crate) fn cancel_handler(&self) -> CancelHandler {
-        self.on_cancel
             .clone()
             .unwrap_or_else(|| Rc::new(|_, _, _| true))
     }
@@ -86,31 +65,23 @@ type ContentBuilderFn = Rc<dyn Fn(DialogContent, &mut Window, &mut App) -> Dialo
 #[derive(Clone)]
 pub(crate) struct DialogProps {
     width: Pixels,
-    max_width: Option<Pixels>,
-    margin_top: Option<Pixels>,
     centered: bool,
     close_button: bool,
 
     overlay: bool,
     overlay_closable: bool,
     pub(crate) overlay_visible: bool,
-    keyboard: bool,
-    entrance: DialogEntrance,
 }
 
 impl Default for DialogProps {
     fn default() -> Self {
         Self {
-            margin_top: None,
             centered: false,
             width: px(448.),
-            max_width: None,
             overlay: true,
-            keyboard: true,
             overlay_visible: false,
             close_button: true,
             overlay_closable: true,
-            entrance: DialogEntrance::default(),
         }
     }
 }
@@ -210,15 +181,6 @@ impl Dialog {
         }
     }
 
-    /// Sets the content of the dialog.
-    pub fn content<F>(mut self, builder: F) -> Self
-    where
-        F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
-    {
-        self.content_builder = Some(Rc::new(builder));
-        self
-    }
-
     /// Sets the title of the dialog.
     ///
     /// A plain-text title (`&str`, `String` or `SharedString`) also names the
@@ -262,31 +224,8 @@ impl Dialog {
         self
     }
 
-    /// Sets the callback for when the dialog is has been canceled.
-    ///
-    /// The callback should return `true` to close the dialog, if return `false` the dialog will not be closed.
-    pub fn on_cancel(
-        mut self,
-        on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
-    ) -> Self {
-        self.button_props = self.button_props.on_cancel(on_cancel);
-        self
-    }
-
-    /// Sets the false to hide close icon, default: true
-    pub fn close_button(mut self, close_button: bool) -> Self {
-        self.props.close_button = close_button;
-        self
-    }
-
-    /// Set the top offset of the dialog, defaults to None, will use the 1/10 of the viewport height.
-    pub fn margin_top(mut self, margin_top: impl Into<Pixels>) -> Self {
-        self.props.margin_top = Some(margin_top.into());
-        self
-    }
-
     /// Centers the dialog vertically in the window, whatever its height, in
-    /// place of the [`Self::margin_top`] offset.
+    /// place of the default top offset.
     pub fn centered(mut self) -> Self {
         self.props.centered = true;
         self
@@ -302,26 +241,6 @@ impl Dialog {
         self
     }
 
-    /// Sets the width of the dialog, defaults to 448px.
-    ///
-    /// The dialog is never wider than the viewport minus a margin on each side.
-    pub fn width(mut self, width: impl Into<Pixels>) -> Self {
-        self.props.width = width.into();
-        self
-    }
-
-    /// Set the maximum width of the dialog, defaults to `None`.
-    pub fn max_w(mut self, max_width: impl Into<Pixels>) -> Self {
-        self.props.max_width = Some(max_width.into());
-        self
-    }
-
-    /// Set the overlay of the dialog, defaults to `true`.
-    pub fn overlay(mut self, overlay: bool) -> Self {
-        self.props.overlay = overlay;
-        self
-    }
-
     /// Set the overlay closable of the dialog, defaults to `true`.
     ///
     /// When the overlay is clicked, the dialog will be closed.
@@ -330,42 +249,21 @@ impl Dialog {
         self
     }
 
-    /// Sets how the dialog enters, defaulting to [`DialogEntrance::SlideDown`].
-    ///
-    /// This controls the surface and backdrop together, and closing animates
-    /// both back out. Reduced motion skips both and shows the final state
-    /// immediately, as does [`DialogEntrance::None`].
-    pub fn entrance(mut self, entrance: DialogEntrance) -> Self {
-        self.props.entrance = entrance;
-        self
-    }
-
     /// How long the exit transition runs; `Duration::ZERO` closes in one frame.
     ///
-    /// Mirrors the entrance: [`DialogEntrance::None`], reduced motion, and a
-    /// zero theme duration leave nothing to animate out.
+    /// Mirrors the entrance: reduced motion leaves nothing to animate out.
     pub(crate) fn exit_duration(&self, cx: &App) -> Duration {
         if cx.reduce_motion() {
             return Duration::ZERO;
         }
 
-        match self.props.entrance {
-            DialogEntrance::None => Duration::ZERO,
-            DialogEntrance::SlideDown => *ANIMATION_DURATION,
-            _ => cx.theme().motion_tokens().duration_normal,
-        }
+        *ANIMATION_DURATION
     }
 
     pub(crate) fn motion_transition(&self, cx: &App) -> Transition {
-        let transition = Transition::new(self.exit_duration(cx));
         // Use the same curve in both directions: changing the curve at the
         // reversal would resample the entrance at a different position.
-        if self.props.entrance == DialogEntrance::SlideDown {
-            transition.ease(cubic_bezier(1. / 3., 0.72, 2. / 3., 1.))
-        } else {
-            let easing = cx.theme().motion_tokens().easing_enter.clone();
-            transition.ease(move |delta| easing.sample(delta).clamp(0., 1.))
-        }
+        Transition::new(self.exit_duration(cx)).ease(cubic_bezier(1. / 3., 0.72, 2. / 3., 1.))
     }
 
     pub(crate) fn has_overlay(&self) -> bool {
@@ -376,6 +274,13 @@ impl Dialog {
         WindowState::update(window, cx, |root, window, cx| {
             root.defer_close_dialog(window, cx);
         });
+    }
+
+    /// Sets the false to hide close icon, default: true
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn close_button(mut self, close_button: bool) -> Self {
+        self.props.close_button = close_button;
+        self
     }
 }
 
@@ -397,7 +302,6 @@ impl RenderOnce for Dialog {
         let selection_scope = self.selection_scope;
         let on_close = self.button_props.close_handler();
         let on_ok = self.button_props.ok_handler();
-        let on_cancel = self.button_props.cancel_handler();
 
         let window_paddings = crate::window_border::window_paddings(window);
         let view_size = window.viewport_size()
@@ -407,20 +311,18 @@ impl RenderOnce for Dialog {
             );
         // The dialog keeps this much of the viewport clear around its edges,
         // so a small window shrinks the surface instead of letting it run off
-        // the window. A dialog that fits keeps `margin_top` (a tenth of the
-        // viewport by default); an overflowing one is snapped up to this edge
+        // the window. A dialog that fits keeps its top offset of a tenth of
+        // the viewport; an overflowing one is snapped up to this edge
         // margin so that the preferred offset does not waste usable height.
-        let margin = cx.theme().spacing_tokens().lg;
+        let margin = px(16.);
         let layer_offset = px(self.stack_depth as f32 * 16.);
         let (anchor, y) = if self.props.centered {
             (Anchor::LeftCenter, view_size.height / 2.)
         } else {
-            let y = self.props.margin_top.unwrap_or(view_size.height / 10.);
+            let y = view_size.height / 10.;
             (Anchor::TopLeft, y)
         };
         let y = y + layer_offset;
-        let entrance = self.props.entrance;
-        let motion = cx.theme().motion_tokens();
         let closing = self.motion.is_some_and(|motion| motion.closing);
         let visibility = self
             .motion
@@ -430,13 +332,9 @@ impl RenderOnce for Dialog {
         // instead: it then fades with the surface on the entrance too,
         // as it already did on the exit.
         let paint_overlay = self.props.overlay_visible;
-        let travel = motion.distance_short.to_pixels(window.rem_size());
-        // `max_w` caps the surface below the requested width, so center the
-        // width that actually paints instead of the one that was asked for.
         let width = self
             .props
             .width
-            .min(self.props.max_width.unwrap_or(self.props.width))
             .min((view_size.width - margin * 2.).max(px(0.)));
         let x = (view_size.width - width) / 2.;
         let max_height = (view_size.height - margin * 2. - layer_offset).max(px(0.));
@@ -497,7 +395,7 @@ impl RenderOnce for Dialog {
                             .when_some(self.accessible_title.clone(), |this, label| {
                                 this.accessibility_label(label)
                             })
-                            .close_on_escape(self.props.keyboard && !closing)
+                            .close_on_escape(!closing)
                             .close_on_backdrop_press(self.props.overlay_closable && !closing)
                             .dismiss_below_y(TITLE_BAR_HEIGHT)
                             .when(self.props.overlay && !closing, |this| {
@@ -509,9 +407,7 @@ impl RenderOnce for Dialog {
                                 )
                             })
                             .on_ok(move |event, window, cx| !closing && on_ok(event, window, cx))
-                            .on_cancel(move |event, window, cx| {
-                                !closing && on_cancel(event, window, cx)
-                            })
+                            .on_cancel(move |_, _, _| !closing)
                             .on_close(move |event, window, cx| on_close(event, window, cx))
                             .request_close(move |deferred, window, cx| {
                                 // A dialog already leaving must not close
@@ -566,7 +462,6 @@ impl RenderOnce for Dialog {
                                         .px_0()
                                         .occlude()
                                         .w(width)
-                                        .when_some(self.props.max_width, |this, w| this.max_w(w))
                                         .max_h(max_height)
                                         .child(
                                             // Both this and the body clip their content. The
@@ -672,30 +567,12 @@ impl RenderOnce for Dialog {
                                         // Base paints its popup in a deferred pass; the
                                         // surface must apply opacity itself.
                                         .opacity(visibility)
-                                        .text_selection_scope(selection_scope)
-                                        .map(|surface| {
-                                            if entrance == DialogEntrance::FadeSlide {
-                                                let mut surface = EntranceSurface::new(
-                                                    surface.into_any_element(),
-                                                    travel,
-                                                    window_paddings.top + margin,
-                                                );
-                                                surface.progress = visibility;
-                                                surface.into_any_element()
-                                            } else {
-                                                surface.into_any_element()
-                                            }
-                                        }),
+                                        .text_selection_scope(selection_scope),
                                 )
-                                .when(
-                                    entrance == DialogEntrance::SlideDown,
-                                    |positioner| {
-                                        positioner.position(point(
-                                            window_paddings.left + x,
-                                            window_paddings.top + y * visibility,
-                                        ))
-                                    },
-                                ),
+                                .position(point(
+                                    window_paddings.left + x,
+                                    window_paddings.top + y * visibility,
+                                )),
                             ),
                     )
                     .opacity(visibility),
@@ -886,29 +763,6 @@ pub(crate) mod tests {
         assert_eq!(bounds.origin.y, px(80.));
     }
 
-    /// `max_w` caps the surface below its requested width; the placement must
-    /// use the width that actually paints, or the dialog sits off-center with
-    /// a wide margin on one side and a narrow one on the other.
-    #[gpui::test]
-    fn a_dialog_capped_by_max_width_stays_centered(cx: &mut TestAppContext) {
-        let cx = window(cx, size(px(1000.), px(800.)));
-        open(cx, |dialog, _, _| {
-            dialog
-                .w(px(600.))
-                .max_w(px(300.))
-                .title("Capped")
-                .child("body")
-        });
-
-        let bounds = surface(cx, 0);
-        assert_eq!(bounds.size.width, px(300.));
-        assert_eq!(
-            bounds.center().x,
-            px(500.),
-            "the capped surface should stay centered: {bounds:?}"
-        );
-    }
-
     /// A dialog wider and taller than the window must shrink to the viewport
     /// instead of running off both edges. It also gives up the usual top
     /// offset so that space is available to its content, while its footer
@@ -965,55 +819,12 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
-    fn test_dialog_entrance_builder(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        cx.update(|cx| {
-            assert_eq!(Dialog::new(cx).props.entrance, DialogEntrance::SlideDown);
-            for entrance in [
-                DialogEntrance::SlideDown,
-                DialogEntrance::Fade,
-                DialogEntrance::FadeSlide,
-                DialogEntrance::None,
-            ] {
-                assert_eq!(Dialog::new(cx).entrance(entrance).props.entrance, entrance);
-            }
-        });
-    }
-
-    #[gpui::test]
-    fn reduced_motion_displays_every_entrance_at_rest(cx: &mut TestAppContext) {
-        for entrance in [
-            DialogEntrance::SlideDown,
-            DialogEntrance::Fade,
-            DialogEntrance::FadeSlide,
-            DialogEntrance::None,
-        ] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            open(cx, move |dialog, _, _| {
-                dialog
-                    .title("Entrance")
-                    .child("body")
-                    .entrance(entrance)
-                    .margin_top(px(300.))
-            });
-            assert_eq!(surface(cx, 0).top(), px(300.));
-        }
-    }
-
-    #[gpui::test]
-    fn no_entrance_displays_immediately_and_keeps_keyboard_dismissal(cx: &mut TestAppContext) {
+    fn reduced_motion_displays_the_dialog_at_rest(cx: &mut TestAppContext) {
         let cx = window(cx, size(px(1000.), px(800.)));
-        cx.update(|_, cx| cx.set_reduce_motion(false));
-        open(cx, |dialog, _, _| {
-            dialog
-                .title("Immediate")
-                .child("body")
-                .entrance(DialogEntrance::None)
-                .margin_top(px(300.))
+        open(cx, move |dialog, _, _| {
+            dialog.title("Entrance").child("body")
         });
-        assert_eq!(surface(cx, 0).top(), px(300.));
-        cx.simulate_keystrokes("escape");
-        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_dialogs.is_empty()));
+        assert_eq!(surface(cx, 0).top(), px(80.));
     }
 
     /// Closing keeps the dialog mounted until the entrance plays back out, and
@@ -1022,9 +833,7 @@ pub(crate) mod tests {
     fn closing_plays_the_entrance_backwards_before_the_dialog_unmounts(cx: &mut TestAppContext) {
         let cx = window(cx, size(px(1000.), px(800.)));
         cx.update(|_, cx| cx.set_reduce_motion(false));
-        open(cx, |dialog, _, _| {
-            dialog.title("Closing").child("body").margin_top(px(300.))
-        });
+        open(cx, |dialog, _, _| dialog.title("Closing").child("body"));
 
         cx.background_executor.advance_clock(*ANIMATION_DURATION);
         frame(cx);
@@ -1036,7 +845,7 @@ pub(crate) mod tests {
             assert_eq!(WindowState::read(window, cx).active_dialogs.len(), 1);
             assert!(!window.has_active_dialog(cx));
         });
-        assert_eq!(surface(cx, 0).top(), px(300.));
+        assert_eq!(surface(cx, 0).top(), px(80.));
 
         // Halfway through, the surface has slid up between rest and the top.
         cx.background_executor
@@ -1045,7 +854,7 @@ pub(crate) mod tests {
         cx.update(|window, cx| assert_eq!(WindowState::read(window, cx).active_dialogs.len(), 1));
         let halfway = surface(cx, 0).top();
         assert!(
-            halfway > px(0.) && halfway < px(300.),
+            halfway > px(0.) && halfway < px(80.),
             "the closing dialog should slide back up: {halfway:?}"
         );
 
@@ -1069,25 +878,6 @@ pub(crate) mod tests {
             assert!(WindowState::read(window, cx).active_dialogs.is_empty());
             assert!(!window.has_active_dialog(cx));
         });
-    }
-
-    #[gpui::test]
-    fn zero_theme_duration_closes_fade_entrances_immediately(cx: &mut TestAppContext) {
-        for entrance in [DialogEntrance::Fade, DialogEntrance::FadeSlide] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            cx.update(|_, cx| {
-                cx.set_reduce_motion(false);
-                crate::Theme::update(cx, |theme| theme.motion.duration_normal = Duration::ZERO);
-            });
-            open(cx, move |dialog, _, _| {
-                dialog.title("Immediate").child("body").entrance(entrance)
-            });
-            cx.update(|window, cx| window.close_dialog(cx));
-            cx.update(|window, cx| {
-                assert!(WindowState::read(window, cx).active_dialogs.is_empty());
-                assert!(!window.has_active_dialog(cx));
-            });
-        }
     }
 
     /// Opening a new dialog while the previous one is leaving keeps both
@@ -1205,6 +995,12 @@ pub(crate) mod tests {
     /// place when its exit ends.
     #[gpui::test]
     fn a_closing_dialog_does_not_offset_the_next_one(cx: &mut TestAppContext) {
+        fn open_second(cx: &mut VisualTestContext, body_height: Pixels) {
+            open(cx, move |dialog, _, _| {
+                dialog.title("Second").child(div().h(body_height))
+            });
+        }
+
         for body_height in [px(40.), px(1000.)] {
             let cx = window(cx, size(px(1000.), px(800.)));
             cx.update(|_, cx| cx.set_reduce_motion(false));
@@ -1214,19 +1010,13 @@ pub(crate) mod tests {
             cx.update(|window, cx| window.close_dialog(cx));
             frame(cx);
 
-            open(cx, move |dialog, _, _| {
-                dialog
-                    .title("Second")
-                    .child(div().h(body_height))
-                    .entrance(DialogEntrance::None)
-            });
+            open_second(cx, body_height);
             let during_exit = surface(cx, 1);
 
-            cx.background_executor
-                .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
-            frame(cx);
-            frame(cx);
-            assert!(cx.debug_bounds("dialog-1").is_none());
+            // The same first frame without a dialog closing beneath it.
+            let cx = window(cx, size(px(1000.), px(800.)));
+            cx.update(|_, cx| cx.set_reduce_motion(false));
+            open_second(cx, body_height);
             assert_eq!(during_exit, surface(cx, 0));
         }
     }
@@ -1278,7 +1068,6 @@ pub(crate) mod tests {
             dialog
                 .title("Closing")
                 .child("body")
-                .margin_top(px(300.))
                 .overlay_closable(false)
         });
 
@@ -1300,38 +1089,13 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
-    fn zero_theme_duration_displays_fade_entrances_immediately(cx: &mut TestAppContext) {
-        for entrance in [DialogEntrance::Fade, DialogEntrance::FadeSlide] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            cx.update(|_, cx| {
-                cx.set_reduce_motion(false);
-                crate::Theme::update(cx, |theme| theme.motion.duration_normal = Duration::ZERO);
-            });
-            open(cx, move |dialog, _, _| {
-                dialog
-                    .title("Immediate")
-                    .child("body")
-                    .entrance(entrance)
-                    .margin_top(px(300.))
-            });
-            assert_eq!(surface(cx, 0).top(), px(300.));
-        }
-    }
-
     /// Closing fades the surface itself, not only the layer: the base host
     /// paints in a deferred pass, where ancestor opacity no longer applies.
     #[gpui::test]
     fn closing_fades_the_dialog_surface(cx: &mut TestAppContext) {
         let cx = window(cx, size(px(1000.), px(800.)));
         cx.update(|_, cx| cx.set_reduce_motion(false));
-        open(cx, |dialog, _, _| {
-            dialog
-                .title("Fading")
-                .child("body")
-                .margin_top(px(300.))
-                .entrance(DialogEntrance::Fade)
-        });
+        open(cx, |dialog, _, _| dialog.title("Fading").child("body"));
         cx.background_executor.advance_clock(*ANIMATION_DURATION);
         frame(cx);
         cx.update(|window, cx| window.close_dialog(cx));
@@ -1354,36 +1118,26 @@ pub(crate) mod tests {
 
     #[gpui::test]
     fn closing_during_entrance_reverses_from_the_current_sample(cx: &mut TestAppContext) {
-        for entrance in [
-            DialogEntrance::SlideDown,
-            DialogEntrance::Fade,
-            DialogEntrance::FadeSlide,
-        ] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            cx.update(|_, cx| cx.set_reduce_motion(false));
-            open(cx, move |dialog, _, _| {
-                dialog
-                    .title("Interrupted")
-                    .child("body")
-                    .margin_top(px(300.))
-                    .entrance(entrance)
-            });
-            cx.background_executor
-                .advance_clock(Duration::from_millis(40));
-            frame(cx);
-            let before = surface(cx, 0);
-            let alpha = surface_alpha(cx);
-            assert!(alpha > 0. && alpha < 1.);
-            cx.update(|window, cx| window.close_dialog(cx));
-            frame(cx);
-            assert_eq!(surface(cx, 0), before, "{entrance:?} jumped on close");
-            assert!((surface_alpha(cx) - alpha).abs() < 0.001);
-            cx.background_executor
-                .advance_clock(Duration::from_millis(20));
-            frame(cx);
-            assert!(surface_alpha(cx) < alpha);
-            assert!(surface(cx, 0).top() <= before.top());
-        }
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        open(cx, move |dialog, _, _| {
+            dialog.title("Interrupted").child("body")
+        });
+        cx.background_executor
+            .advance_clock(Duration::from_millis(40));
+        frame(cx);
+        let before = surface(cx, 0);
+        let alpha = surface_alpha(cx);
+        assert!(alpha > 0. && alpha < 1.);
+        cx.update(|window, cx| window.close_dialog(cx));
+        frame(cx);
+        assert_eq!(surface(cx, 0), before, "the surface jumped on close");
+        assert!((surface_alpha(cx) - alpha).abs() < 0.001);
+        cx.background_executor
+            .advance_clock(Duration::from_millis(20));
+        frame(cx);
+        assert!(surface_alpha(cx) < alpha);
+        assert!(surface(cx, 0).top() <= before.top());
     }
 
     #[gpui::test]
@@ -1770,33 +1524,25 @@ pub(crate) mod tests {
     /// must paint the dim itself instead of leaving it at full strength.
     #[gpui::test]
     fn the_backdrop_fades_in_with_the_surface(cx: &mut TestAppContext) {
-        for entrance in [
-            DialogEntrance::SlideDown,
-            DialogEntrance::Fade,
-            DialogEntrance::FadeSlide,
-        ] {
-            let cx = window(cx, size(px(1000.), px(800.)));
-            cx.update(|_, cx| cx.set_reduce_motion(false));
-            open(cx, move |dialog, _, _| {
-                dialog.title("Fading").child("body").entrance(entrance)
-            });
-            cx.background_executor
-                .advance_clock(Duration::from_millis(20));
-            frame(cx);
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        open(cx, move |dialog, _, _| dialog.title("Fading").child("body"));
+        cx.background_executor
+            .advance_clock(Duration::from_millis(20));
+        frame(cx);
 
-            let surface = surface_alpha(cx);
-            let overlay = cx.update(|_, cx| cx.theme().overlay.a);
-            let backdrop = backdrop_alpha(cx);
-            assert!(
-                surface < 0.95,
-                "{entrance:?} should still be entering, surface alpha {surface}"
-            );
-            assert!(
-                (backdrop - overlay * surface).abs() < 0.002,
-                "{entrance:?}: the backdrop must fade with the surface, \
-                 backdrop {backdrop}, overlay {overlay}, surface {surface}"
-            );
-        }
+        let surface = surface_alpha(cx);
+        let overlay = cx.update(|_, cx| cx.theme().overlay.a);
+        let backdrop = backdrop_alpha(cx);
+        assert!(
+            surface < 0.95,
+            "should still be entering, surface alpha {surface}"
+        );
+        assert!(
+            (backdrop - overlay * surface).abs() < 0.002,
+            "the backdrop must fade with the surface, \
+             backdrop {backdrop}, overlay {overlay}, surface {surface}"
+        );
     }
 
     /// The alpha of the dim painted behind the dialog, sampled in a corner the
@@ -1949,7 +1695,7 @@ pub(crate) mod tests {
                 })
                 .child(
                     Popover::new("popover")
-                        .default_open(true)
+                        .open(true)
                         .trigger(Button::new("popover-trigger").label("More"))
                         .child(
                             div()

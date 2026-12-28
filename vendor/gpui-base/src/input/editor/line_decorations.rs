@@ -98,6 +98,7 @@ impl LineDecorationCollection {
     }
 
     /// Stop painting this collection without invalidating its handles.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn clear(&self, cx: &mut App) {
         self.update(None, cx);
     }
@@ -112,6 +113,7 @@ impl LineDecorationCollection {
     }
 
     /// Whether this collection has a provider; `false` once cleared, disposed or dropped.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_provider(&self, cx: &App) -> bool {
         self.state
             .read_with(cx, |state, _| {
@@ -156,16 +158,13 @@ impl LineDecorationProviders {
         true
     }
 
-    fn remove(&mut self, id: LineDecorationCollectionId) -> bool {
-        self.entries.remove(&id).is_some()
-    }
-
+    #[cfg(any(test, feature = "test-support"))]
     fn has_provider(&self, id: LineDecorationCollectionId) -> bool {
         self.entries.get(&id).is_some_and(Option::is_some)
     }
 
-    pub(crate) fn has_any_provider(&self) -> bool {
-        self.entries.values().any(Option::is_some)
+    fn remove(&mut self, id: LineDecorationCollectionId) -> bool {
+        self.entries.remove(&id).is_some()
     }
 
     pub(crate) fn has_gutter_icons(&self) -> bool {

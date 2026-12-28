@@ -44,7 +44,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// The runs for this frame, or None where the field gives no text: no accessibility
-    /// client, or a masked or unexposed value.
+    /// client, or a masked value.
     /// `full_text` shares the copy made for the accessible value. Large bounded
     /// fields copy only their excerpt and leave the full value absent.
     pub(super) fn accessibility_text_runs(
@@ -52,8 +52,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         full_text: Option<&str>,
         window: &Window,
     ) -> Option<A11yTextRuns> {
-        let accessibility = self.accessibility.as_ref()?;
-        if !window.is_a11y_active() || !accessibility.value_exposed() || self.masked {
+        self.accessibility.as_ref()?;
+        if !window.is_a11y_active() || self.masked {
             return None;
         }
         let range = self.selected_range();

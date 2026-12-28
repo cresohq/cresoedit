@@ -177,7 +177,6 @@ impl ListDelegate for MenuDelegate {
 
 /// A context menu for code completions and code actions.
 pub struct CodeActionMenu {
-    offset: usize,
     state: WeakEntity<EditorState>,
     list: Entity<ListState<MenuDelegate>>,
     open: bool,
@@ -213,7 +212,6 @@ impl CodeActionMenu {
                 ];
 
             Self {
-                offset: 0,
                 state: state.downgrade(),
                 list,
                 open: false,
@@ -300,13 +298,11 @@ impl CodeActionMenu {
 
     pub(crate) fn show(
         &mut self,
-        offset: usize,
         items: impl Into<Vec<CodeActionItem>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let items = items.into();
-        self.offset = offset;
         self.open = true;
         self.list.update(cx, |this, cx| {
             this.delegate_mut().set_items(items);

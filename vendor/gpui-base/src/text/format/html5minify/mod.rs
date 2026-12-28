@@ -16,7 +16,6 @@ use markup5ever_rcdom::{Node, NodeData, RcDom};
 pub struct Minifier<'a, W: io::Write> {
     w: &'a mut W,
     omit_doctype: bool,
-    collapse_whitespace: bool,
     preserve_comments: bool,
     preceding_whitespace: bool,
 }
@@ -90,19 +89,9 @@ where
         Self {
             w,
             omit_doctype: false,
-            collapse_whitespace: true,
             preserve_comments: false,
             preceding_whitespace: false,
         }
-    }
-
-    /// Collapse whitespace between elements and in text when whitespace isn't preserved by default.
-    /// Enabled by default.
-    #[inline]
-    #[allow(dead_code)]
-    pub fn collapse_whitespace(&mut self, collapse: bool) -> &mut Self {
-        self.collapse_whitespace = collapse;
-        self
     }
 
     /// Omit writing the HTML5 doctype.
@@ -111,15 +100,6 @@ where
     #[allow(dead_code)]
     pub fn omit_doctype(&mut self, omit: bool) -> &mut Self {
         self.omit_doctype = omit;
-        self
-    }
-
-    /// Preserve HTML comments.
-    /// Disabled by default.
-    #[inline]
-    #[allow(dead_code)]
-    pub fn preserve_comments(&mut self, preserve: bool) -> &mut Self {
-        self.preserve_comments = preserve;
         self
     }
 
@@ -145,13 +125,8 @@ where
     fn minify_node<'b>(&mut self, ctx: &'b Option<Context>, node: &'b Node) -> io::Result<()> {
         match &node.data {
             NodeData::Text { contents } => {
-                // Check if whitespace collapsing disabled
                 let contents = contents.borrow();
                 let contents = contents.as_ref();
-
-                if !self.collapse_whitespace {
-                    return self.w.write_all(contents.as_bytes());
-                }
 
                 // Check if parent is whitespace preserving element or contains code (<script>, <style>)
                 let (parent_preserves_whitespace, contains_code) =
@@ -275,7 +250,7 @@ where
         v.into_iter()
             .find_map(|node| match &node.data {
                 NodeData::Text { contents } => {
-                    if self.collapse_whitespace && is_whitespace(contents) {
+                    if is_whitespace(contents) {
                         // Blocks of whitespace are skipped
                         None
                     } else {
@@ -402,7 +377,7 @@ where
     }
 
     fn is_whitespace(&self, s: &RefCell<Tendril<UTF8>>) -> Option<bool> {
-        if self.collapse_whitespace && is_whitespace(s) {
+        if is_whitespace(s) {
             None
         } else {
             Some(
@@ -416,7 +391,7 @@ where
     }
 
     /// Determines if start and end tags can be omitted.
-    /// Whitespace rules are ignored if `collapse_whitespace` is enabled.
+    /// Whitespace rules are ignored, as whitespace is collapsed.
     #[allow(clippy::too_many_lines)]
     fn omit_tags(
         &self,
@@ -567,11 +542,7 @@ where
         self.write_qualified_name(&attr.name)?;
 
         let value = attr.value.as_ref();
-        let value = if self.collapse_whitespace {
-            value.trim_matches(is_ascii_whitespace)
-        } else {
-            value
-        };
+        let value = value.trim_matches(is_ascii_whitespace);
 
         if value.is_empty() {
             return io::Result::Ok(());
@@ -611,11 +582,7 @@ where
 
         let b = v.as_ref();
 
-        if self.collapse_whitespace {
-            self.write_collapse_whitespace(b, f, Some(false))
-        } else {
-            self.w.write_all(b)
-        }?;
+        self.write_collapse_whitespace(b, f, Some(false))?;
 
         self.w.write_all(quote)
     }
@@ -862,189 +829,92 @@ mod tests {
 
     #[test]
     fn test_omit_tags() {
-        for &(input, expected, collapse_whitespace, preserve_comments) in &[
+        for &(input, expected) in &[
             // <html>
-            ("<html>", "", true, false),
+            ("<html>", ""),
             // Comments ignored
-            ("<html><!-- -->", "", true, false),
-            // Comments preserved
-            ("<html>     <!-- -->    ", "<html><!-- -->", true, true),
-            ("<html><!-- --></html>", "<html><!-- -->", true, true),
-            (
-                "<html><!-- --></html><!-- -->",
-                "<html><!-- --></html><!-- -->",
-                true,
-                true,
-            ),
-            (
-                "<html>    <!-- -->    </html>    <!-- -->    ",
-                "<html><!-- --></html><!-- -->",
-                true,
-                true,
-            ),
-            (
-                "<html>    <!-- -->    </html>    <!-- -->    ",
-                // <body> is implicitly added to the DOM
-                "<html><!-- --><body>        </html><!-- -->",
-                false,
-                true,
-            ),
+            ("<html><!-- -->", ""),
             // <head>
             (
                 "<html>   <head>   <title>A</title>     </head>   <body><p>     B  </p> </body>",
                 "<title>A</title><p>B",
-                true,
-                false,
-            ),
-            (
-                "<html>   <head>   <title>A</title>     </head>   <body><p>     B  </p> </body>",
-                "<head>   <title>A</title>     </head>   <p>     B   ",
-                false,
-                false,
-            ),
-            (
-                "<html>   <head><!-- -->   <title>A</title>     </head>   <body><p>     B  </p> </body>",
-                "<head><!-- --><title>A</title><p>B",
-                true,
-                true,
             ),
             // <body>
-            ("<body>", "", true, false),
+            ("<body>", ""),
             (
                 "<body>    <script>let x = 1;</script>   ",
                 "<body><script>let x = 1;</script>",
-                true,
-                false,
             ),
             (
                 "<body>        <style>body{margin:1em}</style>",
                 "<body><style>body{margin:1em}</style>",
-                true,
-                false,
             ),
-            ("<body>    <p>A", "<p>A", true, false),
-            ("<body id=main>    <p>A", "<body id=main><p>A", true, false),
-            // Retain whitespace, whitespace before <p>
-            (
-                "    <body>    <p>A      ",
-                "<body>    <p>A      ",
-                false,
-                false,
-            ),
+            ("<body>    <p>A", "<p>A"),
+            ("<body id=main>    <p>A", "<body id=main><p>A"),
             // Retain whitespace, touching <p>
-            ("<body><p>A</body>", "<p>A", false, false),
             // Comments ignored
-            ("<body><p>A</body><!-- -->", "<p>A", false, false),
-            // Comments preserved
-            (
-                "<body><p>A</body><!-- -->",
-                "<body><p>A</body><!-- -->",
-                false,
-                true,
-            ),
             // Retain end tag if touching inline element
-            (
-                "<p>Some text</p><button></button>",
-                "<p>Some text</p><button></button>",
-                false,
-                false,
-            ),
             // The end tag is kept when the paragraph ends a parent the
             // parser closes it out of, such as <a>.
-            ("<a><p>A</p></a>", "<a><p>A</p></a>", true, false),
-            ("<a><p>A</p> </a>", "<a><p>A</p></a>", true, false),
+            ("<a><p>A</p></a>", "<a><p>A</p></a>"),
+            ("<a><p>A</p> </a>", "<a><p>A</p></a>"),
             (
                 "<my-widget><p>A</p></my-widget>B",
                 "<my-widget><p>A</p></my-widget>B",
-                true,
-                false,
             ),
             // Elsewhere at the end of a parent it is still omitted.
-            ("<div><p>A</p></div>", "<div><p>A</div>", true, false),
+            ("<div><p>A</p></div>", "<div><p>A</div>"),
             // The <p> end tag stays when text follows it, since omitting it
             // would move that text inside the paragraph.
-            ("<p>A</p>B", "<p>A</p>B", true, false),
+            ("<p>A</p>B", "<p>A</p>B"),
             (
                 "<p>A</p>B<div>C</div>",
                 "<p>A</p>B<div>C</div>",
-                true,
-                false,
             ),
             // Whitespace the minifier drops is not content, so it still omits.
-            ("<p>A</p> <div>C</div>", "<p>A<div>C</div>", true, false),
-            // A preserved comment is content; a dropped one is not.
-            (
-                "<p>A</p><!--x--><div>C</div>",
-                "<p>A</p><!--x--><div>C</div>",
-                true,
-                true,
-            ),
+            ("<p>A</p> <div>C</div>", "<p>A<div>C</div>"),
+            // A dropped comment is not content.
             (
                 "<p>A</p><!--x--><div>C</div>",
                 "<p>A<div>C</div>",
-                true,
-                false,
             ),
             // The same rule for the other optional end tags: a tag that
             // does not close the element keeps its end tag.
             (
                 "<ul><li>A</li><div>B</div></ul>",
                 "<ul><li>A</li><div>B</div></ul>",
-                true,
-                false,
             ),
             (
                 "<ul><li>A</li><span>B</span></ul>",
                 "<ul><li>A</li><span>B</span></ul>",
-                true,
-                false,
             ),
             (
                 "<dl><dt>A</dt><p>B</p></dl>",
                 "<dl><dt>A</dt><p>B</dl>",
-                true,
-                false,
-            ),
-            // A comment that is kept is content too.
-            (
-                "<ul><li>A</li><!--x--><li>B</li></ul>",
-                "<ul><li>A</li><!--x--><li>B</ul>",
-                true,
-                true,
             ),
             (
                 "<ul><li>A</li><!--x--><li>B</li></ul>",
                 "<ul><li>A<li>B</ul>",
-                true,
-                false,
             ),
             // Where the element is followed by one of its own, the tag is
             // still omitted.
             (
                 "<ul><li>A</li><li>B</li></ul>",
                 "<ul><li>A<li>B</ul>",
-                true,
-                false,
             ),
             (
                 "<dl><dt>A</dt><dd>B</dd></dl>",
                 "<dl><dt>A<dd>B</dl>",
-                true,
-                false,
             ),
             (
                 "<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>B</td></tr></tbody></table>",
                 "<table><thead><tr><th>A<tbody><tr><td>B</table>",
-                true,
-                false,
             ),
         ] {
             let mut w = vec![];
             let mut minifier = Minifier::new(&mut w);
             minifier
-                .omit_doctype(true)
-                .collapse_whitespace(collapse_whitespace)
-                .preserve_comments(preserve_comments);
+                .omit_doctype(true);
             minifier.minify(&mut input.as_bytes()).unwrap();
 
             let s = str::from_utf8(&w).unwrap();

@@ -1,5 +1,4 @@
 use gpui::App;
-use std::ops::Deref;
 
 mod component_traits;
 pub mod global_state;
@@ -20,7 +19,6 @@ pub mod button;
 pub mod checkbox;
 pub mod dialog;
 pub mod diff;
-pub mod group_box;
 pub mod highlighter;
 pub mod history;
 pub mod input;
@@ -30,10 +28,8 @@ pub mod list;
 pub mod menu;
 pub mod native_menu;
 pub mod popover;
-pub mod progress;
 pub mod scroll;
 pub mod separator;
-pub mod skeleton;
 pub mod slider;
 pub mod speech;
 pub mod spinner;
@@ -48,13 +44,13 @@ pub use gpui_base::ElementExt;
 pub use gpui_base::Root;
 pub use gpui_base::animation;
 pub use gpui_base::{
-    AxisExt, FocusTrapElement, InteractiveElementExt, LengthExt, Measure, OngoingScrollExt,
-    Placement, Side, measure, measure_if,
+    AxisExt, FocusTrapElement, InteractiveElementExt, Measure, OngoingScrollExt, Placement, Side,
+    measure, measure_if,
 };
 pub use gpui_component_macros::icon_named;
 pub use icon::*;
 pub use index_path::IndexPath;
-pub use input::{Rope, RopeExt, RopeLines};
+pub use input::{Rope, RopeExt};
 pub use styled::*;
 pub use theme::*;
 pub use title_bar::*;
@@ -79,11 +75,6 @@ pub fn init(cx: &mut App) {
     popover::init(cx);
     menu::init(cx);
     tooltip::init(cx);
-}
-
-#[inline]
-pub fn locale() -> impl Deref<Target = str> {
-    rust_i18n::locale()
 }
 
 #[inline]

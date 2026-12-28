@@ -5,7 +5,7 @@ use crate::common;
 use gpui_base::TextSelection;
 use gpui_component::{
     Root, WindowExt as _,
-    input::{Input, InputState},
+    input::{AnyInputState, Input, InputState},
     text::{TextView, TextViewState},
 };
 use gpui_kit::test::{TestSupportExt as _, TestWindowExt};
@@ -343,7 +343,10 @@ fn end_handle_drags_the_input_selection_with_a_finger(cx: &mut TestAppContext) {
         );
         let input = window
             .focused_input(cx)
-            .and_then(|state| state.as_input().cloned())
+            .and_then(|state| match state {
+                AnyInputState::Input(input) => Some(input),
+                _ => None,
+            })
             .expect("the long press focused the input");
         let snapshot = input.read(cx).touch_selection().expect("handles are shown");
         assert!(snapshot.is_menu_open());
@@ -461,7 +464,10 @@ fn a_handle_stops_at_the_other_end_instead_of_collapsing_the_selection(cx: &mut 
         );
         let input = window
             .focused_input(cx)
-            .and_then(|state| state.as_input().cloned())
+            .and_then(|state| match state {
+                AnyInputState::Input(input) => Some(input),
+                _ => None,
+            })
             .expect("the long press focused the input");
         assert_eq!(input.read(cx).selected_text().to_string(), "quick");
         for delta in [-6., -12., -20., -30.] {
@@ -522,7 +528,10 @@ fn the_first_move_after_taking_a_handle_is_not_lost(cx: &mut TestAppContext) {
         );
         let input = window
             .focused_input(cx)
-            .and_then(|state| state.as_input().cloned())
+            .and_then(|state| match state {
+                AnyInputState::Input(input) => Some(input),
+                _ => None,
+            })
             .expect("the long press focused the input");
         let snapshot = input.read(cx).touch_selection().unwrap();
         let start = end_knob(&snapshot);

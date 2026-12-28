@@ -10,7 +10,6 @@ use gpui::{
 use ropey::RopeSlice;
 
 use crate::input::indent_guides::{CONTEXT_SCAN_LINES, row_guides};
-use crate::input::undo_manager::EditIntent;
 
 #[derive(Debug, Copy, Clone)]
 pub struct TabSize {
@@ -254,18 +253,6 @@ impl InputBaseState<crate::input::EditorMode> {
         self.mode.has_indent_guides()
     }
 
-    /// CresoEdit patch: set the guide step in columns (the file's
-    /// indentation width); `None` falls back to the tab size.
-    pub fn indent_guide_size(mut self, size: Option<usize>) -> Self {
-        if let LayoutMode::CodeEditor {
-            indent_guide_size, ..
-        } = &mut self.mode
-        {
-            *indent_guide_size = size.filter(|size| *size > 0);
-        }
-        self
-    }
-
     /// CresoEdit patch: change the guide step at runtime. Notifies only when
     /// the value changes.
     pub fn set_indent_guide_size(&mut self, size: Option<usize>, cx: &mut Context<Self>) {
@@ -290,17 +277,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     ) {
         // First, try to accept inline completion if present
         if M::accept_inline_completion(self, window, cx) {
-            return;
-        }
-        if !self.indent_with_tab {
-            if !self.is_editable() {
-                cx.propagate();
-                return;
-            }
-            // A literal tab goes in at every cursor, as indenting does,
-            // instead of only at the active one.
-            self.undo_manager.set_pending_intent(EditIntent::Atomic);
-            self.replace_text_in_range_silent(None, "\t", window, cx);
             return;
         }
         self.indent(false, window, cx);

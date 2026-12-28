@@ -29,11 +29,9 @@ mod measure;
 pub mod motion;
 mod observe;
 mod overscroll;
-pub mod plot;
 mod popover;
 mod popup;
 mod positioner;
-mod progress;
 mod reduce_motion;
 mod reveal_tab_focus;
 mod root;
@@ -45,7 +43,6 @@ pub mod slider;
 mod state_style;
 mod styled;
 mod switch;
-mod table;
 pub mod text;
 mod text_boundary;
 mod text_selection;
@@ -63,9 +60,7 @@ pub use checkbox::{
 pub use color_picker::{ColorPickerEvent, ColorPickerState, HslaSliders};
 pub use component_traits::FocusableExt;
 pub use component_traits::{Disableable, Selectable};
-pub use dialog::{
-    Dialog, DialogBackdrop, DialogChangeReason, DialogClose, DialogHandle, DialogPopup, DialogTitle,
-};
+pub use dialog::{Dialog, DialogBackdrop, DialogClose, DialogPopup, DialogTitle};
 pub use element_ext::ElementExt;
 // Shared with `gpui-component`'s rows (menu items, command palette); not a
 // public API.
@@ -87,16 +82,13 @@ pub use macos_accessibility::install_window_hit_test_forwarder;
 pub use measure::measurement_enabled;
 pub use measure::{Measure, measure, measure_if};
 pub use motion::{
-    Easing, EasingError, Interpolate, IterationCount, MotionPhase, MotionStatus, MotionValue,
-    PlaybackDirection, Presence, PresencePhase, PresenceSample, ReducedMotion, Sequence,
-    SequenceSample, SequenceStep, SignedDuration, Spring, SpringError, StepPosition, Timing,
-    TimingSample, Transition, TransitionId, spring, transition, transition_with_status,
+    Interpolate, MotionStatus, MotionValue, Presence, PresencePhase, PresenceSample, Spring,
+    SpringError, Transition, TransitionId, spring, transition, transition_with_status,
 };
 pub use observe::{ObservedElement, ObservedTextElement, TestSupportExt, TestTextExt};
 pub use popover::{Popover, PopoverState};
 pub use popup::{POPUP_PRIORITY, Popup, TOP_PRIORITY, layer_priority, logical_anchor};
 pub use positioner::{Align, Positioner, ResolvedPosition};
-pub use progress::{Progress, ProgressIndicator, ProgressTrack};
 pub use reduce_motion::apply_system_reduce_motion;
 pub use root::{Root, RootPlugin};
 pub use scroll_bounce::{ScrollBounce, ScrollBounceMotion};
@@ -109,16 +101,10 @@ pub use selectable_text::SelectableText;
 pub use slider::{Slider, SliderIndicator, SliderThumb, SliderTrack};
 pub use state_style::StateStyle;
 pub use styled::{RoleOverride, StyledExt, h_flex, v_flex};
-pub use switch::{
-    Switch, SwitchStyles, SwitchThumb, SwitchThumbStyles, SwitchTrack, SwitchTrackStyles,
-};
-pub use table::{TableBody, TableCell, TableHead, TableHeader, TableRow};
+pub use switch::{Switch, SwitchStyles, SwitchThumb, SwitchTrack, SwitchTrackStyles};
 pub use text::{
-    CaretAffinity, InlineElement, InlineRenderContext, MarkdownExtensions, MarkdownNode,
-    MarkdownParseContext, MarkdownPlugin, RangeHighlight, RangeHighlightError, RenderedText,
-    SelectionFormat, SourceHit, TableData, TaskToggleEvent, Text, TextView, TextViewDefaults,
-    TextViewMotion, TextViewPlugin, TextViewSelection, TextViewState, TextViewStyle, html,
-    markdown, markdown_ast,
+    RangeHighlightError, RenderedText, Text, TextView, TextViewDefaults, TextViewState,
+    TextViewStyle, html, markdown,
 };
 pub use text_selection::{
     TextSelection, TextSelectionContentKey, TextSelectionCoverage, TextSelectionEndpoint,
@@ -128,8 +114,7 @@ pub use text_selection::{
 };
 pub use theme::{ScrollbarTheme, Theme, ThemeAppearance};
 pub use theme_tokens::{
-    ColorTokens, RadiusTokens, SemanticThemeTokens, ShadowTokens, SpacingTokens, TextStyleToken,
-    TypographyTokens,
+    ColorTokens, RadiusTokens, SemanticThemeTokens, TextStyleToken, TypographyTokens,
 };
 pub use tooltip::{
     Tooltip, TooltipDefaults, TooltipOverlay, TooltipPositioner, TooltipRequest, TooltipTransition,

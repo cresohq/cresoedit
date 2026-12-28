@@ -46,20 +46,13 @@ impl MultilineState {
 
 struct MultilineField {
     state: MultilineState,
-    readonly: bool,
 }
 
 impl Render for MultilineField {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(match &self.state {
-            MultilineState::Textarea(state) => Textarea::new(state)
-                .readonly(self.readonly)
-                .h(px(160.))
-                .into_any_element(),
-            MultilineState::Editor(state) => Editor::new(state)
-                .readonly(self.readonly)
-                .h(px(160.))
-                .into_any_element(),
+            MultilineState::Textarea(state) => Textarea::new(state).h(px(160.)).into_any_element(),
+            MultilineState::Editor(state) => Editor::new(state).h(px(160.)).into_any_element(),
         })
     }
 }
@@ -90,7 +83,6 @@ fn multiline_composition_undo_restores_backward_unicode_selection(cx: &mut TestA
                         cx.new(|cx| TextareaState::new(window, cx).default_value("first\nA🦀")),
                     )
                 },
-                readonly: false,
             })
         });
         cx.update_window(handle.into(), |_, window, cx| {
@@ -124,65 +116,6 @@ fn multiline_composition_undo_restores_backward_unicode_selection(cx: &mut TestA
             input.commit_text("語", cx);
             drop(input);
             assert_eq!(window.find(id).value(), Some("first\nA語"));
-        })
-        .unwrap();
-    }
-}
-
-#[gpui_kit::test]
-fn readonly_multiline_rejects_composition_and_clears_committed_history(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    for editor in [false, true] {
-        let (handle, field) = common::open_window(cx, None, |window, cx| {
-            cx.new(|cx| MultilineField {
-                state: if editor {
-                    MultilineState::Editor(cx.new(|cx| EditorState::new(window, cx)))
-                } else {
-                    MultilineState::Textarea(cx.new(|cx| TextareaState::new(window, cx)))
-                },
-                readonly: false,
-            })
-        });
-        cx.update_window(handle.into(), |_, window, cx| {
-            let id = field.read(cx).state.id();
-            window.click(id.clone(), cx);
-            field
-                .read(cx)
-                .state
-                .input(window)
-                .commit_text("first\n🦀", cx);
-            field.update(cx, |field, cx| {
-                field.readonly = true;
-                cx.notify();
-            });
-            window.render_frame(cx);
-            let mut input = field.read(cx).state.input(window);
-            let before = input.selected_text_range(cx).unwrap();
-            input.compose_text(Some(6..8), "日本", Some(2..2), cx);
-            assert_eq!(input.marked_text_range(cx), None);
-            input.commit_text("語", cx);
-            let after = input.selected_text_range(cx).unwrap();
-            assert_eq!(after.range, before.range);
-            assert_eq!(after.reversed, before.reversed);
-            drop(input);
-            undo(window, cx);
-            assert_eq!(window.find(id.clone()).value(), Some("first\n🦀"));
-            field.update(cx, |field, cx| {
-                field.readonly = false;
-                cx.notify();
-            });
-            window.render_frame(cx);
-            // Leaving the editable state cleared the committed history, and
-            // the rejected composition recorded nothing.
-            undo(window, cx);
-            assert_eq!(window.find(id.clone()).value(), Some("first\n🦀"));
-            // History records again once editable.
-            field.read(cx).state.input(window).commit_text("!", cx);
-            assert_eq!(window.find(id.clone()).value(), Some("first\n🦀!"));
-            undo(window, cx);
-            assert_eq!(window.find(id.clone()).value(), Some("first\n🦀"));
-            undo(window, cx);
-            assert_eq!(window.find(id).value(), Some("first\n🦀"));
         })
         .unwrap();
     }

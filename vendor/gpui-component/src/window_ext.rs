@@ -1,5 +1,5 @@
+use crate::dialog::Dialog;
 use crate::root::WindowState;
-use crate::{dialog::Dialog, input::AnyInputState};
 use gpui::{App, Window};
 
 /// Extension trait for [`Window`] to open and close dialogs.
@@ -55,10 +55,11 @@ pub trait WindowExt: Sized {
     /// Return the currently focused input state.
     ///
     /// Covers `Input`, `Textarea` and `Editor`, use
-    /// [`AnyInputState::as_input`] and friends to get the concrete state.
+    /// [`crate::input::AnyInputState::as_input`] and friends to get the concrete state.
     /// A registration whose focus handle is no longer focused (e.g. the input
     /// was removed from the tree while focused) is treated as `None`.
-    fn focused_input(&mut self, cx: &mut App) -> Option<AnyInputState>;
+    #[cfg(any(test, feature = "test-support"))]
+    fn focused_input(&mut self, cx: &mut App) -> Option<crate::input::AnyInputState>;
 }
 
 impl WindowExt for Window {
@@ -87,20 +88,9 @@ impl WindowExt for Window {
         })
     }
 
-    fn focused_input(&mut self, cx: &mut App) -> Option<AnyInputState> {
+    #[cfg(any(test, feature = "test-support"))]
+    fn focused_input(&mut self, cx: &mut App) -> Option<crate::input::AnyInputState> {
         let state = WindowState::read(self, cx).focused_input.clone()?;
-        if state.focus_handle(cx).is_focused(self) {
-            return Some(state);
-        }
-
-        // An input removed from the tree while focused never re-renders to
-        // unregister itself; drop the stale registration lazily.
-        WindowState::try_update(self, cx, |root, _, cx| {
-            if root.focused_input.as_ref() == Some(&state) {
-                root.focused_input = None;
-                cx.notify();
-            }
-        });
-        None
+        state.focus_handle(cx).is_focused(self).then_some(state)
     }
 }

@@ -19,7 +19,6 @@ use objc2_speech::{
 };
 use smol::channel::{Receiver, Sender, unbounded};
 
-use super::SpeechLocale;
 use crate::speech::{AudioFormat, RecognitionSession, SpeechError, SpeechRecognizer, SpeechSink};
 
 /// Without this `Info.plist` key, asking for speech recognition access

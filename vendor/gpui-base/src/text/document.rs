@@ -1,17 +1,8 @@
-use gpui::{
-    App, IntoElement, ListState, ParentElement as _, SharedString, Styled as _, Window, div,
-};
+use gpui::{App, IntoElement, ParentElement as _, SharedString, Window, div};
 
-use std::{
-    collections::HashMap,
-    ops::{Range, RangeInclusive},
-    sync::Arc,
-};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
-use crate::text::{
-    SelectionFormat,
-    node::{BlockNode, NodeContext, SelectionStyles, SourceRangeSelection, Span},
-};
+use crate::text::node::{BlockNode, NodeContext, Span};
 
 /// The parsed document AST.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -108,33 +99,14 @@ impl ParsedDocument {
         text
     }
 
-    /// The selected text across all blocks, in `format`.
-    ///
-    /// In [`SelectionFormat::Source`] each block reconstructs its own Markdown
-    /// source (inline markup, and block prefixes for headings and lists), and
-    /// top-level blocks are joined with a blank line so the result re-renders
-    /// with the same block structure.
+    /// The selected text across all blocks.
     ///
     /// Paint and synchronous Copy project the current gesture onto retained
-    /// native layouts. In a scrollable (virtualized) view some covered blocks
-    /// have never been laid out and report nothing. The selection is continuous,
-    /// so its interior blocks are emitted whole rather than dropped. `blocks`
-    /// bounds that span; it comes from the selection endpoints, which hold on
-    /// to their block index even after scrolling out of view. Without it, fall
-    /// back to the blocks with projected selections.
-    ///
-    /// A standalone image (a paragraph that is only an image) has no selectable
-    /// text run, so it never carries a selection of its own. It is therefore
-    /// included when it is *enclosed* by the selection — some block before and
-    /// some block after it are selected — mirroring how an inline image is
-    /// emitted when the selection runs into it. (Select-all returns the source
-    /// verbatim, so a leading or trailing image is still copied there.)
-    pub(super) fn selected_text(
-        &self,
-        format: SelectionFormat,
-        blocks: Option<RangeInclusive<usize>>,
-    ) -> String {
-        let requested_blocks = blocks.clone();
+    /// native layouts. The selection is continuous, so blocks between the
+    /// selected ones that report nothing are emitted whole rather than
+    /// dropped. `whole` says that the selection covers every block, also one
+    /// that was never laid out.
+    pub(super) fn selected_text(&self, whole: bool) -> String {
         let painted = self
             .blocks
             .iter()
@@ -148,87 +120,32 @@ impl ParsedDocument {
         };
 
         let last_ix = self.blocks.len().saturating_sub(1);
-        let (first, last) = match blocks {
-            Some(blocks) => (*blocks.start().min(&last_ix), *blocks.end().min(&last_ix)),
-            None => (painted_first, painted_last),
+        let (first, last) = if whole {
+            (0, last_ix)
+        } else {
+            (painted_first, painted_last)
         };
 
-        // A selection within one style copies as the text it renders; one
-        // that is only partly painted cannot tell, and keeps its source.
-        let format = match format {
-            SelectionFormat::SourceAcrossStyles
-                if first == last
-                    && painted[first]
-                    && self.blocks[first].selection_styles() != SelectionStyles::Mixed =>
-            {
-                SelectionFormat::Plain
-            }
-            SelectionFormat::SourceAcrossStyles => SelectionFormat::Source,
-            format => format,
-        };
-
-        if format == SelectionFormat::Plain {
-            let mut text = String::new();
-            for (ix, block) in self.blocks.iter().enumerate().take(last + 1).skip(first) {
-                let selected = block.selected_text(format);
-                let is_virtual_endpoint = requested_blocks
-                    .as_ref()
-                    .is_some_and(|blocks| ix == *blocks.start() || ix == *blocks.end());
-                if requested_blocks.is_some() && !is_virtual_endpoint {
-                    text.push_str(&block.text());
-                } else if !selected.is_empty() {
-                    text.push_str(&selected);
-                } else if !painted[ix] {
-                    // Never painted, so it cannot report a selection of its own
-                    // even though the span covers it. A painted block that came
-                    // up empty really has nothing selected, and stays empty.
-                    text.push_str(&block.text());
-                }
-            }
-            return text;
-        }
-
-        let mut out: Vec<String> = Vec::new();
+        let mut text = String::new();
         for (ix, block) in self.blocks.iter().enumerate().take(last + 1).skip(first) {
-            // The selection is one continuous range, so only the block it
-            // starts in and the block it ends in can be partly selected.
-            // Everything between them is covered whole, and so is any block
-            // that reports nothing — it either scrolled past without painting,
-            // or renders no selectable text run at all (a rule, a break, a
-            // custom node, a standalone image).
-            let source = if (ix == first || ix == last) && painted[ix] {
-                block.selected_text(format)
-            } else {
-                self.whole_source(block)
-            };
-
-            let trimmed = source.trim_end_matches('\n');
-            if !trimmed.is_empty() {
-                out.push(trimmed.to_string());
+            let selected = block.selected_text();
+            if whole && ix != 0 && ix != last_ix {
+                text.push_str(&block.text());
+            } else if !selected.is_empty() {
+                text.push_str(&selected);
+            } else if !painted[ix] {
+                // Never painted, so it cannot report a selection of its own
+                // even though the span covers it. A painted block that came
+                // up empty really has nothing selected, and stays empty.
+                text.push_str(&block.text());
             }
         }
-        out.join("\n\n")
+        text
     }
 
-    /// The whole source of a block the selection covers.
-    ///
-    /// Copied straight out of the original text, which the Markdown parser
-    /// locates per block. That keeps whatever the author wrote — `_italic_`
-    /// stays `_italic_`, a reference link keeps its `[ref]` form, a table keeps
-    /// its column padding — and it needs no rule of its own per block type.
-    /// Blocks the parser could not locate fall back to reconstruction.
-    fn whole_source(&self, block: &BlockNode) -> String {
-        if let Some(span) = block.span()
-            && let Some(source) = self.source.get(span.start..span.end)
-        {
-            return source.to_string();
-        }
-
-        block.selected_text(SelectionFormat::Source)
-    }
-
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn selected_source_range(&self) -> Option<Range<usize>> {
-        let mut selected = SourceRangeSelection::Unselected;
+        let mut selected = crate::text::node::SourceRangeSelection::Unselected;
         for block in self.blocks.iter() {
             selected.merge(block.selected_source_range());
         }
@@ -239,7 +156,7 @@ impl ParsedDocument {
     ///
     /// This mirrors the [`selected_text`](Self::selected_text) traversal so the
     /// stored selection can be cleared without relying on a repaint. Offscreen
-    /// (virtualized) views do not repaint, so their `InlineState.selection`
+    /// views do not repaint, so their `InlineState.selection`
     /// would otherwise retain stale values from the last painted frame.
     pub(super) fn clear_selection(&self) {
         for block in self.blocks.iter() {
@@ -250,7 +167,7 @@ impl ParsedDocument {
     /// Converts the node to markdown format.
     ///
     /// This is used to generate markdown for test.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(crate) fn to_markdown(&self) -> String {
         self.blocks
             .iter()
@@ -261,66 +178,27 @@ impl ParsedDocument {
 
     pub(super) fn render_root(
         &self,
-        list_state: Option<ListState>,
         node_cx: &NodeContext,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
-        let Some(list_state) = list_state else {
-            let blocks_len = self.blocks.len();
-            return div().children(self.blocks.iter().enumerate().map(move |(ix, node)| {
-                let is_last = ix + 1 == blocks_len;
-                let (is_first, prev) = flow_position(&self.blocks, ix);
-                node.render_block(
-                    NodeRenderOptions {
-                        ix,
-                        is_last,
-                        is_first,
-                        prev,
-                        ..Default::default()
-                    },
-                    node_cx,
-                    window,
-                    cx,
-                )
-            }));
-        };
-
-        let options = NodeRenderOptions {
-            is_last: true,
-            ..Default::default()
-        };
-
-        let blocks = &self.blocks;
-        if list_state.item_count() != blocks.len() {
-            list_state.reset(blocks.len());
-        }
-
-        div().size_full().child(
-            gpui::list(list_state, {
-                let node_cx = node_cx.clone();
-                let blocks = blocks.clone();
-                move |ix, window, cx| {
-                    let is_last = ix + 1 == blocks.len();
-                    let (is_first, prev) = flow_position(&blocks, ix);
-                    blocks[ix]
-                        .render_block(
-                            NodeRenderOptions {
-                                ix,
-                                is_last,
-                                is_first,
-                                prev,
-                                ..options
-                            },
-                            &node_cx,
-                            window,
-                            cx,
-                        )
-                        .into_any_element()
-                }
-            })
-            .size_full(),
-        )
+        let blocks_len = self.blocks.len();
+        div().children(self.blocks.iter().enumerate().map(move |(ix, node)| {
+            let is_last = ix + 1 == blocks_len;
+            let (is_first, prev) = flow_position(&self.blocks, ix);
+            node.render_block(
+                NodeRenderOptions {
+                    ix,
+                    is_last,
+                    is_first,
+                    prev,
+                    ..Default::default()
+                },
+                node_cx,
+                window,
+                cx,
+            )
+        }))
     }
 }
 

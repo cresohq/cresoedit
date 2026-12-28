@@ -13,8 +13,6 @@ mod editor;
 mod history;
 #[path = "input/hover.rs"]
 mod hover;
-#[path = "input/inlay_hints.rs"]
-mod inlay_hints;
 #[path = "input/lifecycle.rs"]
 mod lifecycle;
 #[path = "input/textarea.rs"]
@@ -31,7 +29,6 @@ struct Inputs {
     guarded: Entity<InputState>,
     secret: Entity<InputState>,
     disabled: bool,
-    readonly: bool,
 }
 impl Render for Inputs {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -46,8 +43,7 @@ impl Render for Inputs {
                 Input::new(&self.guarded)
                     .id("guarded")
                     .w(px(240.))
-                    .disabled(self.disabled)
-                    .readonly(self.readonly),
+                    .disabled(self.disabled),
             )
             .child(
                 Input::new(&self.secret)
@@ -66,7 +62,6 @@ fn inputs(cx: &mut TestAppContext) -> (WindowHandle<gpui_kit::base::Root>, Entit
             guarded: cx.new(|cx| InputState::new(window, cx).default_value("fixed")),
             secret: cx.new(|cx| InputState::new(window, cx).masked(true)),
             disabled: false,
-            readonly: false,
         })
     })
 }
@@ -95,28 +90,25 @@ fn text_goes_only_to_the_focused_input(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn readonly_and_disabled_inputs_reject_native_typing(cx: &mut TestAppContext) {
+fn disabled_inputs_reject_native_typing(cx: &mut TestAppContext) {
     let (handle, handle_content) = inputs(cx);
-    for disabled in [false, true] {
-        common::update_content(handle, &handle_content, cx, |view, _, cx| {
-            view.disabled = disabled;
-            view.readonly = !disabled;
-            cx.notify();
-        })
-        .unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
-            window.click("guarded", cx);
-            window.input("ignored", cx);
-            let input = window.find("guarded");
-            assert_eq!(input.disabled(), None);
-            assert_eq!(input.value(), Some("fixed"));
-        })
-        .unwrap();
-        common::update_content(handle, &handle_content, cx, |view, _, cx| {
-            assert_eq!(view.guarded.read(cx).value(), "fixed")
-        })
-        .unwrap();
-    }
+    common::update_content(handle, &handle_content, cx, |view, _, cx| {
+        view.disabled = true;
+        cx.notify();
+    })
+    .unwrap();
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click("guarded", cx);
+        window.input("ignored", cx);
+        let input = window.find("guarded");
+        assert_eq!(input.disabled(), None);
+        assert_eq!(input.value(), Some("fixed"));
+    })
+    .unwrap();
+    common::update_content(handle, &handle_content, cx, |view, _, cx| {
+        assert_eq!(view.guarded.read(cx).value(), "fixed")
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]

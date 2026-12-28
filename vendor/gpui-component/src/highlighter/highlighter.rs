@@ -352,15 +352,6 @@ pub struct SyntaxHighlighter {
     /// The compiled injections query with precomputed pattern metadata.
     injections_query: Option<Arc<CompiledInjectionsQuery>>,
 
-    locals_pattern_index: usize,
-    highlights_pattern_index: usize,
-    // highlight_indices: Vec<Option<Highlight>>,
-    non_local_variable_patterns: Vec<bool>,
-    local_scope_capture_index: Option<u32>,
-    local_def_capture_index: Option<u32>,
-    local_def_value_capture_index: Option<u32>,
-    local_ref_capture_index: Option<u32>,
-
     /// The last parsed source text.
     text: Rope,
     parser: Parser,
@@ -1174,13 +1165,6 @@ impl SyntaxHighlighter {
             query: None,
             capture_names: Vec::new(),
             injections_query: None,
-            locals_pattern_index: 0,
-            highlights_pattern_index: 0,
-            non_local_variable_patterns: Vec::new(),
-            local_scope_capture_index: None,
-            local_def_capture_index: None,
-            local_def_value_capture_index: None,
-            local_ref_capture_index: None,
             text: Rope::new(),
             parser: Parser::new(),
             tree: None,
@@ -1227,7 +1211,6 @@ impl SyntaxHighlighter {
         query_source.push_str(&config.injections);
         let locals_query_offset = query_source.len();
         query_source.push_str(&config.locals);
-        let highlights_query_offset = query_source.len();
         query_source.push_str(&config.highlights);
 
         // Construct a single query by concatenating the three query strings, but record the
@@ -1235,16 +1218,10 @@ impl SyntaxHighlighter {
         let mut query = Query::new(&grammar, &query_source).context("new query")?;
 
         let mut locals_pattern_index = 0;
-        let mut highlights_pattern_index = 0;
         for i in 0..(query.pattern_count()) {
             let pattern_offset = query.start_byte_for_pattern(i);
-            if pattern_offset < highlights_query_offset {
-                if pattern_offset < highlights_query_offset {
-                    highlights_pattern_index += 1;
-                }
-                if pattern_offset < locals_query_offset {
-                    locals_pattern_index += 1;
-                }
+            if pattern_offset < locals_query_offset {
+                locals_pattern_index += 1;
             }
         }
 
@@ -1257,34 +1234,6 @@ impl SyntaxHighlighter {
             query.disable_pattern(pattern_index);
         }
 
-        // Find all of the highlighting patterns that are disabled for nodes that
-        // have been identified as local variables.
-        let non_local_variable_patterns = (0..query.pattern_count())
-            .map(|i| {
-                query
-                    .property_predicates(i)
-                    .iter()
-                    .any(|(prop, positive)| !*positive && prop.key.as_ref() == "local")
-            })
-            .collect();
-
-        // Store the numeric ids for all of the special captures.
-        let mut local_def_capture_index = None;
-        let mut local_def_value_capture_index = None;
-        let mut local_ref_capture_index = None;
-        let mut local_scope_capture_index = None;
-        for (i, name) in query.capture_names().iter().enumerate() {
-            let i = Some(i as u32);
-            match *name {
-                "local.definition" => local_def_capture_index = i,
-                "local.definition-value" => local_def_value_capture_index = i,
-                "local.reference" => local_ref_capture_index = i,
-                "local.scope" => local_scope_capture_index = i,
-                _ => {}
-            }
-        }
-
-        // let highlight_indices = vec![None; query.capture_names().len()];
         let capture_names = query
             .capture_names()
             .iter()
@@ -1297,13 +1246,6 @@ impl SyntaxHighlighter {
             capture_names,
             injections_query,
 
-            locals_pattern_index,
-            highlights_pattern_index,
-            non_local_variable_patterns,
-            local_scope_capture_index,
-            local_def_capture_index,
-            local_def_value_capture_index,
-            local_ref_capture_index,
             text: Rope::new(),
             parser,
             tree: None,
@@ -1328,10 +1270,6 @@ impl SyntaxHighlighter {
             .get_mut()
             .unwrap_or_else(|e| e.into_inner())
             .cached_key = None;
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.text.len() == 0
     }
 
     /// Get the parsed tree (if available)

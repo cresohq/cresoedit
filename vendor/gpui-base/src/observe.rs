@@ -61,20 +61,6 @@ pub trait TestTextExt: IntoElement + Sized {
             self.into_element()
         }
     }
-
-    /// Like [`Self::test_text`] for an image's alternative text, which
-    /// stands in for what the element draws.
-    fn test_alt_text(self, text: impl Into<SharedString>) -> ObservedTextElement<Self::Element> {
-        #[cfg(feature = "test-support")]
-        {
-            crate::test_support::ObservedText::new(self.into_element(), text.into(), true)
-        }
-        #[cfg(not(feature = "test-support"))]
-        {
-            let _ = text;
-            self.into_element()
-        }
-    }
 }
 impl<E: IntoElement> TestTextExt for E {}
 

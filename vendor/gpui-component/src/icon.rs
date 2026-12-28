@@ -1,10 +1,7 @@
-use std::{rc::Rc, sync::Arc};
-
 use crate::{ActiveTheme, Sizable, Size};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, Global, Hsla, IntoElement, Pixels, Radians,
-    Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, Transformation, Window,
-    prelude::FluentBuilder as _, svg,
+    AnyElement, App, Context, Hsla, IntoElement, Pixels, Render, RenderOnce, SharedString,
+    StyleRefinement, Styled, Svg, Transformation, Window, prelude::FluentBuilder as _, svg,
 };
 pub use gpui_kit_assets::IconNamed;
 
@@ -41,12 +38,7 @@ macro_rules! component_icon_names {
 
 gpui_kit_assets::__component_icon_names!(component_icon_names);
 
-impl IconName {
-    /// Return the icon as an Entity<Icon>.
-    pub fn view(self, cx: &mut App) -> Entity<Icon> {
-        Icon::build(self).view(cx)
-    }
-}
+impl IconName {}
 
 impl From<IconName> for AnyElement {
     fn from(name: IconName) -> Self {
@@ -66,19 +58,6 @@ impl<T: IconNamed> From<T> for Icon {
     }
 }
 
-struct IconResolver(Rc<dyn Fn(&str, &App) -> Option<SharedString>>);
-
-impl Global for IconResolver {}
-
-/// Return the path to draw for the icon at `path`: the answer of the resolver set with
-/// [`set_icon_resolver`], or `path` itself.
-pub fn resolve_icon_path(path: SharedString, cx: &App) -> SharedString {
-    match cx.try_global::<IconResolver>() {
-        Some(resolver) if !path.is_empty() => (resolver.0)(&path, cx).unwrap_or(path),
-        _ => path,
-    }
-}
-
 /// Warn once per path when the application's asset source cannot load an icon.
 ///
 /// GPUI draws nothing for an SVG path its asset source does not resolve, and does
@@ -86,7 +65,6 @@ pub fn resolve_icon_path(path: SharedString, cx: &App) -> SharedString {
 /// incomplete custom source otherwise shows up as blank space. The check runs only
 /// for icons that are actually drawn, so applications that draw no icons never pay
 /// for it or see it, and only in debug builds, so release rendering is unchanged.
-#[cfg(debug_assertions)]
 fn warn_missing_icon(path: &SharedString, cx: &App) {
     use std::{cell::RefCell, collections::HashSet};
 
@@ -106,16 +84,10 @@ fn warn_missing_icon(path: &SharedString, cx: &App) {
     }
 }
 
-#[derive(Clone)]
-pub(crate) enum IconSource {
-    Path(SharedString),
-    Data(Arc<[u8]>),
-}
-
 #[derive(Clone, IntoElement)]
 pub struct Icon {
     style: StyleRefinement,
-    source: IconSource,
+    path: SharedString,
     text_color: Option<Hsla>,
     size: Option<Size>,
     transformation: Option<Transformation>,
@@ -125,7 +97,7 @@ impl Default for Icon {
     fn default() -> Self {
         Self {
             style: StyleRefinement::default(),
-            source: IconSource::Path("".into()),
+            path: "".into(),
             text_color: None,
             size: None,
             transformation: None,
@@ -147,32 +119,8 @@ impl Icon {
     /// For example: `icons/foo.svg`
     /// Replaces any previously set path or SVG data.
     pub fn path(mut self, path: impl Into<SharedString>) -> Self {
-        self.source = IconSource::Path(path.into());
+        self.path = path.into();
         self
-    }
-
-    /// Set raw SVG bytes without registering an asset path.
-    ///
-    /// Copies the bytes into shared storage; the input need not be static.
-    /// Cloning the icon shares those bytes. Replaces any previously set path or data.
-    /// Parsing and rendering follow GPUI's SVG behavior.
-    ///
-    /// ```
-    /// use gpui_component::Icon;
-    ///
-    /// let bytes = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-    ///     <path d="M4 12h16" stroke="currentColor"/>
-    /// </svg>"#;
-    /// let icon = Icon::default().data(bytes);
-    /// ```
-    pub fn data(mut self, data: &[u8]) -> Self {
-        self.source = IconSource::Data(Arc::from(data));
-        self
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "windows", test))]
-    pub(crate) fn source_ref(&self) -> &IconSource {
-        &self.source
     }
 
     /// Whether `other` takes up exactly the same space as this icon. The
@@ -180,16 +128,6 @@ impl Icon {
     #[cfg(test)]
     pub(crate) fn same_layout(&self, other: &Self) -> bool {
         self.style == other.style && self.size == other.size
-    }
-
-    /// Whether the icon was given a size, through [`Sizable`] or [`Styled`].
-    pub(crate) fn has_size(&self) -> bool {
-        self.size.is_some() || self.style.size.width.is_some() || self.style.size.height.is_some()
-    }
-
-    /// Create a new view for the icon
-    pub fn view(self, cx: &mut App) -> Entity<Icon> {
-        cx.new(|_| self)
     }
 
     /// Set the SVG transformation, replacing any previous transformation or rotation.
@@ -202,20 +140,9 @@ impl Icon {
         Self::default()
     }
 
-    /// Rotate the icon by the given angle
-    ///
-    /// Replaces any previous transformation or rotation.
-    pub fn rotate(mut self, radians: impl Into<Radians>) -> Self {
-        self.transformation = Some(Transformation::rotate(radians));
-        self
-    }
-
-    fn resolved(mut self, cx: &App) -> Self {
-        if let IconSource::Path(path) = self.source {
-            let path = resolve_icon_path(path, cx);
-            #[cfg(debug_assertions)]
-            warn_missing_icon(&path, cx);
-            self.source = IconSource::Path(path);
+    fn resolved(self, cx: &App) -> Self {
+        if cfg!(debug_assertions) {
+            warn_missing_icon(&self.path, cx);
         }
         self
     }
@@ -239,10 +166,7 @@ impl Icon {
                 Size::Medium => this.size_4(),
                 Size::Large => this.size_6(),
             })
-            .map(|this| match self.source {
-                IconSource::Path(path) => this.path(path),
-                IconSource::Data(data) => this.data(&data),
-            })
+            .path(self.path)
             .when_some(self.transformation, |this, transformation| {
                 this.with_transformation(transformation)
             })
@@ -295,27 +219,17 @@ mod tests {
     use super::*;
     use gpui::{px, size};
 
-    const SVG: &[u8] = include_bytes!("../../assets/assets/icons/arrow-up.svg");
-
     #[test]
-    fn test_icon_builder_preserves_owned_data_and_transform_on_clone() {
+    fn test_icon_builder_preserves_path_and_transform_on_clone() {
         let transformation = Transformation::scale(size(0.5, 0.5))
             .with_rotation(gpui::radians(std::f32::consts::FRAC_PI_2));
-        let icon = {
-            let bytes = SVG.to_vec();
-            Icon::default()
-                .data(&bytes)
-                .large()
-                .text_color(gpui::red())
-                .transform(transformation)
-        };
+        let icon = Icon::new(IconName::Search)
+            .path("icons/replacement.svg")
+            .large()
+            .text_color(gpui::red())
+            .transform(transformation);
         let cloned = icon.clone();
-        let (IconSource::Data(original), IconSource::Data(copy)) = (&icon.source, &cloned.source)
-        else {
-            panic!("cloning must preserve the data source");
-        };
-        assert_eq!(copy.as_ref(), SVG);
-        assert!(Arc::ptr_eq(original, copy));
+        assert_eq!(cloned.path, "icons/replacement.svg");
         assert_eq!(cloned.transformation, Some(transformation));
         assert_eq!(cloned.size, icon.size);
         assert_eq!(cloned.text_color, icon.text_color);
@@ -323,30 +237,5 @@ mod tests {
         let mut svg = cloned.into_svg(px(12.), gpui::blue());
         assert_eq!(svg.style().text.color, Some(gpui::red()));
         assert_eq!(svg.style().size.width, Some(gpui::rems(1.5).into()));
-
-        let rotated = icon.rotate(gpui::radians(std::f32::consts::PI));
-        assert_eq!(
-            rotated.transformation,
-            Some(Transformation::rotate(gpui::radians(std::f32::consts::PI)))
-        );
-    }
-
-    #[test]
-    fn test_icon_source_builders_replace_previous_source() {
-        let icon = Icon::new(IconName::Search).data(SVG);
-        assert!(matches!(icon.source_ref(), IconSource::Data(bytes) if bytes.as_ref() == SVG));
-
-        let icon = icon.path("icons/replacement.svg");
-        assert!(
-            matches!(icon.source_ref(), IconSource::Path(path) if path == "icons/replacement.svg")
-        );
-
-        let icon = icon.data(SVG).data(b"replacement");
-        assert!(
-            matches!(icon.source_ref(), IconSource::Data(bytes) if bytes.as_ref() == b"replacement")
-        );
-
-        let icon = icon.path("");
-        assert!(matches!(icon.source_ref(), IconSource::Path(path) if path.is_empty()));
     }
 }

@@ -20,9 +20,7 @@ use super::{AudioFormat, AudioInput, AudioSink, SpeechError};
 /// microphone (`NSMicrophoneUsageDescription`), or the system refuses access
 /// without asking.
 #[derive(Debug, Default, Clone)]
-pub struct Microphone {
-    _private: (),
-}
+pub struct Microphone {}
 
 impl AudioInput for Microphone {
     fn start(

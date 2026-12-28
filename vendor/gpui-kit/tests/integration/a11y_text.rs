@@ -63,7 +63,7 @@ impl Render for Transcript {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
-            .child(TextView::new(&self.text).selectable(true).scrollable(false))
+            .child(TextView::new(&self.text).selectable(true))
             .child(Label::new("Send"))
     }
 }

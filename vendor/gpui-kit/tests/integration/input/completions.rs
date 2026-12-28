@@ -144,14 +144,12 @@ impl CompletionProvider for Suggestions {
 struct CompletionEditor {
     state: Entity<EditorState>,
     other: Entity<InputState>,
-    readonly: bool,
-    disabled: bool,
     docked_to_bottom: bool,
     docked_to_right: bool,
 }
 
 impl Render for CompletionEditor {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             .p_4()
@@ -162,8 +160,6 @@ impl Render for CompletionEditor {
             .child(Input::new(&self.other).id("other"))
             .child(
                 Editor::new(&self.state)
-                    .readonly(self.readonly)
-                    .disabled(self.disabled)
                     .map(|this| {
                         if self.docked_to_bottom {
                             this.h(px(60.))
@@ -210,8 +206,6 @@ impl Fixture {
         let (handle, view) =
             common::open_window(cx, Some(size(px(800.), px(480.))), |window, cx| {
                 cx.new(|cx| CompletionEditor {
-                    readonly: false,
-                    disabled: false,
                     docked_to_bottom: false,
                     docked_to_right: false,
                     other: cx.new(|cx| InputState::new(window, cx)),
@@ -252,15 +246,6 @@ impl Fixture {
         fixture.settle(cx);
         fixture.assert_editor("", cx);
         fixture
-    }
-
-    fn protect(&self, readonly: bool, disabled: bool, cx: &mut TestAppContext) {
-        self.view.update(cx, |view, cx| {
-            view.readonly = readonly;
-            view.disabled = disabled;
-            cx.notify();
-        });
-        self.settle(cx);
     }
 
     fn dock_to_bottom(&self, cx: &mut TestAppContext) {
@@ -455,14 +440,6 @@ fn manual_with_no_word_before_the_caret_asks_with_an_empty_query(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn manual_asks_nothing_of_a_readonly_editor(cx: &mut TestAppContext) {
-    let fixture = Fixture::new(cx);
-    fixture.protect(true, false, cx);
-    fixture.show_completions(cx);
-    assert!(fixture.provider.requests.borrow().is_empty());
-}
-
-#[gpui_kit::test]
 fn manual_completion_has_no_default_shortcut_and_host_bindings_are_editor_scoped(
     cx: &mut TestAppContext,
 ) {
@@ -576,17 +553,8 @@ fn manual_completion_does_not_request_during_ime_preedit(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn manual_completion_ignores_disabled_editors_and_missing_providers(cx: &mut TestAppContext) {
+fn manual_completion_ignores_missing_providers(cx: &mut TestAppContext) {
     let fixture = Fixture::new(cx);
-    fixture.protect(false, true, cx);
-    cx.update_window(fixture.handle.into(), |_, window, cx| {
-        fixture
-            .state
-            .update(cx, |state, cx| state.show_completions(window, cx));
-    })
-    .unwrap();
-    assert!(fixture.provider.requests.borrow().is_empty());
-    fixture.protect(false, false, cx);
     fixture
         .state
         .update(cx, |state, _| state.lsp_mut().completion_provider = None);
@@ -1203,39 +1171,6 @@ fn tab_dismisses_visible_completion_without_accepting_it(cx: &mut TestAppContext
     fixture.assert_editor("p  \n", cx);
 }
 
-fn protection_invalidates_completion(cx: &mut TestAppContext, disabled: bool) {
-    let fixture = Fixture::deferred(cx);
-    fixture.start_completion(cx);
-    fixture.protect(!disabled, disabled, cx);
-    fixture.provider.respond(0, Some("print"));
-    fixture.settle(cx);
-    fixture.press("enter", cx);
-    fixture.input("ignored", cx);
-    cx.update_window(fixture.handle.into(), |_, window, cx| {
-        assert_eq!(
-            window.find(("input", fixture.state.entity_id())).value(),
-            Some("p")
-        );
-        assert_eq!(fixture.state.read(cx).value(), "p");
-    })
-    .unwrap();
-    assert_eq!(fixture.provider.requests.borrow().len(), 1);
-    fixture.protect(false, false, cx);
-    // No click: re-enabling cannot rely on pointer cancellation to clear stale work.
-    fixture.press("enter", cx);
-    fixture.assert_editor("p\n", cx);
-}
-
-#[gpui_kit::test]
-fn readonly_transition_invalidates_inflight_completion(cx: &mut TestAppContext) {
-    protection_invalidates_completion(cx, false);
-}
-
-#[gpui_kit::test]
-fn disabled_transition_invalidates_inflight_completion(cx: &mut TestAppContext) {
-    protection_invalidates_completion(cx, true);
-}
-
 #[gpui_kit::test]
 fn provider_error_leaves_editor_usable_and_next_request_can_succeed(cx: &mut TestAppContext) {
     let fixture = Fixture::deferred(cx);
@@ -1609,29 +1544,6 @@ fn all_code_action_providers_failing_preserves_normal_enter(cx: &mut TestAppCont
     fixture.press("enter", cx);
     fixture.assert_editor("value\n", cx);
     assert!(provider.performed.borrow().is_empty());
-}
-
-fn protection_round_trip_invalidates_completion(cx: &mut TestAppContext, disabled: bool) {
-    let fixture = Fixture::deferred(cx);
-    fixture.start_completion(cx);
-    fixture.protect(!disabled, disabled, cx);
-    fixture.protect(false, false, cx);
-    fixture.assert_editor("p", cx);
-    fixture.provider.respond(0, Some("print"));
-    fixture.settle(cx);
-    fixture.press("enter", cx);
-    fixture.assert_editor("p\n", cx);
-    assert_eq!(fixture.provider.requests.borrow().len(), 1);
-}
-
-#[gpui_kit::test]
-fn readonly_round_trip_invalidates_response_released_after_reenable(cx: &mut TestAppContext) {
-    protection_round_trip_invalidates_completion(cx, false);
-}
-
-#[gpui_kit::test]
-fn disabled_round_trip_invalidates_response_released_after_reenable(cx: &mut TestAppContext) {
-    protection_round_trip_invalidates_completion(cx, true);
 }
 
 #[derive(Default)]

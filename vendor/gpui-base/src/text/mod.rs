@@ -1,37 +1,23 @@
-#[cfg(test)]
-mod block_surface_tests;
-mod caret;
 mod document;
 mod format;
-mod hit_test;
 mod inline;
-mod inline_element;
 mod inline_flow;
-mod inline_object;
-#[cfg(test)]
-mod inline_virtual_tests;
-mod markdown_ext;
 mod node;
 mod offscreen_blocks;
 mod range_highlight;
 pub(crate) mod selection;
 mod selection_adapter;
 mod state;
-mod stream_fade;
 mod style;
+mod text_leaf;
 mod text_view;
 mod utils;
 
-pub use caret::CaretAffinity;
 use gpui::{App, ElementId, IntoElement, RenderOnce, SharedString, Window};
-pub use hit_test::SourceHit;
-pub use inline_element::*;
-pub use markdown_ext::*;
-pub use node::{CodeBlock, TableData};
+pub use node::CodeBlock;
 pub use offscreen_blocks::MeasuredBlocks;
-pub use range_highlight::{RangeHighlight, RangeHighlightError, RenderedText};
+pub use range_highlight::{RangeHighlightError, RenderedText};
 pub use state::*;
-pub use stream_fade::TextViewMotion;
 pub use style::*;
 pub use text_view::*;
 
@@ -85,16 +71,6 @@ impl From<TextView> for Text {
 }
 
 impl Text {
-    /// Set the style for [`TextView`].
-    ///
-    /// Do nothing if this is `String`.
-    pub fn style(self, style: TextViewStyle) -> Self {
-        match self {
-            Self::String(s) => Self::String(s),
-            Self::TextView(e) => Self::TextView(Box::new(e.style(style))),
-        }
-    }
-
     /// Get the text content.
     #[doc(hidden)]
     pub fn get_text(&self, cx: &App) -> SharedString {

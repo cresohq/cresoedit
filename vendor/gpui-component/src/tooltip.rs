@@ -18,7 +18,7 @@ use gpui_base::{
 };
 
 use crate::{
-    ActiveTheme, ElementExt as _, Placement, StyledExt,
+    ActiveTheme, ElementExt as _, StyledExt,
     animation::{EffectTransition, ease_in_out_cubic, ease_out_cubic},
     kbd::Kbd,
     text::Text,
@@ -30,17 +30,11 @@ pub(crate) fn init(_cx: &mut App) {
 
 // ── Tooltip view (unchanged API) ────────────────────────────────────────────
 
-enum TooltipContext {
-    Text(Text),
-    Element(Box<dyn Fn(&mut Window, &mut App) -> AnyElement>),
-}
-
 /// A Tooltip element that can display text or custom content,
 /// with optional key binding information.
 pub struct Tooltip {
     style: StyleRefinement,
-    content: TooltipContext,
-    key_binding: Option<Kbd>,
+    content: Text,
     action: Option<(Box<dyn Action>, Option<SharedString>)>,
 }
 
@@ -49,25 +43,8 @@ impl Tooltip {
     pub fn new(text: impl Into<Text>) -> Self {
         Self {
             style: StyleRefinement::default(),
-            content: TooltipContext::Text(text.into()),
-            key_binding: None,
+            content: text.into(),
             action: None,
-        }
-    }
-
-    /// Create a Tooltip with a custom element.
-    pub fn element<E, F>(builder: F) -> Self
-    where
-        E: IntoElement,
-        F: Fn(&mut Window, &mut App) -> E + 'static,
-    {
-        Self {
-            style: StyleRefinement::default(),
-            key_binding: None,
-            action: None,
-            content: TooltipContext::Element(Box::new(move |window, cx| {
-                builder(window, cx).into_any_element()
-            })),
         }
     }
 
@@ -91,19 +68,13 @@ impl Styled for Tooltip {
 }
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let key_binding = if let Some(key_binding) = &self.key_binding {
-            Some(key_binding.clone())
-        } else {
-            if let Some((action, context)) = &self.action {
-                Kbd::binding_for_action(
-                    action.as_ref(),
-                    context.as_ref().map(|s| s.as_ref()),
-                    window,
-                )
-            } else {
-                None
-            }
-        };
+        let key_binding = self.action.as_ref().and_then(|(action, context)| {
+            Kbd::binding_for_action(
+                action.as_ref(),
+                context.as_ref().map(|s| s.as_ref()),
+                window,
+            )
+        });
 
         div().child(
             // Wrap in a child, to ensure the left margin is applied to the tooltip
@@ -129,12 +100,7 @@ impl Render for Tooltip {
                         div()
                             .min_w_0()
                             .overflow_hidden()
-                            .map(|this| match self.content {
-                                TooltipContext::Text(ref text) => this.child(text.clone()),
-                                TooltipContext::Element(ref builder) => {
-                                    this.child(builder(window, cx))
-                                }
-                            }),
+                            .child(self.content.clone()),
                     )
                 })
                 .when_some(key_binding, |this, kbd| {
@@ -204,7 +170,7 @@ fn render_tooltip(
             current,
         } => {
             let same_row = (current.origin.y - previous.origin.y).abs() < px(10.);
-            if !same_row || !TooltipDefaults::global(cx).move_transition() {
+            if !same_row {
                 return div()
                     .child(content_view)
                     .on_prepaint(record_size)
@@ -259,45 +225,6 @@ fn natural_size(content_view: &AnyView, window: &mut Window, cx: &mut App) -> Si
         )
 }
 
-// ── Extension trait for managed tooltips ─────────────────────────────────────
-
-// ── Shared tooltip state for components ─────────────────────────────────────
-
-/// Shared tooltip state that components (Button, Switch, Checkbox, Radio, etc.)
-/// can embed to get `.tooltip()` support with minimal boilerplate.
-#[derive(Default)]
-pub(crate) struct ComponentTooltip {
-    pub text: Option<(
-        SharedString,
-        Option<(Rc<Box<dyn Action>>, Option<SharedString>)>,
-    )>,
-    pub builder: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyView>>,
-    pub show_delay: Option<Duration>,
-}
-
-impl ComponentTooltip {
-    /// Apply this tooltip to a `Stateful<Div>` (or any `ManagedTooltipExt` element).
-    pub fn apply<E: ManagedTooltipExt>(self, el: E) -> E {
-        let show_delay = self.show_delay;
-        if let Some(builder) = self.builder {
-            el.managed_tooltip_with(None, show_delay, move |window, cx| builder(window, cx))
-        } else if let Some((text, action)) = self.text {
-            el.managed_tooltip_with(None, show_delay, move |window, cx| {
-                Tooltip::new(text.clone())
-                    .when_some(action.clone(), |this, (action, context)| {
-                        this.action(
-                            action.boxed_clone().as_ref(),
-                            context.as_ref().map(|c| c.as_ref()),
-                        )
-                    })
-                    .build(window, cx)
-            })
-        } else {
-            el
-        }
-    }
-}
-
 // ── Internal managed tooltip trait ──────────────────────────────────────────
 
 #[derive(Default)]
@@ -318,18 +245,8 @@ struct TooltipTrigger {
 pub(crate) trait ManagedTooltipExt:
     StatefulInteractiveElement + crate::ElementExt + Sized
 {
-    #[cfg(test)]
     fn managed_tooltip(
         self,
-        build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
-    ) -> Self {
-        self.managed_tooltip_with(None, None, build_tooltip)
-    }
-
-    fn managed_tooltip_with(
-        self,
-        preferred_placement: Option<Placement>,
-        show_delay: Option<Duration>,
         build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
     ) -> Self {
         let build_tooltip = Rc::new(build_tooltip);
@@ -399,14 +316,6 @@ pub(crate) trait ManagedTooltipExt:
                             let request = BaseTooltipRequest::new(bounds, move |window, cx| {
                                 build(window, cx)
                             });
-                            let request = match preferred_placement {
-                                Some(placement) => request.with_placement(placement),
-                                None => request,
-                            };
-                            let request = match show_delay {
-                                Some(delay) => request.with_show_delay(delay),
-                                None => request,
-                            };
                             o.request_show(request, window, cx);
                         });
                     } else {
@@ -847,7 +756,6 @@ mod tests {
 
     struct Buttons {
         shown: [bool; 2],
-        delay: Duration,
     }
 
     impl Render for Buttons {
@@ -862,7 +770,6 @@ mod tests {
                         .h(px(30.))
                         .label(if index == 0 { "A" } else { "B" })
                         .tooltip(if index == 0 { "First" } else { "Second" })
-                        .tooltip_show_delay(self.delay)
                 })
             }))
         }
@@ -883,14 +790,13 @@ mod tests {
     fn open_buttons(
         cx: &mut TestAppContext,
         shown: [bool; 2],
-        delay: Duration,
     ) -> (VisualTestContext, Entity<Buttons>, Rc<Cell<usize>>) {
         cx.update(|cx| {
             crate::init(cx);
             // These tests cover tooltip lifetime, not intermediate fade frames.
             cx.set_reduce_motion(true);
         });
-        let buttons = cx.new(|_| Buttons { shown, delay });
+        let buttons = cx.new(|_| Buttons { shown });
         let window = cx.update(|cx| {
             cx.open_window(Default::default(), {
                 let buttons = buttons.clone();
@@ -927,7 +833,7 @@ mod tests {
 
     #[gpui::test]
     fn removing_button_hides_visible_tooltip(cx: &mut TestAppContext) {
-        let (mut cx, buttons, _) = open_buttons(cx, [true, false], Duration::ZERO);
+        let (mut cx, buttons, _) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());
         wait(&mut cx);
         assert_tooltip_painted(&mut cx, 0, true);
@@ -947,7 +853,7 @@ mod tests {
 
     #[gpui::test]
     fn removing_button_cancels_pending_tooltip(cx: &mut TestAppContext) {
-        let (mut cx, buttons, builds) = open_buttons(cx, [true, false], Duration::from_millis(500));
+        let (mut cx, buttons, builds) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());
         draw(&mut cx);
         // Finish the hover frame and drain its deferred cleanup before removal,
@@ -973,7 +879,7 @@ mod tests {
 
     #[gpui::test]
     fn pending_button_shows_after_deferred_work_drains(cx: &mut TestAppContext) {
-        let (mut cx, _, builds) = open_buttons(cx, [true, false], Duration::from_millis(500));
+        let (mut cx, _, builds) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());
         draw(&mut cx);
         cx.run_until_parked();
@@ -988,7 +894,7 @@ mod tests {
 
     #[gpui::test]
     fn removing_old_button_preserves_new_tooltip(cx: &mut TestAppContext) {
-        let (mut cx, buttons, _) = open_buttons(cx, [true, true], Duration::ZERO);
+        let (mut cx, buttons, _) = open_buttons(cx, [true, true]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());
         wait(&mut cx);
         cx.simulate_mouse_move(point(px(150.), px(25.)), None, Default::default());
@@ -1152,40 +1058,6 @@ mod tests {
         );
     }
 
-    #[gpui::test]
-    fn switching_tooltips_without_the_move_transition_shows_the_new_width_at_once(
-        cx: &mut TestAppContext,
-    ) {
-        cx.update(|cx| {
-            crate::init(cx);
-            super::TooltipDefaults::new()
-                .with_move_transition(false)
-                .install(cx);
-        });
-        let view = cx.new(|_| ShortAndLongTriggers);
-        let window = cx.update(|cx| {
-            cx.open_window(Default::default(), {
-                let view = view.clone();
-                move |window, cx| cx.new(|cx| Root::new(view.clone(), window, cx))
-            })
-        });
-        let window = cx.foreground_executor().block_test(window).unwrap();
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        draw(&mut cx);
-
-        cx.simulate_mouse_move(point(px(250.), px(25.)), None, Default::default());
-        wait(&mut cx);
-        let short = painted_width(&mut cx, 0);
-
-        cx.simulate_mouse_move(point(px(350.), px(25.)), None, Default::default());
-        cx.run_until_parked();
-        let start = painted_width(&mut cx, 1);
-        wait(&mut cx);
-        let long = painted_width(&mut cx, 1);
-
-        assert!(short < long, "{short} < {long}");
-        assert_eq!(start, long, "the switch shows the new width at once");
-    }
     /// A press away from the trigger dismisses the tooltip at once. GPUI's
     /// native tooltip clears on any mouse down; a managed one stayed up over
     /// the press for its whole grace period.

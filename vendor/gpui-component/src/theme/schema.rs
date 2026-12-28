@@ -23,12 +23,6 @@ fn try_parse_theme_token(value: &str) -> anyhow::Result<ThemeToken> {
 #[serde(default)]
 #[non_exhaustive]
 pub struct ThemeSet {
-    /// The name of the theme set.
-    pub name: SharedString,
-    /// The author of the theme.
-    pub author: Option<SharedString>,
-    /// The URL of the theme.
-    pub url: Option<SharedString>,
     /// The theme list of the theme set.
     #[serde(rename = "themes")]
     pub themes: Vec<ThemeConfig>,
@@ -38,8 +32,6 @@ pub struct ThemeSet {
 #[serde(default)]
 #[non_exhaustive]
 pub struct ThemeConfig {
-    /// Whether this theme is the default theme.
-    pub is_default: bool,
     /// The name of the theme.
     pub name: SharedString,
     /// The mode of the theme, default is light.
@@ -194,9 +186,6 @@ pub struct ThemeConfigColors {
     /// Text color for GroupBox.
     #[serde(rename = "group_box.foreground")]
     pub group_box_foreground: Option<SharedString>,
-    /// Title text color for GroupBox.
-    #[serde(rename = "group_box.title.foreground")]
-    pub group_box_title_foreground: Option<SharedString>,
     /// Input caret color (Blinking cursor).
     #[serde(rename = "caret")]
     pub caret: Option<SharedString>,
@@ -978,7 +967,6 @@ mod tests {
         theme.apply_config(&std::rc::Rc::new(config));
         assert_eq!(theme.primary, try_parse_color("#7c3aed").unwrap());
         assert_eq!(theme.radius, px(7.));
-        assert_eq!(theme.semantic_tokens().spacing, Default::default());
     }
 
     #[test]

@@ -2,13 +2,13 @@ use std::ops::Range;
 
 use crate::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use crate::list::cache::{MeasuredEntrySize, RowEntry, RowsCache};
-use crate::{IndexPath, Selectable, Sizable, StyledExt};
-use crate::{Size, scroll::Scrollbar, v_flex};
+use crate::{IndexPath, Selectable, StyledExt};
 use crate::{VirtualListScrollHandle, list::ListDelegate, v_virtual_list};
+use crate::{scroll::Scrollbar, v_flex};
 use gpui::{
     App, AvailableSpace, ClickEvent, Context, DefiniteLength, EdgesRefinement, EventEmitter,
     ListSizingBehavior, RenderOnce, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
-    StyleRefinement, px, size,
+    StyleRefinement, size,
 };
 use gpui::{
     Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyBinding, Length,
@@ -48,8 +48,6 @@ pub enum ListEvent {
 struct ListOptions {
     #[cfg(test)]
     scroll_bounce: bool,
-    size: Size,
-    scrollbar_visible: bool,
     max_height: Option<Length>,
     paddings: EdgesRefinement<DefiniteLength>,
 }
@@ -59,8 +57,6 @@ impl Default for ListOptions {
         Self {
             #[cfg(test)]
             scroll_bounce: gpui_base::ScrollBounce::enabled_by_default(),
-            size: Size::default(),
-            scrollbar_visible: true,
             max_height: None,
             paddings: EdgesRefinement::default(),
         }
@@ -79,7 +75,6 @@ pub struct ListState<D: ListDelegate> {
     selected_index: Option<IndexPath>,
     item_to_measure_index: IndexPath,
     deferred_scroll_to_index: Option<(IndexPath, ScrollStrategy)>,
-    reset_on_cancel: bool,
 }
 
 impl<D> ListState<D>
@@ -96,7 +91,6 @@ where
             item_to_measure_index: IndexPath::default(),
             deferred_scroll_to_index: None,
             scroll_handle: VirtualListScrollHandle::new(),
-            reset_on_cancel: true,
         }
     }
 
@@ -106,11 +100,6 @@ where
 
     pub fn delegate_mut(&mut self) -> &mut D {
         &mut self.delegate
-    }
-
-    /// Focus the list.
-    pub fn focus(&mut self, window: &mut Window, cx: &mut App) {
-        self.focus_handle(cx).focus(window, cx);
     }
 
     /// Set the selected index of the list,
@@ -138,6 +127,7 @@ where
     }
 
     /// The selected item.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn selected_index(&self) -> Option<IndexPath> {
         self.selected_index
     }
@@ -156,6 +146,7 @@ where
     }
 
     /// Scroll to the item at the given index.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn scroll_to_item(
         &mut self,
         ix: IndexPath,
@@ -170,9 +161,9 @@ where
             // deferred target must be dropped: the next frame would resolve it
             // and scroll away from the top again.
             self.deferred_scroll_to_index = None;
-            let mut offset = self.scroll_handle.base_handle().offset();
-            offset.y = px(0.);
-            self.scroll_handle.base_handle().set_offset(offset);
+            let mut offset = self.scroll_handle.offset();
+            offset.y = gpui::px(0.);
+            self.scroll_handle.set_offset(offset);
             cx.notify();
             return;
         }
@@ -194,9 +185,7 @@ where
         cx: &mut Context<Self>,
     ) {
         cx.propagate();
-        if self.reset_on_cancel {
-            self._set_selected_index(None, window, cx);
-        }
+        self._set_selected_index(None, window, cx);
 
         cx.emit(ListEvent::Cancel);
         cx.notify();
@@ -378,7 +367,6 @@ where
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let rows_cache = self.rows_cache.clone();
-        let scrollbar_visible = self.options.scrollbar_visible;
         let scroll_handle = self.scroll_handle.clone();
         let item_to_measure_index = rows_cache
             .position_of(&self.item_to_measure_index)
@@ -450,9 +438,7 @@ where
                     )
                 }
             })
-            .when(scrollbar_visible, |this| {
-                this.child(Scrollbar::vertical(&scroll_handle).viewport_from_layout())
-            })
+            .child(Scrollbar::vertical(&scroll_handle).viewport_from_layout())
     }
 }
 
@@ -535,16 +521,6 @@ where
     }
 }
 
-impl<D> Sizable for List<D>
-where
-    D: ListDelegate + 'static,
-{
-    fn with_size(mut self, size: impl Into<Size>) -> Self {
-        self.options.size = size.into();
-        self
-    }
-}
-
 impl<D> RenderOnce for List<D>
 where
     D: ListDelegate + 'static,
@@ -572,7 +548,7 @@ where
 #[cfg(test)]
 mod measurement_tests {
     use super::*;
-    use gpui::{AppContext as _, Element, TestAppContext};
+    use gpui::{AppContext as _, Element, TestAppContext, px};
 
     /// A row that is only as large as the test asks.
     #[derive(IntoElement)]

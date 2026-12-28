@@ -3,10 +3,12 @@
 //! Native accessibility properties are read automatically. Applications register
 //! identified GPUI elements with `.test_support()`, without supplying test-only state.
 use gpui::{
-    App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox, ImageSource,
-    InspectorElementId, InteractiveElement, LayoutId, Pixels, SharedString, SharedUri, Visibility,
-    Window, px,
+    App, Bounds, Element, ElementId, FocusHandle, GlobalElementId, Hitbox,
+    InspectorElementId, InteractiveElement, LayoutId, Pixels, SharedString, Visibility, Window, px,
 };
+#[cfg(test)]
+use gpui::ImageSource;
+#[cfg(test)]
 use image::{Frame, RgbaImage};
 use smallvec::SmallVec;
 use std::{
@@ -14,8 +16,9 @@ use std::{
     collections::HashMap,
     fmt,
     rc::{Rc, Weak},
-    sync::Arc,
 };
+#[cfg(test)]
+use std::sync::Arc;
 
 /// Owned facts from the last paint of an observed element.
 ///
@@ -764,38 +767,42 @@ impl<E: Element + gpui::StatefulInteractiveElement> gpui::StatefulInteractiveEle
 {
 }
 
-/// An image source for UI tests: every URI resolves synchronously to a solid
-/// image of `width` x `height` pixels, so layout does not race a decoder.
+#[cfg(test)]
+thread_local! {
+    static IMAGE_OVERRIDE: RefCell<Option<ImageSource>> = const { RefCell::new(None) };
+}
+
+/// Shows `source` for every image a document names, for the rest of this
+/// test's thread.
 ///
 /// Images normally decode on background tasks through GPUI's asset system,
-/// which a `#[gpui_kit::test]` app drives at unpredictable times: a text view
-/// holding an image measures its placeholder until the decode lands, so
-/// layout-sensitive assertions race the decoder. A `Custom` image source
-/// resolves synchronously on every layout instead, so its size is stable from
-/// the first frame. Pair it with [`crate::TextView::image_source`]:
-///
-/// ```ignore
-/// let view = TextView::markdown("doc", "before ![](a.png) after")
-///     .image_source(test_support::sized_image_source(200, 60));
-/// ```
-pub fn sized_image_source(
-    width: u32,
-    height: u32,
-) -> impl Fn(&SharedUri) -> ImageSource + Send + Sync + 'static {
+/// which a test app drives at unpredictable times: a text view holding an
+/// image measures its placeholder until the decode lands, so layout-sensitive
+/// assertions race the decoder. A `Custom` image source resolves synchronously
+/// on every layout instead.
+#[cfg(test)]
+pub(crate) fn override_images(source: ImageSource) {
+    IMAGE_OVERRIDE.set(Some(source));
+}
+
+#[cfg(test)]
+pub(crate) fn image_override() -> Option<ImageSource> {
+    IMAGE_OVERRIDE.with_borrow(Clone::clone)
+}
+
+/// A solid image of `width` x `height` pixels, available at once.
+#[cfg(test)]
+pub(crate) fn sized_image(width: u32, height: u32) -> ImageSource {
     let buffer = RgbaImage::from_pixel(width, height, image::Rgba(TEST_IMAGE_RGBA));
     let image = Arc::new(gpui::RenderImage::new(SmallVec::from_buf([Frame::new(
         buffer,
     )])));
-    move |_| {
-        ImageSource::Custom(Arc::new({
-            let image = image.clone();
-            move |_, _| Some(Ok(image.clone()))
-        }))
-    }
+    ImageSource::Custom(Arc::new(move |_, _| Some(Ok(image.clone()))))
 }
 
-/// The color [`sized_image_source`] fills its frames with. The layout tests
+/// The color [`sized_image`] fills its frames with. The layout tests
 /// never assert on it; the value only has to stay opaque.
+#[cfg(test)]
 const TEST_IMAGE_RGBA: [u8; 4] = [190, 40, 40, 255];
 
 #[cfg(test)]

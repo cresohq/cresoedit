@@ -49,14 +49,6 @@ impl SystemRecognizer {
         }
     }
 
-    /// Recognize `locale`, a BCP 47 language tag such as `en-US` or `zh-CN`,
-    /// instead of the system's language.
-    pub fn locale(mut self, locale: impl Into<SharedString>) -> Self {
-        self.locale = Some(locale.into());
-        self.platform = OnceCell::new();
-        self
-    }
-
     fn platform(&self) -> &Rc<platform::PlatformRecognizer> {
         self.platform.get_or_init(|| {
             Rc::new(platform::PlatformRecognizer::new(

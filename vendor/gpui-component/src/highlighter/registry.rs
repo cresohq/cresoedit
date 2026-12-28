@@ -19,7 +19,6 @@ use crate::{ActiveTheme, DEFAULT_THEME_COLORS, ThemeMode, highlighter::languages
 pub struct LanguageConfig {
     pub name: SharedString,
     pub language: Option<tree_sitter::Language>,
-    pub injection_languages: Vec<SharedString>,
     pub highlights: SharedString,
     pub injections: SharedString,
     pub locals: SharedString,
@@ -32,7 +31,6 @@ impl LanguageConfig {
     pub fn new(
         name: impl Into<SharedString>,
         language: tree_sitter::Language,
-        injection_languages: Vec<SharedString>,
         highlights: &str,
         injections: &str,
         locals: &str,
@@ -40,7 +38,6 @@ impl LanguageConfig {
         Self {
             name: name.into(),
             language: Some(language),
-            injection_languages,
             highlights: SharedString::from(highlights.to_string()),
             injections: SharedString::from(injections.to_string()),
             locals: SharedString::from(locals.to_string()),
@@ -52,7 +49,6 @@ impl LanguageConfig {
         Self {
             name: name.into(),
             language: None,
-            injection_languages: vec![],
             highlights: SharedString::default(),
             injections: SharedString::default(),
             locals: SharedString::default(),
@@ -60,6 +56,7 @@ impl LanguageConfig {
     }
 
     /// Whether this language has a grammar to parse with.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_grammar(&self) -> bool {
         self.language.is_some()
     }
@@ -286,24 +283,12 @@ pub struct StatusColors {
     info_background: Option<Hsla>,
     #[serde(rename = "info.border")]
     info_border: Option<Hsla>,
-    #[serde(rename = "success")]
-    success: Option<Hsla>,
-    #[serde(rename = "success.background")]
-    success_background: Option<Hsla>,
-    #[serde(rename = "success.border")]
-    success_border: Option<Hsla>,
     #[serde(rename = "hint")]
     hint: Option<Hsla>,
     #[serde(rename = "hint.background")]
     hint_background: Option<Hsla>,
     #[serde(rename = "hint.border")]
     hint_border: Option<Hsla>,
-    #[serde(rename = "created")]
-    created: Option<Hsla>,
-    #[serde(rename = "modified")]
-    modified: Option<Hsla>,
-    #[serde(rename = "deleted")]
-    deleted: Option<Hsla>,
 }
 
 impl StatusColors {
@@ -359,11 +344,6 @@ impl StatusColors {
     }
 
     #[inline]
-    pub fn success(&self, cx: &App) -> Hsla {
-        self.success.unwrap_or(cx.theme().green)
-    }
-
-    #[inline]
     pub fn hint(&self, cx: &App) -> Hsla {
         self.hint.unwrap_or(cx.theme().cyan)
     }
@@ -379,13 +359,6 @@ impl StatusColors {
     pub fn hint_border(&self, cx: &App) -> Hsla {
         self.hint_border.unwrap_or(self.hint(cx))
     }
-
-    /// The color for something changed, such as a modified line in version
-    /// control. Uses `warning` when the theme has no `modified` value.
-    #[inline]
-    pub fn modified(&self, cx: &App) -> Hsla {
-        self.modified.unwrap_or_else(|| self.warning(cx))
-    }
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash, JsonSchema, Serialize, Deserialize)]
@@ -393,14 +366,8 @@ impl StatusColors {
 pub struct HighlightThemeStyle {
     #[serde(rename = "editor.background")]
     pub editor_background: Option<Hsla>,
-    #[serde(rename = "editor.foreground")]
-    pub editor_foreground: Option<Hsla>,
     #[serde(rename = "editor.active_line.background")]
     pub editor_active_line: Option<Hsla>,
-    #[serde(rename = "editor.line_number")]
-    pub editor_line_number: Option<Hsla>,
-    #[serde(rename = "editor.active_line_number")]
-    pub editor_active_line_number: Option<Hsla>,
     #[serde(rename = "editor.invisible")]
     pub editor_invisible: Option<Hsla>,
     /// Optional background color for the gutter (line-number column).
@@ -437,6 +404,7 @@ impl Deref for HighlightTheme {
 }
 
 impl HighlightTheme {
+    #[cfg(any(test, feature = "test-support"))]
     pub fn default_dark() -> Arc<Self> {
         DEFAULT_THEME_COLORS[&ThemeMode::Dark].1.clone()
     }
@@ -575,6 +543,7 @@ impl LanguageRegistry {
     }
 
     /// Returns a list of all registered language names.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn languages(&self) -> Vec<SharedString> {
         self.languages.lock().unwrap().keys().cloned().collect()
     }
@@ -643,7 +612,7 @@ mod tests {
         let registry = LanguageRegistry::singleton();
         registry.register(
             "foo",
-            &GrammarConfig::new("foo", tree_sitter_json::LANGUAGE.into(), vec![], "", "", ""),
+            &GrammarConfig::new("foo", tree_sitter_json::LANGUAGE.into(), "", "", ""),
         );
 
         assert!(registry.language("foo").is_some());
@@ -678,7 +647,6 @@ mod tests {
             &GrammarConfig::new(
                 "__dynamic_json__",
                 tree_sitter_json::LANGUAGE.into(),
-                vec![],
                 "",
                 "",
                 "",

@@ -8,10 +8,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
-use crate::{
-    RoleOverride, StateStyle, StyledExt as _, TestSupportExt as _,
-    a11y_disabled::A11yDisabledExt as _,
-};
+use crate::{StateStyle, StyledExt as _, TestSupportExt as _, a11y_disabled::A11yDisabledExt as _};
 
 type ChangeHandler = Rc<dyn Fn(CheckboxState, &ClickEvent, &mut Window, &mut App)>;
 
@@ -21,7 +18,6 @@ pub enum CheckboxState {
     #[default]
     Unchecked,
     Checked,
-    Indeterminate,
 }
 
 impl CheckboxState {
@@ -29,13 +25,12 @@ impl CheckboxState {
         match self {
             Self::Unchecked => Toggled::False,
             Self::Checked => Toggled::True,
-            Self::Indeterminate => Toggled::Mixed,
         }
     }
 
     fn activated(self) -> Self {
         match self {
-            Self::Unchecked | Self::Indeterminate => Self::Checked,
+            Self::Unchecked => Self::Checked,
             Self::Checked => Self::Unchecked,
         }
     }
@@ -44,7 +39,7 @@ impl CheckboxState {
 /// An unstyled checkbox that owns toggle, focus, keyboard, and accessibility behavior.
 ///
 /// The application owns all layout and visual state rendering. Child elements can
-/// present the check mark, indeterminate mark, label, or any other design-system UI.
+/// present the check mark, label, or any other design-system UI.
 #[derive(IntoElement)]
 pub struct Checkbox {
     id: ElementId,
@@ -56,10 +51,7 @@ pub struct Checkbox {
     children: SmallVec<[AnyElement; 2]>,
     on_change: Option<ChangeHandler>,
     accessibility_label: Option<SharedString>,
-    tab_index: isize,
-    tab_stop: bool,
     provided_focus_handle: Option<FocusHandle>,
-    role: RoleOverride,
 }
 
 impl Checkbox {
@@ -76,15 +68,8 @@ impl Checkbox {
             children: SmallVec::new(),
             on_change: None,
             accessibility_label: None,
-            tab_index: 0,
-            tab_stop: true,
             provided_focus_handle: None,
-            role: RoleOverride::Implicit,
         }
-    }
-    pub fn role(mut self, role: impl Into<RoleOverride>) -> Self {
-        self.role = role.into();
-        self
     }
 
     /// Sets the controlled semantic state.
@@ -93,27 +78,14 @@ impl Checkbox {
         self
     }
 
-    /// Sets the checked state, clearing any indeterminate state.
+    /// Sets the checked state.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn checked(self, checked: bool) -> Self {
         self.state(if checked {
             CheckboxState::Checked
         } else {
             CheckboxState::Unchecked
         })
-    }
-
-    /// Sets or clears the indeterminate state.
-    ///
-    /// Clearing indeterminate leaves the checkbox unchecked. Applications with a
-    /// controlled value can call [`Self::state`] when another fallback is desired.
-    pub fn indeterminate(self, indeterminate: bool) -> Self {
-        if indeterminate {
-            self.state(CheckboxState::Indeterminate)
-        } else if self.state == CheckboxState::Indeterminate {
-            self.state(CheckboxState::Unchecked)
-        } else {
-            self
-        }
     }
 
     /// Sets whether pointer and keyboard activation are ignored.
@@ -139,26 +111,13 @@ impl Checkbox {
 
     /// Handles an activation with the next controlled state.
     ///
-    /// An indeterminate checkbox becomes checked when activated. The activating
-    /// [`ClickEvent`] is reported so callers can read its modifiers, for example
+    /// The activating [`ClickEvent`] is reported so callers can read its modifiers, for example
     /// to extend a selection.
     pub fn on_change(
         mut self,
         handler: impl Fn(CheckboxState, &ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_change = Some(Rc::new(handler));
-        self
-    }
-
-    /// Sets the focus traversal index. The default is `0`.
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.tab_index = tab_index;
-        self
-    }
-
-    /// Sets whether this checkbox participates in keyboard focus traversal.
-    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.tab_stop = tab_stop;
         self
     }
 
@@ -180,16 +139,7 @@ impl Checkbox {
     fn resolved_style(&self) -> StyleRefinement {
         crate::state_style::resolve_style(
             &self.style,
-            [
-                match self.state {
-                    CheckboxState::Unchecked => None,
-                    CheckboxState::Checked => Some(&self.semantic_styles.checked),
-                    CheckboxState::Indeterminate => Some(&self.semantic_styles.indeterminate),
-                },
-                self.disabled.then_some(&self.semantic_styles.disabled),
-            ]
-            .into_iter()
-            .flatten(),
+            self.disabled.then_some(&self.semantic_styles.disabled),
         )
     }
 }
@@ -197,26 +147,10 @@ impl Checkbox {
 /// Semantic styles supported by [`Checkbox`].
 #[derive(Default)]
 pub struct CheckboxStyles {
-    checked: StyleRefinement,
-    indeterminate: StyleRefinement,
     disabled: StyleRefinement,
 }
 
 impl CheckboxStyles {
-    /// Refines the root style when the checkbox is checked.
-    pub fn checked(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.checked
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
-    /// Refines the root style when the checkbox is indeterminate.
-    pub fn indeterminate(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.indeterminate
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
     /// Refines the root style when the checkbox is disabled.
     pub fn disabled(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.disabled
@@ -243,19 +177,12 @@ pub struct CheckboxIndicator {
 #[derive(Default)]
 pub struct CheckboxIndicatorStyles {
     checked: StyleRefinement,
-    indeterminate: StyleRefinement,
     disabled: StyleRefinement,
 }
 
 impl CheckboxIndicatorStyles {
     pub fn checked(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
         self.checked
-            .refine(&build(StateStyle::default()).into_refinement());
-        self
-    }
-
-    pub fn indeterminate(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
-        self.indeterminate
             .refine(&build(StateStyle::default()).into_refinement());
         self
     }
@@ -284,14 +211,6 @@ impl CheckboxIndicator {
         self
     }
 
-    pub fn checked(self, checked: bool) -> Self {
-        self.state(if checked {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        })
-    }
-
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -312,7 +231,6 @@ impl CheckboxIndicator {
                 match self.state {
                     CheckboxState::Unchecked => None,
                     CheckboxState::Checked => Some(&self.semantic_styles.checked),
-                    CheckboxState::Indeterminate => Some(&self.semantic_styles.indeterminate),
                 },
                 self.disabled.then_some(&self.semantic_styles.disabled),
             ]
@@ -377,9 +295,7 @@ impl RenderOnce for Checkbox {
 
         self.base
             .test_support()
-            .when_some(self.role.resolve(|| Role::CheckBox), |this, role| {
-                this.role(role)
-            })
+            .role(Role::CheckBox)
             .aria_toggled(self.state.toggled())
             .when_some(self.accessibility_label, |this, label| {
                 this.aria_label(label)
@@ -389,8 +305,8 @@ impl RenderOnce for Checkbox {
             .when(!disabled || focus_handle.is_focused(window), |this| {
                 this.track_focus(
                     &focus_handle
-                        .tab_index(self.tab_index)
-                        .tab_stop(self.tab_stop && !disabled),
+                        .tab_index(0)
+                        .tab_stop(!disabled),
                 )
             })
             .when_some(
@@ -435,7 +351,6 @@ mod tests {
                 .styles(|styles| {
                     styles
                         .checked(|style| style.border_color(checked_color))
-                        .indeterminate(|style| style.opacity(0.7))
                         .disabled(|style| style.border_color(disabled_color))
                 })
         };
@@ -451,12 +366,6 @@ mod tests {
                 .resolved_style()
                 .border_color,
             Some(disabled_color)
-        );
-        assert_eq!(
-            indicator(CheckboxState::Indeterminate, false)
-                .resolved_style()
-                .opacity,
-            Some(0.7)
         );
         assert_eq!(
             indicator(CheckboxState::Checked, true)
@@ -526,13 +435,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn indeterminate_activation_becomes_checked(cx: &mut TestAppContext) {
-        let (cx, changes, _) = harness(cx, CheckboxState::Indeterminate, false);
-        cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
-        assert_eq!(&*changes.borrow(), &[CheckboxState::Checked]);
-    }
-
-    #[gpui::test]
     fn enter_and_space_each_emit_once(cx: &mut TestAppContext) {
         let (cx, changes, _) = harness(cx, CheckboxState::Checked, false);
         cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
@@ -569,90 +471,26 @@ mod tests {
     }
 
     #[test]
-    fn controlled_state_and_styling_are_application_owned() {
-        let _ = Checkbox::new("states")
-            .checked(true)
-            .indeterminate(true)
-            .styles(|styles| {
-                styles
-                    .checked(|style| style.opacity(0.8))
-                    .indeterminate(|style| style.opacity(0.7))
-                    .disabled(|style| style.when(true, |style| style.opacity(0.5)))
-            })
-            .hover(|style| style.opacity(0.9))
-            .active(|style| style.opacity(0.8))
-            .focus_visible(|style| style.opacity(0.7));
-    }
-
-    #[test]
-    fn semantic_root_styles_follow_checkbox_priority() {
+    fn the_disabled_style_overrides_the_instance_style() {
         let styles = |checkbox: Checkbox| {
-            checkbox.styles(|styles| {
-                styles
-                    .checked(|style| style.opacity(0.8))
-                    .indeterminate(|style| style.opacity(0.7))
-                    .disabled(|style| style.opacity(0.5))
-            })
+            checkbox
+                .opacity(0.9)
+                .styles(|styles| styles.disabled(|style| style.opacity(0.5)))
+                .resolved_style()
+                .opacity
         };
 
+        assert_eq!(styles(Checkbox::new("normal")), Some(0.9));
+        assert_eq!(styles(Checkbox::new("checked").checked(true)), Some(0.9));
         assert_eq!(
-            styles(Checkbox::new("normal")).resolved_style().opacity,
-            None
-        );
-        assert_eq!(
-            styles(Checkbox::new("checked").checked(true))
-                .resolved_style()
-                .opacity,
-            Some(0.8)
-        );
-        assert_eq!(
-            styles(Checkbox::new("indeterminate").indeterminate(true))
-                .resolved_style()
-                .opacity,
-            Some(0.7)
-        );
-        assert_eq!(
-            styles(Checkbox::new("disabled").disabled(true))
-                .resolved_style()
-                .opacity,
+            styles(Checkbox::new("disabled").checked(true).disabled(true)),
             Some(0.5)
         );
-        assert_eq!(
-            styles(
-                Checkbox::new("checked-disabled")
-                    .checked(true)
-                    .disabled(true),
-            )
-            .resolved_style()
-            .opacity,
-            Some(0.5)
-        );
-
-        let checked_color = gpui::hsla(0.6, 0.7, 0.5, 1.0);
-        let combined = Checkbox::new("combined")
-            .checked(true)
-            .disabled(true)
-            .styles(|styles| {
-                styles
-                    .checked(|style| style.border_color(checked_color))
-                    .disabled(|style| style.opacity(0.5))
-            })
-            .resolved_style();
-        assert_eq!(combined.border_color, Some(checked_color));
-        assert_eq!(combined.opacity, Some(0.5));
-
-        let state_over_instance = styles(
-            Checkbox::new("state-over-instance")
-                .checked(true)
-                .disabled(true)
-                .opacity(0.9),
-        );
-        assert_eq!(state_over_instance.resolved_style().opacity, Some(0.5));
     }
 
     #[gpui::test]
-    fn accessibility_exposes_role_label_and_all_toggle_states(cx: &mut TestAppContext) {
-        type Captured = Arc<Mutex<Option<[accesskit::Node; 4]>>>;
+    fn accessibility_exposes_role_label_and_toggle_states(cx: &mut TestAppContext) {
+        type Captured = Arc<Mutex<Option<[accesskit::Node; 3]>>>;
 
         struct A11yProbe {
             captured: Captured,
@@ -684,11 +522,6 @@ mod tests {
                                     .on_change(|_, _, _, _| {}),
                             ),
                             info(
-                                Checkbox::new("mixed")
-                                    .indeterminate(true)
-                                    .on_change(|_, _, _, _| {}),
-                            ),
-                            info(
                                 Checkbox::new("disabled")
                                     .disabled(true)
                                     .on_change(|_, _, _, _| {}),
@@ -704,7 +537,7 @@ mod tests {
         let result = captured.clone();
         let (_, cx) = cx.add_window_view(move |_, _| A11yProbe { captured });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let [unchecked, checked, mixed, disabled] = result.lock().unwrap().take().unwrap();
+        let [unchecked, checked, disabled] = result.lock().unwrap().take().unwrap();
 
         assert_eq!(unchecked.role(), Role::CheckBox);
         assert_eq!(unchecked.label(), Some("Remember me"));
@@ -712,7 +545,6 @@ mod tests {
         assert_eq!(checked.author_id(), None);
         assert_eq!(unchecked.toggled(), Some(Toggled::False));
         assert_eq!(checked.toggled(), Some(Toggled::True));
-        assert_eq!(mixed.toggled(), Some(Toggled::Mixed));
         assert!(unchecked.supports_action(accesskit::Action::Click));
         assert!(!disabled.supports_action(accesskit::Action::Click));
     }

@@ -81,11 +81,13 @@ impl TouchSelectionSnapshot {
     }
 
     /// The caret line box before the first selected character.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn start(&self) -> Bounds<Pixels> {
         self.start
     }
 
     /// The caret line box after the last selected character.
+    #[cfg(any(test, feature = "test-support"))]
     pub const fn end(&self) -> Bounds<Pixels> {
         self.end
     }

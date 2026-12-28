@@ -7,7 +7,7 @@ use gpui_kit::{
     App, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, Subscription,
     TestAppContext, Window, WindowHandle,
     base::Root,
-    component::input::{Input, InputContentType, InputEvent, InputState},
+    component::input::{Input, InputEvent, InputState},
     div, point,
     prelude::*,
     test::TestWindowExt,
@@ -18,14 +18,10 @@ use std::{cell::RefCell, rc::Rc};
 struct Constraints {
     input: Entity<InputState>,
     previous_focus: Option<FocusHandle>,
-    readonly: bool,
     disabled: bool,
     cleanable: bool,
     mask_toggle: bool,
-    content_type: Option<InputContentType>,
     changes: usize,
-    consume_paste: Option<bool>,
-    paste_payloads: Rc<RefCell<Vec<String>>>,
     _subscription: Subscription,
 }
 
@@ -41,18 +37,9 @@ impl Render for Constraints {
                 Input::new(&self.input)
                     .id("constrained")
                     .w_64()
-                    .readonly(self.readonly)
                     .disabled(self.disabled)
                     .cleanable(self.cleanable)
-                    .when_some(self.consume_paste, |input, consume| {
-                        let payloads = self.paste_payloads.clone();
-                        input.on_paste(move |item, _, _| {
-                            payloads.borrow_mut().push(item.text().unwrap_or_default());
-                            consume
-                        })
-                    })
-                    .when(self.mask_toggle, |input| input.mask_toggle())
-                    .when_some(self.content_type, |input, kind| input.content_type(kind)),
+                    .when(self.mask_toggle, |input| input.mask_toggle()),
             )
     }
 }
@@ -77,14 +64,10 @@ fn fixture(
             Constraints {
                 input,
                 previous_focus: None,
-                readonly: false,
                 disabled: false,
                 cleanable: false,
                 mask_toggle: false,
-                content_type: None,
                 changes: 0,
-                consume_paste: None,
-                paste_payloads: Rc::default(),
                 _subscription: subscription,
             }
         })
@@ -140,7 +123,8 @@ fn assert_owner(
     .unwrap();
 }
 
-fn protected_after_focus(cx: &mut TestAppContext, disabled: bool) {
+#[gpui_kit::test]
+fn disabled_after_focus_rejects_edits_and_clears_history(cx: &mut TestAppContext) {
     let (handle, view) = fixture(cx, |input| input);
     ui(handle, cx, |window, cx| {
         window.click("constrained", cx);
@@ -152,8 +136,7 @@ fn protected_after_focus(cx: &mut TestAppContext, disabled: bool) {
     assert_owner(handle, &view, cx, "edit", 1);
     common::update_content(handle, &view, cx, |view, _, cx| {
         assert_eq!(view.input.read(cx).selected_range(), 0..4);
-        view.disabled = disabled;
-        view.readonly = !disabled;
+        view.disabled = true;
         cx.notify();
     })
     .unwrap();
@@ -176,7 +159,6 @@ fn protected_after_focus(cx: &mut TestAppContext, disabled: bool) {
     common::update_content(handle, &view, cx, |view, _, cx| {
         assert_eq!(view.input.read(cx).selected_range(), 0..4);
         view.disabled = false;
-        view.readonly = false;
         cx.notify();
     })
     .unwrap();
@@ -199,53 +181,6 @@ fn protected_after_focus(cx: &mut TestAppContext, disabled: bool) {
         assert_eq!(window.find("constrained").value(), Some("edit"));
     });
     assert_owner(handle, &view, cx, "edit", 3);
-}
-
-#[gpui_kit::test]
-fn readonly_after_focus_rejects_edits_and_clears_history(cx: &mut TestAppContext) {
-    protected_after_focus(cx, false);
-}
-
-#[gpui_kit::test]
-fn disabled_after_focus_rejects_edits_and_clears_history(cx: &mut TestAppContext) {
-    protected_after_focus(cx, true);
-}
-
-#[gpui_kit::test]
-fn readonly_allows_selection_copy_and_silent_owner_replacement(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| input.default_value("initial"));
-    ui(handle, cx, |window, cx| window.click("constrained", cx));
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.readonly = true;
-        cx.notify();
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "a", cx);
-        shortcut(window, "c", cx);
-        assert_clipboard(cx, "initial");
-        assert_eq!(window.find("constrained").focused(), Some(true));
-    });
-    for (disabled, expected) in [(false, "owner"), (true, "disabled owner")] {
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            view.disabled = disabled;
-            view.readonly = !disabled;
-            cx.notify();
-        })
-        .unwrap();
-        // Apply the owner flags to the rendered component before replacing text.
-        ui(handle, cx, |_, _| {});
-        common::update_content(handle, &view, cx, |view, window, cx| {
-            view.input
-                .update(cx, |input, cx| input.set_value(expected, window, cx));
-        })
-        .unwrap();
-        ui(handle, cx, |window, cx| {
-            assert_eq!(window.find("constrained").value(), Some(expected));
-            window.input("ignored", cx);
-        });
-        assert_owner(handle, &view, cx, expected, 0);
-    }
 }
 
 #[gpui_kit::test]
@@ -277,70 +212,6 @@ fn masking_blocks_clipboard_until_revealed_and_preserves_the_value(cx: &mut Test
         assert_eq!(window.find("constrained").value(), None);
     });
     assert_owner(handle, &view, cx, "sëcret🦀", 1);
-}
-
-#[gpui_kit::test]
-fn component_id_preserves_supported_content_type_roles(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| input.default_value("contact"));
-    for (kind, role) in [
-        (InputContentType::EmailAddress, gpui_kit::Role::EmailInput),
-        (
-            InputContentType::TelephoneNumber,
-            gpui_kit::Role::PhoneNumberInput,
-        ),
-        (InputContentType::Url, gpui_kit::Role::UrlInput),
-        (InputContentType::DateTime, gpui_kit::Role::DateTimeInput),
-        (InputContentType::Birthdate, gpui_kit::Role::DateInput),
-    ] {
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            view.content_type = Some(kind);
-            cx.notify();
-        })
-        .unwrap();
-        ui(handle, cx, |window, cx| {
-            let input = window.find("constrained");
-            assert_eq!(input.role(), Some(role), "{kind:?}");
-            assert_eq!(input.value(), Some("contact"), "{kind:?}");
-            assert_eq!(input.label(), None, "{kind:?}");
-            window.click("constrained", cx);
-            assert_eq!(window.find("constrained").focused(), Some(true));
-        });
-    }
-}
-
-#[gpui_kit::test]
-fn password_content_types_hide_accessibility_values_even_when_revealed(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| input.default_value("secret").masked(true));
-    for kind in [InputContentType::Password, InputContentType::NewPassword] {
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            view.content_type = Some(kind);
-            view.mask_toggle = true;
-            cx.notify();
-        })
-        .unwrap();
-        ui(handle, cx, |window, cx| {
-            assert_eq!(
-                window.find("constrained").role(),
-                Some(gpui_kit::Role::PasswordInput)
-            );
-            assert_eq!(window.find("constrained").value(), None);
-            window.within("constrained").click("toggle-mask", cx);
-            assert_eq!(window.find("constrained").value(), None);
-            window.click("constrained", cx);
-            shortcut(window, "a", cx);
-            shortcut(window, "c", cx);
-            // Clipboard protection follows masking, independently of content type.
-            assert_clipboard(cx, "secret");
-            window.within("constrained").click("toggle-mask", cx);
-            clipboard(cx, "sentinel");
-            window.click("constrained", cx);
-            shortcut(window, "a", cx);
-            shortcut(window, "c", cx);
-            assert_clipboard(cx, "sentinel");
-            assert_eq!(window.find("constrained").value(), None);
-        });
-        assert_owner(handle, &view, cx, "secret", 0);
-    }
 }
 
 #[gpui_kit::test]
@@ -428,22 +299,18 @@ fn clear_affordance_tracks_editability_and_emits_one_change(cx: &mut TestAppCont
         window.click("constrained", cx);
         assert!(window.within("constrained").find("clean").visible());
     });
-    for (readonly, disabled) in [(true, false), (false, true)] {
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            view.readonly = readonly;
-            view.disabled = disabled;
-            cx.notify();
-        })
-        .unwrap();
-        ui(handle, cx, |window, _| {
-            assert!(window.within("constrained").try_find("clean").is_none());
-            assert_eq!(window.find("constrained").value(), Some("clear me"));
-        });
-        assert_owner(handle, &view, cx, "clear me", 0);
-    }
+    common::update_content(handle, &view, cx, |view, _, cx| {
+        view.disabled = true;
+        cx.notify();
+    })
+    .unwrap();
+    ui(handle, cx, |window, _| {
+        assert!(window.within("constrained").try_find("clean").is_none());
+        assert_eq!(window.find("constrained").value(), Some("clear me"));
+    });
+    assert_owner(handle, &view, cx, "clear me", 0);
     common::update_content(handle, &view, cx, |view, _, cx| {
         view.disabled = false;
-        view.readonly = false;
         cx.notify();
     })
     .unwrap();
@@ -460,34 +327,6 @@ fn clear_affordance_tracks_editability_and_emits_one_change(cx: &mut TestAppCont
         assert!(window.within("constrained").find("clean").visible());
     });
     assert_owner(handle, &view, cx, "A", 2);
-}
-
-#[gpui_kit::test]
-fn readonly_mouse_selection_copies_and_becomes_editable_again(cx: &mut TestAppContext) {
-    // Keep the center of the field over a word regardless of font metrics.
-    let word = "word".repeat(24);
-    let (handle, view) = fixture(cx, |input| input.default_value(word.clone()));
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.readonly = true;
-        cx.notify();
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        window.double_click("constrained", cx);
-        assert_eq!(window.find("constrained").focused(), Some(true));
-        shortcut(window, "c", cx);
-        assert_clipboard(cx, &word);
-        window.input("ignored", cx);
-    });
-    assert_owner(handle, &view, cx, &word, 0);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        assert_eq!(view.input.read(cx).selected_range(), 0..word.len());
-        view.readonly = false;
-        cx.notify();
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| window.input("replacement", cx));
-    assert_owner(handle, &view, cx, "replacement", 11);
 }
 
 #[gpui_kit::test]
@@ -649,115 +488,6 @@ fn validation_rejects_partial_deletion_but_allows_clear_and_reentry(cx: &mut Tes
         shortcut(window, "v", cx);
     });
     assert_owner(handle, &view, cx, "34", 2);
-}
-
-#[gpui_kit::test]
-fn paste_hook_consumption_preserves_selection_and_redo_then_fallback_normalizes(
-    cx: &mut TestAppContext,
-) {
-    let (handle, view) = fixture(cx, |input| input.default_value("old"));
-    ui(handle, cx, |window, cx| {
-        window.click("constrained", cx);
-        shortcut(window, "a", cx);
-        clipboard(cx, "new");
-        shortcut(window, "v", cx);
-        shortcut(window, "z", cx);
-    });
-    assert_owner(handle, &view, cx, "old", 2);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.consume_paste = Some(true);
-        cx.notify();
-    })
-    .unwrap();
-    let payload = "中\r\n\t文";
-    ui(handle, cx, |window, cx| {
-        clipboard(cx, payload);
-        shortcut(window, "v", cx);
-        assert_eq!(window.find("constrained").value(), Some("old"));
-        assert_clipboard(cx, payload);
-    });
-    assert_owner(handle, &view, cx, "old", 2);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        assert_eq!(view.input.read(cx).selected_range(), 0..3);
-        assert_eq!(&*view.paste_payloads.borrow(), &[payload]);
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        shortcut(
-            window,
-            if cfg!(target_os = "macos") {
-                "shift-z"
-            } else {
-                "y"
-            },
-            cx,
-        );
-        assert_eq!(window.find("constrained").value(), Some("new"));
-        shortcut(window, "z", cx);
-    });
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.consume_paste = Some(false);
-        cx.notify();
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        shortcut(window, "v", cx);
-        assert_eq!(window.find("constrained").value(), Some("中 文"));
-        shortcut(window, "z", cx);
-        assert_eq!(window.find("constrained").value(), Some("old"));
-    });
-    assert_owner(handle, &view, cx, "old", 6);
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        assert_eq!(&*view.paste_payloads.borrow(), &[payload, payload]);
-        assert_eq!(view.input.read(cx).selected_range(), 0..3);
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-fn protected_input_does_not_invoke_paste_hook_and_reenable_restores_it(cx: &mut TestAppContext) {
-    let (handle, view) = fixture(cx, |input| input.default_value("keep"));
-    common::update_content(handle, &view, cx, |view, _, cx| {
-        view.consume_paste = Some(false);
-        cx.notify();
-    })
-    .unwrap();
-    ui(handle, cx, |window, cx| {
-        window.click("constrained", cx);
-        shortcut(window, "a", cx);
-        clipboard(cx, "replacement");
-    });
-    for disabled in [false, true] {
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            view.readonly = !disabled;
-            view.disabled = disabled;
-            cx.notify();
-        })
-        .unwrap();
-        ui(handle, cx, |window, cx| {
-            shortcut(window, "v", cx);
-            assert_eq!(window.find("constrained").value(), Some("keep"));
-        });
-        assert_owner(handle, &view, cx, "keep", 0);
-        common::update_content(handle, &view, cx, |view, _, cx| {
-            assert!(view.paste_payloads.borrow().is_empty());
-            view.readonly = false;
-            view.disabled = false;
-            cx.notify();
-        })
-        .unwrap();
-    }
-    ui(handle, cx, |window, cx| {
-        window.click("constrained", cx);
-        shortcut(window, "a", cx);
-        shortcut(window, "v", cx);
-        assert_eq!(window.find("constrained").value(), Some("replacement"));
-    });
-    assert_owner(handle, &view, cx, "replacement", 1);
-    common::update_content(handle, &view, cx, |view, _, _| {
-        assert_eq!(&*view.paste_payloads.borrow(), &["replacement"]);
-    })
-    .unwrap();
 }
 
 #[gpui_kit::test]

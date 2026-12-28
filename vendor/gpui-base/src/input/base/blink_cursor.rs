@@ -9,11 +9,10 @@ pub(super) const CURSOR_WIDTH: Pixels = px(1.);
 
 /// Application-wide caret visibility policy.
 ///
-/// The default blinks every 500 ms without an idle timeout.
+/// The default blinks every 500 ms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CursorBlink {
     interval: Duration,
-    idle_timeout: Option<Duration>,
 }
 
 impl CursorBlink {
@@ -21,7 +20,6 @@ impl CursorBlink {
     pub const fn steady() -> Self {
         Self {
             interval: Duration::ZERO,
-            idle_timeout: None,
         }
     }
 
@@ -29,25 +27,12 @@ impl CursorBlink {
     pub const fn blinking(interval: Duration) -> Self {
         Self {
             interval,
-            idle_timeout: None,
         }
-    }
-
-    /// Stop blinking, with the caret visible, once `timeout` has passed since
-    /// the last focus, edit or cursor movement.
-    pub const fn with_idle_timeout(mut self, timeout: Duration) -> Self {
-        self.idle_timeout = Some(timeout);
-        self
     }
 
     /// The duration of each visible or hidden phase, or `None` when steady.
     pub fn interval(&self) -> Option<Duration> {
         (!self.interval.is_zero()).then_some(self.interval)
-    }
-
-    /// The time since the last activity after which blinking stops.
-    pub fn idle_timeout(&self) -> Option<Duration> {
-        self.interval().and(self.idle_timeout)
     }
 
     /// Whether the focused caret stays visible without blinking.
@@ -163,11 +148,7 @@ impl BlinkCursor {
             interval
         };
 
-        match self.policy.idle_timeout() {
-            Some(timeout) if elapsed >= timeout => None,
-            Some(timeout) => Some(delay.min(timeout - elapsed)),
-            None => Some(delay),
-        }
+        Some(delay)
     }
 
     fn schedule(&mut self, cx: &mut Context<Self>) {
@@ -209,16 +190,14 @@ mod tests {
 
     #[test]
     fn test_cursor_blink_builder() {
-        let policy = CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_secs(5));
+        let policy = CursorBlink::blinking(INTERVAL);
         assert_eq!(policy.interval(), Some(INTERVAL));
-        assert_eq!(policy.idle_timeout(), Some(Duration::from_secs(5)));
         assert!(!policy.is_steady());
         assert_eq!(CursorBlink::default(), CursorBlink::blinking(INTERVAL));
 
-        let steady = CursorBlink::blinking(Duration::ZERO).with_idle_timeout(INTERVAL);
+        let steady = CursorBlink::blinking(Duration::ZERO);
         assert!(steady.is_steady());
         assert_eq!(steady.interval(), None);
-        assert_eq!(steady.idle_timeout(), None);
         assert_eq!(steady.normalized(), CursorBlink::steady());
     }
 
@@ -383,60 +362,13 @@ mod tests {
         assert_eq!(notifications.get(), 0, "a stopped cursor kept blinking");
     }
 
-    #[gpui::test]
-    fn idle_timeout_stops_between_blinks_and_activity_restarts_it(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_millis(750)),
-                cx,
-            )
-        });
-        let cursor = cx.new(BlinkCursor::new);
-        cursor.update(cx, |cursor, cx| cursor.start(cx));
 
-        advance(cx, INTERVAL);
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(249));
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(1));
-        assert_idle(&cursor, true, cx);
-
-        cursor.update(cx, |cursor, cx| cursor.pause(cx));
-        advance(cx, PAUSE_DELAY);
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(450));
-        assert_idle(&cursor, true, cx);
-
-        cursor.update(cx, |cursor, cx| cursor.start(cx));
-        advance(cx, INTERVAL);
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-    }
-
-    #[gpui::test]
-    fn idle_timeout_includes_the_typing_pause(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_millis(200)),
-                cx,
-            )
-        });
-        let cursor = cx.new(BlinkCursor::new);
-        cursor.update(cx, |cursor, cx| cursor.start(cx));
-        advance(cx, Duration::from_millis(100));
-        cursor.update(cx, |cursor, cx| cursor.pause(cx));
-        advance(cx, Duration::from_millis(199));
-        assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
-        assert!(!cursor.read_with(cx, |cursor, _| cursor._task.is_ready()));
-        advance(cx, Duration::from_millis(1));
-        assert_idle(&cursor, true, cx);
-    }
 
     #[gpui::test]
     fn steady_and_zero_durations_never_schedule_blinks(cx: &mut TestAppContext) {
         for policy in [
             CursorBlink::steady(),
             CursorBlink::blinking(Duration::ZERO),
-            CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::ZERO),
         ] {
             cx.update(|cx| set_cursor_blink(policy, cx));
             let cursor = cx.new(BlinkCursor::new);
@@ -448,7 +380,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn policy_changes_resume_idle_cursors_without_resetting_activity(cx: &mut TestAppContext) {
+    fn policy_changes_resume_steady_cursors(cx: &mut TestAppContext) {
         let cursor = cx.new(BlinkCursor::new);
         cursor.update(cx, |cursor, cx| cursor.start(cx));
         advance(cx, INTERVAL);
@@ -457,28 +389,6 @@ mod tests {
         cx.update(|cx| set_cursor_blink(CursorBlink::steady(), cx));
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
         advance(cx, Duration::from_secs(1));
-
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(Duration::from_millis(100))
-                    .with_idle_timeout(Duration::from_secs(1)),
-                cx,
-            )
-        });
-        assert!(cursor.read_with(cx, |cursor, _| cursor._task.is_ready()));
-
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(Duration::from_millis(100))
-                    .with_idle_timeout(Duration::from_secs(2)),
-                cx,
-            )
-        });
-        advance(cx, Duration::from_millis(100));
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(400));
-        assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
-        assert!(cursor.read_with(cx, |cursor, _| cursor._task.is_ready()));
 
         cx.update(|cx| set_cursor_blink(CursorBlink::blinking(Duration::from_millis(100)), cx));
         advance(cx, Duration::from_millis(100));
@@ -506,8 +416,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn unchanged_policy_preserves_the_phase_and_idle_deadline(cx: &mut TestAppContext) {
-        let policy = CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_millis(750));
+    fn unchanged_policy_preserves_the_phase(cx: &mut TestAppContext) {
+        let policy = CursorBlink::blinking(INTERVAL);
         cx.update(|cx| set_cursor_blink(policy, cx));
         let cursor = cx.new(BlinkCursor::new);
         cursor.update(cx, |cursor, cx| cursor.start(cx));
@@ -516,20 +426,14 @@ mod tests {
 
         cx.update(|cx| set_cursor_blink(policy, cx));
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(249));
+        advance(cx, Duration::from_millis(499));
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
         advance(cx, Duration::from_millis(1));
-        assert_idle(&cursor, true, cx);
+        assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
     }
 
     #[gpui::test]
-    fn unrelated_theme_changes_preserve_the_blink_phase_and_idle_deadline(cx: &mut TestAppContext) {
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_millis(750)),
-                cx,
-            );
-        });
+    fn unrelated_theme_changes_preserve_the_blink_phase(cx: &mut TestAppContext) {
         let cursor = cx.new(BlinkCursor::new);
         cursor.update(cx, |cursor, cx| cursor.start(cx));
         advance(cx, INTERVAL);
@@ -537,10 +441,10 @@ mod tests {
 
         cx.update(|cx| crate::Theme::global_mut(cx).appearance = crate::ThemeAppearance::Dark);
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(249));
+        advance(cx, Duration::from_millis(499));
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
         advance(cx, Duration::from_millis(1));
-        assert_idle(&cursor, true, cx);
+        assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
     }
 
     #[gpui::test]
@@ -552,8 +456,7 @@ mod tests {
 
         cx.update(|cx| {
             set_cursor_blink(
-                CursorBlink::blinking(Duration::from_millis(200))
-                    .with_idle_timeout(Duration::from_millis(400)),
+                CursorBlink::blinking(Duration::from_millis(200)),
                 cx,
             )
         });
@@ -561,8 +464,6 @@ mod tests {
         assert!(cursor.read_with(cx, |cursor, _| cursor.visible()));
         advance(cx, Duration::from_millis(1));
         assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-        advance(cx, Duration::from_millis(100));
-        assert_idle(&cursor, true, cx);
     }
 
     #[gpui::test]
@@ -594,21 +495,6 @@ mod tests {
         assert!(!blurred.read_with(cx, |cursor, _| cursor.visible()));
     }
 
-    #[gpui::test]
-    fn shortening_the_timeout_stops_a_hidden_cursor_immediately(cx: &mut TestAppContext) {
-        let cursor = cx.new(BlinkCursor::new);
-        cursor.update(cx, |cursor, cx| cursor.start(cx));
-        advance(cx, INTERVAL);
-        assert!(!cursor.read_with(cx, |cursor, _| cursor.visible()));
-
-        cx.update(|cx| {
-            set_cursor_blink(
-                CursorBlink::blinking(INTERVAL).with_idle_timeout(Duration::from_millis(400)),
-                cx,
-            )
-        });
-        assert_idle(&cursor, true, cx);
-    }
 
     #[gpui::test]
     fn initialization_preserves_an_application_policy(cx: &mut TestAppContext) {

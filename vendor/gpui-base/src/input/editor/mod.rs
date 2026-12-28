@@ -21,16 +21,6 @@ pub trait EditorLineNumberRenderer: 'static {
         window: &Window,
     ) -> (Pixels, Pixels);
 
-    /// Resolves a shared vertical offset from the configured fonts before shaping rows.
-    /// Renderers using body typography need no vertical correction.
-    fn resolve_line_number_baseline_offset(
-        &self,
-        _body_style: &TextStyle,
-        _window: &Window,
-    ) -> Pixels {
-        px(0.)
-    }
-
     /// Shapes one supported, one-based line number, without padding characters.
     fn shape_line_number(
         &self,
@@ -61,11 +51,6 @@ impl EditorLineNumberRenderer for () {
             .fold(px(0.), Pixels::max)
             * digit_count;
         (width, LINE_NUMBER_RIGHT_MARGIN)
-    }
-
-    fn resolve_line_number_baseline_offset(&self, _: &TextStyle, _: &Window) -> Pixels {
-        // The default renderer uses the body's own font and size.
-        px(0.)
     }
 
     fn shape_line_number(
@@ -147,11 +132,6 @@ impl InputModeKind for EditorMode {
             .extras
             .gutter_decorations
             .adjust_for_edit(range, new_len);
-        state
-            .extras
-            .overview_ruler_decorations
-            .adjust_for_edit(range, new_len);
-        state.extras.lsp.inlay_hints.adjust(range, new_len);
     }
 
     fn adjust_annotations_batch(
@@ -161,20 +141,6 @@ impl InputModeKind for EditorMode {
         state.extras.decorations.adjust_for_edits(edits);
         state.extras.range_decorations.adjust_for_edits(edits);
         state.extras.gutter_decorations.adjust_for_edits(edits);
-        state
-            .extras
-            .overview_ruler_decorations
-            .adjust_for_edits(edits);
-        state.extras.lsp.inlay_hints.adjust_batch(edits);
-    }
-
-    fn refresh_language_features(
-        state: &mut InputBaseState<Self>,
-        window: &mut Window,
-        cx: &mut gpui::Context<InputBaseState<Self>>,
-    ) {
-        let text = state.text().clone();
-        state.extras.lsp.update(&text, window, cx);
     }
 
     fn accept_inline_completion(
@@ -308,19 +274,7 @@ impl InputModeKind for EditorMode {
     }
 }
 
-impl crate::input::kind::sealed::Sealed for EditorMode {
-    fn inlay_hints(state: &InputBaseState<Self>) -> &[super::lsp::Inlay] {
-        &state.extras.lsp.inlay_hints.inlays
-    }
-
-    fn sync_inlay_hint_widths(
-        state: &mut InputBaseState<Self>,
-        window: &mut Window,
-        cx: &mut gpui::Context<InputBaseState<Self>>,
-    ) {
-        state.sync_inlay_hint_widths(window, cx);
-    }
-}
+impl crate::input::kind::sealed::Sealed for EditorMode {}
 
 impl EditorState {
     /// The LSP providers and their cached results.
@@ -420,24 +374,12 @@ impl crate::input::InputExtras for super::EditorExtras {
         self.gutter_decorations.intersecting(&[range])
     }
 
-    fn overview_ruler_decorations(&self) -> Vec<&super::OverviewRulerDecoration> {
-        self.overview_ruler_decorations.iter().flatten().collect()
-    }
-
-    fn overview_ruler_revision(&self) -> u64 {
-        self.overview_ruler_decorations.revision()
-    }
-
     fn line_decorations(
         &self,
         rows: std::ops::Range<usize>,
         cx: &App,
     ) -> Vec<super::LineDecoration> {
         self.line_decorations.query(rows, cx)
-    }
-
-    fn has_line_decorations(&self) -> bool {
-        self.line_decorations.has_any_provider()
     }
 
     fn has_gutter_icons(&self) -> bool {
@@ -458,23 +400,6 @@ impl crate::input::InputExtras for super::EditorExtras {
     // CresoEdit patch: inline hints.
     fn inline_hint_provider(&self) -> Option<std::rc::Rc<dyn crate::input::InlineHintProvider>> {
         self.inline_hint_provider.clone()
-    }
-
-    fn semantic_token_styles(
-        &self,
-        text: &ropey::Rope,
-        range: &std::ops::Range<usize>,
-        resolver: &dyn crate::input::HighlightStyleResolver,
-    ) -> Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> {
-        self.lsp.semantic_tokens_for_range(text, range, resolver)
-    }
-
-    fn document_color_swatches(
-        &self,
-        text: &ropey::Rope,
-        range: &std::ops::Range<usize>,
-    ) -> Vec<(std::ops::Range<usize>, gpui::Hsla)> {
-        self.lsp.document_colors_for_range(text, range)
     }
 
     fn hover_symbol_range(&self) -> Option<std::ops::Range<usize>> {

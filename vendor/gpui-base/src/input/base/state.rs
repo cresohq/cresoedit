@@ -5,7 +5,7 @@
 use gpui::TextAlign;
 use gpui::{
     Action, App, AppContext, Bounds, ClipboardItem, Context, Edges, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, KeyBinding,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyBinding,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
     Render, ScrollEvent, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, UTF16Selection, WeakFocusHandle, Window, actions, div, point,
@@ -18,18 +18,16 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
-use std::time::Duration;
 use sum_tree::Bias;
 
-use super::{
-    DiagnosticSet, DisplayMap, FoldPlaceholderRenderer, GutterColumn, InputContextMenuCapabilities,
-    InputEditorStyle, InputHighlighterFactory, MASK_CHAR, NativeMenu,
+use super::{ DisplayMap, GutterColumn, InputContextMenuCapabilities,
+    InputEditorStyle, InputHighlighterFactory, MASK_CHAR,
     WrappingIndent,
     blink_cursor::BlinkCursor,
     change::Change,
     cursor::{CursorSelection, Selections},
     element::{
-        EditorScrollbar, EditorScrollbarSnapshot, LongestLineKey, OverviewRulerRows, TextElement,
+        EditorScrollbar, EditorScrollbarSnapshot, LongestLineKey, TextElement,
         clamp_horizontal_scroll_offset, line_number_digits_width, line_number_len,
     },
     kind::InputModeKind,
@@ -471,21 +469,12 @@ pub struct InputBaseState<M: InputModeKind> {
     /// Real per-frame bounds of the placed token elements, keyed by token
     /// start offset; used for hover payloads and stale-hover reconciliation.
     pub(super) token_bounds: std::collections::HashMap<usize, Bounds<Pixels>>,
-    /// The currently hovered token: its entered span, last measured bounds,
-    /// and UTF-16 range as of entry. Retained so hover exit can still be
-    /// delivered when the token is removed, replaced, scrolled out, or
-    /// disabled.
-    pub(super) hovered_token: Option<super::token_presentation::HoverSnapshot>,
-    pub(super) pending_token_hover_exits: Vec<super::token_presentation::HoverSnapshot>,
     /// The start offset of a pressed token, with the document revision and
     /// pointer position at the press.
     pub(super) pressed_token: Option<(usize, u64, Point<Pixels>)>,
     pub(super) search_session: super::SearchSession,
     pub(super) soft_wrap: bool,
     pub(super) wrapping_indent: WrappingIndent,
-    /// When false, Tab inserts a literal tab instead of indenting.
-    pub(super) indent_with_tab: bool,
-    pub(super) scroll_beyond_last_line: Option<usize>,
     pub(super) cursor_surrounding_lines: Option<usize>,
     pub(super) blink_cursor: Entity<BlinkCursor>,
     pub(super) loading: bool,
@@ -526,7 +515,6 @@ pub struct InputBaseState<M: InputModeKind> {
     /// The selection a long press made, with its handles and edit menu.
     pub(super) touch_selection: super::touch::TouchSelection,
     pub(crate) disabled: bool,
-    pub(crate) readonly: bool,
     pub(crate) text_align: TextAlign,
     pub(super) masked: bool,
     pub(super) clean_on_escape: bool,
@@ -562,8 +550,6 @@ pub struct InputBaseState<M: InputModeKind> {
     /// The size of the scrollable content.
     pub(crate) scroll_size: gpui::Size<Pixels>,
     pub(super) editor_scrollbar_snapshot: Cell<Option<EditorScrollbarSnapshot>>,
-    /// Overview ruler marks in display rows, kept between frames.
-    pub(super) overview_ruler_rows: std::cell::RefCell<OverviewRulerRows>,
     pub(super) scrollbar_placement: ScrollbarPlacement,
     pub(super) gutter_side: Side,
     pub(super) gutter_order: [GutterColumn; 4],
@@ -582,14 +568,9 @@ pub struct InputBaseState<M: InputModeKind> {
     /// colours once and then never see them as unset again, which is the same
     /// freeze in a different place.
     projected_editor_style: InputEditorStyle,
-    pub(super) fold_placeholder_renderer: Option<FoldPlaceholderRenderer>,
-    pub(super) fold_background: Option<Hsla>,
     pub(super) accessibility: Option<InputAccessibility>,
     /// The multi-line text runs of the last frame, reused while their lines are unchanged.
     pub(super) a11y_text_cache: Option<super::a11y_text::A11yTextCache>,
-    /// What paints in place of Base's editor scrollbar, when a consumer
-    /// supplies its own.
-    pub(super) scrollbar_renderer: Option<crate::input::EditorScrollbarRenderer>,
     /// CresoEdit patch: sticky scroll, and where its lines were last painted.
     pub(super) sticky_scroll: Option<super::sticky_scroll::StickyScroll>,
     pub(super) sticky_hits: Vec<super::sticky_scroll::StickyHit>,
@@ -599,19 +580,13 @@ pub struct InputBaseState<M: InputModeKind> {
     /// Diagnostic currently requested by pointer hover; applications render it.
     pub(super) diagnostic_popover: Option<Rc<crate::input::DiagnosticEntry>>,
 
-    /// What checks the spelling, when something does.
-    pub(super) spelling: Option<super::spelling::Spelling>,
 
     context_menu_handler: Option<
-        Rc<dyn Fn(NativeMenu, InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App)>,
+        Rc<dyn Fn(InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App)>,
     >,
     pending_context_menu: Option<(Point<Pixels>, usize, Option<InputHit>)>,
-    context_menu_offset: Option<usize>,
     context_menu_hit: Option<InputHit>,
 
-    /// Whether the context menu that shows on right-click is enabled.
-    ///
-    pub(super) enable_context_menu: bool,
 
     /// A flag to indicate if we are currently inserting a completion item.
     pub(super) completion_inserting: bool,
@@ -648,23 +623,17 @@ pub struct InputBaseState<M: InputModeKind> {
 /// disabled, read-only and masked state.
 #[derive(Clone, Debug)]
 pub struct InputAccessibility {
-    role: Option<gpui::Role>,
+    role: gpui::Role,
     label: Option<SharedString>,
     placeholder: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    expanded: Option<bool>,
-    value_exposed: bool,
 }
 
 impl InputAccessibility {
-    pub fn new(role: Option<gpui::Role>) -> Self {
+    pub fn new(role: gpui::Role) -> Self {
         Self {
             role,
             label: None,
             placeholder: None,
-            accessibility_id: None,
-            expanded: None,
-            value_exposed: true,
         }
     }
 
@@ -678,47 +647,6 @@ impl InputAccessibility {
         self
     }
 
-    pub fn with_accessibility_id(mut self, id: Option<SharedString>) -> Self {
-        self.accessibility_id = id;
-        self
-    }
-
-    /// Whether the popup this editor controls is open, as for an editor with
-    /// the combo box role. `None` exposes no expanded state.
-    pub fn with_expanded(mut self, expanded: Option<bool>) -> Self {
-        self.expanded = expanded;
-        self
-    }
-
-    /// Suppress values for secret content even when the mask is revealed.
-    pub fn with_value_exposed(mut self, exposed: bool) -> Self {
-        self.value_exposed = exposed;
-        self
-    }
-
-    pub fn role(&self) -> Option<gpui::Role> {
-        self.role
-    }
-
-    pub fn label(&self) -> Option<&SharedString> {
-        self.label.as_ref()
-    }
-
-    pub fn placeholder(&self) -> Option<&SharedString> {
-        self.placeholder.as_ref()
-    }
-
-    pub fn accessibility_id(&self) -> Option<&SharedString> {
-        self.accessibility_id.as_ref()
-    }
-
-    pub fn expanded(&self) -> Option<bool> {
-        self.expanded
-    }
-
-    pub fn value_exposed(&self) -> bool {
-        self.value_exposed
-    }
 }
 
 /// Read-only styling data exposed to presentation facades.
@@ -729,13 +657,11 @@ impl InputAccessibility {
 pub struct InputPresentation {
     focus_handle: FocusHandle,
     disabled: bool,
-    readonly: bool,
     loading: bool,
     masked: bool,
     multi_line: bool,
     code_editor: bool,
     gutter_side: Side,
-    text_align: TextAlign,
     placeholder: SharedString,
 }
 
@@ -748,15 +674,11 @@ impl InputPresentation {
         self.disabled
     }
 
-    pub fn is_readonly(&self) -> bool {
-        self.readonly
-    }
-
     /// Returns true if the user is allowed to change the text.
     ///
     /// See also: [`InputBaseState::is_editable`].
     pub fn is_editable(&self) -> bool {
-        !self.disabled && !self.readonly
+        !self.disabled
     }
 
     pub fn is_loading(&self) -> bool {
@@ -777,10 +699,6 @@ impl InputPresentation {
 
     pub fn gutter_side(&self) -> Side {
         self.gutter_side
-    }
-
-    pub fn text_align(&self) -> TextAlign {
-        self.text_align
     }
 
     pub fn placeholder(&self) -> &SharedString {
@@ -804,6 +722,7 @@ fn is_gutter_hit(hit: Option<InputHit>) -> bool {
 }
 
 impl<M: InputModeKind> InputBaseState<M> {
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn cursor_layout(&self) -> Option<(Bounds<Pixels>, Pixels)> {
         let layout = self.last_layout.as_ref()?;
@@ -825,6 +744,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.input_bounds
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn text_bounds(&self) -> Option<Bounds<Pixels>> {
         self.last_bounds
     }
@@ -868,6 +788,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// indent. Once the input has been laid out this does nothing, and layout
     /// keeps the wrap up to date. The font and font size must match the input's
     /// actual text style.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn prewrap(
         &mut self,
         font: gpui::Font,
@@ -898,13 +819,11 @@ impl<M: InputModeKind> InputBaseState<M> {
         InputPresentation {
             focus_handle: self.focus_handle.clone(),
             disabled: self.disabled,
-            readonly: self.readonly,
             loading: self.loading,
             masked: self.masked,
             multi_line: self.is_multi_line(),
             code_editor: self.is_code_editor(),
             gutter_side: self.gutter_side,
-            text_align: self.text_align,
             placeholder: self.placeholder.clone(),
         }
     }
@@ -952,7 +871,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         let (go_to_definition, code_actions) = self.extras.context_menu_capabilities();
         InputContextMenuCapabilities::new()
             .disabled(self.disabled)
-            .readonly(self.readonly)
             .code_editor(self.is_code_editor())
             .selection(!self.active_selection().is_empty())
             .masked(self.masked)
@@ -982,7 +900,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     pub fn on_context_menu(
         &mut self,
         handler: Rc<
-            dyn Fn(NativeMenu, InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App),
+            dyn Fn(InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App),
         >,
     ) {
         self.context_menu_handler = Some(handler);
@@ -1058,8 +976,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             search_session: super::SearchSession::default(),
             soft_wrap: true,
             wrapping_indent: WrappingIndent::default(),
-            indent_with_tab: true,
-            scroll_beyond_last_line: None,
             cursor_surrounding_lines: None,
             blink_cursor,
             undo_manager,
@@ -1071,8 +987,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             font_spans_key: None,
             token_presentation: Default::default(),
             token_bounds: Default::default(),
-            hovered_token: None,
-            pending_token_hover_exits: Vec::new(),
             token_layout_cache: None,
             pressed_token: None,
             selections: Selections::default(),
@@ -1083,7 +997,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             selecting: false,
             touch_selection: Default::default(),
             disabled: false,
-            readonly: false,
             text_align: TextAlign::Left,
             masked: false,
             clean_on_escape: false,
@@ -1117,7 +1030,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             last_synced_handle_y: Cell::new(px(0.)),
             scroll_height_f64: 0.0,
             editor_scrollbar_snapshot: Cell::new(None),
-            overview_ruler_rows: Default::default(),
             scrollbar_placement: ScrollbarPlacement::default(),
             gutter_side: Side::Left,
             gutter_order: GutterColumn::DEFAULT_ORDER,
@@ -1128,20 +1040,14 @@ impl<M: InputModeKind> InputBaseState<M> {
             placeholder: SharedString::default(),
             editor_style: InputEditorStyle::default(),
             projected_editor_style: InputEditorStyle::default(),
-            fold_placeholder_renderer: None,
-            fold_background: None,
             accessibility: None,
             a11y_text_cache: None,
-            scrollbar_renderer: None,
             sticky_scroll: None,
             sticky_hits: Vec::new(),
             diagnostic_popover: None,
-            spelling: None,
             context_menu_handler: None,
             pending_context_menu: None,
-            context_menu_offset: None,
             context_menu_hit: None,
-            enable_context_menu: true,
             completion_inserting: false,
             overlay_action_handler: None,
             silent_replace_text: false,
@@ -1151,47 +1057,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             cursor_line_end_affinity: false,
             auto_scroll: AutoScroll::default(),
         }
-    }
-
-    /// Sets whether the context menu that shows on right-click is enabled.
-    ///
-    /// The context menu is enabled by default. Disabling it turns off the
-    /// right-click menu entirely, including a custom menu set on the element.
-    /// A custom menu already replaces the built-in one, so keep this enabled
-    /// to show only your own items.
-    pub fn context_menu(mut self, enable: bool) -> Self {
-        self.enable_context_menu = enable;
-        self
-    }
-
-    /// Set the maximum pause between compatible edits that can share an undo step.
-    ///
-    /// By default, compatible edits coalesce regardless of elapsed time. Explicit
-    /// boundaries and atomic edits still start separate undo steps.
-    pub fn undo_group_interval(mut self, interval: Duration) -> Self {
-        self.undo_manager.set_group_interval(interval);
-        self
-    }
-
-    /// Start an undo group: edits made until the matching [`end_undo_group`], typing and
-    /// IME commits included, undo and redo as one step.
-    ///
-    /// A group can stay open across key events and cursor moves, which is what a modal
-    /// editing layer needs for an insert session. Calls nest and only the outermost pair
-    /// makes the step. Undo restores the selections from when the group opened and redo
-    /// those from when it closed. Undo and redo close an open group first, and a later
-    /// `end_undo_group` with nothing open does nothing.
-    ///
-    /// [`end_undo_group`]: Self::end_undo_group
-    pub fn begin_undo_group(&mut self) {
-        let selections = self.selections.iter().copied().collect();
-        self.undo_manager.begin_group(selections);
-    }
-
-    /// End the group started by the matching [`begin_undo_group`](Self::begin_undo_group).
-    pub fn end_undo_group(&mut self) {
-        let selections = self.selections.iter().copied().collect();
-        self.undo_manager.end_group(selections);
     }
 
     /// Set placeholder
@@ -1231,6 +1096,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Install the parser/highlighter adapter used by code-editor mode.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_highlighter_factory(
         &mut self,
         factory: InputHighlighterFactory,
@@ -1269,17 +1135,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.projected_editor_style = style;
     }
 
-    /// Draws a placeholder right after the text of each folded line, given its
-    /// buffer row. Clicking it unfolds the line.
-    pub fn set_fold_placeholder_renderer(
-        &mut self,
-        renderer: Option<FoldPlaceholderRenderer>,
-        cx: &mut Context<Self>,
-    ) {
-        self.fold_placeholder_renderer = renderer;
-        cx.notify();
-    }
-
     /// Project semantics onto the editor, never onto a second focus owner.
     pub fn set_accessibility(&mut self, accessibility: InputAccessibility) {
         self.accessibility = Some(accessibility);
@@ -1312,20 +1167,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.editor_paddings = paddings;
     }
 
-    /// Supply the element painted in place of the editor's scrollbar, or
-    /// `None` to keep Base's. The renderer is called where the editor paints
-    /// its scrollbar, with that frame's [`EditorScrollbarContext`]. Like
-    /// [`Self::set_editor_style`], this does not notify, so it can be called
-    /// while rendering.
-    ///
-    /// [`EditorScrollbarContext`]: crate::input::EditorScrollbarContext
-    pub fn set_scrollbar_renderer(
-        &mut self,
-        renderer: Option<crate::input::EditorScrollbarRenderer>,
-    ) {
-        self.scrollbar_renderer = renderer;
-    }
-
     pub fn apply_highlighter_fold_candidates(
         &mut self,
         candidates: Vec<crate::input::FoldRange>,
@@ -1337,13 +1178,9 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[inline]
-    pub fn diagnostics(&self) -> Option<&DiagnosticSet> {
-        self.mode.diagnostics()
-    }
-
-    #[inline]
-    pub fn diagnostics_mut(&mut self) -> Option<&mut DiagnosticSet> {
+    pub fn diagnostics_mut(&mut self) -> Option<&mut crate::input::DiagnosticSet> {
         self.mode.diagnostics_mut()
     }
 
@@ -1453,14 +1290,12 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Perform `f` with the user-facing edit restrictions lifted.
     ///
-    /// The `disabled` and `readonly` modes only reject the changes made by the
-    /// user, the programmatic APIs must always be able to update the text.
+    /// Disabling an input only rejects the changes made by the user, the programmatic APIs must always be able to update the text.
     /// The undo manager continues to respect the original editability.
     pub(super) fn with_edits_allowed(&mut self, f: impl FnOnce(&mut Self)) {
-        let (was_disabled, was_readonly) = (self.disabled, self.readonly);
-        (self.disabled, self.readonly) = (false, false);
+        let was_disabled = std::mem::take(&mut self.disabled);
         f(self);
-        (self.disabled, self.readonly) = (was_disabled, was_readonly);
+        self.disabled = was_disabled;
     }
 
     /// Insert text at the current cursor position.
@@ -1549,16 +1384,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
     }
 
-    /// Set with disabled mode.
-    ///
-    /// See also: [`Self::set_disabled`].
-    #[allow(unused)]
-    pub(crate) fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self.undo_manager.set_enabled(self.is_editable());
-        self
-    }
-
     /// Set disabled mode. Disabling the input clears its undo and redo history.
     pub fn set_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
         if self.disabled == disabled {
@@ -1574,44 +1399,16 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
-    /// Set with read-only mode.
-    ///
-    /// Unlike [`Self::disabled`], a read-only input keeps the normal appearance,
-    /// focus, cursor, selection and copy behavior, it only rejects any change
-    /// of the text made by the user.
-    ///
-    /// See also: [`Self::set_readonly`].
-    #[allow(unused)]
-    pub(crate) fn readonly(mut self, readonly: bool) -> Self {
-        self.readonly = readonly;
-        self.undo_manager.set_enabled(self.is_editable());
-        self
-    }
-
-    /// Set read-only mode. Making the input read-only clears its undo and redo history.
-    pub fn set_readonly(&mut self, readonly: bool, cx: &mut Context<Self>) {
-        if self.readonly == readonly {
-            return;
-        }
-
-        self.readonly = readonly;
-        self.undo_manager.set_enabled(self.is_editable());
-        if readonly {
-            M::hide_context_menu(self, cx);
-            M::clear_inline_completion(self, cx);
-        }
-        cx.notify();
-    }
-
     /// Returns true if the user is allowed to change the text.
     ///
-    /// This is false when the input is `disabled` or `readonly`, the programmatic
+    /// This is false when the input is disabled, the programmatic
     /// APIs (e.g.: [`Self::set_value`], [`Self::insert`]) are not limited by this.
     pub fn is_editable(&self) -> bool {
-        !self.disabled && !self.readonly
+        !self.disabled
     }
 
     /// Returns true if an IME composition is currently in progress.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_composing(&self) -> bool {
         self.ime_marked_range.is_some()
     }
@@ -1629,36 +1426,6 @@ impl<M: InputModeKind> InputBaseState<M> {
     #[doc(hidden)]
     pub fn submit_on_enter(mut self, submit: bool) -> Self {
         self.submit_on_enter = submit;
-        self
-    }
-
-    /// Set the action a software keyboard shows on its enter key, like Search
-    /// or Send. Pressing it still emits [`InputEvent::PressEnter`].
-    ///
-    /// Default is [`TextInputAction::Done`] for a single-line input (and a
-    /// multi-line one that submits on enter), and [`TextInputAction::Enter`]
-    /// (a line break) for a multi-line input.
-    pub fn input_action(mut self, action: TextInputAction) -> Self {
-        self.input_action = Some(action);
-        self
-    }
-
-    /// Set whether the platform may autocorrect the text and offer word
-    /// suggestions.
-    ///
-    /// Default is `false`. Enable this explicitly for fields that accept prose;
-    /// masking or revealing text does not change the setting.
-    pub fn autocorrect(mut self, autocorrect: bool) -> Self {
-        self.autocorrect = Some(autocorrect);
-        self
-    }
-
-    /// Set how a software keyboard capitalizes the text.
-    ///
-    /// Default is [`Autocapitalize::None`]. Enable capitalization explicitly for
-    /// fields where it is appropriate, independently of autocorrection.
-    pub fn autocapitalize(mut self, autocapitalize: Autocapitalize) -> Self {
-        self.autocapitalize = Some(autocapitalize);
         self
     }
 
@@ -1698,26 +1465,11 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
-    /// Update [`Self::scroll_beyond_last_line`] after construction.
-    pub fn set_scroll_beyond_last_line(
-        &mut self,
-        rows: Option<usize>,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.scroll_beyond_last_line == rows {
-            return;
-        }
-        self.scroll_beyond_last_line = rows;
-        cx.notify();
-    }
-
     /// Minimum number of lines the cursor is kept clear of the viewport's
     /// top/bottom edge before auto-scroll engages. Mirrors VSCode's
     /// `editor.cursorSurroundingLines` / Zed's `vertical_scroll_margin`.
-    /// Orthogonal to [`Self::scroll_beyond_last_line`], which sizes the
-    /// empty region; this controls the cursor's resting distance from the
-    /// edge.
+    /// Orthogonal to the empty region below the last line; this controls the
+    /// cursor's resting distance from the edge.
     ///
     /// - `None` (default): [`BOTTOM_MARGIN_ROWS`] lines, falling back to
     ///   one line on small viewports.
@@ -1725,6 +1477,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// In a constrained viewport, edge clearance yields to the cursor's
     /// complete visual row so surrounding space cannot clip the text being edited.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn cursor_surrounding_lines(mut self, lines: Option<usize>) -> Self {
         self.cursor_surrounding_lines = lines;
         self
@@ -1787,17 +1540,10 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// The string is materialized on each call. See [`Self::selected_text`]
     /// for the same selection borrowed out of the [`Rope`] the state owns.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn selected_value(&self) -> SharedString {
         SharedString::new(self.selected_text().to_string())
     }
-
-    /// Kept so existing render paths keep compiling.
-    ///
-    /// Configuration used to be collected by a facade and applied here; the
-    /// state now configures itself, so this does nothing and can be deleted at
-    /// the call site.
-    #[doc(hidden)]
-    pub fn prepare(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
     /// Return the text [`Rope`] of the input field.
     ///
@@ -2783,7 +2529,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             return;
         }
 
-        self.context_menu_offset = Some(offset);
         self.context_menu_hit = hit;
         // CresoEdit patch: a right-click on the gutter keeps the selection and
         // asks for no definition hover at the start of the row.
@@ -2806,7 +2551,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                     return;
                 }
                 let previous_focus = window.focused(cx);
-                handler(NativeMenu::new(), capabilities, position, window, cx);
+                handler(capabilities, position, window, cx);
                 // A drawn menu takes focus synchronously; native menus leave it
                 // on the input. Capture it here rather than in the handler.
                 input
@@ -2994,7 +2739,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         if event.button == MouseButton::Left
             && crate::GlobalState::is_touch_press(cx)
             && !self.disabled
-            && !self.readonly
         {
             window.request_virtual_keyboard();
         }
@@ -3058,14 +2802,12 @@ impl<M: InputModeKind> InputBaseState<M> {
 
         // Show Mouse context menu
         if event.button == MouseButton::Right {
-            if self.enable_context_menu {
-                let hit = self.hit_test(event.position);
-                // CresoEdit patch: a right-click on the gutter keeps the selection.
-                if !is_gutter_hit(hit) && !self.active_selection().contains(offset) {
-                    self.move_to(offset, None, cx);
-                }
-                self.pending_context_menu = Some((event.position, offset, hit));
+            let hit = self.hit_test(event.position);
+            // CresoEdit patch: a right-click on the gutter keeps the selection.
+            if !is_gutter_hit(hit) && !self.active_selection().contains(offset) {
+                self.move_to(offset, None, cx);
             }
+            self.pending_context_menu = Some((event.position, offset, hit));
             return;
         }
 
@@ -3504,6 +3246,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[allow(dead_code)]
     pub(super) fn update_scroll_offset(
         &mut self,
@@ -4114,7 +3857,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         if let Some(diagnostics) = self.mode.diagnostics_mut() {
             diagnostics.reset(&self.text);
         }
-        M::refresh_language_features(self, window, cx);
         self.update_search(cx);
 
         if replay.selections.is_some() {
@@ -4162,16 +3904,6 @@ impl<M: InputModeKind> InputBaseState<M> {
             .collect();
         self.selections.replace_all(restored);
         self.selections.merge_overlapping();
-    }
-
-    /// Get byte offset of the text under the pointer at the right-click that last opened
-    /// the context menu.
-    ///
-    /// A right-click inside the selection keeps the selection and the cursor, so a custom
-    /// context menu reads this to find the word under the pointer. The offset is the
-    /// UTF-8 offset.
-    pub fn context_menu_offset(&self) -> Option<usize> {
-        self.context_menu_offset
     }
 
     /// Get what the pointer was over at the right-click that last opened the context
@@ -4306,6 +4038,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     ///
     /// Pass the result to [`Self::set_selections`] to restore them. As with
     /// [`Self::is_selection_reversed`], collapsed selections are not reversed.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn selections(&self) -> Vec<(Range<usize>, bool)> {
         let mut selections: Vec<_> = self
             .selections
@@ -4327,6 +4060,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     /// them. Overlapping selections are merged, keeping the active one. On a
     /// single-line input only the first selection is used, and an empty list
     /// changes nothing.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_selections(
         &mut self,
         selections: Vec<(Range<usize>, bool)>,
@@ -4716,6 +4450,7 @@ impl<M: InputModeKind> InputBaseState<M> {
     }
 
     /// Unselects the currently selected text.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn unselect(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         self.undo_manager.break_transaction_coalescing();
         let offset = self.cursor();
@@ -5284,7 +5019,6 @@ impl<M: InputModeKind> InputBaseState<M> {
         if let Some(diagnostics) = self.mode.diagnostics_mut() {
             diagnostics.reset(&self.text)
         }
-        M::refresh_language_features(self, window, cx);
         self.update_search(cx);
 
         // Compute the resulting cursors.
@@ -5473,6 +5207,39 @@ impl<M: InputModeKind> InputBaseState<M> {
             edit_ranges,
             &self.text,
         );
+    }
+
+    /// Set the action a software keyboard shows on its enter key, like Search
+    /// or Send. Pressing it still emits [`InputEvent::PressEnter`].
+    ///
+    /// Default is [`TextInputAction::Done`] for a single-line input (and a
+    /// multi-line one that submits on enter), and [`TextInputAction::Enter`]
+    /// (a line break) for a multi-line input.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn input_action(mut self, action: TextInputAction) -> Self {
+        self.input_action = Some(action);
+        self
+    }
+
+    /// Set whether the platform may autocorrect the text and offer word
+    /// suggestions.
+    ///
+    /// Default is `false`. Enable this explicitly for fields that accept prose;
+    /// masking or revealing text does not change the setting.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn autocorrect(mut self, autocorrect: bool) -> Self {
+        self.autocorrect = Some(autocorrect);
+        self
+    }
+
+    /// Set how a software keyboard capitalizes the text.
+    ///
+    /// Default is [`Autocapitalize::None`]. Enable capitalization explicitly for
+    /// fields where it is appropriate, independently of autocorrection.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn autocapitalize(mut self, autocapitalize: Autocapitalize) -> Self {
+        self.autocapitalize = Some(autocapitalize);
+        self
     }
 }
 
@@ -5783,7 +5550,6 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         );
 
         self.update_fold_candidates_incremental(&range, new_text);
-        M::refresh_language_features(self, window, cx);
         self.set_cursor_to(new_offset);
         self.ime_marked_range.take();
         // A commit ends the IME composition: macOS delivers `insertText:` for
@@ -5910,7 +5676,6 @@ impl<M: InputModeKind> EntityInputHandler for InputBaseState<M> {
         );
 
         self.update_fold_candidates_incremental(&range, new_text);
-        M::refresh_language_features(self, window, cx);
         if new_text.is_empty() {
             // Cancel selection, when cancel IME input.
             self.set_cursor_to(range.start);
@@ -6090,9 +5855,8 @@ impl<M: InputModeKind> InputBaseState<M> {
         let exposed_text = self
             .accessibility
             .as_ref()
-            .is_some_and(|accessibility| {
+            .is_some_and(|_| {
                 expose_full_text
-                    && accessibility.value_exposed
                     && !self.masked
                     && (window.is_a11y_active() || cfg!(feature = "test-support"))
             })
@@ -6113,26 +5877,19 @@ impl<M: InputModeKind> InputBaseState<M> {
             );
 
             self.update_fold_candidates();
-            M::refresh_language_features(self, window, cx);
-            self._pending_update = false;
+                self._pending_update = false;
         }
 
         let element = div()
             .id(EDITOR_ELEMENT_ID)
             .key_context(CONTEXT)
             .when_some(self.accessibility.as_ref(), |this, accessibility| {
-                this.when_some(accessibility.role, |this, role| this.role(role))
+                this.role(accessibility.role)
                     .when_some(accessibility.label.clone(), |this, label| {
                         this.aria_label(label)
                     })
                     .when_some(accessibility.placeholder.clone(), |this, placeholder| {
                         this.aria_placeholder(placeholder)
-                    })
-                    .when_some(accessibility.accessibility_id.clone(), |this, id| {
-                        this.accessibility_id(id)
-                    })
-                    .when_some(accessibility.expanded, |this, expanded| {
-                        this.aria_expanded(expanded)
                     })
                     .when_some(exposed_text, |this, text| this.aria_value(text))
                     .when_some(text_runs, |this, runs| {
@@ -6170,8 +5927,6 @@ impl<M: InputModeKind> InputBaseState<M> {
                     .on_action(window.listener_for(&entity, InputBaseState::escape))
                     .on_action(window.listener_for(&entity, InputBaseState::paste))
                     .on_action(window.listener_for(&entity, InputBaseState::cut))
-                    .on_action(window.listener_for(&entity, InputBaseState::correct_spelling))
-                    .on_action(window.listener_for(&entity, InputBaseState::learn_spelling))
                     .on_action(window.listener_for(&entity, InputBaseState::undo))
                     .on_action(window.listener_for(&entity, InputBaseState::redo))
                     .when(self.is_multi_line(), |this| {
@@ -6217,18 +5972,8 @@ impl<M: InputModeKind> InputBaseState<M> {
                         .token_spans()
                         .iter()
                         .find(|span| span.range() == state.selected_range())
-                        .and_then(|span| {
-                            state.range_to_bounds(&span.range()).and_then(|bounds| {
-                                state.token_activation(
-                                    span.range().start,
-                                    bounds,
-                                    gpui::ClickEvent::Keyboard(gpui::KeyboardClickEvent {
-                                        bounds,
-                                        ..Default::default()
-                                    }),
-                                )
-                            })
-                        });
+                        .filter(|span| state.range_to_bounds(&span.range()).is_some())
+                        .and_then(|span| state.token_activation(span.range().start));
                     if let Some((listener, event)) = activation {
                         listener(&event, window, cx);
                     }
@@ -6358,25 +6103,21 @@ mod tests {
         assert_eq!(state.read_with(cx, |state, _| state.value()), "updated🦀");
         assert!(state.read_with(cx, |state, _| state.undo_manager.has_undos()));
         assert_eq!(changes.get(), 1);
-        for disabled in [false, true] {
-            cx.update(|window, cx| {
-                window.blur(cx);
-                state.update(cx, |state, cx| {
-                    state.set_disabled(disabled, cx);
-                    state.set_readonly(!disabled, cx);
-                    state.handle_accessibility_focus(window, cx);
-                    assert_eq!(state.focus_handle.is_focused(window), !disabled);
-                    let rejected = gpui::accesskit::ActionData::Value("rejected".into());
-                    state.handle_accessibility_set_value(Some(&rejected), window, cx);
-                });
+        cx.update(|window, cx| {
+            window.blur(cx);
+            state.update(cx, |state, cx| {
+                state.set_disabled(true, cx);
+                state.handle_accessibility_focus(window, cx);
+                assert!(!state.focus_handle.is_focused(window));
+                let rejected = gpui::accesskit::ActionData::Value("rejected".into());
+                state.handle_accessibility_set_value(Some(&rejected), window, cx);
             });
-            assert_eq!(state.read_with(cx, |state, _| state.value()), "updated🦀");
-            assert_eq!(changes.get(), 1);
-        }
+        });
+        assert_eq!(state.read_with(cx, |state, _| state.value()), "updated🦀");
+        assert_eq!(changes.get(), 1);
         cx.update(|window, cx| {
             state.update(cx, |state, cx| {
                 state.set_disabled(false, cx);
-                state.set_readonly(false, cx);
                 state.handle_accessibility_focus(window, cx);
             });
             window.draw(cx).clear(cx);
@@ -6391,32 +6132,6 @@ mod tests {
             });
         });
         assert_eq!(state.read_with(cx, |state, _| state.value()), "masked🦀");
-    }
-
-    #[gpui::test]
-    fn accessibility_projects_the_expanded_state(cx: &mut TestAppContext) {
-        cx.update(crate::init);
-        let (state, cx) =
-            cx.add_window_view(|window, cx| crate::input::InputState::new(window, cx));
-        for expanded in [Some(true), Some(false), None] {
-            cx.update(|window, cx| {
-                state.update(cx, |state, cx| {
-                    state.set_accessibility(
-                        InputAccessibility::new(Some(gpui::Role::ComboBox))
-                            .with_label(Some("Fruit".into()))
-                            .with_expanded(expanded),
-                    );
-                    cx.notify();
-                });
-                window.draw(cx).clear(cx);
-                let editor = crate::test_support::snapshots(window)
-                    .into_iter()
-                    .find(|node| node.role() == Some(gpui::Role::ComboBox))
-                    .expect("a combo box node");
-                assert_eq!(editor.label(), Some("Fruit"));
-                assert_eq!(editor.expanded(), expanded);
-            });
-        }
     }
 
     #[gpui::test]
@@ -6938,160 +6653,7 @@ mod tests {
         });
     }
 
-    #[gpui::test]
-    fn test_inline_token_hover_reports_presence_without_selecting(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        use gpui::{Bounds, point, px, size};
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("before @alice after"));
-        let bounds = Bounds::new(point(px(10.), px(20.)), size(px(100.), px(20.)));
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(
-                            7..13,
-                            InlineToken::new("a", "@alice"),
-                            window,
-                            cx,
-                        )
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default().on_token_hover(|_, _, _| {}),
-                    );
-                    state.set_selected_range(0..0, cx);
-                });
-            })
-            .unwrap();
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, _| {
-                    let (_, entered) = state
-                        .token_hover(7, bounds, true, None)
-                        .expect("hover enters an enabled token");
-                    assert!(entered.is_hovered());
-                    assert_eq!(entered.token().id().as_ref(), "a");
-                    assert_eq!(entered.range(), 7..13);
-                    assert_eq!(entered.bounds(), bounds);
-                    let (_, left) = state
-                        .token_hover(7, bounds, false, None)
-                        .expect("hover leaves the same token");
-                    assert!(!left.is_hovered());
-                    assert_eq!(state.selected_range(), 0..0, "hover never selects");
-                    assert!(state.token_hover(99, bounds, true, None).is_none());
-                });
-            })
-            .unwrap();
 
-        // Disabled tokens suppress hover, matching click; readonly allows it.
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, cx| {
-                    state.set_disabled(true, cx);
-                });
-            })
-            .unwrap();
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, _| {
-                    assert!(state.token_hover(7, bounds, true, None).is_none())
-                })
-            })
-            .unwrap();
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, cx| {
-                    state.set_disabled(false, cx);
-                    state.set_readonly(true, cx);
-                });
-            })
-            .unwrap();
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, _| {
-                    assert!(state.token_hover(7, bounds, true, None).is_some())
-                })
-            })
-            .unwrap();
-
-        // Without a hover listener there is no hover activation.
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, _| {
-                    state.set_token_presentation(InlineTokenPresentation::default());
-                });
-            })
-            .unwrap();
-        view.window_handle
-            .update(cx, |_, _, cx| {
-                view.input.update(cx, |state, _| {
-                    assert!(state.token_hover(7, bounds, true, None).is_none())
-                })
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn test_inline_token_hover_exit_delivered_when_token_removed(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("before @alice after"));
-        let events: Rc<RefCell<Vec<(SharedString, bool)>>> = Rc::new(RefCell::new(Vec::new()));
-        let sink = events.clone();
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(
-                            7..13,
-                            InlineToken::new("a", "@alice"),
-                            window,
-                            cx,
-                        )
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default()
-                            .token(|_, _, _| div().w(px(100.)).h(px(20.)))
-                            .on_token_hover(move |event, _, _| {
-                                sink.borrow_mut()
-                                    .push((event.token().id().clone(), event.is_hovered()));
-                            }),
-                    );
-                });
-            })
-            .unwrap();
-        let mut visual = VisualTestContext::from_window(view.window_handle.into(), cx);
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        let known_bounds = view.input.read_with(&visual, |state, _| {
-            state
-                .token_bounds
-                .get(&7)
-                .copied()
-                .expect("placed token bounds")
-        });
-        visual.simulate_mouse_move(known_bounds.center(), None, gpui::Modifiers::default());
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(events.borrow().as_slice(), &[("a".into(), true)]);
-
-        // Remove the token while the pointer is still over its stale row: the
-        // exit must fire even though the token element that owns the hover
-        // mask is gone.
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input
-                    .update(cx, |state, cx| state.set_value("no tokens", window, cx));
-            })
-            .unwrap();
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(
-            events.borrow().as_slice(),
-            &[("a".into(), true), ("a".into(), false)]
-        );
-    }
 
     #[gpui::test]
     fn test_inline_token_hover_bounds_stay_single_row_at_wrap_boundary(cx: &mut TestAppContext) {
@@ -7149,217 +6711,9 @@ mod tests {
         }
     }
 
-    #[gpui::test]
-    fn test_inline_token_hover_same_offset_replacement_exits_predecessor(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        use std::{cell::RefCell, rc::Rc};
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("@alice!"));
-        let events = Rc::new(RefCell::new(Vec::new()));
-        let sink = events.clone();
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(0..6, InlineToken::new("a", "@alice"), window, cx)
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default()
-                            .token(|_, _, _| div().w(px(100.)).h(px(20.)))
-                            .on_token_hover(move |event, _, _| {
-                                sink.borrow_mut()
-                                    .push((event.token().id().clone(), event.is_hovered()));
-                            }),
-                    );
-                });
-            })
-            .unwrap();
-        let mut visual = VisualTestContext::from_window(view.window_handle.into(), cx);
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        let bounds = view
-            .input
-            .read_with(&visual, |state, _| state.token_bounds[&0]);
-        visual.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(events.borrow().as_slice(), &[("a".into(), true)]);
 
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(0..6, InlineToken::new("b", "@alice"), window, cx)
-                        .unwrap();
-                });
-            })
-            .unwrap();
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        visual.simulate_mouse_move(
-            bounds.center() + gpui::point(px(1.), px(0.)),
-            None,
-            gpui::Modifiers::default(),
-        );
-        visual.run_until_parked();
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        assert_eq!(
-            events.borrow().as_slice(),
-            &[("a".into(), true), ("a".into(), false), ("b".into(), true)]
-        );
-        // Disabling keeps the token mounted; re-enabling must reset GPUI's
-        // retained hover state even with a stationary pointer.
-        view.input
-            .update(&mut visual, |state, cx| state.set_disabled(true, cx));
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        visual.run_until_parked();
-        assert_eq!(events.borrow().last(), Some(&("b".into(), false)));
-        view.input
-            .update(&mut visual, |state, cx| state.set_disabled(false, cx));
-        visual.update(|window, cx| window.draw(cx).clear(cx));
-        visual.run_until_parked();
-        visual.simulate_mouse_move(bounds.center(), None, gpui::Modifiers::default());
-        visual.run_until_parked();
-        assert_eq!(
-            events.borrow().as_slice(),
-            &[
-                ("a".into(), true),
-                ("a".into(), false),
-                ("b".into(), true),
-                ("b".into(), false),
-                ("b".into(), true)
-            ]
-        );
-        visual.simulate_mouse_move(
-            bounds.bottom_right() + gpui::point(px(10.), px(10.)),
-            None,
-            gpui::Modifiers::default(),
-        );
-        visual.run_until_parked();
-        assert_eq!(
-            events.borrow().as_slice(),
-            &[
-                ("a".into(), true),
-                ("a".into(), false),
-                ("b".into(), true),
-                ("b".into(), false),
-                ("b".into(), true),
-                ("b".into(), false)
-            ]
-        );
-    }
 
-    #[gpui::test]
-    fn test_inline_token_hover_older_exit_keeps_newer_snapshot(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        use gpui::{Bounds, point, px, size};
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("@a @b"));
-        let bounds = Bounds::new(point(px(10.), px(20.)), size(px(100.), px(20.)));
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(0..2, InlineToken::new("a", "@a"), window, cx)
-                        .unwrap();
-                    state
-                        .replace_range_with_token(3..5, InlineToken::new("b", "@b"), window, cx)
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default().on_token_hover(|_, _, _| {}),
-                    );
-                    // The pointer moves A -> B; GPUI dispatches B's enter
-                    // before A's exit.
-                    state
-                        .token_hover(0, bounds, true, None)
-                        .expect("hover enters A");
-                    state
-                        .token_hover(3, bounds, true, None)
-                        .expect("hover enters B");
-                    let (_, exit_a) = state.token_hover(0, bounds, false, None).expect("A exits");
-                    assert!(!exit_a.is_hovered());
-                    // B's snapshot must survive A's late exit.
-                    assert_eq!(
-                        state
-                            .hovered_token
-                            .as_ref()
-                            .expect("B still hovered")
-                            .span
-                            .token()
-                            .id()
-                            .as_ref(),
-                        "b"
-                    );
-                    // Removing B afterwards still produces B's reconciled exit.
-                    state.set_value("no tokens", window, cx);
-                    state.token_bounds.clear();
-                    let (listener, exit_b) = state.reconcile_token_hover().expect("B must exit");
-                    assert!(!exit_b.is_hovered());
-                    assert_eq!(exit_b.token().id().as_ref(), "b");
-                    drop(listener);
-                });
-            })
-            .unwrap();
-    }
 
-    #[gpui::test]
-    fn test_inline_token_hover_late_exit_matches_replaced_token(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("@a"));
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    let a = InlineToken::new("a", "@a");
-                    let b = InlineToken::new("b", "@a");
-                    state
-                        .replace_range_with_token(0..2, a.clone(), window, cx)
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default().on_token_hover(|_, _, _| {}),
-                    );
-                    let bounds = gpui::Bounds::default();
-                    state.token_hover(0, bounds, true, Some(&a)).unwrap();
-                    state
-                        .replace_range_with_token(0..2, b.clone(), window, cx)
-                        .unwrap();
-                    state.token_hover(0, bounds, true, Some(&b)).unwrap();
-                    let (_, exit_a) = state.token_hover(0, bounds, false, Some(&a)).unwrap();
-                    assert_eq!(exit_a.token().id().as_ref(), "a");
-                    assert_eq!(state.hovered_token.as_ref().unwrap().span.token(), &b);
-                    let (_, exit_b) = state.token_hover(0, bounds, false, Some(&b)).unwrap();
-                    assert_eq!(exit_b.token().id().as_ref(), "b");
-                    assert!(state.pending_token_hover_exits.is_empty());
-                });
-            })
-            .unwrap();
-    }
-
-    #[gpui::test]
-    fn test_inline_token_hover_exit_keeps_entry_utf16_after_edit(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        use gpui::EntityInputHandler as _;
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("🙂 @a"));
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(5..7, InlineToken::new("a", "@a"), window, cx)
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default().on_token_hover(|_, _, _| {}),
-                    );
-                    let bounds = gpui::Bounds::default();
-                    let (_, enter) = state.token_hover(5, bounds, true, None).unwrap();
-                    assert_eq!(enter.range_utf16(), (3, 5));
-                    state.replace_text_in_range(Some(0..2), "abcd", window, cx);
-                    assert_eq!(state.token_spans()[0].range(), 5..7);
-                    let (_, exit) = state.token_hover(5, bounds, false, None).unwrap();
-                    assert_eq!(exit.range_utf16(), (3, 5));
-                });
-            })
-            .unwrap();
-    }
 
     #[gpui::test]
     fn test_text_length_utf16(cx: &mut TestAppContext) {
@@ -7437,38 +6791,6 @@ mod tests {
             .unwrap();
     }
 
-    #[gpui::test]
-    fn test_inline_token_hover_callback_edit_preserves_both_exits(cx: &mut TestAppContext) {
-        use crate::input::{InlineToken, InlineTokenPresentation};
-        cx.update(crate::init);
-        let view = InputView::build(cx, |state| state.default_value("@a @b"));
-        view.window_handle
-            .update(cx, |_, window, cx| {
-                view.input.update(cx, |state, cx| {
-                    state
-                        .replace_range_with_token(0..2, InlineToken::new("a", "@a"), window, cx)
-                        .unwrap();
-                    state
-                        .replace_range_with_token(3..5, InlineToken::new("b", "@b"), window, cx)
-                        .unwrap();
-                    state.set_token_presentation(
-                        InlineTokenPresentation::default().on_token_hover(|_, _, _| {}),
-                    );
-                    let bounds = gpui::Bounds::default();
-                    state.token_hover(0, bounds, true, None).unwrap();
-                    state.token_hover(3, bounds, true, None).unwrap();
-                    // Model an edit in B's enter callback before A's queued exit.
-                    state.set_value("gone", window, cx);
-                    let (_, exit_a) = state.token_hover(0, bounds, false, None).unwrap();
-                    assert_eq!(exit_a.token().id().as_ref(), "a");
-                    let (_, exit_b) = state.reconcile_token_hover().unwrap();
-                    assert_eq!(exit_b.token().id().as_ref(), "b");
-                    assert!(state.token_hover(0, bounds, false, None).is_none());
-                    assert!(state.reconcile_token_hover().is_none());
-                });
-            })
-            .unwrap();
-    }
 
     #[gpui::test]
     fn test_inline_token_edit_history_and_validation(cx: &mut TestAppContext) {
@@ -8502,24 +7824,20 @@ mod tests {
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
         let calls = Rc::new(Cell::new(0usize));
-        let items = Rc::new(Cell::new(0usize));
         let menu_focus = cx.update(|_, cx| cx.focus_handle());
 
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
                 let calls2 = calls.clone();
-                let items2 = items.clone();
                 let menu_focus = menu_focus.clone();
-                state.on_context_menu(Rc::new(move |menu, _, _, window, cx| {
+                state.on_context_menu(Rc::new(move |_, _, window, cx| {
                     calls2.set(calls2.get() + 1);
-                    items2.set(menu.items.len());
                     menu_focus.focus(window, cx);
                 }));
                 state.handle_right_click_menu(point(px(0.), px(0.)), 0, None, window, cx);
             })
         });
         assert_eq!(calls.get(), 1);
-        assert_eq!(items.get(), 0);
         input.read_with(&cx, |state, _| {
             assert_eq!(
                 state
@@ -8566,7 +7884,7 @@ mod tests {
                 state.set_value("hello", window, cx);
                 let weak = cx.weak_entity();
                 let cursor = cursor.clone();
-                state.on_context_menu(Rc::new(move |_, _, _, _, cx| {
+                state.on_context_menu(Rc::new(move |_, _, _, cx| {
                     cursor.set(weak.upgrade().map(|input| input.read(cx).cursor()));
                 }));
                 state.handle_right_click_menu(point(px(0.), px(0.)), 2, None, window, cx);
@@ -8575,37 +7893,9 @@ mod tests {
         assert_eq!(cursor.get(), Some(2));
     }
 
-    #[gpui::test]
-    fn context_menu_handler_can_read_the_offset_under_the_pointer(cx: &mut TestAppContext) {
-        use std::{cell::Cell, rc::Rc};
-        cx.update(crate::init);
-        let input_view = InputView::new(cx);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-        let seen = Rc::new(Cell::new(None));
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_value("hello world", window, cx);
-                assert_eq!(state.context_menu_offset(), None);
-                state.select_all(window, cx);
-                let weak = cx.weak_entity();
-                let seen = seen.clone();
-                state.on_context_menu(Rc::new(move |_, _, _, _, cx| {
-                    seen.set(weak.upgrade().map(|input| {
-                        let input = input.read(cx);
-                        (input.cursor(), input.context_menu_offset())
-                    }));
-                }));
-                // A right-click inside the selection keeps the cursor at its end.
-                state.handle_right_click_menu(point(px(0.), px(0.)), 2, None, window, cx);
-            })
-        });
-        assert_eq!(seen.get(), Some((11, Some(2))));
-    }
 
     #[gpui::test]
-    fn test_readonly_rejects_user_edits_only(cx: &mut TestAppContext) {
+    fn test_disabled_rejects_user_edits_only(cx: &mut TestAppContext) {
         let input_view = InputView::new(cx);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
@@ -8613,7 +7903,7 @@ mod tests {
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
                 state.set_value("hello", window, cx);
-                state.set_readonly(true, cx);
+                state.set_disabled(true, cx);
             });
         });
 
@@ -8634,7 +7924,7 @@ mod tests {
             input.read_with(cx, |state, _| assert_eq!(state.value(), "hello"));
         });
 
-        // The programmatic APIs are not limited by the readonly mode.
+        // The programmatic APIs are not limited by the disabled mode.
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
                 state.insert(" world", window, cx);
@@ -8645,11 +7935,11 @@ mod tests {
             input.read_with(cx, |state, _| assert_eq!(state.value(), "changed"));
         });
 
-        // And the user can edit again after leaving the readonly mode.
+        // And the user can edit again after leaving the disabled mode.
         // The caret is at the start, because `set_value` has reset the selection.
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
-                state.set_readonly(false, cx);
+                state.set_disabled(false, cx);
                 state.replace_text_in_range(None, "!", window, cx);
             });
         });
@@ -8723,42 +8013,6 @@ mod tests {
         });
     }
 
-    /// Regression test: changing the auto-grow limits keeps the rows fitted to
-    /// the text. `set_auto_grow` used to start over at `min_rows`, and the rows
-    /// were counted again only on the next edit or wrap width change.
-    #[gpui::test]
-    fn test_set_auto_grow_keeps_rows_fitted(cx: &mut TestAppContext) {
-        let mut input = None;
-        let window = cx.open_window(size(px(720.), px(400.)), |window, cx| {
-            cx.set_global(Theme::default());
-            super::super::init(cx);
-            let state = cx.new(|cx| crate::input::TextareaState::new(window, cx).auto_grow(1, 10));
-            input = Some(state.clone());
-            TestRoot(state)
-        });
-        let mut cx = VisualTestContext::from_window(window.into(), cx);
-        let input = input.unwrap();
-
-        let text: String = (1..=8)
-            .map(|i| format!("line {i}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| state.set_value(text, window, cx));
-        });
-        cx.run_until_parked();
-        cx.update(|_, cx| input.read_with(cx, |state, _| assert_eq!(state.mode.rows(), 8)));
-
-        // A larger maximum keeps all eight rows.
-        cx.update(|_, cx| input.update(cx, |state, cx| state.set_auto_grow(1, 12, cx)));
-        cx.run_until_parked();
-        cx.update(|_, cx| input.read_with(cx, |state, _| assert_eq!(state.mode.rows(), 8)));
-
-        // A smaller maximum caps them.
-        cx.update(|_, cx| input.update(cx, |state, cx| state.set_auto_grow(1, 4, cx)));
-        cx.run_until_parked();
-        cx.update(|_, cx| input.read_with(cx, |state, _| assert_eq!(state.mode.rows(), 4)));
-    }
 
     /// Regression test: `scroll_to` at end-of-buffer must produce a deferred
     /// scroll target within the safe scroll range, so the painted frame
@@ -8771,10 +8025,8 @@ mod tests {
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
 
-        // JetBrains-style: 1 trailing empty row + 1-line cursor surrounding.
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
-                state.set_scroll_beyond_last_line(Some(1), window, cx);
                 state.set_cursor_surrounding_lines(Some(1), window, cx);
                 let text: String = (1..=50)
                     .map(|i| format!("line {i}"))
@@ -9113,182 +8365,12 @@ mod tests {
         });
     }
 
-    #[gpui::test]
-    fn test_undo_group_makes_a_replace_and_typing_one_step(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
 
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_value("hello world", window, cx);
-                state.set_selected_range(0..5, cx);
-                state.begin_undo_group();
-                state.replace_text_in_range(None, "", window, cx);
-                state.replace_text_in_range(None, "X", window, cx);
-                state.replace_text_in_range(None, "Y", window, cx);
-                state.end_undo_group();
-                assert_eq!(state.value(), "XY world");
 
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "hello world");
-                assert_eq!(state.selected_range(), 0..5);
 
-                state.redo(&Redo, window, cx);
-                assert_eq!(state.value(), "XY world");
-                assert_eq!(state.selected_range(), 2..2);
-            });
-        });
-    }
 
-    #[gpui::test]
-    fn test_undo_group_survives_cursor_moves(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
 
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_value("ab", window, cx);
-                state.set_selected_range(2..2, cx);
-                state.begin_undo_group();
-                state.replace_text_in_range(None, "1", window, cx);
-                state.left(&MoveLeft, window, cx);
-                state.replace_text_in_range(None, "2", window, cx);
-                state.end_undo_group();
-                assert_eq!(state.value(), "ab21");
 
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "ab");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_group_holds_ime_composition(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.begin_undo_group();
-                state.replace_text_in_range(None, "a ", window, cx);
-                state.replace_and_mark_text_in_range(None, "n", None, window, cx);
-                state.replace_and_mark_text_in_range(None, "ni", None, window, cx);
-                state.replace_and_mark_text_in_range(None, "你", None, window, cx);
-                state.unmark_text(window, cx);
-                state.replace_text_in_range(None, " b", window, cx);
-                state.end_undo_group();
-                assert_eq!(state.value(), "a 你 b");
-
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_group_survives_an_unmark_without_a_composition(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.begin_undo_group();
-                state.replace_text_in_range(None, "a", window, cx);
-                // platforms send this on focus changes and input source switches
-                state.unmark_text(window, cx);
-                state.replace_text_in_range(None, "b", window, cx);
-                state.end_undo_group();
-                assert_eq!(state.value(), "ab");
-
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_groups_nest_and_only_the_outermost_makes_the_step(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.begin_undo_group();
-                state.begin_undo_group();
-                state.insert("one", window, cx);
-                state.end_undo_group();
-                state.insert(" two", window, cx);
-                state.end_undo_group();
-                assert_eq!(state.value(), "one two");
-
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_closes_an_open_group_and_a_late_end_does_nothing(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.begin_undo_group();
-                state.insert("a", window, cx);
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-
-                state.end_undo_group();
-                state.insert("b", window, cx);
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-                assert!(!state.undo_manager.has_open_transaction());
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_an_empty_undo_group_leaves_no_step(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state);
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|_window, cx| {
-            input.update(cx, |state, _cx| {
-                state.begin_undo_group();
-                state.end_undo_group();
-
-                assert!(!state.undo_manager.has_undos());
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn test_undo_manager_group_interval_splits_typing(cx: &mut TestAppContext) {
-        let input_view = InputView::build(cx, |state| state.undo_group_interval(Duration::ZERO));
-        let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
-        let input = input_view.input;
-
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.replace_text_in_range(None, "a", window, cx);
-                state.replace_text_in_range(None, "b", window, cx);
-                assert_eq!(state.value(), "ab");
-
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "a");
-                state.undo(&Undo, window, cx);
-                assert_eq!(state.value(), "");
-            });
-        });
-    }
 
     #[gpui::test]
     fn test_undo_manager_cursor_movement_splits_typing(cx: &mut TestAppContext) {
@@ -10019,13 +9101,14 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_readonly_textarea_does_not_record_programmatic_edits(cx: &mut TestAppContext) {
-        let input_view = InputView::build_textarea(cx, |state| state.readonly(true));
+    fn test_disabled_textarea_does_not_record_programmatic_edits(cx: &mut TestAppContext) {
+        let input_view = InputView::build_textarea(cx, |state| state);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
 
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
+                state.set_disabled(true, cx);
                 state.set_value("first\nold", window, cx);
                 state.set_selected_range(6..9, cx);
                 state.replace("new", window, cx);
@@ -10055,10 +9138,8 @@ mod tests {
                 assert_eq!(state.value(), "original one");
                 assert!(state.undo_manager.has_undos());
 
-                state.set_readonly(true, cx);
-                assert!(!state.undo_manager.has_undos());
                 state.set_disabled(true, cx);
-                state.set_readonly(false, cx);
+                assert!(!state.undo_manager.has_undos());
                 state.insert(" disabled", window, cx);
                 assert_eq!(state.value(), "original one disabled");
                 assert!(!state.undo_manager.has_undos());
@@ -10555,10 +9636,6 @@ mod tests {
         struct RecordingHighlighter(Rc<RefCell<Vec<Vec<String>>>>);
 
         impl InputHighlighter for RecordingHighlighter {
-            fn language(&self) -> SharedString {
-                "recording".into()
-            }
-
             fn update(
                 &mut self,
                 _: Option<InputEdit>,
@@ -10644,9 +9721,6 @@ mod tests {
         }
 
         impl InputHighlighter for CountingHighlighter {
-            fn language(&self) -> SharedString {
-                "counting".into()
-            }
             fn update(
                 &mut self,
                 _: Option<InputEdit>,
@@ -11487,7 +10561,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_undo_manager_composition_resumes_after_readonly(cx: &mut TestAppContext) {
+    fn test_undo_manager_composition_resumes_after_disabled(cx: &mut TestAppContext) {
         let input_view = InputView::build(cx, |state| state);
         let mut cx = VisualTestContext::from_window(input_view.window_handle.into(), cx);
         let input = input_view.input;
@@ -11496,8 +10570,8 @@ mod tests {
             input.update(cx, |state, cx| {
                 state.set_value("a", window, cx);
                 state.replace_and_mark_text_in_range(None, "s", None, window, cx);
-                state.set_readonly(true, cx);
-                state.set_readonly(false, cx);
+                state.set_disabled(true, cx);
+                state.set_disabled(false, cx);
                 state.replace_and_mark_text_in_range(None, "sh", None, window, cx);
                 state.replace_text_in_range(None, "是", window, cx);
                 assert_eq!(state.value(), "a是");
@@ -11773,75 +10847,6 @@ mod tests {
         });
     }
 
-    #[gpui::test]
-    fn initial_folds_apply_once_as_candidates_arrive(cx: &mut TestAppContext) {
-        use crate::input::FoldRange;
-
-        let view = InputView::<EditorMode>::new(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        cx.update(|window, cx| {
-            view.input.update(cx, |state, cx| {
-                state.set_value("a\nb\nc\nd\ne\nf\ng\nh\ni\nj", window, cx);
-                let outer = FoldRange::new(0, 5);
-                let nested = FoldRange::new(2, 4);
-                let sibling = FoldRange::new(6, 9);
-                state.apply_highlighter_fold_candidates(vec![outer, nested], cx);
-                assert!(state.set_folded(0, true, cx));
-                state.set_initial_folded_lines([2, 2, 6, usize::MAX], cx);
-                assert_eq!(state.display_map.folded_ranges(), &[outer, nested]);
-
-                assert!(state.set_folded(2, false, cx));
-                state.apply_highlighter_fold_candidates(vec![outer, nested, sibling], cx);
-                assert_eq!(state.display_map.folded_ranges(), &[outer, sibling]);
-                assert!(state.display_map.is_buffer_line_hidden(7));
-            });
-        });
-    }
-
-    #[gpui::test]
-    fn initial_folds_can_be_replaced_or_cancelled_before_parsing(cx: &mut TestAppContext) {
-        use crate::input::FoldRange;
-
-        let view = InputView::<EditorMode>::new(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        cx.update(|window, cx| {
-            view.input.update(cx, |state, cx| {
-                let first = FoldRange::new(0, 3);
-                let second = FoldRange::new(4, 7);
-                state.set_value("a\nb\nc\nd\ne\nf\ng\nh", window, cx);
-                state.set_initial_folded_lines([0], cx);
-                state.set_initial_folded_lines([4], cx);
-                state.apply_highlighter_fold_candidates(vec![first, second], cx);
-                assert_eq!(state.display_map.folded_ranges(), &[second]);
-
-                state.apply_highlighter_fold_candidates(vec![], cx);
-                state.set_initial_folded_lines([0], cx);
-                state.unfold_all(cx);
-                state.apply_highlighter_fold_candidates(vec![first], cx);
-                assert!(state.display_map.folded_ranges().is_empty());
-
-                state.apply_highlighter_fold_candidates(vec![], cx);
-                state.set_initial_folded_lines([0], cx);
-                state.set_value("w\nx\ny\nz", window, cx);
-                state.apply_highlighter_fold_candidates(vec![first], cx);
-                assert!(state.display_map.folded_ranges().is_empty());
-
-                state.apply_highlighter_fold_candidates(vec![], cx);
-                state.set_initial_folded_lines([0], cx);
-                state.insert("new\n", window, cx);
-                state.apply_highlighter_fold_candidates(vec![first], cx);
-                assert!(state.display_map.folded_ranges().is_empty());
-
-                state.apply_highlighter_fold_candidates(vec![], cx);
-                state.set_initial_folded_lines([0], cx);
-                state.set_folding(false, window, cx);
-                state.set_initial_folded_lines([0], cx);
-                state.set_folding(true, window, cx);
-                state.apply_highlighter_fold_candidates(vec![first], cx);
-                assert!(state.display_map.folded_ranges().is_empty());
-            });
-        });
-    }
 
     /// fold_all, fold_at_level and unfold_all change only the folded set; the
     /// candidates stay. A level counts the candidates that contain a range.
@@ -15207,55 +14212,8 @@ mod tests {
         assert_cursors(&mut cx, &input, "|1\n|2\n|3");
     }
 
-    #[gpui::test]
-    fn test_tab_inserts_literal_when_indent_with_tab_is_off(cx: &mut TestAppContext) {
-        let view = multi_line(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        let input = view.input;
 
-        setup_cursors(&mut cx, &input, "|abc");
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_indent_with_tab(false, cx);
-                state.indent_inline(&IndentInline, window, cx);
-            });
-        });
-        assert_cursors(&mut cx, &input, "\t|abc");
-    }
 
-    #[gpui::test]
-    fn test_literal_tab_inserts_at_every_cursor(cx: &mut TestAppContext) {
-        let view = multi_line(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        let input = view.input;
-
-        setup_cursors(&mut cx, &input, "|1\n|2");
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_indent_with_tab(false, cx);
-                state.indent_inline(&IndentInline, window, cx);
-            });
-        });
-        // As when indenting, no cursor is dropped and each gets the tab.
-        assert_cursors(&mut cx, &input, "\t|1\n\t|2");
-    }
-
-    #[gpui::test]
-    fn test_literal_tab_leaves_a_readonly_input_alone(cx: &mut TestAppContext) {
-        let view = multi_line(cx);
-        let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
-        let input = view.input;
-
-        setup_cursors(&mut cx, &input, "|1\n|2");
-        cx.update(|window, cx| {
-            input.update(cx, |state, cx| {
-                state.set_indent_with_tab(false, cx);
-                state.set_readonly(true, cx);
-                state.indent_inline(&IndentInline, window, cx);
-            });
-        });
-        assert_cursors(&mut cx, &input, "|1\n|2");
-    }
 
     #[gpui::test]
     fn test_multi_cursor_indent_then_outdent_roundtrips(cx: &mut TestAppContext) {
@@ -15314,7 +14272,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn test_readonly_multi_cursor_commands_leave_state_unchanged(cx: &mut TestAppContext) {
+    fn test_disabled_multi_cursor_commands_leave_state_unchanged(cx: &mut TestAppContext) {
         let view = multi_line(cx);
         let mut cx = VisualTestContext::from_window(view.window_handle.into(), cx);
         let input = view.input;
@@ -15323,7 +14281,7 @@ mod tests {
         cx.update(|window, cx| {
             input.update(cx, |state, cx| {
                 let before: Vec<_> = state.selections.iter().copied().collect();
-                state.set_readonly(true, cx);
+                state.set_disabled(true, cx);
                 state.backspace(&Backspace, window, cx);
                 state.indent_inline(&IndentInline, window, cx);
 
@@ -16001,28 +14959,29 @@ mod tests {
     #[gpui::test]
     fn escape_propagates_to_dialog_when_input_is_empty(cx: &mut TestAppContext) {
         use crate::{
-            dialog::{Dialog, DialogHandle},
+            dialog::{Dialog, tests::Shown},
             input::InputState,
         };
 
         struct Harness {
             focus: FocusHandle,
-            handle: DialogHandle,
+            handle: Shown,
             input: Entity<InputState>,
         }
 
         impl Render for Harness {
             fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-                Dialog::new(cx)
-                    .handle(self.handle.clone())
-                    .focus_handle(self.focus.clone())
-                    .popup(self.input.clone())
+                div().children(self.handle.show(
+                    Dialog::new(cx)
+                        .focus_handle(self.focus.clone())
+                        .popup(self.input.clone()),
+                ))
             }
         }
 
         cx.update(crate::init);
 
-        let handle = DialogHandle::new(false);
+        let handle = Shown::new(false);
         let (view, vcx) = cx.add_window_view({
             let handle = handle.clone();
             move |window, cx| Harness {
@@ -16038,7 +14997,7 @@ mod tests {
         let input = view.read_with(vcx, |view, _| view.input.clone());
         let open_and_focus_input = |cx: &mut VisualTestContext| {
             cx.update(|window, cx| {
-                handle.open(window, cx);
+                handle.open(window);
                 window.draw(cx).clear(cx);
                 input.update(cx, |state, cx| state.focus(window, cx));
                 window.draw(cx).clear(cx);
@@ -16377,12 +15336,6 @@ impl InputBaseState<crate::input::InputMode> {
         self.pattern = Some(pattern);
         self
     }
-
-    /// Set true to show spinner at the input right.
-    pub fn set_loading(&mut self, loading: bool, _: &mut Window, cx: &mut Context<Self>) {
-        self.loading = loading;
-        cx.notify();
-    }
 }
 
 /// Methods shared by the two multi-line modes, and reachable on neither a
@@ -16395,6 +15348,7 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
     /// [`crate::ScrollBounce::enabled_by_default`]: on for
     /// macOS, off elsewhere. Under reduced motion the text stops at its ends
     /// without stretching.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn scroll_bounce(mut self, scroll_bounce: bool) -> Self {
         self.scroll_bounce = scroll_bounce;
         self
@@ -16403,6 +15357,7 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
     /// Update whether the text stretches past its ends, see
     /// [`InputBaseState::scroll_bounce`]. Turning it off drops a stretch in
     /// progress.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_scroll_bounce(&mut self, scroll_bounce: bool, cx: &mut Context<Self>) {
         if self.scroll_bounce != scroll_bounce {
             self.scroll_bounce = scroll_bounce;
@@ -16411,43 +15366,10 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
         }
     }
 
-    /// See [`InputBaseState::scrollbar_placement`].
-    pub fn set_scrollbar_placement(
-        &mut self,
-        placement: ScrollbarPlacement,
-        cx: &mut Context<Self>,
-    ) {
-        self.scrollbar_placement = placement;
-        cx.notify();
-    }
-
-    /// The side of the gutter with the line numbers and fold icons, default is
-    /// [`Side::Left`].
-    ///
-    /// [`Side::Right`] is for the left pane of a side-by-side diff, so that both
-    /// gutters face the center and corresponding line numbers sit next to each
-    /// other. On the right, the gutter is mirrored: its columns keep their order
-    /// from the text outward, see [`InputBaseState::gutter_order`], and the
-    /// line numbers are aligned toward the text. A vertical scrollbar on the
-    /// same side stays outermost.
-    pub fn gutter_side(mut self, side: Side) -> Self {
-        self.gutter_side = side;
-        self
-    }
-
     /// See [`InputBaseState::gutter_side`].
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_gutter_side(&mut self, side: Side, cx: &mut Context<Self>) {
         self.gutter_side = side;
-        cx.notify();
-    }
-
-    /// See [`InputBaseState::gutter_order`].
-    pub fn set_gutter_order(
-        &mut self,
-        columns: impl IntoIterator<Item = GutterColumn>,
-        cx: &mut Context<Self>,
-    ) {
-        self.gutter_order = GutterColumn::order(columns);
         cx.notify();
     }
 
@@ -16480,30 +15402,33 @@ impl<M: crate::input::MultiLineMode> InputBaseState<M> {
         cx.notify();
     }
 
-    /// See [`Self::indent_with_tab`].
-    pub fn set_indent_with_tab(&mut self, indent_with_tab: bool, cx: &mut Context<Self>) {
-        if self.indent_with_tab != indent_with_tab {
-            self.indent_with_tab = indent_with_tab;
-            cx.notify();
-        }
-    }
-
     /// Set how soft-wrapped continuation lines are indented, default is [`WrappingIndent::Same`]
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn wrapping_indent(mut self, wrapping_indent: WrappingIndent) -> Self {
         self.wrapping_indent = wrapping_indent;
         self
     }
 
-    /// Update how soft-wrapped continuation lines are indented.
-    pub fn set_wrapping_indent(
+    /// See [`InputBaseState::gutter_order`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_gutter_order(
         &mut self,
-        wrapping_indent: WrappingIndent,
-        _: &mut Window,
+        columns: impl IntoIterator<Item = GutterColumn>,
         cx: &mut Context<Self>,
     ) {
-        self.wrapping_indent = wrapping_indent;
-        self.display_map.set_wrapping_indent(wrapping_indent, cx);
+        self.gutter_order = GutterColumn::order(columns);
+        cx.notify();
+    }
+
+    /// See [`InputBaseState::scrollbar_placement`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_scrollbar_placement(
+        &mut self,
+        placement: ScrollbarPlacement,
+        cx: &mut Context<Self>,
+    ) {
+        self.scrollbar_placement = placement;
         cx.notify();
     }
 }
@@ -16516,12 +15441,6 @@ impl InputBaseState<crate::input::TextareaMode> {
     /// default plain-text layout needs no adjustment here.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::new_in_mode(window, cx)
-    }
-
-    pub fn set_auto_grow(&mut self, min_rows: usize, max_rows: usize, cx: &mut Context<Self>) {
-        self.mode = LayoutMode::auto_grow(min_rows, max_rows.max(min_rows));
-        self.mode.update_auto_grow(&self.display_map);
-        cx.notify();
     }
 
     /// Set the number of rows for the multi-line Textarea.
@@ -16546,22 +15465,6 @@ impl InputBaseState<crate::input::TextareaMode> {
             }
         }
         self
-    }
-
-    pub fn set_rows(&mut self, rows: usize, cx: &mut Context<Self>) {
-        match &mut self.mode {
-            LayoutMode::PlainText { rows: value, .. }
-            | LayoutMode::CodeEditor { rows: value, .. } => *value = rows,
-            LayoutMode::AutoGrow {
-                rows: value,
-                max_rows,
-                ..
-            } => {
-                *value = rows;
-                *max_rows = rows;
-            }
-        }
-        cx.notify();
     }
 
     /// Grow with the content from `min_rows` through `max_rows`.
@@ -16606,6 +15509,7 @@ impl InputBaseState<crate::input::EditorMode> {
     }
 
     /// The current language name, e.g. `"rust"`.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn language_name(&self) -> SharedString {
         match &self.mode {
             LayoutMode::CodeEditor { language, .. } => language.name(),
@@ -16616,6 +15520,7 @@ impl InputBaseState<crate::input::EditorMode> {
     /// Set enable/disable code folding.
     ///
     /// Default: true
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn folding(mut self, folding: bool) -> Self {
         if let LayoutMode::CodeEditor { folding: f, .. } = &mut self.mode {
@@ -16627,6 +15532,7 @@ impl InputBaseState<crate::input::EditorMode> {
     /// Set code folding at runtime.
     ///
     /// When disabling, all existing folds are cleared.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_folding(&mut self, folding: bool, _: &mut Window, cx: &mut Context<Self>) {
         if let LayoutMode::CodeEditor { folding: f, .. } = &mut self.mode {
             *f = folding;
@@ -16635,27 +15541,6 @@ impl InputBaseState<crate::input::EditorMode> {
             self.display_map.clear_folds();
         }
         cx.notify();
-    }
-
-    /// Fold the candidates starting on these zero-based buffer lines once they are available.
-    ///
-    /// Call after loading the document with [`Self::set_value`]. Known candidates
-    /// fold immediately. Each remaining request is consumed when its candidate
-    /// arrives, so a later parse respects manual unfolding. Calling again replaces
-    /// the outstanding requests and preserves existing folds. Out-of-bounds lines
-    /// are ignored. Editing or replacing the text, disabling folding, or issuing
-    /// a bulk folding command cancels outstanding requests.
-    pub fn set_initial_folded_lines(
-        &mut self,
-        lines: impl IntoIterator<Item = usize>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.mode.is_folding() {
-            let line_count = self.text.lines_len();
-            self.display_map
-                .set_initial_folded_lines(lines.into_iter().filter(|line| *line < line_count));
-            cx.notify();
-        }
     }
 
     /// Fold or unfold the fold candidate that starts at `start_line`
@@ -16697,6 +15582,7 @@ impl InputBaseState<crate::input::EditorMode> {
     /// Fold the candidates at one nesting level and unfold all others, as
     /// Zed's `editor::FoldAtLevel`. Level 1 is a candidate that no other
     /// candidate contains; level 2 is one inside a level-1 candidate, and so on.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn fold_at_level(&mut self, level: usize, cx: &mut Context<Self>) {
         if !self.mode.is_folding() {
             return;
@@ -16785,6 +15671,7 @@ impl InputBaseState<crate::input::EditorMode> {
     }
 
     /// Set line number.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_line_number(&mut self, line_number: bool, _: &mut Window, cx: &mut Context<Self>) {
         if let LayoutMode::CodeEditor { line_number: l, .. } = &mut self.mode {
             if *l == line_number {
@@ -16798,6 +15685,7 @@ impl InputBaseState<crate::input::EditorMode> {
     /// Set enable/disable showing the active line only while focused.
     ///
     /// Default: false
+    #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     pub fn active_line_only_when_focused(mut self, active_line_only_when_focused: bool) -> Self {
         if let LayoutMode::CodeEditor {
@@ -16811,6 +15699,7 @@ impl InputBaseState<crate::input::EditorMode> {
     }
 
     /// Set showing the active line only while focused.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_active_line_only_when_focused(
         &mut self,
         active_line_only_when_focused: bool,
@@ -16830,18 +15719,8 @@ impl InputBaseState<crate::input::EditorMode> {
         cx.notify();
     }
 
-    /// Set enable/disable automatic closing brackets and quotes.
-    ///
-    /// When enabled, typing an opener from [`LanguageConfig::auto_closing_pairs`](crate::input::language_config::LanguageConfig::auto_closing_pairs) inserts the
-    /// matching closer and places the cursor inside. Typing a closer that is
-    /// already present just moves past it. Default: true
-    #[doc(hidden)]
-    pub fn auto_close(mut self, auto_close: bool) -> Self {
-        self.mode.set_auto_close(auto_close);
-        self
-    }
-
     /// Set automatic closing brackets and quotes at runtime.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_auto_close(&mut self, auto_close: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.mode.set_auto_close(auto_close);
         cx.notify();
@@ -16877,6 +15756,7 @@ impl InputBaseState<crate::input::EditorMode> {
     }
 
     /// Set smart indent on Enter at runtime.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn set_smart_indent(&mut self, smart_indent: bool, _: &mut Window, cx: &mut Context<Self>) {
         self.mode.set_smart_indent(smart_indent);
         cx.notify();

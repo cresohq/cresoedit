@@ -1,10 +1,9 @@
 use crate::common;
 use gpui_component::{
-    Disableable, TitleBar,
+    Disableable,
     button::Button,
     input::{Input, InputState, Textarea, TextareaState},
     popover::Popover,
-    progress::ProgressCircle,
 };
 use gpui_kit::test::{TestQueryExt, TestSupportExt, TestWindowExt};
 use gpui_kit::{AppContext, Context, Entity, TestAppContext, Window, div, prelude::*, px, size};
@@ -176,115 +175,6 @@ fn button_reports_accessibility_name_without_claiming_visible_text(cx: &mut Test
     cx.update_window(handle.into(), |_, window, cx| {
         window.draw(cx).clear(cx);
         assert_eq!(window.find("save").label(), Some("Save this document"));
-    })
-    .unwrap();
-}
-
-struct ScrollFocus {
-    focus: gpui_kit::FocusHandle,
-}
-impl Render for ScrollFocus {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use gpui_component::scroll::ScrollableElement as _;
-        div()
-            .id("original")
-            .test_support()
-            .size(px(100.))
-            .overflow_y_scrollbar()
-            .id("scroll")
-            .track_focus(&self.focus)
-    }
-}
-#[gpui_kit::test]
-fn scrollable_elements_forward_observed_focus_binding(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
-    let (handle, handle_content) = common::open_window(cx, None, |_, cx| {
-        cx.new(|cx| ScrollFocus {
-            focus: cx.focus_handle(),
-        })
-    });
-    let focus =
-        common::update_content(handle, &handle_content, cx, |view, _, _| view.focus.clone())
-            .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
-        let content = (gpui_kit::ElementId::from("scroll"), "content");
-        window.render_frame(cx);
-        assert_eq!(
-            window.within("scroll").find(content.clone()).focused(),
-            Some(false)
-        );
-        window.focus(&focus, cx);
-        window.render_frame(cx);
-        assert_eq!(
-            window.within("scroll").find(content.clone()).focused(),
-            Some(true)
-        );
-        window.blur(cx);
-        window.render_frame(cx);
-        assert_eq!(window.within("scroll").find(content).focused(), Some(false));
-    })
-    .unwrap();
-}
-
-struct WindowWithTitleBar;
-impl Render for WindowWithTitleBar {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(TitleBar::new().child("Library"))
-    }
-}
-
-#[gpui_kit::test]
-fn title_bar_and_window_controls_are_observable(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
-    let (handle, _) = common::open_window(cx, Some(size(px(600.), px(400.))), |_, cx| {
-        cx.new(|_| WindowWithTitleBar)
-    });
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.draw(cx).clear(cx);
-        assert!(window.find("title-bar").visible());
-        // Windows draws the caption buttons in the title bar. macOS
-        // leaves them to the system, and so does Linux under the server-side
-        // decorations of the test window.
-        #[cfg(target_os = "windows")]
-        {
-            let controls = window.find("window-controls");
-            for id in ["minimize", "maximize", "close"] {
-                let button = window.within("window-controls").find(id);
-                assert!(button.visible(), "{id} should be visible");
-                assert!(controls.bounds().contains(&button.bounds().center()));
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            assert!(window.try_find("window-controls").is_some());
-            assert!(window.try_find("close").is_none());
-        }
-    })
-    .unwrap();
-}
-
-struct NamedProgress;
-
-impl Render for NamedProgress {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(240.)).flex().flex_col().gap_4().child(
-            ProgressCircle::new("sync")
-                .loading(true)
-                .accessibility_label("Syncing library"),
-        )
-    }
-}
-
-#[gpui_kit::test]
-fn a_progress_circle_is_observable(cx: &mut TestAppContext) {
-    cx.update(gpui_component::init);
-    let (handle, _) = common::open_window(cx, None, |_, cx| cx.new(|_| NamedProgress));
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.draw(cx).clear(cx);
-        let progress = window.find("sync");
-        assert_eq!(progress.role(), Some(gpui_kit::Role::ProgressIndicator));
-        assert_eq!(progress.label(), Some("Syncing library"));
-        assert!(progress.visible());
     })
     .unwrap();
 }

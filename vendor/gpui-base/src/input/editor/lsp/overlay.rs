@@ -85,6 +85,7 @@ impl InputBaseState<EditorMode> {
         cx.notify();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn present_code_actions(&mut self, items: Vec<CodeActionItem>, cx: &mut Context<Self>) {
         self.extras.context_menu_content.code_action.items = items;
         self.extras.context_menu_content.code_action.open = !self
@@ -97,6 +98,7 @@ impl InputBaseState<EditorMode> {
         cx.notify();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn present_hover(
         &mut self,
         symbol_range: Range<usize>,
@@ -111,6 +113,7 @@ impl InputBaseState<EditorMode> {
         cx.notify();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn present_diagnostic(
         &mut self,
         diagnostic: crate::input::DiagnosticEntry,
@@ -120,12 +123,14 @@ impl InputBaseState<EditorMode> {
         cx.notify();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn clear_diagnostic_popover(&mut self, cx: &mut Context<Self>) {
         if self.diagnostic_popover.take().is_some() {
             cx.notify();
         }
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn route_overlay_action(
         &mut self,
         action: Box<dyn gpui::Action>,
@@ -148,6 +153,7 @@ impl InputBaseState<EditorMode> {
         self.overlay_action_handler = Some(Rc::new(handler));
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     pub fn has_overlay_action_handler(&self) -> bool {
         self.overlay_action_handler.is_some()
     }

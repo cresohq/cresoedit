@@ -9,9 +9,7 @@ use std::time::Duration;
 #[derive(IntoElement)]
 pub struct Spinner {
     size: Size,
-    icon: Icon,
     speed: Duration,
-    easing: Box<dyn Fn(f32) -> f32>,
     color: Option<Hsla>,
 }
 
@@ -21,31 +19,13 @@ impl Spinner {
         Self {
             size: Size::Medium,
             speed: Duration::from_secs_f64(0.8),
-            easing: Box::new(ease_in_out),
-            icon: Icon::new(IconName::Loader),
             color: None,
         }
-    }
-
-    /// Set specified icon for the spinner.
-    ///
-    /// Default is [`IconName::Loader`].
-    ///
-    /// Please ensure the icon used is suitable for a loading spinner.
-    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
-        self.icon = icon.into();
-        self
     }
 
     /// Set the icon color.
     pub fn color(mut self, color: Hsla) -> Self {
         self.color = Some(color);
-        self
-    }
-
-    /// Set the easing function.
-    pub fn ease(mut self, easing: impl Fn(f32) -> f32 + 'static) -> Self {
-        self.easing = Box::new(easing);
         self
     }
 }
@@ -61,17 +41,13 @@ impl RenderOnce for Spinner {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         div()
             .child(
-                self.icon
+                Icon::new(IconName::Loader)
                     .with_size(self.size)
                     .when_some(self.color, |this, color| this.text_color(color))
                     .with_animation(
                         "circle",
-                        Animation::new(self.speed).repeat().with_easing(self.easing),
-                        |this, delta| {
-                            // Easing may overshoot `0..=1`; `percentage`
-                            // accepts a fraction of one turn only.
-                            this.transform(Transformation::rotate(percentage(delta.clamp(0., 1.))))
-                        },
+                        Animation::new(self.speed).repeat().with_easing(ease_in_out),
+                        |this, delta| this.transform(Transformation::rotate(percentage(delta))),
                     ),
             )
             .into_element()
@@ -103,37 +79,5 @@ mod tests {
                 .unwrap(),
             0
         );
-    }
-
-    /// A back easing leaves `0..=1` near its end. A rotation is periodic, but
-    /// `percentage` only accepts a fraction of one turn, so an overshooting
-    /// easing must stay inside that range instead of tripping its assertion.
-    #[gpui::test]
-    fn an_overshooting_easing_stays_within_one_turn(cx: &mut TestAppContext) {
-        use gpui::Context;
-
-        fn ease_out_back(t: f32) -> f32 {
-            const C1: f32 = 1.70158;
-            const C3: f32 = C1 + 1.;
-            1. + C3 * (t - 1.).powi(3) + C1 * (t - 1.).powi(2)
-        }
-
-        struct OvershootHost;
-
-        impl Render for OvershootHost {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                Spinner::new().ease(ease_out_back)
-            }
-        }
-
-        let (_, cx) = cx.add_window_view(|_, _| OvershootHost);
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
-        // Halfway through the 0.8 s cycle the back curve is past 1.
-        cx.executor().advance_clock(Duration::from_millis(400));
-        cx.update(|window, cx| {
-            window.draw(cx).clear(cx);
-        });
     }
 }

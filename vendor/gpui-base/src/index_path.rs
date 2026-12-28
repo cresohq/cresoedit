@@ -51,12 +51,14 @@ impl IndexPath {
     }
 
     /// Set the row for the index path.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn row(mut self, row: usize) -> Self {
         self.row = row;
         self
     }
 
     /// Set the column for the index path.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn column(mut self, column: usize) -> Self {
         self.column = column;
         self

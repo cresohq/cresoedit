@@ -1,13 +1,13 @@
-use std::{rc::Rc, time::Duration};
+use std::rc::Rc;
 
 use crate::{
-    ActiveTheme, Disableable, IconName, RoleOverride, Selectable, Sizable, Size, Theme,
-    icon::IconNamed, styled::is_focus_visible, text::Text, tooltip::ComponentTooltip, v_flex,
+    ActiveTheme, Disableable, IconName, Selectable, Sizable, Size, Theme, icon::IconNamed,
+    styled::is_focus_visible, text::Text, v_flex,
 };
 use crate::{StyleSized as _, StyledExt as _, ThemeStyled as _};
 use gpui::{
     AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    RenderOnce, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
+    RenderOnce, StatefulInteractiveElement, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative, rems, svg,
 };
 use gpui_base::{CheckboxIndicator, CheckboxState, LogicalStyledExt as _, spring};
@@ -16,7 +16,7 @@ use gpui_base::{CheckboxIndicator, CheckboxState, LogicalStyledExt as _, spring}
 ///
 /// [`Styled`] methods, including `.bg(...)`, style the outer row containing the
 /// indicator and label. The indicator uses the theme's `input_background` when
-/// unchecked and `primary` when checked or indeterminate. For custom indicator
+/// unchecked and `primary` when checked. For custom indicator
 /// colors, compose [`gpui_base::Checkbox`] and [`gpui_base::CheckboxIndicator`]
 /// directly.
 #[derive(IntoElement)]
@@ -27,18 +27,11 @@ pub struct Checkbox {
     // `Text` is legacy presentation state. During render it is composed into
     // the Base Checkbox child seam together with application children.
     label: Option<Text>,
-    accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
     checked: bool,
-    indeterminate: bool,
     disabled: bool,
     size: Size,
-    tab_stop: bool,
-    tab_index: isize,
     on_click: Option<Rc<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
-    tooltip: ComponentTooltip,
-    role: RoleOverride,
-    focus_ring_enabled: bool,
 }
 
 impl Checkbox {
@@ -50,38 +43,12 @@ impl Checkbox {
             base: gpui_base::Checkbox::new(id),
             style: StyleRefinement::default(),
             label: None,
-            accessibility_label: None,
             children: Vec::new(),
             checked: false,
-            indeterminate: false,
             disabled: false,
             size: Size::default(),
             on_click: None,
-            tab_stop: true,
-            tab_index: 0,
-            tooltip: ComponentTooltip::default(),
-            role: RoleOverride::default(),
-            focus_ring_enabled: true,
         }
-    }
-
-    pub fn role(mut self, role: impl Into<RoleOverride>) -> Self {
-        self.role = role.into();
-        self
-    }
-
-    /// Set tooltip text for the checkbox.
-    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
-        self.tooltip.text = Some((tooltip.into(), None));
-        self
-    }
-
-    /// Overrides how long the pointer must rest before the tooltip shows.
-    ///
-    /// Defaults to [`gpui_base::TooltipDefaults::show_delay`].
-    pub fn tooltip_show_delay(mut self, delay: Duration) -> Self {
-        self.tooltip.show_delay = Some(delay);
-        self
     }
 
     /// Set the label for the checkbox.
@@ -90,30 +57,9 @@ impl Checkbox {
         self
     }
 
-    /// Set the name a screen reader announces, overriding the visible label.
-    ///
-    /// This does not change the label drawn on screen. A checkbox without a
-    /// [`label`](Self::label) or text children has no accessible name, so set this
-    /// whenever the checkbox is drawn without visible text.
-    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessibility_label = Some(label.into());
-        self
-    }
-
     /// Set the checked state for the checkbox.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
-        self
-    }
-
-    /// Show the mixed state, for example on a checkbox that selects a group
-    /// whose items are only partly checked. Default is false.
-    ///
-    /// While set, the checkbox draws a dash instead of the check mark and
-    /// reports the mixed state to assistive technology, whatever
-    /// [`checked`](Self::checked) says. Activating it requests `true`.
-    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
-        self.indeterminate = indeterminate;
         self
     }
 
@@ -130,18 +76,6 @@ impl Checkbox {
     /// the previous handler instead of calling both.
     pub fn on_change(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
-        self
-    }
-
-    /// Set the tab stop for the checkbox, default is true.
-    pub fn tab_stop(mut self, tab_stop: bool) -> Self {
-        self.tab_stop = tab_stop;
-        self
-    }
-
-    /// Set the tab index for the checkbox, default is 0.
-    pub fn tab_index(mut self, tab_index: isize) -> Self {
-        self.tab_index = tab_index;
         self
     }
 }
@@ -166,16 +100,7 @@ impl Disableable for Checkbox {
     }
 }
 
-impl crate::FocusableExt for Checkbox {
-    fn focus_ring(mut self, enabled: bool) -> Self {
-        self.focus_ring_enabled = enabled;
-        self
-    }
-
-    fn is_focus_ring_enabled(&self) -> bool {
-        self.focus_ring_enabled
-    }
-}
+impl crate::FocusableExt for Checkbox {}
 
 impl Selectable for Checkbox {
     fn selected(self, selected: bool) -> Self {
@@ -251,10 +176,7 @@ pub(crate) fn checkbox_check_icon(
             _ => this.size_3(),
         })
         .text_color(color)
-        .when(opacity > 0., |this| {
-            this.path(crate::resolve_icon_path(path, cx))
-                .opacity(opacity)
-        })
+        .when(opacity > 0., |this| this.path(path).opacity(opacity))
 }
 
 pub(crate) fn unchecked_border_color(theme: &Theme) -> Hsla {
@@ -263,9 +185,7 @@ pub(crate) fn unchecked_border_color(theme: &Theme) -> Hsla {
 
 impl RenderOnce for Checkbox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = if self.indeterminate {
-            CheckboxState::Indeterminate
-        } else if self.checked {
+        let state = if self.checked {
             CheckboxState::Checked
         } else {
             CheckboxState::Unchecked
@@ -289,9 +209,7 @@ impl RenderOnce for Checkbox {
 
         let base = self.base;
         let children = self.children;
-        let accessibility_label = self
-            .accessibility_label
-            .or_else(|| self.label.as_ref().map(|label| label.get_text(cx)));
+        let accessibility_label = self.label.as_ref().map(|label| label.get_text(cx));
         let on_click = self.on_click.clone();
         let focus_handle = window
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
@@ -309,8 +227,7 @@ impl RenderOnce for Checkbox {
         let radius = cx.theme().radius.min(px(4.));
         let disabled_text_color = cx.theme().muted_foreground;
         let instance_style = self.style.clone();
-        base.role(self.role)
-            .state(state)
+        base.state(state)
             .disabled(self.disabled)
             .styles(|styles| {
                 styles.disabled(|style| {
@@ -319,8 +236,6 @@ impl RenderOnce for Checkbox {
                         .refine_style(&instance_style)
                 })
             })
-            .tab_stop(self.tab_stop)
-            .tab_index(self.tab_index)
             .track_focus(&focus_handle)
             .when_some(accessibility_label, |this, label| {
                 this.accessibility_label(label)
@@ -343,7 +258,7 @@ impl RenderOnce for Checkbox {
                 size => this.input_text_size(size),
             })
             .rounded(cx.theme().radius * 0.5)
-            .when(focus_visible && self.focus_ring_enabled, |this| {
+            .when(focus_visible, |this| {
                 this.focus_ring_style(window, cx)
             })
             .refine_style(&self.style)
@@ -369,11 +284,6 @@ impl RenderOnce for Checkbox {
                                     .border_color(checked_color)
                                     .bg(cx.theme().tokens.primary)
                             })
-                            .indeterminate(|style| {
-                                style
-                                    .border_color(checked_color)
-                                    .bg(cx.theme().tokens.primary)
-                            })
                             .disabled(|style| {
                                 style
                                     .border_color(disabled_indicator_color)
@@ -385,7 +295,6 @@ impl RenderOnce for Checkbox {
                         self.size,
                         match state {
                             CheckboxState::Checked => Some(IconName::Check),
-                            CheckboxState::Indeterminate => Some(IconName::Minus),
                             CheckboxState::Unchecked => None,
                         },
                         self.disabled,
@@ -423,7 +332,6 @@ impl RenderOnce for Checkbox {
                 // not move focus, including while disabled.
                 window.prevent_default();
             })
-            .map(|this| self.tooltip.apply(this))
     }
 }
 
@@ -445,25 +353,6 @@ mod tests {
         theme.muted_foreground = gpui::blue();
 
         assert_eq!(unchecked_border_color(&theme), gpui::blue());
-    }
-
-    #[test]
-    fn an_explicit_accessibility_label_replaces_the_visible_one() {
-        let plain = Checkbox::new("remember").label("Remember me");
-        assert_eq!(plain.accessibility_label, None);
-
-        let named = Checkbox::new("remember")
-            .label("Remember me")
-            .accessibility_label("Remember this account");
-        assert_eq!(
-            named.accessibility_label.as_deref(),
-            Some("Remember this account"),
-            "an explicit name must win over the visible label"
-        );
-        assert!(
-            matches!(named.label.as_ref(), Some(Text::String(label)) if label.as_ref() == "Remember me"),
-            "and must not change what is drawn"
-        );
     }
 
     struct CheckboxHarness {
@@ -580,78 +469,6 @@ mod tests {
             .expect("custom content must prepaint through the Base child seam");
         assert!(bounds.size.width > px(0.));
         assert!(bounds.size.height > px(0.));
-    }
-
-    #[gpui::test]
-    fn activating_an_indeterminate_checkbox_requests_checked(cx: &mut TestAppContext) {
-        struct MixedHarness {
-            requested: Rc<Cell<Option<bool>>>,
-        }
-
-        impl Render for MixedHarness {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let requested = self.requested.clone();
-                div().size(px(100.)).child(
-                    Checkbox::new("mixed")
-                        .size_full()
-                        .checked(true)
-                        .indeterminate(true)
-                        .on_change(move |checked, _, _| requested.set(Some(*checked))),
-                )
-            }
-        }
-
-        cx.update(crate::init);
-        let requested = Rc::new(Cell::new(None));
-        let (_, cx) = cx.add_window_view({
-            let requested = requested.clone();
-            move |_, _| MixedHarness { requested }
-        });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        cx.simulate_click(point(px(10.), px(10.)), Modifiers::default());
-
-        assert_eq!(requested.get(), Some(true));
-    }
-
-    #[cfg(feature = "test-support")]
-    #[gpui::test]
-    fn indeterminate_reports_the_mixed_state_over_checked(cx: &mut TestAppContext) {
-        struct MixedHarness;
-
-        impl Render for MixedHarness {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div()
-                    .child(
-                        Checkbox::new("mixed")
-                            .label("All files")
-                            .checked(true)
-                            .indeterminate(true),
-                    )
-                    .child(
-                        Checkbox::new("cleared")
-                            .label("One file")
-                            .checked(true)
-                            .indeterminate(false),
-                    )
-            }
-        }
-
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| MixedHarness);
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        cx.update(|window, _| {
-            let find = |id: &'static str| {
-                gpui_base::test_support::find(window, &[], &ElementId::from(id))
-                    .expect("the checkbox is observed")
-            };
-            let mixed = find("mixed");
-            assert_eq!(mixed.indeterminate(), Some(true));
-            assert_eq!(mixed.checked(), Some(false));
-            let cleared = find("cleared");
-            assert_eq!(cleared.indeterminate(), Some(false));
-            assert_eq!(cleared.checked(), Some(true));
-        });
     }
 
     #[cfg(feature = "test-support")]

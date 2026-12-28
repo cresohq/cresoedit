@@ -60,6 +60,7 @@ impl Spacer {
     }
 
     /// Fill the rows with `color`, gutter included.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn with_background(mut self, color: Hsla) -> Self {
         self.background = Some(color);
         self

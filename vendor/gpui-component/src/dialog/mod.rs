@@ -1,12 +1,10 @@
 mod content;
 mod dialog;
-mod entrance;
 mod footer;
 mod title;
 
 pub use content::DialogContent;
 pub use dialog::*;
-pub use entrance::DialogEntrance;
 pub use footer::*;
 pub use title::DialogTitle;
 
