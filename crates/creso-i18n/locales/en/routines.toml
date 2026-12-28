@@ -40,11 +40,7 @@ routines_were_turned_off = "Routines were turned off"
 
 [provider_render]
 account_used_for_the_runs = "Account used for the runs: {label}"
-active_account = "Active account"
 agent_that_runs_the_routine = "Agent that runs the routine"
-default_model = "Default model"
-loading_models = "Loading models…"
-model = "Model: {label}"
 thinking_level_for_the_runs = "Thinking level for the runs"
 
 [routines]

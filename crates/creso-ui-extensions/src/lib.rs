@@ -12,3 +12,4 @@ extern crate creso_i18n;
 
 pub mod extension_dialogs;
 pub mod extension_panel;
+mod form;

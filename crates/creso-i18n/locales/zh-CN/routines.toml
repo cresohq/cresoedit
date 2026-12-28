@@ -40,11 +40,7 @@ routines_were_turned_off = "例行任务已关闭"
 
 [provider_render]
 account_used_for_the_runs = "运行时使用的账号：{label}"
-active_account = "当前账号"
 agent_that_runs_the_routine = "运行此例行任务的智能体"
-default_model = "默认模型"
-loading_models = "正在加载模型…"
-model = "模型：{label}"
 thinking_level_for_the_runs = "运行时的思考强度"
 
 [routines]

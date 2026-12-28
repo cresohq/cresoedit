@@ -4,18 +4,18 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use creso_extension_api::dialog::{Field, FieldKind};
 use creso_extensions::ui::HostAction;
 use creso_extensions::ui::panel::{PanelEvent, PanelModel};
 use creso_extensions::views::LiveViews;
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, Subscription,
     UniformListScrollHandle, Window,
 };
 
 use super::model::{self, PAGE, PageCache};
-use crate::extension_dialogs::{Entry, initial_entry, submit};
+use crate::extension_dialogs::submit;
+use crate::form::{Form, FormHost};
 
 /// What the workspace asks the panel to show.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,19 +42,6 @@ pub enum Output {
 
 impl EventEmitter<Output> for ExtensionPanel {}
 
-pub(super) enum Control {
-    Line(Entity<InputState>),
-    Area(Entity<TextareaState>),
-    Checked(bool),
-    Choice(Option<usize>),
-}
-
-pub(super) struct FormState {
-    pub(super) fields: Vec<Field>,
-    pub(super) controls: Vec<Control>,
-    pub(super) errors: Vec<Option<String>>,
-}
-
 pub struct ExtensionPanel {
     live: Arc<LiveViews>,
     pub(super) view: String,
@@ -69,7 +56,7 @@ pub struct ExtensionPanel {
     /// The row the arrow keys moved to.
     pub(super) cursor: Option<usize>,
     pub(super) scroll: UniformListScrollHandle,
-    pub(super) form: Option<FormState>,
+    pub(super) form: Option<Form>,
     /// A model arrived whose form and placeholder the next draw applies.
     model_stale: bool,
     pub(super) focus_handle: FocusHandle,
@@ -89,6 +76,19 @@ impl fmt::Debug for ExtensionPanel {
 impl Focusable for ExtensionPanel {
     fn focus_handle(&self, _cx: &gpui_kit::App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+impl FormHost for ExtensionPanel {
+    const CHECK_ID: &'static str = "extension-panel-check";
+    const CHOICE_ID: &'static str = "extension-panel-choice";
+
+    fn form_mut(&mut self) -> Option<&mut Form> {
+        self.form.as_mut()
+    }
+
+    fn submit(&mut self, cx: &mut Context<'_, Self>) {
+        self.submit_form(cx);
     }
 }
 
@@ -169,22 +169,10 @@ impl ExtensionPanel {
             return;
         }
         let mut subscriptions = Vec::new();
-        let controls = form
-            .fields
-            .iter()
-            .map(|field| control(field, &mut subscriptions, window, cx))
-            .collect();
+        let form = Form::new(form.fields.clone(), &mut subscriptions, window, cx);
         self.subscriptions.truncate(1);
         self.subscriptions.extend(subscriptions);
-        self.form = Some(FormState {
-            errors: form
-                .fields
-                .iter()
-                .map(|field| field.error.clone())
-                .collect(),
-            fields: form.fields.clone(),
-            controls,
-        });
+        self.form = Some(form);
     }
 
     fn on_search(
@@ -327,44 +315,12 @@ impl ExtensionPanel {
                 .contains_focused(window, cx)
     }
 
-    pub(super) fn set_checked(&mut self, field: usize, checked: bool, cx: &mut Context<'_, Self>) {
-        if let Some(Control::Checked(value)) = self
-            .form
-            .as_mut()
-            .and_then(|form| form.controls.get_mut(field))
-        {
-            *value = checked;
-            cx.notify();
-        }
-    }
-
-    pub(super) fn choose(&mut self, field: usize, option: usize, cx: &mut Context<'_, Self>) {
-        if let Some(Control::Choice(value)) = self
-            .form
-            .as_mut()
-            .and_then(|form| form.controls.get_mut(field))
-        {
-            *value = Some(option);
-            cx.notify();
-        }
-    }
-
     /// Sends the form, unless a field is wrong.
     pub(super) fn submit_form(&mut self, cx: &mut Context<'_, Self>) {
         let Some(form) = &mut self.form else {
             return;
         };
-        let entries: Vec<Entry> = form
-            .controls
-            .iter()
-            .map(|control| match control {
-                Control::Line(state) => Entry::Text(state.read(cx).value().to_string()),
-                Control::Area(state) => Entry::Text(state.read(cx).value().to_string()),
-                Control::Checked(checked) => Entry::Checked(*checked),
-                Control::Choice(choice) => Entry::Choice(*choice),
-            })
-            .collect();
-        match submit(&form.fields, &entries) {
+        match submit(&form.fields, &form.entries(cx)) {
             Ok(values) => {
                 form.errors = vec![None; form.fields.len()];
                 self.send(PanelEvent::submit(values), cx);
@@ -372,51 +328,6 @@ impl ExtensionPanel {
             Err(errors) => form.errors = errors,
         }
         cx.notify();
-    }
-}
-
-fn control(
-    field: &Field,
-    subscriptions: &mut Vec<Subscription>,
-    window: &mut Window,
-    cx: &mut Context<'_, ExtensionPanel>,
-) -> Control {
-    let entry = initial_entry(field);
-    let text = match &entry {
-        Entry::Text(text) => text.clone(),
-        Entry::Checked(_) | Entry::Choice(_) => String::new(),
-    };
-    match (&field.kind, entry) {
-        (FieldKind::Multiline, _) => Control::Area(cx.new(|cx| {
-            let mut state = TextareaState::new(window, cx).auto_grow(3, 8);
-            state.set_value(text, window, cx);
-            state
-        })),
-        (FieldKind::Checkbox, Entry::Checked(checked)) => Control::Checked(checked),
-        (FieldKind::Choice { .. }, Entry::Choice(choice)) => Control::Choice(choice),
-        (kind, _) => {
-            let placeholder = match kind {
-                FieldKind::Text {
-                    placeholder: Some(placeholder),
-                } => placeholder.clone(),
-                _ => String::new(),
-            };
-            let state = cx.new(|cx| {
-                let mut state = InputState::new(window, cx).placeholder(placeholder);
-                state.set_value(text, window, cx);
-                state
-            });
-            subscriptions.push(cx.subscribe_in(
-                &state,
-                window,
-                |this, _, event: &InputEvent, _, cx| {
-                    if matches!(event, InputEvent::PressEnter { .. }) {
-                        this.submit_form(cx);
-                    }
-                },
-            ));
-            Control::Line(state)
-        }
     }
 }
 

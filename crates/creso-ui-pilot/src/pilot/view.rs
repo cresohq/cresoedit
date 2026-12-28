@@ -1,10 +1,11 @@
 //! The "Creso Pilot" view of the fullscreen AI workspace.
 
+use super::confirm::{backdrop, question};
 use creso_pilot::FleetEvent;
 use creso_ui_shared::render_span;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
+use gpui_kit::component::{Disableable as _, Icon, Sizable};
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
@@ -255,64 +256,30 @@ impl PilotView {
     }
 
     fn render_confirm(cx: &Context<'_, Self>) -> AnyElement {
-        let theme = cx.theme();
-        div()
-            .id("pilot-confirm-backdrop")
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme.background.opacity(0.85))
-            .occlude()
-            .child(
-                card(cx)
-                    .max_w(px(520.0))
-                    .p_4()
-                    .gap_2()
-                    .shadow_lg()
-                    .child(hint_row(
-                        LucideIcon::TriangleAlert,
-                        tr!("pilot.pilot.agents_run_without_asking"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .text_sm()
-                            .child(tr!("pilot.pilot.creso_pilot_runs_agents_in_full")),
-                    )
-                    .child(muted(
-                        tr!("pilot.pilot.this_confirmation_is_remembered_for"),
-                        cx,
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_end()
-                            .gap_1()
-                            .child(
-                                Button::new("pilot-confirm-cancel")
-                                    .small()
-                                    .ghost()
-                                    .label(tr!("common.cancel"))
-                                    .on_click(cx.listener(|view, _, _, cx| {
-                                        view.confirming = false;
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("pilot-confirm-ok")
-                                    .small()
-                                    .danger()
-                                    .label(tr!("pilot.pilot.i_understand_start_the_pilot"))
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| view.confirm_full_auto(cx)),
-                                    ),
-                            ),
-                    ),
-            )
-            .into_any_element()
+        let buttons = [
+            Button::new("pilot-confirm-cancel")
+                .small()
+                .ghost()
+                .label(tr!("common.cancel"))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    view.confirming = false;
+                    cx.notify();
+                })),
+            Button::new("pilot-confirm-ok")
+                .small()
+                .danger()
+                .label(tr!("pilot.pilot.i_understand_start_the_pilot"))
+                .on_click(cx.listener(|view, _, _, cx| view.confirm_full_auto(cx))),
+        ];
+        let card = question(
+            card(cx).max_w(px(520.0)),
+            tr!("pilot.pilot.agents_run_without_asking"),
+            tr!("pilot.pilot.creso_pilot_runs_agents_in_full"),
+            Some(tr!("pilot.pilot.this_confirmation_is_remembered_for")),
+            buttons,
+            cx,
+        );
+        backdrop("pilot-confirm-backdrop", 0.85, card, cx)
     }
 }
 

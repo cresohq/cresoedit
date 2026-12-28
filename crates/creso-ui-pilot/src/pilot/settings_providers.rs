@@ -3,18 +3,17 @@
 
 use std::rc::Rc;
 
-use creso_agents::ALL_PROVIDERS;
+use creso_agents::ProviderId;
 use creso_pilot::PilotProvider;
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
+use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::{ActiveTheme, Disableable as _, Icon, Sizable};
-use gpui_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use gpui_kit::{App, Context, Div, IntoElement, ParentElement, Styled, div, px};
 
-use super::settings_editor::{PilotSettingsEditor, SettingsForm, block_reason};
+use super::entry_menus::{self, provider_items};
+use super::settings_editor::{PilotSettingsEditor, SettingsForm};
 use super::thinking_menu::thinking_button;
-use super::{ModelCatalog, ModelChoice, live_catalog_menu};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::view_helpers::card;
 use creso_ui_shared::view_helpers::muted;
 
@@ -228,180 +227,56 @@ impl PilotSettingsEditor {
     /// Menu of all providers; unusable ones are disabled with the reason.
     fn add_provider_button(cx: &Context<'_, Self>) -> impl IntoElement {
         let view = cx.weak_entity();
+        let on_pick: Rc<dyn Fn(ProviderId, &mut App)> = Rc::new(move |provider, cx| {
+            let _ = view.update(cx, |view, cx| view.add_provider(provider, cx));
+        });
         Button::new("pilot-provider-add")
             .xsmall()
             .outline()
             .icon(Icon::new(LucideIcon::Bot).xsmall())
             .label(tr!("pilot.settings_providers.add_provider"))
-            .dropdown_menu(move |mut menu, _, cx| {
-                for provider in ALL_PROVIDERS {
-                    let reason = block_reason(provider, cx);
-                    let label = reason.map_or_else(
-                        || provider.display_name().to_owned(),
-                        |reason| format!("{} — {reason}", provider.display_name()),
-                    );
-                    let view = view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .disabled(reason.is_some())
-                            .on_click(move |_, _, cx| {
-                                let _ = view.update(cx, |view, cx| {
-                                    view.add_provider(provider, cx);
-                                });
-                            }),
-                    );
-                }
-                menu
-            })
+            .dropdown_menu(move |menu, _, cx| provider_items(menu, None, cx, &on_pick))
     }
 
-    /// Account (profile) of one provider row: the provider's active account or a fixed one.
     fn account_menu(
         index: usize,
         entry: &PilotProvider,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        let provider = entry.provider;
-        let current = entry.profile_id.clone();
-        let profiles: Vec<(String, String)> =
-            cx.try_global::<SharedAgentProfiles>()
-                .map_or_else(Vec::new, |shared| {
-                    shared
-                        .config
-                        .profiles_for(provider)
-                        .into_iter()
-                        .map(|p| {
-                            (
-                                p.id.clone(),
-                                account_label(&p.label, p.account_hint.as_deref()),
-                            )
-                        })
-                        .collect()
-                });
-        let label = current
-            .as_ref()
-            .and_then(|id| profiles.iter().find(|(pid, _)| pid == id))
-            .map_or_else(
-                || String::from(tr!("pilot.settings_providers.active_account")),
-                |(_, label)| label.clone(),
-            );
-        let view = cx.weak_entity();
-        Button::new(("pilot-provider-account", index))
-            .xsmall()
-            .outline()
-            .w_full()
-            .min_w(px(0.0))
-            .label(format!("{label} ▾"))
-            .tooltip(tr!(
-                "pilot.settings_providers.account_used_for_this_providers_runs",
-                label
-            ))
-            .dropdown_menu(move |mut menu, _, _| {
-                let choices = std::iter::once((
-                    None,
-                    String::from(tr!("pilot.settings_providers.active_account")),
-                ))
-                .chain(
-                    profiles
-                        .iter()
-                        .map(|(id, label)| (Some(id.clone()), label.clone())),
-                );
-                for (id, text) in choices {
-                    let checked = id == current;
-                    let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                        move |_, _, cx| {
-                            let id = id.clone();
-                            let _ = view.update(cx, |view, cx| {
-                                view.edit_draft(
-                                    |form| {
-                                        if let Some(entry) = form.draft.providers.get_mut(index) {
-                                            entry.profile_id = id;
-                                        }
-                                    },
-                                    cx,
-                                );
-                            });
-                        },
-                    ));
-                }
-                menu
-            })
+        entry_menus::account_menu(
+            entry_button(("pilot-provider-account", index)),
+            entry.provider,
+            entry.profile_id.clone(),
+            |label| {
+                tr!(
+                    "pilot.settings_providers.account_used_for_this_providers_runs",
+                    label
+                )
+            },
+            Self::entry_setter(index, |entry, id| entry.profile_id = id, cx),
+            cx,
+        )
     }
 
-    /// Model of one provider row: the provider's default or a model its CLI reported.
     fn model_menu(index: usize, entry: &PilotProvider, cx: &Context<'_, Self>) -> impl IntoElement {
-        let provider = entry.provider;
-        let current = entry.model.clone();
-        let view = cx.weak_entity();
-        let label = current
-            .clone()
-            .unwrap_or_else(|| String::from(tr!("pilot.settings_providers.default_model")));
-        let fill = Rc::new(
-            move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-                let known = ModelCatalog::menu(provider, cx);
-                let mut choices: Vec<Option<ModelChoice>> = vec![None];
-                choices.extend(known.choices.into_iter().map(Some));
-                // Keep a saved model selectable even when the CLI did not report it.
-                if let Some(saved) = current.as_ref()
-                    && !choices.iter().flatten().any(|c| &c.id == saved)
-                {
-                    choices.push(Some(ModelChoice {
-                        id: saved.clone(),
-                        label: saved.clone(),
-                    }));
-                }
-                let only_default = choices.len() == 1;
-                for choice in choices {
-                    let id = choice.as_ref().map(|c| c.id.clone());
-                    let text = choice.map_or_else(
-                        || String::from(tr!("pilot.settings_providers.default_model")),
-                        |c| c.label,
-                    );
-                    let checked = id == current;
-                    let view = view.clone();
-                    menu = menu.item(PopupMenuItem::new(text).checked(checked).on_click(
-                        move |_, _, cx| {
-                            let id = id.clone();
-                            let _ = view.update(cx, |view, cx| {
-                                view.edit_draft(
-                                    |form| {
-                                        if let Some(entry) = form.draft.providers.get_mut(index) {
-                                            entry.model = id;
-                                        }
-                                    },
-                                    cx,
-                                );
-                            });
-                        },
-                    ));
-                }
-                if only_default {
-                    let note = if known.loading {
-                        String::from(tr!("pilot.settings_providers.loading_models"))
-                    } else if let Some(err) = known.error {
-                        tr!("pilot.settings_providers.could_not_load_models", err)
-                    } else {
-                        tr!(
-                            "pilot.settings_providers.reported_no_models",
-                            provider = provider.display_name()
-                        )
-                    };
-                    menu = menu.item(PopupMenuItem::new(note).disabled(true));
-                }
-                menu
+        entry_menus::model_menu(
+            entry_button(("pilot-provider-model", index)),
+            entry.provider,
+            entry.model.clone(),
+            |provider, known| {
+                Some(if known.loading {
+                    String::from(tr!("pilot.settings_providers.loading_models"))
+                } else if let Some(err) = known.error {
+                    tr!("pilot.settings_providers.could_not_load_models", err)
+                } else {
+                    tr!(
+                        "pilot.settings_providers.reported_no_models",
+                        provider = provider.display_name()
+                    )
+                })
             },
-        );
-        Button::new(("pilot-provider-model", index))
-            .xsmall()
-            .outline()
-            .w_full()
-            .min_w(px(0.0))
-            .tooltip(tr!("pilot.settings_providers.model", label))
-            .label(format!("{label} ▾"))
-            .dropdown_menu(move |menu, window, cx| {
-                live_catalog_menu(menu, Some(provider), window, cx, &fill)
-            })
+            Self::entry_setter(index, |entry, id| entry.model = id, cx),
+        )
     }
 
     /// Thinking level of one provider row: "Default" or a level its CLI reported.
@@ -410,7 +285,6 @@ impl PilotSettingsEditor {
         entry: &PilotProvider,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
-        let view = cx.weak_entity();
         thinking_button(
             ("pilot-provider-thinking", index),
             Some(entry.provider),
@@ -418,31 +292,40 @@ impl PilotSettingsEditor {
             entry.thinking.clone(),
             tr!("pilot.settings_providers.thinking_level_for_this_providers_runs"),
             true,
-            Rc::new(move |thinking, cx| {
-                let _ = view.update(cx, |view, cx| {
-                    view.edit_draft(
-                        |form| {
-                            if let Some(entry) = form.draft.providers.get_mut(index) {
-                                entry.thinking = thinking;
-                            }
-                        },
-                        cx,
-                    );
-                });
-            }),
+            Self::entry_setter(index, |entry, thinking| entry.thinking = thinking, cx),
         )
+    }
+
+    /// Changes provider entry `index` of the draft to the picked value.
+    fn entry_setter<T: 'static>(
+        index: usize,
+        set: fn(&mut PilotProvider, T),
+        cx: &Context<'_, Self>,
+    ) -> Rc<dyn Fn(T, &mut App)> {
+        let view = cx.weak_entity();
+        Rc::new(move |value, cx| {
+            let _ = view.update(cx, |view, cx| {
+                view.edit_draft(
+                    |form| {
+                        if let Some(entry) = form.draft.providers.get_mut(index) {
+                            set(entry, value);
+                        }
+                    },
+                    cx,
+                );
+            });
+        })
     }
 }
 
-/// `Work (me@example.com)` or just `Work`.
-pub(crate) fn account_label(label: &str, hint: Option<&str>) -> String {
-    hint.filter(|hint| !hint.trim().is_empty() && *hint != label)
-        .map_or_else(|| label.to_owned(), |hint| format!("{label} ({hint})"))
+/// The button of an entry's account or model menu, as wide as its field.
+fn entry_button(id: (&'static str, usize)) -> Button {
+    Button::new(id).xsmall().outline().w_full().min_w(px(0.0))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{account_label, step_priority};
+    use super::step_priority;
 
     #[test]
     fn priority_steps_stay_between_zero_and_nine() {
@@ -451,12 +334,5 @@ mod tests {
         assert_eq!(step_priority(3, false), 2);
         assert_eq!(step_priority(9, true), 9);
         assert_eq!(step_priority(200, true), 9);
-    }
-
-    #[test]
-    fn account_labels_add_the_hint_once() {
-        assert_eq!(account_label("Work", Some("me@x.dev")), "Work (me@x.dev)");
-        assert_eq!(account_label("Work", Some("Work")), "Work");
-        assert_eq!(account_label("Default", None), "Default");
     }
 }

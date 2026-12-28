@@ -7,6 +7,8 @@ mod archive;
 mod availability;
 mod chat_start;
 mod choices;
+pub(crate) mod confirm;
+pub(crate) mod entry_menus;
 mod finish_run;
 mod fleet_view;
 mod follow;
@@ -55,7 +57,6 @@ pub use restore::{PreparePullRequestWorktree, chat_cwd_restore};
 pub use settings_editor::PilotSettingsEditor;
 pub(crate) use settings_editor::block_reason;
 pub use settings_pages::PilotSettingsPage;
-pub(crate) use settings_providers::account_label;
 pub use view::PilotView;
 
 /// Pilot runners by project. Only contains projects whose Pilot view or settings were opened

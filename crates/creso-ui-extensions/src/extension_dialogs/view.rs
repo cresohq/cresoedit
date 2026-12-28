@@ -3,15 +3,16 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use creso_extension_api::dialog::{Answer, Dialog, FieldKind, Input, Pick, Response};
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use creso_extension_api::dialog::{Answer, Dialog, Input, Pick, Response};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle,
     Subscription, Window,
 };
 
-use super::model::{self, Entry, Origin};
+use super::model::{self, Origin};
 use super::{Message, Messages};
+use crate::form::{Control, Form, FormHost};
 
 /// Asks the workspace to close the modal after the dialog was answered.
 #[derive(Debug, Clone, Copy)]
@@ -40,13 +41,6 @@ impl Modal {
     }
 }
 
-pub(super) enum Control {
-    Line(Entity<InputState>),
-    Area(Entity<TextareaState>),
-    Checked(bool),
-    Choice(Option<usize>),
-}
-
 pub(super) struct PickBody {
     pub(super) pick: Pick,
     pub(super) filter: Entity<InputState>,
@@ -57,9 +51,8 @@ pub(super) struct PickBody {
 }
 
 pub(super) struct FormBody {
-    pub(super) input: Input,
-    pub(super) controls: Vec<Control>,
-    pub(super) errors: Vec<Option<String>>,
+    pub(super) title: String,
+    pub(super) form: Form,
 }
 
 pub(super) enum Body {
@@ -105,6 +98,22 @@ impl Drop for DialogView {
     }
 }
 
+impl FormHost for DialogView {
+    const CHECK_ID: &'static str = "extension-dialog-check";
+    const CHOICE_ID: &'static str = "extension-dialog-choice";
+
+    fn form_mut(&mut self) -> Option<&mut Form> {
+        match &mut self.body {
+            Body::Form(body) => Some(&mut body.form),
+            Body::Pick(_) => None,
+        }
+    }
+
+    fn submit(&mut self, cx: &mut Context<'_, Self>) {
+        self.confirm(cx);
+    }
+}
+
 impl DialogView {
     pub fn new(
         origin: Origin,
@@ -133,22 +142,12 @@ impl DialogView {
                 )
             }
             Modal::Input(input) => {
-                let controls = input
-                    .fields
-                    .iter()
-                    .map(|field| control(field, &mut subscriptions, window, cx))
-                    .collect();
-                let errors = input
-                    .fields
-                    .iter()
-                    .map(|field| field.error.clone())
-                    .collect();
+                let form = Form::new(input.fields, &mut subscriptions, window, cx);
                 (
-                    input.token.clone(),
+                    input.token,
                     Body::Form(FormBody {
-                        input,
-                        controls,
-                        errors,
+                        title: input.title,
+                        form,
                     }),
                 )
             }
@@ -177,7 +176,7 @@ impl DialogView {
     pub fn focus(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         match &self.body {
             Body::Pick(body) => body.filter.update(cx, |state, cx| state.focus(window, cx)),
-            Body::Form(body) => match body.controls.first() {
+            Body::Form(body) => match body.form.controls.first() {
                 Some(Control::Line(state)) => state.update(cx, |state, cx| state.focus(window, cx)),
                 Some(Control::Area(state)) => state.update(cx, |state, cx| state.focus(window, cx)),
                 _ => self.focus_handle.focus(window, cx),
@@ -249,37 +248,20 @@ impl DialogView {
         }
     }
 
-    pub(super) fn set_checked(&mut self, field: usize, checked: bool, cx: &mut Context<'_, Self>) {
-        if let Body::Form(body) = &mut self.body
-            && let Some(Control::Checked(value)) = body.controls.get_mut(field)
-        {
-            *value = checked;
-            cx.notify();
-        }
-    }
-
-    pub(super) fn choose(&mut self, field: usize, option: usize, cx: &mut Context<'_, Self>) {
-        if let Body::Form(body) = &mut self.body
-            && let Some(Control::Choice(value)) = body.controls.get_mut(field)
-        {
-            *value = Some(option);
-            cx.notify();
-        }
-    }
-
     /// Whether Enter submits the form: it does unless a text field has the focus, so Enter on a
     /// checkbox submits instead of only toggling it.
     pub(super) fn enter_submits_form(&self, window: &Window, cx: &gpui_kit::App) -> bool {
         let Body::Form(body) = &self.body else {
             return false;
         };
-        let text_focused = body.controls.iter().any(|control| match control {
+        let text_focused = body.form.controls.iter().any(|control| match control {
             Control::Line(state) => state.read(cx).focus_handle(cx).contains_focused(window, cx),
             Control::Area(state) => state.read(cx).focus_handle(cx).contains_focused(window, cx),
             Control::Checked(_) | Control::Choice(_) => false,
         });
         !text_focused
             && body
+                .form
                 .controls
                 .iter()
                 .any(|control| matches!(control, Control::Checked(_)))
@@ -308,26 +290,14 @@ impl DialogView {
                     .collect();
                 Response::picked(ids)
             }
-            Body::Form(body) => {
-                let entries: Vec<Entry> = body
-                    .controls
-                    .iter()
-                    .map(|control| match control {
-                        Control::Line(state) => Entry::Text(state.read(cx).value().to_string()),
-                        Control::Area(state) => Entry::Text(state.read(cx).value().to_string()),
-                        Control::Checked(checked) => Entry::Checked(*checked),
-                        Control::Choice(choice) => Entry::Choice(*choice),
-                    })
-                    .collect();
-                match model::submit(&body.input.fields, &entries) {
-                    Ok(values) => Response::submitted(values),
-                    Err(errors) => {
-                        body.errors = errors;
-                        cx.notify();
-                        return;
-                    }
+            Body::Form(body) => match model::submit(&body.form.fields, &body.form.entries(cx)) {
+                Ok(values) => Response::submitted(values),
+                Err(errors) => {
+                    body.form.errors = errors;
+                    cx.notify();
+                    return;
                 }
-            }
+            },
         };
         self.answer(response, cx);
     }
@@ -352,50 +322,5 @@ impl DialogView {
             origin: self.origin.clone(),
             answer,
         });
-    }
-}
-
-fn control(
-    field: &creso_extension_api::dialog::Field,
-    subscriptions: &mut Vec<Subscription>,
-    window: &mut Window,
-    cx: &mut Context<'_, DialogView>,
-) -> Control {
-    let entry = model::initial_entry(field);
-    let text = match &entry {
-        Entry::Text(text) => text.clone(),
-        Entry::Checked(_) | Entry::Choice(_) => String::new(),
-    };
-    match (&field.kind, entry) {
-        (FieldKind::Multiline, _) => Control::Area(cx.new(|cx| {
-            let mut state = TextareaState::new(window, cx).auto_grow(3, 8);
-            state.set_value(text, window, cx);
-            state
-        })),
-        (FieldKind::Checkbox, Entry::Checked(checked)) => Control::Checked(checked),
-        (FieldKind::Choice { .. }, Entry::Choice(choice)) => Control::Choice(choice),
-        (kind, _) => {
-            let placeholder = match kind {
-                FieldKind::Text {
-                    placeholder: Some(placeholder),
-                } => placeholder.clone(),
-                _ => String::new(),
-            };
-            let state = cx.new(|cx| {
-                let mut state = InputState::new(window, cx).placeholder(placeholder);
-                state.set_value(text, window, cx);
-                state
-            });
-            subscriptions.push(cx.subscribe_in(
-                &state,
-                window,
-                |this, _, event: &InputEvent, _, cx| {
-                    if matches!(event, InputEvent::PressEnter { .. }) {
-                        this.confirm(cx);
-                    }
-                },
-            ));
-            Control::Line(state)
-        }
     }
 }
