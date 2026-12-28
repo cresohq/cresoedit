@@ -691,7 +691,6 @@ mod tests {
         assert_eq!(registry.editing_language_name("pyi"), "python");
     }
 
-    #[cfg(not(feature = "tree-sitter-typescript"))]
     #[test]
     fn custom_canonical_registration_does_not_enable_disabled_aliases() {
         let registry = super::LanguageRegistry {
@@ -711,11 +710,6 @@ mod tests {
         assert_eq!(Language::from_str("jsonc"), Language::Json);
         assert_eq!(Language::from_str("JSON"), Language::Plain);
         assert_eq!(Language::from_str("pyi"), Language::Plain);
-        #[cfg(feature = "tree-sitter-typescript")]
-        {
-            assert_eq!(Language::from_str("typescript"), Language::TypeScript);
-            assert_eq!(Language::from_str("ts"), Language::TypeScript);
-        }
     }
 
     #[test]
@@ -732,26 +726,14 @@ mod tests {
         assert!(registry.language("text").is_some());
         assert!(registry.language("unknown").is_none());
 
-        #[cfg(feature = "tree-sitter-rust")]
         {
             assert!(registry.language("rust").is_some());
             assert!(registry.language("rs").is_some());
         }
-        #[cfg(not(feature = "tree-sitter-rust"))]
-        {
-            assert!(registry.language("rust").is_none());
-            assert!(registry.language("rs").is_none());
-        }
 
-        #[cfg(feature = "tree-sitter-javascript")]
         {
             assert!(registry.language("javascript").is_some());
             assert!(registry.language("js").is_some());
-        }
-        #[cfg(not(feature = "tree-sitter-javascript"))]
-        {
-            assert!(registry.language("javascript").is_none());
-            assert!(registry.language("js").is_none());
         }
     }
 

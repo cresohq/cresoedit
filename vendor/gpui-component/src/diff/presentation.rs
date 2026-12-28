@@ -541,7 +541,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "tree-sitter-rust")]
     #[test]
     fn syntax_is_parsed_per_hunk_and_respects_language_and_line_limit() {
         // Hunks are separated by unavailable source. Parsing their fragments

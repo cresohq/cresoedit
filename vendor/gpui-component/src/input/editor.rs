@@ -651,7 +651,6 @@ mod tests {
         });
     }
 
-    #[cfg(all(feature = "tree-sitter-python", feature = "tree-sitter-rust"))]
     #[gpui::test]
     fn syntax_follows_language_before_first_render_and_after_switch(cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
@@ -683,7 +682,6 @@ mod tests {
         });
     }
 
-    #[cfg(feature = "tree-sitter-python")]
     #[gpui::test]
     fn python_pairing_uses_pre_edit_context(cx: &mut TestAppContext) {
         use gpui::EntityInputHandler as _;
@@ -715,7 +713,6 @@ mod tests {
             });
         }
     }
-    #[cfg(feature = "tree-sitter-rust")]
     #[gpui::test]
     fn generated_comment_closer_survives_syntax_changes(cx: &mut TestAppContext) {
         use crate::input::{AutoClosingPair, SyntaxContext, language_config::LanguageConfig};

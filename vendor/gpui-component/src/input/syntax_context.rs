@@ -1,12 +1,10 @@
 use std::rc::Rc;
 
-#[cfg(feature = "tree-sitter")]
 use gpui_base::input::Rope;
 use gpui_base::input::SyntaxContextProvider;
 
 /// A syntax-context provider for `language`, or `None` when no grammar is
 /// compiled in (unknown language, plain text, or feature disabled).
-#[cfg(feature = "tree-sitter")]
 pub(crate) fn syntax_context_provider(language: &str) -> Option<Rc<dyn SyntaxContextProvider>> {
     use crate::highlighter::LanguageRegistry;
 
@@ -15,19 +13,12 @@ pub(crate) fn syntax_context_provider(language: &str) -> Option<Rc<dyn SyntaxCon
         .map(|provider| Rc::new(provider) as Rc<dyn SyntaxContextProvider>)
 }
 
-/// No tree-sitter support: no provider, engine falls back to heuristics.
-#[cfg(not(feature = "tree-sitter"))]
-pub(crate) fn syntax_context_provider(_language: &str) -> Option<Rc<dyn SyntaxContextProvider>> {
-    None
-}
-
 /// Tree-sitter backed syntax context for editing decisions.
 ///
 /// Caches the tree for unchanged text and classifies an offset by
 /// walking the named node and its ancestors for `string` / `comment` kinds.
 /// Generic across grammars: no per-language queries needed for this coarse
 /// classification.
-#[cfg(feature = "tree-sitter")]
 struct TreeSitterSyntaxContext {
     parser: std::cell::RefCell<tree_sitter::Parser>,
     /// The last queried text and its tree, or `None` when that text's parse
@@ -36,7 +27,6 @@ struct TreeSitterSyntaxContext {
     tree: std::cell::RefCell<Option<(Rope, Option<tree_sitter::Tree>)>>,
 }
 
-#[cfg(feature = "tree-sitter")]
 impl TreeSitterSyntaxContext {
     /// Synchronous parse budget per query; mirrors the highlighter's sync path.
     const PARSE_BUDGET: std::time::Duration = std::time::Duration::from_millis(5);
@@ -73,7 +63,6 @@ impl TreeSitterSyntaxContext {
     }
 }
 
-#[cfg(feature = "tree-sitter")]
 impl SyntaxContextProvider for TreeSitterSyntaxContext {
     fn context_at(&self, text: &Rope, offset: usize) -> gpui_base::input::SyntaxContext {
         use std::ops::ControlFlow;
@@ -168,7 +157,7 @@ impl SyntaxContextProvider for TreeSitterSyntaxContext {
     }
 }
 
-#[cfg(all(test, feature = "tree-sitter"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -176,7 +165,6 @@ mod tests {
         syntax_context_provider("json").expect("json grammar must be compiled in")
     }
 
-    #[cfg(all(feature = "tree-sitter-python", feature = "tree-sitter-rust"))]
     #[test]
     fn comment_end_tracks_insertion_context() {
         use gpui_base::input::{Rope, SyntaxContext};
@@ -198,7 +186,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "tree-sitter-cmake")]
     #[test]
     fn closed_bracket_comment_is_not_a_line_comment() {
         use gpui_base::input::{Rope, SyntaxContext};

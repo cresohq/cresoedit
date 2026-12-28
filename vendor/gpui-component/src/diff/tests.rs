@@ -621,7 +621,6 @@ fn setting_or_clearing_a_syntax_highlighter_prepares_the_files_again(cx: &mut Te
         "the application's styles are gone"
     );
     // With the grammar, GPUI Kit highlights `let` again.
-    #[cfg(feature = "tree-sitter-rust")]
     assert!(
         cleared
             .iter()

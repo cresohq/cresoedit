@@ -6,15 +6,10 @@ use gpui_component::{highlighter::*, input::*};
 fn grammar_config_remains_unambiguous_with_legacy_glob_imports() {
     let config = LanguageConfig {
         name: "custom".into(),
-        #[cfg(feature = "tree-sitter")]
         language: None,
-        #[cfg(feature = "tree-sitter")]
         injection_languages: vec![],
-        #[cfg(feature = "tree-sitter")]
         highlights: "".into(),
-        #[cfg(feature = "tree-sitter")]
         injections: "".into(),
-        #[cfg(feature = "tree-sitter")]
         locals: "".into(),
     };
     let LanguageConfig { name, .. } = config;

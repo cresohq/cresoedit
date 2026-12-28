@@ -462,7 +462,6 @@ mod tests {
         assert!(fold_spans("sql", "SELECT 1;\n").is_empty());
     }
 
-    #[cfg(feature = "tree-sitter-markdown")]
     #[test]
     fn section_fold_keeps_the_next_heading_visible() {
         // The `## Test` section ends at column 0 of `## Next Week` (row 4).
@@ -480,7 +479,6 @@ mod tests {
     // with fold candidates as the observable — they are read from the syntax
     // tree, so they exist exactly when a parse has landed, synchronously or
     // from the background.
-    #[cfg(feature = "tree-sitter-c")]
     mod first_parse {
         use gpui::{
             AppContext as _, Entity, IntoElement, ParentElement, Render, Styled, TestAppContext,
@@ -586,7 +584,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "tree-sitter-rust")]
     #[gpui::test]
     fn large_file_rapid_edits_coalesce_and_match_fresh_parse_after_debounce(
         cx: &mut gpui::TestAppContext,

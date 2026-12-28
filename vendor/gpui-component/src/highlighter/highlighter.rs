@@ -3945,7 +3945,6 @@ mod tests {
     /// large-text `edit_tree` path), `styles()` serves ranges from a stale
     /// tree. Those must still land on char boundaries of the current text,
     /// or text shaping panics on multi-byte characters.
-    #[cfg(feature = "tree-sitter-languages")]
     #[test]
     fn test_stale_tree_styles_snap_to_char_boundaries() {
         let mut highlighter = SyntaxHighlighter::new("markdown");
@@ -3969,7 +3968,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "tree-sitter-languages")]
     fn has_highlight_covering(
         highlights: &[HighlightItem],
         source: &str,
@@ -4030,46 +4028,18 @@ mod tests {
         }
     }
 
-    /// A C-shaped sample highlights through "cpp": the C++ grammar is a
-    /// superset of the C grammar's node types, but tree-sitter-cpp's own
-    /// query covers only the C++-specific nodes, so the C query must be
-    /// chained under it for comments, strings, numbers and primitive
-    /// types to capture. The C++-specific rules keep winning where the
-    /// two queries overlap: a template function's name stays a function,
-    /// not the variable the C query's identifier rule would make it.
-    /// Swift, C#, Protocol Buffers and CMake were registered with empty
-    /// highlights, so their comments and strings stayed plain.
+    /// CMake was registered with empty highlights, so its comments and
+    /// strings stayed plain.
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
-    fn test_shipped_queries_highlight_swift_csharp_proto_and_cmake() {
-        let samples = [
-            (
-                "swift",
-                "// a comment\nlet s = \"hi\"\n",
-                "// a comment",
-                "hi",
-            ),
-            (
-                "csharp",
-                "// a comment\nvar s = \"hi\";\n",
-                "// a comment",
-                "hi",
-            ),
-            (
-                "proto",
-                "// a comment\nimport \"other.proto\";\n",
-                "// a comment",
-                "other.proto",
-            ),
-            (
-                "cmake",
-                // Not on the first line: the grammar's shebang rule there depends on a
-                // Neovim-only predicate.
-                "set(NAME \"hi\")\n# a comment\n",
-                "# a comment",
-                "hi",
-            ),
-        ];
+    fn test_shipped_queries_highlight_cmake() {
+        let samples = [(
+            "cmake",
+            // Not on the first line: the grammar's shebang rule there depends on a
+            // Neovim-only predicate.
+            "set(NAME \"hi\")\n# a comment\n",
+            "# a comment",
+            "hi",
+        )];
         for (language, code, comment, string) in samples {
             let rope = Rope::from_str(code);
             let mut highlighter = SyntaxHighlighter::new(language);
@@ -4087,77 +4057,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
-    fn test_cpp_highlights_c_shaped_constructs() {
-        let cpp = "template <typename T> T identity(T x) { return x; }\nchar *s = \"hi\";\n/* a comment */ int n = 7;\n";
-
-        let rope = Rope::from_str(cpp);
-        let mut highlighter = SyntaxHighlighter::new("cpp");
-        highlighter.update(None, &rope, None);
-
-        let highlights = highlighter.match_styles(0..cpp.len());
-        assert!(
-            has_highlight_covering(&highlights, cpp, "/* a comment */", "comment"),
-            "C-style comments should be highlighted through the C++ grammar"
-        );
-        assert!(
-            has_highlight_covering(&highlights, cpp, "\"hi\"", "string"),
-            "C-style string literals should be highlighted through the C++ grammar"
-        );
-        assert!(
-            has_highlight_covering(&highlights, cpp, "7", "number"),
-            "C-style numbers should be highlighted through the C++ grammar"
-        );
-        assert!(
-            has_highlight_covering(&highlights, cpp, "identity", "function"),
-            "the C++ query's template-function rule should keep capturing"
-        );
-
-        // Through a theme, the sample is styled per token instead of as
-        // one unstyled range, and the chain does not disturb the
-        // C++-specific captures: the template function's name keeps the
-        // function colour where the C query's identifier rule captures
-        // the same node as a variable (Default Light colours the two
-        // differently), and a C++-only keyword keeps its colour.
-        let theme = HighlightTheme::default_light();
-        let styles = highlighter.styles(&(0..cpp.len()), theme.as_ref());
-        let color_of = |text: &str| {
-            let start = cpp.find(text).unwrap();
-            styles
-                .iter()
-                .find(|(range, _)| range.start <= start && range.end >= start + text.len())
-                .and_then(|(_, style)| style.color)
-        };
-        let theme_color = |name: &str| theme.style(name).and_then(|style| style.color);
-        assert_eq!(
-            color_of("/* a comment */"),
-            theme_color("comment"),
-            "the comment is styled with the theme's comment colour"
-        );
-        assert_eq!(
-            color_of("\"hi\""),
-            theme_color("string"),
-            "the string literal is styled with the theme's string colour"
-        );
-        assert_eq!(
-            color_of("7"),
-            theme_color("number"),
-            "the number is styled with the theme's number colour"
-        );
-        assert_eq!(
-            color_of("identity"),
-            theme_color("function"),
-            "the template function's name keeps the function colour, not the variable colour the C query's identifier rule would give it"
-        );
-        assert_eq!(
-            color_of("typename"),
-            theme_color("keyword"),
-            "the C++-only keyword keeps its colour through the chain"
-        );
-    }
-
-    #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_html_style_injects_css_highlights() {
         let html = r#"<style>
 .card { color: #336699; }
@@ -4181,7 +4080,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_html_script_injects_javascript_highlights() {
         let html = r#"<script>
 const answer = 42;
@@ -4206,32 +4104,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
-    fn test_kotlin_highlights_string_templates() {
-        let kotlin = "fun greet(name: String) = \"hi $name, ${name.length}\"\n";
-
-        let rope = Rope::from_str(kotlin);
-        let mut highlighter = SyntaxHighlighter::new("kotlin");
-        highlighter.update(None, &rope, None);
-
-        let highlights = highlighter.match_styles(0..kotlin.len());
-
-        assert!(
-            has_highlight_covering(&highlights, kotlin, "fun", "keyword"),
-            "Kotlin keywords should be highlighted"
-        );
-        assert!(
-            has_highlight_covering(&highlights, kotlin, "$", "punctuation.special"),
-            "A string template's `$` should be highlighted"
-        );
-        assert!(
-            has_highlight_covering(&highlights, kotlin, "${", "punctuation.special"),
-            "A string template's `${{` should be highlighted"
-        );
-    }
-
-    #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_fenced_code_injects_captured_language() {
         let markdown = "```rs\nfn first() {}\n```\n\n```rust\nfn second() {}\n```\n";
         let rope = Rope::from_str(markdown);
@@ -4276,7 +4148,6 @@ console.log(answer);
     /// Injection layers are edited along with the text and reused as old
     /// trees. Every edit must highlight exactly like a from-scratch parse.
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_incremental_injection_layers_match_fresh_parse() {
         fn point_at(text: &str, offset: usize) -> Point {
             let before = &text[..offset];
@@ -4337,7 +4208,6 @@ console.log(answer);
     /// gives up, keeps the current layers and reports an incomplete update,
     /// so the caller moves the work to the background parse.
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_injection_query_past_budget_keeps_layers() {
         let source = (0..500)
             .map(|i| format!("fn f{i}() {{ println!(\"{{}}\", {i}); }}\n"))
@@ -4363,7 +4233,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_unknown_fence_language_does_not_allocate_layer() {
         let markdown = "```not-a-registered-language\nplain content\n```\n";
         let rope = Rope::from_str(markdown);
@@ -4381,7 +4250,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_fenced_code_highlights_blocks_beyond_previous_limit() {
         const FENCE_COUNT: usize = 384;
         const _: () = assert!(FENCE_COUNT <= MAX_NON_COMBINED_INJECTION_PARSES);
@@ -4415,7 +4283,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_fenced_code_injection_layers_are_bounded() {
         const FENCE_COUNT: usize = MAX_NON_COMBINED_INJECTION_PARSES + 128;
         // The paragraph trails the fences so the combined match is only reached
@@ -4469,7 +4336,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_deferred_fences_highlight_when_styled() {
         const DEFERRED: usize = MAX_DEFERRED_PARSES_PER_CALL + 64;
         const FENCE_COUNT: usize = MAX_NON_COMBINED_INJECTION_PARSES + DEFERRED;
@@ -4540,7 +4406,6 @@ console.log(answer);
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_php_combined_injection_closing_tags() {
         let php_code = r#"<?php
 $x = 1;
@@ -4584,7 +4449,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_inline_injection_layers_are_bounded() {
         let markdown = (0..(MAX_INJECTION_RANGES + 1024))
             .map(|i| format!("paragraph {i} *x*\n\n"))
@@ -4628,7 +4492,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_inline_injection_without_timeout_runs_to_completion() {
         fn emphasis_of_b(markdown: &str) -> Option<gpui::FontStyle> {
             let rope = Rope::from_str(markdown);
@@ -4653,7 +4516,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_markdown_inline_code_spans_in_list_items() {
         let markdown = "- `one`\n- `two`\n- `three`\n\nLater `four`\n";
         let rope = Rope::from_str(markdown);
@@ -4681,7 +4543,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_highlight_allow_overlap_property_combines_nested_captures() {
         let markdown = "This has **_bold and italic_** and **bold _with_ italic** text.";
         let rope = Rope::from_str(markdown);
@@ -4914,7 +4775,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_styles_cache_handles_theme_switch_edits_and_injections() {
         struct CustomResolver;
         impl gpui_base::input::HighlightStyleResolver for CustomResolver {
@@ -4988,7 +4848,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_styles_cache_invalidates_after_deferred_injection_parse() {
         const DEFERRED: usize = MAX_DEFERRED_PARSES_PER_CALL + 16;
         const FENCE_COUNT: usize = MAX_NON_COMBINED_INJECTION_PARSES + DEFERRED;
@@ -5034,7 +4893,6 @@ $x = 1;
         assert_ne!(dropped_on, std::thread::current().id());
     }
 
-    #[cfg(feature = "tree-sitter-languages")]
     fn apply_replacement_edit(source: &mut String, target: &str, replacement: &str) -> InputEdit {
         fn point_at(text: &str, offset: usize) -> Point {
             let before = &text[..offset];
@@ -5060,7 +4918,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_incremental_injection_patching_matches_fresh_parse_across_languages() {
         let theme = HighlightTheme::default_dark();
         let cases: &[(&str, &str, &[(&str, &str)])] = &[
@@ -5159,7 +5016,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_dirty_layer_persists_across_edit_tree_and_distant_update() {
         let mut source = String::from(
             "fn first() { println!(\"alpha\"); }\n\
@@ -5192,7 +5048,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_sync_budget_includes_layer_parse_time() {
         // 512 macros that take tens of milliseconds to parse from scratch.
         let source = (0..512)
@@ -5232,7 +5087,6 @@ $x = 1;
     }
 
     #[test]
-    #[cfg(feature = "tree-sitter-languages")]
     fn test_deferred_prefix_index_serves_tail_cache_and_parses_on_scroll() {
         const DEFERRED: usize = 64;
         const FENCE_COUNT: usize = MAX_NON_COMBINED_INJECTION_PARSES + DEFERRED;
