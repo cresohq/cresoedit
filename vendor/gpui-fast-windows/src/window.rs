@@ -116,7 +116,6 @@ pub(crate) struct WindowsWindowInner {
     pub(crate) validation_number: usize,
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
-    pub(crate) parent_hwnd: Option<HWND>,
     windows_build_number: u32,
 }
 
@@ -324,7 +323,6 @@ impl WindowsWindowInner {
             main_receiver: context.main_receiver.clone(),
             platform_window_handle: context.platform_window_handle,
             system_settings: WindowsSystemSettings::new(),
-            parent_hwnd: context.parent_hwnd,
             windows_build_number: context.windows_build_number,
         }))
     }
@@ -447,7 +445,6 @@ struct WindowCreateContext {
     windows_build_number: u32,
     graphics: GraphicsSession,
     draw_coordinator: Rc<DrawCoordinator>,
-    parent_hwnd: Option<HWND>,
     border_offset: WindowBorderOffset,
     client_bounds: Bounds<DevicePixels>,
     restore_bounds: Bounds<DevicePixels>,
@@ -460,12 +457,6 @@ impl WindowsWindow {
         params: WindowParams,
         creation_info: WindowCreationInfo,
     ) -> Result<Self> {
-        // Native popups are not implemented on Windows yet. Rejecting lets callers fall back to
-        // gpui's in-window popovers.
-        if let WindowKind::AnchoredPopup(_) = params.kind {
-            return Err(popup::PopupNotSupportedError.into());
-        }
-
         let WindowCreationInfo {
             icon,
             executor,
@@ -481,20 +472,6 @@ impl WindowsWindow {
             draw_coordinator,
         } = creation_info;
         register_window_class(icon);
-        let parent_hwnd = if params.kind == WindowKind::Dialog {
-            let parent_window = unsafe { GetActiveWindow() };
-            if parent_window.is_invalid() {
-                None
-            } else {
-                // Disable the parent window to make this dialog modal
-                unsafe {
-                    EnableWindow(parent_window, false).as_bool();
-                };
-                Some(parent_window)
-            }
-        } else {
-            None
-        };
         let hide_title_bar = params
             .titlebar
             .as_ref()
@@ -509,29 +486,17 @@ impl WindowsWindow {
                 .unwrap_or(""),
         );
 
-        let (mut dwexstyle, dwstyle) = if params.kind == WindowKind::PopUp {
-            (WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_STYLE(0x0))
-        } else {
-            let mut dwstyle = WS_SYSMENU;
+        let mut dwstyle = WS_SYSMENU;
 
-            if params.is_resizable {
-                dwstyle |= WS_THICKFRAME | WS_MAXIMIZEBOX;
-            }
+        if params.is_resizable {
+            dwstyle |= WS_THICKFRAME | WS_MAXIMIZEBOX;
+        }
 
-            if params.is_minimizable {
-                dwstyle |= WS_MINIMIZEBOX;
-            }
-            let dwexstyle = if params.kind == WindowKind::Dialog {
-                dwstyle |= WS_POPUP | WS_CAPTION;
-                WS_EX_DLGMODALFRAME
-            } else {
-                WS_EX_APPWINDOW
-            };
-
-            (dwexstyle, dwstyle)
-        };
+        if params.is_minimizable {
+            dwstyle |= WS_MINIMIZEBOX;
+        }
         let dwstyle = dwstyle | WS_CAPTION | WS_CLIPSIBLINGS;
-        dwexstyle |= WS_EX_WINDOWEDGE;
+        let mut dwexstyle = WS_EX_APPWINDOW | WS_EX_WINDOWEDGE;
         if graphics.uses_direct_composition() {
             dwexstyle |= WS_EX_NOREDIRECTIONBITMAP;
         }
@@ -598,7 +563,6 @@ impl WindowsWindow {
             windows_build_number,
             graphics,
             draw_coordinator,
-            parent_hwnd,
             border_offset,
             client_bounds: if fullscreen { monitor } else { restore_bounds },
             restore_bounds,
@@ -614,7 +578,7 @@ impl WindowsWindow {
                 created.y,
                 created.cx,
                 created.cy,
-                parent_hwnd,
+                None,
                 None,
                 Some(hinstance.into()),
                 Some(&context as *const _ as *const _),
@@ -630,9 +594,6 @@ impl WindowsWindow {
         register_drag_drop(&this)?;
         set_non_rude_hwnd(hwnd, !fullscreen);
         configure_dwm_dark_mode(hwnd, appearance);
-        if params.kind == WindowKind::PopUp {
-            hide_dwm_border(hwnd, windows_build_number);
-        }
         // Both show the window in the state it was created in, while
         // `SW_SHOWNOACTIVATE` would restore a maximized window.
         let show = if params.show && !params.focus {
@@ -1779,25 +1740,6 @@ fn dwm_set_window_composition_attribute(hwnd: HWND, windows_build_number: u32, b
         if !result.is_ok() {
             return;
         }
-    }
-}
-
-/// Pop-ups are created as overlapped windows, which Windows 11 outlines with its window border.
-fn hide_dwm_border(hwnd: HWND, windows_build_number: u32) {
-    // DWMWA_BORDER_COLOR is available only on Windows 11 (build 22000) or later
-    if windows_build_number < 22000 {
-        return;
-    }
-
-    let color = DWMWA_COLOR_NONE;
-    unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_BORDER_COLOR,
-            &color as *const _ as *const _,
-            std::mem::size_of_val(&color) as u32,
-        )
-        .log_err();
     }
 }
 

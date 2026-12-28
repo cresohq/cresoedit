@@ -14,8 +14,8 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, PlatformAtlas, PlatformDisplay, PlatformFrameSignal,
     PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton, PromptLevel,
     RequestFrameOptions, SharedString, Size, SystemWindowTab, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowKind, WindowParams,
-    WindowVisibility, point, px, size,
+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowParams, WindowVisibility,
+    point, px, size,
 };
 #[cfg(any(test, feature = "test-support"))]
 use image::RgbaImage;
@@ -45,9 +45,8 @@ use objc2_app_kit::{
     NSDraggingImageComponentIconKey, NSDraggingItem, NSEventModifierFlags, NSEventType,
     NSPasteboardWriting, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView,
     NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy, NSVisualEffectBlendingMode,
-    NSVisualEffectMaterial, NSVisualEffectState, NSWindow, NSWindowAnimationBehavior,
-    NSWindowButton, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
+    NSVisualEffectMaterial, NSVisualEffectState, NSWindow, NSWindowButton, NSWindowOcclusionState,
+    NSWindowOrderingMode, NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
 };
 use objc2_core_graphics::CGColor;
 use objc2_foundation::{
@@ -77,7 +76,6 @@ use std::{
 pub(crate) const WINDOW_STATE_IVAR: &CStr = c"windowState";
 
 static mut WINDOW_CLASS: *const AnyClass = ptr::null();
-pub(crate) static mut PANEL_CLASS: *const AnyClass = ptr::null();
 static mut VIEW_CLASS: *const AnyClass = ptr::null();
 static mut BLURRED_VIEW_CLASS: *const AnyClass = ptr::null();
 static mut WINDOW_STATE_ARCHIVER_DELEGATE_CLASS: *const AnyClass = ptr::null();
@@ -86,10 +84,6 @@ static mut WINDOW_STATE_UNARCHIVER_CLASS: *const AnyClass = ptr::null();
 // WindowLevel const value ref: https://docs.rs/core-graphics2/0.4.1/src/core_graphics2/window_level.rs.html
 #[allow(non_upper_case_globals)]
 const NSNormalWindowLevel: NSInteger = 0;
-#[allow(non_upper_case_globals)]
-const NSFloatingWindowLevel: NSInteger = 3;
-#[allow(non_upper_case_globals)]
-const NSPopUpWindowLevel: NSInteger = 101;
 #[derive(PartialEq)]
 pub(crate) enum UserTabbingPreference {
     Never,
@@ -101,7 +95,6 @@ pub(crate) enum UserTabbingPreference {
 unsafe fn build_classes() {
     unsafe {
         WINDOW_CLASS = build_window_class(c"GPUIWindow", class!(NSWindow));
-        PANEL_CLASS = build_window_class(c"GPUIPanel", class!(NSPanel));
         VIEW_CLASS = {
             let mut decl = ClassBuilder::new(c"GPUIView", class!(NSView)).unwrap();
             decl.add_ivar::<*mut c_void>(WINDOW_STATE_IVAR);
@@ -621,8 +614,6 @@ pub(crate) struct MacWindowState {
     activated_least_once: bool,
     closed: Arc<AtomicBool>,
     accesskit_adapter: Option<accesskit_macos::SubclassingAdapter>,
-    // The parent window if this window is a sheet (Dialog kind)
-    sheet_parent: Option<*mut AnyObject>,
 }
 
 impl MacWindowState {
@@ -743,7 +734,7 @@ impl MacWindowState {
     }
 
     fn native_window(&self) -> &NSWindow {
-        // SAFETY: `MacWindow::open` initializes this pointer with an `NSWindow` or `NSPanel` instance.
+        // SAFETY: `MacWindow::open` initializes this pointer with an `NSWindow` instance.
         // Both types can be borrowed as `NSWindow`.
         unsafe { &*self.native_window.cast::<NSWindow>() }
     }
@@ -905,7 +896,6 @@ impl MacWindow {
         WindowParams {
             window_bounds,
             titlebar,
-            kind,
             is_movable,
             app_owns_titlebar_drag,
             is_resizable,
@@ -923,7 +913,6 @@ impl MacWindow {
         renderer_context: renderer::Context,
         marker: MainThreadMarker,
     ) -> Result<Self> {
-        let (focus, show, fast_popup) = crate::fast::anchored_popup::prepare(&kind, focus, show);
         let fast_renderer_context = renderer_context.clone();
         let bounds = window_bounds.get_bounds();
         autoreleasepool(|_| unsafe {
@@ -954,21 +943,7 @@ impl MacWindow {
                 style_mask = NSWindowStyleMask::Titled | NSWindowStyleMask::FullSizeContentView;
             }
 
-            let native_window: *mut AnyObject = match kind {
-                WindowKind::Normal => {
-                    msg_send![WINDOW_CLASS, alloc]
-                }
-                WindowKind::AnchoredPopup(ref fast_options) => {
-                    crate::fast::anchored_popup::alloc_panel(fast_options, &mut style_mask)
-                }
-                WindowKind::PopUp => {
-                    style_mask |= NSWindowStyleMask::NonactivatingPanel;
-                    msg_send![PANEL_CLASS, alloc]
-                }
-                WindowKind::Floating | WindowKind::Dialog => {
-                    msg_send![PANEL_CLASS, alloc]
-                }
-            };
+            let native_window: *mut AnyObject = msg_send![WINDOW_CLASS, alloc];
 
             // `None` without any screens, e.g. without a window server connection.
             let display = display_id
@@ -1120,7 +1095,6 @@ impl MacWindow {
                     activated_least_once: false,
                     closed: Arc::new(AtomicBool::new(false)),
                     accesskit_adapter: None,
-                    sheet_parent: None,
                 })
             });
             let display_link_waker = crate::fast::display_link_idle::waker(&state);
@@ -1201,57 +1175,21 @@ impl MacWindow {
 
             let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
             let main_window: *mut AnyObject = msg_send![app, mainWindow];
-            let mut sheet_parent = None;
 
             // SAFETY: This is the live GPUIView (an NSView subclass) added to the
             // content view above, and window creation runs on the main thread.
             let tracking_view = &*native_view.cast::<NSView>();
 
-            match kind {
-                WindowKind::Normal | WindowKind::Floating => {
-                    if kind == WindowKind::Floating {
-                        // Let the window float keep above normal windows.
-                        let _: () = msg_send![native_window, setLevel: NSFloatingWindowLevel];
-                        let _: () = msg_send![native_window, setAcceptsMouseMovedEvents: Bool::YES];
-                    } else {
-                        let _: () = msg_send![native_window, setLevel: NSNormalWindowLevel];
-                        let _: () = msg_send![native_window, setAcceptsMouseMovedEvents: Bool::NO];
-                        add_mouse_tracking_area(tracking_view);
-                    }
+            let _: () = msg_send![native_window, setLevel: NSNormalWindowLevel];
+            let _: () = msg_send![native_window, setAcceptsMouseMovedEvents: Bool::NO];
+            add_mouse_tracking_area(tracking_view);
 
-                    if let Some(tabbing_identifier) = tabbing_identifier {
-                        let tabbing_id = ns_string(tabbing_identifier.as_str());
-                        let _: () = msg_send![native_window, setTabbingIdentifier: tabbing_id];
-                    } else {
-                        let _: () = msg_send![native_window, setTabbingIdentifier:ptr::null_mut::<AnyObject>()];
-                    }
-                }
-                WindowKind::PopUp | WindowKind::AnchoredPopup(_) => {
-                    add_mouse_tracking_area(tracking_view);
-
-                    let _: () = msg_send![native_window, setLevel: NSPopUpWindowLevel];
-                    let _: () = msg_send![
-                        native_window,
-                        setAnimationBehavior: NSWindowAnimationBehavior::UtilityWindow
-                    ];
-                    let _: () = msg_send![native_window, setCollectionBehavior: NSWindowCollectionBehavior::CanJoinAllSpaces
-                            | NSWindowCollectionBehavior::FullScreenAuxiliary];
-                }
-                WindowKind::Dialog => {
-                    if !main_window.is_null() {
-                        let parent = {
-                            let active_sheet: *mut AnyObject =
-                                msg_send![main_window, attachedSheet];
-                            if active_sheet.is_null() {
-                                main_window
-                            } else {
-                                active_sheet
-                            }
-                        };
-                        let _: () = msg_send![parent, beginSheet: native_window, completionHandler: None::<&block2::Block<dyn Fn(NSInteger)>>];
-                        sheet_parent = Some(parent);
-                    }
-                }
+            if let Some(tabbing_identifier) = tabbing_identifier {
+                let tabbing_id = ns_string(tabbing_identifier.as_str());
+                let _: () = msg_send![native_window, setTabbingIdentifier: tabbing_id];
+            } else {
+                let _: () =
+                    msg_send![native_window, setTabbingIdentifier:ptr::null_mut::<AnyObject>()];
             }
 
             if allows_automatic_window_tabbing
@@ -1303,10 +1241,9 @@ impl MacWindow {
             {
                 let mut window_state = window.0.lock();
                 window_state.move_traffic_light();
-                window_state.sheet_parent = sheet_parent;
             }
 
-            crate::fast::anchored_popup::attach(window, fast_popup)
+            Ok(window)
         })
     }
 
@@ -1382,7 +1319,6 @@ impl Drop for MacWindow {
         drop(this.accesskit_adapter.take());
         this.renderer.destroy();
         let window = this.native_window;
-        let sheet_parent = this.sheet_parent.take();
         match &mut this.frame_source {
             FrameSource::View(link) => link.invalidate(),
             FrameSource::DisplayLink(frame_source) => drop(frame_source.take()),
@@ -1397,9 +1333,6 @@ impl Drop for MacWindow {
         this.foreground_executor
             .spawn(async move {
                 unsafe {
-                    if let Some(parent) = sheet_parent {
-                        let _: () = msg_send![parent, endSheet: window];
-                    }
                     let _: () = msg_send![window, close];
                     let _: *mut AnyObject = msg_send![window, autorelease];
                 }
@@ -1902,7 +1835,6 @@ impl PlatformWindow for MacWindow {
         }
         let mut this = self.0.lock();
         crate::fast::display_link_idle::DisplayLinkIdle::did_present(&this.display_link_idle);
-        crate::fast::anchored_popup::drawn(&this);
         this.renderer.draw(scene);
         crate::fast::missed_present::after_draw(&this, self.2.as_ref());
     }
@@ -2262,10 +2194,7 @@ fn current_capslock() -> Capslock {
 }
 
 pub(crate) unsafe fn is_gpui_window(window: *mut AnyObject) -> bool {
-    unsafe {
-        msg_send![window, isKindOfClass: WINDOW_CLASS]
-            || msg_send![window, isKindOfClass: PANEL_CLASS]
-    }
+    unsafe { msg_send![window, isKindOfClass: WINDOW_CLASS] }
 }
 
 pub(crate) unsafe fn get_window_state(object: &AnyObject) -> Rc<Mutex<MacWindowState>> {

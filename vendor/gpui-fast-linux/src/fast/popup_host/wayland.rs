@@ -91,7 +91,7 @@ impl PlatformPopupHost for WaylandWindow {
     }
 
     fn places_popups(&self) -> bool {
-        self.0.xdg_surface().is_some() || self.0.layer_surface().is_some()
+        true
     }
 
     fn present_popup(&self, popup: &PopupFrame, scene: &Scene) {
@@ -197,22 +197,7 @@ fn open(window: &WaylandWindow, key: &ObjectId, frame: &PopupFrame) -> anyhow::R
         .get_xdg_surface(&surface, &globals.qh, popup_key.clone());
     let request = request(frame);
     let positioner = positioner(globals, &request, parent_origin);
-    let xdg_popup = match (&parent_xdg, window.0.layer_surface()) {
-        (Some(parent), _) => {
-            xdg_surface.get_popup(Some(parent), &positioner, &globals.qh, popup_key)
-        }
-        (None, Some(layer_surface)) => {
-            let xdg_popup = xdg_surface.get_popup(None, &positioner, &globals.qh, popup_key);
-            layer_surface.get_popup(&xdg_popup);
-            xdg_popup
-        }
-        (None, None) => {
-            positioner.destroy();
-            xdg_surface.destroy();
-            surface.destroy();
-            anyhow::bail!("a popup's window has no shell surface to open it from");
-        }
-    };
+    let xdg_popup = xdg_surface.get_popup(Some(&parent_xdg), &positioner, &globals.qh, popup_key);
     positioner.destroy();
     // Once the surface has its role, before its first commit.
     set_geometry(&xdg_surface, &request);
@@ -238,7 +223,7 @@ fn parent_of(
     window: &WaylandWindow,
     key: &ObjectId,
     frame: &PopupFrame,
-) -> (Option<xdg_surface::XdgSurface>, gpui::Point<Pixels>) {
+) -> (xdg_surface::XdgSurface, gpui::Point<Pixels>) {
     let parent = frame.parent().and_then(|parent| {
         HOSTS.with_borrow(|hosts| {
             let popup = hosts.get(key)?.shown.get(&parent)?;
@@ -247,7 +232,7 @@ fn parent_of(
         })
     });
     match parent {
-        Some((xdg_surface, origin)) => (Some(xdg_surface), origin),
+        Some((xdg_surface, origin)) => (xdg_surface, origin),
         None => (window.0.xdg_surface(), window.0.window_geometry().origin),
     }
 }

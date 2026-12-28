@@ -4,13 +4,6 @@ mod keyboard;
 mod keystroke;
 mod platform_info;
 
-#[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
-#[expect(missing_docs)]
-pub mod layer_shell;
-
-/// Types for configuring parent-anchored popup windows such as menus, dropdowns and tooltips.
-pub mod popup;
-
 #[cfg(any(test, feature = "test-support"))]
 mod threaded_dispatcher;
 
@@ -2319,9 +2312,6 @@ pub struct WindowOptions {
     /// Whether the window should be shown when created
     pub show: bool,
 
-    /// The kind of window to create
-    pub kind: WindowKind,
-
     /// Whether the window can be moved by the user. When `false`, the user cannot drag
     /// the window (on macOS this sets `NSWindow.isMovable`, which also disables the
     /// Window-menu tiling items); programmatic moves are still allowed.
@@ -2409,10 +2399,6 @@ pub struct WindowParams {
     /// The titlebar configuration of the window
     #[cfg_attr(feature = "wayland", allow(dead_code))]
     pub titlebar: Option<TitlebarOptions>,
-
-    /// The kind of window to create
-    #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]
-    pub kind: WindowKind,
 
     /// Whether the window should be movable by the user
     #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]
@@ -2502,7 +2488,6 @@ impl Default for WindowOptions {
             }),
             focus: true,
             show: true,
-            kind: WindowKind::Normal,
             is_movable: true,
             app_owns_titlebar_drag: false,
             inactive_frame_interval: Some(Duration::from_micros(33_333)),
@@ -2534,37 +2519,6 @@ pub struct TitlebarOptions {
 
     /// The position of the macOS traffic light buttons
     pub traffic_light_position: Option<Point<Pixels>>,
-}
-
-/// The kind of window to create
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WindowKind {
-    /// A normal application window
-    Normal,
-
-    /// A window that appears above all other windows, usually used for alerts or popups
-    /// use sparingly!
-    PopUp,
-
-    /// A parent-anchored, platform-native popup window for menus, comboboxes, context menus and
-    /// tooltips. Unlike [`WindowKind::PopUp`], it is positioned relative to a parent window.
-    ///
-    /// The popup's size comes from [`WindowOptions::window_bounds`], whose origin is ignored.
-    /// See [`popup::PopupOptions`] for the placement options. Platforms without a native
-    /// implementation reject it with [`popup::PopupNotSupportedError`].
-    AnchoredPopup(popup::PopupOptions),
-
-    /// A floating window that appears on top of its parent window
-    Floating,
-
-    /// A Wayland LayerShell window, used to draw overlays or backgrounds for applications such as
-    /// docks, notifications or wallpapers.
-    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
-    LayerShell(layer_shell::LayerShellOptions),
-
-    /// A window that appears on top of its parent window and blocks interaction with it
-    /// until the modal window is closed
-    Dialog,
 }
 
 /// The appearance of the window, as defined by the operating system.

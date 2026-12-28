@@ -1930,7 +1930,6 @@ impl Window {
             titlebar,
             focus,
             show,
-            kind,
             is_movable,
             app_owns_titlebar_drag,
             inactive_frame_interval,
@@ -1982,7 +1981,6 @@ impl Window {
             WindowParams {
                 window_bounds,
                 titlebar,
-                kind,
                 is_movable,
                 app_owns_titlebar_drag,
                 is_resizable,

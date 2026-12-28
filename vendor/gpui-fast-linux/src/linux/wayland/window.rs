@@ -18,34 +18,25 @@ use wayland_backend::client::ObjectId;
 use wayland_client::WEnum;
 use wayland_client::{
     Proxy,
-    protocol::{wl_callback, wl_output, wl_seat, wl_surface},
+    protocol::{wl_callback, wl_surface},
 };
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
+use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1;
 use wayland_protocols::wp::viewporter::client::wp_viewport;
 use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
-use wayland_protocols::xdg::shell::client::xdg_popup;
-use wayland_protocols::xdg::shell::client::xdg_positioner;
 use wayland_protocols::xdg::shell::client::xdg_surface;
 use wayland_protocols::xdg::shell::client::xdg_toplevel::{self};
-use wayland_protocols::{
-    wp::fractional_scale::v1::client::wp_fractional_scale_v1,
-    xdg::dialog::v1::client::xdg_dialog_v1::XdgDialogV1,
-};
 use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 
 use crate::linux::wayland::{display::WaylandDisplay, serial::SerialKind};
-use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr, get_window};
+use crate::linux::{Globals, Output, PendingActivation, WaylandClientStatePtr};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, Corners, Decorations, DevicePixels, ExternalDragPayload,
     FrameRequestSource, GpuSpecs, Modifiers, Pixels, PlatformAtlas, PlatformDisplay,
     PlatformFrameSignal, PlatformInput, PlatformInputHandler, PlatformWindow, Point, PromptButton,
     PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
     WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowControls, WindowDecorations,
-    WindowKind, WindowParams, WindowVisibility,
-    layer_shell::{Anchor, LayerShellNotSupportedError},
-    popup::PopupOptions,
-    px, size,
+    WindowParams, WindowVisibility, px, size,
 };
 use gpui_renderer_wgpu::{CompositorGpuHint, WgpuRenderer, WgpuSurfaceConfig, wgpu};
 
@@ -104,10 +95,6 @@ struct InProgressConfigure {
 
 pub(crate) struct WaylandWindowState {
     surface_state: WaylandSurfaceState,
-    parent: Option<WaylandWindowStatePtr>,
-    /// Child surfaces mapped to whether they block this window's input (dialogs
-    /// block, popups don't). Children are closed before this window closes.
-    children: FxHashMap<ObjectId, bool>,
     pub(crate) surface: wl_surface::WlSurface,
     app_id: Option<String>,
     appearance: WindowAppearance,
@@ -147,142 +134,13 @@ pub(crate) struct WaylandWindowState {
     accesskit_adapter: Option<accesskit_unix::Adapter>,
 }
 
-pub(super) enum WaylandSurfaceState {
-    Xdg(WaylandXdgSurfaceState),
-    LayerShell(WaylandLayerSurfaceState),
-    Popup(WaylandPopupSurfaceState),
-}
-
 impl WaylandSurfaceState {
-    fn new(
-        surface: &wl_surface::WlSurface,
-        globals: &Globals,
-        params: &WindowParams,
-        parent: Option<WaylandWindowStatePtr>,
-        popup_grab: Option<(u32, wl_seat::WlSeat)>,
-        target_output: Option<wl_output::WlOutput>,
-    ) -> anyhow::Result<Self> {
-        // For layer_shell windows, create a layer surface instead of an xdg surface
-        if let WindowKind::LayerShell(options) = &params.kind {
-            let Some(layer_shell) = globals.layer_shell.as_ref() else {
-                return Err(LayerShellNotSupportedError.into());
-            };
-
-            let layer_surface = layer_shell.get_layer_surface(
-                &surface,
-                target_output.as_ref(),
-                super::layer_shell::wayland_layer(options.layer),
-                options.namespace.clone(),
-                &globals.qh,
-                surface.id(),
-            );
-
-            layer_surface.set_anchor(super::layer_shell::wayland_anchor(options.anchor));
-            layer_surface.set_keyboard_interactivity(
-                super::layer_shell::wayland_keyboard_interactivity(options.keyboard_interactivity),
-            );
-
-            if let Some(margin) = options.margin {
-                layer_surface.set_margin(
-                    f32::from(margin.0) as i32,
-                    f32::from(margin.1) as i32,
-                    f32::from(margin.2) as i32,
-                    f32::from(margin.3) as i32,
-                )
-            }
-
-            if let Some(exclusive_zone) = options.exclusive_zone {
-                layer_surface.set_exclusive_zone(f32::from(exclusive_zone) as i32);
-            }
-
-            if let Some(exclusive_edge) = options.exclusive_edge {
-                Self::apply_exclusive_edge(&layer_surface, options.anchor, exclusive_edge);
-            }
-
-            return Ok(WaylandSurfaceState::LayerShell(
-                WaylandLayerSurfaceState::new(
-                    layer_surface,
-                    options.anchor,
-                    params.window_bounds.get_bounds().size,
-                ),
-            ));
-        }
-
-        if let WindowKind::AnchoredPopup(options) = &params.kind {
-            let Some(parent) = parent.as_ref() else {
-                return Err(anyhow::anyhow!("popup parent window not found"));
-            };
-
-            let positioner = build_popup_positioner(
-                globals,
-                options,
-                params.window_bounds.get_bounds().size,
-                parent.window_geometry(),
-            );
-
-            let xdg_surface = globals
-                .wm_base
-                .get_xdg_surface(&surface, &globals.qh, surface.id());
-
-            // A layer-shell parent takes a null xdg parent and is attached via the layer
-            // surface. Every other surface kind has an xdg_surface to parent to directly.
-            let xdg_popup = if let Some(parent_layer_surface) = parent.layer_surface() {
-                let xdg_popup = xdg_surface.get_popup(None, &positioner, &globals.qh, surface.id());
-                parent_layer_surface.get_popup(&xdg_popup);
-                xdg_popup
-            } else {
-                xdg_surface.get_popup(
-                    parent.xdg_surface().as_ref(),
-                    &positioner,
-                    &globals.qh,
-                    surface.id(),
-                )
-            };
-            positioner.destroy();
-
-            if let Some((serial, seat)) = popup_grab {
-                xdg_popup.grab(&seat, serial);
-            }
-
-            // Non-blocking: the parent keeps its input so it can dismiss the popup on
-            // clicks in its own window.
-            parent.add_child(surface.id(), false);
-
-            return Ok(WaylandSurfaceState::Popup(WaylandPopupSurfaceState {
-                xdg_surface,
-                xdg_popup,
-                options: options.clone(),
-                next_reposition_token: Cell::new(0),
-            }));
-        }
-
-        // All other WindowKinds result in a regular xdg surface
+    fn new(surface: &wl_surface::WlSurface, globals: &Globals, params: &WindowParams) -> Self {
         let xdg_surface = globals
             .wm_base
             .get_xdg_surface(&surface, &globals.qh, surface.id());
 
         let toplevel = xdg_surface.get_toplevel(&globals.qh, surface.id());
-        let xdg_parent = parent.as_ref().and_then(|w| w.toplevel());
-
-        if params.kind == WindowKind::Floating || params.kind == WindowKind::Dialog {
-            toplevel.set_parent(xdg_parent.as_ref());
-        }
-
-        let dialog = if params.kind == WindowKind::Dialog {
-            let dialog = globals.dialog.as_ref().map(|dialog| {
-                let xdg_dialog = dialog.get_xdg_dialog(&toplevel, &globals.qh, ());
-                xdg_dialog.set_modal();
-                xdg_dialog
-            });
-
-            if let Some(parent) = parent.as_ref() {
-                parent.add_child(surface.id(), true);
-            }
-
-            dialog
-        } else {
-            None
-        };
 
         if let Some(size) = params.window_min_size {
             toplevel.set_min_size(f32::from(size.width) as i32, f32::from(size.height) as i32);
@@ -296,266 +154,26 @@ impl WaylandSurfaceState {
                 decoration_manager.get_toplevel_decoration(&toplevel, &globals.qh, surface.id())
             });
 
-        Ok(WaylandSurfaceState::Xdg(WaylandXdgSurfaceState {
+        Self {
             xdg_surface,
             toplevel,
             decoration,
-            dialog,
-        }))
+        }
     }
 }
 
-pub(super) struct WaylandXdgSurfaceState {
+pub(super) struct WaylandSurfaceState {
     xdg_surface: xdg_surface::XdgSurface,
     toplevel: xdg_toplevel::XdgToplevel,
     decoration: Option<zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1>,
-    dialog: Option<XdgDialogV1>,
-}
-
-pub(super) struct WaylandLayerSurfaceState {
-    layer_surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-    anchor: Anchor,
-    /// Last `set_size` request in protocol units. A zero axis is left to the compositor.
-    requested_size: Size<u32>,
-}
-
-impl WaylandLayerSurfaceState {
-    fn new(
-        layer_surface: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        anchor: Anchor,
-        size: Size<Pixels>,
-    ) -> Self {
-        let mut layer = Self {
-            layer_surface,
-            anchor,
-            requested_size: Size::default(),
-        };
-        layer.request_size(size);
-        layer
-    }
-
-    fn request_size(&mut self, size: Size<Pixels>) {
-        let size = size.map(|dimension| f32::from(dimension) as u32);
-        self.requested_size = size;
-        self.layer_surface.set_size(size.width, size.height);
-    }
-
-    fn configured_size(&self, width: u32, height: u32, current: Size<Pixels>) -> Size<Pixels> {
-        fn resolve_axis(requested: u32, suggested: u32, current: Pixels) -> Pixels {
-            match (requested, suggested) {
-                (0, 0) => current,
-                (0, suggested) => px(suggested as f32),
-                (requested, _) => px(requested as f32),
-            }
-        }
-
-        size(
-            resolve_axis(self.requested_size.width, width, current.width),
-            resolve_axis(self.requested_size.height, height, current.height),
-        )
-    }
-}
-
-pub(super) struct WaylandPopupSurfaceState {
-    xdg_surface: xdg_surface::XdgSurface,
-    xdg_popup: xdg_popup::XdgPopup,
-    // Kept so the popup can be re-anchored via `xdg_popup.reposition` when resized.
-    options: PopupOptions,
-    next_reposition_token: Cell<u32>,
-}
-
-fn build_popup_positioner(
-    globals: &Globals,
-    options: &PopupOptions,
-    size: Size<Pixels>,
-    parent_geometry: Bounds<Pixels>,
-) -> xdg_positioner::XdgPositioner {
-    let positioner = globals.wm_base.create_positioner(&globals.qh, ());
-    // A zero or negative size is a protocol error.
-    positioner.set_size(
-        f32::from(size.width).max(1.0) as i32,
-        f32::from(size.height).max(1.0) as i32,
-    );
-
-    // The protocol wants the anchor rect relative to the parent's window geometry, while
-    // `options.anchor_rect` is in gpui window coordinates (surface-local). A rect extending
-    // outside the geometry or with a zero size is a protocol error, so translate, then clamp
-    // to at least one pixel inside the geometry, pulling the origin inward at the edges.
-    let anchor_rect = Bounds {
-        origin: options.anchor_rect.origin - parent_geometry.origin,
-        size: options.anchor_rect.size,
-    };
-    let one = Point::new(px(1.0), px(1.0));
-    let geometry_bottom_right: Point<Pixels> = parent_geometry.size.into();
-    let top_left = anchor_rect
-        .origin
-        .min(&(geometry_bottom_right - one))
-        .max(&Point::default());
-    let bottom_right = anchor_rect
-        .bottom_right()
-        .min(&geometry_bottom_right)
-        .max(&(top_left + one));
-    let anchor_rect = Bounds::from_corners(top_left, bottom_right);
-    positioner.set_anchor_rect(
-        f32::from(anchor_rect.origin.x) as i32,
-        f32::from(anchor_rect.origin.y) as i32,
-        f32::from(anchor_rect.size.width) as i32,
-        f32::from(anchor_rect.size.height) as i32,
-    );
-
-    positioner.set_anchor(super::popup::wayland_anchor(options.anchor));
-    positioner.set_gravity(super::popup::wayland_gravity(options.gravity));
-    positioner.set_constraint_adjustment(super::popup::wayland_constraint_adjustment(
-        options.constraint_adjustment,
-    ));
-    positioner.set_offset(
-        f32::from(options.offset.x) as i32,
-        f32::from(options.offset.y) as i32,
-    );
-    positioner
 }
 
 impl WaylandSurfaceState {
-    fn ack_configure(&self, serial: u32) {
-        match self {
-            WaylandSurfaceState::Xdg(WaylandXdgSurfaceState { xdg_surface, .. }) => {
-                xdg_surface.ack_configure(serial);
-            }
-            WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState { layer_surface, .. }) => {
-                layer_surface.ack_configure(serial);
-            }
-            WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
-                xdg_surface.ack_configure(serial);
-            }
-        }
-    }
-
-    fn decoration(&self) -> Option<&zxdg_toplevel_decoration_v1::ZxdgToplevelDecorationV1> {
-        if let WaylandSurfaceState::Xdg(WaylandXdgSurfaceState { decoration, .. }) = self {
-            decoration.as_ref()
-        } else {
-            None
-        }
-    }
-
-    fn toplevel(&self) -> Option<&xdg_toplevel::XdgToplevel> {
-        if let WaylandSurfaceState::Xdg(WaylandXdgSurfaceState { toplevel, .. }) = self {
-            Some(toplevel)
-        } else {
-            None
-        }
-    }
-
-    fn xdg_surface(&self) -> Option<&xdg_surface::XdgSurface> {
-        match self {
-            WaylandSurfaceState::Xdg(WaylandXdgSurfaceState { xdg_surface, .. }) => {
-                Some(xdg_surface)
-            }
-            WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
-                Some(xdg_surface)
-            }
-            WaylandSurfaceState::LayerShell(_) => None,
-        }
-    }
-
-    fn layer_surface(&self) -> Option<&zwlr_layer_surface_v1::ZwlrLayerSurfaceV1> {
-        if let WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState { layer_surface, .. }) =
-            self
-        {
-            Some(layer_surface)
-        } else {
-            None
-        }
-    }
-
-    fn set_geometry(&self, x: i32, y: i32, width: i32, height: i32) {
-        match self {
-            WaylandSurfaceState::Xdg(WaylandXdgSurfaceState { xdg_surface, .. }) => {
-                xdg_surface.set_window_geometry(x, y, width, height);
-            }
-            // The layer-shell requested size is independent of the configured drawable size.
-            WaylandSurfaceState::LayerShell(_) => {}
-            WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
-                xdg_surface.set_window_geometry(x, y, width, height);
-            }
-        }
-    }
-
-    // Re-anchors a mapped popup at a new size via `xdg_popup.reposition`. Repositioning an
-    // unmapped popup (before the first configure) is a protocol error.
-    fn reposition_popup(
-        &self,
-        globals: &Globals,
-        size: Size<Pixels>,
-        parent_geometry: Bounds<Pixels>,
-    ) {
-        if let WaylandSurfaceState::Popup(WaylandPopupSurfaceState {
-            xdg_popup,
-            options,
-            next_reposition_token,
-            ..
-        }) = self
-            && xdg_popup.version() >= xdg_popup::REQ_REPOSITION_SINCE
-        {
-            let token = next_reposition_token.get();
-            next_reposition_token.set(token.wrapping_add(1));
-
-            let positioner = build_popup_positioner(globals, options, size, parent_geometry);
-            xdg_popup.reposition(&positioner, token);
-            positioner.destroy();
-        }
-    }
-
-    /// An exclusive edge must be a single edge that the surface is anchored to,
-    /// otherwise the compositor raises a fatal `invalid_exclusive_edge` protocol
-    /// error. An invalid edge is logged and ignored. Returns whether it applied.
-    fn apply_exclusive_edge(
-        layer_surface: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        anchor: Anchor,
-        edge: Anchor,
-    ) -> bool {
-        if edge.bits().count_ones() == 1 && anchor.contains(edge) {
-            layer_surface.set_exclusive_edge(super::layer_shell::wayland_anchor(edge));
-            true
-        } else {
-            log::warn!(
-                "ignoring exclusive edge {edge:?}: must be a single edge of the surface anchor {anchor:?}"
-            );
-            false
-        }
-    }
-
     fn destroy(&mut self) {
-        match self {
-            WaylandSurfaceState::Xdg(WaylandXdgSurfaceState {
-                xdg_surface,
-                toplevel,
-                decoration: _decoration,
-                dialog,
-            }) => {
-                // drop the dialog before toplevel so compositor can explicitly unapply it's effects
-                if let Some(dialog) = dialog {
-                    dialog.destroy();
-                }
-
-                // The role object (toplevel) must always be destroyed before the xdg_surface.
-                // See https://wayland.app/protocols/xdg-shell#xdg_surface:request:destroy
-                toplevel.destroy();
-                xdg_surface.destroy();
-            }
-            WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState { layer_surface, .. }) => {
-                layer_surface.destroy();
-            }
-            WaylandSurfaceState::Popup(WaylandPopupSurfaceState {
-                xdg_surface,
-                xdg_popup,
-                ..
-            }) => {
-                // Role object before its xdg_surface, as with the toplevel above.
-                xdg_popup.destroy();
-                xdg_surface.destroy();
-            }
-        }
+        // The role object (toplevel) must always be destroyed before the xdg_surface.
+        // See https://wayland.app/protocols/xdg-shell#xdg_surface:request:destroy
+        self.toplevel.destroy();
+        self.xdg_surface.destroy();
     }
 }
 
@@ -579,15 +197,8 @@ impl WaylandWindowState {
         gpu_context: gpui_renderer_wgpu::GpuContext,
         compositor_gpu: Option<CompositorGpuHint>,
         options: WindowParams,
-        parent: Option<WaylandWindowStatePtr>,
     ) -> anyhow::Result<Self> {
-        let mut bounds = options.window_bounds.get_bounds();
-        if matches!(&surface_state, WaylandSurfaceState::LayerShell(_)) {
-            // Zero is a protocol request for layer-shell, but not a valid drawable dimension.
-            bounds.size = bounds
-                .size
-                .map(|dimension| px(f32::from(dimension).max(1.0)));
-        }
+        let bounds = options.window_bounds.get_bounds();
         let renderer = {
             let raw_window = RawWindow {
                 window: surface.id().as_ptr().cast::<c_void>(),
@@ -610,27 +221,23 @@ impl WaylandWindowState {
             WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
         };
 
-        if let WaylandSurfaceState::Xdg(ref xdg_state) = surface_state {
-            if let Some(title) = options.titlebar.and_then(|titlebar| titlebar.title) {
-                xdg_state.toplevel.set_title(title.to_string());
-            }
-
-            if let Some(app_id) = options.app_id.as_ref() {
-                xdg_state.toplevel.set_app_id(app_id.clone());
-            }
-
-            // Set max window size based on the GPU's maximum texture dimension.
-            // This prevents the window from being resized larger than what the GPU can render.
-            let max_texture_size = renderer.max_texture_size() as i32;
-            xdg_state
-                .toplevel
-                .set_max_size(max_texture_size, max_texture_size);
+        if let Some(title) = options.titlebar.and_then(|titlebar| titlebar.title) {
+            surface_state.toplevel.set_title(title.to_string());
         }
+
+        if let Some(app_id) = options.app_id.as_ref() {
+            surface_state.toplevel.set_app_id(app_id.clone());
+        }
+
+        // Set max window size based on the GPU's maximum texture dimension.
+        // This prevents the window from being resized larger than what the GPU can render.
+        let max_texture_size = renderer.max_texture_size() as i32;
+        surface_state
+            .toplevel
+            .set_max_size(max_texture_size, max_texture_size);
 
         Ok(Self {
             surface_state,
-            parent,
-            children: FxHashMap::default(),
             surface,
             app_id: options.app_id,
             kde_blur: None,
@@ -766,10 +373,6 @@ impl Drop for WaylandWindow {
         let mut state = self.0.state.borrow_mut();
         let surface_id = state.surface.id();
 
-        if let Some(parent) = state.parent.as_ref() {
-            parent.state.borrow_mut().children.remove(&surface_id);
-        }
-
         let client = state.client.clone();
 
         state.renderer.take();
@@ -786,12 +389,11 @@ impl Drop for WaylandWindow {
 
         // Decorations must be destroyed before the xdg state.
         // See https://wayland.app/protocols/xdg-decoration-unstable-v1#zxdg_toplevel_decoration_v1
-        if let Some(decoration) = &state.surface_state.decoration() {
+        if let Some(decoration) = &state.surface_state.decoration {
             decoration.destroy();
         }
 
-        // Surface state might contain xdg_toplevel/xdg_surface which can be destroyed now that
-        // decorations are gone. layer_surface has no dependencies.
+        // The xdg_toplevel and xdg_surface can be destroyed now that decorations are gone.
         state.surface_state.destroy();
 
         // Viewport must be destroyed before the wl_surface.
@@ -836,19 +438,9 @@ impl WaylandWindow {
         client: WaylandClientStatePtr,
         params: WindowParams,
         appearance: WindowAppearance,
-        parent: Option<WaylandWindowStatePtr>,
-        popup_grab: Option<(u32, wl_seat::WlSeat)>,
-        target_output: Option<wl_output::WlOutput>,
     ) -> anyhow::Result<(Self, ObjectId)> {
         let surface = globals.compositor.create_surface(&globals.qh, ());
-        let surface_state = WaylandSurfaceState::new(
-            &surface,
-            &globals,
-            &params,
-            parent.clone(),
-            popup_grab,
-            target_output,
-        )?;
+        let surface_state = WaylandSurfaceState::new(&surface, &globals, &params);
 
         if let Some(fractional_scale_manager) = globals.fractional_scale_manager.as_ref() {
             fractional_scale_manager.get_fractional_scale(&surface, &globals.qh, surface.id());
@@ -872,7 +464,6 @@ impl WaylandWindow {
                 gpu_context,
                 compositor_gpu,
                 params,
-                parent,
             )?)),
             callbacks: Rc::new(RefCell::new(Callbacks::default())),
             frame_loop: Rc::new(Cell::new(FrameLoop::Unconfigured)),
@@ -895,21 +486,12 @@ impl WaylandWindowStatePtr {
         self.state.borrow().surface.clone()
     }
 
-    pub(crate) fn toplevel(&self) -> Option<xdg_toplevel::XdgToplevel> {
-        self.state.borrow().surface_state.toplevel().cloned()
+    /// The `xdg_surface` backing this window. Used to anchor popups.
+    pub(crate) fn xdg_surface(&self) -> xdg_surface::XdgSurface {
+        self.state.borrow().surface_state.xdg_surface.clone()
     }
 
-    /// The `xdg_surface` backing this window, if it has one. Used to anchor child popups.
-    pub(crate) fn xdg_surface(&self) -> Option<xdg_surface::XdgSurface> {
-        self.state.borrow().surface_state.xdg_surface().cloned()
-    }
-
-    /// The layer-shell surface backing this window, if it is one. Used to anchor child popups.
-    pub(crate) fn layer_surface(&self) -> Option<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1> {
-        self.state.borrow().surface_state.layer_surface().cloned()
-    }
-
-    /// This window's xdg window geometry in surface-local coordinates. Child popup anchor
+    /// This window's xdg window geometry in surface-local coordinates. Popup anchor
     /// rectangles are relative to it, while gpui coordinates are surface-local.
     pub(crate) fn window_geometry(&self) -> Bounds<Pixels> {
         let state = self.state.borrow();
@@ -922,16 +504,6 @@ impl WaylandWindowStatePtr {
 
     pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.state, &other.state)
-    }
-
-    pub(crate) fn add_child(&self, child: ObjectId, blocking: bool) {
-        let mut state = self.state.borrow_mut();
-        state.children.insert(child, blocking);
-    }
-
-    pub(crate) fn is_blocked(&self) -> bool {
-        let state = self.state.borrow();
-        state.children.values().any(|&blocking| blocking)
     }
 
     pub(crate) fn frame(&self, signal_at: Option<Instant>, signal_source: FrameRequestSource) {
@@ -1036,10 +608,6 @@ impl WaylandWindowStatePtr {
         }
     }
 
-    pub(crate) fn is_configured(&self) -> bool {
-        self.frame_loop.get() != FrameLoop::Unconfigured
-    }
-
     pub(crate) fn schedule_frame(&self) {
         match self.frame_loop.get() {
             FrameLoop::Parked => {
@@ -1115,7 +683,7 @@ impl WaylandWindowStatePtr {
                     // Limit interactive resizes to once per vblank
                     let throttled = configure.resizing && state.resize_throttle;
                     if throttled {
-                        state.surface_state.ack_configure(serial);
+                        state.surface_state.xdg_surface.ack_configure(serial);
                     } else {
                         if configure.resizing {
                             state.resize_throttle = true;
@@ -1123,7 +691,7 @@ impl WaylandWindowStatePtr {
                         if !configure.fullscreen && !configure.maximized {
                             if got_unmaximized {
                                 configure.size = Some(state.window_bounds.size);
-                            } else if state.surface_state.xdg_surface().is_some() {
+                            } else {
                                 // Only xdg sizes describe window geometry excluding client insets.
                                 configure.size =
                                     compute_outer_size(state.inset(), configure.size, state.tiling);
@@ -1161,7 +729,7 @@ impl WaylandWindowStatePtr {
                 }
             }
             let state = self.state.borrow_mut();
-            state.surface_state.ack_configure(serial);
+            state.surface_state.xdg_surface.ack_configure(serial);
 
             let window_geometry = inset_by_tiling(
                 state.bounds.map_origin(|_| px(0.0)),
@@ -1171,7 +739,7 @@ impl WaylandWindowStatePtr {
             .map(|v| f32::from(v) as i32)
             .map_size(|v| if v <= 0 { 1 } else { v });
 
-            state.surface_state.set_geometry(
+            state.surface_state.xdg_surface.set_window_geometry(
                 window_geometry.origin.x,
                 window_geometry.origin.y,
                 window_geometry.size.width,
@@ -1347,71 +915,6 @@ impl WaylandWindowStatePtr {
         }
     }
 
-    pub(crate) fn handle_layersurface_event(&self, event: zwlr_layer_surface_v1::Event) -> bool {
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                width,
-                height,
-                serial,
-            } => {
-                let mut state = self.state.borrow_mut();
-                let WaylandSurfaceState::LayerShell(layer) = &state.surface_state else {
-                    return false;
-                };
-                let size = layer.configured_size(width, height, state.bounds.size);
-                state.in_progress_configure = Some(InProgressConfigure {
-                    size: Some(size),
-                    fullscreen: false,
-                    maximized: false,
-                    resizing: false,
-                    visibility: WindowVisibility::Visible,
-                    tiling: Tiling::default(),
-                });
-                drop(state);
-
-                // just do the same thing we'd do as an xdg_surface
-                self.handle_xdg_surface_event(xdg_surface::Event::Configure { serial });
-
-                false
-            }
-            zwlr_layer_surface_v1::Event::Closed => {
-                // unlike xdg, we don't have a choice here: the surface is closing.
-                true
-            }
-            _ => false,
-        }
-    }
-
-    // Returns `true` if the popup should be closed.
-    pub(crate) fn handle_popup_event(&self, event: xdg_popup::Event) -> bool {
-        match event {
-            // Only the size is needed, the position is the compositor's. The following
-            // xdg_surface.configure applies the change.
-            xdg_popup::Event::Configure { width, height, .. } => {
-                let size = if width <= 0 || height <= 0 {
-                    None
-                } else {
-                    Some(size(px(width as f32), px(height as f32)))
-                };
-
-                self.state.borrow_mut().in_progress_configure = Some(InProgressConfigure {
-                    size,
-                    fullscreen: false,
-                    maximized: false,
-                    resizing: false,
-                    visibility: WindowVisibility::Visible,
-                    tiling: Tiling::default(),
-                });
-
-                false
-            }
-            xdg_popup::Event::PopupDone => true,
-            // Precedes the reposition's Configure, which does the work. The token is not needed.
-            xdg_popup::Event::Repositioned { .. } => false,
-            _ => false,
-        }
-    }
-
     #[allow(clippy::mutable_key_type)]
     pub(crate) fn handle_surface_event(
         &self,
@@ -1485,9 +988,6 @@ impl WaylandWindowStatePtr {
     }
 
     pub(crate) fn handle_ime(&self, ime: ImeInput) {
-        if self.is_blocked() {
-            return;
-        }
         let mut state = self.state.borrow_mut();
         if let Some(mut input_handler) = state.input_handler.take() {
             drop(state);
@@ -1577,24 +1077,6 @@ impl WaylandWindowStatePtr {
     }
 
     pub(crate) fn close(&self) {
-        let state = self.state.borrow();
-        // Closing is deferred to a task, which can run after the client is dropped by a switch to
-        // headless mode. The client's window map, and so any child window, is gone with it.
-        let client = state.client.try_get_client();
-        let children = state.children.keys().cloned().collect::<Vec<_>>();
-        drop(state);
-
-        if let Some(client) = client {
-            for child in children {
-                let mut client_state = client.borrow_mut();
-                let window = get_window(&mut client_state, &child);
-                drop(client_state);
-
-                if let Some(child) = window {
-                    child.close();
-                }
-            }
-        }
         let mut callbacks = self.callbacks.borrow_mut();
         if let Some(fun) = callbacks.close.take() {
             fun()
@@ -1602,9 +1084,6 @@ impl WaylandWindowStatePtr {
     }
 
     pub(crate) fn handle_input(&self, input: PlatformInput) {
-        if self.is_blocked() {
-            return;
-        }
         let callback = self.callbacks.borrow_mut().input.take();
         if let Some(mut fun) = callback {
             let result = fun(input.clone());
@@ -1765,33 +1244,8 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn resize(&mut self, size: Size<Pixels>) {
-        let mut state = self.borrow_mut();
-
-        if let WaylandSurfaceState::LayerShell(layer) = &mut state.surface_state {
-            layer.request_size(size);
-            // Wait for configure before changing the drawable size.
-            state.surface.commit();
-            return;
-        }
-
+        let state = self.borrow_mut();
         let state_ptr = self.0.clone();
-
-        // A popup's placement is the compositor's, so a resize re-runs the positioner and the
-        // configure reply drives the buffer resize. Before the first configure the popup is
-        // unmapped and cannot reposition, but the initial positioner already carries the size.
-        if matches!(state.surface_state, WaylandSurfaceState::Popup(_)) {
-            if self.0.is_configured() {
-                let parent_geometry = state
-                    .parent
-                    .as_ref()
-                    .map(|parent| parent.window_geometry())
-                    .unwrap_or_default();
-                state
-                    .surface_state
-                    .reposition_popup(&state.globals, size, parent_geometry);
-            }
-            return;
-        }
 
         // Keep window geometry consistent with configure handling. On Wayland, window geometry is
         // surface-local: resizing should not attempt to translate the window; the compositor
@@ -1807,7 +1261,7 @@ impl PlatformWindow for WaylandWindow {
         .map(|v| f32::from(v) as i32)
         .map_size(|v| if v <= 0 { 1 } else { v });
 
-        state.surface_state.set_geometry(
+        state.surface_state.xdg_surface.set_window_geometry(
             window_geometry.origin.x,
             window_geometry.origin.y,
             window_geometry.size.width,
@@ -1923,16 +1377,15 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn set_title(&mut self, title: &str) {
-        if let Some(toplevel) = self.borrow().surface_state.toplevel() {
-            toplevel.set_title(title.to_string());
-        }
+        self.borrow()
+            .surface_state
+            .toplevel
+            .set_title(title.to_string());
     }
 
     fn set_app_id(&mut self, app_id: &str) {
         let mut state = self.borrow_mut();
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            toplevel.set_app_id(app_id.to_owned());
-        }
+        state.surface_state.toplevel.set_app_id(app_id.to_owned());
         state.app_id = Some(app_id.to_owned());
     }
 
@@ -1961,30 +1414,26 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn minimize(&self) {
-        if let Some(toplevel) = self.borrow().surface_state.toplevel() {
-            toplevel.set_minimized();
-        }
+        self.borrow().surface_state.toplevel.set_minimized();
     }
 
     fn zoom(&self) {
         let state = self.borrow();
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            if !state.maximized {
-                toplevel.set_maximized();
-            } else {
-                toplevel.unset_maximized();
-            }
+        let toplevel = &state.surface_state.toplevel;
+        if !state.maximized {
+            toplevel.set_maximized();
+        } else {
+            toplevel.unset_maximized();
         }
     }
 
     fn toggle_fullscreen(&self) {
         let state = self.borrow();
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            if !state.fullscreen {
-                toplevel.set_fullscreen(None);
-            } else {
-                toplevel.unset_fullscreen();
-            }
+        let toplevel = &state.surface_state.toplevel;
+        if !state.fullscreen {
+            toplevel.set_fullscreen(None);
+        } else {
+            toplevel.unset_fullscreen();
         }
     }
 
@@ -2118,22 +1567,21 @@ impl PlatformWindow for WaylandWindow {
     fn show_window_menu(&self, position: Point<Pixels>) {
         let state = self.borrow();
         let serial = state.client.get_serial(SerialKind::MousePress);
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            toplevel.show_window_menu(
-                &state.globals.seat,
-                serial.as_raw(),
-                f32::from(position.x) as i32,
-                f32::from(position.y) as i32,
-            );
-        }
+        state.surface_state.toplevel.show_window_menu(
+            &state.globals.seat,
+            serial.as_raw(),
+            f32::from(position.x) as i32,
+            f32::from(position.y) as i32,
+        );
     }
 
     fn start_window_move(&self) {
         let state = self.borrow();
         let serial = state.client.get_serial(SerialKind::MousePress);
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            toplevel._move(&state.globals.seat, serial.as_raw());
-        }
+        state
+            .surface_state
+            .toplevel
+            ._move(&state.globals.seat, serial.as_raw());
     }
 
     fn can_start_external_drag(&self) -> bool {
@@ -2147,13 +1595,11 @@ impl PlatformWindow for WaylandWindow {
 
     fn start_window_resize(&self, edge: gpui::ResizeEdge) {
         let state = self.borrow();
-        if let Some(toplevel) = state.surface_state.toplevel() {
-            toplevel.resize(
-                &state.globals.seat,
-                state.client.get_serial(SerialKind::MousePress).as_raw(),
-                edge.to_xdg(),
-            )
-        }
+        state.surface_state.toplevel.resize(
+            &state.globals.seat,
+            state.client.get_serial(SerialKind::MousePress).as_raw(),
+            edge.to_xdg(),
+        )
     }
 
     fn window_decorations(&self) -> Decorations {
@@ -2168,7 +1614,7 @@ impl PlatformWindow for WaylandWindow {
 
     fn request_decorations(&self, decorations: WindowDecorations) {
         let mut state = self.borrow_mut();
-        match state.surface_state.decoration().as_ref() {
+        match state.surface_state.decoration.as_ref() {
             Some(decoration) => {
                 decoration.set_mode(decorations.to_xdg());
                 state.decorations = decorations;
@@ -2499,62 +1945,6 @@ fn inset_by_tiling(mut bounds: Bounds<Pixels>, inset: Pixels, tiling: Tiling) ->
     }
 
     bounds
-}
-
-#[cfg(test)]
-mod layer_shell_size_tests {
-    use super::*;
-    use std::os::unix::net::UnixStream;
-    use wayland_client::Connection;
-
-    fn panel(requested: Size<Pixels>) -> WaylandLayerSurfaceState {
-        // Exercise the layer role without a display server or a GPU.
-        let (client, _server) = UnixStream::pair().unwrap();
-        let connection = Connection::from_socket(client).unwrap();
-        let surface =
-            zwlr_layer_surface_v1::ZwlrLayerSurfaceV1::inert(connection.backend().downgrade());
-        WaylandLayerSurfaceState::new(surface, Anchor::all(), requested)
-    }
-
-    #[test]
-    fn full_output_configures_do_not_override_panel_height() {
-        let layer = panel(size(px(0.), px(38.)));
-        let mut drawable = size(px(1.), px(38.));
-        for (width, height) in [(2560, 1440), (1920, 38), (1920, 1080)] {
-            drawable = layer.configured_size(width, height, drawable);
-            assert_eq!(drawable, size(px(width as f32), px(38.)));
-        }
-    }
-
-    #[test]
-    fn zero_suggestions_keep_only_the_unspecified_dimension() {
-        let layer = panel(size(px(0.), px(0.)));
-        let mut drawable = size(px(1.), px(1.));
-        for (width, height, expected) in [
-            (0, 0, size(px(1.), px(1.))),
-            (0, 720, size(px(1.), px(720.))),
-            (1280, 0, size(px(1280.), px(720.))),
-            (0, 0, size(px(1280.), px(720.))),
-        ] {
-            drawable = layer.configured_size(width, height, drawable);
-            assert_eq!(drawable, expected);
-        }
-    }
-
-    #[test]
-    fn resize_changes_which_dimensions_the_compositor_controls() {
-        let mut layer = panel(size(px(0.), px(38.)));
-        let mut drawable = layer.configured_size(1280, 38, size(px(1.), px(38.)));
-        layer.request_size(size(px(400.), px(0.)));
-        drawable = layer.configured_size(1280, 720, drawable);
-        assert_eq!(drawable, size(px(400.), px(720.)));
-
-        layer.request_size(size(px(800.), px(56.)));
-        assert_eq!(
-            layer.configured_size(0, 0, drawable),
-            size(px(800.), px(56.))
-        );
-    }
 }
 
 #[cfg(test)]
