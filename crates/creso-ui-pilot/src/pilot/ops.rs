@@ -424,40 +424,4 @@ pub(super) fn remove_worktree_dir(repo: &GitRepo, worktree: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use creso_github::RepoInfo;
-
-    use super::{base_branch, base_fetch_error};
-
-    fn repo(default_branch: &str) -> RepoInfo {
-        RepoInfo {
-            name_with_owner: String::from("o/r"),
-            default_branch: default_branch.to_owned(),
-        }
-    }
-
-    #[test]
-    fn base_prefers_the_setting_then_the_default_branch() {
-        assert_eq!(
-            base_branch(Some("nightshift"), Some(&repo("main"))),
-            "nightshift"
-        );
-        assert_eq!(base_branch(Some("  "), Some(&repo("develop"))), "develop");
-        assert_eq!(base_branch(None, Some(&repo(""))), "main");
-        assert_eq!(base_branch(None, None), "main");
-    }
-
-    #[test]
-    fn unpushed_base_gets_a_clear_message() {
-        let missing = base_fetch_error(
-            "nightshift",
-            "git fetch failed: fatal: couldn't find remote ref nightshift",
-        );
-        assert_eq!(
-            missing,
-            "The base branch nightshift is not on origin. Push it, then press Play again."
-        );
-        let offline = base_fetch_error("main", "Could not resolve host");
-        assert!(offline.starts_with("Could not fetch the base branch main"));
-    }
-}
+mod tests;

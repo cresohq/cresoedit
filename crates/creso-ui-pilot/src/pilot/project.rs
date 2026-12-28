@@ -560,3 +560,23 @@ fn or_note<T: Default>(loaded: Result<T, StoreError>, problem: &mut Option<Strin
         T::default()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{StoreError, or_note};
+
+    #[test]
+    fn unreadable_files_load_empty_and_the_first_reason_is_kept() {
+        let unreadable = |reason: &str| StoreError::Io(std::io::Error::other(reason.to_owned()));
+        let mut problem = None;
+        assert_eq!(or_note(Ok(vec![1]), &mut problem), [1]);
+        assert_eq!(problem, None);
+
+        let results: Vec<u8> = or_note(Err(unreadable("first")), &mut problem);
+        assert_eq!(results.len(), 0);
+        let archive: Vec<u8> = or_note(Err(unreadable("second")), &mut problem);
+        assert_eq!(archive.len(), 0);
+        let problem = problem.unwrap_or_default();
+        assert!(problem.contains("first"), "{problem}");
+    }
+}

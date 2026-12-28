@@ -43,6 +43,11 @@ mod view_manual_tests;
 mod view_runs;
 mod view_sections;
 
+#[cfg(all(test, unix))]
+pub(crate) use prepare::tests::fake_gh;
+#[cfg(test)]
+pub(crate) use prepare::tests::git as test_git;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 

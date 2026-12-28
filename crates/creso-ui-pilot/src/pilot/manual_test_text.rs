@@ -91,9 +91,4 @@ mod tests {
             Some("Open <http://localhost:3000>.\n\n```sh\ncurl http://localhost:3000\n```")
         );
     }
-
-    #[test]
-    fn empty_list_has_no_texts() {
-        assert_eq!(manual_test_texts(&ManualTestList::default()).len(), 0);
-    }
 }

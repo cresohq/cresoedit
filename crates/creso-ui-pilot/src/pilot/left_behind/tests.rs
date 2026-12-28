@@ -111,7 +111,6 @@ fn only_a_requeued_issue_has_nothing_to_explain() {
 #[cfg(unix)]
 mod with_gh {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use creso_github::GhCli;
@@ -120,26 +119,16 @@ mod with_gh {
     use super::super::give_back;
     use super::{TestResult, left};
     use crate::pilot::prepare::record_labeling;
+    use crate::pilot::prepare::tests::fake_gh;
 
-    fn fake_gh(dir: &Path, label: &str, event: &str) -> Result<GhCli, Box<dyn std::error::Error>> {
-        let binary = dir.join("gh");
-        let log = dir.join("log");
-        let script = format!(
-            r#"#!/bin/sh
-echo "$*" | head -1 >> '{}'
-case "$1 $2" in
-"issue view") echo '{{"number":7,"state":"OPEN","labels":[{{"name":"{label}"}}]}}' ;;
-"api graphql") echo '{{"data":{{"repository":{{"issue":{{"timelineItems":{{"nodes":[{{"__typename":"LabeledEvent","id":"{event}","label":{{"name":"agent:working"}}}}]}}}}}}}}}}' ;;
-esac
-"#,
-            log.display()
-        );
-        // Written under another name: a file still open for writing cannot be started.
-        let draft = dir.join("gh.draft");
-        fs::write(&draft, script)?;
-        fs::set_permissions(&draft, fs::Permissions::from_mode(0o755))?;
-        fs::rename(&draft, &binary)?;
-        Ok(GhCli::new(binary, Some(dir.to_path_buf())))
+    fn issue_gh(dir: &Path, label: &str, event: &str) -> Result<GhCli, Box<dyn std::error::Error>> {
+        fake_gh(
+            dir,
+            &format!(
+                r#""issue view") echo '{{"number":7,"state":"OPEN","labels":[{{"name":"{label}"}}]}}' ;;
+"api graphql") echo '{{"data":{{"repository":{{"issue":{{"timelineItems":{{"nodes":[{{"__typename":"LabeledEvent","id":"{event}","label":{{"name":"agent:working"}}}}]}}}}}}}}}}' ;;"#
+            ),
+        )
     }
 
     fn edits(dir: &Path) -> Result<Vec<String>, std::io::Error> {
@@ -153,7 +142,7 @@ esac
     #[test]
     fn our_label_is_replaced_with_the_pickup_label() -> TestResult {
         let temp = tempfile::tempdir()?;
-        let gh = fake_gh(temp.path(), "agent:working", "LE_ours")?;
+        let gh = issue_gh(temp.path(), "agent:working", "LE_ours")?;
         let plan = give_back(&gh, &left(7), "agent:ready")?;
         assert_eq!(plan, ReturnPlan::Requeue);
         assert_eq!(
@@ -169,13 +158,13 @@ esac
     #[test]
     fn an_issue_someone_else_took_is_not_changed() -> TestResult {
         let temp = tempfile::tempdir()?;
-        let gh = fake_gh(temp.path(), "agent:working", "LE_theirs")?;
+        let gh = issue_gh(temp.path(), "agent:working", "LE_theirs")?;
         let plan = give_back(&gh, &left(7), "agent:ready")?;
         assert_eq!(plan, ReturnPlan::TakenOver);
         assert_eq!(edits(temp.path())?.len(), 0);
 
         let settled = tempfile::tempdir()?;
-        let gh = fake_gh(settled.path(), "agent:blocked", "LE_ours")?;
+        let gh = issue_gh(settled.path(), "agent:blocked", "LE_ours")?;
         let plan = give_back(&gh, &left(7), "agent:ready")?;
         assert_eq!(plan, ReturnPlan::Settled);
         assert_eq!(edits(settled.path())?.len(), 0);
@@ -185,7 +174,7 @@ esac
     #[test]
     fn a_run_records_who_labeled_its_issue() -> TestResult {
         let temp = tempfile::tempdir()?;
-        let gh = fake_gh(temp.path(), "agent:working", "LE_new")?;
+        let gh = issue_gh(temp.path(), "agent:working", "LE_new")?;
         let store = PilotStore::in_base(temp.path(), Path::new("/p"));
         let journal = RunJournal::new(&store);
         journal.save(1, vec![left(7)])?;

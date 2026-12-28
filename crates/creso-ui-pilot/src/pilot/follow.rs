@@ -35,61 +35,79 @@ pub(crate) fn follow_runner<R: PartialEq + Clone>(
 mod tests {
     use super::*;
 
-    fn runners() -> HashMap<PathBuf, u32> {
-        HashMap::from([(PathBuf::from("/a"), 1), (PathBuf::from("/b"), 2)])
-    }
-
     #[test]
-    fn keeps_the_current_projects_runner() {
-        assert_eq!(
-            follow_runner(&runners(), Path::new("/a"), Some(&1)),
-            Follow::Keep
-        );
-    }
-
-    #[test]
-    fn switches_to_the_new_projects_runner() {
-        assert_eq!(
-            follow_runner(&runners(), Path::new("/b"), Some(&1)),
-            Follow::Show(2)
-        );
-    }
-
-    #[test]
-    fn shows_an_existing_runner_when_nothing_was_followed() {
-        assert_eq!(
-            follow_runner(&runners(), Path::new("/a"), None),
-            Follow::Show(1)
-        );
-    }
-
-    #[test]
-    fn clears_when_the_new_project_has_no_runner() {
-        assert_eq!(
-            follow_runner(&runners(), Path::new("/c"), Some(&1)),
-            Follow::Clear
-        );
-    }
-
-    #[test]
-    fn stays_free_for_a_project_without_runner() {
-        assert_eq!(
-            follow_runner(&runners(), Path::new("/c"), None),
-            Follow::Keep
-        );
-        assert_eq!(
-            follow_runner(&HashMap::new(), Path::new("/a"), None::<&u32>),
-            Follow::Keep
-        );
-    }
-
-    #[test]
-    fn never_follows_another_projects_runner() {
-        let only_a = HashMap::from([(PathBuf::from("/a"), 1)]);
-        assert_eq!(
-            follow_runner(&only_a, Path::new("/b"), Some(&1)),
-            Follow::Clear
-        );
-        assert_eq!(follow_runner(&only_a, Path::new("/b"), None), Follow::Keep);
+    fn follows_only_the_runner_of_the_shown_project() {
+        let both: &[(&str, u32)] = &[("/a", 1), ("/b", 2)];
+        let only_a: &[(&str, u32)] = &[("/a", 1)];
+        // (case, runners, shown project, followed runner, decision)
+        let cases = [
+            (
+                "keeps the project's runner",
+                both,
+                "/a",
+                Some(1),
+                Follow::Keep,
+            ),
+            (
+                "switches to the new project's",
+                both,
+                "/b",
+                Some(1),
+                Follow::Show(2),
+            ),
+            (
+                "shows it when none was followed",
+                both,
+                "/a",
+                None,
+                Follow::Show(1),
+            ),
+            (
+                "clears when the project has none",
+                both,
+                "/c",
+                Some(1),
+                Follow::Clear,
+            ),
+            (
+                "stays free without a runner",
+                both,
+                "/c",
+                None,
+                Follow::Keep,
+            ),
+            (
+                "stays free without any runner",
+                &[],
+                "/a",
+                None,
+                Follow::Keep,
+            ),
+            (
+                "never keeps another project's",
+                only_a,
+                "/b",
+                Some(1),
+                Follow::Clear,
+            ),
+            (
+                "never shows another project's",
+                only_a,
+                "/b",
+                None,
+                Follow::Keep,
+            ),
+        ];
+        for (case, runners, project, current, decision) in cases {
+            let runners: HashMap<PathBuf, u32> = runners
+                .iter()
+                .map(|(path, runner)| (PathBuf::from(path), *runner))
+                .collect();
+            assert_eq!(
+                follow_runner(&runners, Path::new(project), current.as_ref()),
+                decision,
+                "{case}"
+            );
+        }
     }
 }

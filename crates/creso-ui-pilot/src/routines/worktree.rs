@@ -62,3 +62,6 @@ pub(super) fn prepare(input: &PrepareWorktree) -> Result<(), String> {
         .map_err(|err| tr!("routines.worktree.could_not_create_the_worktree", err))?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
