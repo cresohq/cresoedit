@@ -271,7 +271,7 @@ fn the_windows_setup_is_offered_only_with_its_signature_and_a_pinned_key() -> Te
 }
 
 #[test]
-fn the_packages_of_the_creso_command_are_no_app_update() -> TestResult {
+fn the_packages_of_the_cresocli_command_are_no_app_update() -> TestResult {
     let release = release_with(
         "v2.3.0",
         &[

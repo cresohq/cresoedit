@@ -172,6 +172,7 @@ def write_formula(version, folder, path):
         current = versions[0][1]
         if parse_version(current) >= parse_version(version):
             print(f"{path} already names {current}; left unchanged.")
+            rename_old_formula(path)
             return
     names = [package.format(v=version) for package in FORMULA_PACKAGES.values()]
     checksums = {name: read_checksum(folder, name) for name in names}
