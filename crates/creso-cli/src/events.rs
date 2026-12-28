@@ -8,6 +8,7 @@ use creso_agents::{AgentEvent, ConfigOption, ToolCallInfo, ToolCallStatus};
 use crate::permissions::{auto_approve_option_id, format_auto_approved_log};
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
+use crate::wording::for_terminal;
 
 const PROMPT_CLOSED: &str = "[pending prompt closed — turn ended]";
 
@@ -113,11 +114,11 @@ pub(crate) fn handle_event(
         AgentEvent::Error { message, .. } => {
             release_held(state, out)?;
             finish_stream(state, out)?;
-            let clean = sanitize_multiline(message);
+            let message = for_terminal(message);
             if !state.connected && state.failure.is_none() {
-                state.failure = Some(sanitize_line(message));
+                state.failure = Some(sanitize_line(&message));
             }
-            writeln!(out, "[error] {clean}")?;
+            writeln!(out, "[error] {}", sanitize_multiline(&message))?;
             // The error may be recoverable, so open prompts still wait for their answer.
             show_front(state, out)?;
         }

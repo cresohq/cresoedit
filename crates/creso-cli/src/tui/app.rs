@@ -15,6 +15,7 @@ use crate::permissions::{auto_approve_option_id, deny_option_id, format_auto_app
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
 use crate::switching::{HistoryTracker, detect_usage_limit, format_usage_summary};
+use crate::wording::for_terminal;
 
 /// Grace period after a prompt appears during which approval/deny keys are ignored so typing
 /// cannot approve a command by accident.
@@ -281,11 +282,12 @@ impl TuiApp {
             }
             AgentEvent::Error { message, .. } => {
                 self.finish_turn();
-                let clean = sanitize_multiline(message);
+                let shown = for_terminal(message);
+                let clean = sanitize_multiline(&shown);
                 if let Some(notice) = detect_usage_limit(message) {
                     self.usage_limit_notice = Some(notice);
                 } else if !self.connected && self.failure.is_none() {
-                    self.failure = Some(sanitize_line(message));
+                    self.failure = Some(sanitize_line(&shown));
                 }
                 self.items.push(TranscriptItem::Error(clean));
             }

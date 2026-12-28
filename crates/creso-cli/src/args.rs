@@ -5,6 +5,8 @@ use std::fmt;
 
 use creso_agents::ProviderId;
 
+use crate::config::args::{self as config_args, ConfigCommand};
+
 /// Parsed CLI command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CliAction {
@@ -16,6 +18,8 @@ pub(crate) enum CliAction {
     ListProviders,
     /// Install the latest release over this program (`cresocli update`).
     Update,
+    /// Show or change settings (`cresocli config`).
+    Config(ConfigCommand),
     /// Start an interactive chat session in the current directory.
     Chat(ChatOptions),
 }
@@ -48,6 +52,8 @@ pub(crate) enum ArgError {
     MissingValue(&'static str),
     /// `--provider` value did not match a known provider.
     UnknownProvider(String),
+    /// A word after `cresocli config` that is no command.
+    UnknownCommand(String),
     /// Unexpected positional argument.
     UnexpectedArgument(String),
 }
@@ -61,6 +67,10 @@ impl fmt::Display for ArgError {
             Self::UnknownProvider(value) => write!(
                 f,
                 "unknown provider '{value}' (run `cresocli --list-providers` to see available providers)"
+            ),
+            Self::UnknownCommand(word) => write!(
+                f,
+                "unknown command '{word}' (run `cresocli config --help` to see the commands)"
             ),
             Self::UnexpectedArgument(arg) => write!(f, "unexpected argument: {arg}"),
         }
@@ -91,6 +101,7 @@ where
         let is_first = std::mem::replace(&mut first, false);
         match arg.as_str() {
             "update" if is_first => return parse_update(iter),
+            "config" if is_first => return config_args::parse(iter).map(CliAction::Config),
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
             "--list-providers" => list_providers = true,
@@ -161,7 +172,7 @@ where
     raw.into().into_string().map_err(|_| ArgError::InvalidUtf8)
 }
 
-fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
+pub(crate) fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
     ProviderId::parse(raw).ok_or_else(|| ArgError::UnknownProvider(raw.to_owned()))
 }
 
@@ -169,11 +180,14 @@ fn parse_provider(raw: &str) -> Result<ProviderId, ArgError> {
 pub(crate) const fn help_text() -> &'static str {
     "Usage: cresocli [OPTIONS]
        cresocli update
+       cresocli config [COMMAND]
 
 Start a headless CresoEdit agent chat in the current directory.
 
 Commands:
   update                 Install the latest release of cresocli
+  config                 Show or change accounts, providers, and delegation
+                         (see `cresocli config --help`)
 
 Options:
   -h, --help             Print this help message and exit

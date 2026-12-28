@@ -114,8 +114,9 @@ pub(crate) fn build_switch_spec(
 ) -> Result<SessionLaunchSpec, String> {
     if !profiles.is_provider_enabled(provider) {
         return Err(format!(
-            "{} is disabled in settings (enable it in CresoEdit Settings -> Providers)",
-            provider.display_name()
+            "{} is disabled in settings (enable it with `cresocli config provider enable {}`)",
+            provider.display_name(),
+            provider.as_str()
         ));
     }
     let profile = resolve_profile(profiles, provider, profile_name)?;

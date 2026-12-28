@@ -240,3 +240,42 @@ fn cli_manager_commands_strip_appimage_vars() {
         );
     }
 }
+
+#[test]
+fn a_terminal_sign_in_uses_the_account_and_explains_clis_without_a_command()
+-> Result<(), Box<dyn std::error::Error>> {
+    let accounts = tempfile::tempdir()?;
+    let mut config = AgentProfilesConfig::default();
+    let work = config.add_isolated_profile(ProviderId::Codex, "Work", accounts.path())?;
+    let login = terminal_login(ProviderId::Codex, Path::new("codex"), Some(&work));
+    assert_eq!(login.hint, None);
+    let command = login.commands.first();
+    let args: Vec<_> = command.into_iter().flat_map(Command::get_args).collect();
+    assert_eq!(args, ["login"]);
+    assert!(
+        command
+            .into_iter()
+            .flat_map(Command::get_envs)
+            .any(|(name, value)| name == "CODEX_HOME"
+                && value.is_some_and(|dir| Path::new(dir).starts_with(accounts.path())))
+    );
+
+    // Grok falls back to a second way; Pi and Qwen only open, with a word on what to do.
+    let commands = |provider| {
+        terminal_login(provider, Path::new("cli"), None)
+            .commands
+            .len()
+    };
+    assert_eq!(commands(ProviderId::Grok), 2);
+    for provider in [ProviderId::Pi, ProviderId::Qwen] {
+        let login = terminal_login(provider, Path::new("cli"), None);
+        assert!(login.hint.is_some());
+        assert!(
+            login
+                .commands
+                .iter()
+                .all(|command| command.get_args().count() == 0)
+        );
+    }
+    Ok(())
+}

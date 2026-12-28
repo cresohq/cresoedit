@@ -38,6 +38,7 @@ use crate::switching::{
     HandoffKind, available_model_entries, available_profile_entries, available_provider_entries,
     build_switch_spec,
 };
+use crate::wording::for_terminal;
 
 enum LoopMessage {
     Agent(Box<AgentEvent>),
@@ -148,7 +149,7 @@ pub(crate) fn run_tui(
     app.delegation_enabled = delegate;
     if delegate && !delegation.settings.is_active() {
         app.items.push(TranscriptItem::Notice(String::from(
-            "No agent may be delegated to yet. Set this up in CresoEdit under Settings → Delegation.",
+            "No agent may be delegated to yet. Set this up with `cresocli config delegation`.",
         )));
     }
     let user_quit = run_loop(
@@ -384,7 +385,7 @@ fn handle_loop_agent_event(
                     app.items.push(TranscriptItem::Error(format!(
                         "Failed to switch to {}: {} (kept current session)",
                         failed.provider.display_name(),
-                        crate::sanitize::sanitize_line(message)
+                        crate::sanitize::sanitize_line(&for_terminal(message))
                     )));
                 }
                 return Vec::new();
@@ -430,7 +431,8 @@ fn dispatch_actions(
         match action {
             AppAction::SendPrompt(prompt) => {
                 if let Err(err) = delegation.hub.send_prompt(local_id, prompt, Vec::new()) {
-                    app.items.push(TranscriptItem::Error(err.to_string()));
+                    app.items
+                        .push(TranscriptItem::Error(for_terminal(&err.to_string())));
                 } else {
                     delegation.set_primary_turn_running(local_id, true);
                 }
@@ -521,7 +523,8 @@ fn switch_model(hub: &AgentHub, local_id: LocalSessionId, model_id: &str, app: &
     } else if let Err(err) =
         hub.set_config_option(local_id, String::from("model"), model_id.to_owned())
     {
-        app.items.push(TranscriptItem::Error(err.to_string()));
+        app.items
+            .push(TranscriptItem::Error(for_terminal(&err.to_string())));
     } else if !app.models.is_empty() {
         model_id.clone_into(&mut app.meta.model);
         app.items.push(TranscriptItem::Notice(format!(
@@ -613,8 +616,9 @@ fn switch_session(
         }
         Err(err) => {
             app.items.push(TranscriptItem::Error(format!(
-                "Failed to switch to {}: {err}",
-                provider.display_name()
+                "Failed to switch to {}: {}",
+                provider.display_name(),
+                for_terminal(&err.to_string())
             )));
         }
     }

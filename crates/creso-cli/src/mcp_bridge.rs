@@ -18,6 +18,8 @@ use creso_agents::{AgentProfilesConfig, McpServer, ProviderId};
 use creso_core::agent_delegation::AgentDelegationSettings;
 use serde_json::Value;
 
+use crate::wording::{errors_for_terminal, for_terminal};
+
 /// Incoming authenticated delegation MCP request forwarded to the TUI main loop.
 #[derive(Debug)]
 pub(crate) struct IncomingDelegationCall {
@@ -92,8 +94,8 @@ impl CliMcpBridge {
                 return ToolCallOutcome::Err(String::from("The cresocli session has ended."));
             }
             match reply_rx.recv_timeout(wait_limit) {
-                Ok(Ok(val)) => ToolCallOutcome::Ok(val.to_string()),
-                Ok(Err(err)) => ToolCallOutcome::Err(err),
+                Ok(Ok(val)) => ToolCallOutcome::Ok(errors_for_terminal(val).to_string()),
+                Ok(Err(err)) => ToolCallOutcome::Err(for_terminal(&err)),
                 Err(_) => ToolCallOutcome::Err(String::from("Delegation request timed out.")),
             }
         });

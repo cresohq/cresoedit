@@ -372,6 +372,7 @@ steps_open_to_review = "{step_count} 个步骤 — 打开以查看"
 [profiles]
 active_account_set_to = "已将当前 {provider} 账号设为“{label}”。"
 agent_approval_mode = "智能体批准模式：{mode}"
+agents_json_cannot_be_used = "无法使用 agents.json（{reason}）。修复之前，账号和提供商的更改不会保存。"
 codex_network_access_disabled = "已禁用 Codex 网络访问"
 codex_network_access_enabled = "已启用 Codex 网络访问"
 created_profile_click_sign_in_to = "已创建 {provider} 配置“{profile}”，单击“登录”进行身份验证。"

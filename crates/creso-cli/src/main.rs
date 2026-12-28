@@ -1,6 +1,7 @@
 //! Headless CLI binary (`cresocli`) for CresoEdit agent sessions.
 
 mod args;
+mod config;
 mod delegation;
 mod events;
 mod mcp_bridge;
@@ -12,6 +13,7 @@ mod session;
 mod switching;
 mod tui;
 mod updates;
+mod wording;
 
 use std::ffi::OsString;
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -63,6 +65,7 @@ where
             }
         }
         CliAction::Update => updates::run_update(out, err),
+        CliAction::Config(command) => config::run(command, out, err),
         CliAction::Chat(opts) => {
             let cwd = match std::env::current_dir() {
                 Ok(dir) => dir,
@@ -78,7 +81,7 @@ where
             let spec = match providers::resolve_launch_spec(&opts, &profiles, &cwd) {
                 Ok(spec) => spec,
                 Err(msg) => {
-                    let _ = writeln!(err, "error: {msg}");
+                    let _ = writeln!(err, "error: {}", wording::for_terminal(&msg));
                     return ExitCode::FAILURE;
                 }
             };
@@ -98,7 +101,7 @@ where
             match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(msg) => {
-                    let _ = writeln!(err, "error: {msg}");
+                    let _ = writeln!(err, "error: {}", wording::for_terminal(&msg));
                     ExitCode::FAILURE
                 }
             }
