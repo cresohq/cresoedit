@@ -8,6 +8,10 @@ announcement start with these bullets.
 
 ## Unreleased
 
+### Features
+
+- `creso` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode).
+
 ## 4.6.0
 
 ### Highlights

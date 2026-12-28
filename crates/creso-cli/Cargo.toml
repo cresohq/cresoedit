@@ -19,7 +19,9 @@ async-signal.workspace = true
 creso-agents.workspace = true
 creso-core.workspace = true
 creso-update.workspace = true
+crossterm.workspace = true
 futures-util.workspace = true
+ratatui.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

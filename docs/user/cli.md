@@ -84,9 +84,10 @@ creso --provider claude     # start a chat
 | `--provider <id>` | Agent to start, for example `claude`, `codex`, or `cursor` |
 | `--profile <name>` | Account to use, by its ID or label |
 | `--model <id>` | Model for this chat |
+| `--plain` | Use plain-text output instead of the interactive terminal UI |
 | `--help`, `--version` | Show the help or the version |
 
-Type a message and press Enter to send it. Every line is its own message, so do not paste text with several lines. `/cancel` stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
+In an interactive terminal, `creso` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
 
 ## Permissions and plans
 

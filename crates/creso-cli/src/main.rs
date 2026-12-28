@@ -7,10 +7,11 @@ mod prompts;
 mod providers;
 mod sanitize;
 mod session;
+mod tui;
 mod updates;
 
 use std::ffi::OsString;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use args::{CliAction, help_text, parse_args, version_text};
@@ -79,7 +80,12 @@ where
             if let Some(notice) = updates.known() {
                 let _ = writeln!(err, "{notice}");
             }
-            let result = session::run_chat(spec, stdin, out, err);
+            let use_tui = !opts.plain && io::stdout().is_terminal() && io::stdin().is_terminal();
+            let result = if use_tui {
+                tui::run_tui(spec)
+            } else {
+                session::run_chat(spec, stdin, out, err)
+            };
             if let Some(notice) = updates.found_meanwhile() {
                 let _ = writeln!(err, "{notice}");
             }

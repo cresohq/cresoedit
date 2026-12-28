@@ -104,7 +104,7 @@ impl PromptQueue {
     }
 
     /// Number of prompts behind the front one.
-    fn waiting(&self) -> usize {
+    pub(crate) fn waiting(&self) -> usize {
         self.prompts.len().saturating_sub(1)
     }
 }
