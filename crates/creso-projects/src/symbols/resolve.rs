@@ -44,7 +44,7 @@ pub(super) fn resolve_definition(
         return None;
     }
 
-    let offset = clamp_offset(source, byte_offset);
+    let offset = source.floor_char_boundary(byte_offset);
     let (line_no, line_start, line_text) = line_at_offset(source, offset)?;
 
     // 1. Check direct import / include / mod / string-path links first.
@@ -406,14 +406,6 @@ fn same_language_family(a: LanguageId, b: LanguageId) -> bool {
 
 fn paths_equal(a: &Path, b: &Path) -> bool {
     a == b || (a.canonicalize().ok() == b.canonicalize().ok() && a.exists())
-}
-
-fn clamp_offset(source: &str, offset: usize) -> usize {
-    let mut idx = offset.min(source.len());
-    while idx > 0 && !source.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
 }
 
 fn line_at_offset(source: &str, offset: usize) -> Option<(usize, usize, &str)> {

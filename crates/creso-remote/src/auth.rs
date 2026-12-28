@@ -5,8 +5,9 @@ use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use creso_core::clock::unix_secs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -277,7 +278,7 @@ impl AuthManager {
         let raw_token = generate_hex_secret(32).map_err(no_secret)?;
         let device_id = generate_hex_secret(8).map_err(no_secret)?;
 
-        let now = now_unix_secs();
+        let now = unix_secs();
         let label = sanitize_device_label(device_label);
         let device = PairedDevice {
             id: device_id,
@@ -312,7 +313,7 @@ impl AuthManager {
 
         let idx = matched_idx?;
         let device = self.devices.get_mut(idx)?;
-        let now = now_unix_secs();
+        let now = unix_secs();
         // Throttle disk writes for last_seen updates to once per minute.
         let should_persist = now.saturating_sub(device.last_seen_at_secs) >= 60;
         device.last_seen_at_secs = now;
@@ -458,12 +459,6 @@ fn sanitize_device_label(raw: Option<&str>) -> String {
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(48).collect::<String>());
     cleaned.unwrap_or_else(|| String::from("Mobile Browser"))
-}
-
-fn now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 #[cfg(test)]

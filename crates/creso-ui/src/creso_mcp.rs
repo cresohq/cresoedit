@@ -17,7 +17,6 @@ mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::SessionLaunchSpec;
 use creso_agents::creso_mcp::delegation::DELEGATION_TOOLS;
@@ -32,6 +31,7 @@ use creso_agents::creso_mcp::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
     ToolAccess, build_launch_server,
 };
+use creso_core::clock::unix_secs;
 use gpui_kit::{App, BorrowAppContext as _, Global, Task};
 use serde_json::Value;
 use tracing::{info, warn};
@@ -393,7 +393,7 @@ fn handle_tool_call_on_worker(
                 Ok(agents) => agents,
                 Err(outcome) => return outcome,
             };
-            let payload = filter_and_format_agents(&agents, caller, now_epoch_secs());
+            let payload = filter_and_format_agents(&agents, caller, unix_secs());
             encode_json_outcome(&payload)
         }
         TOOL_GET_EDITOR_STATE => {
@@ -523,10 +523,4 @@ fn answer_query(query: McpQuery, cx: &mut App) {
         McpQuery::Delegation(query) => delegation::answer(query, cx),
         McpQuery::Setup(query) => setup::answer(*query, cx),
     }
-}
-
-fn now_epoch_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }

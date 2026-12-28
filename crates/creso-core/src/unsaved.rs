@@ -17,7 +17,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -54,9 +54,7 @@ impl SlotId {
     /// A new id that no other slot uses.
     #[must_use]
     pub fn generate() -> Self {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos());
+        let nanos = crate::clock::unix_nanos();
         let sequence = NEXT_SLOT.fetch_add(1, Ordering::Relaxed);
         Self(format!("s{nanos:x}-{:x}-{sequence:x}", std::process::id()))
     }

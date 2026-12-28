@@ -15,7 +15,6 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_github::{IssueState, IssueSummary};
 use serde::{Deserialize, Serialize};
@@ -140,9 +139,7 @@ impl RunJournal {
 impl Owner {
     fn create(dir: &Path) -> io::Result<Self> {
         fs::create_dir_all(dir)?;
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
+        let nanos = creso_core::clock::unix_nanos();
         let record = dir.join(format!("{}-{nanos}.json", std::process::id()));
         let lock = OpenOptions::new()
             .create_new(true)

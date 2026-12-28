@@ -3,6 +3,8 @@
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
+use crate::paths::normalize;
+
 use crate::file_uri::{file_uri_path, percent_decode};
 
 #[cfg(unix)]
@@ -101,7 +103,7 @@ impl LaunchRequest {
             let Some(path) = text
                 .filter(|text| text.starts_with("file://"))
                 .map_or_else(|| Some(PathBuf::from(&arg)), file_uri_path)
-                .map(|path| absolute(&path, cwd))
+                .map(|path| normalize(&anchored(&path, cwd)))
             else {
                 continue;
             };
@@ -167,21 +169,6 @@ fn command_paths(query: &str) -> Vec<PathBuf> {
     }
     cwd.filter(|cwd| cwd.is_absolute())
         .map_or_else(Vec::new, |cwd| LaunchRequest::from_args(args, &cwd).paths)
-}
-
-/// `path` as an absolute path below `cwd`, with `.` and `..` resolved by name.
-fn absolute(path: &Path, cwd: &Path) -> PathBuf {
-    let mut resolved = PathBuf::new();
-    for component in anchored(path, cwd).components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                resolved.pop();
-            }
-            other => resolved.push(other),
-        }
-    }
-    resolved
 }
 
 /// `cwd` joined with `path`. On Windows, `\dir` (the root of the current drive) and `C:dir` (a

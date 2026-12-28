@@ -14,7 +14,7 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use tracing::{info, warn};
 
@@ -240,7 +240,7 @@ pub fn repair_worktree_link(old: &Path, worktree: &Path) -> io::Result<bool> {
     };
     let relative = !admin.is_absolute();
     let admin = if relative {
-        normalize(&old.join(admin))
+        super::normalize(&old.join(admin))
     } else {
         admin
     };
@@ -260,21 +260,6 @@ pub fn repair_worktree_link(old: &Path, worktree: &Path) -> io::Result<bool> {
         written = true;
     }
     Ok(written)
-}
-
-/// Resolves `.` and `..` without touching the disk (the old folder no longer exists).
-fn normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

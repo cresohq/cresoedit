@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_core::APP_VERSION;
+use creso_core::clock::unix_secs;
 use creso_update::{Arch, AvailableUpdate, Installation, Installed, PackageKind};
 use tracing::warn;
 
@@ -63,12 +63,6 @@ fn last_check_path() -> PathBuf {
     creso_core::app_state_dir().join(LAST_CHECK_FILE)
 }
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
-
 /// How the running build was installed. Reads a marker file: background only.
 pub(super) fn installation() -> Option<Installation> {
     let exe = std::env::current_exe().ok()?;
@@ -81,7 +75,7 @@ pub(super) fn installation() -> Option<Installation> {
 pub(super) fn seconds_until_check_due() -> Option<u64> {
     installation()?;
     let last = creso_update::read_last_check(&last_check_path());
-    Some(creso_update::seconds_until_due(last, unix_now()))
+    Some(creso_update::seconds_until_due(last, unix_secs()))
 }
 
 /// Looks for a newer release. Background only.
@@ -91,7 +85,7 @@ pub(super) fn probe(automatic: bool) -> Result<Option<Found>, UpdateError> {
         return Err(UpdateError::Unbundled);
     }
     let release = creso_update::fetch_latest_release()?;
-    if automatic && let Err(err) = creso_update::write_last_check(&last_check_path(), unix_now()) {
+    if automatic && let Err(err) = creso_update::write_last_check(&last_check_path(), unix_secs()) {
         warn!(%err, "Could not record the update check");
     }
     let update = creso_update::available_update(

@@ -4,6 +4,7 @@
 //! Resolve only allowed accounts, validate requests and format results. The host schedules
 //! readiness probes on the background executor and owns the subagent sessions.
 
+use super::model::truncate_utf8;
 use creso_core::agent_delegation::AgentDelegationSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -313,10 +314,12 @@ impl DelegationOutcome {
     /// JSON returned to the delegating agent, with the answer and file list capped.
     #[must_use]
     pub fn to_json(&self) -> Value {
-        let answer = self
-            .answer
-            .as_deref()
-            .map(|answer| (truncate_bytes(answer, MAX_ANSWER_BYTES), answer.len()));
+        let answer = self.answer.as_deref().map(|answer| {
+            (
+                truncate_utf8(answer, MAX_ANSWER_BYTES).0.to_owned(),
+                answer.len(),
+            )
+        });
         let answer_truncated = answer
             .as_ref()
             .is_some_and(|(capped, full)| capped.len() < *full);
@@ -384,17 +387,6 @@ fn truncate_chars(text: &str, max: usize) -> String {
     let mut cut: String = text.chars().take(max.saturating_sub(1)).collect();
     cut.push('…');
     cut
-}
-
-fn truncate_bytes(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
-    }
-    let mut end = max;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.get(..end).unwrap_or_default().to_owned()
 }
 
 #[cfg(test)]

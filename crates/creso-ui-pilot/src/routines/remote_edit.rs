@@ -9,6 +9,7 @@ mod tests;
 
 use std::path::Path;
 
+use creso_core::clock::unix_secs_signed;
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::Routine;
 use creso_pilot::routine::next_run::{local_date, system_zone_name, utc_offset_secs};
@@ -19,7 +20,6 @@ use creso_remote::{
 use gpui_kit::{App, Entity};
 use jiff::tz::TimeZone;
 
-use super::project::now_secs;
 use super::view::default_provider;
 use super::{RoutineProject, RoutinesHub};
 use crate::automation::{self, Readiness};
@@ -164,7 +164,7 @@ fn full_auto_confirmed(project: &Path, cx: &App) -> bool {
 /// What the form for routine `id`, or for a new one, starts with.
 fn form(runner: &Entity<RoutineProject>, id: Option<&str>, cx: &App) -> Answer {
     let state = runner.read(cx);
-    let now = now_secs();
+    let now = unix_secs_signed();
     let tz = TimeZone::system();
     let today = local_date(now, &tz).ok_or(RoutineError::Loading)?;
     let (version, fields) = if let Some(id) = id {
@@ -197,7 +197,7 @@ fn checked(
     project: &Path,
     cx: &App,
 ) -> Result<Routine, RoutineError> {
-    let now = now_secs();
+    let now = unix_secs_signed();
     let today = local_date(now, &TimeZone::system()).ok_or(RoutineError::Loading)?;
     let mut routine = fields.into_routine(id, today, now)?;
     let kept = current.map(|current| &current.provider);

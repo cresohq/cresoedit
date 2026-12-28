@@ -225,11 +225,7 @@ pub(super) fn wakeup_label(wakeup: &ScheduledWakeup, tz: &TimeZone) -> String {
 
 /// Element ID for a task row, stable across frames.
 fn stable_id(task_id: &str) -> u64 {
-    task_id
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        })
+    creso_core::hash::fnv1a(task_id.as_bytes())
 }
 
 #[cfg(test)]

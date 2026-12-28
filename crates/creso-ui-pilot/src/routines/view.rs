@@ -4,9 +4,9 @@
 #[cfg(test)]
 mod tests;
 
+use creso_core::clock::unix_secs_signed;
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
@@ -20,7 +20,6 @@ use jiff::tz::TimeZone;
 use super::RoutineProject;
 use super::form::RoutineForm;
 use super::form_fields::{Conflict, conflict};
-use super::project::now_secs;
 use crate::automation;
 use crate::pilot::{ModelCatalog, PilotHub};
 use crate::{WindowAction, WindowActions};
@@ -98,7 +97,7 @@ impl RoutinesView {
             |r| r.provider.clone(),
         );
         ModelCatalog::ensure(provider.provider, cx);
-        let Some(today) = local_date(now_secs(), &TimeZone::system()) else {
+        let Some(today) = local_date(unix_secs_signed(), &TimeZone::system()) else {
             tracing::warn!("routines: the system clock is outside the supported date range");
             return;
         };
@@ -212,11 +211,11 @@ impl RoutinesView {
             }
         };
         let editing = form.editing.clone();
-        let now = now_secs();
+        let now = unix_secs_signed();
         self.project.update(cx, |project, cx| {
             let id = editing.unwrap_or_else(|| {
                 let ids = project.routines.iter().flatten().map(|r| r.id.as_str());
-                new_routine_id(now_millis(), ids)
+                new_routine_id(creso_core::clock::unix_millis().into(), ids)
             });
             project.upsert(
                 Routine {
@@ -323,12 +322,6 @@ fn show_chat(
     };
     host.dispatch(WindowAction::ShowChat(local_id), window, cx);
     true
-}
-
-fn now_millis() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis())
 }
 
 impl Render for RoutinesView {

@@ -8,10 +8,9 @@ use std::borrow::Cow;
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, BufWriter, ErrorKind, Seek as _, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::CoreError;
-use crate::sharing::retry_transient;
+use crate::sharing::{parent_dir, retry_transient};
 
 pub use create::atomic_create_with;
 
@@ -167,20 +166,10 @@ const fn held_by_another_program(_path: &Path) -> bool {
     false
 }
 
-/// The directory a save writes its temporary file to.
-fn parent_dir(path: &Path) -> &Path {
-    match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    }
-}
-
 /// A temporary file name that does not depend on the target's name, so a target whose name is
 /// close to the file system's limit (255 bytes) can still be saved.
 fn temp_file_name(attempt: u32) -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |dur| dur.as_nanos());
+    let nanos = crate::clock::unix_nanos();
     format!(
         "{ATOMIC_SAVE_TEMP_MARKER}{}-{}",
         std::process::id(),

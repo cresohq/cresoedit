@@ -1,13 +1,12 @@
 use std::path::{Path, PathBuf};
 
+use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
-use super::http::{
-    HttpJsonResult, env_var, get_json, normalize_reset_value, now_unix_secs, read_json_file,
-};
+use super::http::{HttpJsonResult, env_var, get_json, normalize_reset_value, read_json_file};
 use crate::UsageWindow;
 use crate::model::parse_reset_epoch_secs;
 
@@ -29,7 +28,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
     let Some(login) = load_grok_login(&home) else {
         return ProbeOutcome::Unavailable;
     };
-    let now_secs = now_unix_secs();
+    let now_secs = unix_secs();
     if login.expires_at_secs.is_some_and(|exp| exp <= now_secs) {
         return ProbeOutcome::Unavailable;
     }

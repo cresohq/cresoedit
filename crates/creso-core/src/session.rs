@@ -11,10 +11,10 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::{CoreError, EditorSession, atomic_write};
@@ -59,10 +59,7 @@ pub struct WindowGeometry {
     pub height: f32,
     /// Windowed, maximized, or fullscreen presentation state. A mode this version does not know
     /// reads as [`WindowMode::Windowed`].
-    #[serde(
-        default,
-        deserialize_with = "crate::editor_session::deserialize_lenient"
-    )]
+    #[serde(default, deserialize_with = "crate::lenient::value")]
     pub mode: WindowMode,
     /// Stable platform display UUID so multi-monitor setups restore on the same screen.
     #[serde(default)]
@@ -111,7 +108,7 @@ pub struct WindowSession {
     pub geometry: Option<WindowGeometry>,
     /// Split panes and each open file's caret and scroll position.
     #[serde(
-        deserialize_with = "crate::editor_session::deserialize_lenient",
+        deserialize_with = "crate::lenient::value",
         skip_serializing_if = "EditorSession::is_empty"
     )]
     pub editor: EditorSession,
@@ -165,7 +162,7 @@ pub struct AppSession {
     pub schema_version: u32,
     /// Saved windows ordered back-to-front so restoring in sequence leaves the previously active
     /// window focused on top. A window that cannot be read is left out; the others still load.
-    #[serde(deserialize_with = "deserialize_windows")]
+    #[serde(deserialize_with = "crate::lenient::list")]
     pub windows: Vec<WindowSession>,
 }
 
@@ -233,11 +230,7 @@ impl AppSession {
     ///
     /// Returns [`CoreError`] if directory creation, serialization, backup, or writing fails.
     pub fn save_to(&self, path: &Path) -> Result<(), CoreError> {
-        let parent = path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(parent)?;
+        fs::create_dir_all(crate::sharing::parent_dir(path))?;
         let mut normalized = self.clone();
         normalized.schema_version = SCHEMA_VERSION;
         normalized.sanitize();
@@ -246,14 +239,7 @@ impl AppSession {
         if let Some(raw) = read_session(path)?
             && Self::parse(&raw).is_err()
         {
-            let mut backup = tempfile::Builder::new()
-                .prefix("session-recovery-")
-                .suffix(".toml")
-                .tempfile_in(parent)?;
-            backup.write_all(&raw)?;
-            backup.as_file().sync_all()?;
-            let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-            warn!(path = %backup_path.display(), "Preserved unreadable session file");
+            crate::sharing::keep_copy(path, "session-recovery-", ".toml", &raw)?;
         }
         atomic_write(path, serialized.as_bytes())?;
         Ok(())
@@ -308,24 +294,6 @@ impl AppSession {
             );
         }
     }
-}
-
-/// Reads the saved windows one by one, leaving out each window that does not parse so a single
-/// damaged or newer window never costs the others.
-fn deserialize_windows<'de, D>(deserializer: D) -> Result<Vec<WindowSession>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let windows = Vec::<toml::Value>::deserialize(deserializer)?;
-    Ok(windows
-        .into_iter()
-        .filter_map(|value| {
-            value
-                .try_into()
-                .map_err(|err| warn!(%err, "Leaving an unreadable window out of the session"))
-                .ok()
-        })
-        .collect())
 }
 
 fn read_session(path: &Path) -> io::Result<Option<Vec<u8>>> {

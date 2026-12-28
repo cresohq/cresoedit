@@ -7,9 +7,9 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::ProviderId;
+use creso_core::clock::unix_secs;
 use creso_github::{GhCli, IssueSummary, RepoInfo};
 use creso_pilot::{
     ArchiveOp, FailureKind, FleetEvent, FleetMode, FleetState, IssueResult, MAX_PARALLEL,
@@ -85,7 +85,7 @@ impl CurrentRun {
             base: String::new(),
             branch: String::new(),
             worktree: PathBuf::new(),
-            started_at: now_secs(),
+            started_at: unix_secs(),
             availability: vec![ProviderAvailability::Available; providers.len()],
             blocks: vec![None; providers.len()],
             limited_chats: vec![None; providers.len()],
@@ -186,12 +186,6 @@ impl std::fmt::Debug for PilotProject {
             .field("fleet", &self.fleet)
             .finish_non_exhaustive()
     }
-}
-
-pub(crate) fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 impl PilotProject {

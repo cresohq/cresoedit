@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use crate::{ProviderId, UsageWindow};
 
@@ -187,9 +187,7 @@ impl QuotaCache {
 
 /// Resets any cached window whose reset timestamp has already elapsed back to `0%`.
 pub(crate) fn open_report(report: &QuotaReport) -> QuotaReport {
-    let now_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let now_secs = creso_core::clock::unix_secs();
     open_report_at(report, now_secs)
 }
 

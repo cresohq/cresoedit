@@ -7,6 +7,7 @@ mod tests;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use creso_core::clock::unix_secs;
 use creso_github::GhStatus;
 use creso_pilot::FleetEvent;
 use creso_remote::{
@@ -16,7 +17,7 @@ use creso_remote::{
 use gpui_kit::{App, Entity};
 
 use super::PilotHub;
-use super::project::{PilotProject, now_secs};
+use super::project::PilotProject;
 use crate::automation;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -88,7 +89,7 @@ pub fn handle_control(project: &Path, action: PilotControl, cx: &mut App) {
         }),
         PilotControl::Refresh => refresh_queue(&pilot, cx),
         PilotControl::RefreshIfStale => {
-            if queue_is_stale(pilot.read(cx).queue_loaded_at, now_secs()) {
+            if queue_is_stale(pilot.read(cx).queue_loaded_at, unix_secs()) {
                 refresh_queue(&pilot, cx);
             }
         }

@@ -237,10 +237,7 @@ impl OpenCommand {
             self.output.push_str(delta);
             return;
         }
-        let mut end = room;
-        while !delta.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = delta.floor_char_boundary(room);
         self.output.push_str(delta.get(..end).unwrap_or_default());
         self.output_cut = true;
     }

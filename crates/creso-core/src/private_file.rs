@@ -2,7 +2,7 @@
 //! replaced atomically. Every function touches the disk: call off the UI thread.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::Path;
 
 /// Reads the file at `path`, or `None` when it does not exist.
@@ -24,11 +24,7 @@ pub fn read(path: &Path) -> io::Result<Option<String>> {
 /// Fails when the folder or file cannot be written.
 pub fn write(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     create_private_dir(folder)?;
-    // `NamedTempFile` creates the file with mode 0600 on Unix.
-    let mut file = tempfile::NamedTempFile::new_in(folder)?;
-    file.write_all(bytes)?;
-    file.as_file().sync_all()?;
-    crate::sharing::persist(file, &folder.join(name))
+    crate::sharing::replace(&folder.join(name), bytes)
 }
 
 /// Deletes the file at `path`. Succeeds when there is none.
@@ -42,7 +38,11 @@ pub fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
-fn create_private_dir(folder: &Path) -> io::Result<()> {
+/// Creates `folder` with its parents; the folder itself is only open to the user on Unix.
+///
+/// # Errors
+/// Fails when the folder cannot be created or restricted.
+pub fn create_private_dir(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     #[cfg(unix)]
     {

@@ -149,9 +149,7 @@ impl AddonStore {
         let Some(source) = source else {
             return super::remove_file(&path).map_err(AddonError::from);
         };
-        let mut file = tempfile::NamedTempFile::new_in(&self.directory)?;
-        serde_json::to_writer(&mut file, source)?;
-        creso_core::sharing::persist(file, &path)?;
+        creso_core::sharing::replace(&path, &serde_json::to_vec(source)?)?;
         Ok(())
     }
 }

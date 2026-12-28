@@ -1,6 +1,8 @@
 //! Changes the user makes to a saved chat itself: its title and its "come back to this" mark.
 
-use super::{WorkspaceChatStore, clamp_chat_title, now_epoch_secs};
+use creso_core::clock::unix_secs;
+
+use super::{WorkspaceChatStore, clamp_chat_title};
 
 impl WorkspaceChatStore {
     /// Renames `chat_id` and locks the title against future provider updates.
@@ -14,11 +16,11 @@ impl WorkspaceChatStore {
         if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) {
             chat.title = title;
             chat.title_locked = true;
-            chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
+            chat.updated_at_secs = unix_secs().max(chat.updated_at_secs);
         } else if let Some(chat) = self.archive.iter_mut().find(|c| c.id == chat_id) {
             chat.title = title;
             chat.title_locked = true;
-            chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
+            chat.updated_at_secs = unix_secs().max(chat.updated_at_secs);
             self.archive_dirty = true;
         } else {
             return false;

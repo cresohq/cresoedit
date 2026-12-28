@@ -3,8 +3,6 @@
 //! While another CresoEdit process serves the Companion, the list is read-only: that process
 //! holds the device list in memory, so a revoke has to happen there.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use creso_remote::PairedDeviceInfo;
 use gpui_kit::component::{ActiveTheme, Sizable, button::Button};
 use gpui_kit::{Context, Div, ParentElement, Styled, div, px};
@@ -29,9 +27,7 @@ pub(super) fn render_remote_devices_card(
             .child(tr!("settings.devices.no_devices_paired_yet"));
     }
 
-    let now_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let now_secs = creso_core::clock::unix_secs();
     let mut container = div().flex().flex_col().gap_1p5();
     for device in devices {
         let id_for_btn = device.id.clone();

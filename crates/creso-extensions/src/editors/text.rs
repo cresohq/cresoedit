@@ -43,10 +43,7 @@ impl TextSync {
             Self::Snapshot(rope) => {
                 let mut start = 0;
                 loop {
-                    let mut end = (start + CHUNK).min(rope.len());
-                    while !rope.is_char_boundary(end) {
-                        end -= 1;
-                    }
+                    let end = rope.floor_char_boundary((start + CHUNK).min(rope.len()));
                     emit(TextUpdate::new(
                         revision,
                         start == 0,

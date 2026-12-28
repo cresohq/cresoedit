@@ -476,26 +476,29 @@ fn toml_key(key: &str) -> String {
     if bare {
         return key.to_owned();
     }
-    let mut quoted = String::with_capacity(key.len() + 2);
-    quoted.push('"');
-    for ch in key.chars() {
+    toml_string(key)
+}
+
+/// `value` as a TOML basic string, so nothing in it can end the string early.
+#[must_use]
+pub fn toml_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
         match ch {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '\u{8}' => quoted.push_str("\\b"),
-            '\u{c}' => quoted.push_str("\\f"),
-            control if control.is_control() => {
-                // TOML basic strings allow no raw control characters; escape them all.
-                let _ = write!(quoted, "\\u{:04X}", u32::from(control));
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if ch.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(ch));
             }
-            other => quoted.push(other),
+            ch => out.push(ch),
         }
     }
-    quoted.push('"');
-    quoted
+    out.push('"');
+    out
 }
 
 fn assignment_line(key: &str, value: &Value) -> Result<String, CoreError> {

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use creso_core::clock::unix_secs;
 use creso_pilot::{
     DESKTOP_NOTIFICATIONS, FleetAction, FleetEvent, PilotProvider, PilotSettings, PromptContext,
     QueueEntry, QueueLoadFailure, RETAINED_REASON, StopReason, chat_title, config_with_thinking,
@@ -14,7 +15,7 @@ use gpui_kit::{App, Context};
 use super::ModelCatalog;
 use super::ops;
 use super::prepare;
-use super::project::{CurrentRun, PilotProject, now_secs};
+use super::project::{CurrentRun, PilotProject};
 use super::retry::RetryRequest;
 use crate::automation;
 
@@ -133,7 +134,7 @@ impl PilotProject {
                         }
                         pilot.repo = Some(repo);
                         pilot.queue = queue;
-                        pilot.queue_loaded_at = Some(now_secs());
+                        pilot.queue_loaded_at = Some(unix_secs());
                         if pick {
                             pilot.dispatch(FleetEvent::QueueLoaded(ready), cx);
                         } else {

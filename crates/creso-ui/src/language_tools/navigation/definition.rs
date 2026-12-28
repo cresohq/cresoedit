@@ -76,13 +76,7 @@ pub(crate) fn decide(waited: Waited) -> Decision {
 /// `range` clamped to `text` and to character boundaries, so slicing and position
 /// conversions cannot panic.
 pub(crate) fn safe_range(text: &Rope, range: &Range<usize>) -> Range<usize> {
-    let floor = |offset: usize| {
-        let mut offset = offset.min(text.len());
-        while offset > 0 && !text.is_char_boundary(offset) {
-            offset -= 1;
-        }
-        offset
-    };
+    let floor = |offset: usize| text.floor_char_boundary(offset.min(text.len()));
     let start = floor(range.start);
     start..floor(range.end).max(start)
 }

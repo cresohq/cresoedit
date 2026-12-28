@@ -90,13 +90,7 @@ pub fn step_history(
 
 /// Clips a history value to [`MAX_SEARCH_HISTORY_ENTRY_BYTES`] on a char boundary.
 fn clip_history_entry(value: &str) -> String {
-    if value.len() <= MAX_SEARCH_HISTORY_ENTRY_BYTES {
-        return value.to_owned();
-    }
-    let mut end = MAX_SEARCH_HISTORY_ENTRY_BYTES;
-    while end > 0 && !value.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = value.floor_char_boundary(MAX_SEARCH_HISTORY_ENTRY_BYTES);
     value.get(..end).unwrap_or("").to_owned()
 }
 

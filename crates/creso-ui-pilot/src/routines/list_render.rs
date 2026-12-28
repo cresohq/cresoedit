@@ -1,6 +1,7 @@
 //! The routines list: one card per routine with its schedule in words, next run, paused state,
 //! last result, its chats, and the actions; plus the full-auto warning.
 
+use creso_core::clock::unix_secs_signed;
 use creso_pilot::routine::{Routine, RunResult};
 use gpui_kit::assets::IconName as LucideIcon;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -13,7 +14,6 @@ use gpui_kit::{
 use jiff::tz::TimeZone;
 
 use super::format::{next_run_label, result_tone, run_line};
-use super::project::now_secs;
 use super::view::RoutinesView;
 use creso_ui_shared::view_helpers::{Tone, badge, card, hint_row, muted};
 
@@ -49,7 +49,7 @@ impl RoutinesView {
             }
             Some(routines) => {
                 let tz = TimeZone::system();
-                let now = now_secs();
+                let now = unix_secs_signed();
                 for routine in routines {
                     body = body.child(self.render_routine(routine, &tz, now, cx));
                 }

@@ -35,12 +35,12 @@ mod themes;
 mod themes_tests;
 
 use std::fs::{self, File};
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use tempfile::NamedTempFile;
+use creso_core::sharing;
 use thiserror::Error;
 
 use crate::ExtensionError;
@@ -501,10 +501,7 @@ impl AddonStore {
             package.activate(None)?;
         }
         fs::create_dir_all(&self.directory)?;
-        let mut archive = NamedTempFile::new_in(&self.directory)?;
-        archive.write_all(bytes)?;
-        archive.as_file().sync_all()?;
-        creso_core::sharing::persist(archive, &self.marker(&package.manifest.id, "zip"))?;
+        sharing::replace(&self.marker(&package.manifest.id, "zip"), bytes)?;
         if let Err(error) = self.set_release_source(&package.manifest.id, source) {
             // The package is installed; only Check for Updates misses its repository.
             tracing::warn!(id = %package.manifest.id, %error, "could not store the release source");

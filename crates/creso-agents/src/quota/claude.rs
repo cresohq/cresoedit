@@ -1,15 +1,14 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
 use tracing::{debug, warn};
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
-use super::http::{
-    HttpJsonResult, env_var, get_json, normalize_reset_value, now_unix_secs, read_json_file,
-};
+use super::http::{HttpJsonResult, env_var, get_json, normalize_reset_value, read_json_file};
 use crate::UsageWindow;
 
 const USAGE_ENDPOINT: &str = "https://api.anthropic.com/api/oauth/usage";
@@ -42,7 +41,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
         );
         return ProbeOutcome::Unavailable;
     }
-    let now_ms = now_unix_secs().saturating_mul(1000);
+    let now_ms = unix_secs().saturating_mul(1000);
     if login.expires_at_ms > 0 && login.expires_at_ms <= now_ms {
         debug!(
             claude_dir = %claude_dir.display(),

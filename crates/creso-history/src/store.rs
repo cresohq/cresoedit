@@ -134,7 +134,7 @@ impl HistoryStore {
     }
 
     fn load(&self, state: &mut State) -> Result<(), HistoryError> {
-        log::ensure_private_dir(&self.dir)?;
+        creso_core::private_file::create_private_dir(&self.dir)?;
         let _ = fs::write(
             self.dir.join("root.txt"),
             self.root.to_string_lossy().as_bytes(),

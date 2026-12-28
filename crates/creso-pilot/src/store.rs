@@ -7,16 +7,14 @@
 //! `active-runs/` (issues each running CresoEdit works on, see [`mod@crate::active_runs`]), and
 //! `worktrees/`.
 
-use std::fmt::Write as _;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use creso_agents::ProviderId;
 use creso_github::MergeMethod;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::archive::{ArchiveOp, apply_archive_op};
@@ -120,26 +118,8 @@ impl PilotStore {
 
     /// Store for `project` under `base` (tests).
     pub fn in_base(base: &Path, project: &Path) -> Self {
-        let digest = Sha256::digest(project.to_string_lossy().as_bytes());
-        let hash = digest.iter().take(6).fold(String::new(), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        });
-        let name: String = project
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .take(40)
-            .collect();
         Self {
-            dir: base.join(format!("{name}-{hash}")),
+            dir: base.join(creso_core::paths::project_folder_name(project)),
         }
     }
 
@@ -378,19 +358,10 @@ pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Sto
     write_atomic(path, &serde_json::to_vec_pretty(value)?)
 }
 
-/// Atomically writes `bytes` to `path` via a unique temp file in the same directory, synced to
-/// disk before renaming.
+/// Atomically replaces `path` with `bytes`, creating its folder.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-    let parent = path
-        .parent()
-        .filter(|dir| !dir.as_os_str().is_empty())
-        .ok_or_else(|| io::Error::other("invalid Pilot storage path"))?;
-    fs::create_dir_all(parent)?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
-    creso_core::sharing::persist(temp, path)?;
-    Ok(())
+    fs::create_dir_all(creso_core::sharing::parent_dir(path))?;
+    Ok(creso_core::sharing::replace(path, bytes)?)
 }
 
 #[cfg(test)]

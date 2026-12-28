@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
+use creso_core::clock::unix_secs;
 use num_traits::AsPrimitive as _;
 use serde_json::Value;
 
 use super::QuotaProbeSpec;
 use super::cache::{ProbeOutcome, QuotaReport};
 use super::http::{
-    HttpJsonResult, env_var, jwt_email, jwt_is_lapsed, normalize_reset_value, now_unix_secs,
-    post_json, read_json_file,
+    HttpJsonResult, env_var, jwt_email, jwt_is_lapsed, normalize_reset_value, post_json,
+    read_json_file,
 };
 use crate::UsageWindow;
 
@@ -18,7 +19,7 @@ pub(super) fn probe(spec: &QuotaProbeSpec) -> ProbeOutcome {
     let Some(token) = resolve_cursor_token(spec) else {
         return ProbeOutcome::Unavailable;
     };
-    if jwt_is_lapsed(&token, now_unix_secs()) {
+    if jwt_is_lapsed(&token, unix_secs()) {
         return ProbeOutcome::Unavailable;
     }
 

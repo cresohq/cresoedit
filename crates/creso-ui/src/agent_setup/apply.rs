@@ -321,11 +321,7 @@ fn write_routines(store: &PilotStore, changes: Vec<(usize, Routine)>, results: &
             return;
         }
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
-        });
+    let now = creso_core::clock::unix_secs_signed();
     let rows: Vec<usize> = changes.iter().map(|(row, _)| *row).collect();
     for (_, mut routine) in changes {
         routine.reschedule_from(now);

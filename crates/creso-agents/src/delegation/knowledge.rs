@@ -6,8 +6,9 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
+use creso_core::clock::unix_secs;
 use jiff::ZonedDateTime;
 use jiff::tz::TimeZone;
 use tracing::info;
@@ -66,13 +67,6 @@ impl TargetProblems {
     pub fn limit(&self, target: &ResolvedTarget) -> Option<String> {
         self.limits.problem(target, self.now, &self.tz)
     }
-}
-
-/// Unix seconds now.
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// The account `session` runs on, or `None` on an API key, an Ollama backend, or a missing
@@ -205,7 +199,7 @@ pub fn target_problems(known: Option<&DelegationKnowledge>, at: Instant) -> Targ
                 .map(|(key, (problem, _))| (key.clone(), problem.clone()))
                 .collect()
         }),
-        now: now_secs(),
+        now: unix_secs(),
         tz: TimeZone::system(),
     }
 }
@@ -236,7 +230,7 @@ pub fn note_usage_limit<H: DelegationHost>(
     info!(provider = %account.provider, until, "Account in its usage limit");
     host.knowledge_mut()
         .limits
-        .record(account, until, now_secs());
+        .record(account, until, unix_secs());
 }
 
 #[cfg(test)]

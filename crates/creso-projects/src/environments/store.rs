@@ -9,13 +9,11 @@
 //! Nothing is written into the project, so definitions are never committed.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
-use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
+use creso_core::private_file;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use super::model::{EnvVar, Environment, EnvironmentError, EnvironmentSet, LaunchTargets};
@@ -101,26 +99,8 @@ impl EnvironmentStore {
 
     /// Store for `project` under `base` (tests).
     pub fn in_base(base: &Path, project: &Path) -> Self {
-        let digest = Sha256::digest(project.to_string_lossy().as_bytes());
-        let hash = digest.iter().take(6).fold(String::new(), |mut out, b| {
-            let _ = write!(out, "{b:02x}");
-            out
-        });
-        let name: String = project
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .take(40)
-            .collect();
         Self {
-            dir: base.join(format!("{name}-{hash}")),
+            dir: base.join(creso_core::paths::project_folder_name(project)),
         }
     }
 
@@ -155,11 +135,11 @@ impl EnvironmentStore {
     ///
     /// [`StoreError`] when a file exists but cannot be read or parsed.
     pub fn load(&self) -> Result<EnvironmentSet, StoreError> {
-        let Some(text) = read_optional(&self.definitions_path())? else {
+        let Some(text) = private_file::read(&self.definitions_path())? else {
             return Ok(EnvironmentSet::default());
         };
         let file: DefinitionsFile = serde_json::from_str(&text)?;
-        let secrets: SecretsFile = match read_optional(&self.secrets_path())? {
+        let secrets: SecretsFile = match private_file::read(&self.secrets_path())? {
             Some(text) => serde_json::from_str(&text)?,
             None => SecretsFile::new(),
         };
@@ -218,7 +198,6 @@ impl EnvironmentStore {
     /// [`StoreError::Parse`] when writing fails.
     pub fn save(&self, set: &EnvironmentSet) -> Result<(), StoreError> {
         set.validate()?;
-        create_private_dir(&self.dir)?;
         let mut secrets = SecretsFile::new();
         let file = DefinitionsFile {
             version: FORMAT_VERSION,
@@ -256,46 +235,21 @@ impl EnvironmentStore {
         // Secrets first: a crash in between leaves the old definitions with new secrets, never
         // definitions that point at secrets that were not written.
         if secrets.is_empty() {
-            match fs::remove_file(self.secrets_path()) {
-                Ok(()) => {}
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err.into()),
-            }
+            private_file::remove(&self.secrets_path())?;
         } else {
-            write_private(&self.secrets_path(), &serde_json::to_vec_pretty(&secrets)?)?;
+            private_file::write(
+                &self.dir,
+                SECRETS_FILE,
+                &serde_json::to_vec_pretty(&secrets)?,
+            )?;
         }
-        write_private(&self.definitions_path(), &serde_json::to_vec_pretty(&file)?)?;
+        private_file::write(
+            &self.dir,
+            DEFINITIONS_FILE,
+            &serde_json::to_vec_pretty(&file)?,
+        )?;
         Ok(())
     }
-}
-
-fn read_optional(path: &Path) -> Result<Option<String>, io::Error> {
-    match fs::read_to_string(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err),
-    }
-}
-
-/// Creates `dir` (and parents); the folder itself is readable only by the user on Unix.
-fn create_private_dir(dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
-
-/// Atomically replaces `path` with `bytes` through a temporary file that is created owner-only
-/// (`0600` on Unix), so the content is never readable by others, not even briefly.
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(bytes)?;
-    temp.as_file().sync_all()?;
-    creso_core::sharing::persist(temp, path)
 }
 
 #[cfg(test)]

@@ -374,10 +374,7 @@ fn select_recent_turns<'a>(
 /// Returns the longest suffix of `text` that is at most `max_len` bytes and starts on a char
 /// boundary.
 fn longest_suffix_within(text: &str, max_len: usize) -> &str {
-    let mut start = text.len().saturating_sub(max_len);
-    while !text.is_char_boundary(start) {
-        start = start.saturating_add(1);
-    }
+    let start = text.ceil_char_boundary(text.len().saturating_sub(max_len));
     text.get(start..).unwrap_or_default()
 }
 

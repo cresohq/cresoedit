@@ -262,7 +262,7 @@ fn large_archive_loads_without_opening_any_transcript() -> Result<(), Box<dyn st
         .find(|e| {
             e.file_name()
                 .to_string_lossy()
-                .starts_with(&format!("{:016x}-", fnv1a_64(b"arch-35")))
+                .starts_with(&format!("{:016x}-", creso_core::hash::fnv1a(b"arch-35")))
         })
         .ok_or("missing selected transcript")?;
     fs::rename(

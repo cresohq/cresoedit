@@ -34,11 +34,7 @@ fn hide_placeholder_in(path: &Path, temp_dir: &Path) -> bool {
 fn marker_dir(path: &Path, temp_dir: &Path, uid: u32) -> PathBuf {
     // Codex's Linux mount registry uses FNV-1a over the absolute path bytes.
     // https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/linux-sandbox/src/linux_run_main.rs
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for &byte in path.as_os_str().as_encoded_bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
+    let hash = creso_core::hash::fnv1a(path.as_os_str().as_encoded_bytes());
     temp_dir
         .join(format!("codex-bwrap-synthetic-mount-targets-{uid}"))
         .join(format!("{hash:016x}"))

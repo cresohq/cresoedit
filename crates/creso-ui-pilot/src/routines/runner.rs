@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use creso_agents::ProviderId;
+use creso_core::clock::unix_secs_signed;
 use creso_github::GhCli;
 use creso_pilot::routine::run::{
     branch_name, chat_title, exhausted_outcome, provider_order, takeover_prompt,
@@ -21,7 +22,7 @@ use creso_pilot::{
 use gpui_kit::{App, Context};
 use jiff::ZonedDateTime;
 
-use super::project::{RoutineProject, now_secs};
+use super::project::RoutineProject;
 use super::worktree::{self, PrepareWorktree};
 use crate::automation::{self, TurnEnd, UnattendedChat};
 use crate::pilot::{ModelCatalog, PilotHub};
@@ -52,7 +53,7 @@ struct Prepared {
 impl RoutineProject {
     /// Starts a run of routine `id` now (`scheduled` = by the schedule, else "Run now").
     pub(crate) fn start_run(&mut self, id: &str, scheduled: bool, cx: &mut Context<'_, Self>) {
-        let now = now_secs();
+        let now = unix_secs_signed();
         let Some(routine) = self.routine_mut(id) else {
             return;
         };
@@ -118,8 +119,10 @@ impl RoutineProject {
                 return;
             }
         };
-        let today =
-            creso_pilot::routine::next_run::local_date(now_secs(), &jiff::tz::TimeZone::system());
+        let today = creso_pilot::routine::next_run::local_date(
+            unix_secs_signed(),
+            &jiff::tz::TimeZone::system(),
+        );
         let title = today.map_or_else(
             || tr!("routines.runner.routine", routine = routine.name),
             |date| chat_title(&routine.name, date),
@@ -265,7 +268,7 @@ impl RoutineProject {
         };
         record.result = result;
         record.detail = detail;
-        record.finished_at = Some(now_secs());
+        record.finished_at = Some(unix_secs_signed());
         tracing::info!(id, ?result, "Routine run ended");
         self.save(cx);
         self.changed(cx);

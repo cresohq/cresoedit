@@ -288,10 +288,7 @@ impl GitProfile {
 
 /// Lightweight UUID-ish id without pulling in an extra dependency (hex of random u128 bits).
 fn uuid_v4_simple() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
+    let nanos = crate::clock::unix_nanos();
     format!("{nanos:032x}")
 }
 

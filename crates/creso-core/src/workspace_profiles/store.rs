@@ -11,11 +11,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::warn;
 
-use super::{ProfileSettings, deserialize_lenient};
+use super::ProfileSettings;
+use crate::lenient;
 use crate::{CoreError, atomic_write};
 
 /// Current `workspace-profiles.toml` schema.
@@ -50,7 +51,7 @@ pub struct WorkspaceProfile {
     /// Name shown in Settings and Quick Open.
     pub name: String,
     /// What the profile restores.
-    #[serde(default, deserialize_with = "deserialize_lenient")]
+    #[serde(default, deserialize_with = "lenient::value")]
     pub settings: ProfileSettings,
 }
 
@@ -60,10 +61,10 @@ pub struct WorkspaceProfiles {
     /// Format version. Must equal [`PROFILES_SCHEMA_VERSION`].
     schema_version: u32,
     /// Profiles in the order they were created.
-    #[serde(default, deserialize_with = "deserialize_profiles")]
+    #[serde(default, deserialize_with = "lenient::list")]
     profiles: Vec<WorkspaceProfile>,
     /// Project folder → profile id.
-    #[serde(default, deserialize_with = "deserialize_lenient")]
+    #[serde(default, deserialize_with = "lenient::value")]
     assignments: BTreeMap<String, String>,
 }
 
@@ -309,9 +310,7 @@ impl WorkspaceProfiles {
     /// reference to a removed profile never points at a newer one.
     fn fresh_id(&self) -> String {
         static CREATED: AtomicU64 = AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos());
+        let nanos = crate::clock::unix_nanos();
         loop {
             let count = CREATED.fetch_add(1, Ordering::Relaxed);
             let id = format!("p{nanos:x}-{count}");
@@ -330,23 +329,6 @@ fn same_name(a: &str, b: &str) -> bool {
 /// The stored key of a project folder; `None` when it is not valid UTF-8.
 fn project_key(project: &Path) -> Option<&str> {
     project.to_str()
-}
-
-/// Reads the profiles one by one, leaving out each one that does not parse.
-fn deserialize_profiles<'de, D>(deserializer: D) -> Result<Vec<WorkspaceProfile>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let values = Vec::<toml::Value>::deserialize(deserializer)?;
-    Ok(values
-        .into_iter()
-        .filter_map(|value| {
-            value
-                .try_into()
-                .map_err(|err| warn!(%err, "Leaving an unreadable workspace profile out"))
-                .ok()
-        })
-        .collect())
 }
 
 #[cfg(test)]

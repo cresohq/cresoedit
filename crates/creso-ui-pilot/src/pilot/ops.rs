@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use creso_agents::ProviderId;
+use creso_core::clock::unix_secs;
 use creso_git::{GitErrorCode, GitRepo};
 use creso_github::{GhCli, GhError, IssueSummary, RepoInfo, detect_gh};
 use creso_pilot::{
@@ -20,7 +21,6 @@ use creso_pilot::{
 };
 
 use super::kept_work::clean_up_unfinished;
-use super::project::now_secs;
 
 pub(super) const REMOTE: &str = "origin";
 
@@ -223,7 +223,7 @@ fn result(input: &Finish, kind: ResultKind, url: String, detail: String) -> Issu
         url: Some(url).filter(|url| !url.is_empty()),
         detail,
         provider: input.provider,
-        finished_at: now_secs(),
+        finished_at: unix_secs(),
         chat_id: input.chat_id.clone(),
     }
 }

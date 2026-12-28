@@ -4,8 +4,8 @@
 //! the same settings. On other systems every operation runs exactly once.
 
 use std::fs;
-use std::io;
-use std::path::Path;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
@@ -28,6 +28,48 @@ pub fn persist(temp: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
         })
     })?;
     Ok(())
+}
+
+/// Atomically replaces `path` with `bytes` through a synced temporary file in the same folder,
+/// which must exist. On Unix only the user can read the file.
+///
+/// For files the app owns. [`crate::atomic_write`] is for the user's files: it keeps their
+/// permissions, attributes, and links.
+///
+/// # Errors
+/// Returns the first error; the previous file then stays as it was.
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    // `NamedTempFile` creates the file with mode 0600 on Unix.
+    let mut temp = tempfile::NamedTempFile::new_in(parent_dir(path))?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    persist(temp, path)
+}
+
+/// Writes `raw` to a new file beside `path` and returns its name: `prefix`, a random part, and
+/// `suffix`. Keeps what the user had before a damaged file is replaced; never overwrites an
+/// earlier copy.
+///
+/// # Errors
+/// Fails when the copy cannot be created or written.
+pub fn keep_copy(path: &Path, prefix: &str, suffix: &str, raw: &[u8]) -> io::Result<PathBuf> {
+    let mut copy = tempfile::Builder::new()
+        .prefix(prefix)
+        .suffix(suffix)
+        .tempfile_in(parent_dir(path))?;
+    copy.write_all(raw)?;
+    copy.as_file().sync_all()?;
+    let (_, kept) = copy.keep().map_err(|err| err.error)?;
+    tracing::warn!(path = %kept.display(), "Kept a copy of a file that could not be read");
+    Ok(kept)
+}
+
+/// The folder of `path`; the current one for a bare file name.
+#[must_use]
+pub fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
 }
 
 /// Renames a file or folder, retrying Windows sharing errors.

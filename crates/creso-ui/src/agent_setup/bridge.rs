@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::setup::ChangeOutcome;
@@ -253,10 +252,7 @@ fn context(target: &Target, caller: &CallerIdentity, disk: DiskState, cx: &App) 
         .map(|spec| spec.id)
         .collect();
     let project = caller.project_root.as_path();
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    let now_secs = i64::try_from(now.as_secs()).unwrap_or(i64::MAX);
+    let now_secs = creso_core::clock::unix_secs_signed();
     SetupContext {
         theme_ids: crate::app_state::themes(cx)
             .matching("")
@@ -281,7 +277,7 @@ fn context(target: &Target, caller: &CallerIdentity, disk: DiskState, cx: &App) 
                 day: 1,
             }),
         now_secs,
-        now_ms: now.as_millis(),
+        now_ms: creso_core::clock::unix_millis().into(),
         twelve_hour: crate::routines::twelve_hour(cx),
         config,
     }

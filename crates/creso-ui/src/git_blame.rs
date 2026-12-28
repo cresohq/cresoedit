@@ -3,8 +3,8 @@
 use crate::workspace::render_cx::RenderCx;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs_signed;
 use creso_core::{Document, DocumentId, PaneId};
 use creso_git::{FileBlame, LineBlame};
 use gpui_kit::component::ActiveTheme;
@@ -169,15 +169,6 @@ pub(crate) fn format_inline_blame(blame: LineBlame<'_>, now_secs: i64) -> String
             label
         }
     }
-}
-
-/// Current wall-clock timestamp in Unix seconds.
-fn current_unix_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|dur| i64::try_from(dur.as_secs()).ok())
-        .unwrap_or(0)
 }
 
 /// Computes the horizontal origin and available width for the inline blame label.
@@ -424,7 +415,7 @@ impl CresoWorkspace {
                     let anchor = editor.range_to_bounds(&(line_end..line_end))?;
                     let viewport = bounds.intersect(&editor.input_bounds());
                     let label_bounds = blame_label_bounds(viewport, anchor, ui_scale)?;
-                    let label = format_inline_blame(line_blame, current_unix_secs());
+                    let label = format_inline_blame(line_blame, unix_secs_signed());
                     let color = cx.theme().muted_foreground.opacity(0.6);
                     let label_size = px((font_size * ui_scale * 0.9).max(10.0));
 

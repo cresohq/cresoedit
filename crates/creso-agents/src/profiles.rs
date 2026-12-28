@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use creso_core::sharing::keep_copy;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -160,7 +161,9 @@ impl AgentProfilesConfig {
     pub fn load_from(path: &Path) -> Self {
         let mut config = storage::read(path).map_or_else(Self::default, |raw| {
             Self::parse(&raw).unwrap_or_else(|err| {
-                if let Err(backup_err) = storage::preserve_unreadable(path, raw.as_bytes()) {
+                if let Err(backup_err) =
+                    keep_copy(path, storage::RECOVERY_PREFIX, ".json", raw.as_bytes())
+                {
                     warn!(
                         path = %path.display(),
                         ?backup_err,

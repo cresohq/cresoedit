@@ -91,9 +91,9 @@ pub struct CutLineResult {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct LineSpan<'a> {
-    start: usize,
-    content: &'a str,
+pub(crate) struct LineSpan<'a> {
+    pub(crate) start: usize,
+    pub(crate) content: &'a str,
 }
 
 /// Moves the inclusive line range covered by `(selection_start, selection_end)` one line up or
@@ -110,8 +110,8 @@ pub fn move_lines(
     selection_end: usize,
     direction: MoveDirection,
 ) -> Option<MoveLinesResult> {
-    let clamped_start = clamp_to_char_boundary(text, selection_start);
-    let clamped_end = clamp_to_char_boundary(text, selection_end);
+    let clamped_start = text.floor_char_boundary(selection_start);
+    let clamped_end = text.floor_char_boundary(selection_end);
     let is_reversed = clamped_start > clamped_end;
     let (lo, hi) = if is_reversed {
         (clamped_end, clamped_start)
@@ -194,8 +194,8 @@ pub fn duplicate_lines(
     selection_end: usize,
     direction: MoveDirection,
 ) -> MoveLinesResult {
-    let clamped_start = clamp_to_char_boundary(text, selection_start);
-    let clamped_end = clamp_to_char_boundary(text, selection_end);
+    let clamped_start = text.floor_char_boundary(selection_start);
+    let clamped_end = text.floor_char_boundary(selection_end);
     let is_reversed = clamped_start > clamped_end;
     let (lo, hi) = if is_reversed {
         (clamped_end, clamped_start)
@@ -249,7 +249,7 @@ pub fn copy_line(text: &str, cursor: usize) -> Option<String> {
         return None;
     }
 
-    let clamped_cursor = clamp_to_char_boundary(text, cursor);
+    let clamped_cursor = text.floor_char_boundary(cursor);
     let lines = collect_lines(text);
     let line_idx = line_of_offset(&lines, clamped_cursor);
     let line = lines.get(line_idx)?;
@@ -269,7 +269,7 @@ pub fn cut_line(text: &str, cursor: usize) -> Option<CutLineResult> {
         return None;
     }
 
-    let clamped_cursor = clamp_to_char_boundary(text, cursor);
+    let clamped_cursor = text.floor_char_boundary(cursor);
     let lines = collect_lines(text);
     let line_idx = line_of_offset(&lines, clamped_cursor);
     let line = lines.get(line_idx)?;
@@ -298,12 +298,12 @@ pub fn cut_line(text: &str, cursor: usize) -> Option<CutLineResult> {
         || {
             prefix.last().map_or(0, |prev_line| {
                 let target = prev_line.start + col.min(prev_line.content.len());
-                clamp_to_char_boundary(&new_text, target)
+                new_text.floor_char_boundary(target)
             })
         },
         |next_line| {
             let target = line.start + col.min(next_line.content.len());
-            clamp_to_char_boundary(&new_text, target)
+            new_text.floor_char_boundary(target)
         },
     );
 
@@ -314,15 +314,7 @@ pub fn cut_line(text: &str, cursor: usize) -> Option<CutLineResult> {
     })
 }
 
-fn clamp_to_char_boundary(text: &str, offset: usize) -> usize {
-    let mut idx = offset.min(text.len());
-    while idx > 0 && !text.is_char_boundary(idx) {
-        idx -= 1;
-    }
-    idx
-}
-
-fn collect_lines(text: &str) -> Vec<LineSpan<'_>> {
+pub(crate) fn collect_lines(text: &str) -> Vec<LineSpan<'_>> {
     let mut lines = Vec::new();
     let mut offset = 0usize;
     for segment in text.split('\n') {
@@ -335,7 +327,7 @@ fn collect_lines(text: &str) -> Vec<LineSpan<'_>> {
     lines
 }
 
-fn line_of_offset(lines: &[LineSpan<'_>], offset: usize) -> usize {
+pub(crate) fn line_of_offset(lines: &[LineSpan<'_>], offset: usize) -> usize {
     lines
         .partition_point(|line| line.start <= offset)
         .saturating_sub(1)

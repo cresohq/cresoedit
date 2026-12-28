@@ -254,10 +254,7 @@ pub(super) fn collect_editor_snapshot(
                     // copies megabytes of text onto the UI thread.
                     let capped_end = end_off.min(start_off.saturating_add(MAX_SELECTION_BYTES));
                     let truncated = capped_end < end_off;
-                    let mut safe_end = capped_end;
-                    while safe_end > start_off && !text.is_char_boundary(safe_end) {
-                        safe_end -= 1;
-                    }
+                    let safe_end = text.floor_char_boundary(capped_end).max(start_off);
                     let selected_text = text.slice(start_off..safe_end).to_string();
                     Some(SelectionSnapshot {
                         start: CursorSnapshot {

@@ -18,8 +18,10 @@ use std::fs::{self, File};
 use std::io::{BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use creso_core::clock::unix_secs;
+use creso_core::hash::fnv1a;
+use creso_core::sharing::keep_copy;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -394,7 +396,7 @@ impl WorkspaceChatStore {
                     // recovery and block replacing it with a partial migration.
                     return Err(err.into());
                 }
-                preserve_unreadable(path, "chat-recovery")?;
+                keep_copy(path, "chat-recovery", ".json", &fs::read(path)?)?;
                 warn!(path = %path.display(), error = %err, "Failed to parse active chat store; starting fresh");
                 self.chats.clear();
             }
@@ -499,11 +501,11 @@ impl WorkspaceChatStore {
             });
         chat.updated_at_secs = match old_timestamp {
             Some(old) if archived.is_some() && !chat.archived => {
-                now_epoch_secs().max(old.saturating_add(1))
+                unix_secs().max(old.saturating_add(1))
             }
             Some(old) if preserve_timestamp => old,
-            Some(old) => now_epoch_secs().max(old),
-            None => now_epoch_secs(),
+            Some(old) => unix_secs().max(old),
+            None => unix_secs(),
         };
         if let Some(index) = archived {
             self.archive.remove(index);
@@ -532,7 +534,7 @@ impl WorkspaceChatStore {
         };
         let mut chat = self.chats.remove(index);
         chat.archived = true;
-        chat.updated_at_secs = now_epoch_secs().max(chat.updated_at_secs);
+        chat.updated_at_secs = unix_secs().max(chat.updated_at_secs);
         self.archive.push(ArchivedChat::pending(chat));
         self.archive_dirty = true;
         self.sort_archive();
@@ -594,7 +596,7 @@ impl WorkspaceChatStore {
 
     /// Generates a new unique local chat ID.
     pub fn next_chat_id(provider: ProviderId, seq: u64) -> String {
-        let ts = now_epoch_secs();
+        let ts = unix_secs();
         format!("{}-{ts}-{seq}", provider.as_str())
     }
 
@@ -638,7 +640,7 @@ fn write_json_atomic<T: Serialize>(
 
 fn workspace_hash(cwd: &Path) -> u64 {
     let canonical = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
-    fnv1a_64(canonical.to_string_lossy().as_bytes())
+    fnv1a(canonical.to_string_lossy().as_bytes())
 }
 
 fn parse_hash_title(title: &str) -> Option<u64> {
@@ -647,35 +649,4 @@ fn parse_hash_title(title: &str) -> Option<u64> {
         return None;
     }
     digits.parse().ok()
-}
-
-fn now_epoch_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
-fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for &byte in bytes {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
-}
-
-fn preserve_unreadable(path: &Path, prefix: &str) -> Result<(), AgentError> {
-    let parent = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let mut backup = tempfile::Builder::new()
-        .prefix(prefix)
-        .suffix(".json")
-        .tempfile_in(parent)?;
-    std::io::copy(&mut File::open(path)?, &mut backup)?;
-    backup.as_file().sync_all()?;
-    let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-    warn!(path = %backup_path.display(), "Preserved unreadable chat store");
-    Ok(())
 }

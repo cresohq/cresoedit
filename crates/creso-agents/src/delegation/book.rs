@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
+
+use creso_core::clock::unix_millis;
 
 use super::history::{History, Reply};
 use crate::creso_mcp::delegation::{
@@ -80,7 +82,7 @@ impl DelegationBook {
     pub(super) fn next_run_id(&mut self) -> u64 {
         if self.next_id == 0 {
             // Avoid reusing ids persisted in an earlier chat after a restart.
-            self.next_id = epoch_ms();
+            self.next_id = unix_millis();
         }
         self.next_id = self.next_id.wrapping_add(1);
         self.next_id
@@ -222,15 +224,6 @@ pub(super) fn outcome(
         error,
         details: RunDetails::default(),
     }
-}
-
-/// The current time in milliseconds since the UNIX epoch.
-fn epoch_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
 }
 
 #[cfg(test)]

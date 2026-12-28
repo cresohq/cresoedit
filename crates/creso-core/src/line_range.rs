@@ -51,10 +51,9 @@ pub fn move_lines_in_rope(
     selection_end: usize,
     direction: MoveDirection,
 ) -> Option<LineRangeEdit> {
-    let window = LineWindow::around(rope, selection_start, selection_end)?;
-    let (start, end) = window.local(selection_start, selection_end);
-    let moved = move_lines(&window.text, start, end, direction)?;
-    Some(window.edit(&moved))
+    edit_lines(rope, selection_start, selection_end, |text, start, end| {
+        move_lines(text, start, end, direction)
+    })
 }
 
 /// Line-range version of [`duplicate_lines`]: duplicates the lines covered by the selection.
@@ -65,10 +64,9 @@ pub fn duplicate_lines_in_rope(
     selection_end: usize,
     direction: MoveDirection,
 ) -> Option<LineRangeEdit> {
-    let window = LineWindow::around(rope, selection_start, selection_end)?;
-    let (start, end) = window.local(selection_start, selection_end);
-    let duplicated = duplicate_lines(&window.text, start, end, direction);
-    Some(window.edit(&duplicated))
+    edit_lines(rope, selection_start, selection_end, |text, start, end| {
+        Some(duplicate_lines(text, start, end, direction))
+    })
 }
 
 /// Line-range version of [`toggle_line_comment`]. Returns `None` when `language` has no comment
@@ -80,10 +78,9 @@ pub fn toggle_line_comment_in_rope(
     selection_end: usize,
     language: LanguageId,
 ) -> Option<LineRangeEdit> {
-    let window = LineWindow::around(rope, selection_start, selection_end)?;
-    let (start, end) = window.local(selection_start, selection_end);
-    let toggled = toggle_line_comment(&window.text, start, end, language)?;
-    Some(window.edit(&toggled))
+    edit_lines(rope, selection_start, selection_end, |text, start, end| {
+        toggle_line_comment(text, start, end, language)
+    })
 }
 
 /// Line-range version of [`cut_line`]: removes the line holding `cursor`. Returns the edit
@@ -100,6 +97,18 @@ pub fn cut_line_in_rope(rope: &Rope, cursor: usize) -> Option<(LineRangeEdit, St
         selection_end: cut.cursor,
     });
     Some((edit, cut.cut_text))
+}
+
+/// Runs `change` on the lines around the selection, with the selection in offsets of that text.
+fn edit_lines(
+    rope: &Rope,
+    selection_start: usize,
+    selection_end: usize,
+    change: impl FnOnce(&str, usize, usize) -> Option<MoveLinesResult>,
+) -> Option<LineRangeEdit> {
+    let window = LineWindow::around(rope, selection_start, selection_end)?;
+    let (start, end) = window.local(selection_start, selection_end);
+    Some(window.edit(&change(&window.text, start, end)?))
 }
 
 /// Whole lines copied out of a rope around a selection.

@@ -371,11 +371,11 @@ pub fn truncate_utf8(text: &str, max_bytes: usize) -> (&str, bool) {
     if text.len() <= max_bytes {
         return (text, false);
     }
-    let mut end = max_bytes;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    (text.get(..end).unwrap_or(text), true)
+    (
+        text.get(..text.floor_char_boundary(max_bytes))
+            .unwrap_or(text),
+        true,
+    )
 }
 
 /// Filters `agents` to the calling chat's repository and formats the JSON payload for

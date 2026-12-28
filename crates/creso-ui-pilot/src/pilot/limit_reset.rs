@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use creso_core::clock::unix_secs;
 use creso_pilot::{LimitKey, release_account};
 use creso_ui_agents::agent_registry::AgentRegistry;
 use creso_ui_agents::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
@@ -12,7 +13,7 @@ use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use gpui_kit::{App, Context};
 
 use super::PilotHub;
-use super::project::{PilotProject, now_secs};
+use super::project::PilotProject;
 
 /// Tells every project's Pilot that `account`'s limit was lifted (registered with the agent
 /// registry once).
@@ -65,7 +66,7 @@ impl PilotProject {
         if due.is_empty() && !cleared {
             return;
         }
-        let now = now_secs();
+        let now = unix_secs();
         for issue in &due {
             self.retry_due.schedule(*issue, now);
         }
@@ -83,7 +84,7 @@ impl PilotProject {
     /// windows showed), so the agent registry checks them for an early reset (nothing while no
     /// run waits).
     pub(super) fn publish_limit_waits(&self, cx: &mut App) {
-        let now = now_secs();
+        let now = unix_secs();
         let waits: BTreeSet<LimitKey> = self
             .runs
             .iter()

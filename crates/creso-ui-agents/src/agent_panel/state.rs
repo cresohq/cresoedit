@@ -27,8 +27,7 @@ use creso_agents::{
     QueuedPrompt, ScheduledPromptQueue, StoredChat, StoredPromptQueue, ToolCallStatus,
     UsageSnapshot, collect_chat_edited_files,
 };
-
-use crate::agent_registry::open_order::now_epoch_ms;
+use creso_core::clock::unix_millis;
 
 /// Reserved local session ID for the archived-chat preview.
 pub const ARCHIVE_PREVIEW_ID: LocalSessionId = u64::MAX;
@@ -218,7 +217,7 @@ impl AgentSessionState {
             run_env: Vec::new(),
             background: BackgroundWork::default(),
             autonomous_notice: None,
-            opened_at_ms: now_epoch_ms(),
+            opened_at_ms: unix_millis(),
             mcp: crate::host::SessionMcp::default(),
             mcp_changed: false,
             model_restart: ModelRestart::default(),
@@ -584,7 +583,7 @@ impl AgentSessionState {
             checkpoint: None,
             plan: None,
             is_streaming: streaming,
-            created_at_secs: Some(now_epoch_ms() / 1000).filter(|secs| *secs > 0),
+            created_at_secs: Some(unix_millis() / 1000).filter(|secs| *secs > 0),
             provider: (role == ChatMessageRole::Assistant).then_some(self.provider),
         })))
     }

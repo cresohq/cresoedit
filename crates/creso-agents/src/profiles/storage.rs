@@ -10,9 +10,9 @@
 //! briefly, so a save racing another one neither fails nor makes a reader take the settings for
 //! unreadable and fall back to defaults.
 
-use creso_core::sharing::retry_transient;
+use creso_core::sharing::{keep_copy, parent_dir, replace, retry_transient};
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use tracing::warn;
@@ -36,7 +36,7 @@ pub(super) fn read(path: &Path) -> Option<String> {
                     error = %err,
                     "agents.json is not valid UTF-8; using defaults"
                 );
-                if let Err(backup_err) = preserve_unreadable(path, err.as_bytes()) {
+                if let Err(backup_err) = keep_copy(path, RECOVERY_PREFIX, ".json", err.as_bytes()) {
                     warn!(
                         path = %path.display(),
                         ?backup_err,
@@ -96,23 +96,6 @@ pub(super) fn read_only(path: &Path) -> Option<String> {
     }
 }
 
-/// Writes `raw` to a new `agents-recovery*.json` file next to `path`.
-///
-/// # Errors
-///
-/// Returns [`AgentError::Io`] if the backup cannot be created or written.
-pub(super) fn preserve_unreadable(path: &Path, raw: &[u8]) -> Result<(), AgentError> {
-    let mut backup = tempfile::Builder::new()
-        .prefix(RECOVERY_PREFIX)
-        .suffix(".json")
-        .tempfile_in(parent_dir(path))?;
-    backup.write_all(raw)?;
-    backup.as_file().sync_all()?;
-    let (_, backup_path) = backup.keep().map_err(|err| err.error)?;
-    warn!(path = %backup_path.display(), "Preserved unreadable agents.json");
-    Ok(())
-}
-
 /// Renames a file that cannot be read to a new `agents-recovery*.json` name next to it.
 ///
 /// Renaming needs no read access, so the user's bytes survive even when only the directory is
@@ -136,17 +119,7 @@ fn move_aside(path: &Path) -> Result<PathBuf, AgentError> {
 ///
 /// Returns [`AgentError::Io`] if the directory, the temp file, or the final rename fails.
 pub(super) fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), AgentError> {
-    let parent = parent_dir(path);
-    fs::create_dir_all(parent)?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(contents)?;
-    temp.as_file().sync_all()?;
-    creso_core::sharing::persist(temp, path)?;
+    fs::create_dir_all(parent_dir(path))?;
+    replace(path, contents)?;
     Ok(())
-}
-
-fn parent_dir(path: &Path) -> &Path {
-    path.parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."))
 }

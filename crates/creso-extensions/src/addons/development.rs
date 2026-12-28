@@ -140,10 +140,8 @@ impl AddonStore {
 
     fn save_development_folders(&self, folders: Vec<PathBuf>) -> Result<(), AddonError> {
         fs::create_dir_all(&self.directory)?;
-        let mut file = tempfile::NamedTempFile::new_in(&self.directory)?;
-        serde_json::to_writer_pretty(&mut file, &List { folders })?;
-        file.as_file().sync_all()?;
-        creso_core::sharing::persist(file, &self.list_path())?;
+        let list = serde_json::to_vec_pretty(&List { folders })?;
+        creso_core::sharing::replace(&self.list_path(), &list)?;
         Ok(())
     }
 
