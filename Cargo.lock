@@ -2036,6 +2036,7 @@ dependencies = [
  "crossterm",
  "futures-util",
  "ratatui",
+ "serde_json",
  "tempfile",
 ]
 

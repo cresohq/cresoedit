@@ -314,12 +314,11 @@ impl<'a> CliDelegationHost<'a> {
     /// the child session.
     pub(crate) fn handle_child_event(&mut self, event: &AgentEvent) -> Option<AgentEvent> {
         let child_id = child_event_id(event)?;
-        let Some(pos) = self.sessions.iter().position(|s| s.local_id == child_id) else {
-            return None;
-        };
-        let label = self.sessions.get(pos).map(|s| {
-            format!("{} · {}", s.provider.display_name(), s.title)
-        });
+        let pos = self.sessions.iter().position(|s| s.local_id == child_id)?;
+        let label = self
+            .sessions
+            .get(pos)
+            .map(|s| format!("{} · {}", s.provider.display_name(), s.title));
         let mut permission_to_surface: Option<PermissionRequest> = None;
 
         match event {
@@ -348,16 +347,15 @@ impl<'a> CliDelegationHost<'a> {
                     child.permission = Some(request.clone());
                     child.run_state = AgentRunState::WaitingForApproval;
                 }
-                let labeled = label_child_permission(
-                    request.clone(),
-                    label.as_deref().unwrap_or("subagent"),
-                );
+                let labeled =
+                    label_child_permission(request.clone(), label.as_deref().unwrap_or("subagent"));
                 permission_to_surface = Some(labeled);
             }
             AgentEvent::TurnCompleted { .. } => {
                 if let Some(child) = self.sessions.get_mut(pos) {
                     child.turn_running = false;
-                    if child.run_state == AgentRunState::Working {
+                    child.permission = None;
+                    if child.run_state != AgentRunState::Error {
                         child.run_state = AgentRunState::Idle;
                     }
                 }

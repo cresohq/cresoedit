@@ -3,6 +3,7 @@
 mod args;
 mod delegation;
 mod events;
+mod mcp_bridge;
 mod permissions;
 mod prompts;
 mod providers;
@@ -20,6 +21,9 @@ use args::{CliAction, help_text, parse_args, version_text};
 use creso_agents::AgentProfilesConfig;
 
 fn main() -> ExitCode {
+    if let Some(code) = creso_agents::creso_mcp::run_cli_if_requested() {
+        return ExitCode::from(code);
+    }
     let stdout = io::stdout();
     let stderr = io::stderr();
     let mut out = stdout.lock();

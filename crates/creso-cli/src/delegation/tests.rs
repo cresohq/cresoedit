@@ -138,6 +138,9 @@ fn child_events_route_into_delegation_end_to_end() {
             account_label: None,
             models: Vec::new(),
             config_options: Vec::new(),
+            supports_images: false,
+            supports_steering: false,
+            resume_failed: None,
         })
         .is_none()
     );
@@ -187,7 +190,9 @@ fn child_events_route_into_delegation_end_to_end() {
     let child = host.sessions.iter().find(|s| s.local_id == 2);
     assert!(child.is_some_and(|s| !s.turn_running && s.run_state == AgentRunState::Idle));
     assert_eq!(
-        child.and_then(|s| s.messages.first()).map(|m| m.text.as_str()),
+        child
+            .and_then(|s| s.messages.first())
+            .map(|m| m.text.as_str()),
         Some("Found 0 issues.")
     );
 }

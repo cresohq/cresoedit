@@ -15,6 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use async_signal::{Signal, Signals};
+use creso_agents::delegation::{DelegationCall, start as start_delegation};
 use creso_agents::{AgentEvent, AgentHub, AgentProfilesConfig, LocalSessionId, SessionLaunchSpec};
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event};
 use crossterm::execute;
@@ -29,9 +30,8 @@ use creso_core::agent_delegation::AgentDelegationSettings;
 
 use self::app::{AppAction, SessionMeta, TranscriptItem, TuiApp};
 use self::picker::{PickerKind, PickerState};
-use crate::delegation::{
-    CliDelegationHost, CliSessionRecord, format_agents_summary, label_child_permission,
-};
+use crate::delegation::{CliDelegationHost, CliSessionRecord, format_agents_summary};
+use crate::mcp_bridge::{CliMcpBridge, IncomingDelegationCall, build_targets_payload};
 use crate::switching::{
     HandoffKind, available_model_entries, available_profile_entries, available_provider_entries,
     build_switch_spec,
@@ -39,6 +39,7 @@ use crate::switching::{
 
 enum LoopMessage {
     Agent(Box<AgentEvent>),
+    Delegation(IncomingDelegationCall),
     Term(Event),
     Signal,
     Tick,
@@ -67,7 +68,7 @@ impl Drop for TerminalGuard {
 
 /// Runs the full-screen `ratatui` TUI in the current terminal.
 pub(crate) fn run_tui(
-    spec: SessionLaunchSpec,
+    mut spec: SessionLaunchSpec,
     skip_permissions: bool,
     delegate: bool,
 ) -> Result<(), String> {
@@ -84,13 +85,29 @@ pub(crate) fn run_tui(
         cwd: spec.cwd.display().to_string(),
     };
 
+    let (tx, rx) = mpsc::channel();
     let cwd_path = spec.cwd.clone();
     let profiles = AgentProfilesConfig::load_read_only_default();
-    let delegation_settings = creso_core::Config::load_default_or_default()
+    let delegation_settings = creso_core::AppConfig::load_default_or_default()
         .config
         .agent_delegation;
     let initial_provider = spec.provider;
     let initial_profile_id = spec.profile.as_ref().map(|p| p.id.clone());
+
+    let mcp_bridge = if delegate {
+        let bridge = start_delegation_bridge(
+            &cwd_path,
+            initial_provider,
+            &delegation_settings,
+            &profiles,
+            tx.clone(),
+        )?;
+        spec.mcp_servers.push(bridge.launch_server()?);
+        Some(bridge)
+    } else {
+        None
+    };
+
     let mut hub =
         AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
     let mut local_id = hub.spawn_session(spec).map_err(|spawn_err| {
@@ -99,7 +116,6 @@ pub(crate) fn run_tui(
             meta.provider.display_name()
         )
     })?;
-    let (tx, rx) = mpsc::channel();
     spawn_signal_listener(tx.clone());
     spawn_event_forwarder(&hub, tx.clone());
     spawn_term_reader(tx.clone());
@@ -127,12 +143,50 @@ pub(crate) fn run_tui(
             crate::permissions::SKIP_PERMISSIONS_WARNING,
         )));
     }
-    let mut pending_switch: Option<PendingSwitch> = None;
     app.delegation_enabled = delegate;
+    let user_quit = run_loop(
+        &rx,
+        &mut terminal,
+        &mut app,
+        &mut delegation,
+        &mut local_id,
+        mcp_bridge.as_ref(),
+        &profiles,
+        &cwd_path,
+    );
+
+    delegation.cancel_all_children(local_id);
+    drop(mcp_bridge);
+    drop(delegation);
+    hub.shutdown_all();
+    drop(terminal);
+    drop(guard);
+
+    if !user_quit && let Some(reason) = app.failure {
+        return Err(reason);
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "main event loop coordinates terminal, app, delegation host, bridge, and session"
+)]
+fn run_loop(
+    rx: &mpsc::Receiver<LoopMessage>,
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut TuiApp,
+    delegation: &mut CliDelegationHost<'_>,
+    local_id: &mut LocalSessionId,
+    mcp_bridge: Option<&CliMcpBridge>,
+    profiles: &AgentProfilesConfig,
+    cwd_path: &Path,
+) -> bool {
+    let mut pending_switch: Option<PendingSwitch> = None;
     let mut user_quit = false;
 
     loop {
-        if let Err(err) = terminal.draw(|frame| render::render(frame, &app)) {
+        if let Err(err) = terminal.draw(|frame| render::render(frame, app)) {
             app.failure = Some(format!("draw error: {err}"));
             break;
         }
@@ -141,12 +195,26 @@ pub(crate) fn run_tui(
         };
         let actions = match msg {
             LoopMessage::Agent(agent_event) => handle_loop_agent_event(
-                &mut app,
-                &mut delegation,
-                local_id,
+                app,
+                delegation,
+                *local_id,
                 &mut pending_switch,
                 &agent_event,
             ),
+            LoopMessage::Delegation(call) => {
+                let settings = delegation.settings.clone();
+                start_delegation(
+                    delegation,
+                    DelegationCall {
+                        project: cwd_path.to_path_buf(),
+                        chat_id: String::from("cli-main"),
+                        request: call.request,
+                        settings,
+                        reply: call.reply,
+                    },
+                );
+                Vec::new()
+            }
             LoopMessage::Term(Event::Key(key)) => app.handle_key(key),
             LoopMessage::Term(Event::Paste(text)) => {
                 app.handle_paste(&text);
@@ -167,31 +235,56 @@ pub(crate) fn run_tui(
 
         let should_quit = dispatch_actions(
             actions,
-            &mut delegation,
-            local_id,
+            delegation,
+            *local_id,
             &mut pending_switch,
-            &profiles,
-            &cwd_path,
-            &mut app,
+            mcp_bridge,
+            profiles,
+            cwd_path,
+            app,
         );
-        finish_ready_switch(&mut delegation, &mut local_id, &mut pending_switch, &mut app);
+        finish_ready_switch(delegation, local_id, &mut pending_switch, app);
         app.active_subagents = delegation.active_children();
         if should_quit || app.exited {
             user_quit |= should_quit;
             break;
         }
     }
+    user_quit
+}
 
-    delegation.cancel_all_children();
-    drop(delegation);
-    hub.shutdown_all();
-    drop(terminal);
-    drop(guard);
-
-    if !user_quit && let Some(reason) = app.failure {
-        return Err(reason);
-    }
-    Ok(())
+fn start_delegation_bridge(
+    cwd_path: &Path,
+    initial_provider: creso_agents::ProviderId,
+    settings: &AgentDelegationSettings,
+    profiles: &AgentProfilesConfig,
+    tx: mpsc::Sender<LoopMessage>,
+) -> Result<CliMcpBridge, String> {
+    let (mcp_tx, mcp_rx) = mpsc::channel::<IncomingDelegationCall>();
+    let _ = thread::Builder::new()
+        .name(String::from("creso-tui-mcp"))
+        .spawn(move || {
+            while let Ok(call) = mcp_rx.recv() {
+                if tx.send(LoopMessage::Delegation(call)).is_err() {
+                    break;
+                }
+            }
+        });
+    let settings_for_list = settings.clone();
+    let profiles_for_list = profiles.clone();
+    CliMcpBridge::start(
+        cwd_path,
+        "cli-main",
+        settings.timeout_secs(),
+        mcp_tx,
+        Arc::new(move || {
+            build_targets_payload(
+                &settings_for_list,
+                &profiles_for_list,
+                Some(initial_provider),
+            )
+        }),
+    )
 }
 
 struct PendingSwitch {
@@ -304,11 +397,16 @@ fn handle_loop_agent_event(
     app.handle_agent_event(event)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "action dispatch coordinates delegation host, pending switch, MCP bridge, and app state"
+)]
 fn dispatch_actions(
     actions: Vec<AppAction>,
     delegation: &mut CliDelegationHost<'_>,
     local_id: LocalSessionId,
     pending_switch: &mut Option<PendingSwitch>,
+    mcp_bridge: Option<&CliMcpBridge>,
     profiles: &AgentProfilesConfig,
     cwd: &Path,
     app: &mut TuiApp,
@@ -318,11 +416,14 @@ fn dispatch_actions(
             AppAction::SendPrompt(prompt) => {
                 if let Err(err) = delegation.hub.send_prompt(local_id, prompt, Vec::new()) {
                     app.items.push(TranscriptItem::Error(err.to_string()));
+                } else {
+                    delegation.set_primary_turn_running(local_id, true);
                 }
             }
             AppAction::CancelTurn => {
                 let _ = delegation.hub.cancel_turn(local_id);
-                let stopped = delegation.cancel_all_children();
+                delegation.set_primary_turn_running(local_id, false);
+                let stopped = delegation.cancel_all_children(local_id);
                 if stopped > 0 {
                     app.items.push(TranscriptItem::Notice(format!(
                         "Cancelled {stopped} subagent run(s)."
@@ -342,6 +443,7 @@ fn dispatch_actions(
                 )
                 .is_none()
                 {
+                    delegation.settle_primary_permission(local_id, &request_id);
                     let _ = delegation
                         .hub
                         .respond_permission(local_id, request_id, option_id);
@@ -370,6 +472,7 @@ fn dispatch_actions(
                 switch_session(
                     delegation.hub,
                     pending_switch,
+                    mcp_bridge,
                     profiles,
                     cwd,
                     provider,
@@ -383,6 +486,7 @@ fn dispatch_actions(
                 switch_session(
                     delegation.hub,
                     pending_switch,
+                    mcp_bridge,
                     profiles,
                     cwd,
                     provider,
@@ -395,7 +499,12 @@ fn dispatch_actions(
                 switch_model(delegation.hub, local_id, &model_id, app);
             }
             AppAction::SetDelegation(enabled) => {
-                if let Some(record) = delegation
+                if enabled && mcp_bridge.is_none() {
+                    app.delegation_enabled = false;
+                    app.items.push(TranscriptItem::Notice(String::from(
+                        "Delegation tools are only attached at startup. Restart with `creso --delegate` to enable subagents.",
+                    )));
+                } else if let Some(record) = delegation
                     .sessions
                     .iter_mut()
                     .find(|s| s.local_id == local_id)
@@ -455,11 +564,12 @@ fn open_picker(kind: PickerKind, profiles: &AgentProfilesConfig, app: &mut TuiAp
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "switch updates hub, active session id, app state, and handoff kind together"
+    reason = "switch updates hub, pending switch, MCP bridge, app state, and handoff kind together"
 )]
 fn switch_session(
     hub: &mut AgentHub,
     pending_switch: &mut Option<PendingSwitch>,
+    mcp_bridge: Option<&CliMcpBridge>,
     profiles: &AgentProfilesConfig,
     cwd: &Path,
     provider: creso_agents::ProviderId,
@@ -467,13 +577,24 @@ fn switch_session(
     handoff: HandoffKind,
     app: &mut TuiApp,
 ) {
-    let spec = match build_switch_spec(profiles, cwd, provider, profile_name, None) {
+    let mut spec = match build_switch_spec(profiles, cwd, provider, profile_name, None) {
         Ok(spec) => spec,
         Err(msg) => {
             app.items.push(TranscriptItem::Error(msg));
             return;
         }
     };
+    if let Some(bridge) = mcp_bridge {
+        match bridge.launch_server() {
+            Ok(server) => spec.mcp_servers.push(server),
+            Err(err) => {
+                app.items.push(TranscriptItem::Error(format!(
+                    "Failed to attach delegation tools for {}: {err}",
+                    provider.display_name()
+                )));
+            }
+        }
+    }
     let profile_id = spec.profile.as_ref().map(|p| p.id.clone());
     let profile_label = spec
         .profile
