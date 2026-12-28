@@ -130,8 +130,14 @@ fn enriched() -> cache::Enriched {
         });
         #[cfg(windows)]
         let dirs = with_later_dirs(dirs, registry_path::dirs());
-        let joined =
-            env::join_paths(&dirs).unwrap_or_else(|_| key.process_path.clone().unwrap_or_default());
+        let joined = env::join_paths(&dirs).unwrap_or_else(|err| {
+            // A folder whose name holds the separator. Said once: the path is read again often.
+            static LOGGED: std::sync::Once = std::sync::Once::new();
+            LOGGED.call_once(|| {
+                tracing::warn!(%err, "Programs outside the inherited PATH are not found");
+            });
+            key.process_path.clone().unwrap_or_default()
+        });
         cache::Enriched {
             dirs: dirs.into(),
             joined,

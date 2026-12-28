@@ -394,6 +394,7 @@ fn run_capturing<T: serde::de::DeserializeOwned>(
         std::thread::Builder::new()
             .name("extension-stderr".into())
             .spawn(move || crate::logs::drain_stderr(&id, stderr))
+            .inspect_err(|error| tracing::warn!(%error, "could not read an extension's messages"))
             .ok()
     });
     let waited = crate::spawn::wait_exit(&mut child, timeout);

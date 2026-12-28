@@ -221,8 +221,15 @@ fn read_loop(stdout: ChildStdout, shared: &Shared, handshake: SyncSender<Handsha
                 Err(reason) => break SessionEnd::Violation(reason),
             }
         }
-        let Ok(message) = serde_json::from_slice::<ExtensionMessage>(&line) else {
-            break SessionEnd::Violation("invalid message");
+        let message = match serde_json::from_slice::<ExtensionMessage>(&line) {
+            Ok(message) => message,
+            Err(error) => {
+                if let Some(id) = &shared.log {
+                    let text = format!("Unreadable message: {error}");
+                    crate::logs::record(id, crate::logs::LogKind::Error, &text);
+                }
+                break SessionEnd::Violation("invalid message");
+            }
         };
         if let Some(handshake) = handshake.take() {
             let ready = matches!(message, ExtensionMessage::Ready { .. });

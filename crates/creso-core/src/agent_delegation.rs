@@ -333,7 +333,10 @@ impl AgentDelegationSettings {
         self.max_parallel = self.max_parallel.clamp(1, MAX_PARALLEL_LIMIT);
         self.timeout_minutes = clamp_to_steps(self.timeout_minutes);
         for role in std::mem::take(&mut self.roles) {
-            let _ = self.save_role(None, role);
+            let name = role.name.clone();
+            if let Err(reason) = self.save_role(None, role) {
+                tracing::warn!(role = %name, reason, "Ignoring a delegation role from the settings");
+            }
         }
         let mut targets: Vec<DelegationTarget> = Vec::new();
         for mut target in std::mem::take(&mut self.targets) {

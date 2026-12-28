@@ -27,7 +27,7 @@ impl LiveViews {
         }
         let rows: Rows = self.request(method::PANEL_ROWS, &params)?;
         rows.validate(limit)
-            .map_err(|_| ExtensionError::InvalidResponse)?;
+            .map_err(|reason| self.invalid(view, reason))?;
         Ok(rows)
     }
 
@@ -41,7 +41,7 @@ impl LiveViews {
             self.request(method::PANEL_EVENT, &EventParams::new(view, event))?;
         activation
             .validate()
-            .map_err(|_| ExtensionError::InvalidResponse)?;
+            .map_err(|reason| self.invalid(view, reason))?;
         Ok(activation)
     }
 

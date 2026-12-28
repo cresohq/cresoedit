@@ -328,7 +328,7 @@ impl LiveViews {
         let model: ViewModel = self.request(method::RENDER, &RenderParams::new(view))?;
         model
             .validate()
-            .map_err(|_| ExtensionError::InvalidResponse)?;
+            .map_err(|reason| self.invalid(view, reason))?;
         let matches = match model {
             ViewModel::Status { .. } | ViewModel::Hidden => kind == ViewKind::Status,
             ViewModel::Tree { .. } => kind == ViewKind::Tree,
@@ -374,6 +374,13 @@ impl LiveViews {
             .find(|spec| spec.id == view)
             .map(|spec| spec.kind)
             .ok_or_else(|| ExtensionError::Provider("Unknown view".into()))
+    }
+
+    /// The error for an answer that breaks the rules of a view. The reason is for the author, so
+    /// it goes to the log.
+    pub(super) fn invalid(&self, view: &str, reason: &str) -> ExtensionError {
+        tracing::warn!(extension = %self.key.extension_id, view, reason, "an extension's view is invalid");
+        ExtensionError::InvalidResponse
     }
 
     pub(super) fn request<T: DeserializeOwned>(

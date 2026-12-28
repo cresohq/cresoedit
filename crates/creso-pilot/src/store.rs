@@ -345,6 +345,7 @@ impl PilotStore {
     /// Last merge method used in the PR view for this repository.
     pub fn merge_method(&self) -> Option<MergeMethod> {
         read_json::<GithubPrefs>(&self.dir.join("github.json"))
+            .inspect_err(|err| tracing::warn!(%err, "Could not read the last merge method"))
             .ok()
             .flatten()
             .and_then(|prefs| prefs.merge_method)
