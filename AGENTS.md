@@ -43,7 +43,7 @@ UI and programs:
 
 Outside the Cargo workspace:
 - `mobile/`: phone app (Kotlin, Compose Multiplatform), its own Gradle project that `check.sh` never builds (CI does). Read `mobile/README.md` first. Its license has additional permissions (`mobile/LICENSE`): do not copy outside contributions from the rest of the repository into it without their authors' consent.
-- `vendor/`: patched upstream crates (`[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
+- `vendor/`: every GPUI crate and other upstream crates we patch (`[patch.crates-io]`). Read `vendor/README.md` before touching them or upgrading `gpui-kit`/`ropey`; keep changes minimal and listed there.
 
 ## 1. Architecture
 - **100% native Rust + GPUI (`gpui-kit`)** — never introduce browser, WebView, Electron, or JS application logic. The one exception is the phone app in `mobile/`: Kotlin with Compose Multiplatform, native as well and without a WebView.

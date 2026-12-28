@@ -34,8 +34,10 @@ cp Cargo.lock "${crate}/Cargo.lock"
 # [patch.crates-io] of the root manifest does not apply outside the workspace. Cargo resolves
 # relative paths in --config against the current folder.
 patches=()
-for dir in vendor/gpui-fast*/ vendor/zbus/; do
+for dir in vendor/*/; do
     name="$(basename "${dir}")"
+    # The crate itself, and what builds on it: Cargo warns about patches it does not need.
+    case "${name}" in gpui-base | gpui-component* | gpui-kit*) continue ;; esac
     patches+=(--config "patch.crates-io.${name}.path='vendor/${name}'")
 done
 

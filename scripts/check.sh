@@ -96,8 +96,9 @@ audit_sources() {
     fi
 }
 
-# Every crate in vendor/ must replace its crates.io release. When an upgrade requires a different
-# version, Cargo silently ignores the [patch.crates-io] entry and the local fixes disappear.
+# Every crate in vendor/ must replace its crates.io release, and every GPUI crate must come from
+# there. When an upgrade requires a different version, Cargo silently ignores the
+# [patch.crates-io] entry and the local fixes disappear. Cargo.lock covers every platform.
 check_vendor_patches() {
     local dir name source_line
     for dir in vendor/*/; do
@@ -114,6 +115,18 @@ check_vendor_patches() {
             return 1
         fi
     done
+
+    local downloaded
+    downloaded="$(awk '
+        /^name = / { name = $3; gsub(/"/, "", name) }
+        /^source = / && name ~ /^gpui([-_]|$)/ { print name }
+    ' Cargo.lock)"
+    if [ -n "$downloaded" ]; then
+        echo "ERROR: GPUI crates in Cargo.lock come from outside the repository:" >&2
+        printf '       %s\n' $downloaded >&2
+        echo "       Copy them to vendor/ and patch them in Cargo.toml (see vendor/README.md)." >&2
+        return 1
+    fi
 
     # The gpui-fast family is released in lockstep; a lock refresh must not move a sibling
     # (macros, scheduler, wgpu, …) away from the vendored core's version.

@@ -1,19 +1,80 @@
-# Patched upstream crates
+# Upstream crates
 
 Crates in this directory replace their crates.io release through `[patch.crates-io]` in the root
-`Cargo.toml`. They are excluded from the workspace, so workspace lints, the file-size ratchet, and
-the anti-shortcut audit do not apply to them. Keep every change minimal, marked with a
-`CresoEdit patch` comment, and listed here, so the crate can be re-synced with (or upstreamed to)
-a newer release.
+`Cargo.toml`. Some carry patches of ours, the others are unchanged copies. The whole directory is
+excluded from the workspace, so workspace lints, the file-size ratchet, and the anti-shortcut audit
+do not apply to it; debug builds optimize it like every dependency
+(`[profile.dev.package."*"]`). Keep every change minimal, marked with a `CresoEdit patch` comment,
+and listed here, so the crate can be re-synced with (or upstreamed to) a newer release.
 
 When re-vendoring, copy the release's files without `Cargo.lock`, `.cargo-ok`,
 `.cargo_vcs_info.json` and `Cargo.toml.orig`. `Cargo.toml.orig` is the manifest before `cargo
 package` normalized it; Cargo never reads it and it would not carry our manifest changes, so it
 is not kept.
 
-Delete a vendored crate only when **every** row of its table below is either in the new release
-or no longer used by CresoEdit. A patch that only exists here (marked *local only* or *not
-proposed upstream*) has to be re-applied, not dropped.
+The GPUI crates stay here also without a patch, because none may come from crates.io. Drop our
+changes to a crate only where the new release has them or CresoEdit no longer uses them. A patch
+that only exists here (marked *local only* or *not proposed upstream*) has to be re-applied, not
+dropped.
+
+## Origin of every crate
+
+Every GPUI crate that `Cargo.lock` names is in this directory, for all platforms; none is
+downloaded. `./scripts/check.sh` fails when one comes from crates.io again. Each was copied from its
+crates.io archive, whose SHA-256 is below (`https://static.crates.io/crates/<name>/<name>-<version>.crate`).
+A crate with "no" under **Changed** equals its archive, apart from the four files named above. The
+licence text and the copyright notice are in each crate's `LICENSE` or `LICENSE-APACHE`.
+
+- `gpui-kit` and `gpui-kit-assets` were published without a licence text; their `LICENSE-APACHE` is
+  the one of their repository at the same commit. The Lucide icons in `gpui-kit-assets` are under
+  the licences in its `LICENSE-LUCIDE` (ISC, partly MIT).
+- The `gpui` 0.3.0 crates are the upstream engine, which `gpui-fast` replaces. CresoEdit builds only
+  `gpui_derive_refineable`, `gpui_http_client`, `gpui_refineable`, `gpui_shared_string`,
+  `gpui_sum_tree`, and `gpui_util` of them. The others are here because Cargo needs the manifest
+  of every optional dependency of the kit.
+- `zed-font-kit`, `zed-scap`, and the `zed-xim` crates are Zed's forks of general libraries, not
+  part of GPUI. They and `rust-i18n` still come from crates.io.
+
+| Crate | Version | Origin | Licence | SHA-256 of the archive | Changed |
+|---|---|---|---|---|---|
+| `gpui-fast` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `f7124dfc2d1ac20f672de5723b8bbe9d13e25e7c099854c80f9e8f9a86324c69` | yes |
+| `gpui-fast-apple` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `2b5d220867f350a7c9c2360efb2029d02e5e0db20dacd6a8581e2e839a74c63b` | no |
+| `gpui-fast-d3d11` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `aa510f3e9f7fab0440928a7e65b9e41547fc415a99ab2b195e1eb5161a9f5393` | no |
+| `gpui-fast-ios` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `97c61f80d2d65e07388e69cb8e3cd85cb8da92740f46523bdbd0c10616d37e26` | no |
+| `gpui-fast-linux` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `6cc51a31e5e6ced7a24010af692016d99c3748c5aaa00873e6f9179dd94e24ec` | yes |
+| `gpui-fast-macos` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `3e15462c66a6e085ed8456618f5f4d0d5747d436eb6ee7731dd1397af796b28d` | no |
+| `gpui-fast-macros` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `7f2827bfd92abc7d10017522ed5cc37a687fc6cad7b35692cd0d222754c0cf3c` | no |
+| `gpui-fast-platform` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `6a53b139b48bb16be453ca55c592533226a985eaa88fcfed084dc37da3be7e63` | no |
+| `gpui-fast-scheduler` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `a973a9a7b4d5636358692691f50fb5026ef2660a2882cd929687bd50d30fad08` | no |
+| `gpui-fast-web` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `a553913edb933c7d371ff63894e5785b844b90d2280e5d27737241962bf482d2` | no |
+| `gpui-fast-wgpu` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `7df1e27a9689cb0d26b5107473baacd1210dae6ef12913b98f5f253a683731e9` | yes |
+| `gpui-fast-windows` | 0.1.24 | `longbridge/gpui-fast`, tag `v0.1.24` (`b1e7ad51`) | Apache-2.0 | `43c0ec15494d9264a6e012b932775a330b58fa58b16bcd85e4c615f3b3037e6e` | yes |
+| `gpui-base` | 1.1.0 | `longbridge/gpui-kit`, release 1.1.0 | Apache-2.0 | `3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594` | yes |
+| `gpui-component` | 1.1.0 | `longbridge/gpui-kit`, release 1.1.0 | Apache-2.0 | `fc086c257e6fe82d2b71bcd895ed95fe45439878b3bc4978ed1f5498188c7920` | yes |
+| `gpui-component-macros` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/component-macros` | Apache-2.0 | `5cd9c46f9899409634509fe98af0d66f458fb0943fbf1224f5fdf08211b3056c` | no |
+| `gpui-kit` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/kit` | Apache-2.0 | `431e4389c1a6e6b03f0b0f594c23e414071e800cf7a4b0c5c9ae44de20ac2ce7` | licence text added |
+| `gpui-kit-assets` | 1.1.0 | `longbridge/gpui-kit`, `69b14e8f`, `crates/assets` | Apache-2.0 | `55fdd445b22974572102383c9d6ece249fb9344f78f90094412903b1aa06f984` | licence text added |
+| `gpui-pre-macros` | 0.3.16 | `zed-industries/zed`, `344bcda0`, `crates/gpui_macros` (snapshot published as `gpui-pre`) | Apache-2.0 | `75d0e322cf805ccb7863004917281eb636dbf56d5645a3367cf384dd4f494f7c` | no |
+| `gpui` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui` | Apache-2.0 | `92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c` | no |
+| `gpui-macros` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_macros` | Apache-2.0 | `162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe` | no |
+| `gpui_bench_metrics` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/bench_metrics` | Apache-2.0 | `89df62468082126ca5285a4dfe8c4ede72be81cb344f64c78b2a8827d7273123` | no |
+| `gpui_derive_refineable` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/refineable/derive_refineable` | Apache-2.0 | `f0b133cb9d3240776386a31856e5d91c719bad71decc729a76a5ff71082aa902` | no |
+| `gpui_http_client` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/http_client` | Apache-2.0 | `2d2edae5a297bdf0a19a91d7d6ec370d85ae18cd966690c3aa004d5578b4c85b` | no |
+| `gpui_platform` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform` | Apache-2.0 | `7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1` | no |
+| `gpui_platform_apple` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_apple` | Apache-2.0 | `40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52` | no |
+| `gpui_platform_ios` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_ios` | Apache-2.0 | `68f752d40996a598e51779e512495de347f1e7320c496da2e203b7fc663e5bfd` | no |
+| `gpui_platform_linux` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_linux` | Apache-2.0 | `661f1ddbc3dd778f083f4bdffc931dfc13ad02c6d4c1b6b434c4b85dbcf12f51` | no |
+| `gpui_platform_macos` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_macos` | Apache-2.0 | `c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd` | no |
+| `gpui_platform_web` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_web` | Apache-2.0 | `2d7d976cfb355527f06b3b5733649b0f0403dbf4187b8fb4c28bd2ce835cf5fa` | no |
+| `gpui_platform_windows` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_platform_windows` | Apache-2.0 | `95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700` | no |
+| `gpui_refineable` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/refineable` | Apache-2.0 | `924741e3deba138f55e8801224f068d6a9c9c5241f05b641d29e1a5589f9c40f` | no |
+| `gpui_renderer_d3d11` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_renderer_d3d11` | Apache-2.0 | `45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447` | no |
+| `gpui_renderer_wgpu` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_renderer_wgpu` | Apache-2.0 | `4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60` | no |
+| `gpui_scheduler` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_scheduler` | Apache-2.0 | `888a4074ecd3f9269c411edfa8b57a91cc2c3c10ea241c24d82dcf7ca06eb62d` | no |
+| `gpui_shared_string` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_shared_string` | Apache-2.0 | `4c978d41b4790e369ce7b8162a99d4a37eca58e289058caeef73f3d5fe1a2d4c` | no |
+| `gpui_sum_tree` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/sum_tree` | Apache-2.0 | `5cdf681a11f7069d6824434fc2a8e58fb24b3f65e69a1ffdc74142536e70d986` | no |
+| `gpui_util` | 0.3.0 | `zed-industries/gpui`, `531fd5df`, `crates/gpui_util` | Apache-2.0 | `a095d367b36e56d5923ca5fbae008dc35a9b59d18469e00b5847a1a1ca5d90aa` | no |
+| `zbus` | 5.19.0 | `z-galaxy/zbus`, release 5.19.0 | MIT | `5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907` | yes |
 
 ## `gpui-base` 1.1.0 (`longbridge/gpui-kit`, Apache-2.0)
 
@@ -260,9 +321,8 @@ display handle in wgpu, so `create_surface` always passes the window's, and
 choice. By hand: `RUST_LOG=gpui_renderer_wgpu=info` logs "Loaded only the compositor card's Vulkan
 drivers", and `/proc/<pid>/maps` lists no library of another card.
 
-**macOS and Windows (#717):** `gpui-fast-apple` and `gpui-fast-d3d11` come from crates.io and are
-not patched. There the core drops the layers' content as on Linux, but the renderer keeps the tile
-textures (at most 64 MiB per window) until the window has drawn 120 more frames
+**macOS and Windows (#717):** `gpui-fast-apple` and `gpui-fast-d3d11` are unchanged copies. There
+the core drops the layers' content as on Linux, but the renderer keeps the tile textures (at most 64 MiB per window) until the window has drawn 120 more frames
 (`LAYER_KEEP_FRAMES` in their `src/fast/layers/tile_cache.rs`). Both have `TileCache::clear`; what
 is missing is a public method on `MetalRenderer` / `DirectXRenderer` that calls it, and
 `release_scroll_layers` in the `PlatformWindow` of `gpui-fast-macos` / `gpui-fast-windows` that
@@ -272,14 +332,13 @@ calls that method.
 (`./scripts/check.sh` fails with "vendor/gpui-fast-wgpu is not used" otherwise). Copy the new
 release over `vendor/gpui-fast-wgpu` (without `Cargo.lock`, `.cargo-ok`, `.cargo_vcs_info.json`,
 `Cargo.toml.orig`), commit it unmodified, then re-apply the rows above and pin its `gpui-fast`
-requirement to the new exact version again. Delete the crate once upstream has every row.
+requirement to the new exact version again.
 
 ## Upgrading `gpui-kit` / `gpui-base` (checklist)
 
 1. **Check which patches are still needed.** Go through every row of the `gpui-base` table
-   above: a row can go when the target release contains it or CresoEdit no longer uses it. Delete
-   `vendor/gpui-base`, the `[patch.crates-io]` entry and the `exclude` line in the root
-   `Cargo.toml`, and this section only when **no** row is left. Patches that are local only must
+   above: a row can go when the target release contains it or CresoEdit no longer uses it. The
+   crate itself stays in `vendor/` even when no row is left. Patches that are local only must
    be re-applied, among them: `default_rope` (O(1) editor from a `Rope`), `syntax_styles`, the
    public `MAX_SYNC_FULL_REPLACE_BYTES`, the public `pointer_modifiers` re-export, the indent
    guide color and `indent_guide_size`, the `same_width` / `ASCII_ADVANCE_CHARS` Linux follow-up,
@@ -297,8 +356,9 @@ requirement to the new exact version again. Delete the crate once upstream has e
 3. **Bump the versions together.** `gpui-kit`, `gpui-component` and the vendored `gpui-base`
    must have the same version. Otherwise Cargo ignores the patch with only a
    `patch ... was not used` warning. `./scripts/check.sh` fails in that case ("vendor/gpui-base is
-   not used"). Re-vendor `vendor/gpui-component`, `vendor/gpui-fast`, and `vendor/gpui-fast-linux`
-   in the same upgrade (see their sections).
+   not used"). Re-vendor every other crate of the same family in the same upgrade, the patched ones
+   as their sections say, and update the table under **Origin of every crate**. A crate the new
+   release adds is copied and gets a `[patch.crates-io]` entry the same way.
 4. **Keep `ropey` identical.** `creso-core` pins `ropey = "=2.0.0-beta.1"` because documents
    share the editor's rope type (O(1) sync, one copy of the text in memory). If the new
    `gpui-base` uses another `ropey`, update the root `Cargo.toml` pin to exactly that version.
