@@ -12,7 +12,7 @@ use creso_kit::{
 
 use crate::agent_panel::{AccountCodeForm, ApiKeyForm, CliTaskProgress, api_key};
 use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
-use crate::agent_registry::SharedCliState;
+use creso_ui_agents::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::SettingsSection;
 use creso_ui_shared::settings_section::setting_row_layout;
 

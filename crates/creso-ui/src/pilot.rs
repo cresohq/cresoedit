@@ -9,8 +9,8 @@ use crate::settings_modal::SettingsCategory;
 use crate::workspace::{CresoWorkspace, pull_requests};
 
 pub(crate) use creso_ui_pilot::pilot::{
-    ModelCatalog, ModelChoice, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor,
-    PilotSettingsPage, live_catalog_menu, remote,
+    ModelCatalog, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor, PilotSettingsPage,
+    live_catalog_menu, remote,
 };
 
 pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowActions {

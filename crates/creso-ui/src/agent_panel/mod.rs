@@ -3,8 +3,8 @@
 //! drag-and-drop file context, auto-approve mode, and live working timer.
 //!
 //! Domain state (`AgentHub`, `WorkspaceChatStore`, live `AgentSessionState`s, and CLI cache)
-//! lives in the global [`crate::agent_registry::AgentRegistry`] and
-//! [`crate::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
+//! lives in the global [`creso_ui_agents::agent_registry::AgentRegistry`] and
+//! [`creso_ui_agents::agent_registry::SharedCliState`]. [`AgentPanelState`] holds only window-local UI state.
 
 mod account_login;
 mod api_key;
@@ -69,8 +69,10 @@ use creso_kit::{App, AppContext, Entity, SharedString, Subscription, Window};
 use creso_ui_agents::host::AgentHost;
 use creso_ui_shared::clock_format::is_12_hour;
 
-use crate::agent_registry::{AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path};
-use crate::app_state::SharedAgentProfiles;
+use creso_ui_agents::agent_registry::{
+    AgentRegistry, WorkspaceAgentRuntime, normalize_workspace_path,
+};
+use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 pub(crate) use account_login::AccountCodeForm;
 pub(crate) use api_key::{ApiKeyForm, open_settings_page as open_api_key_settings};

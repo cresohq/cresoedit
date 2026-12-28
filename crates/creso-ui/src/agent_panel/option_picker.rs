@@ -12,8 +12,8 @@ use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
-use crate::agent_registry::AgentRegistry;
-use crate::pilot::ModelCatalog;
+use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_ui_pilot::pilot::ModelCatalog;
 use creso_ui_shared::view_helpers::modal_backdrop;
 
 /// Currently open searchable option picker target.

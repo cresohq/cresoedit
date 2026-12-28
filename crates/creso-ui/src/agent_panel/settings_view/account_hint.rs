@@ -5,7 +5,7 @@ use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, but
 use creso_kit::{Div, ParentElement as _, Styled as _, div};
 
 use crate::agent_panel::{Chat, ChatRenderContext};
-use crate::agent_registry::SharedCliState;
+use creso_ui_agents::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::setting_row_layout;
 
 pub(super) fn render_single_account_switch_block(

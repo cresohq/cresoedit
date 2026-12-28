@@ -9,7 +9,7 @@ use creso_agents::{
 use creso_kit::App;
 
 use crate::agent_panel::AgentSessionState;
-use crate::pilot::{ModelCatalog, ModelChoice};
+use creso_ui_pilot::pilot::{ModelCatalog, ModelChoice};
 
 /// Label shown on a composer config-option button: the matching choice label, otherwise the
 /// current value, otherwise the option's own label (never blank).
@@ -167,7 +167,7 @@ pub(crate) struct PickerResolutionInput<'a> {
 }
 
 /// Resolves the active option's choices for the searchable picker: prefers choices reported by the
-/// live/parked session and falls back to [`crate::pilot::ModelCatalog`] for dormant or connecting
+/// live/parked session and falls back to [`creso_ui_pilot::pilot::ModelCatalog`] for dormant or connecting
 /// model pickers.
 #[must_use]
 pub(crate) fn resolve_picker_choices(input: &PickerResolutionInput<'_>) -> PickerChoices {

@@ -25,7 +25,6 @@ use tracing::warn;
 
 pub(crate) use agent_turns::{chat_file_changes, record_turn_activity};
 pub(crate) use file_history::LocalHistoryModal;
-pub(crate) use format::turn_edited_files;
 pub(crate) use settings::{
     ClearScope, LocalHistoryUsage, ROWS, SECTION_KEYWORDS, SECTION_TITLE, clear,
     local_history_section_visible, measure_usage, set_enabled, step_keep, step_max_size,

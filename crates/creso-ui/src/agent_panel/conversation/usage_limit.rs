@@ -13,7 +13,7 @@ use jiff::ZonedDateTime;
 
 use crate::agent_panel::schedule::format_send_at;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
-use crate::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Renders the calm waiting strip shown instead of a dead error while waiting for a quota

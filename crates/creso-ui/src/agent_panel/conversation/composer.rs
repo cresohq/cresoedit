@@ -2,7 +2,6 @@ use super::attachments::{inline_token_icons, render_attachment_chip, render_inli
 use super::chip_preview_dialog::composer_token_click;
 use super::dormant_options::{composer_fallback_options, option_button_label};
 use super::option_controls::{compact_choice_label, option_icon};
-use crate::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
@@ -20,6 +19,7 @@ use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px, rems,
 };
+use creso_ui_shared::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
 const SEARCHABLE_PICKER_THRESHOLD: usize = 6;
@@ -349,7 +349,7 @@ impl AgentPanelView {
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         let cwd = this.bound_agent_cwd(cx);
-                        crate::agent_registry::AgentRegistry::with_session_mut(
+                        creso_ui_agents::agent_registry::AgentRegistry::with_session_mut(
                             &cwd,
                             local_id,
                             true,

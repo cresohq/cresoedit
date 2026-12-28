@@ -5,7 +5,7 @@ use creso_ui_agents::agent_registry::runtime::StoreLoadState;
 use creso_ui_agents::host::AgentHost;
 
 use crate::agent_panel::{AgentPanelView, AgentSessionState};
-use crate::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Takes this project's chats out and marks its store as still loading, as right after

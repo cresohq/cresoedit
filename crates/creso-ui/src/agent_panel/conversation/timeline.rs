@@ -252,8 +252,9 @@ impl AgentPanelView {
                             "agents.timeline.ready_drop_files_or_tabs_here",
                             provider = session.state.provider.display_name(),
                             model_hint,
-                            shortcut_text =
-                                crate::actions::shortcut_text("{attach_selection_to_agent}")
+                            shortcut_text = creso_ui_shared::actions::shortcut_text(
+                                "{attach_selection_to_agent}"
+                            )
                         )),
                 ))
                 .into_any_element();

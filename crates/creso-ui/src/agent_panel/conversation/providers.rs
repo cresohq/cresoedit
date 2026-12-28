@@ -8,7 +8,7 @@ use creso_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_panel::{Chat, ChatContext};
-use crate::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     pub(super) fn render_session_provider_control(

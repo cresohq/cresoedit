@@ -24,8 +24,10 @@ use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::agent_panel::{Chat, ChatContext, ChatHandle};
-use crate::agent_registry::{AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime};
-use crate::window_frame::{HeldCorners, WindowFrame};
+use creso_ui_agents::agent_registry::{
+    AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime,
+};
+use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AgentPanelLayout {

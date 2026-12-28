@@ -5,7 +5,7 @@ use creso_agents::{AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId};
 use super::{
     PickerResolutionInput, fallback_composer_options, option_button_label, resolve_picker_choices,
 };
-use crate::pilot::ModelChoice;
+use creso_ui_pilot::pilot::ModelChoice;
 
 fn model_option(current: &str, choices: &[(&str, &str)]) -> ConfigOption {
     ConfigOption {

@@ -2,7 +2,7 @@ use creso_agents::ProviderId;
 use creso_kit::{IntoElement, StatefulInteractiveElement};
 
 use crate::agent_panel::{Chat, ChatContext, ChatRenderContext};
-use crate::agent_registry::SharedCliState;
+use creso_ui_agents::agent_registry::SharedCliState;
 use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 mod later;

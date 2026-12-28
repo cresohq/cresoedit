@@ -9,9 +9,9 @@ use creso_kit::{BorrowAppContext, Window};
 
 use super::events::pick_auto_approve_option;
 use super::{Chat, ChatContext};
-use crate::agent_registry::AgentRegistry;
-use crate::agent_registry::account_switch::AccountSwitchOutcome;
-use crate::app_state::SharedAgentProfiles;
+use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::account_switch::AccountSwitchOutcome;
+use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {
     /// Sets the tool approval mode for the active workspace (`Ask`, `Auto`, or `AutoApprove`)

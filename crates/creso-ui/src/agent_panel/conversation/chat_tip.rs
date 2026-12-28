@@ -15,7 +15,7 @@ use creso_kit::{
 
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
 use crate::agent_panel::{Chat, ChatContext};
-use crate::agent_registry::ChatStart;
+use creso_ui_agents::agent_registry::ChatStart;
 
 /// The tip this window shows, and the new chat it belongs to.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -30,10 +30,10 @@ use self::hits::{ActiveChatSource, ChatSearchHit, search_active, search_archived
 use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
-use crate::actions::DismissModal;
 use crate::agent_panel::ChatHandle;
-use crate::agent_registry::open_order::newest_first;
-use crate::clock_format::day_and_time_label;
+use creso_ui_agents::agent_registry::open_order::newest_first;
+use creso_ui_shared::actions::DismissModal;
+use creso_ui_shared::clock_format::day_and_time_label;
 
 /// Pause after a keystroke before searching, so fast typing starts one search.
 const DEBOUNCE: Duration = Duration::from_millis(150);

@@ -16,9 +16,9 @@ use super::inline_attachments::{
 };
 use super::text_handoff::named_text_attachment;
 use crate::agent_panel::{Chat, ChatContext};
-use crate::agent_registry::AgentRegistry;
-use crate::agent_registry::image_paste::ImagePasteOutcome;
-use crate::clipboard::{clipboard_paths, read_clipboard};
+use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_ui_agents::agent_registry::image_paste::ImagePasteOutcome;
+use creso_ui_shared::clipboard::{clipboard_paths, read_clipboard};
 
 use scheduled::validate_schedule;
 
@@ -58,7 +58,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                crate::agent_registry::ChatStart::default(),
+                creso_ui_agents::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -258,7 +258,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                crate::agent_registry::ChatStart::default(),
+                creso_ui_agents::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -509,7 +509,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                crate::agent_registry::ChatStart::default(),
+                creso_ui_agents::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -536,7 +536,7 @@ impl Chat {
         let previous = self.active_agent_session_id(cx);
         self.start_selected_chat(
             provider,
-            crate::agent_registry::ChatStart::default(),
+            creso_ui_agents::agent_registry::ChatStart::default(),
             window,
             cx,
         );

@@ -12,8 +12,8 @@ use creso_kit::{
     px, relative,
 };
 
-use crate::actions::DismissModal;
 use crate::agent_panel::{AgentPanelView, AgentSessionRef};
+use creso_ui_shared::actions::DismissModal;
 
 /// Limits are yellow from here. Without a 5-hour limit, one may also take the first one's place.
 const WARNING_PERCENT: f32 = 70.0;
@@ -195,7 +195,9 @@ impl AgentPanelView {
                         .icon(Icon::new(LucideIcon::RefreshCw).xsmall())
                         .tooltip(tr!("agents.usage_menu.refresh_usage_limits"))
                         .on_click(self.workspace_listener(move |_, _, _, cx| {
-                            crate::agent_registry::AgentRegistry::refresh_usage(local_id, cx);
+                            creso_ui_agents::agent_registry::AgentRegistry::refresh_usage(
+                                local_id, cx,
+                            );
                             cx.notify();
                         })),
                 )

@@ -1,6 +1,8 @@
 //! The line above a chat message: its author, the time, and what can be done with it.
 
-use creso_agents::{ChatMessage, ChatMessageRole};
+use std::sync::Arc;
+
+use creso_agents::{ChatMessage, ChatMessageRole, ToolCallStatus};
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
@@ -66,7 +68,7 @@ impl AgentPanelView {
         if is_user
             && !session.state.is_read_only()
             && !session.state.can_rewind(msg)
-            && crate::local_history::turn_edited_files(&session.state.messages, msg_id)
+            && turn_edited_files(&session.state.messages, msg_id)
         {
             header_right = header_right.child(self.render_undo_turn_button(session, msg_id));
         }
@@ -206,3 +208,17 @@ impl AgentPanelView {
             }))
     }
 }
+
+/// Whether the turn started by the user prompt `prompt_id` ran file-edit tool calls.
+fn turn_edited_files(messages: &[Arc<ChatMessage>], prompt_id: u64) -> bool {
+    messages
+        .iter()
+        .skip_while(|message| message.id != prompt_id)
+        .skip(1)
+        .take_while(|message| message.role != ChatMessageRole::User)
+        .flat_map(|message| &message.tool_calls)
+        .any(|call| call.status != ToolCallStatus::Failed && call.is_file_edit())
+}
+
+#[cfg(test)]
+mod tests;

@@ -280,7 +280,7 @@ impl AgentPanelView {
             return;
         };
         let current = view.read(cx).project().read(cx).path();
-        if current == crate::agent_registry::runtime::normalize_workspace_path(project) {
+        if current == creso_ui_agents::agent_registry::runtime::normalize_workspace_path(project) {
             return;
         }
         self.stage_views.routines = None;
@@ -431,7 +431,7 @@ impl AgentPanelView {
     pub(crate) fn pilot_for_perf(
         &self,
         cx: &creso_kit::App,
-    ) -> Option<Entity<crate::pilot::PilotProject>> {
+    ) -> Option<Entity<creso_ui_pilot::pilot::PilotProject>> {
         self.stage_views
             .pilot
             .as_ref()

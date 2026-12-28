@@ -1,10 +1,6 @@
 //! Target selection and explicit review actions shared by the dock and fullscreen chat.
 use super::host::TargetDiff;
 use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
-use crate::agent_registry::{
-    AgentRegistry, ChatStart,
-    targets::{Offer, ReviewError, Target},
-};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_extension_api::targets::{Phase, Status};
 use creso_kit::component::{
@@ -13,6 +9,10 @@ use creso_kit::component::{
     diff::DiffFile,
 };
 use creso_kit::{BorrowAppContext, Div, ParentElement, Styled, Window, div};
+use creso_ui_agents::agent_registry::{
+    AgentRegistry, ChatStart,
+    targets::{Offer, ReviewError, Target},
+};
 use creso_ui_git::git_panel::live_diff_content_fingerprint;
 use std::sync::Arc;
 

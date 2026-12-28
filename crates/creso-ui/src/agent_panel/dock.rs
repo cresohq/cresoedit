@@ -21,11 +21,11 @@ use creso_kit::{
 };
 
 use crate::agent_panel::tab_strip::ChatTabStripView;
-use crate::agent_registry::SharedCliState;
-use crate::window_chrome::{
+use creso_ui_agents::agent_registry::SharedCliState;
+use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
+use creso_ui_shared::window_chrome::{
     corner_width, has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
 };
-use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
 
 /// Width in pixels of the line between the dock and the editor.
 const DOCK_BORDER: f32 = 1.0;
@@ -276,7 +276,7 @@ impl AgentPanelView {
                     .xsmall()
                     .ghost()
                     .icon(Icon::new(LucideIcon::Maximize).xsmall())
-                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
                         "agents.dock.open_fullscreen_ai_workspace"
                     )))
                     .on_click(cx.listener(|_, _, _, cx| {
@@ -299,7 +299,7 @@ impl AgentPanelView {
                     .ghost()
                     .label("×")
                     .w(rems(ACTION_WIDTH_REMS))
-                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
                         "agents.dock.hide_agent_dock"
                     )))
                     .on_click(self.workspace_listener(|this, _, window, cx| {

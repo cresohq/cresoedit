@@ -170,7 +170,7 @@ impl From<&AppConfig> for AgentPanelConfig {
             input_font_size: config.agent_input_font_size * config.ui_scale,
             dock_side: config.agent_dock_position(),
             rail_collapsed: config.agent_rail_collapsed,
-            twelve_hour_clock: crate::clock_format::is_12_hour(config.clock_format),
+            twelve_hour_clock: creso_ui_shared::clock_format::is_12_hour(config.clock_format),
             tooltip_title_chars: config.agent_tooltip_title_chars,
             chat_tabs: if config.agent_chat_tabs_compact {
                 ChatTabsLayout::Compact

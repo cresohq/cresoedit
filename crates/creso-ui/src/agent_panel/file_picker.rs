@@ -25,8 +25,8 @@ use creso_projects::{MentionKind, MentionMatch, MentionSources, project_folders,
 use super::AgentPanelView;
 use super::file_mention::{MentionQuery, mention_attachment};
 use super::inline_attachments::{inline_token_for_attachment, next_inline_token_id};
-use crate::actions::DismissModal;
 use crate::agent_panel::ChatHandle;
+use creso_ui_shared::actions::DismissModal;
 
 /// Most entries the menu lists; it scrolls past the first few.
 const FILE_MENU_LIMIT: usize = 50;

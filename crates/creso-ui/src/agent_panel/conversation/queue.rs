@@ -3,7 +3,6 @@ mod presentation;
 use super::attachments::{inline_token_icons, render_inline_token};
 use super::chip_preview_dialog::{ChipSource, token_click_listener};
 use super::formatting::format_queue_preview;
-use crate::actions::shortcut_text;
 use crate::agent_panel::AgentPanelView;
 use crate::agent_panel::AgentSessionRef;
 use crate::agent_panel::file_picker::with_file_menu;
@@ -16,6 +15,7 @@ use creso_kit::component::{
 };
 use creso_kit::prelude::FluentBuilder as _;
 use creso_kit::{App, Context, Div, IntoElement, ParentElement, Styled, div, px};
+use creso_ui_shared::actions::shortcut_text;
 
 impl AgentPanelView {
     pub(super) fn render_prompt_queue_strip(

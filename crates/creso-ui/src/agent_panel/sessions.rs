@@ -1,7 +1,7 @@
 //! Window-facing session selection, creation, rename, archive, and workspace attachment.
 //!
 //! All underlying session state, `AgentHub` processes, and chat persistence live in
-//! [`crate::agent_registry::AgentRegistry`].
+//! [`creso_ui_agents::agent_registry::AgentRegistry`].
 
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 use std::path::{Path, PathBuf};
@@ -11,10 +11,12 @@ use creso_kit::component::input::{InputEvent, InputState};
 use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::{App, AppContext, ClickEvent, Pixels, Point, Window};
 
-use crate::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 use crate::agent_panel::{Chat, ChatContext};
-use crate::agent_registry::archive_restore::{RESTORE_CANCELLED, is_cli_missing};
-use crate::agent_registry::{AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path};
+use creso_ui_agents::agent_registry::archive_restore::{RESTORE_CANCELLED, is_cli_missing};
+use creso_ui_agents::agent_registry::{
+    AgentRegistry, ChatStart, EphemeralRequest, normalize_workspace_path,
+};
+use creso_ui_shared::actions::{ArchiveAgentChat, RenameAgentChat, ToggleAgentChatMark};
 
 impl Chat {
     /// Selects an agent chat and shows it in the AI workspace.
@@ -96,7 +98,7 @@ impl Chat {
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
         AgentRegistry::attach_window(&cwd, self.window_id(), self.panel().downgrade().into(), cx);
         self.chat_project_changed(&cwd, cx);
-        crate::routines::RoutinesHub::project_opened(&cwd, cx);
+        creso_ui_pilot::routines::RoutinesHub::project_opened(&cwd, cx);
         self.ensure_agent_ui_entries(cx);
         self.refresh_chat_search(cx);
     }
@@ -442,7 +444,7 @@ impl Chat {
             return;
         };
         let mods = event.modifiers();
-        if mods.shift || crate::actions::is_command_click(mods) {
+        if mods.shift || creso_ui_shared::actions::is_command_click(mods) {
             let order = self.panel().read(cx).rail_chat_order(cx);
             let order: Vec<&str> = order.iter().map(String::as_str).collect();
             self.update_agent_state(cx, |agents| {

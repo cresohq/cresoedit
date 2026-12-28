@@ -21,10 +21,12 @@ use super::{
     state::AgentSessionState,
 };
 use crate::agent_panel::{Chat, ChatContext, ChatSettingsPage};
-use crate::agent_registry::AgentRegistry;
 use crate::read_aloud::Reading;
-use crate::window_chrome::{has_traffic_lights, left_corner, right_corner, window_drag_flex_fill};
-use crate::window_frame::HeldCorners;
+use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_ui_shared::window_chrome::{
+    has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
+};
+use creso_ui_shared::window_frame::HeldCorners;
 
 /// Window-local GPUI state for one chat tab (scroll timeline, expanded cards, inline edits).
 pub(crate) struct SessionViewUi {
@@ -125,7 +127,7 @@ impl AgentPanelView {
                     .ghost()
                     .icon(Icon::new(LucideIcon::ChevronLeft).xsmall())
                     .label(tr!("agents.agent_panel.files"))
-                    .tooltip(crate::actions::shortcut_text(tr_template!(
+                    .tooltip(creso_ui_shared::actions::shortcut_text(tr_template!(
                         "agents.agent_panel.back_to_code_editor"
                     )))
                     .on_click(cx.listener(|_, _, _, cx| {

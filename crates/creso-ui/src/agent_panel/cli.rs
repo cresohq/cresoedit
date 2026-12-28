@@ -11,8 +11,8 @@ use creso_kit::{App, Window};
 use super::account_login::AccountCodeForm;
 use super::mark_exited;
 use crate::agent_panel::{Chat, ChatContext};
-use crate::agent_registry::{AgentRegistry, SharedCliState};
-use crate::app_state::SharedAgentProfiles;
+use creso_ui_agents::agent_registry::{AgentRegistry, SharedCliState};
+use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {
     pub(crate) fn is_cli_installed(&self, provider: ProviderId, cx: &App) -> bool {
