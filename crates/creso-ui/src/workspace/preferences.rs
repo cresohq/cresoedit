@@ -291,13 +291,12 @@ impl CresoWorkspace {
         if !self.config.snippets {
             self.explorer.snippets.borrow_mut().invalidate();
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.snippets {
-            tr!("workspace.preferences.snippets_in_completion_on")
-        } else {
-            tr!("workspace.preferences.snippets_in_completion_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.snippets,
+            tr!("workspace.preferences.snippets_in_completion_on"),
+            tr!("workspace.preferences.snippets_in_completion_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_symbol_navigation(
@@ -307,13 +306,12 @@ impl CresoWorkspace {
     ) {
         self.config.symbol_navigation = !self.config.symbol_navigation;
         self.apply_symbol_navigation_setting(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.symbol_navigation {
-            tr!("workspace.preferences.symbol_search_go_to_definition_on")
-        } else {
-            tr!("workspace.preferences.symbol_search_go_to_definition_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.symbol_navigation,
+            tr!("workspace.preferences.symbol_search_go_to_definition_on"),
+            tr!("workspace.preferences.symbol_search_go_to_definition_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_symbol_completions(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -325,13 +323,12 @@ impl CresoWorkspace {
             return;
         }
         self.config.symbol_completions = !self.config.symbol_completions;
-        self.persist_config_async(cx);
-        self.set_info(if self.config.symbol_completions {
-            tr!("workspace.preferences.project_symbols_in_completions_on")
-        } else {
-            tr!("workspace.preferences.project_symbols_in_completions_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.symbol_completions,
+            tr!("workspace.preferences.project_symbols_in_completions_on"),
+            tr!("workspace.preferences.project_symbols_in_completions_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_confirm_delete(&mut self, cx: &mut Context<'_, Self>) {
@@ -339,13 +336,12 @@ impl CresoWorkspace {
         if !self.config.confirm_delete {
             self.modal.pending_delete.clear();
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.confirm_delete {
-            tr!("workspace.preferences.confirm_file_deletion_on")
-        } else {
-            tr!("workspace.preferences.confirm_file_deletion_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.confirm_delete,
+            tr!("workspace.preferences.confirm_file_deletion_on"),
+            tr!("workspace.preferences.confirm_file_deletion_off"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_auto_check_updates(&mut self, cx: &mut Context<'_, Self>) {
@@ -535,13 +531,12 @@ impl CresoWorkspace {
                 self.save_active_project_session(cx);
             }
         }
-        self.persist_config_async(cx);
-        self.set_info(if self.config.preview_tabs {
-            tr!("workspace.preferences.preview_tabs_on")
-        } else {
-            tr!("workspace.preferences.preview_tabs_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.preview_tabs,
+            tr!("workspace.preferences.preview_tabs_on"),
+            tr!("workspace.preferences.preview_tabs_off"),
+            cx,
+        );
     }
 
     pub(crate) fn adjust_ui_scale(
@@ -628,13 +623,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_indent_guides(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.indent_guides = !self.config.indent_guides;
         self.sync_all_editor_indent_guides(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.indent_guides {
-            tr!("workspace.preferences.indent_guides_on")
-        } else {
-            tr!("workspace.preferences.indent_guides_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.indent_guides,
+            tr!("workspace.preferences.indent_guides_on"),
+            tr!("workspace.preferences.indent_guides_off"),
+            cx,
+        );
     }
 
     /// Applies the indent guide setting to every open editor.

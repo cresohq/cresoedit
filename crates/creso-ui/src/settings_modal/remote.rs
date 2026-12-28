@@ -93,17 +93,13 @@ impl CresoWorkspace {
             &["remote server", "mobile", "phone", "toggle"],
             |label| {
                 let enabled = self.config.remote.enabled;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.remote.serve_the_mobile_web_companion_for"),
-                    Self::render_switch(
-                        "settings-remote-enabled",
-                        label,
-                        enabled,
-                        cx,
-                        Self::toggle_remote_enabled,
-                    ),
+                    "settings-remote-enabled",
+                    enabled,
                     cx,
+                    Self::toggle_remote_enabled,
                 )
             },
         );
@@ -244,17 +240,13 @@ impl CresoWorkspace {
             &["permissions", "plans", "security", "read only"],
             |label| {
                 let allow = self.config.remote.allow_approvals;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.remote.allow_paired_phones_to_approve_or"),
-                    Self::render_switch(
-                        "settings-remote-allow-approvals",
-                        label,
-                        allow,
-                        cx,
-                        Self::toggle_remote_allow_approvals,
-                    ),
+                    "settings-remote-allow-approvals",
+                    allow,
                     cx,
+                    Self::toggle_remote_allow_approvals,
                 )
             },
         );

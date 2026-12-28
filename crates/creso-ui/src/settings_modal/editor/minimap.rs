@@ -17,19 +17,15 @@ pub(super) fn add_minimap_rows(
         &["overview", "scroll map", "code map"],
         |label| {
             let enabled = ws.config.minimap;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.editor.show_a_scaled_down_overview_of"),
-                CresoWorkspace::render_switch(
-                    "settings-minimap",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| {
-                        this.toggle_minimap(cx);
-                    },
-                ),
+                "settings-minimap",
+                enabled,
                 cx,
+                |this, _, cx| {
+                    this.toggle_minimap(cx);
+                },
             )
         },
     );

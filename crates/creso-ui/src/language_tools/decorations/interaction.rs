@@ -275,11 +275,10 @@ pub(crate) fn toggle_decoration_set(
 pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
     ws.config.extension_decorations = !ws.config.extension_decorations;
     super::super::rebuild(ws, cx);
-    ws.persist_config_async(cx);
-    ws.set_info(if ws.config.extension_decorations {
-        tr!("language_tools.interaction.extension_decorations_on")
-    } else {
-        tr!("language_tools.interaction.extension_decorations_off")
-    });
-    cx.notify();
+    ws.persist_switch(
+        ws.config.extension_decorations,
+        tr!("language_tools.interaction.extension_decorations_on"),
+        tr!("language_tools.interaction.extension_decorations_off"),
+        cx,
+    );
 }

@@ -489,13 +489,12 @@ pub(crate) fn with_actions(root: gpui_kit::Div, cx: &WorkspaceCx<'_>) -> gpui_ki
 pub(crate) fn toggle_setting(ws: &mut CresoWorkspace, cx: &mut WorkspaceCx<'_>) {
     ws.config.extension_language_tools = !ws.config.extension_language_tools;
     rebuild(ws, cx);
-    ws.persist_config_async(cx);
-    ws.set_info(if ws.config.extension_language_tools {
-        tr!("language_tools.language_tools.extension_language_tools_on")
-    } else {
-        tr!("language_tools.language_tools.extension_language_tools_off")
-    });
-    cx.notify();
+    ws.persist_switch(
+        ws.config.extension_language_tools,
+        tr!("language_tools.language_tools.extension_language_tools_on"),
+        tr!("language_tools.language_tools.extension_language_tools_off"),
+        cx,
+    );
 }
 
 #[cfg(test)]

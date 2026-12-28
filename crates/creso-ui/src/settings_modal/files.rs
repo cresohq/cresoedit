@@ -26,19 +26,15 @@ impl CresoWorkspace {
             &["save", "instant autosave"],
             |label| {
                 let enabled = self.config.autosave;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     tr!("settings.files.save_changes_to_existing_files_and"),
-                    Self::render_switch(
-                        "settings-autosave",
-                        label,
-                        enabled,
-                        cx,
-                        |this, window, cx| {
-                            this.toggle_autosave(window, cx);
-                        },
-                    ),
+                    "settings-autosave",
+                    enabled,
                     cx,
+                    |this, window, cx| {
+                        this.toggle_autosave(window, cx);
+                    },
                 )
             },
         );
@@ -58,19 +54,15 @@ impl CresoWorkspace {
             &["delete", "explorer"],
             |label| {
                 let confirm = self.config.confirm_delete;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     crate::actions::shortcut_text(tr_template!(
                         "settings.files.ask_before_deleting_files_in_the"
                     )),
-                    Self::render_switch(
-                        "settings-confirm-delete",
-                        label,
-                        confirm,
-                        cx,
-                        |this, _, cx| this.toggle_confirm_delete(cx),
-                    ),
+                    "settings-confirm-delete",
+                    confirm,
                     cx,
+                    |this, _, cx| this.toggle_confirm_delete(cx),
                 )
             },
         );
@@ -188,17 +180,13 @@ impl CresoWorkspace {
         let mut section = SettingsSection::new(SECTION_TITLE, query, SECTION_KEYWORDS);
         let (label, keywords) = row(0);
         section.row(label, keywords, |label| {
-            self.render_setting_row(
+            self.render_toggle_row(
                 label,
                 tr!("settings.files.record_every_file_change_so_you"),
-                Self::render_switch(
-                    "settings-local-history",
-                    label,
-                    settings.enabled,
-                    cx,
-                    move |this, _, cx| local_history::set_enabled(this, !settings.enabled, cx),
-                ),
+                "settings-local-history",
+                settings.enabled,
                 cx,
+                move |this, _, cx| local_history::set_enabled(this, !settings.enabled, cx),
             )
         });
         let (label, keywords) = row(1);

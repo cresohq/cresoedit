@@ -143,13 +143,12 @@ impl CresoWorkspace {
     pub(crate) fn set_outline_sidebar(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
         self.config.outline_sidebar = enabled;
         self.apply_outline_sidebar_setting();
-        self.persist_config_async(cx);
-        self.set_info(if enabled {
-            tr!("explorer.sidebar.outline_in_sidebar_on")
-        } else {
-            tr!("explorer.sidebar.outline_in_sidebar_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            enabled,
+            tr!("explorer.sidebar.outline_in_sidebar_on"),
+            tr!("explorer.sidebar.outline_in_sidebar_off"),
+            cx,
+        );
     }
 
     /// Leaves the Outline for Files when the setting is off, also when another window or an

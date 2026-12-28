@@ -1,6 +1,6 @@
 //! The "Tips in new chats" switch in Settings → Agents → Chat.
 
-use gpui_kit::component::{Sizable, switch::Switch};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{Context, Div};
 
 use crate::workspace::CresoWorkspace;
@@ -17,17 +17,14 @@ pub(super) fn render_chat_tips_setting_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-agent-chat-tips")
-        .small()
-        .checked(workspace.config.agent_chat_tips)
-        .accessibility_label(String::from(LABEL.text()))
-        .tooltip(tr!("settings.chat_tips.each_tip_is_a_prompt_to"))
-        .on_change(cx.listener(|this, enabled, _, cx| set_chat_tips(this, *enabled, cx)));
-    workspace.render_setting_row(
+    workspace.render_switch_row(
         label,
         tr!("settings.chat_tips.show_at_most_one_tip_a"),
-        switch,
+        Switch::new("settings-agent-chat-tips")
+            .checked(workspace.config.agent_chat_tips)
+            .tooltip(tr!("settings.chat_tips.each_tip_is_a_prompt_to")),
         cx,
+        |this, enabled, cx| set_chat_tips(this, enabled, cx),
     )
 }
 
@@ -41,11 +38,10 @@ pub(crate) fn set_chat_tips(
         return;
     }
     workspace.config.agent_chat_tips = enabled;
-    workspace.persist_config_async(cx);
-    workspace.set_info(if enabled {
-        tr!("settings.chat_tips.tips_in_new_chats_on")
-    } else {
-        tr!("settings.chat_tips.tips_in_new_chats_off_settings")
-    });
-    cx.notify();
+    workspace.persist_switch(
+        enabled,
+        tr!("settings.chat_tips.tips_in_new_chats_on"),
+        tr!("settings.chat_tips.tips_in_new_chats_off_settings"),
+        cx,
+    );
 }

@@ -193,13 +193,12 @@ impl CresoWorkspace {
         self.config.soft_wrap = !self.config.soft_wrap;
         let wrap = self.config.soft_wrap;
         self.sync_all_editor_soft_wrap(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if wrap {
-            tr!("workspace.editor_commands.soft_wrap_on")
-        } else {
-            tr!("workspace.editor_commands.soft_wrap_off_exceptions_still_wrap")
-        });
-        cx.notify();
+        self.persist_switch(
+            wrap,
+            tr!("workspace.editor_commands.soft_wrap_on"),
+            tr!("workspace.editor_commands.soft_wrap_off_exceptions_still_wrap"),
+            cx,
+        );
     }
 
     pub(crate) fn toggle_show_whitespace(
@@ -209,26 +208,24 @@ impl CresoWorkspace {
     ) {
         self.config.show_whitespace = !self.config.show_whitespace;
         self.sync_all_editor_show_whitespace(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.show_whitespace {
-            tr!("workspace.editor_commands.show_whitespace_on")
-        } else {
-            tr!("workspace.editor_commands.show_whitespace_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.show_whitespace,
+            tr!("workspace.editor_commands.show_whitespace_on"),
+            tr!("workspace.editor_commands.show_whitespace_off"),
+            cx,
+        );
     }
 
     /// Turns wrapping the selection in typed quotes and brackets on or off in every editor.
     pub(crate) fn toggle_surround_selection(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.surround_selection = !self.config.surround_selection;
         self.sync_all_editor_surround_selection(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.surround_selection {
-            tr!("workspace.editor_commands.surround_selection_on")
-        } else {
-            tr!("workspace.editor_commands.surround_selection_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.surround_selection,
+            tr!("workspace.editor_commands.surround_selection_on"),
+            tr!("workspace.editor_commands.surround_selection_off"),
+            cx,
+        );
     }
 
     /// Applies the surround-selection setting to every open editor. Nothing is redrawn.
@@ -280,13 +277,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_minimap(&mut self, cx: &mut Context<'_, Self>) {
         self.config.minimap = !self.config.minimap;
         self.release_minimaps_when_off(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.minimap {
-            tr!("workspace.editor_commands.minimap_on")
-        } else {
-            tr!("workspace.editor_commands.minimap_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.minimap,
+            tr!("workspace.editor_commands.minimap_on"),
+            tr!("workspace.editor_commands.minimap_off"),
+            cx,
+        );
     }
 
     /// Drops every minimap picture and stops their work once the minimap is off.
@@ -349,13 +345,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_sticky_scroll(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.sticky_scroll = !self.config.sticky_scroll;
         self.sync_all_editor_sticky_scroll(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.sticky_scroll {
-            tr!("workspace.editor_commands.sticky_scroll_on")
-        } else {
-            tr!("workspace.editor_commands.sticky_scroll_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.sticky_scroll,
+            tr!("workspace.editor_commands.sticky_scroll_on"),
+            tr!("workspace.editor_commands.sticky_scroll_off"),
+            cx,
+        );
     }
 
     pub(crate) fn adjust_sticky_scroll_max_lines(

@@ -243,13 +243,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_autosave(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.config.autosave = !self.config.autosave;
         self.reschedule_autosaves(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.autosave {
-            tr!("workspace.autosave.autosave_on")
-        } else {
-            tr!("workspace.autosave.autosave_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.autosave,
+            tr!("workspace.autosave.autosave_on"),
+            tr!("workspace.autosave.autosave_off"),
+            cx,
+        );
     }
 
     pub(super) fn on_toggle_autosave(

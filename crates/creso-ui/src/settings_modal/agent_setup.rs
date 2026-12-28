@@ -83,20 +83,22 @@ fn render_mcp_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-agent-setup-mcp-servers")
-        .small()
-        .checked(ws.config.agent_setup_mcp_servers)
-        .accessibility_label(String::from(MCP_LABEL.text()))
-        .tooltip(tr!(
-            "settings.agent_setup.proposals_can_add_new_mcp_servers"
-        ))
-        .on_change(cx.listener(|ws, enabled, _, cx| set_mcp_enabled(ws, *enabled, cx)));
     let description = if ws.config.agent_setup_changes && ws.config.cresoedit_mcp_server {
         tr!("settings.agent_setup.a_new_server_runs_as_a")
     } else {
         tr!("settings.agent_setup.needs_allow_agents_to_propose_changes")
     };
-    ws.render_setting_row(label, description, switch, cx)
+    ws.render_switch_row(
+        label,
+        description,
+        Switch::new("settings-agent-setup-mcp-servers")
+            .checked(ws.config.agent_setup_mcp_servers)
+            .tooltip(tr!(
+                "settings.agent_setup.proposals_can_add_new_mcp_servers"
+            )),
+        cx,
+        |ws, enabled, cx| set_mcp_enabled(ws, enabled, cx),
+    )
 }
 
 fn set_mcp_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
@@ -104,13 +106,12 @@ fn set_mcp_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, 
         return;
     }
     ws.config.agent_setup_mcp_servers = enabled;
-    ws.persist_config_async(cx);
-    ws.set_info(if enabled {
-        tr!("settings.agent_setup.agents_proposing_mcp_servers_on_new")
-    } else {
-        tr!("settings.agent_setup.agents_proposing_mcp_servers_off")
-    });
-    cx.notify();
+    ws.persist_switch(
+        enabled,
+        tr!("settings.agent_setup.agents_proposing_mcp_servers_on_new"),
+        tr!("settings.agent_setup.agents_proposing_mcp_servers_off"),
+        cx,
+    );
 }
 
 fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
@@ -118,11 +119,10 @@ fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, Cres
         return;
     }
     ws.config.agent_setup_changes = enabled;
-    ws.persist_config_async(cx);
-    ws.set_info(if enabled {
-        tr!("settings.agent_setup.agent_setup_changes_on_new_chats")
-    } else {
-        tr!("settings.agent_setup.agent_setup_changes_off")
-    });
-    cx.notify();
+    ws.persist_switch(
+        enabled,
+        tr!("settings.agent_setup.agent_setup_changes_on_new_chats"),
+        tr!("settings.agent_setup.agent_setup_changes_off"),
+        cx,
+    );
 }

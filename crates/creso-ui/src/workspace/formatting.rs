@@ -118,13 +118,12 @@ impl CresoWorkspace {
 
     pub(crate) fn toggle_format_on_save(&mut self, cx: &mut Context<'_, Self>) {
         self.config.format_on_save = !self.config.format_on_save;
-        self.persist_config_async(cx);
-        self.set_info(if self.config.format_on_save {
-            tr!("workspace.formatting.format_on_save_on")
-        } else {
-            tr!("workspace.formatting.format_on_save_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.format_on_save,
+            tr!("workspace.formatting.format_on_save_on"),
+            tr!("workspace.formatting.format_on_save_off"),
+            cx,
+        );
     }
 
     /// Takes the format-on-save note for the save of `doc_id` that is completing now.

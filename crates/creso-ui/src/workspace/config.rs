@@ -34,13 +34,12 @@ impl CresoWorkspace {
 
     pub(crate) fn toggle_auto_update_agent_clis(&mut self, cx: &mut Context<'_, Self>) {
         self.config.auto_update_agent_clis = !self.config.auto_update_agent_clis;
-        self.persist_config_async(cx);
-        self.set_info(if self.config.auto_update_agent_clis {
-            tr!("workspace.config.automatic_agent_cli_updates_on")
-        } else {
-            tr!("workspace.config.automatic_agent_cli_updates_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.auto_update_agent_clis,
+            tr!("workspace.config.automatic_agent_cli_updates_on"),
+            tr!("workspace.config.automatic_agent_cli_updates_off"),
+            cx,
+        );
     }
 
     fn replace_config(&mut self, next: AppConfig, window: &Window, cx: &mut Context<'_, Self>) {
@@ -65,6 +64,19 @@ impl CresoWorkspace {
     pub(crate) fn persist_config_async(&self, cx: &mut Context<'_, Self>) {
         self.apply_config_services(cx);
         app_state::update_and_persist_config(self.window_id, self.config.clone(), cx);
+    }
+
+    /// Saves a switch that was just set and says in the status bar whether it is on.
+    pub(crate) fn persist_switch(
+        &mut self,
+        enabled: bool,
+        on: &'static str,
+        off: &'static str,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.persist_config_async(cx);
+        self.set_info(if enabled { on } else { off });
+        cx.notify();
     }
 
     /// Hands this window's config to the agent panel, Local History, and extensions.
@@ -453,13 +465,12 @@ impl CresoWorkspace {
     pub(crate) fn toggle_bracket_pair_colors(&mut self, cx: &mut Context<'_, Self>) {
         self.config.bracket_pair_colors = !self.config.bracket_pair_colors;
         self.sync_all_bracket_colors(cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.bracket_pair_colors {
-            tr!("workspace.config.bracket_pair_colors_on")
-        } else {
-            tr!("workspace.config.bracket_pair_colors_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.bracket_pair_colors,
+            tr!("workspace.config.bracket_pair_colors_on"),
+            tr!("workspace.config.bracket_pair_colors_off"),
+            cx,
+        );
     }
 }
 
@@ -579,12 +590,11 @@ impl CresoWorkspace {
     pub(crate) fn toggle_editorconfig(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.config.editorconfig = !self.config.editorconfig;
         self.apply_editorconfig_setting(window, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.editorconfig {
-            tr!("workspace.config.editorconfig_on")
-        } else {
-            tr!("workspace.config.editorconfig_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.editorconfig,
+            tr!("workspace.config.editorconfig_on"),
+            tr!("workspace.config.editorconfig_off"),
+            cx,
+        );
     }
 }

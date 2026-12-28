@@ -65,39 +65,31 @@ impl CresoWorkspace {
 
     fn render_animate_file_drags_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let animate = self.config.explorer_animate_drags;
-        self.render_setting_row(
+        self.render_toggle_row(
             label,
             tr!("settings.sidebar.slide_dragged_explorer_files_from"),
-            Self::render_switch(
-                "settings-explorer-animate-drags",
-                label,
-                animate,
-                cx,
-                |this, _, cx| {
-                    this.config.explorer_animate_drags = !this.config.explorer_animate_drags;
-                    this.persist_config_async(cx);
-                    cx.notify();
-                },
-            ),
+            "settings-explorer-animate-drags",
+            animate,
             cx,
+            |this, _, cx| {
+                this.config.explorer_animate_drags = !this.config.explorer_animate_drags;
+                this.persist_config_async(cx);
+                cx.notify();
+            },
         )
     }
 
     fn render_sidebar_visibility_row(&self, label: &'static str, cx: &Context<'_, Self>) -> Div {
         let visible = self.config.sidebar_visible;
-        self.render_setting_row(
+        self.render_toggle_row(
             label,
             crate::actions::shortcut_text(tr_template!(
                 "settings.sidebar.press_to_show_or_hide_the"
             )),
-            Self::render_switch(
-                "settings-sidebar-visible",
-                label,
-                visible,
-                cx,
-                Self::toggle_sidebar,
-            ),
+            "settings-sidebar-visible",
+            visible,
             cx,
+            Self::toggle_sidebar,
         )
     }
 

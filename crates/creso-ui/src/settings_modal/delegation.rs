@@ -60,20 +60,16 @@ pub(super) fn render_page(
         tr_key!("settings.shared.wake_the_chat_when_a_background"),
         &["notify"],
         |label| {
-            let switch = Switch::new("settings-delegation-wake")
-                .small()
-                .checked(settings.wake_on_finish)
-                .accessibility_label(String::from(label))
-                .on_change(cx.listener(|this, enabled, _, cx| {
-                    this.config.agent_delegation.wake_on_finish = *enabled;
-                    this.persist_config_async(cx);
-                    cx.notify();
-                }));
-            ws.render_setting_row(
+            ws.render_switch_row(
                 label,
                 tr!("settings.delegation.start_a_new_turn_when_the"),
-                switch,
+                Switch::new("settings-delegation-wake").checked(settings.wake_on_finish),
                 cx,
+                |this, enabled, cx| {
+                    this.config.agent_delegation.wake_on_finish = enabled;
+                    this.persist_config_async(cx);
+                    cx.notify();
+                },
             )
         },
     );
@@ -111,27 +107,20 @@ fn render_switch_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-delegation-enabled")
-        .small()
-        .checked(ws.config.agent_delegation.enabled)
-        .accessibility_label(String::from(tr!(
-            "settings.shared.let_chats_delegate_to_other_agents"
-        )))
-        .on_change(cx.listener(|this, enabled, _, cx| {
-            this.config.agent_delegation.enabled = *enabled;
-            this.persist_config_async(cx);
-            this.set_info(if *enabled {
-                tr!("settings.delegation.delegation_on_turn_it_on_per")
-            } else {
-                tr!("settings.delegation.delegation_off")
-            });
-            cx.notify();
-        }));
-    ws.render_setting_row(
+    ws.render_switch_row(
         label,
         tr!("settings.delegation.a_chat_with_delegation_turned_on"),
-        switch,
+        Switch::new("settings-delegation-enabled").checked(ws.config.agent_delegation.enabled),
         cx,
+        |this, enabled, cx| {
+            this.config.agent_delegation.enabled = enabled;
+            this.persist_switch(
+                enabled,
+                tr!("settings.delegation.delegation_on_turn_it_on_per"),
+                tr!("settings.delegation.delegation_off"),
+                cx,
+            );
+        },
     )
 }
 

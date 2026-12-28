@@ -34,17 +34,13 @@ pub(super) fn add_rows(
         ],
         |label| {
             let enabled = ws.config.extension_language_tools;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.language_tools.let_installed_extensions_check_open"),
-                CresoWorkspace::render_switch(
-                    "settings-extension-language-tools",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| crate::language_tools::toggle_setting(this, cx),
-                ),
+                "settings-extension-language-tools",
+                enabled,
                 cx,
+                |this, _, cx| crate::language_tools::toggle_setting(this, cx),
             )
         },
     );
@@ -64,17 +60,13 @@ pub(super) fn add_rows(
         ],
         |label| {
             let enabled = ws.config.extension_decorations;
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.language_tools.let_extension_language_tools_add"),
-                CresoWorkspace::render_switch(
-                    "settings-extension-decorations",
-                    label,
-                    enabled,
-                    cx,
-                    |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),
-                ),
+                "settings-extension-decorations",
+                enabled,
                 cx,
+                |this, _, cx| crate::language_tools::decorations::toggle_setting(this, cx),
             )
         },
     );

@@ -697,12 +697,11 @@ impl CresoWorkspace {
         self.extensions
             .videos
             .set_autoplay(self.config.autoplay_videos, cx);
-        self.persist_config_async(cx);
-        self.set_info(if self.config.autoplay_videos {
-            tr!("extensions.extensions.autoplay_videos_on")
-        } else {
-            tr!("extensions.extensions.autoplay_videos_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            self.config.autoplay_videos,
+            tr!("extensions.extensions.autoplay_videos_on"),
+            tr!("extensions.extensions.autoplay_videos_off"),
+            cx,
+        );
     }
 }

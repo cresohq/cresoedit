@@ -4,6 +4,7 @@ use gpui_kit::component::{
     ActiveTheme, Sizable,
     button::Button,
     menu::{DropdownMenu, PopupMenuItem},
+    switch::Switch,
 };
 use gpui_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
@@ -48,21 +49,38 @@ impl CresoWorkspace {
             })
     }
 
-    pub(super) fn render_switch<F>(
-        id: &'static str,
+    /// A row with an on/off switch that calls `toggle` when it is clicked.
+    pub(super) fn render_toggle_row(
+        &self,
         label: &'static str,
-        active: bool,
+        description: impl Into<String>,
+        id: &'static str,
+        enabled: bool,
         cx: &Context<'_, Self>,
-        toggle: F,
-    ) -> impl IntoElement
-    where
-        F: Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
-    {
-        gpui_kit::component::switch::Switch::new(id)
+        toggle: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) -> Div {
+        let switch = Switch::new(id)
             .small()
-            .checked(active)
+            .checked(enabled)
             .accessibility_label(String::from(label))
-            .on_change(cx.listener(move |ws, _, window, cx| toggle(ws, window, cx)))
+            .on_change(cx.listener(move |ws, _, window, cx| toggle(ws, window, cx)));
+        self.render_setting_row(label, description, switch, cx)
+    }
+
+    /// A row with `switch`, which calls `set` with its new state.
+    pub(super) fn render_switch_row(
+        &self,
+        label: &'static str,
+        description: impl Into<String>,
+        switch: Switch,
+        cx: &Context<'_, Self>,
+        set: impl Fn(&mut Self, bool, &mut Context<'_, Self>) + 'static,
+    ) -> Div {
+        let switch = switch
+            .small()
+            .accessibility_label(String::from(label))
+            .on_change(cx.listener(move |ws, enabled, _, cx| set(ws, *enabled, cx)));
+        self.render_setting_row(label, description, switch, cx)
     }
 
     pub(super) fn directory_button(

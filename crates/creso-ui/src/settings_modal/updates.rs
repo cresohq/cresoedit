@@ -38,21 +38,17 @@ impl CresoWorkspace {
             &["auto check", "automatic updates"],
             |label| {
                 let auto = self.config.auto_check_updates;
-                self.render_setting_row(
+                self.render_toggle_row(
                     label,
                     if cfg!(target_os = "macos") {
                         tr!("settings.updates.probe_shortly_after_launch_then_every")
                     } else {
                         tr!("settings.updates.look_for_a_new_release_once")
                     },
-                    Self::render_switch(
-                        "settings-auto-check-updates",
-                        label,
-                        auto,
-                        cx,
-                        |this, _, cx| this.toggle_auto_check_updates(cx),
-                    ),
+                    "settings-auto-check-updates",
+                    auto,
                     cx,
+                    |this, _, cx| this.toggle_auto_check_updates(cx),
                 )
             },
         );
@@ -117,17 +113,13 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        self.render_setting_row(
+        self.render_toggle_row(
             label,
             tr!("settings.updates.install_new_versions_of_claude_code"),
-            Self::render_switch(
-                "settings-auto-update-agent-clis",
-                label,
-                self.config.auto_update_agent_clis,
-                cx,
-                |this, _, cx| this.toggle_auto_update_agent_clis(cx),
-            ),
+            "settings-auto-update-agent-clis",
+            self.config.auto_update_agent_clis,
             cx,
+            |this, _, cx| this.toggle_auto_update_agent_clis(cx),
         )
     }
 }

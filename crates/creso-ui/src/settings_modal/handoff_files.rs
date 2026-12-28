@@ -1,6 +1,6 @@
 //! The "Tell the new agent which files were already changed" switch in Settings → Agents.
 
-use gpui_kit::component::{Sizable, switch::Switch};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{Context, Div};
 
 use crate::workspace::CresoWorkspace;
@@ -24,19 +24,16 @@ pub(super) fn render_handoff_files_setting_row(
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
-    let switch = Switch::new("settings-handoff-changed-files")
-        .small()
-        .checked(workspace.config.handoff_changed_files)
-        .accessibility_label(String::from(LABEL.text()))
-        .tooltip(tr!("settings.handoff_files.when_a_chat_moves_to_a"))
-        .on_change(cx.listener(|this, enabled, _, cx| {
-            set_handoff_files_enabled(this, *enabled, cx);
-        }));
-    workspace.render_setting_row(
+    workspace.render_switch_row(
         label,
         tr!("settings.handoff_files.list_the_files_this_chat_changed"),
-        switch,
+        Switch::new("settings-handoff-changed-files")
+            .checked(workspace.config.handoff_changed_files)
+            .tooltip(tr!("settings.handoff_files.when_a_chat_moves_to_a")),
         cx,
+        |this, enabled, cx| {
+            set_handoff_files_enabled(this, enabled, cx);
+        },
     )
 }
 
@@ -49,11 +46,10 @@ fn set_handoff_files_enabled(
         return;
     }
     workspace.config.handoff_changed_files = enabled;
-    workspace.persist_config_async(cx);
-    workspace.set_info(if enabled {
-        tr!("settings.handoff_files.changed_files_in_handoffs_on")
-    } else {
-        tr!("settings.handoff_files.changed_files_in_handoffs_off")
-    });
-    cx.notify();
+    workspace.persist_switch(
+        enabled,
+        tr!("settings.handoff_files.changed_files_in_handoffs_on"),
+        tr!("settings.handoff_files.changed_files_in_handoffs_off"),
+        cx,
+    );
 }

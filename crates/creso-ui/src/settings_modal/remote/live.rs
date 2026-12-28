@@ -24,17 +24,13 @@ pub(super) fn render_section(
         tr_key!("settings.remote.let_paired_devices_add_projects"),
         &["create project", "new project", "security"],
         |label| {
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.remote.in_a_live_conversation_make_saved"),
-                CresoWorkspace::render_switch(
-                    "settings-remote-live-projects",
-                    label,
-                    ws.config.remote.live_project_changes,
-                    cx,
-                    toggle_live_project_changes,
-                ),
+                "settings-remote-live-projects",
+                ws.config.remote.live_project_changes,
                 cx,
+                toggle_live_project_changes,
             )
         },
     );

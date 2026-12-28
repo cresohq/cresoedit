@@ -56,17 +56,13 @@ pub(super) fn render_settings_extensions(
         tr_key!("settings.shared.check_extensions_for_updates"),
         &["auto check", "automatic updates", "update all", "catalog"],
         |label| {
-            ws.render_setting_row(
+            ws.render_toggle_row(
                 label,
                 tr!("settings.extensions.look_for_newer_extension_versions_once"),
-                CresoWorkspace::render_switch(
-                    "settings-auto-check-extension-updates",
-                    label,
-                    ws.config.auto_check_extension_updates,
-                    cx,
-                    |ws, _, cx| ws.toggle_auto_check_extension_updates(cx),
-                ),
+                "settings-auto-check-extension-updates",
+                ws.config.auto_check_extension_updates,
                 cx,
+                |ws, _, cx| ws.toggle_auto_check_extension_updates(cx),
             )
         },
     );

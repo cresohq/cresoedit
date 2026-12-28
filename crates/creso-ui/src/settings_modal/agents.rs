@@ -129,19 +129,16 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let enabled = self.config.planned_messages_enabled;
-        let switch = Switch::new("settings-planned-messages")
-            .small()
-            .checked(enabled)
-            .accessibility_label(String::from(tr!("settings.shared.planned_messages")))
-            .tooltip(tr!("settings.agents.show_a_clock_in_the_agent"))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.set_planned_messages_enabled(*enabled, cx);
-            }));
-        self.render_setting_row(
+        self.render_switch_row(
             label,
             tr!("settings.agents.schedule_agent_prompts_for_a_later"),
-            switch,
+            Switch::new("settings-planned-messages")
+                .checked(enabled)
+                .tooltip(tr!("settings.agents.show_a_clock_in_the_agent")),
             cx,
+            |this, enabled, cx| {
+                this.set_planned_messages_enabled(enabled, cx);
+            },
         )
     }
 
@@ -151,21 +148,16 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let enabled = self.config.continue_after_usage_limit;
-        let switch = Switch::new("settings-continue-after-usage-limit")
-            .small()
-            .checked(enabled)
-            .accessibility_label(String::from(tr!(
-                "settings.shared.continue_after_usage_limit"
-            )))
-            .tooltip(tr!("settings.agents.wait_until_a_known_quota_reset"))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.set_continue_after_usage_limit(*enabled, cx);
-            }));
-        self.render_setting_row(
+        self.render_switch_row(
             label,
             tr!("settings.agents.wait_for_a_known_quota_reset"),
-            switch,
+            Switch::new("settings-continue-after-usage-limit")
+                .checked(enabled)
+                .tooltip(tr!("settings.agents.wait_until_a_known_quota_reset")),
             cx,
+            |this, enabled, cx| {
+                this.set_continue_after_usage_limit(enabled, cx);
+            },
         )
     }
 
@@ -174,26 +166,22 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let switch = Switch::new("settings-agent-file-mentions")
-            .small()
-            .checked(self.config.agent_file_mentions)
-            .accessibility_label(String::from(tr!("settings.shared.file_menu_on")))
-            .tooltip(tr!("settings.agents.typing_in_the_agent_composer_lists"))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.config.agent_file_mentions = *enabled;
-                this.persist_config_async(cx);
-                this.set_info(if *enabled {
-                    tr!("settings.agents.file_menu_on_on")
-                } else {
-                    tr!("settings.agents.file_menu_on_off")
-                });
-                cx.notify();
-            }));
-        self.render_setting_row(
+        self.render_switch_row(
             label,
             tr!("settings.agents.attach_project_files_and_folders_by"),
-            switch,
+            Switch::new("settings-agent-file-mentions")
+                .checked(self.config.agent_file_mentions)
+                .tooltip(tr!("settings.agents.typing_in_the_agent_composer_lists")),
             cx,
+            |this, enabled, cx| {
+                this.config.agent_file_mentions = enabled;
+                this.persist_switch(
+                    enabled,
+                    tr!("settings.agents.file_menu_on_on"),
+                    tr!("settings.agents.file_menu_on_off"),
+                    cx,
+                );
+            },
         )
     }
 
@@ -244,21 +232,16 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let enabled = self.agent_state(cx).profiles.codex_network_access;
-        let switch = Switch::new("settings-codex-network")
-            .small()
-            .checked(enabled)
-            .accessibility_label(String::from(tr!(
-                "settings.agents.allow_codex_network_access"
-            )))
-            .tooltip(tr!("settings.agents.lets_codex_resolve_hosts_and_push"))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.set_codex_network_access(*enabled, cx);
-            }));
-        self.render_setting_row(
+        self.render_switch_row(
             label,
             tr!("settings.agents.allow_git_push_crates_io_and"),
-            switch,
+            Switch::new("settings-codex-network")
+                .checked(enabled)
+                .tooltip(tr!("settings.agents.lets_codex_resolve_hosts_and_push")),
             cx,
+            |this, enabled, cx| {
+                this.set_codex_network_access(enabled, cx);
+            },
         )
     }
 
@@ -489,13 +472,12 @@ impl CresoWorkspace {
         if !enabled {
             self.clear_agent_schedule_picker(cx);
         }
-        self.persist_config_async(cx);
-        self.set_info(if enabled {
-            tr!("settings.agents.planned_messages_on")
-        } else {
-            tr!("settings.agents.planned_messages_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            enabled,
+            tr!("settings.agents.planned_messages_on"),
+            tr!("settings.agents.planned_messages_off"),
+            cx,
+        );
     }
 
     pub(crate) fn render_builtin_mcp(&self, query: &str, cx: &Context<'_, Self>) -> Option<Div> {
@@ -518,21 +500,16 @@ impl CresoWorkspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let enabled = self.config.cresoedit_mcp_server;
-        let switch = Switch::new("settings-cresoedit-mcp-server")
-            .small()
-            .checked(enabled)
-            .accessibility_label(String::from(tr!(
-                "settings.agents.let_agents_see_the_editor_and"
-            )))
-            .tooltip(tr!("settings.agents.expose_a_read_only_local_mcp"))
-            .on_change(cx.listener(|this, enabled, _, cx| {
-                this.set_cresoedit_mcp_server(*enabled, cx);
-            }));
-        self.render_setting_row(
+        self.render_switch_row(
             label,
             tr!("settings.agents.read_only_local_mcp_server_showing"),
-            switch,
+            Switch::new("settings-cresoedit-mcp-server")
+                .checked(enabled)
+                .tooltip(tr!("settings.agents.expose_a_read_only_local_mcp")),
             cx,
+            |this, enabled, cx| {
+                this.set_cresoedit_mcp_server(enabled, cx);
+            },
         )
     }
 
@@ -541,13 +518,12 @@ impl CresoWorkspace {
             return;
         }
         self.config.cresoedit_mcp_server = enabled;
-        self.persist_config_async(cx);
-        self.set_info(if enabled {
-            tr!("settings.agents.cresoedit_mcp_server_on_new_chats")
-        } else {
-            tr!("settings.agents.cresoedit_mcp_server_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            enabled,
+            tr!("settings.agents.cresoedit_mcp_server_on_new_chats"),
+            tr!("settings.agents.cresoedit_mcp_server_off"),
+            cx,
+        );
     }
 
     fn set_continue_after_usage_limit(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
@@ -558,13 +534,12 @@ impl CresoWorkspace {
         if !enabled {
             crate::agent_registry::AgentRegistry::cancel_all_usage_limit_continues(cx);
         }
-        self.persist_config_async(cx);
-        self.set_info(if enabled {
-            tr!("settings.agents.continue_after_usage_limit_on")
-        } else {
-            tr!("settings.agents.continue_after_usage_limit_off")
-        });
-        cx.notify();
+        self.persist_switch(
+            enabled,
+            tr!("settings.agents.continue_after_usage_limit_on"),
+            tr!("settings.agents.continue_after_usage_limit_off"),
+            cx,
+        );
     }
 
     pub(crate) fn render_github_settings(
@@ -587,18 +562,14 @@ impl CresoWorkspace {
             &["review", "comment", "pull request"],
             |label| {
                 let enabled = self.config.github_post_agent_reviews;
-                let switch = Switch::new("settings-github-post-reviews")
-                    .small()
-                    .checked(enabled)
-                    .accessibility_label(String::from(label))
-                    .on_change(cx.listener(|this, enabled, _, cx| {
-                        this.set_github_post_agent_reviews(*enabled, cx);
-                    }));
-                self.render_setting_row(
+                self.render_switch_row(
                     label,
                     tr!("settings.agents.a_pr_review_by_an_agent"),
-                    switch,
+                    Switch::new("settings-github-post-reviews").checked(enabled),
                     cx,
+                    |this, enabled, cx| {
+                        this.set_github_post_agent_reviews(enabled, cx);
+                    },
                 )
             },
         );
