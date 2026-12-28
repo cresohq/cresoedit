@@ -187,15 +187,7 @@ impl InputEvent for MouseDownEvent {
 }
 impl MouseEvent for MouseDownEvent {}
 
-impl MouseDownEvent {
-    /// Returns true if this mouse up event should focus the element.
-    pub fn is_focusing(&self) -> bool {
-        match self.button {
-            MouseButton::Left => true,
-            MouseButton::Right | MouseButton::Middle | MouseButton::Navigate(_) => false,
-        }
-    }
-}
+impl MouseDownEvent {}
 
 /// A mouse up event from the platform
 #[derive(Clone, Debug, Default)]
@@ -222,15 +214,7 @@ impl InputEvent for MouseUpEvent {
 
 impl MouseEvent for MouseUpEvent {}
 
-impl MouseUpEvent {
-    /// Returns true if this mouse up event should focus the element.
-    pub fn is_focusing(&self) -> bool {
-        match self.button {
-            MouseButton::Left => true,
-            MouseButton::Right | MouseButton::Middle | MouseButton::Navigate(_) => false,
-        }
-    }
-}
+impl MouseUpEvent {}
 
 /// A click event, generated when a mouse button is pressed and released.
 #[derive(Clone, Debug, Default)]
@@ -350,19 +334,6 @@ impl ClickEvent {
         }
     }
 
-    /// Returns the mouse position of the click event
-    ///
-    /// `Keyboard`: None
-    /// `Mouse`: The position of the mouse when the button was released.
-    /// `Touch`: None, touches are not mouse input and there is no cursor.
-    pub fn mouse_position(&self) -> Option<Point<Pixels>> {
-        match self {
-            ClickEvent::Keyboard(_) => None,
-            ClickEvent::Mouse(event) => Some(event.up.position),
-            ClickEvent::Touch(_) => None,
-        }
-    }
-
     /// Returns if this was a right click
     ///
     /// `Keyboard`: false
@@ -387,48 +358,6 @@ impl ClickEvent {
             ClickEvent::Mouse(event) => {
                 event.down.button == MouseButton::Middle && event.up.button == MouseButton::Middle
             }
-            ClickEvent::Touch(_) => false,
-        }
-    }
-
-    /// Returns whether the click is a secondary activation, i.e. a context
-    /// menu trigger: a right click from a mouse (macOS ctrl-clicks arrive
-    /// already converted to right clicks by the platform layer), or a long
-    /// press on a touch screen.
-    pub fn is_secondary(&self) -> bool {
-        match self {
-            ClickEvent::Keyboard(_) => false,
-            ClickEvent::Mouse(event) => {
-                event.down.button == MouseButton::Right && event.up.button == MouseButton::Right
-            }
-            ClickEvent::Touch(event) => event.long_press,
-        }
-    }
-
-    /// Returns whether the click was a standard click
-    ///
-    /// `Keyboard`: Always true
-    /// `Mouse`: Left button pressed and released
-    /// `Touch`: A tap, but not a long press
-    pub fn standard_click(&self) -> bool {
-        match self {
-            ClickEvent::Keyboard(_) => true,
-            ClickEvent::Mouse(event) => {
-                event.down.button == MouseButton::Left && event.up.button == MouseButton::Left
-            }
-            ClickEvent::Touch(event) => !event.long_press,
-        }
-    }
-
-    /// Returns whether the click focused the element
-    ///
-    /// `Keyboard`: false, keyboard clicks only work if an element is already focused
-    /// `Mouse`: Whether this was the first focusing click
-    /// `Touch`: false
-    pub fn first_focus(&self) -> bool {
-        match self {
-            ClickEvent::Keyboard(_) => false,
-            ClickEvent::Mouse(event) => event.down.first_mouse,
             ClickEvent::Touch(_) => false,
         }
     }
@@ -482,18 +411,7 @@ pub enum MouseButton {
     Navigate(NavigationDirection),
 }
 
-impl MouseButton {
-    /// Get all the mouse buttons in a list.
-    pub fn all() -> Vec<Self> {
-        vec![
-            MouseButton::Left,
-            MouseButton::Right,
-            MouseButton::Middle,
-            MouseButton::Navigate(NavigationDirection::Back),
-            MouseButton::Navigate(NavigationDirection::Forward),
-        ]
-    }
-}
+impl MouseButton {}
 
 /// A navigation direction, such as back or forward.
 #[derive(Hash, Default, PartialEq, Eq, Copy, Clone, Debug)]
@@ -553,10 +471,6 @@ pub struct ScrollEvent {
     /// The kind of input that produced this scroll.
     pub source: ScrollSource,
 }
-
-/// The former name of [`ScrollEvent`].
-#[deprecated(note = "renamed to `ScrollEvent`")]
-pub type ScrollWheelEvent = ScrollEvent;
 
 /// The kind of input that produced a [`ScrollEvent`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

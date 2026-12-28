@@ -1,9 +1,6 @@
-use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
-
-use schemars::{JsonSchema, json_schema};
 
 /// An OpenType feature tag: four ASCII letters or digits, such as `calt`.
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd)]
@@ -117,16 +114,6 @@ impl FontFeatures {
     pub fn tag_value_list(&self) -> &[(FontFeatureTag, u32)] {
         &self.0
     }
-
-    /// Returns whether the `calt` feature is enabled.
-    ///
-    /// Returns `None` if the feature is not present.
-    pub fn is_calt_enabled(&self) -> Option<bool> {
-        self.0
-            .iter()
-            .find(|(feature, _)| *feature == FontFeatureTag::CALT)
-            .map(|(_, value)| *value == 1)
-    }
 }
 
 impl fmt::Debug for FontFeatures {
@@ -217,26 +204,6 @@ impl serde::Serialize for FontFeatures {
         }
 
         map.end()
-    }
-}
-
-impl JsonSchema for FontFeatures {
-    fn schema_name() -> Cow<'static, str> {
-        "FontFeatures".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json_schema!({
-            "type": "object",
-            "patternProperties": {
-                "[0-9a-zA-Z]{4}$": {
-                    "type": ["boolean", "integer"],
-                    "minimum": 0,
-                    "multipleOf": 1
-                }
-            },
-            "additionalProperties": false
-        })
     }
 }
 

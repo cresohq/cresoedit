@@ -35,7 +35,7 @@ pub(crate) fn add_path_items(menu: NativeMenu) -> NativeMenu {
 
 /// Copies the location of a gutter line (`path:line`) of an open document.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct CopyPathWithLine {
     pub(crate) doc_id: DocumentId,
     /// One-based logical line.

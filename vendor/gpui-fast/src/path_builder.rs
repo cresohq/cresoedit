@@ -139,11 +139,6 @@ impl PathBuilder {
         Self::default()
     }
 
-    /// Sets the style of the [`PathBuilder`].
-    pub fn with_style(self, style: PathStyle) -> Self {
-        Self { style, ..self }
-    }
-
     /// Sets the dash array of the [`PathBuilder`]. Fills ignore it.
     ///
     /// [MDN](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/stroke-dasharray)
@@ -210,23 +205,6 @@ impl PathBuilder {
         );
     }
 
-    /// Equivalent to `arc_to` in relative coordinates.
-    pub fn relative_arc_to(
-        &mut self,
-        radii: Point<Pixels>,
-        x_rotation: Pixels,
-        large_arc: bool,
-        sweep: bool,
-        to: Point<Pixels>,
-    ) {
-        self.raw.relative_arc_to(
-            radii.into(),
-            Angle::degrees(x_rotation.into()),
-            ArcFlags { large_arc, sweep },
-            to.into(),
-        );
-    }
-
     /// Adds a polygon.
     pub fn add_polygon(&mut self, points: &[Point<Pixels>], closed: bool) {
         let points = points.iter().copied().map(|p| p.into()).collect::<Vec<_>>();
@@ -242,12 +220,6 @@ impl PathBuilder {
         self.raw.close();
     }
 
-    /// Applies a transform to the path.
-    #[inline]
-    pub fn transform(&mut self, transform: Transform) {
-        self.transform = Some(transform);
-    }
-
     /// Applies a translation to the path.
     #[inline]
     pub fn translate(&mut self, to: Point<Pixels>) {
@@ -255,29 +227,6 @@ impl PathBuilder {
             self.transform = Some(transform.then_translate(Vector2D::new(to.x.0, to.y.0)));
         } else {
             self.transform = Some(Transform::translation(to.x.0, to.y.0))
-        }
-    }
-
-    /// Applies a scale to the path.
-    #[inline]
-    pub fn scale(&mut self, scale: f32) {
-        if let Some(transform) = self.transform {
-            self.transform = Some(transform.then_scale(scale, scale));
-        } else {
-            self.transform = Some(Transform::scale(scale, scale));
-        }
-    }
-
-    /// Applies a rotation to the path.
-    ///
-    /// The `angle` is in degrees value in the range 0.0 to 360.0.
-    #[inline]
-    pub fn rotate(&mut self, angle: f32) {
-        let radians = angle.to_radians();
-        if let Some(transform) = self.transform {
-            self.transform = Some(transform.then_rotate(Angle::radians(radians)));
-        } else {
-            self.transform = Some(Transform::rotation(Angle::radians(radians)));
         }
     }
 

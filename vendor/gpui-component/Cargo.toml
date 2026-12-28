@@ -137,9 +137,6 @@ features = [
 [dependencies.rust-i18n]
 version = "4.2.0"
 
-[dependencies.schemars]
-version = "1"
-
 [dependencies.serde]
 version = "1.0.219"
 features = ["derive"]

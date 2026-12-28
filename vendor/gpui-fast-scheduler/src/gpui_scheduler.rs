@@ -11,17 +11,6 @@ pub use test_scheduler::*;
 static TEST_SCHEDULER_CREATED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// Whether this process has created a [`TestScheduler`].
-///
-/// Test harnesses create one before the test body runs, and applications never
-/// do. Code with no executor at hand, such as expensive data-structure invariant
-/// checks, can use this to run only in test processes. Code that has an
-/// executor should prefer [`BackgroundExecutor::is_test`], which is correct per
-/// executor.
-pub fn test_scheduler_created() -> bool {
-    TEST_SCHEDULER_CREATED.load(std::sync::atomic::Ordering::Relaxed)
-}
-
 use async_task::Runnable;
 use futures::channel::oneshot;
 use std::{
@@ -120,11 +109,6 @@ pub trait Scheduler: Send + Sync {
     /// Spawn a closure on a dedicated realtime thread for audio processing.
     fn spawn_realtime(&self, f: Box<dyn FnOnce() + Send>);
 
-    /// Schedule a background task with default (medium) priority.
-    fn schedule_background(&self, runnable: Runnable<RunnableMeta>) {
-        self.schedule_background_with_priority(runnable, Priority::default());
-    }
-
     #[track_caller]
     fn timer(&self, timeout: Duration) -> Timer;
     fn clock(&self) -> Arc<dyn Clock>;
@@ -186,37 +170,6 @@ pub struct DedicatedOptions {
     /// The name of the thread the work runs on. Without one, the thread is
     /// named after its session.
     pub name: Option<String>,
-}
-
-/// Spawn work on a fresh OS thread that's exclusive to the returned task and
-/// anything spawned on the executor it provides. Blocking syscalls inside that
-/// work don't disturb any other executor in the process.
-///
-/// `f` is called on the dedicated thread with a [`LocalExecutor`] pinned
-/// to it. The future `f` returns may freely be `!Send`. The returned `Task`
-/// resolves to that future's output: dropping it cancels the root, but
-/// detached children keep running until they finish. The thread shuts down
-/// once the executor and every task on it are gone.
-///
-/// This function never blocks: the returned task starts as an asynchronous
-/// rendezvous that resolves to the root task's handle once the dedicated
-/// thread has spawned it, and behaves like that handle from then on. That
-/// makes it safe to call from threads that must not block.
-///
-/// The caller is responsible for supplying a `session_id` that's distinct from
-/// every other live session on `scheduler`. Concrete schedulers typically wrap
-/// this in an inherent method that allocates the id from their own counter.
-pub fn spawn_dedicated_thread<F, Fut>(
-    session_id: SessionId,
-    scheduler: Arc<dyn Scheduler>,
-    f: F,
-) -> Task<Fut::Output>
-where
-    F: FnOnce(LocalExecutor) -> Fut + Send + 'static,
-    Fut: Future + 'static,
-    Fut::Output: Send + 'static,
-{
-    spawn_dedicated_thread_with(session_id, scheduler, DedicatedOptions::default(), f)
 }
 
 /// Like [`spawn_dedicated_thread`], with options such as the thread's name.

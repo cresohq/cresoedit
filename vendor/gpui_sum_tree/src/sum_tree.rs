@@ -9,7 +9,7 @@ use rayon::iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterato
 use std::marker::PhantomData;
 use std::mem;
 use std::{cmp::Ordering, fmt, iter::FromIterator, sync::Arc};
-pub use tree_map::{MapSeekTarget, TreeMap, TreeSet};
+pub use tree_map::{MapSeekTarget, TreeMap};
 
 #[cfg(test)]
 pub const TREE_BASE: usize = 2;
@@ -68,20 +68,6 @@ impl<T: ContextLessSummary> Summary for T {
     fn add_summary(&mut self, summary: &Self, (): ()) {
         T::add_summary(self, summary)
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct NoSummary;
-
-/// Catch-all implementation for when you need something that implements [`Summary`] without a specific type.
-/// We implement it on a `NoSummary` instead of re-using `()`, as that avoids blanket impl collisions with `impl<T: Summary> Dimension for T`
-/// (as we also need unit type to be a fill-in dimension)
-impl ContextLessSummary for NoSummary {
-    fn zero() -> Self {
-        NoSummary
-    }
-
-    fn add_summary(&mut self, _: &Self) {}
 }
 
 /// Each [`Summary`] type can have more than one [`Dimension`] type that it measures.
@@ -193,14 +179,7 @@ pub enum Bias {
     Right,
 }
 
-impl Bias {
-    pub fn invert(self) -> Self {
-        match self {
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-        }
-    }
-}
+impl Bias {}
 
 /// A B+ tree in which each leaf node contains `Item`s of type `T` and a `Summary`s for each `Item`.
 /// Each internal node contains a `Summary` of the items in its subtree.
@@ -225,15 +204,6 @@ impl<T: Item> SumTree<T> {
     pub fn new(cx: <T::Summary as Summary>::Context<'_>) -> Self {
         SumTree(Arc::new(Node::Leaf {
             summary: <T::Summary as Summary>::zero(cx),
-            items: ArrayVec::new(),
-            item_summaries: ArrayVec::new(),
-        }))
-    }
-
-    /// Useful in cases where the item type has a non-trivial context type, but the zero value of the summary type doesn't depend on that context.
-    pub fn from_summary(summary: T::Summary) -> Self {
-        SumTree(Arc::new(Node::Leaf {
-            summary,
             items: ArrayVec::new(),
             item_summaries: ArrayVec::new(),
         }))
@@ -502,93 +472,6 @@ impl<T: Item> SumTree<T> {
         }
     }
 
-    /// A more efficient version of `Cursor::new()` + `Cursor::seek()` + `Cursor::item()`
-    pub fn find_with_prev<'a, 'slf, D, Target>(
-        &'slf self,
-        cx: <T::Summary as Summary>::Context<'a>,
-        target: &Target,
-        bias: Bias,
-    ) -> (D, D, Option<(Option<&'slf T>, &'slf T)>)
-    where
-        D: Dimension<'slf, T::Summary>,
-        Target: SeekTarget<'slf, T::Summary, D>,
-    {
-        let tree_end = D::zero(cx).with_added_summary(self.summary(), cx);
-        let comparison = target.cmp(&tree_end, cx);
-        if comparison == Ordering::Greater || (comparison == Ordering::Equal && bias == Bias::Right)
-        {
-            return (tree_end.clone(), tree_end, None);
-        }
-
-        let mut pos = D::zero(cx);
-        return match Self::find_with_prev_iterate::<_, _, false>(cx, target, bias, &mut pos, self) {
-            Some((prev, item, end)) => (pos, end, Some((prev, item))),
-            None => (pos.clone(), pos, None),
-        };
-    }
-
-    fn find_with_prev_iterate<'tree, 'a, D, Target, const EXACT: bool>(
-        cx: <T::Summary as Summary>::Context<'a>,
-        target: &Target,
-        bias: Bias,
-        position: &mut D,
-        mut this: &'tree SumTree<T>,
-    ) -> Option<(Option<&'tree T>, &'tree T, D)>
-    where
-        D: Dimension<'tree, T::Summary>,
-        Target: SeekTarget<'tree, T::Summary, D>,
-    {
-        let mut prev = None;
-        'iterate: loop {
-            match &*this.0 {
-                Node::Internal {
-                    child_summaries,
-                    child_trees,
-                    ..
-                } => {
-                    for (child_tree, child_summary) in child_trees.iter().zip(child_summaries) {
-                        let child_end = position.clone().with_added_summary(child_summary, cx);
-
-                        let comparison = target.cmp(&child_end, cx);
-                        let target_in_child = comparison == Ordering::Less
-                            || (comparison == Ordering::Equal && bias == Bias::Left);
-                        if target_in_child {
-                            this = child_tree;
-                            continue 'iterate;
-                        }
-                        prev = child_tree.last();
-                        *position = child_end;
-                    }
-                }
-                Node::Leaf {
-                    items,
-                    item_summaries,
-                    ..
-                } => {
-                    for (item, item_summary) in items.iter().zip(item_summaries) {
-                        let mut child_end = position.clone();
-                        child_end.add_summary(item_summary, cx);
-
-                        let comparison = target.cmp(&child_end, cx);
-                        let entry_found = if EXACT {
-                            comparison == Ordering::Equal
-                        } else {
-                            comparison == Ordering::Less
-                                || (comparison == Ordering::Equal && bias == Bias::Left)
-                        };
-                        if entry_found {
-                            return Some((prev, item, child_end));
-                        }
-
-                        prev = Some(item);
-                        *position = child_end;
-                    }
-                }
-            }
-            return None;
-        }
-    }
-
     pub fn cursor<'a, 'b, D>(
         &'a self,
         cx: <T::Summary as Summary>::Context<'b>,
@@ -619,99 +502,6 @@ impl<T: Item> SumTree<T> {
 
     pub fn last(&self) -> Option<&T> {
         self.rightmost_leaf().0.items().last()
-    }
-
-    pub fn last_summary(&self) -> Option<&T::Summary> {
-        self.rightmost_leaf().0.child_summaries().last()
-    }
-
-    pub fn update_last(
-        &mut self,
-        f: impl FnOnce(&mut T),
-        cx: <T::Summary as Summary>::Context<'_>,
-    ) {
-        self.update_last_recursive(f, cx);
-    }
-
-    fn update_last_recursive(
-        &mut self,
-        f: impl FnOnce(&mut T),
-        cx: <T::Summary as Summary>::Context<'_>,
-    ) -> Option<T::Summary> {
-        match Arc::make_mut(&mut self.0) {
-            Node::Internal {
-                summary,
-                child_summaries,
-                child_trees,
-                ..
-            } => {
-                let last_summary = child_summaries.last_mut().unwrap();
-                let last_child = child_trees.last_mut().unwrap();
-                *last_summary = last_child.update_last_recursive(f, cx).unwrap();
-                *summary = sum(child_summaries.iter(), cx);
-                Some(summary.clone())
-            }
-            Node::Leaf {
-                summary,
-                items,
-                item_summaries,
-            } => {
-                if let Some((item, item_summary)) = items.last_mut().zip(item_summaries.last_mut())
-                {
-                    (f)(item);
-                    *item_summary = item.summary(cx);
-                    *summary = sum(item_summaries.iter(), cx);
-                    Some(summary.clone())
-                } else {
-                    None
-                }
-            }
-        }
-    }
-
-    pub fn update_first(
-        &mut self,
-        f: impl FnOnce(&mut T),
-        cx: <T::Summary as Summary>::Context<'_>,
-    ) {
-        self.update_first_recursive(f, cx);
-    }
-
-    fn update_first_recursive(
-        &mut self,
-        f: impl FnOnce(&mut T),
-        cx: <T::Summary as Summary>::Context<'_>,
-    ) -> Option<T::Summary> {
-        match Arc::make_mut(&mut self.0) {
-            Node::Internal {
-                summary,
-                child_summaries,
-                child_trees,
-                ..
-            } => {
-                let first_summary = child_summaries.first_mut().unwrap();
-                let first_child = child_trees.first_mut().unwrap();
-                *first_summary = first_child.update_first_recursive(f, cx).unwrap();
-                *summary = sum(child_summaries.iter(), cx);
-                Some(summary.clone())
-            }
-            Node::Leaf {
-                summary,
-                items,
-                item_summaries,
-            } => {
-                if let Some((item, item_summary)) =
-                    items.first_mut().zip(item_summaries.first_mut())
-                {
-                    (f)(item);
-                    *item_summary = item.summary(cx);
-                    *summary = sum(item_summaries.iter(), cx);
-                    Some(summary.clone())
-                } else {
-                    None
-                }
-            }
-        }
     }
 
     pub fn extent<'a, D: Dimension<'a, T::Summary>>(
@@ -1147,23 +937,6 @@ impl<T: KeyedItem> SumTree<T> {
         cx: <T::Summary as Summary>::Context<'b>,
     ) -> Option<T> {
         self.insert_sorted(std::iter::once(item), cx).pop()
-    }
-
-    pub fn remove(&mut self, key: &T::Key, cx: <T::Summary as Summary>::Context<'_>) -> Option<T> {
-        let mut removed = None;
-        *self = {
-            let mut cursor = self.cursor::<T::Key>(cx);
-            let mut new_tree = cursor.slice(key, Bias::Left);
-            if let Some(item) = cursor.item()
-                && item.key() == *key
-            {
-                removed = Some(item.clone());
-                cursor.next();
-            }
-            new_tree.append(cursor.suffix(), cx);
-            new_tree
-        };
-        removed
     }
 
     pub fn edit(

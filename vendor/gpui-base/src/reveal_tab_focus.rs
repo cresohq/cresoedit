@@ -61,7 +61,6 @@ struct Target {
 // This message lives for one synchronous dispatch. Listeners and their
 // geometry live in GPUI's painted tree, including reused cached subtrees.
 #[derive(Action, Clone, Default, PartialEq)]
-#[action(no_json, no_register)]
 struct RevealFocus(Cell<Option<Target>>);
 
 fn on_reveal(window: &mut Window, f: impl Fn(&RevealFocus, &mut Window) + 'static) {

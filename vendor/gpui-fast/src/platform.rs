@@ -17,16 +17,13 @@ mod threaded_dispatcher;
 #[cfg(any(test, feature = "test-support"))]
 mod test;
 
-#[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
-mod visual_test;
-
 use crate::{
     Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
     DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, ExternalDragPayload, Font, FontId,
-    FontMetrics, FontRun, ForegroundExecutor, Global, GlyphId, GpuSpecs, Hsla, ImageSource, Keymap,
-    LineLayout, MissingGlyphSink, Pixels, PlatformInput, Point, Priority, RenderGlyphParams,
-    RenderImage, RenderImageParams, RenderSvgParams, Scene, ShapedGlyph, ShapedRun, SharedString,
-    Size, SvgRenderer, SystemWindowTab, Task, Window, WindowControlArea, hash, point, px, size,
+    FontMetrics, FontRun, ForegroundExecutor, GlyphId, GpuSpecs, Hsla, Keymap, LineLayout,
+    MissingGlyphSink, Pixels, PlatformInput, Point, Priority, RenderGlyphParams, RenderImage,
+    RenderImageParams, RenderSvgParams, Scene, ShapedGlyph, ShapedRun, SharedString, Size,
+    SvgRenderer, SystemWindowTab, Task, Window, WindowControlArea, hash, point, px, size,
 };
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use anyhow::bail;
@@ -41,7 +38,6 @@ use image::RgbaImage;
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 use image::{DynamicImage, Frame, Rgba};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use schemars::JsonSchema;
 use seahash::SeaHasher;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -165,9 +161,6 @@ pub use test::TestDispatcher;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use threaded_dispatcher::ThreadedDispatcher;
-
-#[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
-pub use visual_test::VisualTestPlatform;
 
 /// Keeps an operating system activity, such as an idle sleep inhibitor, alive until dropped.
 pub struct ActivityGuard {
@@ -382,9 +375,6 @@ pub trait Platform: 'static {
     fn activate(&self, ignoring_other_apps: bool);
     /// Sets the initial or current activation policy. Has no effect outside macOS.
     fn set_activation_policy(&self, _policy: ActivationPolicy) {}
-    fn hide(&self);
-    fn hide_other_apps(&self);
-    fn unhide_other_apps(&self);
 
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>>;
     fn primary_display(&self) -> Option<Rc<dyn PlatformDisplay>>;
@@ -407,24 +397,9 @@ pub trait Platform: 'static {
     /// Returns the appearance of the application's windows.
     fn window_appearance(&self) -> WindowAppearance;
 
-    /// Overrides the appearance (light/dark) applied to the app's windows, independent
-    /// of the OS-wide setting. Pass `None` to clear the override and follow the system
-    /// again. The override is reflected by [`Platform::window_appearance`].
-    ///
-    /// Currently only implemented on macOS, where it sets `NSApplication.appearance` so
-    /// the native window chrome (the window border and titlebar) of every window matches
-    /// a dark app theme even when the system is in light mode (or vice versa). A no-op on
-    /// other platforms.
-    fn set_window_appearance(&self, _appearance: Option<WindowAppearance>) {}
-
     /// Returns the window button layout configuration when supported.
     fn button_layout(&self) -> Option<WindowButtonLayout> {
         None
-    }
-
-    /// Returns the factor by which text should be scaled, on top of the window's scale factor.
-    fn text_scale_factor(&self) -> f32 {
-        1.0
     }
 
     fn on_text_scale_factor_change(&self, _callback: Box<dyn FnMut()>) {}
@@ -442,7 +417,6 @@ pub trait Platform: 'static {
         directory: &Path,
         suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<PathBuf>>>;
-    fn can_select_mixed_files_and_dirs(&self) -> bool;
     fn reveal_path(&self, path: &Path);
     fn open_with_system(&self, path: &Path);
 
@@ -459,15 +433,6 @@ pub trait Platform: 'static {
     }
 
     fn set_dock_menu(&self, menu: Vec<MenuItem>, keymap: &Keymap);
-    fn perform_dock_menu_action(&self, _action: usize) {}
-    fn add_recent_document(&self, _path: &Path) {}
-    fn update_jump_list(
-        &self,
-        _menus: Vec<MenuItem>,
-        _entries: Vec<SmallVec<[PathBuf; 2]>>,
-    ) -> Task<Vec<SmallVec<[PathBuf; 2]>>> {
-        Task::ready(Vec::new())
-    }
     fn on_app_menu_action(&self, callback: Box<dyn FnMut(&dyn Action)>);
     fn on_will_open_app_menu(&self, callback: Box<dyn FnMut()>);
     fn on_validate_app_menu_command(&self, callback: Box<dyn FnMut(&dyn Action) -> bool>);
@@ -479,7 +444,6 @@ pub trait Platform: 'static {
 
     fn thermal_state(&self) -> ThermalState;
     fn on_thermal_state_change(&self, callback: Box<dyn FnMut()>);
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>>;
 
     /// Returns the operating system's power mode, or [`PowerMode::Unknown`]
     /// when the platform cannot determine it.
@@ -557,36 +521,6 @@ pub trait Platform: 'static {
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem>;
     fn write_to_clipboard(&self, item: ClipboardItem);
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn read_from_primary(&self) -> Option<ClipboardItem>;
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write_to_primary(&self, item: ClipboardItem);
-
-    #[cfg(target_os = "macos")]
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem>;
-    #[cfg(target_os = "macos")]
-    fn write_to_find_pasteboard(&self, item: ClipboardItem);
-
-    fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>>;
-
-    /// Atomically writes credentials unless an item with this URL and username exists.
-    ///
-    /// Returns `true` if written, or `false` if the existing item was left unchanged.
-    #[cfg(target_os = "macos")]
-    fn write_credentials_if_not_exists(
-        &self,
-        _url: &str,
-        _username: &str,
-        _password: &[u8],
-    ) -> Task<Result<bool>> {
-        Task::ready(Err(anyhow::anyhow!(
-            "this platform does not support atomic credential writes"
-        )))
-    }
-
-    fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>>;
-    fn delete_credentials(&self, url: &str) -> Task<Result<()>>;
 
     fn keyboard_layout(&self) -> Box<dyn PlatformKeyboardLayout>;
     fn keyboard_mapper(&self) -> Rc<dyn PlatformKeyboardMapper>;
@@ -1131,8 +1065,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>>;
     fn activate(&self);
-    /// Requests that the operating system draw attention to this window.
-    fn request_attention(&self) {}
     fn is_active(&self) -> bool;
     /// The current [`WindowVisibility`]. Read once when the window is created;
     /// afterwards changes arrive through [`Self::on_visibility_change`].
@@ -1222,11 +1154,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn enable_window_composition(&self) -> Result<()> {
         crate::fast::composition::unsupported("window composition")
     }
-    fn create_native_surface(
-        &self,
-    ) -> Result<Rc<dyn crate::fast::composition::PlatformSurfaceAttachment>> {
-        crate::fast::composition::unsupported("native surface portals")
-    }
     fn set_composition_order(
         &self,
         _fast_surfaces: &[crate::fast::composition::PlatformCompositionSurface],
@@ -1250,44 +1177,20 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn tab_bar_visible(&self) -> bool {
         false
     }
-    fn set_edited(&mut self, _edited: bool) {}
-    fn set_document_path(&self, _path: Option<&std::path::Path>) {}
     fn can_preview_files(&self) -> bool {
         false
     }
     fn preview_file(&self, _path: &Path, _dismiss_keystrokes: Vec<KeybindingKeystroke>) {}
-    fn toggle_simple_fullscreen(&self) {}
-    fn is_simple_fullscreen(&self) -> bool {
-        false
-    }
-    #[cfg(target_os = "macos")]
-    fn set_traffic_light_position(&self, _position: Point<Pixels>) {}
-    #[cfg(target_os = "macos")]
-    fn set_native_titlebar_visibility(&self, _visible: bool) {}
     fn show_character_palette(&self) {}
-    fn titlebar_double_click(&self, _is_resizable: bool, _is_minimizable: bool) {}
     fn on_move_tab_to_new_window(&self, _callback: Box<dyn FnMut()>) {}
     fn on_merge_all_windows(&self, _callback: Box<dyn FnMut()>) {}
     fn on_select_previous_tab(&self, _callback: Box<dyn FnMut()>) {}
     fn on_select_next_tab(&self, _callback: Box<dyn FnMut()>) {}
     fn on_toggle_tab_bar(&self, _callback: Box<dyn FnMut()>) {}
-    fn merge_all_windows(&self) {}
-    fn move_tab_to_new_window(&self) {}
-    fn toggle_window_tab_overview(&self) {}
-    fn set_tabbing_identifier(&self, _identifier: Option<String>) {}
-
-    fn native_window_state(&self) -> Option<Vec<u8>> {
-        None
-    }
-    fn restore_native_window_state(&self, _state: &[u8]) {}
 
     #[cfg(target_os = "windows")]
     fn get_raw_handle(&self) -> windows::Win32::Foundation::HWND;
 
-    // Linux specific methods
-    fn inner_window_bounds(&self) -> WindowBounds {
-        self.window_bounds()
-    }
     fn request_decorations(&self, _decorations: WindowDecorations) {}
     fn show_window_menu(&self, _position: Point<Pixels>) {}
     fn start_window_move(&self) {}
@@ -1298,10 +1201,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn start_window_resize(&self, _edge: ResizeEdge) {}
-    fn set_exclusive_zone(&self, _zone: Pixels) {}
-    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
-    fn set_exclusive_edge(&self, _edge: layer_shell::Anchor) {}
-    fn set_input_region(&self, _region: Option<&[Bounds<Pixels>]>) {}
     fn window_decorations(&self) -> Decorations {
         Decorations::Server
     }
@@ -1327,8 +1226,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Inform the operating system that the text input state has changed
     fn text_input_state_changed(&self, _change: TextInputStateChange) {}
 
-    fn play_system_bell(&self) {}
-
     /// Initialize the accessibility adapter with callbacks.
     fn a11y_init(&self, _callbacks: A11yCallbacks) {}
 
@@ -1342,9 +1239,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn a11y_tree_update_with(&self, update: &mut dyn FnMut() -> accesskit::TreeUpdate) {
         self.a11y_tree_update(update());
     }
-
-    /// Inform the adapter of updated window bounds.
-    fn a11y_update_window_bounds(&self) {}
 
     #[cfg(any(test, feature = "test-support"))]
     fn as_test(&mut self) -> Option<&mut TestWindow> {
@@ -1404,19 +1298,6 @@ pub trait PlatformDispatcher: Send + Sync {
     fn dispatch_on_main_thread(&self, runnable: RunnableVariant, priority: Priority);
     fn dispatch_after(&self, duration: Duration, runnable: RunnableVariant);
 
-    fn dispatch_on_main_thread_when_idle(
-        &self,
-        runnable: RunnableVariant,
-        timeout: Option<Duration>,
-    ) {
-        let _ = timeout;
-        self.dispatch_on_main_thread(runnable, Priority::Low);
-    }
-
-    fn idle_time_remaining(&self) -> Option<Duration> {
-        None
-    }
-
     fn spawn_realtime(&self, f: Box<dyn FnOnce() + Send>);
 
     fn now(&self) -> Instant {
@@ -1425,10 +1306,6 @@ pub trait PlatformDispatcher: Send + Sync {
 
     fn increase_timer_resolution(&self) -> TimerResolutionGuard {
         gpui_util::defer(Box::new(|| {}))
-    }
-
-    fn prevent_app_nap(&self, _reason: &str) -> ActivityGuard {
-        ActivityGuard::noop()
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -1453,8 +1330,6 @@ pub trait PlatformTextSystem: Send + Sync {
     fn all_font_names(&self) -> Vec<String>;
     /// Get the font ID for a font descriptor.
     fn font_id(&self, descriptor: &Font) -> Result<FontId>;
-    /// Prewarm any system font caches needed to shape text.
-    fn prewarm_fonts(&self, _font_ids: &[FontId]) {}
     /// Get metrics for a font.
     fn font_metrics(&self, font_id: FontId) -> FontMetrics;
     /// Get typographic bounds for a glyph.
@@ -1961,12 +1836,6 @@ impl<T> ops::Index<usize> for AtlasTextureList<T> {
 }
 
 impl<T> AtlasTextureList<T> {
-    #[allow(unused)]
-    pub fn drain(&mut self) -> std::vec::Drain<'_, Option<T>> {
-        self.free_list.clear();
-        self.textures.drain(..)
-    }
-
     #[allow(dead_code)]
     pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = &mut T> {
         self.textures.iter_mut().flatten()
@@ -2152,15 +2021,6 @@ impl PlatformInputHandler {
             .flatten()
     }
 
-    pub fn selection_bounds_for_range(&mut self, range_utf16: Range<usize>) -> Vec<Bounds<Pixels>> {
-        self.cx
-            .update(|window, cx| {
-                self.handler
-                    .selection_bounds_for_range(range_utf16, window, cx)
-            })
-            .unwrap_or_default()
-    }
-
     #[allow(dead_code)]
     pub fn apple_press_and_hold_enabled(&mut self) -> bool {
         self.handler.apple_press_and_hold_enabled()
@@ -2235,32 +2095,6 @@ impl PlatformInputHandler {
             .flatten()
     }
 
-    /// See [`InputHandler::set_selected_text_range`].
-    pub fn set_selected_text_range(&mut self, range_utf16: Range<usize>) {
-        self.cx
-            .update(|window, cx| {
-                self.handler
-                    .set_selected_text_range(range_utf16, window, cx)
-            })
-            .ok();
-    }
-
-    /// See [`InputHandler::element_bounds`].
-    pub fn element_bounds(&mut self) -> Option<Bounds<Pixels>> {
-        self.cx
-            .update(|window, cx| self.handler.element_bounds(window, cx))
-            .ok()
-            .flatten()
-    }
-
-    /// See [`InputHandler::text_length_utf16`].
-    pub fn text_length_utf16(&mut self) -> Option<usize> {
-        self.cx
-            .update(|window, cx| self.handler.text_length_utf16(window, cx))
-            .ok()
-            .flatten()
-    }
-
     #[allow(dead_code)]
     pub fn accepts_text_input(&mut self, window: &mut Window, cx: &mut App) -> bool {
         self.handler.accepts_text_input(window, cx)
@@ -2310,14 +2144,6 @@ impl PlatformInputHandler {
         cx: &mut App,
     ) -> TextInputConfiguration {
         self.handler.text_input_configuration(window, cx)
-    }
-
-    /// See [`InputHandler::text_input_editable_range`].
-    pub fn text_input_editable_range(&mut self) -> Option<Range<usize>> {
-        self.cx
-            .update(|window, cx| self.handler.text_input_editable_range(window, cx))
-            .ok()
-            .flatten()
     }
 }
 
@@ -2420,21 +2246,6 @@ pub trait InputHandler: 'static {
         cx: &mut App,
     ) -> Option<Bounds<Pixels>>;
 
-    /// Returns selection rectangles in document order, in window coordinates.
-    ///
-    /// Return line or shaped-run fragments, not one rectangle per character. The
-    /// first and last rectangles contain the range's start and end respectively.
-    /// Empty means native selection geometry is unavailable; caret/IME geometry can
-    /// still be supplied by `bounds_for_range`.
-    fn selection_bounds_for_range(
-        &mut self,
-        _range_utf16: Range<usize>,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> Vec<Bounds<Pixels>> {
-        Vec::new()
-    }
-
     /// Get the character offset for the given point in terms of UTF16 characters
     ///
     /// Corresponds to [characterIndexForPoint:](https://developer.apple.com/documentation/appkit/nstextinputclient/characterindex(for:))
@@ -2444,37 +2255,6 @@ pub trait InputHandler: 'static {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<usize>;
-
-    /// Set the range of the user's currently selected text.
-    ///
-    /// This is the reverse data-flow direction from [`Self::selected_text_range`]:
-    /// platforms call it when the system text machinery moves the selection on the
-    /// application's behalf — e.g. the user drags a system selection handle or
-    /// invokes Select All from system UI.
-    ///
-    /// range_utf16 is in terms of UTF-16 characters, from 0 to the length of the document
-    fn set_selected_text_range(
-        &mut self,
-        _range_utf16: Range<usize>,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) {
-    }
-
-    /// Get the bounds of the focused text element in window coordinates, if known.
-    ///
-    /// This is the pull counterpart to the [`PlatformWindow::update_ime_position`]
-    /// push: a platform may ask for the focused element's geometry when it
-    /// needs it (e.g. to frame system text-interaction UI overlaid on the focused
-    /// element).
-    fn element_bounds(&mut self, _window: &mut Window, _cx: &mut App) -> Option<Bounds<Pixels>> {
-        None
-    }
-
-    /// Get the length of the document in UTF-16 characters, if known.
-    fn text_length_utf16(&mut self, _window: &mut Window, _cx: &mut App) -> Option<usize> {
-        None
-    }
 
     /// Allows a given input context to opt into getting raw key repeats instead of
     /// sending these to the platform.
@@ -2488,24 +2268,6 @@ pub trait InputHandler: 'static {
     /// Returns whether this handler is accepting text input to be inserted.
     fn accepts_text_input(&mut self, _window: &mut Window, _cx: &mut App) -> bool {
         true
-    }
-
-    /// The contiguous range of text, in UTF-16 code units, that platform text
-    /// input may read and edit around the current selection.
-    ///
-    /// Platforms that mirror document text into an IME-editable buffer clamp
-    /// the mirrored window to this range, so multi-step IME edit gestures
-    /// (word deletion, autocorrect rewrites, suggestion picks) cannot reach
-    /// content outside it. The range should contain the current selection;
-    /// when it cannot (a selection spanning a region boundary), platforms
-    /// degrade the mirrored IME context rather than widening the range.
-    /// `None` places no bound.
-    fn text_input_editable_range(
-        &mut self,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> Option<Range<usize>> {
-        None
     }
 
     /// Returns whether printable keys should be routed to the IME before keybinding
@@ -2784,12 +2546,6 @@ impl WindowBounds {
             WindowBounds::Fullscreen(bounds) => *bounds,
         }
     }
-
-    /// Creates window bounds centered on the given display, or the primary display if none is
-    /// provided.
-    pub fn centered(display_id: Option<DisplayId>, size: Size<Pixels>, cx: &App) -> Self {
-        WindowBounds::Windowed(Bounds::centered(display_id, size, cx))
-    }
 }
 
 impl Default for WindowOptions {
@@ -2971,21 +2727,6 @@ pub enum PromptButton {
 }
 
 impl PromptButton {
-    /// Create a button with label
-    pub fn new(label: impl Into<SharedString>) -> Self {
-        PromptButton::Other(label.into())
-    }
-
-    /// Create an Ok button
-    pub fn ok(label: impl Into<SharedString>) -> Self {
-        PromptButton::Ok(label.into())
-    }
-
-    /// Create a Cancel button
-    pub fn cancel(label: impl Into<SharedString>) -> Self {
-        PromptButton::Cancel(label.into())
-    }
-
     /// Returns true if this button is a cancel button.
     #[allow(dead_code)]
     pub fn is_cancel(&self) -> bool {
@@ -3013,9 +2754,7 @@ impl From<&str> for PromptButton {
 }
 
 /// The style of the cursor (pointer)
-#[derive(
-    Copy, Clone, Default, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, EnumIter,
-)]
+#[derive(Copy, Clone, Default, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, EnumIter)]
 pub enum CursorStyle {
     /// The default cursor
     #[default]
@@ -3129,16 +2868,6 @@ impl ClipboardItem {
     }
 
     /// Create a new ClipboardItem::String with the given text and associated metadata
-    pub fn new_string_with_metadata(text: String, metadata: String) -> Self {
-        Self {
-            entries: vec![ClipboardEntry::String(ClipboardString {
-                text,
-                metadata: Some(metadata),
-            })],
-        }
-    }
-
-    /// Create a new ClipboardItem::String with the given text and associated metadata
     pub fn new_string_with_json_metadata<T: Serialize>(text: String, metadata: T) -> Self {
         Self {
             entries: vec![ClipboardEntry::String(
@@ -3180,17 +2909,6 @@ impl ClipboardItem {
             Some(answer)
         } else {
             None
-        }
-    }
-
-    /// If this item is one ClipboardEntry::String, returns its metadata.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-    pub fn metadata(&self) -> Option<&String> {
-        match self.entries().first() {
-            Some(ClipboardEntry::String(clipboard_string)) if self.entries.len() == 1 => {
-                clipboard_string.metadata.as_ref()
-            }
-            _ => None,
         }
     }
 
@@ -3450,11 +3168,6 @@ pub(crate) fn decode_webp_image(
     }
 }
 
-#[derive(Default)]
-struct ImageAssetClaims(FxHashMap<u64, usize>);
-
-impl Global for ImageAssetClaims {}
-
 impl Hash for Image {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let Self {
@@ -3467,11 +3180,6 @@ impl Hash for Image {
 }
 
 impl Image {
-    /// An empty image containing no data
-    pub fn empty() -> Self {
-        Self::from_bytes(ImageFormat::Png, Vec::new())
-    }
-
     /// Create an image from a format and bytes
     pub fn from_bytes(format: ImageFormat, bytes: Vec<u8>) -> Self {
         Self {
@@ -3481,65 +3189,11 @@ impl Image {
         }
     }
 
-    /// Get this image's ID
-    pub fn id(&self) -> u64 {
-        self.id
-    }
-
-    /// Use the GPUI `use_asset` API to make this image renderable
-    pub fn use_render_image(
-        self: Arc<Self>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Arc<RenderImage>> {
-        ImageSource::Image(self)
-            .use_data(None, window, cx)
-            .and_then(|result| result.ok())
-    }
-
-    /// Use the GPUI `get_asset` API to make this image renderable
-    pub fn get_render_image(
-        self: Arc<Self>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Arc<RenderImage>> {
-        ImageSource::Image(self)
-            .get_data(None, window, cx)
-            .and_then(|result| result.ok())
-    }
-
-    /// Use the GPUI `remove_asset` API to drop this image, if possible.
-    pub fn remove_asset(self: Arc<Self>, cx: &mut App) {
-        ImageSource::Image(self).remove_asset(cx);
-    }
-
-    /// Records a user of this image's decoded asset, so that [`Self::release_asset`] keeps
-    /// the asset cached until every claim is released.
-    pub fn claim_asset(&self, cx: &mut App) {
-        *cx.default_global::<ImageAssetClaims>()
-            .0
-            .entry(self.id)
-            .or_default() += 1;
-    }
-
-    /// Releases a claim from [`Self::claim_asset`], and removes the decoded asset once no
-    /// claims remain.
-    pub fn release_asset(self: Arc<Self>, cx: &mut App) {
-        let claims = &mut cx.default_global::<ImageAssetClaims>().0;
-        match claims.get_mut(&self.id) {
-            Some(count) if *count > 1 => *count -= 1,
-            _ => {
-                claims.remove(&self.id);
-                self.remove_asset(cx);
-            }
-        }
-    }
-
     /// Check whether this image is present in GPUI's asset cache (loading or
     /// loaded), without fetching it.
     #[cfg(any(test, feature = "test-support"))]
     pub fn is_asset_cached(self: &Arc<Self>, cx: &App) -> bool {
-        ImageSource::Image(self.clone()).is_asset_cached(cx)
+        crate::ImageSource::Image(self.clone()).is_asset_cached(cx)
     }
 
     /// Convert the clipboard image to an `ImageData` object.
@@ -3605,21 +3259,6 @@ impl ClipboardString {
     /// Get the text of the clipboard string
     pub fn text(&self) -> &String {
         &self.text
-    }
-
-    /// Get the owned text of the clipboard string
-    pub fn into_text(self) -> String {
-        self.text
-    }
-
-    /// Get the metadata of the clipboard string, formatted as JSON
-    pub fn metadata_json<T>(&self) -> Option<T>
-    where
-        T: for<'a> Deserialize<'a>,
-    {
-        self.metadata
-            .as_ref()
-            .and_then(|m| serde_json::from_str(m).ok())
     }
 
     #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]

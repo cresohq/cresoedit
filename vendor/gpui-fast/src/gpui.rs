@@ -11,13 +11,11 @@
 #![allow(clippy::type_complexity)] // Not useful, GPUI makes heavy use of callbacks
 
 pub extern crate accesskit;
-pub extern crate http_client;
 #[cfg(any(test, feature = "test-support"))]
 pub extern crate proptest;
 
 extern crate self as gpui;
 
-pub mod colors;
 pub mod prelude;
 pub mod profiler;
 
@@ -86,9 +84,7 @@ pub use test::*;
 #[doc(hidden)]
 pub mod private {
     pub use anyhow;
-    pub use inventory;
     pub use rand;
-    pub use schemars;
     pub use serde;
     pub use serde_json;
 }
@@ -126,11 +122,8 @@ pub use fast::stats::LayoutStats;
 pub use geometry::*;
 pub use gestures::*;
 pub use global::*;
-pub use gpui_macros::{
-    AppContext, IntoElement, Render, VisualContext, property_test, register_action, test,
-};
+pub use gpui_macros::{IntoElement, property_test, test};
 pub use gpui_shared_string::*;
-pub use gpui_util::arc_cow::ArcCow;
 pub use input::*;
 pub use inspector::*;
 pub use interactive::*;
@@ -252,12 +245,7 @@ pub trait AppContext {
 /// Allows you to obtain the [EntityId] for a entity before it is created.
 pub struct Reservation<T>(pub(crate) Slot<T>);
 
-impl<T: 'static> Reservation<T> {
-    /// Returns the [EntityId] that will be associated with the entity once it is inserted.
-    pub fn entity_id(&self) -> EntityId {
-        self.0.entity_id()
-    }
-}
+impl<T: 'static> Reservation<T> {}
 
 /// This trait is used for the different visual contexts in GPUI that
 /// require a window to be present.
@@ -275,12 +263,6 @@ pub trait VisualContext: AppContext {
         update: impl FnOnce(&mut T, &mut Window, &mut Context<T>) -> R,
     ) -> Self::Result<R>;
 
-    /// Create a new entity, with access to `Window`.
-    fn new_window_entity<T: 'static>(
-        &mut self,
-        build_entity: impl FnOnce(&mut Window, &mut Context<T>) -> T,
-    ) -> Self::Result<Entity<T>>;
-
     /// Replace the root view of a window with a new view.
     fn replace_root_view<V>(
         &mut self,
@@ -288,11 +270,6 @@ pub trait VisualContext: AppContext {
     ) -> Self::Result<Entity<V>>
     where
         V: 'static + Render;
-
-    /// Focus a entity in the window, if it implements the [`Focusable`] trait.
-    fn focus<V>(&mut self, entity: &Entity<V>) -> Self::Result<()>
-    where
-        V: Focusable;
 }
 
 /// A trait for tying together the types of a GPUI entity and the events it can
@@ -302,26 +279,16 @@ pub trait EventEmitter<E: Any>: 'static {}
 /// A helper trait for auto-implementing certain methods on contexts that
 /// can be used interchangeably.
 pub trait BorrowAppContext {
-    /// Set a global value on the context.
-    fn set_global<T: Global>(&mut self, global: T);
     /// Updates the global state of the given type.
     fn update_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
     where
         G: Global;
-    /// Updates the global state of the given type, creating a default if it didn't exist before.
-    fn update_default_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
-    where
-        G: Global + Default;
 }
 
 impl<C> BorrowAppContext for C
 where
     C: std::borrow::BorrowMut<App>,
 {
-    fn set_global<G: Global>(&mut self, global: G) {
-        self.borrow_mut().set_global(global)
-    }
-
     #[track_caller]
     fn update_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
     where
@@ -331,14 +298,6 @@ where
         let result = f(&mut global, self);
         self.borrow_mut().end_global_lease(global);
         result
-    }
-
-    fn update_default_global<G, R>(&mut self, f: impl FnOnce(&mut G, &mut Self) -> R) -> R
-    where
-        G: Global + Default,
-    {
-        self.borrow_mut().default_global::<G>();
-        self.update_global(f)
     }
 }
 

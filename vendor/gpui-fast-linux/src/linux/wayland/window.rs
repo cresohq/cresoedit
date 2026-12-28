@@ -507,17 +507,6 @@ impl WaylandSurfaceState {
         }
     }
 
-    fn set_exclusive_zone(&self, zone: i32) -> bool {
-        if let WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState { layer_surface, .. }) =
-            self
-        {
-            layer_surface.set_exclusive_zone(zone);
-            true
-        } else {
-            false
-        }
-    }
-
     /// An exclusive edge must be a single edge that the surface is anchored to,
     /// otherwise the compositor raises a fatal `invalid_exclusive_edge` protocol
     /// error. An invalid edge is logged and ignored. Returns whether it applied.
@@ -533,19 +522,6 @@ impl WaylandSurfaceState {
             log::warn!(
                 "ignoring exclusive edge {edge:?}: must be a single edge of the surface anchor {anchor:?}"
             );
-            false
-        }
-    }
-
-    fn set_exclusive_edge(&self, edge: Anchor) -> bool {
-        if let WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState {
-            layer_surface,
-            anchor,
-            ..
-        }) = self
-        {
-            Self::apply_exclusive_edge(layer_surface, *anchor, edge)
-        } else {
             false
         }
     }
@@ -1797,19 +1773,6 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
-    fn inner_window_bounds(&self) -> WindowBounds {
-        let state = self.borrow();
-        if state.fullscreen {
-            WindowBounds::Fullscreen(state.window_bounds)
-        } else if state.maximized {
-            WindowBounds::Maximized(state.window_bounds)
-        } else {
-            let inset = state.inset();
-            drop(state);
-            WindowBounds::Windowed(self.bounds().inset(inset))
-        }
-    }
-
     fn content_size(&self) -> Size<Pixels> {
         self.borrow().bounds.size
     }
@@ -1956,27 +1919,6 @@ impl PlatformWindow for WaylandWindow {
             } else {
                 token.set_surface(&state.surface);
             }
-            token.commit();
-        }
-    }
-
-    fn request_attention(&self) {
-        let state = self.borrow();
-        if state.active {
-            return;
-        }
-        // A token asked for with no press's serial, as `activate` does when there was
-        // none: KWin and Mutter then mark the window as demanding attention instead of
-        // giving it focus. A serial from a recent press could let it take focus away from
-        // where the user is typing.
-        if let (Some(activation), Some(app_id)) = (&state.globals.activation, state.app_id.clone())
-        {
-            let token = activation.get_activation_token(
-                &state.globals.qh,
-                PendingActivation::Window(state.surface.id()),
-            );
-            token.set_app_id(app_id);
-            token.set_surface(&state.surface);
             token.commit();
         }
     }
@@ -2181,10 +2123,6 @@ impl PlatformWindow for WaylandWindow {
         crate::fast::composition::wayland::enable_window_composition(self)
     }
 
-    fn create_native_surface(&self) -> anyhow::Result<Rc<dyn gpui::PlatformSurfaceAttachment>> {
-        crate::fast::composition::wayland::create_native_surface(self)
-    }
-
     fn set_composition_order(
         &self,
         fast_surfaces: &[gpui::PlatformCompositionSurface],
@@ -2248,59 +2186,6 @@ impl PlatformWindow for WaylandWindow {
                 edge.to_xdg(),
             )
         }
-    }
-
-    fn set_exclusive_zone(&self, zone: Pixels) {
-        let state = self.borrow();
-        if state
-            .surface_state
-            .set_exclusive_zone(f32::from(zone) as i32)
-        {
-            // Commit to apply it immediately, otherwise it only takes effect
-            // on the next frame.
-            state.surface.commit();
-        }
-    }
-
-    fn set_exclusive_edge(&self, edge: Anchor) {
-        let state = self.borrow();
-        if state.surface_state.set_exclusive_edge(edge) {
-            // Commit to apply it immediately, otherwise it only takes effect
-            // on the next frame.
-            state.surface.commit();
-        }
-    }
-
-    fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
-        let state = self.borrow();
-        match region {
-            // No region means the whole surface receives input.
-            None => state.surface.set_input_region(None),
-            // A region restricts input to its rectangles. An empty region
-            // receives no input at all.
-            Some(rects) => {
-                let wl_region = state
-                    .globals
-                    .compositor
-                    .create_region(&state.globals.qh, ());
-                for rect in rects {
-                    let rect = rect.map(|pixels| f32::from(pixels) as i32);
-                    wl_region.add(
-                        rect.origin.x,
-                        rect.origin.y,
-                        rect.size.width,
-                        rect.size.height,
-                    );
-                }
-                state.surface.set_input_region(Some(&wl_region));
-                wl_region.destroy();
-            }
-        }
-
-        // Commit so the new input region applies immediately. Otherwise it
-        // waits for the next frame, which could be the very click we want to
-        // allow passing through.
-        state.surface.commit();
     }
 
     fn window_decorations(&self) -> Decorations {
@@ -2368,18 +2253,6 @@ impl PlatformWindow for WaylandWindow {
         self.borrow().renderer.as_ref()?.gpu_specs()
     }
 
-    fn play_system_bell(&self) {
-        let state = self.borrow();
-        let surface = if state.surface_state.toplevel().is_some() {
-            Some(&state.surface)
-        } else {
-            None
-        };
-        if let Some(bell) = state.globals.system_bell.as_ref() {
-            bell.ring(surface);
-        }
-    }
-
     fn a11y_init(&self, callbacks: gpui::A11yCallbacks) {
         let activation_handler = TrivialActivationHandler {
             callback: callbacks.activation,
@@ -2402,10 +2275,6 @@ impl PlatformWindow for WaylandWindow {
         if let Some(adapter) = state.accesskit_adapter.as_mut() {
             adapter.update_if_active(update);
         }
-    }
-
-    fn a11y_update_window_bounds(&self) {
-        // Wayland doesn't expose window position, so this is a no-op
     }
 }
 

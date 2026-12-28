@@ -72,11 +72,6 @@ pub(crate) fn resize(renderer: &mut D3D11Renderer, size: Size<DevicePixels>) {
     }
 }
 
-/// Whether a failed resize is waiting to be retried at the next frame.
-pub fn pending_resize(renderer: &D3D11Renderer) -> bool {
-    renderer.fast_recovery.pending_resize.is_some()
-}
-
 /// Retries a resize that failed; called before drawing a frame.
 pub fn retry_resize(renderer: &mut D3D11Renderer) {
     if let Some(size) = renderer.fast_recovery.pending_resize {

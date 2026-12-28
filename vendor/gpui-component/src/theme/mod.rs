@@ -3,7 +3,6 @@ use gpui::{App, Global, Hsla, IsZero as _, Pixels, SharedString, Window, WindowA
 pub use gpui_base::{
     ColorTokens, RadiusTokens, SemanticThemeTokens, TextStyleToken, TypographyTokens,
 };
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{
     ops::{Deref, DerefMut},
@@ -94,7 +93,7 @@ fn system_scrollbar_mode(auto_hide: bool, is_windows: bool) -> ScrollbarMode {
 ///
 /// Construct with [`Theme::default`] and assign fields; new fields may be
 /// added without a breaking change.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Theme {
     pub colors: ThemeColor,
@@ -561,18 +560,7 @@ impl From<&ThemeColor> for Theme {
 }
 
 #[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    PartialOrd,
-    Eq,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    JsonSchema,
+    Debug, Clone, Copy, Default, PartialEq, PartialOrd, Eq, Ord, Hash, Serialize, Deserialize,
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ThemeMode {

@@ -168,33 +168,6 @@ impl LocalExecutor {
     pub fn timer(&self, duration: Duration) -> Timer {
         Timer::after(self.scheduler.as_ref(), duration)
     }
-
-    pub fn now(&self) -> Instant {
-        self.scheduler.clock().now()
-    }
-
-    /// Spawn a closure on a fresh session pinned to its own [`LocalExecutor`].
-    /// The closure runs on a new OS thread under `PlatformScheduler`, or on
-    /// the test scheduler's loop under `TestScheduler`.
-    ///
-    /// The returned `Task` represents the dedicated work: dropping it cancels
-    /// the dedicated closure, `.await`ing it yields the closure's return
-    /// value, `.detach()`ing it lets the dedicated work run independently of
-    /// the caller.
-    #[track_caller]
-    pub fn spawn_dedicated<F, Fut>(&self, f: F) -> Task<Fut::Output>
-    where
-        F: FnOnce(LocalExecutor) -> Fut + Send + 'static,
-        Fut: Future + 'static,
-        Fut::Output: Send + Sync + 'static,
-    {
-        self.dedicated().spawn(f)
-    }
-
-    /// Returns a builder for dedicated work, which can name the thread it runs on.
-    pub fn dedicated(&self) -> DedicatedBuilder {
-        DedicatedBuilder::new(self.scheduler.clone())
-    }
 }
 
 /// Submits `Send` futures from any thread to a [`LocalExecutor`]'s dispatch destination.
@@ -643,11 +616,6 @@ impl<T> Task<T> {
         )
     }
 
-    /// Creates a Task from an async_task::Task
-    pub fn from_async_task(task: async_task::Task<T, RunnableMeta>) -> Self {
-        Task(TaskState::Spawned(task))
-    }
-
     pub fn is_ready(&self) -> bool {
         match &self.0 {
             TaskState::Ready(_) => true,
@@ -732,22 +700,7 @@ enum FallibleTaskState<T> {
     Rendezvous(RendezvousReceiver<T>),
 }
 
-impl<T> FallibleTask<T> {
-    /// Creates a new fallible task that will resolve with the value.
-    pub fn ready(val: T) -> Self {
-        FallibleTask(FallibleTaskState::Ready(Some(val)))
-    }
-
-    /// Detaching a task runs it to completion in the background.
-    pub fn detach(self) {
-        match self.0 {
-            FallibleTaskState::Ready(_) => {}
-            FallibleTaskState::Spawned(task) => task.detach(),
-            FallibleTaskState::Downcast { inner, .. } => inner.detach(),
-            FallibleTaskState::Rendezvous(receiver) => receiver.detach(),
-        }
-    }
-}
+impl<T> FallibleTask<T> {}
 
 impl<T: 'static> Future for FallibleTask<T> {
     type Output = Option<T>;

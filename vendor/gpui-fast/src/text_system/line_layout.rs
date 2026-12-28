@@ -306,18 +306,6 @@ impl LineLayout {
         self.width
     }
 
-    /// The corresponding Font at the given index
-    pub fn font_id_for_index(&self, index: usize) -> Option<FontId> {
-        for run in &self.runs {
-            for glyph in &run.glyphs {
-                if glyph.index >= index {
-                    return Some(run.font_id);
-                }
-            }
-        }
-        None
-    }
-
     /// Split this layout at a byte index, returning `(prefix, suffix)`.
     ///
     /// - `prefix` contains glyphs for bytes `[0, byte_index)` with original positions.
@@ -516,29 +504,9 @@ impl WrappedLineLayout {
         }
     }
 
-    /// The ascent of a line in this layout
-    pub fn ascent(&self) -> Pixels {
-        self.unwrapped_layout.ascent
-    }
-
-    /// The descent of a line in this layout
-    pub fn descent(&self) -> Pixels {
-        self.unwrapped_layout.descent
-    }
-
     /// The wrap boundaries in this layout
     pub fn wrap_boundaries(&self) -> &[WrapBoundary] {
         &self.wrap_boundaries
-    }
-
-    /// The font size of this layout
-    pub fn font_size(&self) -> Pixels {
-        self.unwrapped_layout.font_size
-    }
-
-    /// The runs in this layout, sans wrapping
-    pub fn runs(&self) -> &[ShapedRun] {
-        &self.unwrapped_layout.runs
     }
 
     /// The index corresponding to a given position in this layout for the given line height.
@@ -550,19 +518,6 @@ impl WrappedLineLayout {
         line_height: Pixels,
     ) -> Result<usize, usize> {
         self._index_for_position(position, line_height, false)
-    }
-
-    /// The closest index to a given position in this layout for the given line height.
-    ///
-    /// Closest means the character boundary closest to the given position.
-    ///
-    /// See also [`LineLayout::closest_index_for_x`].
-    pub fn closest_index_for_position(
-        &self,
-        position: Point<Pixels>,
-        line_height: Pixels,
-    ) -> Result<usize, usize> {
-        self._index_for_position(position, line_height, true)
     }
 
     fn _index_for_position(

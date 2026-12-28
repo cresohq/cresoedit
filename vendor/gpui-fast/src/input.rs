@@ -244,17 +244,6 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
         })
     }
 
-    fn selection_bounds_for_range(
-        &mut self,
-        range_utf16: Range<usize>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Vec<Bounds<Pixels>> {
-        self.view.update(cx, |view, cx| {
-            view.selection_bounds_for_range(range_utf16, self.element_bounds, window, cx)
-        })
-    }
-
     fn character_index_for_point(
         &mut self,
         point: crate::Point<Pixels>,
@@ -263,27 +252,6 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
     ) -> Option<usize> {
         crate::fast::dependencies::query(&self.view, cx, |view, cx| {
             view.character_index_for_point(point, window, cx)
-        })
-    }
-
-    fn set_selected_text_range(
-        &mut self,
-        range_utf16: Range<usize>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.view.update(cx, |view, cx| {
-            view.set_selected_text_range(range_utf16, window, cx)
-        })
-    }
-
-    fn element_bounds(&mut self, _window: &mut Window, _cx: &mut App) -> Option<Bounds<Pixels>> {
-        Some(self.element_bounds)
-    }
-
-    fn text_length_utf16(&mut self, window: &mut Window, cx: &mut App) -> Option<usize> {
-        crate::fast::dependencies::query(&self.view, cx, |view, cx| {
-            view.text_length_utf16(window, cx)
         })
     }
 
@@ -306,16 +274,6 @@ impl<V: EntityInputHandler> InputHandler for ElementInputHandler<V> {
     ) -> TextInputConfiguration {
         crate::fast::dependencies::query(&self.view, cx, |view, cx| {
             view.text_input_configuration(window, cx)
-        })
-    }
-
-    fn text_input_editable_range(
-        &mut self,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Range<usize>> {
-        crate::fast::dependencies::query(&self.view, cx, |view, cx| {
-            view.text_input_editable_range(window, cx)
         })
     }
 }

@@ -428,32 +428,6 @@ impl Platform for TestPlatform {
         ThermalState::Nominal
     }
 
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        let count = self.idle_sleep_prevention_count.clone();
-        let fails = self.idle_sleep_prevention_fails.get();
-        let reason = reason.to_owned();
-        let acquire = move || {
-            if fails {
-                anyhow::bail!("Idle sleep prevention for {reason:?} is set to fail in this test");
-            }
-            count.fetch_add(1, Ordering::SeqCst);
-            Ok(ActivityGuard::new(move || {
-                count.fetch_sub(1, Ordering::SeqCst);
-            }))
-        };
-
-        let delay = self.idle_sleep_prevention_delay.get();
-        if delay.is_zero() {
-            Task::ready(acquire())
-        } else {
-            let delay = self.foreground_executor.background_executor().timer(delay);
-            self.foreground_executor.spawn(async move {
-                delay.await;
-                acquire()
-            })
-        }
-    }
-
     fn run(&self, _on_finish_launching: Box<dyn FnOnce()>) {
         unimplemented!()
     }
@@ -468,18 +442,6 @@ impl Platform for TestPlatform {
 
     fn activate(&self, _ignoring_other_apps: bool) {
         //
-    }
-
-    fn hide(&self) {
-        unimplemented!()
-    }
-
-    fn hide_other_apps(&self) {
-        unimplemented!()
-    }
-
-    fn unhide_other_apps(&self) {
-        unimplemented!()
     }
 
     fn displays(&self) -> Vec<std::rc::Rc<dyn crate::PlatformDisplay>> {
@@ -599,10 +561,6 @@ impl Platform for TestPlatform {
         oneshot::channel().1
     }
 
-    fn can_select_mixed_files_and_dirs(&self) -> bool {
-        true
-    }
-
     fn reveal_path(&self, _path: &std::path::Path) {
         unimplemented!()
     }
@@ -668,8 +626,6 @@ impl Platform for TestPlatform {
 
     fn set_dock_menu(&self, _menu: Vec<crate::MenuItem>, _keymap: &Keymap) {}
 
-    fn add_recent_document(&self, _paths: &Path) {}
-
     fn on_app_menu_action(&self, _callback: Box<dyn FnMut(&dyn crate::Action)>) {}
 
     fn on_will_open_app_menu(&self, _callback: Box<dyn FnMut()>) {}
@@ -704,38 +660,6 @@ impl Platform for TestPlatform {
 
     fn write_to_clipboard(&self, item: ClipboardItem) {
         *self.current_clipboard_item.lock() = Some(item);
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn read_from_primary(&self) -> Option<ClipboardItem> {
-        self.current_primary_item.lock().clone()
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write_to_primary(&self, item: ClipboardItem) {
-        *self.current_primary_item.lock() = Some(item);
-    }
-
-    #[cfg(target_os = "macos")]
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        self.current_find_pasteboard_item.lock().clone()
-    }
-
-    #[cfg(target_os = "macos")]
-    fn write_to_find_pasteboard(&self, item: ClipboardItem) {
-        *self.current_find_pasteboard_item.lock() = Some(item);
-    }
-
-    fn write_credentials(&self, _url: &str, _username: &str, _password: &[u8]) -> Task<Result<()>> {
-        Task::ready(Ok(()))
-    }
-
-    fn read_credentials(&self, _url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        Task::ready(Ok(None))
-    }
-
-    fn delete_credentials(&self, _url: &str) -> Task<Result<()>> {
-        Task::ready(Ok(()))
     }
 
     fn register_url_scheme(&self, _: &str) -> Task<anyhow::Result<()>> {

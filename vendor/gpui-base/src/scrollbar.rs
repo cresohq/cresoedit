@@ -15,7 +15,6 @@ use gpui::{
     Pixels, Point, Position, ScrollEvent, ScrollHandle, Size, Style, TouchDragEvent, TouchPhase,
     UniformListScrollHandle, Window, fill, point, prelude::FluentBuilder, px, relative, size,
 };
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The width of the scrollbar (THUMB_ACTIVE_INSET * 2 + THUMB_ACTIVE_WIDTH)
@@ -44,7 +43,7 @@ fn clamp_thumb_radius(radius: Pixels, bounds: Bounds<Pixels>) -> Pixels {
 }
 
 /// Scrollbar show mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash, Default, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Hash, Default)]
 pub enum ScrollbarMode {
     /// Show scrollbar when scrolling, will fade out after idle.
     #[default]
@@ -871,7 +870,7 @@ impl Scrollbar {
             id: ElementId::CodeLocation(*caller),
             axis: ScrollbarAxis::Both,
             placement: ScrollbarPlacement::default(),
-scroll_handle: Rc::new(scroll_handle.clone()),
+            scroll_handle: Rc::new(scroll_handle.clone()),
             max_fps: 120,
             scroll_size: None,
             viewport_bounds: None,
@@ -2875,10 +2874,7 @@ mod tests {
             div()
                 .relative()
                 .size(px(100.))
-                .child(
-                    Scrollbar::new(&self.handle)
-                        .axis(ScrollbarAxis::Vertical),
-                )
+                .child(Scrollbar::new(&self.handle).axis(ScrollbarAxis::Vertical))
                 .child(
                     div()
                         .absolute()
@@ -2900,10 +2896,7 @@ mod tests {
         let handle = TestHandle::new(size(px(100.), px(500.)));
         let (_, cx) = cx.add_window_view({
             let handle = handle.clone();
-            move |_, _| CoveredHarness {
-                handle,
-                cover,
-            }
+            move |_, _| CoveredHarness { handle, cover }
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
         (cx, handle)
@@ -3420,8 +3413,7 @@ mod tests {
         impl Render for Root {
             fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
                 div().size(px(100.)).child(Probe {
-                    scrollbar: Scrollbar::new(&self.handle)
-                        .axis(ScrollbarAxis::Both),
+                    scrollbar: Scrollbar::new(&self.handle).axis(ScrollbarAxis::Both),
                     thumb: self.thumb.clone(),
                 })
             }

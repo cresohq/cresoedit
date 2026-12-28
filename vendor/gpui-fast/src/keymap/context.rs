@@ -42,17 +42,6 @@ impl KeyContext {
         context
     }
 
-    /// Returns the primary context entry (usually the name of the component)
-    pub fn primary(&self) -> Option<&ContextEntry> {
-        self.0.iter().find(|p| p.value.is_none())
-    }
-
-    /// Returns everything except the primary context entry.
-    pub fn secondary(&self) -> impl Iterator<Item = &ContextEntry> {
-        let primary = self.primary();
-        self.0.iter().filter(move |&p| Some(p) != primary)
-    }
-
     /// Parse a key context from a string.
     /// The key context format is very simple:
     /// - either a single identifier, such as `StatusBar`
@@ -88,16 +77,6 @@ impl KeyContext {
         }
 
         Self::parse_expr(source, context)
-    }
-
-    /// Check if this context is empty.
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// Clear this context.
-    pub fn clear(&mut self) {
-        self.0.clear();
     }
 
     /// Extend this context with another context.

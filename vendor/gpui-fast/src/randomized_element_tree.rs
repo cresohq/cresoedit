@@ -20,7 +20,7 @@ use std::{
 /// Dispatched to no one: the action generated elements register handlers for. Not
 /// registered, so builds with `test-support` don't gain an action namespace.
 #[derive(Clone, Default, PartialEq, crate::Action)]
-#[action(namespace = randomized_element_tree, no_json, no_register)]
+#[action(namespace = randomized_element_tree)]
 pub struct RandomizedElementTreeAction;
 
 /// The initial shape generated for a randomized element tree.
@@ -94,28 +94,6 @@ impl RandomizedElementTreeConfig {
         self
     }
 
-    /// Sets the probability that each entity-backed element shows a looping animation, like
-    /// a spinner, so its entity re-renders on every frame while the window is open.
-    pub fn with_animation_density(mut self, density: f64) -> Self {
-        self.animation_density = normalized_density(density);
-        self
-    }
-
-    /// Gives every element a hover style and a group-hover style keyed to the tree's root.
-    /// Off by default, so workloads that never move the pointer don't pay for them.
-    pub fn with_hover_styles(mut self, hover_styles: bool) -> Self {
-        self.hover_styles = hover_styles;
-        self
-    }
-
-    /// Whether elements paint vector paths. Path tessellation dominates the cost of
-    /// frames that draw them, so turning them off isolates layout and the rest of the
-    /// frame; elements keep the canvas that would have painted them, so layout is the same.
-    pub fn with_paths(mut self, paths: bool) -> Self {
-        self.paths = paths;
-        self
-    }
-
     /// Selects the initial tree topology independently of the RNG seed.
     pub fn with_topology(mut self, topology: RandomizedElementTreeTopology) -> Self {
         self.topology = topology;
@@ -132,11 +110,6 @@ impl RandomizedElementTreeConfig {
     pub fn with_handler_density(mut self, density: f64) -> Self {
         self.handler_density = normalized_density(density);
         self
-    }
-
-    /// Returns the seed used for generation and subsequent random mutations.
-    pub fn seed(&self) -> u64 {
-        self.seed
     }
 
     /// Returns the requested number of initial descendants.
@@ -355,28 +328,6 @@ impl RandomizedElementTreeSnapshot {
             .iter()
             .filter_map(|path| node_at_path(&self.children, path).map(|node| node.id))
             .collect()
-    }
-
-    /// Returns the number of descendants backed by persistent child entities.
-    pub fn entity_count(&self) -> usize {
-        let mut count = 0;
-        let mut stack = self.children.iter().collect::<Vec<_>>();
-        while let Some(node) = stack.pop() {
-            count += usize::from(node.is_entity);
-            stack.extend(node.children.iter());
-        }
-        count
-    }
-
-    /// Returns the number of interaction handlers in the generated tree.
-    pub fn handler_count(&self) -> usize {
-        let mut count = 0;
-        let mut stack = self.children.iter().collect::<Vec<_>>();
-        while let Some(node) = stack.pop() {
-            count += node.features.handler_count();
-            stack.extend(node.children.iter());
-        }
-        count
     }
 
     fn rebuild_element_paths(&mut self) {
@@ -745,17 +696,6 @@ impl RandomizedElementTree {
         self.work_counters.borrow().clone()
     }
 
-    /// Applies one seeded random style or structural mutation.
-    ///
-    /// This does not notify persistent child entities. Entity-aware callers should use
-    /// [`Self::apply_random_mutation`] from an entity update instead.
-    pub fn mutate(&mut self) -> RandomizedElementTreeMutation {
-        let kind = RandomizedElementTreeMutationKind::ALL[self
-            .rng
-            .random_range(0..RandomizedElementTreeMutationKind::ALL.len())];
-        self.apply_mutation_without_notification(kind).mutation
-    }
-
     /// Applies one seeded random mutation and notifies its nearest persistent entity boundary.
     pub fn apply_random_mutation(
         &mut self,
@@ -779,39 +719,6 @@ impl RandomizedElementTree {
         }
         self.notify_owner(applied.owner_entity_id, cx);
         applied.mutation
-    }
-
-    /// Picks a seeded random element, at any depth, or `None` if the tree is empty.
-    pub fn random_element_id(&mut self) -> Option<u64> {
-        let snapshot = self.snapshot.borrow();
-        let path = random_node_path(&snapshot.children, &mut self.rng)?;
-        node_at_path(&snapshot.children, &path).map(|node| node.id)
-    }
-
-    /// Alternates an element's background between two colors without changing the tree's
-    /// shape, notifying its nearest persistent entity boundary. Returns `false` if the
-    /// element is no longer in the tree.
-    pub fn alternate_element_color(&mut self, element_id: u64, cx: &mut Context<Self>) -> bool {
-        let owner = {
-            let mut snapshot = self.snapshot.borrow_mut();
-            let Some(path) = snapshot.paths_by_element_id.get(&element_id).cloned() else {
-                return false;
-            };
-            let owner = nearest_entity_id(&snapshot.children, &path);
-            let Some(node) = node_at_path_mut(&mut snapshot.children, &path) else {
-                return false;
-            };
-            let first = crate::hsla(0., 1., 0.5, 1.);
-            let second = crate::hsla(0.5, 1., 0.5, 1.);
-            node.style.background = if node.style.background == first {
-                second
-            } else {
-                first
-            };
-            owner
-        };
-        self.notify_owner(owner, cx);
-        true
     }
 
     /// Gives every element a new ID, as when a list's items are keyed by data that

@@ -8,8 +8,7 @@ use objc2::{Message, class, msg_send, rc::Retained};
 )]
 use objc2_app_kit::NSFilenamesPboardType;
 use objc2_app_kit::{
-    NSPasteboard, NSPasteboardNameFind, NSPasteboardTypePNG, NSPasteboardTypeString,
-    NSPasteboardTypeTIFF,
+    NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF,
 };
 use objc2_foundation::{NSArray, NSData, NSString};
 use smallvec::SmallVec;
@@ -31,12 +30,6 @@ impl Pasteboard {
     pub(crate) fn general() -> Option<Self> {
         let pasteboard: Option<Retained<NSPasteboard>> =
             unsafe { msg_send![class!(NSPasteboard), generalPasteboard] };
-        pasteboard.map(Self::new)
-    }
-
-    pub(crate) fn find() -> Option<Self> {
-        let pasteboard: Option<Retained<NSPasteboard>> =
-            unsafe { msg_send![class!(NSPasteboard), pasteboardWithName: NSPasteboardNameFind] };
         pasteboard.map(Self::new)
     }
 

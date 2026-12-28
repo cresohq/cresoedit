@@ -6,21 +6,20 @@ use crate::profiler;
 use crate::subscription::SingleSubscriberSet;
 use crate::taffy::TaffyLayoutEngine;
 use crate::{
-    Action, AnyDrag, AnyElement, AnyImageCache, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
+    Action, AnyDrag, AnyElement, AnyTooltip, AnyView, App, AppContext, Arena, Asset,
     AsyncWindowContext, AtlasKey, AtlasTextureId, AtlasTile, AvailableSpace, Background,
     BorderStyle, Bounds, BoxShadow, Capslock, Context, Corners, CursorHideMode, CursorStyle,
     Decorations, DevicePixels, DispatchActionListener, DispatchNodeId, DispatchTree, DisplayId,
-    Edges, Effect, Entity, EntityId, EventEmitter, FileDropEvent, FontId, Global, GlobalElementId,
-    GlyphId, GpuSpecs, Hsla, ImageId, InputHandler, InputPreference, IsZero, KeyBinding,
-    KeyContext, KeyDownEvent, KeyEvent, Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex,
-    Modifiers, ModifiersChangedEvent, MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent,
-    MouseUpEvent, PaintedPath, Path, PathHash, Pixels, PlatformAtlas, PlatformDisplay,
-    PlatformInput, PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, Priority,
-    PromptButton, PromptLevel, Quad, Render, RenderGlyphParams, RenderImage, RenderImageParams,
-    RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR, ScaledPixels, Scene, Shadow,
-    SharedString, Size, SpriteAnimation, SpriteAnimationId, StrikethroughStyle, Style,
-    SubpixelSprite, Subscription, SystemWindowTab, SystemWindowTabController, TabStopMap, Task,
-    TextInputConfiguration, TextInputStateChange, TextRenderingMode, TextStyle,
+    Edges, Effect, Entity, EntityId, EventEmitter, FileDropEvent, FontId, GlobalElementId, GlyphId,
+    Hsla, ImageId, InputHandler, InputPreference, IsZero, KeyBinding, KeyContext, KeyDownEvent,
+    KeyEvent, Keystroke, KeystrokeEvent, LayoutId, LineLayoutIndex, Modifiers,
+    ModifiersChangedEvent, MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent,
+    PaintedPath, Path, PathHash, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
+    PlatformInputHandler, PlatformWindow, Point, PolychromeSprite, PromptButton, PromptLevel, Quad,
+    Render, RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge,
+    SMOOTH_SVG_SCALE_FACTOR, ScaledPixels, Scene, Shadow, SharedString, Size, SpriteAnimation,
+    SpriteAnimationId, StrikethroughStyle, Style, Subscription, SystemWindowTabController,
+    TabStopMap, Task, TextInputConfiguration, TextInputStateChange, TextRenderingMode, TextStyle,
     TextStyleRefinement, ThermalState, TransformationMatrix, Underline, UnderlineStyle,
     WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowControls, WindowDecorations,
     WindowOptions, WindowParams, WindowTextSystem, WindowVisibility, point, prelude::*, px, size,
@@ -80,19 +79,12 @@ use self::a11y::A11y;
 use self::a11y::ROOT_NODE_ID;
 use crate::util::{
     atomic_incr_if_not_zero, ceil_to_device_pixel, floor_to_device_pixel, round_half_toward_zero,
-    round_half_toward_zero_f64, round_stroke_to_device_pixel, round_to_device_pixel,
+    round_stroke_to_device_pixel, round_to_device_pixel,
 };
 pub use prompts::*;
 
 /// Default window size used when no explicit size is provided.
 pub const DEFAULT_WINDOW_SIZE: Size<Pixels> = size(px(1536.), px(1095.));
-
-/// A 6:5 aspect ratio minimum window size to be used for functional,
-/// additional-to-main-Zed windows, like the settings and rules library windows.
-pub const DEFAULT_ADDITIONAL_WINDOW_SIZE: Size<Pixels> = Size {
-    width: Pixels(900.),
-    height: Pixels(750.),
-};
 
 /// Represents the two different phases when dispatching events.
 #[derive(Default, Copy, Clone, Debug, Eq, PartialEq)]
@@ -323,21 +315,7 @@ pub(crate) struct WindowFocusEvent {
     pub(crate) current_focus_path: SmallVec<[FocusId; 8]>,
 }
 
-impl WindowFocusEvent {
-    pub(crate) fn is_focus_in(&self, focus_id: FocusId) -> bool {
-        !self.previous_focus_path.contains(&focus_id) && self.current_focus_path.contains(&focus_id)
-    }
-
-    pub(crate) fn is_focus_out(&self, focus_id: FocusId) -> bool {
-        self.previous_focus_path.contains(&focus_id) && !self.current_focus_path.contains(&focus_id)
-    }
-}
-
-/// This is provided when subscribing for `Context::on_focus_out` events.
-pub struct FocusOutEvent {
-    /// A weak focus handle representing what was blurred.
-    pub blurred: WeakFocusHandle,
-}
+impl WindowFocusEvent {}
 
 slotmap::new_key_type! {
     /// A globally unique identifier for a focusable element.
@@ -1460,16 +1438,6 @@ enum InputModality {
     Touch,
 }
 
-/// What painting a glyph needs from the window.
-pub(crate) struct GlyphPaintState {
-    content_mask: ContentMask<ScaledPixels>,
-    resolved_font: Option<(FontId, Pixels)>,
-    subpixel_rendering: bool,
-    raw_color: Option<Hsla>,
-    color: Hsla,
-    dilation: u8,
-}
-
 /// Subpixel text needs both platform support and an opaque background to blend against.
 fn can_use_subpixel_rendering(platform_window: &dyn PlatformWindow) -> bool {
     platform_window.is_subpixel_rendering_supported()
@@ -1551,7 +1519,6 @@ pub struct Window {
     pub(crate) display_id: Option<DisplayId>,
     pub(crate) display_observers: SingleSubscriberSet<AnyObserver>,
     is_resizable: bool,
-    is_minimizable: bool,
     pub(crate) sprite_atlas: Arc<dyn PlatformAtlas>,
     image_atlas_cache: WindowImageAtlasCache,
     last_atlas_scale_factor: f32,
@@ -1590,7 +1557,6 @@ pub struct Window {
     /// input session can restart the IME connection).
     last_text_input_configuration: Option<TextInputConfiguration>,
     focused_text_input: Option<FocusId>,
-    pub(crate) image_cache_stack: Vec<AnyImageCache>,
     pub(crate) rendered_frame: Frame,
     pub(crate) next_frame: Frame,
     next_hitbox_id: HitboxId,
@@ -2755,7 +2721,6 @@ impl Window {
             display_id,
             display_observers: SingleSubscriberSet::new(),
             is_resizable,
-            is_minimizable,
             sprite_atlas,
             image_atlas_cache: WindowImageAtlasCache::new(MAX_INACTIVE_IMAGE_ATLAS_BYTES),
             last_atlas_scale_factor: scale_factor,
@@ -2785,8 +2750,8 @@ impl Window {
             requested_autoscroll: None,
             last_text_input_configuration: None,
             focused_text_input: None,
-            rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
-            next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
+            rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone())),
+            next_frame: Frame::new(DispatchTree::new(cx.keymap.clone())),
             next_frame_callbacks,
             next_hitbox_id: HitboxId(0),
             native_views: Vec::new(),
@@ -2832,7 +2797,6 @@ impl Window {
             pending_input_observers: SingleSubscriberSet::new(),
             prompt: None,
             client_inset: None,
-            image_cache_stack: Vec::new(),
             captured_hitbox: None,
             #[cfg(feature = "profiler")]
             debug_frame_overlay: crate::debug_overlay::DebugFrameOverlay::new(),
@@ -3020,18 +2984,6 @@ impl Window {
             }))
     }
 
-    /// Registers a callback to be invoked when the window button layout changes.
-    pub fn observe_button_layout_changed(
-        &self,
-        mut callback: impl FnMut(&mut Window, &mut App) + 'static,
-    ) -> Subscription {
-        self.button_layout_observers
-            .insert(Box::new(move |window, cx| {
-                callback(window, cx);
-                true
-            }))
-    }
-
     /// Replaces the root entity of the window with a new one.
     pub fn replace_root<E>(
         &mut self,
@@ -3210,44 +3162,11 @@ impl Window {
         self.platform_window.is_maximized()
     }
 
-    /// request a certain window decoration (Wayland)
-    pub fn request_decorations(&self, decorations: WindowDecorations) {
-        self.platform_window.request_decorations(decorations);
-    }
-
-    /// Set the exclusive zone for a layer-shell surface: how much screen space it
-    /// reserves so other surfaces avoid occluding it (e.g. a panel reserving space).
-    /// Positive values reserve that distance from the anchored edge, 0 lets the
-    /// surface be moved out of others' exclusive zones, and -1 ignores reserved
-    /// space and may extend under other surfaces. (Wayland layer-shell windows only)
-    pub fn set_exclusive_zone(&self, zone: Pixels) {
-        self.platform_window.set_exclusive_zone(zone);
-    }
-
-    /// Set which anchored edge a layer-shell surface's exclusive zone applies to.
-    /// This is only needed to disambiguate a corner-anchored surface; otherwise the
-    /// edge is deduced from the anchor. The edge must be a single edge the surface
-    /// is anchored to, or it is ignored. (Wayland layer-shell windows only)
-    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
-    pub fn set_exclusive_edge(&self, edge: crate::layer_shell::Anchor) {
-        self.platform_window.set_exclusive_edge(edge);
-    }
-
     /// Start an interactive window resize operation if this window is resizable.
     pub fn start_window_resize(&self, edge: ResizeEdge) {
         if self.is_resizable {
             self.platform_window.start_window_resize(edge);
         }
-    }
-
-    /// Linux (wayland) only: Set the window's input region, the area that receives pointer
-    /// and touch input. Events outside it pass through to whatever is below the window.
-    ///
-    /// - `Some(rects)` restricts input to the union of `rects`, in window coordinates.
-    /// - `Some(&[])` is an empty region, so the window receives no pointer or touch input.
-    /// - `None` resets the region to the default, so the whole window receives input again.
-    pub fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
-        self.platform_window.set_input_region(region);
     }
 
     /// Return the `WindowBounds` to indicate that how a window should be opened
@@ -3258,23 +3177,6 @@ impl Window {
 
     pub(crate) fn display_id(&self) -> Option<DisplayId> {
         self.display_id
-    }
-
-    /// Return the `WindowBounds` excluding insets (Wayland and X11)
-    pub fn inner_window_bounds(&self) -> WindowBounds {
-        self.platform_window.inner_window_bounds()
-    }
-
-    /// Encode the window's native restorable state into an opaque blob.
-    /// Returns `None` on platforms without native state restoration or if encoding fails.
-    pub fn native_window_state(&self) -> Option<Vec<u8>> {
-        self.platform_window.native_window_state()
-    }
-
-    /// Restore the window's native state from a blob previously produced
-    /// by [`Window::native_window_state`]. A no-op on platforms without native state restoration.
-    pub fn restore_native_window_state(&self, state: &[u8]) {
-        self.platform_window.restore_native_window_state(state);
     }
 
     /// Dispatch the given action on the currently focused element.
@@ -3343,35 +3245,6 @@ impl Window {
         cx.defer(move |cx| {
             handle.update(cx, |_, window, cx| f(window, cx)).ok();
         });
-    }
-
-    /// Subscribe to events emitted by a entity.
-    /// The entity to which you're subscribing must implement the [`EventEmitter`] trait.
-    /// The callback will be invoked a handle to the emitting entity, the event, and a window context for the current window.
-    pub fn observe<T: 'static>(
-        &mut self,
-        observed: &Entity<T>,
-        cx: &mut App,
-        mut on_notify: impl FnMut(Entity<T>, &mut Window, &mut App) + 'static,
-    ) -> Subscription {
-        let entity_id = observed.entity_id();
-        let observed = observed.downgrade();
-        let window_handle = self.handle;
-        cx.new_observer(
-            entity_id,
-            Box::new(move |cx| {
-                window_handle
-                    .update(cx, |_, window, cx| {
-                        if let Some(handle) = observed.upgrade() {
-                            on_notify(handle, window, cx);
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                    .unwrap_or(false)
-            }),
-        )
     }
 
     /// Subscribe to events emitted by a entity.
@@ -3495,27 +3368,6 @@ impl Window {
     {
         let handle = self.handle;
         cx.spawn(async move |app| {
-            let mut async_window_cx = AsyncWindowContext::new_context(app.clone(), handle);
-            f(&mut async_window_cx).await
-        })
-    }
-
-    /// Spawn the future returned by the given closure on the application thread
-    /// pool, with the given priority. The closure is provided a handle to the
-    /// current window and an `AsyncWindowContext` for use within your future.
-    #[track_caller]
-    pub fn spawn_with_priority<AsyncFn, R>(
-        &self,
-        priority: Priority,
-        cx: &App,
-        f: AsyncFn,
-    ) -> Task<R>
-    where
-        R: 'static,
-        AsyncFn: AsyncFnOnce(&mut AsyncWindowContext) -> R + 'static,
-    {
-        let handle = self.handle;
-        cx.spawn_with_priority(priority, async move |app| {
             let mut async_window_cx = AsyncWindowContext::new_context(app.clone(), handle);
             f(&mut async_window_cx).await
         })
@@ -3656,13 +3508,6 @@ impl Window {
         self.platform_window.is_fullscreen()
     }
 
-    /// Returns whether the window is currently in simple (borderless) fullscreen,
-    /// where it covers the entire screen including the menu bar and notch area.
-    /// Always `false` on platforms other than macOS.
-    pub fn is_simple_fullscreen(&self) -> bool {
-        self.platform_window.is_simple_fullscreen()
-    }
-
     pub(crate) fn appearance_changed(&mut self, cx: &mut App) {
         self.appearance = self.platform_window.appearance();
 
@@ -3764,11 +3609,6 @@ impl Window {
         self.is_resizable
     }
 
-    /// Returns whether this window is minimizable.
-    pub fn is_minimizable(&self) -> bool {
-        self.is_minimizable
-    }
-
     /// Returns the controls supported by the platform.
     pub fn window_controls(&self) -> WindowControls {
         self.platform_window.window_controls()
@@ -3778,69 +3618,6 @@ impl Window {
     pub fn set_window_title(&mut self, title: &str) {
         self.platform_window.set_title(title);
         self.a11y.set_window_title(title.to_string());
-    }
-
-    /// Sets the position of the macOS traffic light buttons.
-    #[cfg(target_os = "macos")]
-    pub fn set_traffic_light_position(&self, position: Point<Pixels>) {
-        self.platform_window.set_traffic_light_position(position);
-    }
-
-    /// Shows or hides the native macOS titlebar, including the traffic light buttons.
-    #[cfg(target_os = "macos")]
-    pub fn set_native_titlebar_visibility(&self, visible: bool) {
-        self.platform_window.set_native_titlebar_visibility(visible);
-    }
-
-    /// Sets the application identifier.
-    pub fn set_app_id(&mut self, app_id: &str) {
-        self.platform_window.set_app_id(app_id);
-    }
-
-    /// Sets the window background appearance.
-    ///
-    /// Text is drawn with the rendering mode chosen for the appearance at the start of the frame,
-    /// so a change made while painting applies to text from the next frame.
-    pub fn set_background_appearance(&self, background_appearance: WindowBackgroundAppearance) {
-        self.platform_window
-            .set_background_appearance(background_appearance);
-    }
-
-    /// Mark the window as dirty at the platform level.
-    pub fn set_window_edited(&mut self, edited: bool) {
-        self.platform_window.set_edited(edited);
-    }
-
-    /// Set the path of the file this window represents.
-    /// On macOS, this sets the window's accessibility document property (AXDocument).
-    pub fn set_document_path(&self, path: Option<&std::path::Path>) {
-        self.platform_window.set_document_path(path);
-    }
-
-    /// Returns whether `preview_file` can show a preview in this window.
-    pub fn can_preview_files(&self) -> bool {
-        self.platform_window.can_preview_files()
-    }
-
-    /// Shows the platform's preview of a local file. Does nothing on platforms without one.
-    /// Previewing the same file again closes the preview, and so do single-keystroke
-    /// bindings for `toggle_action` while the preview has focus.
-    /// On macOS, calls made during a key repeat are ignored, so holding the shortcut
-    /// doesn't reopen the preview it just closed.
-    pub fn preview_file(&self, path: &std::path::Path, toggle_action: &dyn Action) {
-        // `Window::bindings_for_action` uses the stack from building the frame, which is
-        // empty in an action handler, so look up the focused element's contexts instead.
-        let dismiss_keystrokes = self
-            .rendered_frame
-            .dispatch_tree
-            .bindings_for_action(toggle_action, &self.context_stack())
-            .into_iter()
-            .filter_map(|binding| match binding.keystrokes() {
-                [keystroke] => Some(keystroke.clone()),
-                _ => None,
-            })
-            .collect();
-        self.platform_window.preview_file(path, dismiss_keystrokes);
     }
 
     /// Determine the display on which the window is visible.
@@ -3948,19 +3725,6 @@ impl Window {
     #[inline]
     pub fn pixel_snap(&self, value: Pixels) -> Pixels {
         px(round_to_device_pixel(value.0, self.scale_factor()) / self.scale_factor())
-    }
-
-    /// f64 variant of [`Self::pixel_snap`].
-    #[inline]
-    pub fn pixel_snap_f64(&self, value: f64) -> f64 {
-        let scale_factor = f64::from(self.scale_factor());
-        round_half_toward_zero_f64(value * scale_factor) / scale_factor
-    }
-
-    /// Snaps a bounds' origin and size to the nearest device pixel.
-    #[inline]
-    pub fn pixel_snap_bounds(&self, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
-        bounds.map(|c| self.pixel_snap(c))
     }
 
     /// Snaps a point's coordinates to the nearest device pixel.
@@ -4225,11 +3989,6 @@ impl Window {
     /// Releases any active pointer capture.
     pub fn release_pointer(&mut self) {
         self.captured_hitbox = None;
-    }
-
-    /// Returns the hitbox that has captured the pointer, if any.
-    pub fn captured_hitbox(&self) -> Option<HitboxId> {
-        self.captured_hitbox
     }
 
     /// Captures the current long press for the given entity.
@@ -4534,34 +4293,6 @@ impl Window {
     #[cfg(feature = "profiler")]
     pub fn frame_duration_snapshot(&self) -> profiler::FrameDurationSnapshot {
         self.window_profiler.frame_duration_snapshot()
-    }
-
-    /// Returns the current mode of the debug frame overlay.
-    #[cfg(feature = "profiler")]
-    pub fn debug_frame_overlay_mode(&self) -> DebugFrameOverlayMode {
-        self.debug_frame_overlay.mode()
-    }
-
-    /// Sets the mode of the debug frame overlay and schedules a redraw.
-    #[cfg(feature = "profiler")]
-    pub fn set_debug_frame_overlay_mode(&mut self, mode: DebugFrameOverlayMode) {
-        self.debug_frame_overlay.set_mode(mode);
-        self.refresh();
-    }
-
-    /// Advances the debug frame overlay through its hidden, frame-time-only,
-    /// and detailed modes.
-    #[cfg(feature = "profiler")]
-    pub fn cycle_debug_frame_overlay_mode(&mut self) {
-        self.set_debug_frame_overlay_mode(self.debug_frame_overlay.mode().next());
-    }
-
-    /// Clears the debug frame overlay's frame-time statistics, except for the
-    /// total frame count, and schedules a redraw.
-    #[cfg(feature = "profiler")]
-    pub fn reset_debug_frame_overlay_stats(&mut self) {
-        self.debug_frame_overlay.reset_stats();
-        self.refresh();
     }
 
     fn draw_roots(&mut self, cx: &mut App) {
@@ -5245,19 +4976,6 @@ impl Window {
             })
     }
 
-    /// Provide elements in the called function with a new namespace in which their identifiers must be unique.
-    /// This can be used within a custom element to distinguish multiple sets of child elements.
-    pub fn with_element_namespace<R>(
-        &mut self,
-        element_id: impl Into<ElementId>,
-        f: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        self.element_id_stack.push(element_id.into());
-        let result = f(self);
-        self.element_id_stack.pop();
-        result
-    }
-
     /// Use a piece of state that exists as long this element is being rendered in consecutive frames.
     pub fn use_keyed_state<S: 'static>(
         &mut self,
@@ -5786,118 +5504,7 @@ impl Window {
         });
     }
 
-    /// Paints a monochrome (non-emoji) glyph into the scene for the next frame at the current z-index.
-    ///
-    /// The y component of the origin is the baseline of the glyph.
-    /// You should generally prefer to use the [`ShapedLine::paint`](crate::ShapedLine::paint) or
-    /// [`WrappedLine::paint`](crate::WrappedLine::paint) methods in the [`TextSystem`](crate::TextSystem).
-    /// This method is only useful if you need to paint a single glyph that has already been shaped.
-    ///
-    /// This method should only be called as part of the paint phase of element drawing.
-    pub fn paint_glyph(
-        &mut self,
-        origin: Point<Pixels>,
-        font_id: FontId,
-        glyph_id: GlyphId,
-        font_size: Pixels,
-        color: Hsla,
-    ) -> Result<()> {
-        self.invalidator.debug_assert_paint();
-
-        let mut state = self.glyph_paint_state();
-        self.paint_glyph_with_state(&mut state, origin, font_id, glyph_id, font_size, color)
-    }
-
-    /// Captures what painting glyphs needs from the window, so that painting a line computes
-    /// it once rather than for every glyph.
-    pub(crate) fn glyph_paint_state(&self) -> GlyphPaintState {
-        GlyphPaintState {
-            content_mask: self.snapped_content_mask(),
-            resolved_font: None,
-            subpixel_rendering: false,
-            raw_color: None,
-            color: Hsla::default(),
-            dilation: 0,
-        }
-    }
-
-    pub(crate) fn paint_glyph_with_state(
-        &mut self,
-        state: &mut GlyphPaintState,
-        origin: Point<Pixels>,
-        font_id: FontId,
-        glyph_id: GlyphId,
-        font_size: Pixels,
-        color: Hsla,
-    ) -> Result<()> {
-        if state.resolved_font != Some((font_id, font_size)) {
-            state.resolved_font = Some((font_id, font_size));
-            state.subpixel_rendering = self.can_use_subpixel_rendering
-                && match self.text_rendering_mode.get() {
-                    TextRenderingMode::PlatformDefault => self
-                        .text_system()
-                        .recommended_rendering_mode(font_id, font_size),
-                    mode @ (TextRenderingMode::Subpixel | TextRenderingMode::Grayscale) => mode,
-                } == TextRenderingMode::Subpixel;
-        }
-        if state.raw_color != Some(color) {
-            state.raw_color = Some(color);
-            state.dilation = self.text_system().glyph_dilation_for_color(color);
-            state.color = color.opacity(self.element_opacity);
-        }
-        let scale_factor = self.scale_factor;
-        let glyph_origin = origin.scale(scale_factor);
-
-        let (integer_origin, subpixel_variant) = crate::fast::glyphs::quantize_origin(glyph_origin);
-        let fast_subpixel_rendering =
-            state.subpixel_rendering && !crate::fast::glyph_transform::is_transformed(self);
-        let params = RenderGlyphParams {
-            font_id,
-            glyph_id,
-            font_size,
-            subpixel_variant,
-            scale_factor,
-            is_emoji: false,
-            subpixel_rendering: fast_subpixel_rendering,
-            dilation: state.dilation,
-        };
-
-        let (raster_bounds, tile) =
-            self.glyph_cache
-                .resolve_glyph(params, &self.text_system, &self.sprite_atlas)?;
-        if let Some(tile) = tile {
-            let bounds = Bounds {
-                origin: integer_origin + raster_bounds.origin.map(Into::into),
-                size: tile.bounds.size.map(Into::into),
-            };
-
-            if fast_subpixel_rendering {
-                self.next_frame.scene.insert_primitive(SubpixelSprite {
-                    order: 0,
-                    pad: 0,
-                    bounds,
-                    content_mask: state.content_mask,
-                    color: state.color,
-                    tile,
-                    transformation: crate::fast::glyph_transform::current(self),
-                });
-            } else {
-                self.next_frame.scene.insert_primitive(MonochromeSprite {
-                    order: 0,
-                    animation: SpriteAnimationId::NONE,
-                    bounds,
-                    content_mask: state.content_mask,
-                    color: state.color,
-                    tile,
-                    transformation: crate::fast::glyph_transform::current(self),
-                });
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether a glyph of this font and size is painted with subpixel rendering, by upstream's
-    /// rule in [`Self::paint_glyph_with_state`], for `fast::glyphs`, which paints without its state.
+    /// Whether a glyph of this font and size is painted with subpixel rendering.
     pub(crate) fn should_use_subpixel_rendering(&self, font_id: FontId, font_size: Pixels) -> bool {
         self.can_use_subpixel_rendering
             && match self.text_rendering_mode.get() {
@@ -5925,18 +5532,6 @@ impl Window {
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
-        let state = self.glyph_paint_state();
-        self.paint_emoji_with_state(&state, origin, font_id, glyph_id, font_size)
-    }
-
-    pub(crate) fn paint_emoji_with_state(
-        &mut self,
-        state: &GlyphPaintState,
-        origin: Point<Pixels>,
-        font_id: FontId,
-        glyph_id: GlyphId,
-        font_size: Pixels,
-    ) -> Result<()> {
         let scale_factor = self.scale_factor;
         let glyph_origin = origin.scale(scale_factor);
         let integer_origin = crate::fast::glyphs::quantize_emoji_origin(glyph_origin);
@@ -5966,7 +5561,7 @@ impl Window {
                 grayscale: false.into(),
                 bounds,
                 corner_radii: Default::default(),
-                content_mask: state.content_mask,
+                content_mask: self.snapped_content_mask(),
                 tile,
                 opacity: self.element_opacity,
             });
@@ -6507,21 +6102,6 @@ impl Window {
         result
     }
 
-    /// Executes the provided function with the specified image cache.
-    pub fn with_image_cache<F, R>(&mut self, image_cache: Option<AnyImageCache>, f: F) -> R
-    where
-        F: FnOnce(&mut Self) -> R,
-    {
-        if let Some(image_cache) = image_cache {
-            self.image_cache_stack.push(image_cache);
-            let result = f(self);
-            self.image_cache_stack.pop();
-            result
-        } else {
-            f(self)
-        }
-    }
-
     /// Sets an input handler, such as [`ElementInputHandler`][element_input_handler], which interfaces with the
     /// platform to receive textual input with proper integration with concerns such
     /// as IME interactions. This handler will be active for the upcoming frame until the following frame is
@@ -6650,55 +6230,6 @@ impl Window {
         ));
     }
 
-    /// Register a listener to be called when the given focus handle or one of its descendants receives focus.
-    /// This does not fire if the given focus handle - or one of its descendants - was previously focused.
-    /// Returns a subscription and persists until the subscription is dropped.
-    pub fn on_focus_in(
-        &mut self,
-        handle: &FocusHandle,
-        cx: &mut App,
-        mut listener: impl FnMut(&mut Window, &mut App) + 'static,
-    ) -> Subscription {
-        let focus_id = handle.id;
-        let (subscription, activate) =
-            self.new_focus_listener(Box::new(move |event, window, cx| {
-                if event.is_focus_in(focus_id) {
-                    listener(window, cx);
-                }
-                true
-            }));
-        cx.defer(move |_| activate());
-        subscription
-    }
-
-    /// Register a listener to be called when the given focus handle or one of its descendants loses focus.
-    /// Returns a subscription and persists until the subscription is dropped.
-    pub fn on_focus_out(
-        &mut self,
-        handle: &FocusHandle,
-        cx: &mut App,
-        mut listener: impl FnMut(FocusOutEvent, &mut Window, &mut App) + 'static,
-    ) -> Subscription {
-        let focus_id = handle.id;
-        let (subscription, activate) =
-            self.new_focus_listener(Box::new(move |event, window, cx| {
-                if let Some(blurred_id) = event.previous_focus_path.last().copied()
-                    && event.is_focus_out(focus_id)
-                {
-                    let event = FocusOutEvent {
-                        blurred: WeakFocusHandle {
-                            id: blurred_id,
-                            handles: Arc::downgrade(&cx.focus_handles),
-                        },
-                    };
-                    listener(event, window, cx)
-                }
-                true
-            }));
-        cx.defer(move |_| activate());
-        subscription
-    }
-
     fn reset_cursor_style(&self, cx: &mut App) {
         // Set the cursor only if we're the active window.
         if self.is_window_hovered() {
@@ -6736,21 +6267,6 @@ impl Window {
         }
 
         false
-    }
-
-    /// Return a key binding string for an action, to display in the UI. Uses the highest precedence
-    /// binding for the action (last binding added to the keymap).
-    pub fn keystroke_text_for(&self, action: &dyn Action, cx: &App) -> String {
-        self.highest_precedence_binding_for_action(action)
-            .map(|binding| {
-                binding
-                    .keystrokes()
-                    .iter()
-                    .map(|keystroke| keystroke.display(cx.platform_info().os).to_string())
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .unwrap_or_else(|| action.name().to_string())
     }
 
     /// Dispatch a mouse, keyboard, or touch event on the window.
@@ -6997,20 +6513,6 @@ impl Window {
         {
             self.refresh();
         }
-    }
-
-    /// Whether recognized touch pans may use the platform's predicted touch
-    /// positions ([`TouchEvent::predicted_position`]) to compensate for input
-    /// latency. Defaults to true.
-    pub fn touch_prediction_enabled(&self) -> bool {
-        self.touch_prediction_enabled
-    }
-
-    /// Sets whether recognized touch pans may use the platform's predicted
-    /// touch positions. Disabling drops [`TouchEvent::predicted_position`]
-    /// before gesture recognition, so pans track only raw touch positions.
-    pub fn set_touch_prediction_enabled(&mut self, enabled: bool) {
-        self.touch_prediction_enabled = enabled;
     }
 
     /// Runs the portable gesture recognizer over a raw touch event and
@@ -7821,34 +7323,9 @@ impl Window {
         }
     }
 
-    /// Register the given handler to be invoked whenever the global of the given type
-    /// is updated.
-    pub fn observe_global<G: Global>(
-        &mut self,
-        cx: &mut App,
-        f: impl Fn(&mut Window, &mut App) + 'static,
-    ) -> Subscription {
-        let window_handle = self.handle;
-        let subscription = crate::fast::observers::observe_global(
-            cx,
-            TypeId::of::<G>(),
-            Box::new(move |cx| {
-                window_handle
-                    .update(cx, |_, window, cx| f(window, cx))
-                    .is_ok()
-            }),
-        );
-        subscription
-    }
-
     /// Focus the current window and bring it to the foreground at the platform level.
     pub fn activate_window(&self) {
         self.platform_window.activate();
-    }
-
-    /// Requests that the operating system draw attention to this window.
-    pub fn request_attention(&self) {
-        self.platform_window.request_attention();
     }
 
     /// Minimize the current window at the platform level.
@@ -7859,14 +7336,6 @@ impl Window {
     /// Toggle full screen status on the current window at the platform level.
     pub fn toggle_fullscreen(&self) {
         self.platform_window.toggle_fullscreen();
-    }
-
-    /// Toggle simple (borderless) fullscreen, where the window covers the entire
-    /// screen including the menu bar and, on notched displays, the area around the
-    /// notch. Unlike [`Window::toggle_fullscreen`], this does not move the window
-    /// into its own Mission Control space. Only has an effect on macOS.
-    pub fn toggle_simple_fullscreen(&self) {
-        self.platform_window.toggle_simple_fullscreen();
     }
 
     /// Updates the IME panel position suggestions for languages like japanese, chinese.
@@ -7957,31 +7426,8 @@ impl Window {
             .collect()
     }
 
-    /// Returns all available actions for the focused element.
-    pub fn available_actions(&self, cx: &App) -> Vec<Box<dyn Action>> {
-        let node_id = self.focus_node_id_in_rendered_frame(self.focus);
-        let mut actions = self.rendered_frame.dispatch_tree.available_actions(node_id);
-        for action_type in cx.global_action_listeners.keys() {
-            if let Err(ix) = actions.binary_search_by_key(action_type, |a| a.as_any().type_id()) {
-                let action = cx.actions.build_action_type(action_type).ok();
-                if let Some(action) = action {
-                    actions.insert(ix, action);
-                }
-            }
-        }
-        actions
-    }
-
-    /// Returns key bindings that invoke an action on the currently focused element. Bindings are
-    /// returned in the order they were added. For display, the last binding should take precedence.
-    pub fn bindings_for_action(&self, action: &dyn Action) -> Vec<KeyBinding> {
-        self.rendered_frame
-            .dispatch_tree
-            .bindings_for_action(action, &self.rendered_frame.dispatch_tree.context_stack)
-    }
-
     /// Returns the highest precedence key binding that invokes an action on the currently focused
-    /// element. This is more efficient than getting the last result of `bindings_for_action`.
+    /// element.
     pub fn highest_precedence_binding_for_action(&self, action: &dyn Action) -> Option<KeyBinding> {
         self.rendered_frame
             .dispatch_tree
@@ -7989,16 +7435,6 @@ impl Window {
                 action,
                 &self.rendered_frame.dispatch_tree.context_stack,
             )
-    }
-
-    /// Returns the key bindings for an action in a context.
-    pub fn bindings_for_action_in_context(
-        &self,
-        action: &dyn Action,
-        context: KeyContext,
-    ) -> Vec<KeyBinding> {
-        let dispatch_tree = &self.rendered_frame.dispatch_tree;
-        dispatch_tree.bindings_for_action(action, &[context])
     }
 
     /// Returns the highest precedence key binding for an action in a context. This is more
@@ -8012,21 +7448,6 @@ impl Window {
         dispatch_tree.highest_precedence_binding_for_action(action, &[context])
     }
 
-    /// Returns any bindings that would invoke an action on the given focus handle if it were
-    /// focused. Bindings are returned in the order they were added. For display, the last binding
-    /// should take precedence.
-    pub fn bindings_for_action_in(
-        &self,
-        action: &dyn Action,
-        focus_handle: &FocusHandle,
-    ) -> Vec<KeyBinding> {
-        let dispatch_tree = &self.rendered_frame.dispatch_tree;
-        let Some(context_stack) = self.context_stack_for_focus_handle(focus_handle) else {
-            return vec![];
-        };
-        dispatch_tree.bindings_for_action(action, &context_stack)
-    }
-
     /// Returns the highest precedence key binding that would invoke an action on the given focus
     /// handle if it were focused. This is more efficient than getting the last result of
     /// `bindings_for_action_in`.
@@ -8038,13 +7459,6 @@ impl Window {
         let dispatch_tree = &self.rendered_frame.dispatch_tree;
         let context_stack = self.context_stack_for_focus_handle(focus_handle)?;
         dispatch_tree.highest_precedence_binding_for_action(action, &context_stack)
-    }
-
-    /// Find the bindings that can follow the current input sequence for the current context stack.
-    pub fn possible_bindings_for_input(&self, input: &[Keystroke]) -> Vec<KeyBinding> {
-        self.rendered_frame
-            .dispatch_tree
-            .possible_next_bindings_for_input(input, &self.context_stack())
     }
 
     fn context_stack_for_focus_handle(
@@ -8070,18 +7484,6 @@ impl Window {
         let view = view.downgrade();
         move |e: &E, window: &mut Window, cx: &mut App| {
             view.update(cx, |view, cx| f(view, e, window, cx)).ok();
-        }
-    }
-
-    /// Returns a generic handler that invokes the given handler with the view and context associated with the given view handle.
-    pub fn handler_for<E: 'static, Callback: Fn(&mut E, &mut Window, &mut Context<E>) + 'static>(
-        &self,
-        entity: &Entity<E>,
-        f: Callback,
-    ) -> impl Fn(&mut Window, &mut App) + 'static {
-        let entity = entity.downgrade();
-        move |window: &mut Window, cx: &mut App| {
-            entity.update(cx, |entity, cx| f(entity, window, cx)).ok();
         }
     }
 
@@ -8116,101 +7518,6 @@ impl Window {
         self.next_frame
             .dispatch_tree
             .on_action(action_type, Rc::new(listener));
-    }
-
-    /// Register a capturing action listener on this node for the next frame if the condition is true.
-    /// The type of action is determined by the first parameter of the given listener. When the next
-    /// frame is rendered the listener will be cleared.
-    ///
-    /// This is a fairly low-level method, so prefer using action handlers on elements unless you have
-    /// a specific need to register a listener yourself.
-    ///
-    /// This method should only be called as part of the paint phase of element drawing.
-    pub fn on_action_when(
-        &mut self,
-        condition: bool,
-        action_type: TypeId,
-        listener: impl Fn(&dyn Any, DispatchPhase, &mut Window, &mut App) + 'static,
-    ) {
-        self.invalidator.debug_assert_paint();
-
-        if condition {
-            self.next_frame
-                .dispatch_tree
-                .on_action(action_type, Rc::new(listener));
-        }
-    }
-
-    /// Read information about the GPU backing this window.
-    /// Currently returns None on Mac and Windows.
-    pub fn gpu_specs(&self) -> Option<GpuSpecs> {
-        self.platform_window.gpu_specs()
-    }
-
-    /// Perform titlebar double-click action.
-    /// This is macOS specific.
-    pub fn titlebar_double_click(&self) {
-        self.platform_window
-            .titlebar_double_click(self.is_resizable, self.is_minimizable);
-    }
-
-    /// Gets the window's title at the platform level.
-    /// This is macOS specific.
-    pub fn window_title(&self) -> String {
-        self.platform_window.get_title()
-    }
-
-    /// Returns a list of all tabbed windows and their titles.
-    /// This is macOS specific.
-    pub fn tabbed_windows(&self) -> Option<Vec<SystemWindowTab>> {
-        self.platform_window.tabbed_windows()
-    }
-
-    /// Returns the tab bar visibility.
-    /// This is macOS specific.
-    pub fn tab_bar_visible(&self) -> bool {
-        self.platform_window.tab_bar_visible()
-    }
-
-    /// Merges all open windows into a single tabbed window.
-    /// This is macOS specific.
-    pub fn merge_all_windows(&self) {
-        self.platform_window.merge_all_windows()
-    }
-
-    /// Moves the tab to a new containing window.
-    /// This is macOS specific.
-    pub fn move_tab_to_new_window(&self) {
-        self.platform_window.move_tab_to_new_window()
-    }
-
-    /// Shows or hides the window tab overview.
-    /// This is macOS specific.
-    pub fn toggle_window_tab_overview(&self) {
-        self.platform_window.toggle_window_tab_overview()
-    }
-
-    /// Sets the tabbing identifier for the window.
-    /// This is macOS specific.
-    pub fn set_tabbing_identifier(&self, tabbing_identifier: Option<String>) {
-        self.platform_window
-            .set_tabbing_identifier(tabbing_identifier)
-    }
-
-    /// Request the OS to play an alert sound. On some platforms this is associated
-    /// with the window, for others it's just a simple global function call.
-    pub fn play_system_bell(&self) {
-        self.platform_window.play_system_bell()
-    }
-
-    /// Returns whether accessibility support is enabled for this window.
-    ///
-    /// This is false when the app was created with [`crate::Application::new_inaccessible`].
-    /// Unlike [`Self::is_a11y_active`], this does not depend on whether assistive
-    /// technology is currently connected, so it can be used to gate subscriptions
-    /// that are only needed for accessibility.
-    pub fn is_a11y_enabled(&self) -> bool {
-        self.a11y.is_enabled()
     }
 
     /// Returns whether accessibility features are active for this frame,
@@ -8491,15 +7798,6 @@ impl<V: 'static + Render> WindowHandle<V> {
     {
         cx.read_window(self, |root_view, _cx| root_view)
     }
-
-    /// Check if this window is 'active'.
-    ///
-    /// Will return `None` if the window is closed or currently
-    /// borrowed.
-    pub fn is_active(&self, cx: &mut App) -> Option<bool> {
-        cx.update_window(self.any_handle, |_, window, _| window.is_window_active())
-            .ok()
-    }
 }
 
 impl<V> Copy for WindowHandle<V> {}
@@ -8544,11 +7842,6 @@ impl AnyWindowHandle {
         self.id
     }
 
-    /// Returns the name of the window's declared root entity type.
-    pub fn root_entity_type_name(&self) -> &'static str {
-        self.root_entity_type_name
-    }
-
     /// Attempt to convert this handle to a window handle with a specific root view type.
     /// If the types do not match, this will return `None`.
     pub fn downcast<T: 'static>(&self) -> Option<WindowHandle<T>> {
@@ -8575,21 +7868,6 @@ impl AnyWindowHandle {
         C: AppContext,
     {
         cx.update_window(self, update)
-    }
-
-    /// Read the state of the root view of this window.
-    ///
-    /// This will fail if the window has been closed.
-    pub fn read<T, C, R>(self, cx: &C, read: impl FnOnce(Entity<T>, &App) -> R) -> Result<R>
-    where
-        C: AppContext,
-        T: 'static,
-    {
-        let view = self
-            .downcast::<T>()
-            .context("the type of the window's root view has changed")?;
-
-        cx.read_window(&view, read)
     }
 }
 
@@ -8635,12 +7913,7 @@ pub enum ElementId {
     OpaqueId([u8; 20]),
 }
 
-impl ElementId {
-    /// Constructs an `ElementId::NamedInteger` from a name and `usize`.
-    pub fn named_usize(name: impl Into<SharedString>, integer: usize) -> ElementId {
-        Self::NamedInteger(name.into(), integer as u64)
-    }
-}
+impl ElementId {}
 
 impl Display for ElementId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -8804,30 +8077,6 @@ impl PaintQuad {
     pub fn corner_radii(self, corner_radii: impl Into<Corners<Pixels>>) -> Self {
         PaintQuad {
             corner_radii: corner_radii.into(),
-            ..self
-        }
-    }
-
-    /// Sets the border widths of the quad.
-    pub fn border_widths(self, border_widths: impl Into<Edges<Pixels>>) -> Self {
-        PaintQuad {
-            border_widths: border_widths.into(),
-            ..self
-        }
-    }
-
-    /// Sets the border color of the quad.
-    pub fn border_color(self, border_color: impl Into<Hsla>) -> Self {
-        PaintQuad {
-            border_color: border_color.into(),
-            ..self
-        }
-    }
-
-    /// Sets the background color of the quad.
-    pub fn background(self, background: impl Into<Background>) -> Self {
-        PaintQuad {
-            background: background.into(),
             ..self
         }
     }

@@ -331,20 +331,9 @@ pub struct AnimationPhase(
 );
 
 impl AnimationPhase {
-    /// Restricts this phase to the bounds of a range.
-    pub fn clamp(self, range: RangeInclusive<f32>) -> Self {
-        let (first, second) = range.into_inner();
-        Self(self.0.clamp(first.min(second), first.max(second)))
-    }
-
     /// Interpolates between values using 0 and 1 as their phase coordinates.
     pub fn interpolate<T: Interpolate>(self, from: T, to: T) -> T {
         T::interpolate(from, to, self.0)
-    }
-
-    /// Interpolates between values without extrapolating beyond 0 and 1.
-    pub fn interpolate_clamped<T: Interpolate>(self, from: T, to: T) -> T {
-        T::interpolate(from, to, self.0.clamp(0.0, 1.0))
     }
 
     /// Interpolates between values assigned to arbitrary phase coordinates.

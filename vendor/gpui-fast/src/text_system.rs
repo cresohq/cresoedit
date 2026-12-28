@@ -12,7 +12,6 @@ pub use font_features::*;
 pub use line::*;
 pub use line_layout::*;
 pub use line_wrapper::*;
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -48,10 +47,6 @@ use unicode_segmentation::UnicodeSegmentation as _;
 #[derive(Hash, PartialEq, Eq, Clone, Copy, Debug)]
 #[repr(C)]
 pub struct FontId(pub usize);
-
-/// An opaque identifier for a specific font family.
-#[derive(Hash, PartialEq, Eq, Clone, Copy, Debug)]
-pub struct FontFamilyId(pub usize);
 
 /// Number of subpixel glyph variants along the X axis.
 pub const SUBPIXEL_VARIANTS_X: u8 = 4;
@@ -94,16 +89,6 @@ impl MissingGlyph {
             grapheme,
             font_class,
         }
-    }
-
-    /// Returns the unresolved grapheme cluster.
-    pub fn grapheme(&self) -> &str {
-        &self.grapheme
-    }
-
-    /// Returns the spacing behavior required of a fallback font.
-    pub fn font_class(&self) -> FallbackFontClass {
-        self.font_class
     }
 
     /// Reports each grapheme cluster of `text` that contains one of `missing_text_indices`, the
@@ -422,22 +407,6 @@ impl TextSystem {
         crate::fast::text::resolve_font(self, font)
     }
 
-    /// Prewarm any system font caches needed to shape text.
-    ///
-    /// This may be expensive, so callers should generally invoke it on a
-    /// background executor. Missing entries are still populated on demand by
-    /// the normal shaping path.
-    pub fn prewarm_fonts(&self, fonts: &[Font]) {
-        let mut font_ids = SmallVec::<[FontId; 8]>::new();
-        for font in fonts {
-            let font_id = self.resolve_font(font);
-            if !font_ids.contains(&font_id) {
-                font_ids.push(font_id);
-            }
-        }
-        self.platform_text_system.prewarm_fonts(&font_ids);
-    }
-
     /// Get the bounding box for the given font and font size.
     /// A font's bounding box is the smallest rectangle that could enclose all glyphs
     /// in the font. superimposed over one another.
@@ -514,39 +483,11 @@ impl TextSystem {
         Ok(self.typographic_bounds(font_id, font_size, '0')?.size.width)
     }
 
-    /// Returns the advance width of an `ch`.
-    ///
-    /// Uses the advance width of the `0` character in the given font and size.
-    pub fn ch_advance(&self, font_id: FontId, font_size: Pixels) -> Result<Pixels> {
-        Ok(self.advance(font_id, font_size, '0')?.width)
-    }
-
     /// Get the number of font size units per 'em square',
     /// Per MDN: "an abstract square whose height is the intended distance between
     /// lines of type in the same type size"
     pub fn units_per_em(&self, font_id: FontId) -> u32 {
         self.read_metrics(font_id, |metrics| metrics.units_per_em)
-    }
-
-    /// Get the height of a capital letter in the given font and size.
-    pub fn cap_height(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.read_metrics(font_id, |metrics| metrics.cap_height(font_size))
-    }
-
-    /// Get the height of the x character in the given font and size.
-    pub fn x_height(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.read_metrics(font_id, |metrics| metrics.x_height(font_size))
-    }
-
-    /// Get the recommended distance from the baseline for the given font
-    pub fn ascent(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.read_metrics(font_id, |metrics| metrics.ascent(font_size))
-    }
-
-    /// Get the recommended distance below the baseline for the given font,
-    /// in single spaced text.
-    pub fn descent(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.read_metrics(font_id, |metrics| metrics.descent(font_size))
     }
 
     /// Get the recommended baseline offset for the given font and line height.
@@ -787,21 +728,6 @@ impl WindowTextSystem {
     /// See [`TextSystem::cap_height`].
     pub fn cap_height(&self, font_id: FontId, font_size: Pixels) -> Pixels {
         self.font_metrics(font_id).cap_height(font_size)
-    }
-
-    /// See [`TextSystem::x_height`].
-    pub fn x_height(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.font_metrics(font_id).x_height(font_size)
-    }
-
-    /// See [`TextSystem::ascent`].
-    pub fn ascent(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.font_metrics(font_id).ascent(font_size)
-    }
-
-    /// See [`TextSystem::descent`].
-    pub fn descent(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.font_metrics(font_id).descent(font_size)
     }
 
     /// See [`TextSystem::baseline_offset`].
@@ -1089,11 +1015,6 @@ impl WindowTextSystem {
             )
             .width
     }
-
-    /// Returns the shaped layout width of an `em`.
-    pub fn em_layout_width(&self, font_id: FontId, font_size: Pixels) -> Pixels {
-        self.layout_width(font_id, font_size, 'm')
-    }
 }
 
 #[derive(Hash, Eq, PartialEq)]
@@ -1188,40 +1109,10 @@ impl FontWeight {
     pub const EXTRA_BOLD: FontWeight = FontWeight(800.0);
     /// Black weight (900), the thickest value.
     pub const BLACK: FontWeight = FontWeight(900.0);
-
-    /// All of the font weights, in order from thinnest to thickest.
-    pub const ALL: [FontWeight; 9] = [
-        Self::THIN,
-        Self::EXTRA_LIGHT,
-        Self::LIGHT,
-        Self::NORMAL,
-        Self::MEDIUM,
-        Self::SEMIBOLD,
-        Self::BOLD,
-        Self::EXTRA_BOLD,
-        Self::BLACK,
-    ];
-}
-
-impl schemars::JsonSchema for FontWeight {
-    fn schema_name() -> std::borrow::Cow<'static, str> {
-        "FontWeight".into()
-    }
-
-    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        use schemars::json_schema;
-        json_schema!({
-            "type": "number",
-            "minimum": Self::THIN,
-            "maximum": Self::BLACK,
-            "default": Self::default(),
-            "description": "Font weight value between 100 (thin) and 900 (black)"
-        })
-    }
 }
 
 /// Allows italic or oblique faces to be selected.
-#[derive(Clone, Copy, Eq, PartialEq, Debug, Hash, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Eq, PartialEq, Debug, Hash, Default, Serialize, Deserialize)]
 pub enum FontStyle {
     /// A face that is neither italic not obliqued.
     #[default]
@@ -1409,29 +1300,9 @@ impl FontMetrics {
         Pixels((self.descent / self.units_per_em as f32) * font_size.0)
     }
 
-    /// Returns the recommended additional space to add between lines of type in pixels.
-    pub fn line_gap(&self, font_size: Pixels) -> Pixels {
-        Pixels((self.line_gap / self.units_per_em as f32) * font_size.0)
-    }
-
-    /// Returns the suggested position of the underline in pixels.
-    pub fn underline_position(&self, font_size: Pixels) -> Pixels {
-        Pixels((self.underline_position / self.units_per_em as f32) * font_size.0)
-    }
-
-    /// Returns the suggested thickness of the underline in pixels.
-    pub fn underline_thickness(&self, font_size: Pixels) -> Pixels {
-        Pixels((self.underline_thickness / self.units_per_em as f32) * font_size.0)
-    }
-
     /// Returns the height of a capital letter measured from the baseline of the font in pixels.
     pub fn cap_height(&self, font_size: Pixels) -> Pixels {
         Pixels((self.cap_height / self.units_per_em as f32) * font_size.0)
-    }
-
-    /// Returns the height of a lowercase x in pixels.
-    pub fn x_height(&self, font_size: Pixels) -> Pixels {
-        Pixels((self.x_height / self.units_per_em as f32) * font_size.0)
     }
 
     /// Returns the outer limits of the area that the font covers in pixels.

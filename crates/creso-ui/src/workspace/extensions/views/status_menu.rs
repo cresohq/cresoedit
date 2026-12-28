@@ -11,7 +11,7 @@ use crate::workspace::CresoWorkspace;
 
 /// Shows or hides an extension's status item in the open project.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ToggleExtensionStatusItem {
     pub(crate) key: ViewKey,
 }

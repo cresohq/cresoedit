@@ -141,10 +141,6 @@ package = "gpui-fast-wgpu"
 version = "=0.3.0"
 package = "gpui_util"
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.http_client]
-version = "=0.3.0"
-package = "gpui_http_client"
-
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.libc]
 version = "0.2"
 

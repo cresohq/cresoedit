@@ -7,7 +7,7 @@ use std::{
     collections::VecDeque,
     fmt,
     iter::FusedIterator,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicUsize},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, atomic::AtomicUsize},
 };
 
 use rand::{Rng, SeedableRng, rngs::SmallRng};
@@ -46,27 +46,6 @@ impl<T> PriorityQueueState<T> {
         }
 
         let mut queues = self.queues.lock().unwrap_or_else(PoisonError::into_inner);
-        Self::push(&mut queues, priority, item);
-        self.condvar.notify_one();
-        Ok(())
-    }
-
-    fn spin_send(&self, priority: Priority, item: T) -> Result<(), SendError<T>> {
-        if self
-            .receiver_count
-            .load(std::sync::atomic::Ordering::Relaxed)
-            == 0
-        {
-            return Err(SendError(item));
-        }
-
-        let mut queues = loop {
-            match self.queues.try_lock() {
-                Ok(guard) => break guard,
-                Err(TryLockError::Poisoned(error)) => break error.into_inner(),
-                Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
-            }
-        };
         Self::push(&mut queues, priority, item);
         self.condvar.notify_one();
         Ok(())
@@ -115,27 +94,6 @@ impl<T> PriorityQueueState<T> {
             Ok(Some(queues))
         }
     }
-
-    fn spin_try_recv<'a>(&'a self) -> Result<Option<MutexGuard<'a, PriorityQueues<T>>>, RecvError> {
-        let queues = loop {
-            match self.queues.try_lock() {
-                Ok(guard) => break guard,
-                Err(TryLockError::Poisoned(error)) => break error.into_inner(),
-                Err(TryLockError::WouldBlock) => std::hint::spin_loop(),
-            }
-        };
-
-        let sender_count = self.sender_count.load(std::sync::atomic::Ordering::Relaxed);
-        if queues.is_empty() && sender_count == 0 {
-            return Err(crate::queue::RecvError);
-        }
-
-        if queues.is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(queues))
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -165,20 +123,6 @@ impl<T> PriorityQueueSender<T> {
     /// Panics if `priority` is [`Priority::RealtimeAudio`] and a receiver still exists.
     pub fn send(&self, priority: Priority, item: T) -> Result<(), SendError<T>> {
         self.state.send(priority, item)?;
-        Ok(())
-    }
-
-    /// Enqueues an item at the given priority, spinning until the queue lock is acquired.
-    ///
-    /// # Errors
-    ///
-    /// Returns the item in a [`SendError<T>`] if all receivers have been dropped.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `priority` is [`Priority::RealtimeAudio`] and a receiver still exists.
-    pub fn spin_send(&self, priority: Priority, item: T) -> Result<(), SendError<T>> {
-        self.state.spin_send(priority, item)?;
         Ok(())
     }
 }
@@ -307,52 +251,6 @@ impl<T> PriorityQueueReceiver<T> {
     /// If the sender was dropped
     pub fn try_pop(&mut self) -> Result<Option<T>, RecvError> {
         self.pop_inner(Wait::NonBlocking)
-    }
-
-    /// Pops an item if available, spinning until the queue lock is acquired.
-    ///
-    /// Returns `Ok(None)` if the queue is empty and the sender still exists.
-    /// Does not wait for new items to arrive.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RecvError`] if the queue is empty and the sender has been dropped.
-    pub fn spin_try_pop(&mut self) -> Result<Option<T>, RecvError> {
-        use Priority as P;
-
-        let Some(mut queues) = self.state.spin_try_recv()? else {
-            return Ok(None);
-        };
-
-        let high = P::High.weight() * !queues.high_priority.is_empty() as u32;
-        let medium = P::Medium.weight() * !queues.medium_priority.is_empty() as u32;
-        let low = P::Low.weight() * !queues.low_priority.is_empty() as u32;
-        let mut mass = high + medium + low;
-
-        if !queues.high_priority.is_empty() {
-            let flip = self.rand.random_ratio(P::High.weight(), mass);
-            if flip {
-                return Ok(queues.high_priority.pop_front());
-            }
-            mass -= P::High.weight();
-        }
-
-        if !queues.medium_priority.is_empty() {
-            let flip = self.rand.random_ratio(P::Medium.weight(), mass);
-            if flip {
-                return Ok(queues.medium_priority.pop_front());
-            }
-            mass -= P::Medium.weight();
-        }
-
-        if !queues.low_priority.is_empty() {
-            let flip = self.rand.random_ratio(P::Low.weight(), mass);
-            if flip {
-                return Ok(queues.low_priority.pop_front());
-            }
-        }
-
-        Ok(None)
     }
 
     /// Pops an element from the priority queue blocking if necessary.

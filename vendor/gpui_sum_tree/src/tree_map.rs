@@ -33,30 +33,7 @@ impl<K> Default for MapKeyRef<'_, K> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TreeSet<K>(TreeMap<K, ()>)
-where
-    K: Clone + Ord;
-
 impl<K: Clone + Ord, V: Clone> TreeMap<K, V> {
-    pub fn from_ordered_entries(entries: impl IntoIterator<Item = (K, V)>) -> Self {
-        let tree = SumTree::from_iter(
-            entries
-                .into_iter()
-                .map(|(key, value)| MapEntry { key, value }),
-            (),
-        );
-        Self(tree)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn contains_key(&self, key: &K) -> bool {
-        self.get(key).is_some()
-    }
-
     pub fn get(&self, key: &K) -> Option<&V> {
         let (.., item) = self
             .0
@@ -76,22 +53,12 @@ impl<K: Clone + Ord, V: Clone> TreeMap<K, V> {
         self.0.insert_or_replace(MapEntry { key, value }, ());
     }
 
-    pub fn insert_or_replace(&mut self, key: K, value: V) -> Option<V> {
-        self.0
-            .insert_or_replace(MapEntry { key, value }, ())
-            .map(|it| it.value)
-    }
-
     pub fn extend(&mut self, iter: impl IntoIterator<Item = (K, V)>) {
         let edits: Vec<_> = iter
             .into_iter()
             .map(|(key, value)| Edit::Insert(MapEntry { key, value }))
             .collect();
         self.0.edit(edits, ());
-    }
-
-    pub fn clear(&mut self) {
-        self.0 = SumTree::default();
     }
 
     pub fn remove(&mut self, key: &K) -> Option<V> {
@@ -137,26 +104,6 @@ impl<K: Clone + Ord, V: Clone> TreeMap<K, V> {
         cursor.map(|map_entry| (&map_entry.key, &map_entry.value))
     }
 
-    pub fn update<F, T>(&mut self, key: &K, f: F) -> Option<T>
-    where
-        F: FnOnce(&mut V) -> T,
-    {
-        let mut cursor = self.0.cursor::<MapKeyRef<'_, K>>(());
-        let key = MapKeyRef(Some(key));
-        let mut new_tree = cursor.slice(&key, Bias::Left);
-        let mut result = None;
-        if key.cmp(&cursor.end(), ()) == Ordering::Equal {
-            let mut updated = cursor.item().unwrap().clone();
-            result = Some(f(&mut updated.value));
-            new_tree.push(updated, ());
-            cursor.next();
-        }
-        new_tree.append(cursor.suffix(), ());
-        drop(cursor);
-        self.0 = new_tree;
-        result
-    }
-
     pub fn retain<F: FnMut(&K, &V) -> bool>(&mut self, mut predicate: F) {
         let mut new_map = SumTree::<MapEntry<K, V>>::default();
 
@@ -175,18 +122,6 @@ impl<K: Clone + Ord, V: Clone> TreeMap<K, V> {
 
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> + '_ {
         self.0.iter().map(|entry| (&entry.key, &entry.value))
-    }
-
-    pub fn values(&self) -> impl Iterator<Item = &V> + '_ {
-        self.0.iter().map(|entry| &entry.value)
-    }
-
-    pub fn first(&self) -> Option<(&K, &V)> {
-        self.0.first().map(|entry| (&entry.key, &entry.value))
-    }
-
-    pub fn last(&self) -> Option<(&K, &V)> {
-        self.0.last().map(|entry| (&entry.key, &entry.value))
     }
 
     pub fn insert_tree(&mut self, other: TreeMap<K, V>) {
@@ -305,54 +240,6 @@ where
 {
     fn cmp(&self, cursor_location: &MapKeyRef<K>, _: ()) -> Ordering {
         Ord::cmp(&self.0, &cursor_location.0)
-    }
-}
-
-impl<K> Default for TreeSet<K>
-where
-    K: Clone + Ord,
-{
-    fn default() -> Self {
-        Self(Default::default())
-    }
-}
-
-impl<K> TreeSet<K>
-where
-    K: Clone + Ord,
-{
-    pub fn from_ordered_entries(entries: impl IntoIterator<Item = K>) -> Self {
-        Self(TreeMap::from_ordered_entries(
-            entries.into_iter().map(|key| (key, ())),
-        ))
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn insert(&mut self, key: K) {
-        self.0.insert(key, ());
-    }
-
-    pub fn remove(&mut self, key: &K) -> bool {
-        self.0.remove(key).is_some()
-    }
-
-    pub fn extend(&mut self, iter: impl IntoIterator<Item = K>) {
-        self.0.extend(iter.into_iter().map(|key| (key, ())));
-    }
-
-    pub fn contains(&self, key: &K) -> bool {
-        self.0.get(key).is_some()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &K> + '_ {
-        self.0.iter().map(|(k, _)| k)
-    }
-
-    pub fn iter_from<'a>(&'a self, key: &K) -> impl Iterator<Item = &'a K> + 'a {
-        self.0.iter_from(key).map(move |(k, _)| k)
     }
 }
 

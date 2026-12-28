@@ -11,7 +11,6 @@ use gpui_util::{
     ResultExt as _,
     collections::{FxHashMap, FxHashSet},
 };
-use http_client::Url;
 use log::Level;
 use smallvec::SmallVec;
 use std::{
@@ -22,6 +21,7 @@ use std::{
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
+use url::Url;
 
 use x11rb::{
     connection::{Connection, RequestConnection},
@@ -1861,19 +1861,6 @@ impl X11Client {
         );
     }
 
-    pub(crate) fn write_to_primary(&self, item: gpui::ClipboardItem) {
-        let state = self.0.borrow_mut();
-        state
-            .clipboard
-            .set_text(
-                std::borrow::Cow::Owned(item.text().unwrap_or_default()),
-                clipboard::ClipboardKind::Primary,
-                clipboard::WaitConfig::None,
-            )
-            .context("X11 Failed to write to clipboard (primary)")
-            .log_with_level(log::Level::Debug);
-    }
-
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
         // CresoEdit patch: copied files are offered next to the text.
@@ -1888,15 +1875,6 @@ impl X11Client {
             .context("X11: Failed to write to clipboard (clipboard)")
             .log_with_level(log::Level::Debug);
         state.clipboard_item.replace(item);
-    }
-
-    pub(crate) fn read_from_primary(&self) -> Option<gpui::ClipboardItem> {
-        let state = self.0.borrow_mut();
-        state
-            .clipboard
-            .get_any(clipboard::ClipboardKind::Primary)
-            .context("X11: Failed to read from clipboard (primary)")
-            .log_with_level(log::Level::Debug)
     }
 
     pub(crate) fn read_from_clipboard(&self) -> Option<gpui::ClipboardItem> {

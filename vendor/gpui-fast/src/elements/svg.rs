@@ -45,12 +45,6 @@ impl Svg {
         self
     }
 
-    /// Set the path to the SVG file for this element.
-    pub fn external_path(mut self, path: impl Into<SharedString>) -> Self {
-        self.external_path = Some(path.into());
-        self
-    }
-
     /// Set the raw SVG data for this element.
     /// The SVG will be rendered directly from the provided bytes.
     pub fn data(mut self, data: &[u8]) -> Self {
@@ -268,14 +262,6 @@ impl Transformation {
         }
     }
 
-    /// Create a new Transformation with the specified translation.
-    pub fn translate(translate: Point<Pixels>) -> Self {
-        Self {
-            translate,
-            ..Self::default()
-        }
-    }
-
     /// Create a new Transformation with the specified rotation in radians.
     pub fn rotate(rotate: impl Into<Radians>) -> Self {
         let rotate = rotate.into();
@@ -302,18 +288,6 @@ impl Transformation {
 
     pub(crate) fn alpha_factor(&self) -> f32 {
         self.alpha
-    }
-
-    /// Update the scaling factor of this transformation.
-    pub fn with_scaling(mut self, scale: Size<f32>) -> Self {
-        self.scale = scale;
-        self
-    }
-
-    /// Update the translation value of this transformation.
-    pub fn with_translation(mut self, translate: Point<Pixels>) -> Self {
-        self.translate = translate;
-        self
     }
 
     /// Update the rotation angle of this transformation.
@@ -425,43 +399,9 @@ impl TimedTransformation {
         self
     }
 
-    /// Set the easing of every value.
-    pub fn with_easing(mut self, easing: Easing) -> Self {
-        self.scale_easing = easing;
-        self.translation_easing = easing;
-        self.rotation_easing = easing;
-        self.alpha_easing = easing;
-        self
-    }
-
     /// Set the easing of the scale.
     pub fn with_scale_easing(mut self, easing: Easing) -> Self {
         self.scale_easing = easing;
-        self
-    }
-
-    /// Set the easing of the translation.
-    pub fn with_translation_easing(mut self, easing: Easing) -> Self {
-        self.translation_easing = easing;
-        self
-    }
-
-    /// Set the easing of the rotation.
-    pub fn with_rotation_easing(mut self, easing: Easing) -> Self {
-        self.rotation_easing = easing;
-        self
-    }
-
-    /// Set the easing of the alpha.
-    pub fn with_alpha_easing(mut self, easing: Easing) -> Self {
-        self.alpha_easing = easing;
-        self
-    }
-
-    /// Move from the start to the end and back again within each period,
-    /// instead of jumping back to the start.
-    pub fn alternate(mut self) -> Self {
-        self.alternate = true;
         self
     }
 

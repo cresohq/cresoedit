@@ -5,7 +5,7 @@ use std::{any::TypeId, cell::RefCell, mem, ops::Range, rc::Rc};
 
 use crate::fast::dispatch::copy_nodes;
 use crate::key_dispatch::{DispatchNode, DispatchNodeId, DispatchTree};
-use crate::{ActionRegistry, EntityId, FocusId, KeyContext, Keymap};
+use crate::{EntityId, FocusId, KeyContext, Keymap};
 
 /// A small deterministic generator, so a failure can be replayed.
 struct Rng(u64);
@@ -28,10 +28,7 @@ impl Rng {
 }
 
 fn tree() -> DispatchTree {
-    DispatchTree::new(
-        Rc::new(RefCell::new(Keymap::new(Vec::new()))),
-        Rc::new(ActionRegistry::default()),
-    )
+    DispatchTree::new(Rc::new(RefCell::new(Keymap::new(Vec::new()))))
 }
 
 fn focus_id(n: u64) -> FocusId {

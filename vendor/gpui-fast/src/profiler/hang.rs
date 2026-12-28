@@ -166,19 +166,7 @@ pub enum HangTrigger {
     BlockingWork,
 }
 
-impl HangTrigger {
-    /// Every trigger.
-    pub const ALL: [Self; 3] = [Self::Threshold, Self::LateFrame, Self::BlockingWork];
-
-    /// The trigger's serialized name, e.g. `"late_frame"`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Threshold => "threshold",
-            Self::LateFrame => "late_frame",
-            Self::BlockingWork => "blocking_work",
-        }
-    }
-}
+impl HangTrigger {}
 
 impl HangDetector {
     /// Creates a detector reporting single events at or above `threshold`,

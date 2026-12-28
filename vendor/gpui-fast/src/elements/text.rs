@@ -79,38 +79,6 @@ impl Text {
     pub const fn new(id: ElementId, text: SharedString) -> Self {
         Self { id: Some(id), text }
     }
-
-    /// Create a new [`Text`] element that is inaccessible to screen readers.
-    ///
-    /// In order for text to be accessible to screen readers, it must have an ID
-    /// provided. If you want text to be accessible, either use [`text`] to have
-    /// an ID automatically assigned, or use [`Text::new`] to manually assign an
-    /// ID.
-    ///
-    /// This function is intended for use inside custom UI components, where
-    /// accessible properties may be set on parent containers.
-    #[inline]
-    pub const fn new_inaccessible(text: SharedString) -> Self {
-        Self { id: None, text }
-    }
-
-    /// The ID of this [`Text`] element.
-    #[inline]
-    pub const fn id(&self) -> Option<&ElementId> {
-        self.id.as_ref()
-    }
-
-    /// Produce a new [`Text`] with the given `id`.
-    pub fn with_id(mut self, id: impl Into<ElementId>) -> Self {
-        self.id = Some(id.into());
-        self
-    }
-
-    /// The text that this [`Text`] element will display.
-    #[inline]
-    pub const fn text(&self) -> &SharedString {
-        &self.text
-    }
 }
 
 impl Deref for Text {
@@ -392,21 +360,6 @@ impl StyledText {
 
     /// Set the styling attributes for the given text, as well as
     /// as any ranges of text that have had their style customized.
-    pub fn with_default_highlights(
-        self,
-        default_style: &TextStyle,
-        highlights: impl IntoIterator<Item = (Range<usize>, HighlightStyle)>,
-    ) -> Self {
-        debug_assert!(
-            self.delayed_highlights.is_none(),
-            "Can't use `with_default_highlights` and `with_highlights`"
-        );
-        let runs = Self::compute_runs(&self.text, default_style, highlights);
-        self.with_runs(runs)
-    }
-
-    /// Set the styling attributes for the given text, as well as
-    /// as any ranges of text that have had their style customized.
     pub fn with_highlights(
         mut self,
         highlights: impl IntoIterator<Item = (Range<usize>, HighlightStyle)>,
@@ -452,30 +405,6 @@ impl StyledText {
             runs.push(default_style.to_run(text.len() - ix));
         }
         runs
-    }
-
-    /// Override the font family for specific byte ranges of the text.
-    ///
-    /// This is resolved lazily at layout time, so the overrides are applied
-    /// on top of the inherited text style from the parent element.
-    /// Can be combined with [`with_highlights`](Self::with_highlights).
-    ///
-    /// The overrides must be sorted by range start and non-overlapping.
-    /// Each override range must fall on character boundaries.
-    pub fn with_font_family_overrides(
-        mut self,
-        overrides: impl IntoIterator<Item = (Range<usize>, SharedString)>,
-    ) -> Self {
-        self.delayed_font_family_overrides = Some(
-            overrides
-                .into_iter()
-                .inspect(|(range, _)| {
-                    debug_assert!(self.text.is_char_boundary(range.start));
-                    debug_assert!(self.text.is_char_boundary(range.end));
-                })
-                .collect(),
-        );
-        self
     }
 
     fn apply_font_family_overrides(
@@ -741,29 +670,6 @@ impl TextLayout {
         None
     }
 
-    /// Retrieve the layout for the line containing the given byte index.
-    pub fn line_layout_for_index(&self, index: usize) -> Option<Arc<WrappedLineLayout>> {
-        let element_state = self.0.borrow();
-        let element_state = element_state
-            .as_ref()
-            .expect("measurement has not been performed");
-        let mut line_start_ix = 0;
-
-        for line in &element_state.lines {
-            let line_end_ix = line_start_ix + line.len();
-            if index < line_start_ix {
-                break;
-            } else if index > line_end_ix {
-                line_start_ix = line_end_ix + 1;
-                continue;
-            } else {
-                return Some(line.layout.clone());
-            }
-        }
-
-        None
-    }
-
     /// Retrieve all line layouts in source order.
     pub fn line_layouts(&self) -> SmallVec<[Arc<WrappedLineLayout>; 1]> {
         self.0
@@ -896,15 +802,6 @@ impl InteractiveText {
         listener: impl Fn(Option<usize>, MouseMoveEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.hover_listener = Some(Box::new(listener));
-        self
-    }
-
-    /// tooltip lets you specify a tooltip for a given character index in the string.
-    pub fn tooltip(
-        mut self,
-        builder: impl Fn(usize, &mut Window, &mut App) -> Option<AnyView> + 'static,
-    ) -> Self {
-        self.tooltip_builder = Some(Rc::new(builder));
         self
     }
 }

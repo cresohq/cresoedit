@@ -30,23 +30,7 @@ pub struct Surface {
     style: StyleRefinement,
 }
 
-/// Create a new surface element.
-#[cfg(target_os = "macos")]
-pub fn surface(source: impl Into<SurfaceSource>) -> Surface {
-    Surface {
-        source: source.into(),
-        object_fit: ObjectFit::Contain,
-        style: Default::default(),
-    }
-}
-
-impl Surface {
-    /// Set the object fit for the image.
-    pub fn object_fit(mut self, object_fit: ObjectFit) -> Self {
-        self.object_fit = object_fit;
-        self
-    }
-}
+impl Surface {}
 
 impl Element for Surface {
     type RequestLayoutState = ();

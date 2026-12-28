@@ -203,19 +203,6 @@ impl CosmicTextSystem {
         Ok((gpui::FontWeight(font.weight.0 as f32), style))
     }
 
-    /// Builds reports for unresolved source indices after an outer text system
-    /// has applied its own fallback.
-    pub fn missing_glyphs(
-        &self,
-        text: &str,
-        font_runs: &[FontRun],
-        missing_text_indices: impl IntoIterator<Item = usize>,
-    ) -> Vec<MissingGlyph> {
-        self.0
-            .read()
-            .missing_glyphs(text, font_runs, missing_text_indices)
-    }
-
     pub fn new(system_font_fallback: &str) -> Self {
         let font_system = FontSystem::new();
 
@@ -307,10 +294,6 @@ impl PlatformTextSystem for CosmicTextSystem {
         Ok(crate::fast::synthetic_italic::for_request(
             &mut state, font_id, font.style,
         ))
-    }
-
-    fn prewarm_fonts(&self, font_ids: &[FontId]) {
-        self.0.write().prewarm_fonts(font_ids);
     }
 
     fn font_metrics(&self, font_id: FontId) -> FontMetrics {
@@ -426,23 +409,6 @@ impl CosmicTextSystemState {
             features: loaded_font.features.clone(),
             fallback_chain: Arc::clone(&loaded_font.user_fallback_chain),
         })
-    }
-
-    fn prewarm_fonts(&mut self, font_ids: &[FontId]) {
-        for &font_id in font_ids {
-            let Some(properties) = self.font_match_properties(font_id) else {
-                continue;
-            };
-            let primary_attributes =
-                properties.attributes(font_id, &properties.primary_family_name);
-            self.font_system.get_font_matches(&primary_attributes);
-
-            for (fallback_id, fallback_name) in &*properties.fallback_chain {
-                let fallback_attributes =
-                    self.fallback_attributes(&properties, *fallback_id, fallback_name);
-                self.font_system.get_font_matches(&fallback_attributes);
-            }
-        }
     }
 
     #[profiling::function]

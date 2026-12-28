@@ -32,14 +32,6 @@ path = "gpui_shared_string.rs"
 test = false
 doctest = false
 
-[dependencies.schemars]
-version = "1.0"
-features = [
-    "std",
-    "indexmap2",
-]
-default-features = false
-
 [dependencies.serde]
 version = "1.0"
 features = ["rc"]

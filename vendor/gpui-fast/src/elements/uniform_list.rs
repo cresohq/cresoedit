@@ -695,40 +695,9 @@ impl<T: UniformListDecoration + 'static> UniformListDecoration for Entity<T> {
 }
 
 impl UniformList {
-    /// Selects a specific list item for measurement.
-    pub fn with_width_from_item(mut self, item_index: Option<usize>) -> Self {
-        self.item_to_measure_index = item_index.unwrap_or(0);
-        self
-    }
-
     /// Sets the sizing behavior, similar to the `List` element.
     pub fn with_sizing_behavior(mut self, behavior: ListSizingBehavior) -> Self {
         self.sizing_behavior = behavior;
-        self
-    }
-
-    /// Sets the horizontal sizing behavior, controlling the way list items laid out horizontally.
-    /// With [`ListHorizontalSizingBehavior::Unconstrained`] behavior, every item and the list itself will
-    /// have the size of the widest item and lay out pushing the `end_slot` to the right end.
-    pub fn with_horizontal_sizing_behavior(
-        mut self,
-        behavior: ListHorizontalSizingBehavior,
-    ) -> Self {
-        self.horizontal_sizing_behavior = behavior;
-        match behavior {
-            ListHorizontalSizingBehavior::FitList => {
-                self.interactivity.base_style.overflow.x = None;
-            }
-            ListHorizontalSizingBehavior::Unconstrained => {
-                self.interactivity.base_style.overflow.x = Some(Overflow::Scroll);
-            }
-        }
-        self
-    }
-
-    /// Adds a decoration element to the list.
-    pub fn with_decoration(mut self, decoration: impl UniformListDecoration + 'static) -> Self {
-        self.decorations.push(Box::new(decoration));
         self
     }
 

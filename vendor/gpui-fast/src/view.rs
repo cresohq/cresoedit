@@ -1,15 +1,12 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    AnyElement, AnyEntity, AnyWeakEntity, App, Bounds, Context, Element, ElementId, Entity,
-    EntityId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Render,
-    RenderOnce, StyleRefinement, WeakEntity,
+    AnyElement, AnyEntity, App, Bounds, Context, Element, ElementId, Entity, EntityId,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Render, RenderOnce,
+    StyleRefinement,
 };
 use crate::{Empty, Window};
 use anyhow::Result;
-use std::{
-    any::{TypeId, type_name},
-    fmt,
-};
+use std::any::type_name;
 
 /// A dynamically-typed view handle that can be downcast to a specific `Entity<V>`.
 ///
@@ -43,15 +40,6 @@ impl AnyView {
         self.into_element().cached(style)
     }
 
-    /// Convert this to a weak handle.
-    pub fn downgrade(&self) -> AnyWeakView {
-        AnyWeakView {
-            entity: self.entity.downgrade(),
-            render: self.render,
-            view_type_name: self.view_type_name,
-        }
-    }
-
     /// Convert this to a [Entity] of a specific type.
     /// If this handle does not contain a view of the specified type, returns itself in an `Err` variant.
     pub fn downcast<T: 'static>(self) -> Result<Entity<T>, Self> {
@@ -63,11 +51,6 @@ impl AnyView {
                 view_type_name: self.view_type_name,
             }),
         }
-    }
-
-    /// Gets the [TypeId] of the underlying view.
-    pub fn entity_type(&self) -> TypeId {
-        self.entity.entity_type
     }
 
     /// The [`EntityId`] of this view.
@@ -115,49 +98,6 @@ impl IntoElement for AnyView {
 
     fn into_element(self) -> Self::Element {
         crate::fast::splice::rebuildable(self.clone(), self)
-    }
-}
-
-/// A weak, dynamically-typed view handle.
-pub struct AnyWeakView {
-    entity: AnyWeakEntity,
-    render: fn(&AnyView, &mut Window, &mut App) -> AnyElement,
-    view_type_name: &'static str,
-}
-
-impl AnyWeakView {
-    /// Upgrade to a strong `AnyView` handle, if the view is still alive.
-    pub fn upgrade(&self) -> Option<AnyView> {
-        let entity = self.entity.upgrade()?;
-        Some(AnyView {
-            entity,
-            render: self.render,
-            view_type_name: self.view_type_name,
-        })
-    }
-}
-
-impl<V: 'static + Render> From<WeakEntity<V>> for AnyWeakView {
-    fn from(view: WeakEntity<V>) -> Self {
-        AnyWeakView {
-            entity: view.into(),
-            render: any_view::render::<V>,
-            view_type_name: type_name::<V>(),
-        }
-    }
-}
-
-impl PartialEq for AnyWeakView {
-    fn eq(&self, other: &Self) -> bool {
-        self.entity == other.entity
-    }
-}
-
-impl std::fmt::Debug for AnyWeakView {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AnyWeakView")
-            .field("entity_id", &self.entity.entity_id)
-            .finish_non_exhaustive()
     }
 }
 

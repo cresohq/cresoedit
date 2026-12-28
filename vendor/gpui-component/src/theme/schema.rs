@@ -1,7 +1,6 @@
 use std::{rc::Rc, sync::Arc};
 
 use gpui::{Background, Hsla, SharedString, px};
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::highlighter::{HighlightTheme, HighlightThemeStyle};
@@ -19,7 +18,7 @@ fn try_parse_theme_token(value: &str) -> anyhow::Result<ThemeToken> {
 }
 
 /// Represents a theme configuration.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct ThemeSet {
@@ -28,7 +27,7 @@ pub struct ThemeSet {
     pub themes: Vec<ThemeConfig>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
 pub struct ThemeConfig {
@@ -78,7 +77,7 @@ pub struct ThemeConfig {
     pub highlight: Option<HighlightThemeStyle>,
 }
 
-#[derive(Debug, Default, Clone, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ThemeConfigColors {
     /// Used for accents such as hover background on MenuItem, ListItem, etc.

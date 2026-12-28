@@ -128,33 +128,6 @@ pub fn derive_refineable(input: TokenStream) -> TokenStream {
         })
         .collect();
 
-    let refineable_refined_assignments: Vec<TokenStream2> = fields
-        .iter()
-        .map(|field| {
-            let name = &field.ident;
-            let is_refineable = is_refineable_field(field);
-            let is_optional = is_optional_field(field);
-
-            if is_refineable {
-                quote! {
-                    self.#name = self.#name.refined(refinement.#name);
-                }
-            } else if is_optional {
-                quote! {
-                    if let Some(value) = refinement.#name {
-                        self.#name = Some(value);
-                    }
-                }
-            } else {
-                quote! {
-                    if let Some(value) = refinement.#name {
-                        self.#name = value;
-                    }
-                }
-            }
-        })
-        .collect();
-
     let refinement_refine_assignments: Vec<TokenStream2> = fields
         .iter()
         .map(|field| {
@@ -169,26 +142,6 @@ pub fn derive_refineable(input: TokenStream) -> TokenStream {
                 quote! {
                     if let Some(value) = &refinement.#name {
                         self.#name = Some(value.clone());
-                    }
-                }
-            }
-        })
-        .collect();
-
-    let refinement_refined_assignments: Vec<TokenStream2> = fields
-        .iter()
-        .map(|field| {
-            let name = &field.ident;
-            let is_refineable = is_refineable_field(field);
-
-            if is_refineable {
-                quote! {
-                    self.#name = self.#name.refined(refinement.#name);
-                }
-            } else {
-                quote! {
-                    if let Some(value) = refinement.#name {
-                        self.#name = Some(value);
                     }
                 }
             }
@@ -409,11 +362,6 @@ pub fn derive_refineable(input: TokenStream) -> TokenStream {
                 #( #refineable_refine_assignments )*
             }
 
-            fn refined(mut self, refinement: Self::Refinement) -> Self {
-                #( #refineable_refined_assignments )*
-                self
-            }
-
             fn is_superset_of(&self, refinement: &Self::Refinement) -> bool
             {
                 #( #refineable_is_superset_conditions )*
@@ -435,11 +383,6 @@ pub fn derive_refineable(input: TokenStream) -> TokenStream {
 
             fn refine(&mut self, refinement: &Self::Refinement) {
                 #( #refinement_refine_assignments )*
-            }
-
-            fn refined(mut self, refinement: Self::Refinement) -> Self {
-                #( #refinement_refined_assignments )*
-                self
             }
 
             fn is_superset_of(&self, refinement: &Self::Refinement) -> bool

@@ -384,18 +384,6 @@ impl ThreadedDispatcher {
         canceled
     }
 
-    /// Describes the dispatcher's idle-tracking state, for diagnosing
-    /// workloads that fail to reach quiescence.
-    pub fn debug_state(&self) -> String {
-        let inflight = *self.idle.inflight.lock();
-        let timers = self.timers.state.lock().heap.len();
-        let main_queue_has_work = self.main_queue_has_work();
-        format!(
-            "ThreadedDispatcher {{ inflight: {inflight}, pending_timers: {timers}, \
-             main_queue_has_work: {main_queue_has_work} }}"
-        )
-    }
-
     /// Whether no main-thread work is queued, no background or timer
     /// runnables are queued or running, and no armed timer is due. Timers
     /// that aren't due yet are ignored, as in [`Self::run_until_idle`].

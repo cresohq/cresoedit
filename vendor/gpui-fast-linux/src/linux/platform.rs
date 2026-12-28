@@ -14,11 +14,6 @@ use std::{io::Read as _, os::fd::AsRawFd};
 #[cfg(any(feature = "wayland", feature = "x11"))]
 use anyhow::ensure;
 use anyhow::{Context as _, anyhow};
-#[cfg(any(feature = "wayland", feature = "x11"))]
-use ashpd::desktop::{
-    Request,
-    inhibit::{InhibitFlags, InhibitOptions, InhibitProxy},
-};
 use calloop::{EventLoop, LoopHandle, LoopSignal, channel::Sender};
 use futures::channel::oneshot;
 use gpui_util::{ResultExt as _, new_std_command};
@@ -30,11 +25,11 @@ use crate::linux::{
     select_backend,
 };
 use gpui::{
-    Action, ActivityGuard, AnyWindowHandle, ClipboardItem, CursorStyle, ForegroundExecutor,
-    GraphicalEnvironment, Keymap, Menu, MenuItem, OwnedMenu, PathPromptOptions, Platform,
-    PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
-    PlatformWindow, PowerMode, Result, RunnableVariant, Task, ThermalState, WindowAppearance,
-    WindowButtonLayout, WindowParams, WindowingModes, WindowingRequest,
+    Action, AnyWindowHandle, ClipboardItem, CursorStyle, ForegroundExecutor, GraphicalEnvironment,
+    Keymap, Menu, MenuItem, OwnedMenu, PathPromptOptions, Platform, PlatformDisplay,
+    PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem, PlatformWindow, PowerMode,
+    Result, RunnableVariant, Task, ThermalState, WindowAppearance, WindowButtonLayout,
+    WindowParams, WindowingModes, WindowingRequest,
 };
 #[cfg(any(feature = "wayland", feature = "x11"))]
 use gpui::{BackgroundExecutor, Pixels, Point, px};
@@ -48,7 +43,6 @@ pub(crate) const SCROLL_LINES: f32 = 3.0;
 pub(crate) const DOUBLE_CLICK_INTERVAL: Duration = Duration::from_millis(400);
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(crate) const DOUBLE_CLICK_DISTANCE: Pixels = px(5.0);
-pub(crate) const KEYRING_LABEL: &str = "zed-github-account";
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
 const FILE_PICKER_PORTAL_MISSING: &str =
@@ -624,33 +618,6 @@ impl Platform for LinuxPlatform {
         });
     }
 
-    #[cfg(not(any(feature = "wayland", feature = "x11")))]
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        Task::ready(Err(anyhow!(
-            "Idle sleep prevention for {reason:?} requires a Linux windowing backend"
-        )))
-    }
-
-    #[cfg(any(feature = "wayland", feature = "x11"))]
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        let executor = self.foreground_executor().background_executor();
-        let (guard_tx, guard_rx) = oneshot::channel();
-        executor
-            .spawn({
-                let executor = executor.clone();
-                let reason = reason.to_owned();
-                async move {
-                    guard_tx
-                        .send(inhibit_idle_sleep(reason, executor).await)
-                        .ok();
-                }
-            })
-            .detach();
-        executor
-            .clone()
-            .spawn(async move { await_idle_sleep_prevention(guard_rx, &executor).await })
-    }
-
     fn run(&self, on_finish_launching: Box<dyn FnOnce()>) {
         self.connect_initially();
         on_finish_launching();
@@ -746,18 +713,6 @@ impl Platform for LinuxPlatform {
 
     fn activate(&self, _ignoring_other_apps: bool) {
         log::info!("activate is not implemented on Linux, ignoring the call")
-    }
-
-    fn hide(&self) {
-        log::info!("hide is not implemented on Linux, ignoring the call")
-    }
-
-    fn hide_other_apps(&self) {
-        log::info!("hide_other_apps is not implemented on Linux, ignoring the call")
-    }
-
-    fn unhide_other_apps(&self) {
-        log::info!("unhide_other_apps is not implemented on Linux, ignoring the call")
     }
 
     fn primary_display(&self) -> Option<Rc<dyn PlatformDisplay>> {
@@ -926,11 +881,6 @@ impl Platform for LinuxPlatform {
         done_rx
     }
 
-    fn can_select_mixed_files_and_dirs(&self) -> bool {
-        // org.freedesktop.portal.FileChooser only supports "pick files" and "pick directories".
-        false
-    }
-
     fn reveal_path(&self, path: &Path) {
         self.connection.borrow().reveal_path(path.to_owned());
     }
@@ -1070,85 +1020,12 @@ impl Platform for LinuxPlatform {
         self.with_common(|common| common.auto_hide_scrollbars)
     }
 
-    fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
-        let url = url.to_string();
-        let username = username.to_string();
-        let password = password.to_vec();
-        let executor = self.foreground_executor().background_executor();
-        executor.spawn(async move {
-            let keyring = oo7::Keyring::new().await?;
-            keyring.unlock().await?;
-            keyring
-                .create_item(
-                    KEYRING_LABEL,
-                    &vec![("url", &url), ("username", &username)],
-                    password,
-                    true,
-                )
-                .await?;
-            Ok(())
-        })
-    }
-
-    fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        let url = url.to_string();
-        let executor = self.foreground_executor().background_executor();
-        executor.spawn(async move {
-            let keyring = oo7::Keyring::new().await?;
-            keyring.unlock().await?;
-
-            let items = keyring.search_items(&vec![("url", &url)]).await?;
-
-            for item in items.into_iter() {
-                if item.label().await.is_ok_and(|label| label == KEYRING_LABEL) {
-                    let attributes = item.attributes().await?;
-                    let username = attributes
-                        .get("username")
-                        .context("Cannot find username in stored credentials")?;
-                    item.unlock().await?;
-                    let secret = item.secret().await?;
-
-                    // we lose the zeroizing capabilities at this boundary,
-                    // a current limitation GPUI's credentials api
-                    return Ok(Some((username.to_string(), secret.to_vec())));
-                } else {
-                    continue;
-                }
-            }
-            Ok(None)
-        })
-    }
-
-    fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        let url = url.to_string();
-        let executor = self.foreground_executor().background_executor();
-        executor.spawn(async move {
-            let keyring = oo7::Keyring::new().await?;
-            keyring.unlock().await?;
-
-            let items = keyring.search_items(&vec![("url", &url)]).await?;
-
-            for item in items.into_iter() {
-                if item.label().await.is_ok_and(|label| label == KEYRING_LABEL) {
-                    item.delete().await?;
-                    return Ok(());
-                }
-            }
-
-            Ok(())
-        })
-    }
-
     fn window_appearance(&self) -> WindowAppearance {
         self.with_common(|common| common.appearance)
     }
 
     fn button_layout(&self) -> Option<WindowButtonLayout> {
         Some(self.with_common(|common| common.button_layout))
-    }
-
-    fn text_scale_factor(&self) -> f32 {
-        self.with_common(|common| common.text_scale_factor)
     }
 
     fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
@@ -1159,23 +1036,13 @@ impl Platform for LinuxPlatform {
         Task::ready(Err(anyhow!("register_url_scheme unimplemented")))
     }
 
-    fn write_to_primary(&self, item: ClipboardItem) {
-        self.connection.borrow().write_to_primary(item)
-    }
-
     fn write_to_clipboard(&self, item: ClipboardItem) {
         self.connection.borrow().write_to_clipboard(item)
-    }
-
-    fn read_from_primary(&self) -> Option<ClipboardItem> {
-        self.connection.borrow().read_from_primary()
     }
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
         self.connection.borrow().read_from_clipboard()
     }
-
-    fn add_recent_document(&self, _path: &Path) {}
 }
 
 /// Opens `target` with the first of the desktop's launchers that succeeds. Returns whether one
@@ -1707,56 +1574,6 @@ pub(super) fn compositor_gpu_hint_from_dev_t(
     })
 }
 
-#[cfg(any(feature = "wayland", feature = "x11"))]
-async fn inhibit_idle_sleep(reason: String, executor: BackgroundExecutor) -> Result<ActivityGuard> {
-    let proxy = InhibitProxy::new()
-        .await
-        .context("Idle sleep prevention portal is unavailable")?;
-    let request = proxy
-        .inhibit(
-            None,
-            InhibitFlags::SUSPEND,
-            InhibitOptions::default().set_reason(reason.as_str()),
-        )
-        .await
-        .context("Failed to request idle sleep prevention")?;
-    request
-        .response()
-        .context("Idle sleep prevention request was rejected")?;
-    Ok(release_on_drop(request, executor))
-}
-
-#[cfg(any(feature = "wayland", feature = "x11"))]
-fn release_on_drop(request: Request<()>, executor: BackgroundExecutor) -> ActivityGuard {
-    ActivityGuard::new(move || {
-        executor
-            .spawn(async move {
-                request
-                    .close()
-                    .await
-                    .context("Failed to release idle sleep prevention")
-                    .log_err();
-            })
-            .detach();
-    })
-}
-
-#[cfg(any(feature = "wayland", feature = "x11"))]
-async fn await_idle_sleep_prevention(
-    guard_rx: oneshot::Receiver<Result<ActivityGuard>>,
-    executor: &BackgroundExecutor,
-) -> Result<ActivityGuard> {
-    match futures::future::select(guard_rx, executor.timer(Duration::from_secs(10))).await {
-        futures::future::Either::Left((Ok(result), _)) => result,
-        futures::future::Either::Left((Err(_), _)) => {
-            Err(anyhow!("Idle sleep prevention request was abandoned"))
-        }
-        futures::future::Either::Right(_) => Err(anyhow!(
-            "Idle sleep prevention acquisition timed out after 10 seconds"
-        )),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1832,98 +1649,6 @@ mod tests {
             zero,
             Point::new(px(5.0), px(5.1))
         ),);
-    }
-
-    #[cfg(any(feature = "wayland", feature = "x11"))]
-    mod idle_sleep_prevention {
-        use super::super::await_idle_sleep_prevention;
-        use anyhow::{Result, anyhow};
-        use futures::channel::oneshot;
-        use gpui::{ActivityGuard, TestAppContext};
-        use std::{
-            sync::{
-                Arc,
-                atomic::{AtomicUsize, Ordering::SeqCst},
-            },
-            time::Duration,
-        };
-
-        #[gpui::test]
-        async fn guard_passes_through_and_releases_on_drop(cx: &mut TestAppContext) {
-            let released = Arc::new(AtomicUsize::new(0));
-            let (guard_tx, guard_rx) = oneshot::channel();
-            assert!(guard_tx.send(Ok(release_guard(released.clone()))).is_ok());
-            let guard = await_idle_sleep_prevention(guard_rx, &cx.background_executor)
-                .await
-                .expect("acquisition should succeed");
-
-            assert_eq!(released.load(SeqCst), 0);
-            drop(guard);
-            assert_eq!(released.load(SeqCst), 1);
-        }
-
-        #[gpui::test]
-        async fn acquisition_error_passes_through(cx: &mut TestAppContext) {
-            let (guard_tx, guard_rx) = oneshot::channel::<Result<ActivityGuard>>();
-            assert!(guard_tx.send(Err(anyhow!("inhibition rejected"))).is_ok());
-            assert_eq!(
-                await_idle_sleep_prevention(guard_rx, &cx.background_executor)
-                    .await
-                    .err()
-                    .expect("acquisition should fail")
-                    .to_string(),
-                "inhibition rejected"
-            );
-        }
-
-        #[gpui::test]
-        async fn abandoned_acquisition_is_an_error(cx: &mut TestAppContext) {
-            let (guard_tx, guard_rx) = oneshot::channel::<Result<ActivityGuard>>();
-            drop(guard_tx);
-            assert_eq!(
-                await_idle_sleep_prevention(guard_rx, &cx.background_executor)
-                    .await
-                    .err()
-                    .expect("acquisition should fail")
-                    .to_string(),
-                "Idle sleep prevention request was abandoned"
-            );
-        }
-
-        #[gpui::test]
-        async fn late_guard_after_timeout_is_released(cx: &mut TestAppContext) {
-            let released = Arc::new(AtomicUsize::new(0));
-            let (guard_tx, guard_rx) = oneshot::channel();
-            let task = cx.background_executor.spawn({
-                let executor = cx.background_executor.clone();
-                async move { await_idle_sleep_prevention(guard_rx, &executor).await }
-            });
-            cx.run_until_parked();
-            cx.executor().advance_clock(Duration::from_secs(9));
-            cx.run_until_parked();
-            assert!(!guard_tx.is_canceled());
-            cx.executor().advance_clock(Duration::from_secs(1));
-            assert_eq!(
-                task.await
-                    .err()
-                    .expect("acquisition should time out")
-                    .to_string(),
-                "Idle sleep prevention acquisition timed out after 10 seconds"
-            );
-
-            assert!(guard_tx.is_canceled());
-            if let Err(Ok(guard)) = guard_tx.send(Ok(release_guard(released.clone()))) {
-                assert_eq!(released.load(SeqCst), 0);
-                drop(guard);
-            }
-            assert_eq!(released.load(SeqCst), 1);
-        }
-
-        fn release_guard(released: Arc<AtomicUsize>) -> ActivityGuard {
-            ActivityGuard::new(move || {
-                released.fetch_add(1, SeqCst);
-            })
-        }
     }
 
     #[cfg(feature = "wayland")]

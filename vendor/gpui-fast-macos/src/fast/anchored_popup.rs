@@ -177,21 +177,6 @@ pub(crate) fn drawn(state: &MacWindowState) {
     }
 }
 
-/// `PlatformWindow::set_input_region`, which on macOS supports only `None`
-/// (the whole window receives input) and an empty region (no pointer input
-/// at all: every event passes through, as a tooltip wants).
-///
-/// The window server cannot let events through part of a window, so a
-/// non-empty region is treated as the whole window: the window receives
-/// input everywhere, outside the region too.
-pub(crate) fn set_input_region(window: &MacWindow, region: Option<&[Bounds<Pixels>]>) {
-    let native_window = window.0.lock().native_window;
-    let ignores = region.is_some_and(|region| region.is_empty());
-    unsafe {
-        let _: () = msg_send![native_window, setIgnoresMouseEvents: Bool::new(ignores)];
-    }
-}
-
 struct Popup {
     /// Null once the parent has started closing: it may be freed before this
     /// popup's own close runs.

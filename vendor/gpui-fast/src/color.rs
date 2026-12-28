@@ -1,10 +1,8 @@
 use anyhow::{Context as _, bail};
-use schemars::{JsonSchema, json_schema};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
     de::{self, Visitor},
 };
-use std::borrow::Cow;
 use std::{
     fmt::{self, Display, Formatter},
     hash::{Hash, Hasher},
@@ -154,19 +152,6 @@ impl Visitor<'_> for RgbaVisitor {
 
     fn visit_str<E: de::Error>(self, value: &str) -> Result<Rgba, E> {
         Rgba::try_from(value).map_err(E::custom)
-    }
-}
-
-impl JsonSchema for Rgba {
-    fn schema_name() -> Cow<'static, str> {
-        "Rgba".into()
-    }
-
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json_schema!({
-            "type": "string",
-            "pattern": "^#([0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
-        })
     }
 }
 
@@ -544,11 +529,6 @@ impl Hsla {
         black()
     }
 
-    /// The color white
-    pub const fn white() -> Self {
-        white()
-    }
-
     /// The color transparent black
     pub const fn transparent_black() -> Self {
         transparent_black()
@@ -587,16 +567,6 @@ impl Hsla {
             let converted_other = Rgba::from(other);
             let blended_rgb = converted_self.blend(converted_other);
             Hsla::from(blended_rgb)
-        }
-    }
-
-    /// Returns a new HSLA color with the same hue, and lightness, but with no saturation.
-    pub fn grayscale(&self) -> Self {
-        Hsla {
-            h: self.h,
-            s: 0.,
-            l: self.l,
-            a: self.a,
         }
     }
 
@@ -710,16 +680,6 @@ impl From<Rgba> for Hsla {
     }
 }
 
-impl JsonSchema for Hsla {
-    fn schema_name() -> Cow<'static, str> {
-        Rgba::schema_name()
-    }
-
-    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        Rgba::json_schema(generator)
-    }
-}
-
 impl Serialize for Hsla {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -738,7 +698,7 @@ impl<'de> Deserialize<'de> for Hsla {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub(crate) enum BackgroundTag {
     Solid = 0,
@@ -752,7 +712,7 @@ pub(crate) enum BackgroundTag {
 /// References:
 /// - <https://developer.mozilla.org/en-US/docs/Web/CSS/color-interpolation-method>
 /// - <https://www.w3.org/TR/css-color-4/#typedef-color-space>
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[repr(C)]
 pub enum ColorSpace {
     #[default]
@@ -772,7 +732,7 @@ impl Display for ColorSpace {
 }
 
 /// A background color, which can be either a solid color or a linear gradient.
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct Background {
     pub(crate) tag: BackgroundTag,
@@ -821,30 +781,6 @@ impl Default for Background {
     }
 }
 
-/// Creates a hash pattern background
-pub fn pattern_slash(color: impl Into<Hsla>, width: f32, interval: f32) -> Background {
-    let width_scaled = (width * 255.0) as u32;
-    let interval_scaled = (interval * 255.0) as u32;
-    let height = ((width_scaled * 0xFFFF) + interval_scaled) as f32;
-
-    Background {
-        tag: BackgroundTag::PatternSlash,
-        solid: color.into(),
-        gradient_angle_or_pattern_height: height,
-        ..Default::default()
-    }
-}
-
-/// Creates a checkerboard pattern background
-pub fn checkerboard(color: impl Into<Hsla>, size: f32) -> Background {
-    Background {
-        tag: BackgroundTag::Checkerboard,
-        solid: color.into(),
-        gradient_angle_or_pattern_height: size,
-        ..Default::default()
-    }
-}
-
 /// Creates a solid background color.
 pub fn solid_background(color: impl Into<Hsla>) -> Background {
     Background {
@@ -876,7 +812,7 @@ pub fn linear_gradient(
 /// A color stop in a linear gradient.
 ///
 /// <https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient#linear-color-stop>
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct LinearColorStop {
     /// The color of the color stop.

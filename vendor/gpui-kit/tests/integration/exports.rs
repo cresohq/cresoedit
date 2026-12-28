@@ -20,9 +20,6 @@ mod glob_is_gpui {
     #[derive(Action, Clone, PartialEq)]
     struct DerivedAction;
 
-    #[derive(Render)]
-    struct DerivedRender;
-
     #[derive(IntoElement)]
     struct DerivedElement;
 

@@ -23,7 +23,7 @@ pub(crate) struct MarkdownPreview {
 }
 
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(super) struct OpenMarkdownPreview {
     pane_id: PaneId,
     source_id: DocumentId,

@@ -42,7 +42,7 @@ use std::{
     time::Duration,
 };
 
-use super::{ImageCacheProvider, uniform_list::UniformChildBounds};
+use super::uniform_list::UniformChildBounds;
 
 type StackSafe<T> = T;
 
@@ -68,7 +68,6 @@ pub struct DragMoveEvent<T> {
     /// The bounds of this element.
     pub bounds: Bounds<Pixels>,
     drag: PhantomData<T>,
-    dragged_item: Arc<dyn Any>,
 }
 
 impl<T: 'static> DragMoveEvent<T> {
@@ -78,11 +77,6 @@ impl<T: 'static> DragMoveEvent<T> {
             .as_ref()
             .and_then(|drag| drag.value.downcast_ref::<T>())
             .expect("DragMoveEvent is only valid when the stored active drag is of the same type.")
-    }
-
-    /// An item that is about to be dropped.
-    pub fn dragged_item(&self) -> &dyn Any {
-        self.dragged_item.as_ref()
     }
 }
 
@@ -168,38 +162,6 @@ impl Interactivity {
             }));
     }
 
-    /// Bind the given callback to the mouse pressure event, during the bubble phase
-    /// the imperative API equivalent to [`InteractiveElement::on_mouse_pressure`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn on_mouse_pressure(
-        &mut self,
-        listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.mouse_pressure_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
-                    (listener)(event, window, cx)
-                }
-            }));
-    }
-
-    /// Bind the given callback to the mouse pressure event, during the capture phase
-    /// the imperative API equivalent to [`InteractiveElement::on_mouse_pressure`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn capture_mouse_pressure(
-        &mut self,
-        listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.mouse_pressure_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
-                    (listener)(event, window, cx)
-                }
-            }));
-    }
-
     /// Bind the given callback to the mouse up event for the given button, during the bubble phase.
     /// The imperative API equivalent to [`InteractiveElement::on_mouse_up`].
     ///
@@ -231,22 +193,6 @@ impl Interactivity {
         self.mouse_up_listeners
             .push(Box::new(move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture && hitbox.is_hovered(window) {
-                    (listener)(event, window, cx)
-                }
-            }));
-    }
-
-    /// Bind the given callback to the mouse up event for any button, during the bubble phase.
-    /// The imperative API equivalent to [`Interactivity::on_any_mouse_up`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn on_any_mouse_up(
-        &mut self,
-        listener: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.mouse_up_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx)
                 }
             }));
@@ -309,22 +255,6 @@ impl Interactivity {
             }));
     }
 
-    /// Bind the given callback to the mouse exit event, during the bubble phase.
-    /// The imperative API equivalent to [`InteractiveElement::on_mouse_exit`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn on_mouse_exit(
-        &mut self,
-        listener: impl Fn(&MouseExitEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.mouse_exit_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
-                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
-                    (listener)(event, window, cx);
-                }
-            }));
-    }
-
     /// Bind the given callback to [`FileDropEvent::Exited`] when a platform file drag
     /// leaves this element's window while the element is hovered.
     ///
@@ -371,7 +301,6 @@ impl Interactivity {
                             event: event.clone(),
                             bounds: hitbox.bounds,
                             drag: PhantomData,
-                            dragged_item: Arc::clone(&drag.value),
                         },
                         window,
                         cx,
@@ -414,23 +343,6 @@ impl Interactivity {
             }));
     }
 
-    /// Bind the given callback to pinch gesture events during the capture phase.
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn capture_pinch(
-        &mut self,
-        listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static,
-    ) {
-        self.pinch_listeners
-            .push(Box::new(move |event, phase, _hitbox, window, cx| {
-                if phase == DispatchPhase::Capture {
-                    (listener)(event, window, cx);
-                } else {
-                    cx.propagate();
-                }
-            }));
-    }
-
     /// Bind the given callback to an action dispatch during the capture phase.
     /// The imperative API equivalent to [`InteractiveElement::capture_action`].
     ///
@@ -465,28 +377,6 @@ impl Interactivity {
                 let action = action.downcast_ref().unwrap();
                 if phase == DispatchPhase::Bubble {
                     (listener)(action, window, cx)
-                }
-            }),
-        ));
-    }
-
-    /// Bind the given callback to an action dispatch, based on a dynamic action parameter
-    /// instead of a type parameter. Useful for component libraries that want to expose
-    /// action bindings to their users.
-    /// The imperative API equivalent to [`InteractiveElement::on_boxed_action`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    pub fn on_boxed_action(
-        &mut self,
-        action: &dyn Action,
-        listener: impl Fn(&dyn Action, &mut Window, &mut App) + 'static,
-    ) {
-        let action = action.boxed_clone();
-        self.action_listeners.push((
-            (*action).type_id(),
-            Box::new(move |_, phase, window, cx| {
-                if phase == DispatchPhase::Bubble {
-                    (listener)(&*action, window, cx)
                 }
             }),
         ));
@@ -575,15 +465,6 @@ impl Interactivity {
                 listener(dragged_value.downcast_ref().unwrap(), window, cx);
             }),
         ));
-    }
-
-    /// Use the given predicate to determine whether or not a drop event should be dispatched to this element.
-    /// The imperative API equivalent to [`InteractiveElement::can_drop`].
-    pub fn can_drop(
-        &mut self,
-        predicate: impl Fn(&dyn Any, &mut Window, &mut App) -> bool + 'static,
-    ) {
-        self.can_drop_predicate = crate::fast::interactivity::rare(Box::new(predicate));
     }
 
     /// Bind the given callback to click events of this element.
@@ -955,30 +836,6 @@ pub trait InteractiveElement: Sized {
         self
     }
 
-    /// Bind the given callback to the mouse pressure event, during the bubble phase
-    /// the fluent API equivalent to [`Interactivity::on_mouse_pressure`]
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    fn on_mouse_pressure(
-        mut self,
-        listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.interactivity().on_mouse_pressure(listener);
-        self
-    }
-
-    /// Bind the given callback to the mouse pressure event, during the capture phase
-    /// the fluent API equivalent to [`Interactivity::on_mouse_pressure`]
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    fn capture_mouse_pressure(
-        mut self,
-        listener: impl Fn(&MousePressureEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.interactivity().capture_mouse_pressure(listener);
-        self
-    }
-
     /// Bind the given callback to the mouse down event, on any button, during the capture phase,
     /// when the mouse is outside of the bounds of this element.
     /// The fluent API equivalent to [`Interactivity::on_mouse_down_out`].
@@ -1015,18 +872,6 @@ pub trait InteractiveElement: Sized {
         listener: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity().on_mouse_move(listener);
-        self
-    }
-
-    /// Bind the given callback to the mouse exit event, during the bubble phase.
-    /// The fluent API equivalent to [`Interactivity::on_mouse_exit`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    fn on_mouse_exit(
-        mut self,
-        listener: impl Fn(&MouseExitEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.interactivity().on_mouse_exit(listener);
         self
     }
 
@@ -1090,17 +935,6 @@ pub trait InteractiveElement: Sized {
         self
     }
 
-    /// Bind the given callback to pinch gesture events during the capture phase.
-    /// The fluent API equivalent to [`Interactivity::capture_pinch`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    fn capture_pinch(
-        mut self,
-        listener: impl Fn(&PinchEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.interactivity().capture_pinch(listener);
-        self
-    }
     /// Capture the given action, before normal action dispatch can fire.
     /// The fluent API equivalent to [`Interactivity::capture_action`].
     ///
@@ -1124,21 +958,6 @@ pub trait InteractiveElement: Sized {
         listener: impl Fn(&A, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity().on_action(listener);
-        self
-    }
-
-    /// Bind the given callback to an action dispatch, based on a dynamic action parameter
-    /// instead of a type parameter. Useful for component libraries that want to expose
-    /// action bindings to their users.
-    /// The fluent API equivalent to [`Interactivity::on_boxed_action`].
-    ///
-    /// See [`Context::listener`](crate::Context::listener) to get access to a view's state from this callback.
-    fn on_boxed_action(
-        mut self,
-        action: &dyn Action,
-        listener: impl Fn(&dyn Action, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.interactivity().on_boxed_action(action, listener);
         self
     }
 
@@ -1222,22 +1041,6 @@ pub trait InteractiveElement: Sized {
         self
     }
 
-    /// Apply the given style when the given data type is dragged over this element's group
-    fn group_drag_over<S: 'static>(
-        mut self,
-        group_name: impl Into<SharedString>,
-        f: impl FnOnce(StyleRefinement) -> StyleRefinement,
-    ) -> Self {
-        self.interactivity().group_drag_over_styles.push((
-            TypeId::of::<S>(),
-            GroupStyle {
-                group: group_name.into(),
-                style: Box::new(f(StyleRefinement::default())),
-            },
-        ));
-        self
-    }
-
     /// Bind the given callback to drop events of the given type, whether or not the drag started on this element.
     /// The fluent API equivalent to [`Interactivity::on_drop`].
     ///
@@ -1247,16 +1050,6 @@ pub trait InteractiveElement: Sized {
         listener: impl Fn(&T, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity().on_drop(listener);
-        self
-    }
-
-    /// Use the given predicate to determine whether or not a drop event should be dispatched to this element.
-    /// The fluent API equivalent to [`Interactivity::can_drop`].
-    fn can_drop(
-        mut self,
-        predicate: impl Fn(&dyn Any, &mut Window, &mut App) -> bool + 'static,
-    ) -> Self {
-        self.interactivity().can_drop(predicate);
         self
     }
 
@@ -1281,26 +1074,6 @@ pub trait InteractiveElement: Sized {
     /// See [`Hitbox::is_hovered`] for details.
     fn block_mouse_except_scroll(mut self) -> Self {
         self.interactivity().block_mouse_except_scroll();
-        self
-    }
-
-    /// Set the given styles to be applied when this element, specifically, is focused.
-    /// Requires that the element is focusable. Elements can be made focusable using [`InteractiveElement::track_focus`].
-    fn focus(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self
-    where
-        Self: Sized,
-    {
-        self.interactivity().focus_style = Some(Box::new(f(StyleRefinement::default())));
-        self
-    }
-
-    /// Set the given styles to be applied when this element is inside another element that is focused.
-    /// Requires that the element is focusable. Elements can be made focusable using [`InteractiveElement::track_focus`].
-    fn in_focus(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self
-    where
-        Self: Sized,
-    {
-        self.interactivity().in_focus_style = Some(Box::new(f(StyleRefinement::default())));
         self
     }
 
@@ -1356,16 +1129,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// for example a settings subtitle or a hint.
     fn aria_description(mut self, description: impl Into<SharedString>) -> Self {
         self.interactivity().aria.description = Some(description.into());
-        self
-    }
-
-    /// Set the keyboard shortcut(s) that activate this element, announced by
-    /// assistive technology (maps to AccessKit's `keyboard_shortcut`).
-    ///
-    /// Note that this does not create a keymap. It simply instructs assistive
-    /// technology what the keymap is.
-    fn aria_keyshortcuts(mut self, keyshortcuts: impl Into<SharedString>) -> Self {
-        self.interactivity().aria.keyshortcuts = Some(keyshortcuts.into());
         self
     }
 
@@ -1479,12 +1242,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
-    /// Set the heading level of this element.
-    fn aria_level(mut self, level: usize) -> Self {
-        self.interactivity().aria.level = Some(level);
-        self
-    }
-
     /// Set the position in set of this element.
     fn aria_position_in_set(mut self, position: usize) -> Self {
         self.interactivity().aria.position_in_set = Some(position);
@@ -1494,30 +1251,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// Set the size of set for this element.
     fn aria_size_of_set(mut self, size: usize) -> Self {
         self.interactivity().aria.size_of_set = Some(size);
-        self
-    }
-
-    /// Set the row index for this element.
-    fn aria_row_index(mut self, index: usize) -> Self {
-        self.interactivity().aria.row_index = Some(index);
-        self
-    }
-
-    /// Set the column index for this element.
-    fn aria_column_index(mut self, index: usize) -> Self {
-        self.interactivity().aria.column_index = Some(index);
-        self
-    }
-
-    /// Set the row count for this element.
-    fn aria_row_count(mut self, count: usize) -> Self {
-        self.interactivity().aria.row_count = Some(count);
-        self
-    }
-
-    /// Set the column count for this element.
-    fn aria_column_count(mut self, count: usize) -> Self {
-        self.interactivity().aria.column_count = Some(count);
         self
     }
 
@@ -1535,12 +1268,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self.interactivity()
             .a11y_action_listeners
             .push((action, Box::new(listener)));
-        self
-    }
-
-    /// Set this element to focusable.
-    fn focusable(mut self) -> Self {
-        self.interactivity().focusable = true;
         self
     }
 
@@ -1574,12 +1301,6 @@ pub trait StatefulInteractiveElement: InteractiveElement {
     /// Track the scroll state of this element with the given handle.
     fn track_scroll(mut self, scroll_handle: &ScrollHandle) -> Self {
         self.interactivity().tracked_scroll_handle = Some(scroll_handle.clone());
-        self
-    }
-
-    /// Track the scroll state of this element with the given handle.
-    fn anchor_scroll(mut self, scroll_anchor: Option<ScrollAnchor>) -> Self {
-        self.interactivity().scroll_anchor = crate::fast::interactivity::rare_option(scroll_anchor);
         self
     }
 
@@ -1828,7 +1549,6 @@ pub fn div() -> Div {
         interactivity,
         children: SmallVec::default(),
         prepaint_listener: None,
-        image_cache: None,
         prepaint_order_fn: None,
     }
 }
@@ -1884,7 +1604,6 @@ pub struct Div {
     interactivity: InteractivityBox,
     children: SmallVec<[StackSafe<AnyElement>; 2]>,
     prepaint_listener: Option<Box<dyn Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static>>,
-    image_cache: Option<Box<dyn ImageCacheProvider>>,
     prepaint_order_fn: Option<Box<dyn Fn(&mut Window, &mut App) -> SmallVec<[usize; 8]>>>,
 }
 
@@ -1896,28 +1615,6 @@ impl Div {
         listener: impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.prepaint_listener = Some(Box::new(listener));
-        self
-    }
-
-    /// Add an image cache at the location of this div in the element tree.
-    pub fn image_cache(mut self, cache: impl ImageCacheProvider) -> Self {
-        self.image_cache = Some(Box::new(cache));
-        self
-    }
-
-    /// Specify a function that determines the order in which children are prepainted.
-    ///
-    /// The function is called at prepaint time and should return a vector of child indices
-    /// in the desired prepaint order. Each index should appear exactly once.
-    ///
-    /// This is useful when the prepaint of one child affects state that another child reads.
-    /// For example, in split editor views, the editor with an autoscroll request should
-    /// be prepainted first so its scroll position update is visible to the other editor.
-    pub fn with_dynamic_prepaint_order(
-        mut self,
-        order_fn: impl Fn(&mut Window, &mut App) -> SmallVec<[usize; 8]> + 'static,
-    ) -> Self {
-        self.prepaint_order_fn = Some(Box::new(order_fn));
         self
     }
 }
@@ -1992,29 +1689,22 @@ impl Element for Div {
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut child_layout_ids = SmallVec::new();
-        let image_cache = self
-            .image_cache
-            .as_mut()
-            .map(|provider| provider.provide(window, cx));
-
-        let layout_id = window.with_image_cache(image_cache, |window| {
-            self.interactivity.request_layout(
-                global_id,
-                inspector_id,
-                window,
-                cx,
-                |style, window, cx| {
-                    window.with_text_style(style.text_style().cloned(), |window| {
-                        child_layout_ids = self
-                            .children
-                            .iter_mut()
-                            .map(|child| child.request_layout(window, cx))
-                            .collect::<SmallVec<_>>();
-                        crate::fast::layout::request_layout(window, &style, &child_layout_ids)
-                    })
-                },
-            )
-        });
+        let layout_id = self.interactivity.request_layout(
+            global_id,
+            inspector_id,
+            window,
+            cx,
+            |style, window, cx| {
+                window.with_text_style(style.text_style().cloned(), |window| {
+                    child_layout_ids = self
+                        .children
+                        .iter_mut()
+                        .map(|child| child.request_layout(window, cx))
+                        .collect::<SmallVec<_>>();
+                    crate::fast::layout::request_layout(window, &style, &child_layout_ids)
+                })
+            },
+        );
 
         (layout_id, DivFrameState { child_layout_ids })
     }
@@ -2028,11 +1718,6 @@ impl Element for Div {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Hitbox> {
-        let image_cache = self
-            .image_cache
-            .as_mut()
-            .map(|provider| provider.provide(window, cx));
-
         let has_prepaint_listener = self.prepaint_listener.is_some();
         let mut children_bounds = Vec::with_capacity(if has_prepaint_listener {
             request_layout.child_layout_ids.len()
@@ -2042,9 +1727,6 @@ impl Element for Div {
 
         let mut child_min = point(Pixels::MAX, Pixels::MAX);
         let mut child_max = Point::default();
-        if let Some(handle) = self.interactivity.scroll_anchor.as_ref() {
-            *handle.last_origin.borrow_mut() = bounds.origin - window.element_offset();
-        }
         let content_size = if request_layout.child_layout_ids.is_empty() {
             if let Some(handle) = &self.interactivity.tracked_scroll_handle {
                 handle.0.borrow_mut().child_bounds = ChildBounds::default();
@@ -2087,38 +1769,36 @@ impl Element for Div {
                     return hitbox;
                 }
 
-                window.with_image_cache(image_cache, |window| {
-                    let fast_layer = crate::fast::layers::paint::begin_children(
-                        window,
-                        cx,
-                        global_id,
-                        bounds,
-                        child_min,
-                        content_size,
-                        scroll_offset,
-                        style,
-                    );
-                    crate::fast::layers::paint::prepaint_children(window, fast_layer, |window| {
-                        if let Some(order_fn) = &self.prepaint_order_fn {
-                            let order = order_fn(window, cx);
-                            for idx in order {
-                                if let Some(child) = self.children.get_mut(idx) {
-                                    child.prepaint(window, cx);
-                                }
-                            }
-                        } else {
-                            for child in &mut self.children {
+                let fast_layer = crate::fast::layers::paint::begin_children(
+                    window,
+                    cx,
+                    global_id,
+                    bounds,
+                    child_min,
+                    content_size,
+                    scroll_offset,
+                    style,
+                );
+                crate::fast::layers::paint::prepaint_children(window, fast_layer, |window| {
+                    if let Some(order_fn) = &self.prepaint_order_fn {
+                        let order = order_fn(window, cx);
+                        for idx in order {
+                            if let Some(child) = self.children.get_mut(idx) {
                                 child.prepaint(window, cx);
                             }
                         }
-                    });
-                    crate::fast::layers::paint::end_children(window, cx, global_id, fast_layer);
-
-                    if let Some(listener) = self.prepaint_listener.as_ref() {
-                        crate::fast::layers::invalidate::note_uncarried(window);
-                        listener(children_bounds, window, cx);
+                    } else {
+                        for child in &mut self.children {
+                            child.prepaint(window, cx);
+                        }
                     }
                 });
+                crate::fast::layers::paint::end_children(window, cx, global_id, fast_layer);
+
+                if let Some(listener) = self.prepaint_listener.as_ref() {
+                    crate::fast::layers::invalidate::note_uncarried(window);
+                    listener(children_bounds, window, cx);
+                }
 
                 hitbox
             },
@@ -2135,38 +1815,26 @@ impl Element for Div {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let image_cache = self
-            .image_cache
-            .as_mut()
-            .map(|provider| provider.provide(window, cx));
+        self.interactivity.paint(
+            global_id,
+            inspector_id,
+            bounds,
+            hitbox.as_ref(),
+            window,
+            cx,
+            |style, window, cx| {
+                // skip children
+                if style.display == Display::None {
+                    return;
+                }
 
-        window.with_image_cache(image_cache, |window| {
-            self.interactivity.paint(
-                global_id,
-                inspector_id,
-                bounds,
-                hitbox.as_ref(),
-                window,
-                cx,
-                |style, window, cx| {
-                    // skip children
-                    if style.display == Display::None {
-                        return;
+                crate::fast::layers::paint::paint_children(window, cx, global_id, |window, cx| {
+                    for child in &mut self.children {
+                        child.paint(window, cx);
                     }
-
-                    crate::fast::layers::paint::paint_children(
-                        window,
-                        cx,
-                        global_id,
-                        |window, cx| {
-                            for child in &mut self.children {
-                                child.paint(window, cx);
-                            }
-                        },
-                    );
-                },
-            )
-        });
+                });
+            },
+        );
     }
 }
 
@@ -2213,7 +1881,6 @@ pub struct Interactivity {
     pub(crate) focusable: bool,
     pub(crate) tracked_focus_handle: Option<FocusHandle>,
     pub(crate) tracked_scroll_handle: Option<ScrollHandle>,
-    pub(crate) scroll_anchor: crate::fast::interactivity::Rare<ScrollAnchor>,
     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
     /// How far the content can scroll, as of this frame's prepaint.
     pub(crate) scroll_max: Point<Pixels>,
@@ -4348,34 +4015,6 @@ where
     }
 }
 
-/// Represents an element that can be scrolled *to* in its parent element.
-/// Contrary to [ScrollHandle::scroll_to_active_item], an anchored element does not have to be an immediate child of the parent.
-#[derive(Clone)]
-pub struct ScrollAnchor {
-    handle: ScrollHandle,
-    last_origin: Rc<RefCell<Point<Pixels>>>,
-}
-
-impl ScrollAnchor {
-    /// Creates a [ScrollAnchor] associated with a given [ScrollHandle].
-    pub fn for_handle(handle: ScrollHandle) -> Self {
-        Self {
-            handle,
-            last_origin: Default::default(),
-        }
-    }
-    /// Request scroll to this item on the next frame.
-    pub fn scroll_to(&self, window: &mut Window, _cx: &mut App) {
-        let this = self.clone();
-
-        window.on_next_frame(move |_, _| {
-            let viewport_bounds = this.handle.bounds();
-            let self_bounds = *this.last_origin.borrow();
-            this.handle.set_offset(viewport_bounds.origin - self_bounds);
-        });
-    }
-}
-
 #[derive(Default, Debug)]
 pub(crate) struct ScrollHandleState {
     pub(crate) offset: Rc<RefCell<Point<Pixels>>>,
@@ -4525,18 +4164,6 @@ impl ScrollHandle {
     pub fn max_offset(&self) -> Point<Pixels> {
         crate::fast::layers::invalidate::note_offset_read(&self.0.borrow().version);
         self.0.borrow().max_offset
-    }
-
-    /// Get the top child that's scrolled into view.
-    pub fn top_item(&self) -> usize {
-        crate::fast::layers::invalidate::note_offset_read(&self.0.borrow().version);
-        self.logical_scroll_top().0
-    }
-
-    /// Get the bottom child that's scrolled into view.
-    pub fn bottom_item(&self) -> usize {
-        crate::fast::layers::invalidate::note_offset_read(&self.0.borrow().version);
-        self.logical_scroll_bottom().0
     }
 
     /// Return the bounds into which this child is painted

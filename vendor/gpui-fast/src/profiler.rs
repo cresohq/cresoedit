@@ -4,16 +4,15 @@
 #[cfg(feature = "profiler")]
 use gpui_scheduler::Clock;
 use gpui_scheduler::{Instant, SpawnTime};
-use gpui_util::collections::FxHashMap;
 #[cfg(feature = "profiler")]
 use hdrhistogram::Histogram;
-use itertools::Itertools;
+#[cfg(feature = "profiler")]
+use itertools::Itertools as _;
 #[cfg(feature = "profiler")]
 use smallvec::SmallVec;
 use std::{
     cell::LazyCell,
     collections::VecDeque,
-    hash::{DefaultHasher, Hash, Hasher},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -55,46 +54,6 @@ impl Clock for SystemClock {
 #[cfg(feature = "profiler")]
 use crate::{Action, App, WindowId};
 use crate::{SharedString, TasksIncluded};
-
-#[cfg(feature = "profiler")]
-#[doc(hidden)]
-pub fn get_all_timings(included: gpui::TasksIncluded) -> Vec<gpui::ThreadTaskTimings> {
-    ThreadTaskTimings::collect(upgraded_thread_timings(), included)
-}
-
-#[cfg(feature = "profiler")]
-#[doc(hidden)]
-pub fn get_current_thread_timings(included: TasksIncluded) -> gpui::ThreadTaskTimings {
-    gpui::profiler::get_current_thread_task_timings(included)
-}
-
-#[cfg(feature = "profiler")]
-#[doc(hidden)]
-pub fn take_all_stats(included: TasksIncluded) -> Vec<gpui::ThreadTaskStatistics> {
-    ThreadTaskStatistics::collect_and_reset(upgraded_thread_timings(), included)
-}
-
-#[cfg(not(feature = "profiler"))]
-#[doc(hidden)]
-pub fn get_all_timings(_included: gpui::TasksIncluded) -> Vec<gpui::ThreadTaskTimings> {
-    Vec::new()
-}
-#[cfg(not(feature = "profiler"))]
-#[doc(hidden)]
-pub fn get_current_thread_timings(_included: TasksIncluded) -> gpui::ThreadTaskTimings {
-    gpui::ThreadTaskTimings {
-        thread_name: None,
-        thread_id: std::thread::current().id(),
-        timings: Vec::new(),
-        stats: TaskStatistics::default(),
-        total_pushed: 0,
-    }
-}
-#[cfg(not(feature = "profiler"))]
-#[doc(hidden)]
-pub fn take_all_stats(_included: TasksIncluded) -> Vec<gpui::ThreadTaskStatistics> {
-    Vec::new()
-}
 
 #[doc(hidden)]
 #[derive(Debug, Copy, Clone)]
@@ -161,95 +120,6 @@ pub struct ThreadTaskTimings {
     pub total_pushed: u64,
 }
 
-impl ThreadTaskTimings {
-    /// Convert upgraded per-thread timings into their structured format.
-    pub fn collect(
-        timings: Vec<(ThreadId, Arc<GuardedTaskTimings>)>,
-        included: TasksIncluded,
-    ) -> Vec<Self> {
-        timings
-            .into_iter()
-            .map(|(thread_id, timings)| {
-                let timings = timings.lock();
-                let thread_name = timings.thread_name.clone();
-                let total_pushed = timings.total_pushed;
-                let completed = &timings.timings;
-
-                let mut vec = Vec::with_capacity(completed.len() + 1); // +1 for running task
-                let (s1, s2) = completed.as_slices();
-                vec.extend_from_slice(s1);
-                vec.extend_from_slice(s2);
-                if let TasksIncluded::CompletedAndRunning = included
-                    && let Some(running) = timings.running
-                {
-                    vec.push(TaskTiming {
-                        location: running.location,
-                        spawned: running.spawned,
-                        start: running.start,
-                        end: YieldTime(Instant::now()),
-                    })
-                }
-
-                ThreadTaskTimings {
-                    thread_name,
-                    thread_id,
-                    timings: vec,
-                    stats: timings.stats.clone(),
-                    total_pushed,
-                }
-            })
-            .collect()
-    }
-}
-
-#[doc(hidden)]
-#[derive(Debug)]
-pub struct ThreadTaskStatistics {
-    pub thread_name: Option<String>,
-    pub thread_id: ThreadId,
-    pub stats: TaskStatistics,
-}
-
-impl ThreadTaskStatistics {
-    pub fn collect_and_reset(
-        timings: Vec<(ThreadId, Arc<GuardedTaskTimings>)>,
-        include_running: TasksIncluded,
-    ) -> Vec<Self> {
-        timings
-            .into_iter()
-            .map(|(thread_id, timings)| {
-                let mut timings = timings.lock();
-                let thread_name = timings.thread_name.clone();
-
-                let mut stats = std::mem::take(&mut timings.stats);
-                if let TasksIncluded::CompletedAndRunning = include_running
-                    && let Some(ActiveTiming {
-                        location,
-                        spawned,
-                        start,
-                    }) = timings.running
-                {
-                    let end = YieldTime(Instant::now());
-                    let timing = TaskTiming {
-                        location,
-                        spawned,
-                        start,
-                        end,
-                    };
-                    stats.add_runtime(timing);
-                    stats.add_yield_timing(timing);
-                }
-
-                Self {
-                    thread_name,
-                    thread_id,
-                    stats,
-                }
-            })
-            .collect()
-    }
-}
-
 /// Serializable variant of [`core::panic::Location`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SerializedLocation {
@@ -282,151 +152,7 @@ pub struct SerializedTaskTiming {
     pub duration: u128,
 }
 
-impl SerializedTaskTiming {
-    /// Convert an array of [`TaskTiming`] into their serializable format
-    ///
-    /// # Params
-    ///
-    /// `anchor` - [`Instant`] that should be earlier than all timings to use as base anchor
-    pub fn convert(anchor: Instant, timings: &[TaskTiming]) -> Vec<SerializedTaskTiming> {
-        let serialized = timings
-            .iter()
-            .map(|timing| {
-                let start = timing.start.duration_since(anchor).as_nanos();
-                let duration = timing.end.0.duration_since(timing.start).as_nanos();
-                SerializedTaskTiming {
-                    location: timing.location.into(),
-                    start,
-                    duration,
-                }
-            })
-            .collect::<Vec<_>>();
-
-        serialized
-    }
-
-    /// `anchor` - [`Instant`] that should be earlier than all timings to use as base anchor
-    pub fn from(anchor: Instant, timing: TaskTiming) -> SerializedTaskTiming {
-        let start = timing.start.duration_since(anchor).as_nanos();
-        let duration = timing.end.0.duration_since(timing.start).as_nanos();
-        SerializedTaskTiming {
-            location: timing.location.into(),
-            start,
-            duration,
-        }
-    }
-}
-
-/// Serializable variant of [`ThreadTaskTimings`]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SerializedThreadTaskTimings {
-    /// Thread name
-    pub thread_name: Option<String>,
-    /// Hash of the thread id
-    pub thread_id: u64,
-    /// Timing records for this thread
-    pub timings: Vec<SerializedTaskTiming>,
-}
-
-impl SerializedThreadTaskTimings {
-    /// Convert [`ThreadTaskTimings`] into their serializable format
-    ///
-    /// # Params
-    ///
-    /// `anchor` - [`Instant`] that should be earlier than all timings to use as base anchor
-    pub fn convert(anchor: Instant, timings: ThreadTaskTimings) -> SerializedThreadTaskTimings {
-        let serialized_timings = SerializedTaskTiming::convert(anchor, &timings.timings);
-
-        let mut hasher = DefaultHasher::new();
-        timings.thread_id.hash(&mut hasher);
-        let thread_id = hasher.finish();
-
-        SerializedThreadTaskTimings {
-            thread_name: timings.thread_name,
-            thread_id,
-            timings: serialized_timings,
-        }
-    }
-}
-
-#[doc(hidden)]
-#[derive(Debug, Clone)]
-pub struct ThreadTimingsDelta {
-    /// Hashed thread id
-    pub thread_id: u64,
-    /// Thread name, if known
-    pub thread_name: Option<String>,
-    /// New timings since the last call. If the circular buffer wrapped around
-    /// since the previous poll, some entries may have been lost.
-    pub new_timings: Vec<SerializedTaskTiming>,
-}
-
-/// Tracks which timing events have already been seen so that callers can request only unseen events.
-#[doc(hidden)]
-pub struct ProfilingCollector {
-    startup_time: Instant,
-    cursors: FxHashMap<ThreadId, u64>,
-}
-
-impl ProfilingCollector {
-    pub fn new(startup_time: Instant) -> Self {
-        Self {
-            startup_time,
-            cursors: FxHashMap::default(),
-        }
-    }
-
-    pub fn startup_time(&self) -> Instant {
-        self.startup_time
-    }
-
-    pub fn collect_unseen(
-        &mut self,
-        all_timings: Vec<ThreadTaskTimings>,
-    ) -> Vec<ThreadTimingsDelta> {
-        let mut deltas = Vec::with_capacity(all_timings.len());
-
-        for thread in all_timings {
-            let mut hasher = DefaultHasher::new();
-            thread.thread_id.hash(&mut hasher);
-            let hashed_id = hasher.finish();
-
-            let prev_cursor = self.cursors.get(&thread.thread_id).copied().unwrap_or(0);
-            let buffer_len = thread.timings.len() as u64;
-            let buffer_start = thread.total_pushed.saturating_sub(buffer_len);
-
-            let slice = if prev_cursor < buffer_start {
-                // Cursor fell behind the buffer — some entries were evicted.
-                // Return everything still in the buffer.
-                thread.timings.as_slice()
-            } else {
-                let skip = (prev_cursor - buffer_start) as usize;
-                &thread.timings[skip.min(thread.timings.len())..]
-            };
-
-            let cursor_advance = thread.total_pushed;
-            self.cursors.insert(thread.thread_id, cursor_advance);
-
-            if slice.is_empty() {
-                continue;
-            }
-
-            let new_timings = SerializedTaskTiming::convert(self.startup_time, slice);
-
-            deltas.push(ThreadTimingsDelta {
-                thread_id: hashed_id,
-                thread_name: thread.thread_name,
-                new_timings,
-            });
-        }
-
-        deltas
-    }
-
-    pub fn reset(&mut self) {
-        self.cursors.clear();
-    }
-}
+impl SerializedTaskTiming {}
 
 // Allow 16MiB of task timing entries.
 // VecDeque grows by doubling its capacity when full, so keep this a power of 2 to avoid wasting
@@ -492,6 +218,7 @@ impl Default for TaskStatistics {
     }
 }
 
+#[cfg(feature = "profiler")]
 impl TaskStatistics {
     #[inline(always)]
     fn add_yield_timing(&mut self, task: TaskTiming) {
@@ -741,11 +468,6 @@ pub(crate) fn save_task_timing_at(yielded_at: Instant) {
     THREAD_TIMINGS.with(|timings| {
         timings.lock().save_task_timing(yielded_at);
     });
-}
-
-#[doc(hidden)]
-pub fn get_current_thread_task_timings(include_running: TasksIncluded) -> ThreadTaskTimings {
-    THREAD_TIMINGS.with(|timings| timings.lock().get_thread_task_timings(include_running))
 }
 
 const TRACE_SETTING_ENABLED: u64 = 1 << 63;
@@ -1047,12 +769,6 @@ pub struct FrameDurationSnapshot {
     /// when they were drawn.
     pub by_refresh_interval: Vec<RefreshIntervalFrames>,
 }
-
-/// Upper bounds, in milliseconds, of the duration buckets in
-/// [`RefreshIntervalFrames`]. Each bucket counts values up to and including its
-/// bound; a final bucket counts everything longer.
-#[cfg(feature = "profiler")]
-pub const FRAME_DURATION_BUCKETS_MS: [u64; 11] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000];
 
 /// Upper bounds, in percent of the display's real refresh interval, of the
 /// work-per-frame buckets in [`RefreshIntervalFrames`]. Each bucket counts
@@ -1382,7 +1098,7 @@ impl WindowProfiler {
     pub fn begin_action_handler(&mut self, action: &(dyn Action + 'static), cx: &mut App) {
         journal::begin_foreground_turn();
         let start = self.now();
-        let name = actions::update_running_action(action, start, cx);
+        let name = actions::update_running_action(action, start);
         self.active_actions.push((name, start));
     }
 

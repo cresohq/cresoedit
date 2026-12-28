@@ -84,10 +84,6 @@ impl PlatformKeyboardMapper for WindowsKeyboardMapper {
 
         KeybindingKeystroke::new(keystroke, modifiers, key)
     }
-
-    fn get_key_equivalents(&self) -> Option<&FxHashMap<char, char>> {
-        None
-    }
 }
 
 impl WindowsKeyboardLayout {

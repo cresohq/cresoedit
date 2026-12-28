@@ -97,12 +97,7 @@ pub use ::gpui::*;
 // Kit-only consumers must keep facade-aware macro paths. `gpui_macros` is the
 // `gpui-pre-macros` snapshot, whose expansion names GPUI through this crate;
 // GPUI's own `gpui-fast-macros` emits `::gpui::`.
-pub use gpui_macros::{
-    Action, AppContext, IntoElement, Render, VisualContext, border_style_methods,
-    box_shadow_style_methods, cursor_style_methods, margin_style_methods, overflow_style_methods,
-    padding_style_methods, position_style_methods, property_test, register_action, style_helpers,
-    test, visibility_style_methods,
-};
+pub use gpui_macros::{Action, IntoElement, test};
 
 #[doc(hidden)]
 pub use crate as gpui;
@@ -117,7 +112,7 @@ pub use crate as gpui;
 pub mod prelude {
     pub use ::gpui::prelude::*;
 
-    pub use crate::{IntoElement, Render, VisualContext};
+    pub use crate::IntoElement;
 }
 
 /// UI integration testing: render real components in headless windows, dispatch

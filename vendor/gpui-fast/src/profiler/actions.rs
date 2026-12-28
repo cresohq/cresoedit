@@ -70,16 +70,10 @@ impl ActionStatistics {
         taken
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.longest_runtimes.is_empty()
-    }
-
     #[cfg(feature = "profiler")]
     pub fn update_running_action(&mut self, action: &'static str, started: Instant) {
         self.running = Some((action, started));
     }
-    #[cfg(not(feature = "profiler"))]
-    pub fn update_running_action(&mut self, _action: &'static str, _started: Instant) {}
 
     #[cfg(feature = "profiler")]
     pub fn save_action_timing(&mut self, now: Instant) {
@@ -125,8 +119,6 @@ impl ActionStatistics {
                 .expect("never empty");
         }
     }
-    #[cfg(not(feature = "profiler"))]
-    pub fn save_action_timing(&mut self, _now: Instant) {}
 
     pub fn longest_runtimes(&self, include_running: bool) -> impl Iterator<Item = ActionTiming> {
         self.longest_runtimes.iter().copied().chain(
@@ -160,11 +152,7 @@ impl core::fmt::Debug for ActionTiming {
     }
 }
 
-impl ActionTiming {
-    pub fn duration(&self) -> Duration {
-        self.end.saturating_duration_since(self.start)
-    }
-}
+impl ActionTiming {}
 
 impl ActionTiming {
     #[doc(hidden)]
@@ -184,10 +172,8 @@ static ACTION_STATISTICS: spin::Mutex<ActionStatistics> =
 pub(crate) fn update_running_action(
     action: &(dyn Action + 'static),
     started: Instant,
-    cx: &mut crate::App,
 ) -> &'static str {
-    let action = action.type_id();
-    let action = cx.actions.try_resolve_action(&action).unwrap_or("un-named");
+    let action = action.name();
     ACTION_STATISTICS
         .lock()
         .update_running_action(action, started);

@@ -51,8 +51,8 @@
 //!  KeyBinding::new("cmd-k left", pane::SplitLeft, Some("Pane"))
 
 use crate::{
-    Action, ActionRegistry, App, DispatchPhase, EntityId, FocusId, KeyBinding, KeyContext, Keymap,
-    Keystroke, ModifiersChangedEvent, Window,
+    Action, App, DispatchPhase, EntityId, FocusId, KeyBinding, KeyContext, Keymap, Keystroke,
+    ModifiersChangedEvent, Window,
 };
 use gpui_util::collections::FxHashMap;
 use smallvec::SmallVec;
@@ -76,7 +76,6 @@ pub(crate) struct DispatchTree {
     pub(crate) focusable_node_ids: FxHashMap<FocusId, DispatchNodeId>,
     pub(crate) view_node_ids: FxHashMap<EntityId, DispatchNodeId>,
     keymap: Rc<RefCell<Keymap>>,
-    action_registry: Rc<ActionRegistry>,
 }
 
 #[derive(Default)]
@@ -137,7 +136,7 @@ pub(crate) struct DispatchActionListener {
 }
 
 impl DispatchTree {
-    pub(crate) fn new(keymap: Rc<RefCell<Keymap>>, action_registry: Rc<ActionRegistry>) -> Self {
+    pub(crate) fn new(keymap: Rc<RefCell<Keymap>>) -> Self {
         Self {
             node_stack: Vec::new(),
             context_stack: Vec::new(),
@@ -146,7 +145,6 @@ impl DispatchTree {
             focusable_node_ids: FxHashMap::default(),
             view_node_ids: FxHashMap::default(),
             keymap,
-            action_registry,
         }
     }
 
@@ -314,25 +312,6 @@ impl DispatchTree {
         false
     }
 
-    pub(crate) fn available_actions(&self, target: DispatchNodeId) -> Vec<Box<dyn Action>> {
-        let mut actions = Vec::<Box<dyn Action>>::new();
-        for node_id in self.dispatch_path(target) {
-            let node = &self.nodes[node_id.0];
-            for DispatchActionListener { action_type, .. } in &node.action_listeners {
-                if let Err(ix) = actions.binary_search_by_key(action_type, |a| a.as_any().type_id())
-                {
-                    // Intentionally silence these errors without logging.
-                    // If an action cannot be built by default, it's not available.
-                    let action = self.action_registry.build_action_type(action_type).ok();
-                    if let Some(action) = action {
-                        actions.insert(ix, action);
-                    }
-                }
-            }
-        }
-        actions
-    }
-
     pub(crate) fn is_action_available(&self, action: &dyn Action, target: DispatchNodeId) -> bool {
         for node_id in self.dispatch_path(target) {
             let node = &self.nodes[node_id.0];
@@ -347,30 +326,8 @@ impl DispatchTree {
         false
     }
 
-    /// Returns key bindings that invoke an action on the currently focused element. Bindings are
-    /// returned in the order they were added. For display, the last binding should take precedence.
-    ///
-    /// Bindings are only included if they are the highest precedence match for their keystrokes, so
-    /// shadowed bindings are not included.
-    pub(crate) fn bindings_for_action(
-        &self,
-        action: &dyn Action,
-        context_stack: &[KeyContext],
-    ) -> Vec<KeyBinding> {
-        // Ideally this would return a `DoubleEndedIterator` to avoid `highest_precedence_*`
-        // methods, but this can't be done very cleanly since keymap must be borrowed.
-        let keymap = self.keymap.borrow();
-        keymap
-            .bindings_for_action(action)
-            .filter(|binding| {
-                Self::binding_matches_predicate_and_not_shadowed(&keymap, binding, context_stack)
-            })
-            .cloned()
-            .collect()
-    }
-
     /// Returns the highest precedence binding for the given action and context stack. This is the
-    /// same as the last result of `bindings_for_action`, but more efficient than getting all bindings.
+    /// last one added wins.
     pub(crate) fn highest_precedence_binding_for_action(
         &self,
         action: &dyn Action,
@@ -587,22 +544,17 @@ mod tests {
     };
 
     use crate::{
-        Action, ActionRegistry, App, Bounds, Context, DispatchEventResult, DispatchPhase,
-        DispatchTree, Entity, FocusHandle, InputHandler, InputPreference, IntoElement, KeyBinding,
-        KeyContext, KeyDownEvent, Keymap, Modifiers, Pixels, PlatformInput, PlatformWindow, Point,
-        Render, Subscription, TestAppContext, UTF16Selection, Unbind, VisualContext,
-        VisualTestContext, Window,
+        Action, App, Bounds, Context, DispatchEventResult, DispatchPhase, DispatchTree, Entity,
+        FocusHandle, InputHandler, InputPreference, IntoElement, KeyBinding, KeyContext,
+        KeyDownEvent, Keymap, Modifiers, Pixels, PlatformInput, PlatformWindow, Point, Render,
+        Subscription, TestAppContext, UTF16Selection, Unbind, VisualContext, VisualTestContext,
+        Window,
     };
 
     actions!(dispatch_test, [TestAction, SecondaryTestAction]);
 
     fn test_dispatch_tree(bindings: Vec<KeyBinding>) -> DispatchTree {
-        let registry = ActionRegistry::default();
-
-        DispatchTree::new(
-            Rc::new(RefCell::new(Keymap::new(bindings))),
-            Rc::new(registry),
-        )
+        DispatchTree::new(Rc::new(RefCell::new(Keymap::new(bindings))))
     }
 
     struct PendingInputTestView {
@@ -924,9 +876,9 @@ mod tests {
             KeyContext::parse("ProjectPanel").unwrap(),
         ];
 
-        let keybinding = tree.bindings_for_action(&TestAction, &contexts);
+        let keybinding = tree.highest_precedence_binding_for_action(&TestAction, &contexts);
 
-        assert!(keybinding[0].action.partial_eq(&TestAction))
+        assert!(keybinding.is_some_and(|binding| binding.action.partial_eq(&TestAction)))
     }
 
     #[test]
@@ -950,15 +902,11 @@ mod tests {
             KeyContext::parse("Editor showing_completions edit_prediction").unwrap(),
         ];
 
-        let bindings = tree.bindings_for_action(&TestAction, &contexts);
-        assert!(bindings.is_empty());
-
         let highest = tree.highest_precedence_binding_for_action(&TestAction, &contexts);
         assert!(highest.is_none());
 
-        let fallback_bindings = tree.bindings_for_action(&SecondaryTestAction, &contexts);
-        assert_eq!(fallback_bindings.len(), 1);
-        assert!(fallback_bindings[0].action.partial_eq(&SecondaryTestAction));
+        let fallback = tree.highest_precedence_binding_for_action(&SecondaryTestAction, &contexts);
+        assert!(fallback.is_some_and(|binding| binding.action.partial_eq(&SecondaryTestAction)));
     }
 
     #[test]
@@ -981,10 +929,6 @@ mod tests {
             KeyContext::parse("Workspace").unwrap(),
             KeyContext::parse("Editor").unwrap(),
         ];
-
-        let bindings = tree.bindings_for_action(&TestAction, &contexts);
-        assert_eq!(bindings.len(), 1);
-        assert!(bindings[0].action.partial_eq(&TestAction));
 
         let highest = tree.highest_precedence_binding_for_action(&TestAction, &contexts);
         assert!(highest.is_some_and(|binding| binding.action.partial_eq(&TestAction)));

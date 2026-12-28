@@ -10,10 +10,8 @@
 //! reaches the surfaces below it.
 
 use std::{
-    any::Any,
     cell::{Cell, RefCell, RefMut},
     ffi::c_void,
-    ptr::NonNull,
     rc::{Rc, Weak},
 };
 
@@ -335,79 +333,6 @@ impl WaylandNativeSurfaceState {
             subsurface.set_position(position.x, position.y);
         }
         self.subsurface.set_size(self.bounds.size, scale);
-    }
-}
-
-/// A `wl_surface` slot for content produced outside GPUI's renderer. Its
-/// `platform_handle` is a `raw_window_handle::RawWindowHandle::Wayland`, which
-/// the producer must stop presenting to before this attachment is dropped.
-struct WaylandNativeSurface {
-    state: Rc<RefCell<WaylandNativeSurfaceState>>,
-    composition: Weak<RefCell<WaylandComposition>>,
-    client: WaylandClientStatePtr,
-}
-
-impl WaylandNativeSurface {
-    fn composition(&self) -> anyhow::Result<Rc<RefCell<WaylandComposition>>> {
-        self.composition
-            .upgrade()
-            .context("native surface window has been released")
-    }
-}
-
-impl PlatformSurfaceAttachment for WaylandNativeSurface {
-    fn set_bounds(&self, bounds: Bounds<DevicePixels>) -> anyhow::Result<()> {
-        let scale = self.composition()?.borrow().scale;
-        let mut state = self.state.borrow_mut();
-        state.bounds = bounds;
-        state.update_geometry(scale);
-        Ok(())
-    }
-
-    fn bounds(&self) -> Bounds<DevicePixels> {
-        self.state.borrow().bounds
-    }
-
-    fn set_parent_origin(&self, origin: Point<DevicePixels>) -> anyhow::Result<()> {
-        let scale = self.composition()?.borrow().scale;
-        let mut state = self.state.borrow_mut();
-        state.parent_origin = origin;
-        state.update_geometry(scale);
-        Ok(())
-    }
-
-    fn set_visible(&self, visible: bool) -> anyhow::Result<()> {
-        let composition = self.composition()?;
-        let mut state = self.state.borrow_mut();
-        if state.visible == visible {
-            return Ok(());
-        }
-        state.visible = visible;
-        if visible {
-            drop(state);
-            // Remapping needs the surface's parent and siblings, which only the
-            // last applied composition order knows.
-            composition.borrow_mut().apply_order()
-        } else {
-            state.subsurface.detach();
-            Ok(())
-        }
-    }
-
-    fn platform_handle(&self) -> anyhow::Result<Box<dyn Any>> {
-        let surface = self.state.borrow().subsurface.surface.id().as_ptr();
-        let surface = NonNull::new(surface.cast::<c_void>()).context("native surface is null")?;
-        Ok(Box::new(rwh::RawWindowHandle::Wayland(
-            rwh::WaylandWindowHandle::new(surface),
-        )))
-    }
-}
-
-impl Drop for WaylandNativeSurface {
-    fn drop(&mut self) {
-        self.client
-            .unregister_composition_input_surface(&self.state.borrow().subsurface.surface.id());
-        self.state.borrow_mut().subsurface.destroy();
     }
 }
 
@@ -778,39 +703,6 @@ pub(crate) fn enable_window_composition(window: &WaylandWindow) -> anyhow::Resul
         "the Wayland compositor does not support wl_subcompositor"
     );
     Ok(())
-}
-
-/// `PlatformWindow::create_native_surface`: a desynchronized subsurface,
-/// mapped once the composition order places it.
-pub(crate) fn create_native_surface(
-    window: &WaylandWindow,
-) -> anyhow::Result<Rc<dyn PlatformSurfaceAttachment>> {
-    enable_window_composition(window)?;
-    let state = window.borrow();
-    let subsurface = WaylandSubsurface::new(&state.globals, false)?;
-    let native_state = Rc::new(RefCell::new(WaylandNativeSurfaceState {
-        subsurface,
-        bounds: Bounds::default(),
-        parent_origin: Point::default(),
-        visible: true,
-        scale: Cell::new(state.fast_composition.0.borrow().scale),
-    }));
-    state
-        .fast_composition
-        .0
-        .borrow_mut()
-        .native_surfaces
-        .push(Rc::downgrade(&native_state));
-    state.client.register_composition_input_surface(
-        native_state.borrow().subsurface.surface.id(),
-        window.0.clone(),
-        Some(Rc::downgrade(&native_state)),
-    );
-    Ok(Rc::new(WaylandNativeSurface {
-        client: state.client.clone(),
-        state: native_state,
-        composition: Rc::downgrade(&state.fast_composition.0),
-    }))
 }
 
 /// `PlatformWindow::set_composition_order`: creates and destroys the GPUI

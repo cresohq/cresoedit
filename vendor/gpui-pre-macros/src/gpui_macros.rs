@@ -1,18 +1,11 @@
 // Modified for gpui-pre (snapshot of zed@344bcda): the proc-macro entry points resolve gpui through a facade.
 mod gpui_pre_facade_paths;
 mod derive_action;
-mod derive_app_context;
 mod derive_into_element;
-mod derive_render;
-mod derive_visual_context;
-mod property_test;
-mod register_action;
-mod styles;
 mod test;
 
 
 use proc_macro::TokenStream;
-use syn::{DeriveInput, Ident};
 
 /// `Action` derive macro - see the trait documentation for details.
 #[proc_macro_derive(Action, attributes(action))]
@@ -24,18 +17,6 @@ fn __gpui_pre_derive_action(input: TokenStream) -> TokenStream {
     derive_action::derive_action(input)
 }
 
-/// This can be used to register an action with the GPUI runtime when you want to manually implement
-/// the `Action` trait. Typically you should use the `Action` derive macro or `actions!` macro
-/// instead.
-#[proc_macro]
-pub fn register_action(ident: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_register_action(ident))
-}
-
-fn __gpui_pre_register_action(ident: TokenStream) -> TokenStream {
-    register_action::register_action(ident)
-}
-
 /// #[derive(IntoElement)] generates an `IntoElement` impl for any `RenderOnce`
 /// type, wrapping it in a `ViewElement` so it can be used as a child.
 #[proc_macro_derive(IntoElement)]
@@ -45,166 +26,6 @@ pub fn derive_into_element(input: TokenStream) -> TokenStream {
 
 fn __gpui_pre_derive_into_element(input: TokenStream) -> TokenStream {
     derive_into_element::derive_into_element(input)
-}
-
-#[proc_macro_derive(Render)]
-#[doc(hidden)]
-pub fn derive_render(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_derive_render(input))
-}
-
-fn __gpui_pre_derive_render(input: TokenStream) -> TokenStream {
-    derive_render::derive_render(input)
-}
-
-/// #[derive(AppContext)] is used to create a context out of anything that holds a `&mut App`
-/// Note that a `#[app]` attribute is required to identify the variable holding the &mut App.
-///
-/// Failure to add the attribute causes a compile error:
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(AppContext)]
-/// struct MyContext<'a> {
-///     app: &'a mut gpui::App
-/// }
-/// ```
-#[proc_macro_derive(AppContext, attributes(app))]
-pub fn derive_app_context(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_derive_app_context(input))
-}
-
-fn __gpui_pre_derive_app_context(input: TokenStream) -> TokenStream {
-    derive_app_context::derive_app_context(input)
-}
-
-/// #[derive(VisualContext)] is used to create a visual context out of anything that holds a `&mut Window` and
-/// implements `AppContext`
-/// Note that a `#[app]` and a `#[window]` attribute are required to identify the variables holding the &mut App,
-/// and &mut Window respectively.
-///
-/// Failure to add both attributes causes a compile error:
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(VisualContext)]
-/// struct MyContext<'a, 'b> {
-///     #[app]
-///     app: &'a mut gpui::App,
-///     window: &'b mut gpui::Window
-/// }
-/// ```
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(VisualContext)]
-/// struct MyContext<'a, 'b> {
-///     app: &'a mut gpui::App,
-///     #[window]
-///     window: &'b mut gpui::Window
-/// }
-/// ```
-#[proc_macro_derive(VisualContext, attributes(window, app))]
-pub fn derive_visual_context(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_derive_visual_context(input))
-}
-
-fn __gpui_pre_derive_visual_context(input: TokenStream) -> TokenStream {
-    derive_visual_context::derive_visual_context(input)
-}
-
-/// Used by GPUI to generate the style helpers.
-#[proc_macro]
-#[doc(hidden)]
-pub fn style_helpers(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_style_helpers(input))
-}
-
-fn __gpui_pre_style_helpers(input: TokenStream) -> TokenStream {
-    styles::style_helpers(input)
-}
-
-/// Generates methods for visibility styles.
-#[proc_macro]
-pub fn visibility_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_visibility_style_methods(input))
-}
-
-fn __gpui_pre_visibility_style_methods(input: TokenStream) -> TokenStream {
-    styles::visibility_style_methods(input)
-}
-
-/// Generates methods for margin styles.
-#[proc_macro]
-pub fn margin_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_margin_style_methods(input))
-}
-
-fn __gpui_pre_margin_style_methods(input: TokenStream) -> TokenStream {
-    styles::margin_style_methods(input)
-}
-
-/// Generates methods for padding styles.
-#[proc_macro]
-pub fn padding_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_padding_style_methods(input))
-}
-
-fn __gpui_pre_padding_style_methods(input: TokenStream) -> TokenStream {
-    styles::padding_style_methods(input)
-}
-
-/// Generates methods for position styles.
-#[proc_macro]
-pub fn position_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_position_style_methods(input))
-}
-
-fn __gpui_pre_position_style_methods(input: TokenStream) -> TokenStream {
-    styles::position_style_methods(input)
-}
-
-/// Generates methods for overflow styles.
-#[proc_macro]
-pub fn overflow_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_overflow_style_methods(input))
-}
-
-fn __gpui_pre_overflow_style_methods(input: TokenStream) -> TokenStream {
-    styles::overflow_style_methods(input)
-}
-
-/// Generates methods for cursor styles.
-#[proc_macro]
-pub fn cursor_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_cursor_style_methods(input))
-}
-
-fn __gpui_pre_cursor_style_methods(input: TokenStream) -> TokenStream {
-    styles::cursor_style_methods(input)
-}
-
-/// Generates methods for border styles.
-#[proc_macro]
-pub fn border_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_border_style_methods(input))
-}
-
-fn __gpui_pre_border_style_methods(input: TokenStream) -> TokenStream {
-    styles::border_style_methods(input)
-}
-
-/// Generates methods for box shadow styles.
-#[proc_macro]
-pub fn box_shadow_style_methods(input: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_box_shadow_style_methods(input))
-}
-
-fn __gpui_pre_box_shadow_style_methods(input: TokenStream) -> TokenStream {
-    styles::box_shadow_style_methods(input)
 }
 
 /// `#[gpui::test]` can be used to annotate test functions that run with GPUI support.
@@ -251,95 +72,4 @@ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
 
 fn __gpui_pre_test(args: TokenStream, function: TokenStream) -> TokenStream {
     test::test(args, function)
-}
-
-/// A variant of `#[gpui::test]` that supports property-based testing.
-///
-/// A property test, much like a standard GPUI randomized test, allows testing
-/// claims of the form "for any possible X, Y should hold". For example:
-/// ```
-/// #[gpui::property_test]
-/// fn test_arithmetic(x: i32, y: i32) {
-///     assert!(x == y || x < y || x > y);
-/// }
-/// ```
-/// Standard GPUI randomized tests provide you with an instance of `StdRng` to
-/// generate random data in a controlled manner. Property-based tests have some
-/// advantages, however:
-/// - Shrinking - the harness also understands a notion of the "complexity" of a
-///   particular value. This allows it to find the "simplest possible value that
-///   causes the test to fail".
-/// - Ergonomics/clarity - the property-testing harness will automatically
-///   generate values, removing the need to fill the test body with generation
-///   logic.
-/// - Failure persistence - if a failing seed is identified, it is stored in a
-///   file, which can be checked in, and future runs will check these cases before
-///   future cases.
-///
-/// Property tests work best when all inputs can be generated up-front and kept
-/// in a simple data structure. Sometimes, this isn't possible - for example, if
-/// a test needs to make a random decision based on the current state of some
-/// structure. In this case, a standard GPUI randomized test may be more
-/// suitable.
-///
-/// ## Customizing random values
-///
-/// This macro is based on the [`#[proptest::property_test]`] macro, but handles
-/// some of the same GPUI-specific arguments as `#[gpui::test]`. Specifically,
-/// `&{mut,} TestAppContext` and `BackgroundExecutor` work as normal. `StdRng`
-/// arguments are **explicitly forbidden**, since they break shrinking, and are
-/// a common footgun.
-///
-/// All other arguments are forwarded to the underlying proptest macro.
-///
-/// Note: much of the following is copied from the proptest docs, specifically the
-/// [`#[proptest::property_test]`] macro docs.
-///
-/// Random values of type `T` are generated by a `Strategy<Value = T>` object.
-/// Some types have a canonical `Strategy` - these types also implement
-/// `Arbitrary`. Parameters to a `#[gpui::property_test]`, by default, use a
-/// type's `Arbitrary` implementation. If you'd like to provide a custom
-/// strategy, you can use `#[strategy = ...]` on the argument:
-/// ```
-/// #[gpui::property_test]
-/// fn int_test(#[strategy = 1..10] x: i32, #[strategy = "[a-zA-Z0-9]{20}"] s: String) {
-///   assert!(s.len() > (x as usize));
-/// }
-/// ```
-///
-/// For more information on writing custom `Strategy` and `Arbitrary`
-/// implementations, see [the proptest book][book], and the [`Strategy`] trait.
-///
-/// ## Scheduler
-///
-/// Similar to `#[gpui::test]`, this macro will choose random seeds for the test
-/// scheduler. It uses `.no_shrink()` to tell proptest that all seeds are
-/// roughly equivalent in terms of "complexity". If `$SEED` is set, it will
-/// affect **ONLY** the seed passed to the scheduler. To control other values,
-/// use custom `Strategy`s.
-///
-/// [`#[proptest::property_test]`]: https://docs.rs/proptest/latest/proptest/attr.property_test.html
-/// [book]: https://proptest-rs.github.io/proptest/intro.html
-/// [`Strategy`]: https://docs.rs/proptest/latest/proptest/strategy/trait.Strategy.html
-#[proc_macro_attribute]
-pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
-    gpui_pre_facade_paths::rewrite(__gpui_pre_property_test(args, function))
-}
-
-fn __gpui_pre_property_test(args: TokenStream, function: TokenStream) -> TokenStream {
-    property_test::test(args.into(), function.into()).into()
-}
-
-
-
-pub(crate) fn get_simple_attribute_field(ast: &DeriveInput, name: &'static str) -> Option<Ident> {
-    match &ast.data {
-        syn::Data::Struct(data_struct) => data_struct
-            .fields
-            .iter()
-            .find(|field| field.attrs.iter().any(|attr| attr.path().is_ident(name)))
-            .map(|field| field.ident.clone().unwrap()),
-        syn::Data::Enum(_) => None,
-        syn::Data::Union(_) => None,
-    }
 }

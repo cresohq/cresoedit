@@ -121,9 +121,6 @@ features = [
 [dependencies.rustc-hash]
 version = "2"
 
-[dependencies.schemars]
-version = "1"
-
 [dependencies.serde]
 version = "1.0.219"
 features = ["derive"]

@@ -1,5 +1,5 @@
 use dispatch2::{DispatchQueue, DispatchQueueGlobalPriority, DispatchTime, GlobalQueueIdentifier};
-use gpui::{ActivityGuard, PlatformDispatcher, Priority, RunnableMeta, RunnableVariant};
+use gpui::{PlatformDispatcher, Priority, RunnableMeta, RunnableVariant};
 use gpui_util::ResultExt;
 use mach2::{
     kern_return::KERN_SUCCESS,
@@ -13,8 +13,7 @@ use mach2::{
 };
 
 use async_task::Runnable;
-use objc2::{rc::Retained, runtime::ProtocolObject};
-use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString, NSThread};
+use objc2_foundation::NSThread;
 use std::{ffi::c_void, ptr::NonNull, time::Duration};
 
 pub struct AppleDispatcher;
@@ -71,36 +70,6 @@ impl PlatformDispatcher for AppleDispatcher {
             set_audio_thread_priority().log_err();
             f();
         });
-    }
-
-    fn prevent_app_nap(&self, reason: &str) -> ActivityGuard {
-        AppleActivity::begin(
-            reason,
-            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
-        )
-    }
-}
-
-pub struct AppleActivity {
-    activity: Retained<ProtocolObject<dyn NSObjectProtocol>>,
-}
-
-// The activity token returned by NSProcessInfo is thread-safe
-unsafe impl Send for AppleActivity {}
-
-impl AppleActivity {
-    pub fn begin(reason: &str, options: NSActivityOptions) -> ActivityGuard {
-        let activity = Self {
-            activity: NSProcessInfo::processInfo()
-                .beginActivityWithOptions_reason(options, &NSString::from_str(reason)),
-        };
-        ActivityGuard::new(move || drop(activity))
-    }
-}
-
-impl Drop for AppleActivity {
-    fn drop(&mut self) {
-        unsafe { NSProcessInfo::processInfo().endActivity(&self.activity) };
     }
 }
 

@@ -14,7 +14,7 @@ use crate::workspace::CresoWorkspace;
 
 /// Applies a fix in the editor of document `doc`.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ApplyLanguageFix {
     pub(crate) doc: u64,
     pub(crate) fix: FixRef,

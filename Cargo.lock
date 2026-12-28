@@ -3501,7 +3501,6 @@ dependencies = [
  "regex",
  "ropey",
  "rustc-hash 2.1.3",
- "schemars",
  "serde",
  "serde_json",
  "smallvec",
@@ -3547,7 +3546,6 @@ dependencies = [
  "resvg",
  "ropey",
  "rust-i18n",
- "schemars",
  "serde",
  "serde_json",
  "serde_repr",
@@ -3583,7 +3581,6 @@ dependencies = [
  "futures-concurrency",
  "gpui-fast-macros",
  "gpui-fast-scheduler",
- "gpui_http_client",
  "gpui_refineable",
  "gpui_shared_string",
  "gpui_sum_tree",
@@ -3593,7 +3590,6 @@ dependencies = [
  "icu_properties",
  "icu_segmenter",
  "image",
- "inventory",
  "itertools 0.14.0",
  "jiff",
  "libc",
@@ -3612,7 +3608,6 @@ dependencies = [
  "rand 0.9.5",
  "raw-window-handle",
  "resvg",
- "schemars",
  "seahash",
  "serde",
  "serde_json",
@@ -3703,7 +3698,6 @@ dependencies = [
  "futures",
  "gpui-fast",
  "gpui-fast-wgpu",
- "gpui_http_client",
  "gpui_util",
  "libc",
  "log",
@@ -3770,7 +3764,6 @@ dependencies = [
 name = "gpui-fast-macros"
 version = "0.1.24"
 dependencies = [
- "heck",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -3883,7 +3876,6 @@ dependencies = [
 name = "gpui-pre-macros"
 version = "0.3.16"
 dependencies = [
- "heck",
  "proc-macro-crate",
  "proc-macro2",
  "quote",
@@ -3900,23 +3892,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gpui_http_client"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "bytes",
- "futures",
- "http",
- "http-body",
- "log",
- "parking_lot",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "url",
-]
-
-[[package]]
 name = "gpui_refineable"
 version = "0.3.0"
 dependencies = [
@@ -3927,7 +3902,6 @@ dependencies = [
 name = "gpui_shared_string"
 version = "0.3.0"
 dependencies = [
- "schemars",
  "serde",
  "smol_str",
 ]
@@ -4516,15 +4490,6 @@ dependencies = [
  "tokio",
  "widestring",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "inventory"
-version = "0.3.25"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6928282826c822ad91bf1c9a1cb90a30ba1c26770749929b4656cd6be829cd7c"
-dependencies = [
- "rustversion",
 ]
 
 [[package]]
@@ -7307,7 +7272,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
  "dyn-clone",
- "indexmap",
  "ref-cast",
  "schemars_derive",
  "serde",

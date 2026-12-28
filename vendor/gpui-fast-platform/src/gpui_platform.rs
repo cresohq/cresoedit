@@ -5,29 +5,8 @@ pub use gpui::Platform;
 
 use std::rc::Rc;
 
-/// Returns a background executor for the current platform.
-pub fn background_executor() -> gpui::BackgroundExecutor {
-    current_platform(true)
-        .foreground_executor()
-        .background_executor()
-}
-
 pub fn application() -> gpui::Application {
     gpui::Application::with_platform(current_platform(false))
-}
-
-pub fn headless() -> gpui::Application {
-    gpui::Application::with_platform(current_platform(true))
-}
-
-/// Returns a Linux app that may switch among `allowed_modes`.
-///
-/// It starts windowed in the process's own environment, or headless if that names no allowed
-/// display server. Set another initial mode with [`gpui::Application::with_windowing`], and
-/// switch later with [`gpui::App::request_windowing`].
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
-pub fn linux(allowed_modes: gpui::WindowingModes) -> gpui::Application {
-    gpui::Application::with_platform(gpui_platform_linux::linux_platform(allowed_modes))
 }
 
 /// Returns the default [`Platform`] for the current OS.
@@ -41,26 +20,6 @@ pub fn current_platform(headless: bool) -> Rc<dyn Platform> {
         any(target_os = "linux", target_os = "freebsd") => {
             gpui_platform_linux::current_platform(headless)
         }
-    }
-}
-
-/// Returns a new instance of the current platform's real text system, built without a
-/// [`Platform`].
-///
-/// Headless platforms may shape no text, and the macOS platform can only be created on the main
-/// thread, so tests and benchmarks that exercise text shaping use this instead of
-/// `current_platform(true).text_system()`.
-#[cfg(feature = "text-system")]
-pub fn current_text_system() -> std::sync::Arc<dyn gpui::PlatformTextSystem> {
-    cfg_select! {
-        target_os = "linux" => {
-            std::sync::Arc::new(gpui_renderer_wgpu::CosmicTextSystem::new("IBM Plex Sans"))
-        }
-        target_os = "windows" => {
-            gpui_platform_windows::text_system().expect("failed to create DirectWriteTextSystem")
-        }
-        target_os = "macos" => std::sync::Arc::new(gpui_platform_macos::AppleTextSystem::new()),
-        _ => current_platform(true).text_system(),
     }
 }
 

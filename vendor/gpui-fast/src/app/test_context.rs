@@ -137,11 +137,6 @@ impl AppContext for TestAppContext {
 }
 
 impl TestAppContext {
-    /// Sets the runtime identity used by this test's application.
-    pub fn set_platform_info(&mut self, platform_info: crate::PlatformInfo) {
-        self.test_platform.platform_info.set(platform_info);
-    }
-
     /// Creates a new `TestAppContext`. Usually you can rely on `#[gpui::test]` to do this for you.
     pub fn build(dispatcher: TestDispatcher, fn_name: Option<&'static str>) -> Self {
         let foreground_executor = ForegroundExecutor::new(Arc::new(dispatcher.clone()));
@@ -168,10 +163,9 @@ impl TestAppContext {
         let foreground_executor = platform.foreground_executor();
         let background_executor = foreground_executor.background_executor();
         let asset_source = Arc::new(());
-        let http_client = http_client::FakeHttpClient::with_404_response();
         let text_system = Arc::new(TextSystem::new(platform.text_system()));
 
-        let app = App::new_app(platform.clone(), asset_source, http_client);
+        let app = App::new_app(platform.clone(), asset_source);
         app.borrow_mut().mode = GpuiMode::test();
 
         Self {
@@ -186,45 +180,10 @@ impl TestAppContext {
         }
     }
 
-    /// Disables accessibility for subsequently created test windows.
-    pub fn disable_accessibility(&mut self) {
-        self.update(|cx| cx.accessibility_force_disabled = true);
-    }
-
-    /// Skip all drawing operations for the duration of this test.
-    pub fn skip_drawing(&mut self) {
-        self.app.borrow_mut().mode = GpuiMode::Test { skip_drawing: true };
-    }
-
     /// Create a single TestAppContext, for non-multi-client tests
     pub fn single() -> Self {
         let dispatcher = TestDispatcher::new(0);
         Self::build(dispatcher, None)
-    }
-
-    /// The name of the test function that created this `TestAppContext`
-    pub fn test_function_name(&self) -> Option<&'static str> {
-        self.fn_name
-    }
-
-    /// Checks whether there have been any new path prompts received by the platform.
-    pub fn did_prompt_for_new_path(&self) -> bool {
-        self.test_platform.did_prompt_for_new_path()
-    }
-
-    /// Returns the number of active idle sleep prevention tokens.
-    pub fn active_idle_sleep_preventions(&self) -> usize {
-        self.test_platform.active_idle_sleep_preventions()
-    }
-
-    /// Sets the delay for subsequent idle sleep prevention acquisitions.
-    pub fn set_idle_sleep_prevention_delay(&self, delay: Duration) {
-        self.test_platform.set_idle_sleep_prevention_delay(delay);
-    }
-
-    /// Makes subsequent idle sleep prevention acquisitions fail or succeed.
-    pub fn set_idle_sleep_prevention_fails(&self, fails: bool) {
-        self.test_platform.set_idle_sleep_prevention_fails(fails);
     }
 
     /// returns a new `TestAppContext` re-using the same executors to interleave tasks.
@@ -242,13 +201,6 @@ impl TestAppContext {
     /// Register cleanup to run when the test ends.
     pub fn on_quit(&mut self, f: impl FnOnce() + 'static) {
         self.on_quit.borrow_mut().push(Box::new(f));
-    }
-
-    /// Schedules all windows to be redrawn on the next effect cycle.
-    pub fn refresh(&mut self) -> Result<()> {
-        let mut app = self.app.borrow_mut();
-        app.refresh_windows();
-        Ok(())
     }
 
     /// Returns an executor (for running tasks in the background)
@@ -387,14 +339,6 @@ impl TestAppContext {
         self.test_platform.read_from_clipboard()
     }
 
-    /// Simulates choosing a File in the platform's "Open" dialog.
-    pub fn simulate_new_path_selection(
-        &self,
-        select_path: impl FnOnce(&std::path::Path) -> Option<std::path::PathBuf>,
-    ) {
-        self.test_platform.simulate_new_path_selection(select_path);
-    }
-
     /// Simulates responding to a `prompt_for_paths` ("Open") dialog.
     pub fn simulate_path_prompt_response(
         &self,
@@ -407,22 +351,6 @@ impl TestAppContext {
     /// Returns true if there's a path selection dialog pending.
     pub fn did_prompt_for_paths(&self) -> bool {
         self.test_platform.did_prompt_for_paths()
-    }
-
-    /// Simulates clicking a button in an platform-level alert dialog.
-    #[track_caller]
-    pub fn simulate_prompt_answer(&self, button: &str) {
-        self.test_platform.simulate_prompt_answer(button);
-    }
-
-    /// Returns true if there's an alert dialog open.
-    pub fn has_pending_prompt(&self) -> bool {
-        self.test_platform.has_pending_prompt()
-    }
-
-    /// Returns true if there's an alert dialog open.
-    pub fn pending_prompt(&self) -> Option<(String, String)> {
-        self.test_platform.pending_prompt()
     }
 
     /// All the urls that have been opened with cx.open_url() during this test.
@@ -466,16 +394,6 @@ impl TestAppContext {
         self.test_window(window_handle).simulate_resize(size);
     }
 
-    /// Simulates a change in whether the platform is presenting the window.
-    pub fn simulate_window_visibility_change(
-        &self,
-        window_handle: AnyWindowHandle,
-        visibility: WindowVisibility,
-    ) {
-        self.test_window(window_handle)
-            .simulate_visibility_change(visibility);
-    }
-
     /// Simulates the platform changing how the window is decorated.
     pub fn simulate_window_decorations_change(
         &self,
@@ -484,16 +402,6 @@ impl TestAppContext {
     ) {
         self.test_window(window_handle)
             .simulate_decorations_change(decorations);
-    }
-
-    /// Simulates connecting a display.
-    pub fn simulate_display_added(
-        &self,
-        display_id: DisplayId,
-        refresh_interval: Option<std::time::Duration>,
-    ) {
-        self.test_platform
-            .simulate_display_added(display_id, refresh_interval);
     }
 
     #[cfg(test)]
@@ -548,29 +456,11 @@ impl TestAppContext {
         self.foreground_executor.spawn(f(self.to_async()))
     }
 
-    /// true if the given global is defined
-    pub fn has_global<G: Global>(&self) -> bool {
-        let app = self.app.borrow();
-        app.has_global::<G>()
-    }
-
     /// runs the given closure with a reference to the global
     /// panics if `has_global` would return false.
     pub fn read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> R {
         let app = self.app.borrow();
         read(app.global(), &app)
-    }
-
-    /// runs the given closure with a reference to the global (if set)
-    pub fn try_read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> Option<R> {
-        let lock = self.app.borrow();
-        Some(read(lock.try_global()?, &lock))
-    }
-
-    /// sets the global in this context.
-    pub fn set_global<G: Global>(&mut self, global: G) {
-        let mut lock = self.app.borrow_mut();
-        lock.update(|cx| cx.set_global(global))
     }
 
     /// updates the global in this context. (panics if `has_global` would return false)
@@ -655,77 +545,6 @@ impl TestAppContext {
         test_window(&self.app, window)
     }
 
-    /// Returns a stream of notifications whenever the Entity is updated.
-    pub fn notifications<T: 'static>(
-        &mut self,
-        entity: &Entity<T>,
-    ) -> impl Stream<Item = ()> + use<T> {
-        let (tx, rx) = futures::channel::mpsc::unbounded();
-        self.update(|cx| {
-            cx.observe(entity, {
-                let tx = tx.clone();
-                move |_, _| {
-                    let _ = tx.unbounded_send(());
-                }
-            })
-            .detach();
-            cx.observe_release(entity, move |_, _| tx.close_channel())
-                .detach()
-        });
-        rx
-    }
-
-    /// Returns a stream of events emitted by the given Entity.
-    pub fn events<Evt, T: 'static + EventEmitter<Evt>>(
-        &mut self,
-        entity: &Entity<T>,
-    ) -> futures::channel::mpsc::UnboundedReceiver<Evt>
-    where
-        Evt: 'static + Clone,
-    {
-        let (tx, rx) = futures::channel::mpsc::unbounded();
-        entity
-            .update(self, |_, cx: &mut Context<T>| {
-                cx.subscribe(entity, move |_entity, _handle, event, _cx| {
-                    let _ = tx.unbounded_send(event.clone());
-                })
-            })
-            .detach();
-        rx
-    }
-
-    /// Runs until the given condition becomes true. (Prefer `run_until_parked` if you
-    /// don't need to jump in at a specific time).
-    pub async fn condition<T: 'static>(
-        &mut self,
-        entity: &Entity<T>,
-        mut predicate: impl FnMut(&mut T, &mut Context<T>) -> bool,
-    ) {
-        let timer = self.executor().timer(Duration::from_secs(3));
-        let mut notifications = self.notifications(entity);
-
-        use futures::FutureExt as _;
-        use futures_concurrency::future::Race as _;
-
-        (
-            async {
-                loop {
-                    if entity.update(self, &mut predicate) {
-                        return Ok(());
-                    }
-
-                    if notifications.next().await.is_none() {
-                        bail!("entity dropped")
-                    }
-                }
-            },
-            timer.map(|_| Err(anyhow!("condition timed out"))),
-        )
-            .race()
-            .await
-            .unwrap();
-    }
-
     /// Set a name for this App.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_name(&mut self, name: &'static str) {
@@ -733,114 +552,11 @@ impl TestAppContext {
     }
 }
 
-impl<T: 'static> Entity<T> {
-    /// Block until the next event is emitted by the entity, then return it.
-    pub fn next_event<Event>(&self, cx: &mut TestAppContext) -> impl Future<Output = Event>
-    where
-        Event: Send + Clone + 'static,
-        T: EventEmitter<Event>,
-    {
-        let (tx, rx) = oneshot::channel();
-        let mut tx = Some(tx);
-        let subscription = self.update(cx, |_, cx| {
-            cx.subscribe(self, move |_, _, event, _| {
-                if let Some(tx) = tx.take() {
-                    _ = tx.send(event.clone());
-                }
-            })
-        });
+impl<T: 'static> Entity<T> {}
 
-        async move {
-            let event = rx.await.expect("no event emitted");
-            drop(subscription);
-            event
-        }
-    }
-}
+impl<V: 'static> Entity<V> {}
 
-impl<V: 'static> Entity<V> {
-    /// Returns a future that resolves when the view is next updated.
-    pub fn next_notification(
-        &self,
-        advance_clock_by: Duration,
-        cx: &TestAppContext,
-    ) -> impl Future<Output = ()> {
-        use postage::prelude::{Sink as _, Stream as _};
-
-        let (mut tx, mut rx) = postage::mpsc::channel(1);
-        let subscription = cx.app.borrow_mut().observe(self, move |_, _| {
-            tx.try_send(()).ok();
-        });
-
-        cx.executor().advance_clock(advance_clock_by);
-
-        async move {
-            rx.recv()
-                .await
-                .expect("entity dropped while test was waiting for its next notification");
-            drop(subscription);
-        }
-    }
-}
-
-impl<V> Entity<V> {
-    /// Returns a future that resolves when the condition becomes true.
-    pub fn condition<Evt>(
-        &self,
-        cx: &TestAppContext,
-        mut predicate: impl FnMut(&V, &App) -> bool,
-    ) -> impl Future<Output = ()>
-    where
-        Evt: 'static,
-        V: EventEmitter<Evt>,
-    {
-        use postage::prelude::{Sink as _, Stream as _};
-
-        let (tx, mut rx) = postage::mpsc::channel(1024);
-
-        let mut cx = cx.app.borrow_mut();
-        let subscriptions = (
-            cx.observe(self, {
-                let mut tx = tx.clone();
-                move |_, _| {
-                    tx.blocking_send(()).ok();
-                }
-            }),
-            cx.subscribe(self, {
-                let mut tx = tx;
-                move |_, _: &Evt, _| {
-                    tx.blocking_send(()).ok();
-                }
-            }),
-        );
-
-        let cx = cx.this.upgrade().unwrap();
-        let handle = self.downgrade();
-
-        async move {
-            loop {
-                {
-                    let cx = cx.borrow();
-                    let cx = &*cx;
-                    if predicate(
-                        handle
-                            .upgrade()
-                            .expect("view dropped with pending condition")
-                            .read(cx),
-                        cx,
-                    ) {
-                        break;
-                    }
-                }
-
-                rx.recv()
-                    .await
-                    .expect("view dropped with pending condition");
-            }
-            drop(subscriptions);
-        }
-    }
-}
+impl<V> Entity<V> {}
 
 use derive_more::{Deref, DerefMut};
 
@@ -885,34 +601,6 @@ impl VisualTestContext {
         A: Action,
     {
         self.cx.dispatch_action(self.window, action)
-    }
-
-    /// Read the title off the window (set by `Window#set_window_title`)
-    pub fn window_title(&mut self) -> Option<String> {
-        self.cx.test_window(self.window).0.lock().title.clone()
-    }
-
-    /// Read the document path off the window (set by `Window#set_document_path`)
-    pub fn document_path(&mut self) -> Option<std::path::PathBuf> {
-        self.cx
-            .test_window(self.window)
-            .0
-            .lock()
-            .document_path
-            .clone()
-    }
-
-    /// Read the last previewed file and its dismiss keystrokes off the window
-    /// (set by `Window#preview_file`)
-    pub fn previewed_file(
-        &mut self,
-    ) -> Option<(std::path::PathBuf, Vec<crate::KeybindingKeystroke>)> {
-        self.cx
-            .test_window(self.window)
-            .0
-            .lock()
-            .previewed_file
-            .clone()
     }
 
     /// Simulate a sequence of keystrokes `cx.simulate_keystrokes("cmd-p escape")`
@@ -997,22 +685,9 @@ impl VisualTestContext {
         })
     }
 
-    /// Simulate a capslock changed event
-    pub fn simulate_capslock_change(&mut self, on: bool) {
-        self.simulate_event(ModifiersChangedEvent {
-            modifiers: Modifiers::none(),
-            capslock: Capslock { on },
-        })
-    }
-
     /// Simulates the user resizing the window to the new size.
     pub fn simulate_resize(&self, size: Size<Pixels>) {
         self.simulate_window_resize(self.window, size)
-    }
-
-    /// Simulates a change in whether the platform is presenting this window.
-    pub fn simulate_visibility_change(&self, visibility: WindowVisibility) {
-        self.simulate_window_visibility_change(self.window, visibility);
     }
 
     /// Simulates the window moving to a display with a different scale factor.
@@ -1087,35 +762,6 @@ impl VisualTestContext {
             self.test_platform.set_active_window(None)
         }
         self.background_executor.run_until_parked();
-    }
-
-    /// Simulates the user closing the window.
-    /// Returns true if the window was closed.
-    pub fn simulate_close(&mut self) -> bool {
-        let handler = self
-            .cx
-            .update_window(self.window, |_, window, _| {
-                window
-                    .platform_window
-                    .as_test()
-                    .unwrap()
-                    .0
-                    .lock()
-                    .should_close_handler
-                    .take()
-            })
-            .unwrap();
-        if let Some(mut handler) = handler {
-            let should_close = handler();
-            self.cx
-                .update_window(self.window, |_, window, _| {
-                    window.platform_window.on_should_close(handler);
-                })
-                .unwrap();
-            should_close
-        } else {
-            false
-        }
     }
 
     /// Get an &mut VisualTestContext (which is mostly what you need to pass to other methods).
@@ -1232,17 +878,6 @@ impl VisualContext for VisualTestContext {
         self.window
     }
 
-    fn new_window_entity<T: 'static>(
-        &mut self,
-        build_entity: impl FnOnce(&mut Window, &mut Context<T>) -> T,
-    ) -> Entity<T> {
-        self.window
-            .update(&mut self.cx, |_, window, cx| {
-                cx.new(|cx| build_entity(window, cx))
-            })
-            .expect("window was unexpectedly closed")
-    }
-
     fn update_window_entity<V: 'static, R>(
         &mut self,
         view: &Entity<V>,
@@ -1271,27 +906,9 @@ impl VisualContext for VisualTestContext {
             })
             .expect("window was unexpectedly closed")
     }
-
-    fn focus<V: crate::Focusable>(&mut self, view: &Entity<V>) {
-        self.window
-            .update(&mut self.cx, |_, window, cx| {
-                view.read(cx).focus_handle(cx).focus(window, cx)
-            })
-            .expect("window was unexpectedly closed")
-    }
 }
 
-impl AnyWindowHandle {
-    /// Creates the given view in this window.
-    pub fn build_entity<V: Render + 'static>(
-        &self,
-        cx: &mut TestAppContext,
-        build_view: impl FnOnce(&mut Window, &mut Context<V>) -> V,
-    ) -> Entity<V> {
-        self.update(cx, |_, window, cx| cx.new(|cx| build_view(window, cx)))
-            .unwrap()
-    }
-}
+impl AnyWindowHandle {}
 
 #[cfg(test)]
 mod tests {

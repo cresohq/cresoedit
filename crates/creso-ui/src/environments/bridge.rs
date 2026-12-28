@@ -19,7 +19,7 @@ type WorkspaceCx<'a> = Context<'a, CresoWorkspace>;
 
 /// Runs a choice of the status bar environment menu.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ChooseEnvironment {
     pub(crate) choice: EnvironmentChoice,
 }

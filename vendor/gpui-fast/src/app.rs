@@ -32,31 +32,26 @@ use gpui_util::{
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use headless_app_context::*;
-use http_client::{HttpClient, Url};
 use smallvec::SmallVec;
 #[cfg(any(test, feature = "test-support"))]
 pub use test_app::*;
 #[cfg(any(test, feature = "test-support"))]
 pub use test_context::*;
-#[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
-pub use visual_test_context::*;
 
 use crate::asset_cache::CachedLoad;
 use crate::subscription::SingleSubscriberSet;
 use crate::{
-    Action, ActionBuildError, ActionRegistry, ActivationPolicy, ActivityGuard, Any, AnyView,
-    AnyWindowHandle, AppContext, Arena, ArenaBox, Asset, AssetSource, BackgroundExecutor, Bounds,
-    ClipboardItem, CursorStyle, DispatchPhase, DisplayChanges, DisplayEvent, DisplayId,
-    EventEmitter, ExternalDragPayload, FocusHandle, FocusMap, ForegroundExecutor, Global,
-    KeyBinding, KeyContext, Keymap, Keystroke, LayoutId, Menu, MenuItem, MissingGlyph, OwnedMenu,
-    PathPromptOptions, Pixels, Platform, PlatformDisplay, PlatformKeyboardLayout,
-    PlatformKeyboardMapper, Point, PowerMode, Priority, PromptBuilder, PromptButton, PromptHandle,
-    PromptLevel, Render, RenderImage, RenderablePromptHandle, Reservation, SharedString,
-    SubscriberSet, Subscription, SvgRenderer, SystemNotification, SystemNotificationResponse, Task,
-    TextRenderingMode, TextSystem, ThermalState, Window, WindowAppearance, WindowButtonLayout,
-    WindowHandle, WindowId, WindowInvalidator, WindowingRequest,
-    colors::{Colors, GlobalColors},
-    hash, init_app_menus,
+    Action, Any, AnyView, AnyWindowHandle, AppContext, Arena, ArenaBox, Asset, AssetSource,
+    BackgroundExecutor, Bounds, ClipboardItem, CursorStyle, DispatchPhase, DisplayChanges,
+    DisplayEvent, DisplayId, EventEmitter, ExternalDragPayload, FocusHandle, FocusMap,
+    ForegroundExecutor, Global, KeyBinding, KeyContext, Keymap, Keystroke, LayoutId, Menu,
+    MenuItem, MissingGlyph, OwnedMenu, PathPromptOptions, Pixels, Platform, PlatformDisplay,
+    PlatformKeyboardLayout, PlatformKeyboardMapper, Point, PowerMode, Priority, PromptBuilder,
+    PromptButton, PromptHandle, PromptLevel, Render, RenderImage, RenderablePromptHandle,
+    Reservation, SharedString, SubscriberSet, Subscription, SvgRenderer, SystemNotification,
+    SystemNotificationResponse, Task, TextRenderingMode, TextSystem, ThermalState, Window,
+    WindowButtonLayout, WindowHandle, WindowId, WindowInvalidator, WindowingRequest, hash,
+    init_app_menus,
 };
 
 mod async_context;
@@ -68,8 +63,6 @@ mod headless_app_context;
 mod test_app;
 #[cfg(any(test, feature = "test-support"))]
 mod test_context;
-#[cfg(all(target_os = "macos", any(test, feature = "test-support")))]
-mod visual_test_context;
 
 /// The duration for which native applications wait for futures returned from
 /// [Context::on_app_quit] before fully quitting.
@@ -206,56 +199,12 @@ impl Drop for AppRefMut<'_> {
 /// You won't interact with this type much outside of initial configuration and startup.
 pub struct Application(Rc<AppCell>);
 
-/// A strong handle to an [`Application`] started with [`Application::run_embedded`].
-///
-/// Dropping this handle releases the app, so an embedder must hold it for as long as the
-/// app should run. While held, it is the embedder's entry point back into GPUI each time
-/// the external run loop gives it control.
-pub struct ApplicationHandle {
-    app: Rc<AppCell>,
-}
-
-impl ApplicationHandle {
-    /// Invoke `f` with the app context. Must not be called re-entrantly from code that
-    /// is already inside an update; the app state is a `RefCell` and will panic on a
-    /// double borrow.
-    pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
-        let cx = &mut *self.app.borrow_mut();
-        f(cx)
-    }
-
-    /// An [`AsyncApp`] for use across await points. It holds the app weakly; keeping the
-    /// app alive remains this handle's job.
-    pub fn to_async(&self) -> AsyncApp {
-        self.update(|cx| cx.to_async())
-    }
-}
-
 /// Represents an application before it is fully launched. Once your app is
 /// configured, you'll start the app with `App::run`.
 impl Application {
     /// Builds an app with a caller-provided platform implementation.
     pub fn with_platform(platform: Rc<dyn Platform>) -> Self {
-        Self(App::new_app(
-            platform,
-            Arc::new(()),
-            Arc::new(NullHttpClient),
-        ))
-    }
-
-    /// Builds an app with accessibility (AccessKit) integration forcibly
-    /// disabled.
-    ///
-    /// In this mode, accessibility APIs (e.g.
-    /// [`div().role()`][crate::StatefulInteractiveElement::role]) silently
-    /// no-op.
-    ///
-    /// See the [accessibility guide](https://gpui.rs/docs/app/accessibility/) for an overview of
-    /// the features this disables.
-    pub fn new_inaccessible(platform: Rc<dyn Platform>) -> Self {
-        let this = Self::with_platform(platform);
-        this.0.borrow_mut().accessibility_force_disabled = true;
-        this
+        Self(App::new_app(platform, Arc::new(())))
     }
 
     /// Assigns the source of assets for the application.
@@ -274,29 +223,10 @@ impl Application {
         self
     }
 
-    /// Sets the HTTP client for the application.
-    pub fn with_http_client(self, http_client: Arc<dyn HttpClient>) -> Self {
-        let mut context_lock = self.0.borrow_mut();
-        context_lock.http_client = http_client;
-        drop(context_lock);
-        self
-    }
-
     /// Configures when the application should automatically quit.
     /// By default, [`QuitMode::Default`] is used.
     pub fn with_quit_mode(self, mode: QuitMode) -> Self {
         self.0.borrow_mut().quit_mode = mode;
-        self
-    }
-
-    /// Sets the windowing mode the app starts in. See [`App::request_windowing`].
-    ///
-    /// Defaults to windowed. On Linux, the default environment is the process's own, and the app
-    /// starts headless if that names no allowed display server. On macOS, headless means the app
-    /// starts without a Dock icon or menu bar ([`ActivationPolicy::Accessory`]). Has no effect on
-    /// other platforms.
-    pub fn with_windowing(self, request: WindowingRequest) -> Self {
-        self.0.borrow().platform.set_initial_windowing(request);
         self
     }
 
@@ -315,30 +245,6 @@ impl Application {
             cx.displays_changed();
             on_finish_launching(cx);
         }));
-    }
-
-    /// Start the application for an embedder that drives the run loop itself.
-    ///
-    /// On ordinary platforms `Platform::run` blocks for the lifetime of the app, and the
-    /// app state is kept alive by [`Application::run`]'s stack frame. Embedded platforms —
-    /// where the run loop belongs to someone else, e.g. a GPUI view hosted inside a foreign
-    /// native application — implement `Platform::run` to invoke the launch callback and return
-    /// immediately. This method supports that shape: it returns an [`ApplicationHandle`] that keeps the app alive
-    /// and lets the embedder re-enter it whenever the external run loop yields control.
-    pub fn run_embedded<F>(self, on_finish_launching: F) -> ApplicationHandle
-    where
-        F: 'static + FnOnce(&mut App),
-    {
-        let this = self.0.clone();
-        let platform = self.0.borrow().platform.clone();
-        platform.run(Box::new(move || {
-            crate::fast::app_borrow::track_app(&this);
-            let cx = &mut *this.borrow_mut();
-            // Some platforms only connect to their display server in `run`.
-            cx.displays_changed();
-            on_finish_launching(cx);
-        }));
-        ApplicationHandle { app: self.0 }
     }
 
     /// Register a handler to be invoked when the platform instructs the application
@@ -364,26 +270,6 @@ impl Application {
             }
         }));
         self
-    }
-
-    /// Returns a handle to the [`BackgroundExecutor`] associated with this app, which can be used to spawn futures in the background.
-    pub fn background_executor(&self) -> BackgroundExecutor {
-        self.0.borrow().background_executor.clone()
-    }
-
-    /// Returns a handle to the [`ForegroundExecutor`] associated with this app, which can be used to spawn futures in the foreground.
-    pub fn foreground_executor(&self) -> ForegroundExecutor {
-        self.0.borrow().foreground_executor.clone()
-    }
-
-    /// Returns a reference to the [`TextSystem`] associated with this app.
-    pub fn text_system(&self) -> Arc<TextSystem> {
-        self.0.borrow().text_system.clone()
-    }
-
-    /// Returns the file URL of the executable with the specified name in the application bundle
-    pub fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf> {
-        self.0.borrow().path_for_auxiliary_executable(name)
     }
 }
 
@@ -584,60 +470,6 @@ impl SystemWindowTabController {
         &self.tab_groups
     }
 
-    /// Get the next tab group window handle.
-    pub fn get_next_tab_group_window(cx: &mut App, id: WindowId) -> Option<&AnyWindowHandle> {
-        let controller = cx.global::<SystemWindowTabController>();
-        let current_group = controller
-            .tab_groups
-            .iter()
-            .find_map(|(group, tabs)| tabs.iter().find(|tab| tab.id == id).map(|_| group));
-
-        let current_group = current_group?;
-        // TODO: `.keys()` returns arbitrary order, what does "next" mean?
-        let group_ids: Vec<_> = controller.tab_groups.keys().collect();
-        let idx = group_ids.iter().position(|g| *g == current_group)?;
-        let next_idx = (idx + 1) % group_ids.len();
-
-        controller
-            .tab_groups
-            .get(group_ids[next_idx])
-            .and_then(|tabs| {
-                tabs.iter()
-                    .max_by_key(|tab| tab.last_active_at)
-                    .or_else(|| tabs.first())
-                    .map(|tab| &tab.handle)
-            })
-    }
-
-    /// Get the previous tab group window handle.
-    pub fn get_prev_tab_group_window(cx: &mut App, id: WindowId) -> Option<&AnyWindowHandle> {
-        let controller = cx.global::<SystemWindowTabController>();
-        let current_group = controller
-            .tab_groups
-            .iter()
-            .find_map(|(group, tabs)| tabs.iter().find(|tab| tab.id == id).map(|_| group));
-
-        let current_group = current_group?;
-        // TODO: `.keys()` returns arbitrary order, what does "previous" mean?
-        let group_ids: Vec<_> = controller.tab_groups.keys().collect();
-        let idx = group_ids.iter().position(|g| *g == current_group)?;
-        let prev_idx = if idx == 0 {
-            group_ids.len() - 1
-        } else {
-            idx - 1
-        };
-
-        controller
-            .tab_groups
-            .get(group_ids[prev_idx])
-            .and_then(|tabs| {
-                tabs.iter()
-                    .max_by_key(|tab| tab.last_active_at)
-                    .or_else(|| tabs.first())
-                    .map(|tab| &tab.handle)
-            })
-    }
-
     /// Get all tabs in the same window.
     pub fn tabs(&self, id: WindowId) -> Option<&Vec<SystemWindowTab>> {
         self.tab_groups
@@ -651,11 +483,6 @@ impl SystemWindowTabController {
         if controller.visible.is_none() {
             controller.visible = Some(visible);
         }
-    }
-
-    /// Get the visibility of the system window tab controller.
-    pub fn is_visible(&self) -> bool {
-        self.visible.unwrap_or(false)
     }
 
     /// Set the visibility of the system window tab controller.
@@ -686,30 +513,6 @@ impl SystemWindowTabController {
                     windows.insert(ix, window_tab);
                 }
                 break;
-            }
-        }
-    }
-
-    /// Update the title of a tab.
-    pub fn update_tab_title(cx: &mut App, id: WindowId, title: SharedString) {
-        let controller = cx.global::<SystemWindowTabController>();
-        let tab = controller
-            .tab_groups
-            .values()
-            .flat_map(|windows| windows.iter())
-            .find(|tab| tab.id == id);
-
-        if tab.map_or(true, |t| t.title == title) {
-            return;
-        }
-
-        let controller = cx.global_mut::<SystemWindowTabController>();
-        for windows in controller.tab_groups.values_mut() {
-            for tab in windows.iter_mut() {
-                if tab.id == id {
-                    tab.title = title;
-                    return;
-                }
             }
         }
     }
@@ -949,7 +752,6 @@ pub struct App {
     pub(crate) platform: Rc<dyn Platform>,
     text_system: Arc<TextSystem>,
 
-    pub(crate) actions: Rc<ActionRegistry>,
     pub(crate) active_drag: Option<AnyDrag>,
     platform_owned_drag: Option<PlatformOwnedDrag>,
     pub(crate) background_executor: BackgroundExecutor,
@@ -1011,7 +813,6 @@ pub struct App {
     pub(crate) loading_assets: FxHashMap<(TypeId, u64), Box<dyn Any>>,
     asset_source: Arc<dyn AssetSource>,
     pub(crate) svg_renderer: SvgRenderer,
-    http_client: Arc<dyn HttpClient>,
 
     // below is plain data, the drop order is insignificant here
     pub(crate) pending_notifications: crate::fast::observers::EntityNotices,
@@ -1061,7 +862,6 @@ impl App {
     pub(crate) fn new_app(
         platform: Rc<dyn Platform>,
         asset_source: Arc<dyn AssetSource>,
-        http_client: Arc<dyn HttpClient>,
     ) -> Rc<AppCell> {
         let foreground_executor = platform.foreground_executor();
         let background_executor = foreground_executor.background_executor();
@@ -1091,7 +891,6 @@ impl App {
                 text_system,
                 text_rendering_mode: Rc::new(Cell::new(TextRenderingMode::default())),
                 mode: GpuiMode::Production,
-                actions: Rc::new(ActionRegistry::default()),
                 pending_updates: 0,
                 active_drag: None,
                 platform_owned_drag: None,
@@ -1104,7 +903,6 @@ impl App {
                 svg_renderer: SvgRenderer::new(asset_source.clone()),
                 loading_assets: Default::default(),
                 asset_source,
-                http_client,
                 globals_by_type: Default::default(),
                 entities,
                 new_entity_observers: SubscriberSet::new(),
@@ -1321,17 +1119,6 @@ impl App {
         self.entities.assert_no_new_leaks(snapshot)
     }
 
-    /// Without leak detection compiled in, this records nothing.
-    #[cfg(all(feature = "test-support", not(any(test, gpui_leak_detection))))]
-    pub fn leak_detector_snapshot(&self) -> LeakDetectorSnapshot {
-        LeakDetectorSnapshot::default()
-    }
-
-    /// Without leak detection compiled in, this checks nothing. Set
-    /// `GPUI_LEAK_DETECTION` when building to enable it.
-    #[cfg(all(feature = "test-support", not(any(test, gpui_leak_detection))))]
-    pub fn assert_no_new_leaks(&self, _snapshot: &LeakDetectorSnapshot) {}
-
     /// Quit the application gracefully.
     ///
     /// Native applications give handlers registered with [`Context::on_app_quit`]
@@ -1380,36 +1167,9 @@ impl App {
         self.quitting = false;
     }
 
-    /// Get the id of the current keyboard layout
-    pub fn keyboard_layout(&self) -> &dyn PlatformKeyboardLayout {
-        self.keyboard_layout.as_ref()
-    }
-
     /// Get the current keyboard mapper.
     pub fn keyboard_mapper(&self) -> &Rc<dyn PlatformKeyboardMapper> {
         &self.keyboard_mapper
-    }
-
-    /// Invokes a handler when the current keyboard layout changes
-    pub fn on_keyboard_layout_change<F>(&self, mut callback: F) -> Subscription
-    where
-        F: 'static + FnMut(&mut App),
-    {
-        self.keyboard_layout_observers.insert(Box::new(move |cx| {
-            callback(cx);
-            true
-        }))
-    }
-
-    /// Invokes a handler when the text scale factor changes
-    pub fn on_text_scale_factor_change<F>(&self, mut callback: F) -> Subscription
-    where
-        F: 'static + FnMut(&mut App),
-    {
-        self.text_scale_factor_observers.insert(Box::new(move |cx| {
-            callback(cx);
-            true
-        }))
     }
 
     /// Gracefully quit the application via the platform's standard routine.
@@ -1452,27 +1212,6 @@ impl App {
         self.platform.graphical_environment()
     }
 
-    /// Returns the current policy for hiding the cursor in response to
-    /// keyboard input.
-    pub fn cursor_hide_mode(&self) -> CursorHideMode {
-        self.cursor_hide_mode
-    }
-
-    /// Sets the policy controlling when GPUI hides the cursor in response
-    /// to keyboard input.
-    pub fn set_cursor_hide_mode(&mut self, mode: CursorHideMode) {
-        self.cursor_hide_mode = mode;
-    }
-
-    /// Returns whether the cursor is currently visible according to the
-    /// platform. This will report `false` after a keyboard input has hidden
-    /// the cursor and the user has not yet moved the mouse to restore it.
-    ///
-    /// See [`App::set_cursor_hide_mode`].
-    pub fn is_cursor_visible(&self) -> bool {
-        self.platform.is_cursor_visible()
-    }
-
     /// Returns whether non-essential animations (e.g. loading spinners) should
     /// be rendered in a static state instead of animating.
     pub fn reduce_motion(&self) -> bool {
@@ -1492,26 +1231,6 @@ impl App {
     /// multiple times in an update cycle and still result in a single redraw.
     pub fn refresh_windows(&mut self) {
         self.pending_effects.push_back(Effect::RefreshWindows);
-    }
-
-    /// Returns whether a window's last frame read this entity without drawing it as a view.
-    /// Notifying such an entity doesn't redraw the views that read it.
-    ///
-    /// A window that is being updated counts as such a read. `false` covers only the views
-    /// on the path from the entity's view node to the window root. A frame keeps one view
-    /// node per entity, so notifying doesn't redraw other cached views that read the entity
-    /// or draw it a second time.
-    pub fn is_read_without_view(&self, entity_id: EntityId) -> bool {
-        self.tracked_entities
-            .iter()
-            .filter(|(_, entities)| entities.contains(&entity_id))
-            .any(|(window_id, _)| {
-                let Some(Some(window)) = self.windows.get(*window_id) else {
-                    return true;
-                };
-                let dispatch_tree = &window.rendered_frame.dispatch_tree;
-                dispatch_tree.view_path_reversed(entity_id).next().is_none()
-            })
     }
 
     #[inline(always)]
@@ -1775,21 +1494,6 @@ impl App {
         self.platform.activate(ignoring_other_apps);
     }
 
-    /// Hide the application at the platform level.
-    pub fn hide(&self) {
-        self.platform.hide();
-    }
-
-    /// Hide other applications at the platform level.
-    pub fn hide_other_apps(&self) {
-        self.platform.hide_other_apps();
-    }
-
-    /// Unhide other applications at the platform level.
-    pub fn unhide_other_apps(&self) {
-        self.platform.unhide_other_apps();
-    }
-
     /// Returns the list of currently active displays.
     pub fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {
         self.platform.displays()
@@ -1877,22 +1581,6 @@ impl App {
         self.platform.thermal_state()
     }
 
-    /// Prevents idle sleep while the returned guard is held.
-    pub fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        self.platform.prevent_idle_sleep(reason)
-    }
-
-    /// Invokes a handler when the thermal state changes
-    pub fn on_thermal_state_change<F>(&self, mut callback: F) -> Subscription
-    where
-        F: 'static + FnMut(&mut App),
-    {
-        self.thermal_state_observers.insert(Box::new(move |cx| {
-            callback(cx);
-            true
-        }))
-    }
-
     /// Invokes a handler when the system is about to sleep.
     ///
     /// The platform gives the process only a short time before suspending, so
@@ -1966,48 +1654,14 @@ impl App {
         }))
     }
 
-    /// Returns the appearance of the application's windows.
-    pub fn window_appearance(&self) -> WindowAppearance {
-        self.platform.window_appearance()
-    }
-
-    /// Overrides the appearance (light/dark) applied to the app's windows, independent of
-    /// the OS-wide setting. Pass `None` to clear the override and follow the system again.
-    /// The current value is reported by [`App::window_appearance`].
-    ///
-    /// On macOS this sets the underlying `NSApplication.appearance`, which controls the
-    /// native window chrome (the window border and titlebar) of every window. Use this
-    /// when the app uses a dark theme while the system is in light mode (or vice versa)
-    /// so the window edges render to match the theme. While an appearance is forced,
-    /// windows stop tracking system light/dark changes; pass `None` to resume following
-    /// the system. On other platforms this is a no-op.
-    pub fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
-        self.platform.set_window_appearance(appearance);
-    }
-
     /// Returns the window button layout configuration when supported.
     pub fn button_layout(&self) -> Option<WindowButtonLayout> {
         self.platform.button_layout()
     }
 
-    /// Returns the factor by which text should be scaled, on top of the window's scale factor.
-    pub fn text_scale_factor(&self) -> f32 {
-        self.platform.text_scale_factor()
-    }
-
     /// Reads data from the platform clipboard.
     pub fn read_from_clipboard(&self) -> Option<ClipboardItem> {
         self.platform.read_from_clipboard()
-    }
-
-    /// Sets the text rendering mode for the application.
-    pub fn set_text_rendering_mode(&mut self, mode: TextRenderingMode) {
-        self.text_rendering_mode.set(mode);
-    }
-
-    /// Returns the current text rendering mode for the application.
-    pub fn text_rendering_mode(&self) -> TextRenderingMode {
-        self.text_rendering_mode.get()
     }
 
     /// Returns the operating system's power mode, or [`PowerMode::Unknown`]
@@ -2019,78 +1673,6 @@ impl App {
     /// Writes data to the platform clipboard.
     pub fn write_to_clipboard(&self, item: ClipboardItem) {
         self.platform.write_to_clipboard(item)
-    }
-
-    /// Reads data from the primary selection buffer.
-    /// Only available on Linux.
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    pub fn read_from_primary(&self) -> Option<ClipboardItem> {
-        self.platform.read_from_primary()
-    }
-
-    /// Writes data to the primary selection buffer.
-    /// Only available on Linux.
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    pub fn write_to_primary(&self, item: ClipboardItem) {
-        self.platform.write_to_primary(item)
-    }
-
-    /// Reads data from macOS's "Find" pasteboard.
-    ///
-    /// Used to share the current search string between apps.
-    ///
-    /// https://developer.apple.com/documentation/appkit/nspasteboard/name-swift.struct/find
-    #[cfg(target_os = "macos")]
-    pub fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        self.platform.read_from_find_pasteboard()
-    }
-
-    /// Writes data to macOS's "Find" pasteboard.
-    ///
-    /// Used to share the current search string between apps.
-    ///
-    /// https://developer.apple.com/documentation/appkit/nspasteboard/name-swift.struct/find
-    #[cfg(target_os = "macos")]
-    pub fn write_to_find_pasteboard(&self, item: ClipboardItem) {
-        self.platform.write_to_find_pasteboard(item)
-    }
-
-    /// Writes credentials to the platform keychain.
-    pub fn write_credentials(
-        &self,
-        url: &str,
-        username: &str,
-        password: &[u8],
-    ) -> Task<Result<()>> {
-        self.platform.write_credentials(url, username, password)
-    }
-
-    /// Atomically writes credentials unless an item with this URL and username exists.
-    ///
-    /// Returns `true` if written, or `false` if the existing item was left unchanged.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if Keychain access fails or the platform lacks support.
-    #[cfg(target_os = "macos")]
-    pub fn write_credentials_if_not_exists(
-        &self,
-        url: &str,
-        username: &str,
-        password: &[u8],
-    ) -> Task<Result<bool>> {
-        self.platform
-            .write_credentials_if_not_exists(url, username, password)
-    }
-
-    /// Reads credentials from the platform keychain.
-    pub fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        self.platform.read_credentials(url)
-    }
-
-    /// Deletes credentials from the platform keychain.
-    pub fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        self.platform.delete_credentials(url)
     }
 
     /// Directs the platform's default browser to open the given URL.
@@ -2155,13 +1737,6 @@ impl App {
             }));
     }
 
-    /// Returns the full pathname of the current app bundle.
-    ///
-    /// Returns an error if the app is not being run from a bundle.
-    pub fn app_path(&self) -> Result<PathBuf> {
-        self.platform.app_path()
-    }
-
     /// On Linux, returns the name of the compositor in use.
     ///
     /// Returns an empty string on other platforms.
@@ -2172,11 +1747,6 @@ impl App {
     /// Returns the host OS and application target reported by the backend.
     pub fn platform_info(&self) -> crate::PlatformInfo {
         self.platform.platform_info()
-    }
-
-    /// Returns the file URL of the executable with the specified name in the application bundle
-    pub fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf> {
-        self.platform.path_for_auxiliary_executable(name)
     }
 
     /// Displays a platform modal for selecting paths.
@@ -2241,32 +1811,10 @@ impl App {
         self.restart_arguments = arguments;
     }
 
-    /// Returns the HTTP client for the application.
-    pub fn http_client(&self) -> Arc<dyn HttpClient> {
-        self.http_client.clone()
-    }
-
-    /// Sets the HTTP client for the application.
-    pub fn set_http_client(&mut self, new_client: Arc<dyn HttpClient>) {
-        self.http_client = new_client;
-    }
-
     /// Configures when the application should automatically quit.
     /// By default, [`QuitMode::Default`] is used.
     pub fn set_quit_mode(&mut self, mode: QuitMode) {
         self.quit_mode = mode;
-    }
-
-    /// Sets whether the application participates in the system's foreground UI.
-    ///
-    /// Only has an effect on macOS, where [`Self::request_windowing`] normally sets it. Use this
-    /// for an accessory app that shows windows, such as a menu bar utility. It overrides the
-    /// policy until the next [`Self::request_windowing`], and the app counts as headless while
-    /// `Accessory`. After switching to [`ActivationPolicy::Regular`], activate the app yourself
-    /// with [`Self::activate`]; otherwise its menu bar may not appear until the app is
-    /// reactivated.
-    pub fn set_activation_policy(&mut self, policy: ActivationPolicy) {
-        self.platform.set_activation_policy(policy);
     }
 
     /// Returns the SVG renderer used by the application.
@@ -2551,12 +2099,6 @@ impl App {
         &self.background_executor
     }
 
-    /// Whether this app runs on the deterministic test scheduler. See
-    /// [`BackgroundExecutor::is_test`].
-    pub fn is_test(&self) -> bool {
-        self.background_executor.is_test()
-    }
-
     /// Obtains a reference to the executor, which can be used to spawn futures.
     pub fn foreground_executor(&self) -> &ForegroundExecutor {
         if self.quitting {
@@ -2808,35 +2350,6 @@ impl App {
         self.globals_by_type.insert(global_type, lease.global);
     }
 
-    pub(crate) fn new_entity_observer(
-        &self,
-        key: TypeId,
-        value: NewEntityListener,
-    ) -> Subscription {
-        self.new_entity_observers.insert(key, value)
-    }
-
-    /// Arrange for the given function to be invoked whenever a view of the specified type is created.
-    /// The function will be passed a mutable reference to the view along with an appropriate context.
-    pub fn observe_new<T: 'static>(
-        &self,
-        on_new: impl 'static + Fn(&mut T, Option<&mut Window>, &mut Context<T>),
-    ) -> Subscription {
-        self.new_entity_observer(
-            TypeId::of::<T>(),
-            Box::new(
-                move |any_entity: AnyEntity, window: &mut Option<&mut Window>, cx: &mut App| {
-                    any_entity
-                        .downcast::<T>()
-                        .unwrap()
-                        .update(cx, |entity_state, cx| {
-                            on_new(entity_state, window.as_deref_mut(), cx)
-                        })
-                },
-            ),
-        )
-    }
-
     /// Observe the release of a entity. The callback is invoked after the entity
     /// has no more strong references but before it has been dropped.
     pub fn observe_release<T>(
@@ -2854,23 +2367,6 @@ impl App {
                 on_release(entity, cx)
             }),
         )
-    }
-
-    /// Observe the release of a entity. The callback is invoked after the entity
-    /// has no more strong references but before it has been dropped.
-    pub fn observe_release_in<T>(
-        &self,
-        handle: &Entity<T>,
-        window: &Window,
-        on_release: impl FnOnce(&mut T, &mut Window, &mut App) + 'static,
-    ) -> Subscription
-    where
-        T: 'static,
-    {
-        let window_handle = window.handle;
-        self.observe_release(handle, move |entity, cx| {
-            let _ = window_handle.update(cx, |_, window, cx| on_release(entity, window, cx));
-        })
     }
 
     /// Register a callback to be invoked after a keystroke is resolved in any window,
@@ -2955,63 +2451,11 @@ impl App {
         self.propagate_event = true;
     }
 
-    /// Build an action from some arbitrary data, typically a keymap entry.
-    pub fn build_action(
-        &self,
-        name: &str,
-        data: Option<serde_json::Value>,
-    ) -> std::result::Result<Box<dyn Action>, ActionBuildError> {
-        self.actions.build_action(name, data)
-    }
-
-    /// Get all action names that have been registered. Note that registration only allows for
-    /// actions to be built dynamically, and is unrelated to binding actions in the element tree.
-    pub fn all_action_names(&self) -> &[&'static str] {
-        self.actions.all_action_names()
-    }
-
     /// Returns key bindings that invoke the given action on the currently focused element, without
     /// checking context. Bindings are returned in the order they were added. For display, the last
     /// binding should take precedence.
     pub fn all_bindings_for_input(&self, input: &[Keystroke]) -> Vec<KeyBinding> {
         RefCell::borrow(&self.keymap).all_bindings_for_input(input)
-    }
-
-    /// Get all non-internal actions that have been registered, along with their schemas.
-    pub fn action_schemas(
-        &self,
-        generator: &mut schemars::SchemaGenerator,
-    ) -> Vec<(&'static str, Option<schemars::Schema>)> {
-        self.actions.action_schemas(generator)
-    }
-
-    /// Get the schema for a specific action by name.
-    /// Returns `None` if the action is not found.
-    /// Returns `Some(None)` if the action exists but has no schema.
-    /// Returns `Some(Some(schema))` if the action exists and has a schema.
-    pub fn action_schema_by_name(
-        &self,
-        name: &str,
-        generator: &mut schemars::SchemaGenerator,
-    ) -> Option<Option<schemars::Schema>> {
-        self.actions.action_schema_by_name(name, generator)
-    }
-
-    /// Get a map from a deprecated action name to the canonical name.
-    pub fn deprecated_actions_to_preferred_actions(
-        &self,
-    ) -> &FxHashMap<&'static str, &'static str> {
-        self.actions.deprecated_aliases()
-    }
-
-    /// Get a map from an action name to the deprecation messages.
-    pub fn action_deprecation_messages(&self) -> &FxHashMap<&'static str, &'static str> {
-        self.actions.deprecation_messages()
-    }
-
-    /// Get a map from an action name to the documentation.
-    pub fn action_documentation(&self) -> &FxHashMap<&'static str, &'static str> {
-        self.actions.documentation()
     }
 
     /// Register a callback to be invoked when the application is about to quit.
@@ -3026,16 +2470,6 @@ impl App {
         self.quit_observers.insert(Box::new(move |cx| {
             let future = on_quit(cx);
             future.boxed_local()
-        }))
-    }
-
-    /// Register a callback to be invoked when the application is about to restart.
-    ///
-    /// These callbacks are called before any `on_app_quit` callbacks.
-    pub fn on_app_restart(&self, mut on_restart: impl 'static + FnMut(&mut App)) -> Subscription {
-        self.restart_observers.insert(Box::new(move |cx| {
-            on_restart(cx);
-            true
         }))
     }
 
@@ -3086,29 +2520,6 @@ impl App {
     /// Sets the right click menu for the app icon in the dock
     pub fn set_dock_menu(&self, menus: Vec<MenuItem>) {
         self.platform.set_dock_menu(menus, &self.keymap.borrow())
-    }
-
-    /// Performs the action associated with the given dock menu item, only used on Windows for now.
-    pub fn perform_dock_menu_action(&self, action: usize) {
-        self.platform.perform_dock_menu_action(action);
-    }
-
-    /// Adds given path to the bottom of the list of recent paths for the application.
-    /// The list is usually shown on the application icon's context menu in the dock,
-    /// and allows to open the recent files via that context menu.
-    /// If the path is already in the list, it will be moved to the bottom of the list.
-    pub fn add_recent_document(&self, path: &Path) {
-        self.platform.add_recent_document(path);
-    }
-
-    /// Updates the jump list with the updated list of recent paths for the application, only used on Windows for now.
-    /// Note that this also sets the dock menu on Windows.
-    pub fn update_jump_list(
-        &self,
-        menus: Vec<MenuItem>,
-        entries: Vec<SmallVec<[PathBuf; 2]>>,
-    ) -> Task<Vec<SmallVec<[PathBuf; 2]>>> {
-        self.platform.update_jump_list(menus, entries)
     }
 
     /// Dispatch an action to the currently active window or global action handler
@@ -3256,21 +2667,6 @@ impl App {
         true
     }
 
-    /// Sets the cursor style for the currently active drag operation.
-    pub fn set_active_drag_cursor_style(
-        &mut self,
-        cursor_style: CursorStyle,
-        window: &mut Window,
-    ) -> bool {
-        if let Some(ref mut drag) = self.active_drag {
-            drag.cursor_style = Some(cursor_style);
-            window.refresh();
-            true
-        } else {
-            false
-        }
-    }
-
     /// Set the prompt renderer for GPUI. This will replace the default or platform specific
     /// prompts with this custom implementation.
     pub fn set_prompt_builder(
@@ -3287,11 +2683,6 @@ impl App {
         + 'static,
     ) {
         self.prompt_builder = Some(PromptBuilder::Custom(Box::new(renderer)));
-    }
-
-    /// Reset the prompt builder to the default implementation.
-    pub fn reset_prompt_builder(&mut self) {
-        self.prompt_builder = Some(PromptBuilder::Default);
     }
 
     /// Remove an asset from GPUI's cache
@@ -3396,11 +2787,6 @@ impl App {
         self.name
     }
 
-    /// Returns `true` if the platform file picker supports selecting a mix of files and directories.
-    pub fn can_select_mixed_files_and_dirs(&self) -> bool {
-        self.platform.can_select_mixed_files_and_dirs()
-    }
-
     /// Removes an image from the sprite atlas on all windows.
     ///
     /// If the current window is being updated, it will be removed from `App.windows`, you can use `current_window` to specify the current window.
@@ -3420,13 +2806,6 @@ impl App {
         if let Some(window) = current_window {
             window.drop_image(image).log_err();
         }
-    }
-
-    /// Initializes gpui's default colors for the application.
-    ///
-    /// These colors can be accessed through `cx.default_colors()`.
-    pub fn init_colors(&mut self) {
-        self.set_global(GlobalColors(Arc::new(Colors::default())));
     }
 
     #[inline(never)]
@@ -3787,31 +3166,6 @@ pub struct KeystrokeEvent {
 
     /// The context stack at the time
     pub context_stack: Vec<KeyContext>,
-}
-
-struct NullHttpClient;
-
-impl HttpClient for NullHttpClient {
-    fn send(
-        &self,
-        _req: http_client::Request<http_client::AsyncBody>,
-    ) -> futures::future::BoxFuture<
-        'static,
-        anyhow::Result<http_client::Response<http_client::AsyncBody>>,
-    > {
-        async move {
-            anyhow::bail!("No HttpClient available");
-        }
-        .boxed()
-    }
-
-    fn user_agent(&self) -> Option<&http_client::http::HeaderValue> {
-        None
-    }
-
-    fn proxy(&self) -> Option<&Url> {
-        None
-    }
 }
 
 /// A mutable reference to an entity owned by GPUI

@@ -17,16 +17,7 @@ pub enum DebugFrameOverlayMode {
     Full,
 }
 
-impl DebugFrameOverlayMode {
-    /// Returns the next mode in the Hidden → FrameTime → Detailed cycle.
-    pub fn next(self) -> Self {
-        match self {
-            Self::Hidden => Self::Minimal,
-            Self::Minimal => Self::Full,
-            Self::Full => Self::Hidden,
-        }
-    }
-}
+impl DebugFrameOverlayMode {}
 
 /// The number of most recent draw durations retained for percentile statistics.
 const MAX_SAMPLES: usize = 1000;
@@ -64,10 +55,6 @@ impl DebugFrameOverlay {
             draw_durations: VecDeque::new(),
             total_frame_count: 0,
         }
-    }
-
-    pub(crate) fn mode(&self) -> DebugFrameOverlayMode {
-        self.mode
     }
 
     pub(crate) fn set_mode(&mut self, mode: DebugFrameOverlayMode) {

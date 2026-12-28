@@ -389,10 +389,6 @@ where
             "Must call `seek`, `next` or `prev` before calling this method"
         );
     }
-
-    pub fn did_seek(&self) -> bool {
-        self.did_seek
-    }
 }
 
 impl<'a, 'b, T, D> Cursor<'a, 'b, T, D>
@@ -698,16 +694,8 @@ where
         self.cursor.start()
     }
 
-    pub fn end(&self) -> D {
-        self.cursor.end()
-    }
-
     pub fn item(&self) -> Option<&'a T> {
         self.cursor.item()
-    }
-
-    pub fn item_summary(&self) -> Option<&'a T::Summary> {
-        self.cursor.item_summary()
     }
 
     pub fn next(&mut self) {

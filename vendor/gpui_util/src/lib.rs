@@ -1,5 +1,4 @@
 // FluentBuilder
-// pub use gpui_util::{FutureExt, Timeout, arc_cow::ArcCow};
 
 use std::{
     env,
@@ -13,7 +12,6 @@ use std::{
     time::Instant,
 };
 
-pub mod arc_cow;
 pub mod collections;
 
 #[cfg(target_os = "windows")]
@@ -151,25 +149,6 @@ pub fn get_powershell() -> Option<String> {
     (*POWERSHELL).clone()
 }
 
-#[cfg(target_os = "windows")]
-pub fn get_windows_system_shell() -> String {
-    static CMD: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        log::warn!("Powershell not found, falling back to `cmd`");
-        let system_root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        std::path::PathBuf::from(system_root)
-            .join("System32\\cmd.exe")
-            .to_string_lossy()
-            .into_owned()
-    });
-    get_powershell().unwrap_or_else(|| (*CMD).clone())
-}
-
-#[inline]
-pub const fn is_utf8_char_boundary(u8: u8) -> bool {
-    // This is bit magic equivalent to: b < 128 || b >= 192
-    (u8 as i8) >= -0x40
-}
-
 pub fn post_inc<T: From<u8> + AddAssign<T> + Copy>(value: &mut T) -> T {
     let prev = *value;
     *value += T::from(1);
@@ -225,15 +204,6 @@ macro_rules! debug_panic {
     };
 }
 
-#[track_caller]
-pub fn some_or_debug_panic<T>(option: Option<T>) -> Option<T> {
-    #[cfg(debug_assertions)]
-    if option.is_none() {
-        panic!("Unexpected None");
-    }
-    option
-}
-
 /// Expands to an immediately-invoked function expression. Good for using the ? operator
 /// in functions which do not return an Option or Result.
 ///
@@ -260,8 +230,6 @@ pub trait ResultExt<E> {
     fn log_err_with_backtrace(self) -> Option<Self::Ok>
     where
         E: std::fmt::Debug;
-    /// Assert that this result should never be an error in development or tests.
-    fn debug_assert_ok(self, reason: &str) -> Self;
     fn warn_on_err(self) -> Option<Self::Ok>;
     fn log_with_level(self, level: log::Level) -> Option<Self::Ok>;
     fn anyhow(self) -> anyhow::Result<Self::Ok>
@@ -296,14 +264,6 @@ where
                 None
             }
         }
-    }
-
-    #[track_caller]
-    fn debug_assert_ok(self, reason: &str) -> Self {
-        if let Err(error) = &self {
-            debug_panic!("{reason} - {error:#}");
-        }
-        self
     }
 
     #[track_caller]
@@ -365,15 +325,6 @@ fn log_error_with_caller(
     );
 }
 
-#[track_caller]
-pub fn log_err<E: std::fmt::Display>(error: &E) {
-    log_error_with_caller(
-        *Location::caller(),
-        format_args!("{error:#}"),
-        log::Level::Error,
-    );
-}
-
 // Forces `{:?}` formatting through a `Display`-bounded logging helper so `anyhow::Error` emits a
 // backtrace instead of the single-line chained message produced by its `Display`/`{:#}` forms.
 struct DebugAsDisplay<'a, E>(&'a E);
@@ -392,26 +343,12 @@ pub trait TryFutureExt {
     fn log_tracked_err(self, location: core::panic::Location<'static>) -> LogErrorFuture<Self>
     where
         Self: Sized;
-
-    fn warn_on_err(self) -> LogErrorFuture<Self>
-    where
-        Self: Sized;
-    fn unwrap(self) -> UnwrapFuture<Self>
-    where
-        Self: Sized;
 }
 
 /// `{:?}`-formatting companion to [`TryFutureExt`]; emits a backtrace for `anyhow::Error`. Prefer
 /// [`TryFutureExt`] unless a backtrace is genuinely wanted.
 pub trait TryFutureExtBacktrace {
     fn log_err_with_backtrace(self) -> LogErrorWithBacktraceFuture<Self>
-    where
-        Self: Sized;
-
-    fn log_tracked_err_with_backtrace(
-        self,
-        location: core::panic::Location<'static>,
-    ) -> LogErrorWithBacktraceFuture<Self>
     where
         Self: Sized;
 }
@@ -436,22 +373,6 @@ where
     {
         LogErrorFuture(self, log::Level::Error, location)
     }
-
-    #[track_caller]
-    fn warn_on_err(self) -> LogErrorFuture<Self>
-    where
-        Self: Sized,
-    {
-        let location = Location::caller();
-        LogErrorFuture(self, log::Level::Warn, *location)
-    }
-
-    fn unwrap(self) -> UnwrapFuture<Self>
-    where
-        Self: Sized,
-    {
-        UnwrapFuture(self)
-    }
 }
 
 impl<F, T, E> TryFutureExtBacktrace for F
@@ -466,16 +387,6 @@ where
     {
         let location = Location::caller();
         LogErrorWithBacktraceFuture(self, log::Level::Error, *location)
-    }
-
-    fn log_tracked_err_with_backtrace(
-        self,
-        location: core::panic::Location<'static>,
-    ) -> LogErrorWithBacktraceFuture<Self>
-    where
-        Self: Sized,
-    {
-        LogErrorWithBacktraceFuture(self, log::Level::Error, location)
     }
 }
 
@@ -537,32 +448,9 @@ where
     }
 }
 
-pub struct UnwrapFuture<F>(F);
-
-impl<F, T, E> Future for UnwrapFuture<F>
-where
-    F: Future<Output = Result<T, E>>,
-    E: std::fmt::Debug,
-{
-    type Output = T;
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<Self::Output> {
-        let inner = unsafe { Pin::new_unchecked(&mut self.get_unchecked_mut().0) };
-        match inner.poll(cx) {
-            Poll::Ready(result) => Poll::Ready(result.unwrap()),
-            Poll::Pending => Poll::Pending,
-        }
-    }
-}
-
 pub struct Deferred<F: FnOnce()>(Option<F>);
 
-impl<F: FnOnce()> Deferred<F> {
-    /// Drop without running the deferred function.
-    pub fn abort(mut self) {
-        self.0.take();
-    }
-}
+impl<F: FnOnce()> Deferred<F> {}
 
 impl<F: FnOnce()> Drop for Deferred<F> {
     fn drop(&mut self) {
@@ -631,28 +519,6 @@ fn type_id_hasher() {
     verify_hashing_with(TypeId::of::<str>());
     verify_hashing_with(TypeId::of::<&str>());
     verify_hashing_with(TypeId::of::<Vec<u8>>());
-}
-
-pub fn truncate_to_bottom_n_sorted_by<T, F>(items: &mut Vec<T>, limit: usize, compare: &F)
-where
-    F: Fn(&T, &T) -> std::cmp::Ordering,
-{
-    if limit == 0 {
-        items.clear();
-    }
-    if items.len() <= limit {
-        items.sort_by(compare);
-        return;
-    }
-    // When limit is near to items.len() it may be more efficient to sort the whole list and
-    // truncate, rather than always doing selection first as is done below. It's hard to analyze
-    // where the threshold for this should be since the quickselect style algorithm used by
-    // `select_nth_unstable_by` makes the prefix partially sorted, and so its work is not wasted -
-    // the expected number of comparisons needed by `sort_by` is less than it is for some arbitrary
-    // unsorted input.
-    items.select_nth_unstable_by(limit, compare);
-    items.truncate(limit);
-    items.sort_by(compare);
 }
 
 #[cfg(test)]

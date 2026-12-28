@@ -1,20 +1,16 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
-    Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
-    Interactivity, LayoutId, Length, MAX_DECODED_ANIMATION_FRAME_BYTES, MAX_DECODED_IMAGE_BYTES,
-    ObjectFit, Pixels, RenderImage, Resource, SharedString, SharedUri, StyleRefinement, Styled,
-    Task, Window, decode_gif_image, decode_static_image, decode_webp_image, px,
+    AnyElement, App, Asset, AssetLogger, Bounds, DefiniteLength, Element, ElementId,
+    GlobalElementId, Hitbox, Image, InspectorElementId, InteractiveElement, Interactivity,
+    LayoutId, Length, MAX_DECODED_ANIMATION_FRAME_BYTES, MAX_DECODED_IMAGE_BYTES, ObjectFit,
+    Pixels, RenderImage, Resource, SharedString, SharedUri, StyleRefinement, Styled, Task, Window,
+    decode_gif_image, decode_static_image, decode_webp_image, px,
 };
 use anyhow::{Result, anyhow};
 
-use futures::{AsyncReadExt as _, Future};
+use futures::Future;
 use gpui_scheduler::Instant;
 use gpui_util::ResultExt;
-use http_client::{
-    AsyncBody, HttpClient, HttpRequestExt as _, RedirectPolicy, Request,
-    http::header::CONTENT_LENGTH,
-};
 use image::{ImageError, ImageFormat};
 use std::{
     fs,
@@ -32,16 +28,7 @@ use super::{Stateful, StatefulInteractiveElement};
 /// The delay before showing the loading state.
 pub const LOADING_DELAY: Duration = Duration::from_millis(200);
 
-const MAX_REMOTE_IMAGE_BYTES: u64 = 32 * 1024 * 1024; // 32 MiB
-
-/// Covers the whole request, from sending it to reading the last byte of the body.
-/// The app's `HttpClient` enforces it.
-const REMOTE_IMAGE_TIMEOUT: Duration = Duration::from_secs(60);
-
 const MAX_LOCAL_IMAGE_BYTES: u64 = 128 * 1024 * 1024; // 128 MiB
-
-/// The error only keeps the first line of a failure response body.
-const MAX_ERROR_BODY_BYTES: u64 = 1024; // 1 KiB
 
 /// A type alias to the resource loader that the `img()` element uses.
 ///
@@ -161,12 +148,6 @@ pub trait StyledImage: Sized {
     /// Get a mutable [ImageStyle] from the element.
     fn image_style(&mut self) -> &mut ImageStyle;
 
-    /// Set the image to be displayed in grayscale.
-    fn grayscale(mut self, grayscale: bool) -> Self {
-        self.image_style().grayscale = grayscale;
-        self
-    }
-
     /// Set the object fit for the image.
     fn object_fit(mut self, object_fit: ObjectFit) -> Self {
         self.image_style().object_fit = object_fit;
@@ -177,13 +158,6 @@ pub trait StyledImage: Sized {
     /// the image fail to load.
     fn with_fallback(mut self, fallback: impl Fn() -> AnyElement + 'static) -> Self {
         self.image_style().fallback = Some(Box::new(fallback));
-        self
-    }
-
-    /// Set a fallback function that will be invoked to render a view while the image
-    /// is still being loaded.
-    fn with_loading(mut self, loading: impl Fn() -> AnyElement + 'static) -> Self {
-        self.image_style().loading = Some(Box::new(loading));
         self
     }
 }
@@ -205,7 +179,6 @@ pub struct Img {
     interactivity: Interactivity,
     source: ImageSource,
     style: ImageStyle,
-    image_cache: Option<AnyImageCache>,
 }
 
 /// Create a new image element.
@@ -215,37 +188,10 @@ pub fn img(source: impl Into<ImageSource>) -> Img {
         interactivity: Interactivity::new(),
         source: source.into(),
         style: ImageStyle::default(),
-        image_cache: None,
     }
 }
 
-impl Img {
-    /// A list of all format extensions currently supported by this img element
-    pub fn extensions() -> &'static [&'static str] {
-        // This is the list in [image::ImageFormat::from_extension] + `svg`
-        &[
-            "avif", "jpg", "jpeg", "png", "gif", "webp", "tif", "tiff", "tga", "dds", "bmp", "ico",
-            "hdr", "exr", "pbm", "pam", "ppm", "pgm", "ff", "farbfeld", "qoi", "svg",
-        ]
-    }
-
-    /// Sets the image cache for the current node.
-    ///
-    /// If the `image_cache` is not explicitly provided, the function will determine the image cache by:
-    ///
-    /// 1. Checking if any ancestor node of the current node contains an `ImageCacheElement`, If such a node exists, the image cache specified by that ancestor will be used.
-    /// 2. If no ancestor node contains an `ImageCacheElement`, the global image cache will be used as a fallback.
-    ///
-    /// This mechanism provides a flexible way to manage image caching, allowing precise control when needed,
-    /// while ensuring a default behavior when no cache is explicitly specified.
-    #[inline]
-    pub fn image_cache<I: ImageCache>(self, image_cache: &Entity<I>) -> Self {
-        Self {
-            image_cache: Some(image_cache.clone().into()),
-            ..self
-        }
-    }
-}
+impl Img {}
 
 impl Deref for Stateful<Img> {
     type Target = Img;
@@ -319,13 +265,7 @@ impl Element for Img {
                 |mut style, window, cx| {
                     let mut replacement_id = None;
 
-                    match self.source.use_data(
-                        self.image_cache
-                            .clone()
-                            .or_else(|| window.image_cache_stack.last().cloned()),
-                        window,
-                        cx,
-                    ) {
+                    match self.source.use_data(window, cx) {
                         Some(Ok(data)) => {
                             let frame_count = data.frame_count();
                             let max_frame_index = frame_count.saturating_sub(1);
@@ -500,13 +440,7 @@ impl Element for Img {
             window,
             cx,
             |style, window, cx| {
-                if let Some(Ok(data)) = source.use_data(
-                    self.image_cache
-                        .clone()
-                        .or_else(|| window.image_cache_stack.last().cloned()),
-                    window,
-                    cx,
-                ) {
+                if let Some(Ok(data)) = source.use_data(window, cx) {
                     if data.frame_count() == 0 {
                         return;
                     }
@@ -550,41 +484,14 @@ impl StatefulInteractiveElement for Img {}
 impl ImageSource {
     pub(crate) fn use_data(
         &self,
-        cache: Option<AnyImageCache>,
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
         match self {
-            ImageSource::Resource(resource) => {
-                if let Some(cache) = cache {
-                    cache.load(resource, window, cx)
-                } else {
-                    window.use_asset::<ImgResourceLoader>(resource, cx)
-                }
-            }
+            ImageSource::Resource(resource) => window.use_asset::<ImgResourceLoader>(resource, cx),
             ImageSource::Custom(loading_fn) => loading_fn(window, cx),
             ImageSource::Render(data) => Some(Ok(data.to_owned())),
             ImageSource::Image(data) => window.use_asset::<AssetLogger<ImageDecoder>>(data, cx),
-        }
-    }
-
-    pub(crate) fn get_data(
-        &self,
-        cache: Option<AnyImageCache>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Result<Arc<RenderImage>, ImageCacheError>> {
-        match self {
-            ImageSource::Resource(resource) => {
-                if let Some(cache) = cache {
-                    cache.load(resource, window, cx)
-                } else {
-                    window.get_asset::<ImgResourceLoader>(resource, cx)
-                }
-            }
-            ImageSource::Custom(loading_fn) => loading_fn(window, cx),
-            ImageSource::Render(data) => Some(Ok(data.to_owned())),
-            ImageSource::Image(data) => window.get_asset::<AssetLogger<ImageDecoder>>(data, cx),
         }
     }
 
@@ -639,7 +546,6 @@ impl Asset for ImageAssetLoader {
         source: Self::Source,
         cx: &mut App,
     ) -> impl Future<Output = Self::Output> + Send + 'static {
-        let client = cx.http_client();
         // TODO: Can we make SVGs always rescale?
         // let scale_factor = cx.scale_factor();
         let svg_renderer = cx.svg_renderer();
@@ -648,7 +554,7 @@ impl Asset for ImageAssetLoader {
             let bytes = match source.clone() {
                 Resource::Path(path) => read_local_image(&path, MAX_LOCAL_IMAGE_BYTES)?,
                 Resource::Uri(uri) => {
-                    fetch_remote_image(client, &uri, MAX_REMOTE_IMAGE_BYTES).await?
+                    return Err(anyhow!("remote images are not loaded: {uri}").into());
                 }
                 Resource::Embedded(path) => {
                     let data = asset_source.load(&path).ok().flatten();
@@ -726,68 +632,6 @@ fn read_at_most(
     Ok((bytes.len() as u64 <= max_bytes).then_some(bytes))
 }
 
-async fn fetch_remote_image(
-    client: Arc<dyn HttpClient>,
-    uri: &SharedUri,
-    max_bytes: u64,
-) -> Result<Vec<u8>, ImageCacheError> {
-    use anyhow::Context as _;
-
-    let too_large = || {
-        ImageCacheError::from(anyhow!(
-            "image at {uri} exceeds the limit of {max_bytes} bytes"
-        ))
-    };
-
-    let request = Request::get(uri.as_ref())
-        .follow_redirects(RedirectPolicy::FollowAll)
-        .timeout(REMOTE_IMAGE_TIMEOUT)
-        .body(AsyncBody::default())
-        .with_context(|| format!("building image request for {uri:?}"))?;
-    let mut response = client
-        .send(request)
-        .await
-        .with_context(|| format!("loading image asset from {uri:?}"))?;
-
-    if !response.status().is_success() {
-        let mut body = Vec::new();
-        response
-            .body_mut()
-            .take(MAX_ERROR_BODY_BYTES)
-            .read_to_end(&mut body)
-            .await?;
-        let mut body = String::from_utf8_lossy(&body).into_owned();
-        let first_line = body.lines().next().unwrap_or("").trim_end();
-        body.truncate(first_line.len());
-        return Err(ImageCacheError::BadStatus {
-            uri: uri.clone(),
-            status: response.status(),
-            body,
-        });
-    }
-
-    // The header can be missing or wrong, so the capped read below still enforces the limit.
-    let content_length = response
-        .headers()
-        .get(CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok());
-    if content_length.is_some_and(|length| length > max_bytes) {
-        return Err(too_large());
-    }
-
-    let mut body = Vec::new();
-    response
-        .body_mut()
-        .take(max_bytes + 1)
-        .read_to_end(&mut body)
-        .await?;
-    if body.len() as u64 > max_bytes {
-        return Err(too_large());
-    }
-    Ok(body)
-}
-
 /// An error that can occur when interacting with the image cache.
 #[derive(Debug, Error, Clone)]
 pub enum ImageCacheError {
@@ -797,16 +641,6 @@ pub enum ImageCacheError {
     /// An error that occurred while reading the image from disk.
     #[error("IO error: {0}")]
     Io(Arc<std::io::Error>),
-    /// An error that occurred while processing an image.
-    #[error("unexpected http status for {uri}: {status}, body: {body}")]
-    BadStatus {
-        /// The URI of the image.
-        uri: SharedUri,
-        /// The HTTP status code.
-        status: http_client::StatusCode,
-        /// The HTTP response body.
-        body: String,
-    },
     /// An error that occurred while processing an asset.
     #[error("asset error: {0}")]
     Asset(SharedString),
@@ -1145,136 +979,5 @@ mod tests {
             )),
             io::ErrorKind::InvalidInput
         );
-    }
-
-    mod remote {
-        use super::*;
-        use futures::{AsyncRead, executor::block_on};
-        use http_client::{FakeHttpClient, RequestTimeout, Response};
-        use std::{pin::Pin, task::Poll};
-
-        fn test_uri() -> SharedUri {
-            SharedUri::from("https://example.com/image.png")
-        }
-
-        fn client_with_response(
-            status: u16,
-            content_length: Option<u64>,
-            body: impl Fn() -> AsyncBody + Send + Sync + 'static,
-        ) -> Arc<dyn HttpClient> {
-            let body = Arc::new(body);
-            FakeHttpClient::create(move |_| {
-                let body = body.clone();
-                async move {
-                    let mut response = Response::builder().status(status);
-                    if let Some(content_length) = content_length {
-                        response = response.header(CONTENT_LENGTH, content_length);
-                    }
-                    Ok(response.body(body())?)
-                }
-            })
-        }
-
-        fn assert_too_large(result: Result<Vec<u8>, ImageCacheError>) {
-            match result {
-                Err(ImageCacheError::Other(error)) => {
-                    assert!(error.to_string().contains("exceeds the limit"), "{error}")
-                }
-                other => panic!("expected a size limit error, got {other:?}"),
-            }
-        }
-
-        struct UnreadableBody;
-
-        impl AsyncRead for UnreadableBody {
-            fn poll_read(
-                self: Pin<&mut Self>,
-                _: &mut std::task::Context<'_>,
-                _: &mut [u8],
-            ) -> Poll<io::Result<usize>> {
-                panic!("body should not be read")
-            }
-        }
-
-        /// A body that panics if read past `prefix`. A broken read cap then fails the test
-        /// instead of exhausting memory.
-        fn prefix_then_unreadable(prefix: Vec<u8>) -> AsyncBody {
-            AsyncBody::from_reader(futures::AsyncReadExt::chain(
-                futures::io::Cursor::new(prefix),
-                UnreadableBody,
-            ))
-        }
-
-        #[test]
-        fn reading_stops_one_byte_past_the_limit() {
-            let client = client_with_response(200, None, || prefix_then_unreadable(vec![0; 1025]));
-            assert_too_large(block_on(fetch_remote_image(client, &test_uri(), 1024)));
-        }
-
-        #[test]
-        fn body_at_limit_is_accepted() {
-            let limit = 16;
-            let client = client_with_response(200, None, move || {
-                AsyncBody::from_reader(futures::io::Cursor::new(vec![0; limit]))
-            });
-            let body = block_on(fetch_remote_image(client, &test_uri(), limit as u64))
-                .expect("body at the limit should be accepted");
-            assert_eq!(body.len(), limit);
-        }
-
-        #[test]
-        fn oversized_content_length_is_rejected_before_reading() {
-            let client =
-                client_with_response(200, Some(1025), || AsyncBody::from_reader(UnreadableBody));
-            assert_too_large(block_on(fetch_remote_image(client, &test_uri(), 1024)));
-        }
-
-        #[test]
-        fn failure_status_reports_first_line_of_body() {
-            let client = client_with_response(404, None, || {
-                AsyncBody::from(b"not found\nmore details".as_slice())
-            });
-            match block_on(fetch_remote_image(client, &test_uri(), 1024)) {
-                Err(ImageCacheError::BadStatus { uri, status, body }) => {
-                    assert_eq!(uri, test_uri());
-                    assert_eq!(status.as_u16(), 404);
-                    assert_eq!(body, "not found");
-                }
-                other => panic!("expected a bad status error, got {other:?}"),
-            }
-
-            let client = client_with_response(500, None, || {
-                prefix_then_unreadable(vec![b'a'; MAX_ERROR_BODY_BYTES as usize])
-            });
-            match block_on(fetch_remote_image(client, &test_uri(), 1024)) {
-                Err(ImageCacheError::BadStatus { status, body, .. }) => {
-                    assert_eq!(status.as_u16(), 500);
-                    assert_eq!(body.len() as u64, MAX_ERROR_BODY_BYTES);
-                }
-                other => panic!("expected a bad status error, got {other:?}"),
-            }
-        }
-
-        #[test]
-        fn remote_image_request_has_timeout() {
-            let timeout = Arc::new(std::sync::Mutex::new(None));
-            let client = FakeHttpClient::create({
-                let timeout = timeout.clone();
-                move |request| {
-                    *timeout.lock().unwrap() =
-                        request.extensions().get::<RequestTimeout>().cloned();
-                    async {
-                        Ok(Response::builder()
-                            .status(200)
-                            .body(AsyncBody::from(vec![0]))?)
-                    }
-                }
-            });
-            block_on(fetch_remote_image(client, &test_uri(), 1024)).unwrap();
-            assert_eq!(
-                *timeout.lock().unwrap(),
-                Some(RequestTimeout(REMOTE_IMAGE_TIMEOUT))
-            );
-        }
     }
 }

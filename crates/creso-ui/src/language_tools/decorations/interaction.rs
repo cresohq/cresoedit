@@ -21,7 +21,7 @@ use creso_core::DocumentId;
 
 /// Turns one decoration set of an extension off or on again, everywhere.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct ToggleDecorationSet {
     pub(crate) extension: String,
     pub(crate) set: String,

@@ -3,11 +3,10 @@
 //! These tokens describe visual roles and scales. They intentionally do not
 //! contain component names such as `button`, `table`, or `sidebar`.
 
-use gpui::{ Hsla, Pixels, SharedString, hsla, px, rgba};
-use schemars::JsonSchema;
+use gpui::{Hsla, Pixels, SharedString, hsla, px, rgba};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SemanticThemeTokens {
     pub colors: ColorTokens,
@@ -15,7 +14,7 @@ pub struct SemanticThemeTokens {
     pub typography: TypographyTokens,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ColorTokens {
     pub background: Hsla,
@@ -49,12 +48,12 @@ impl ColorTokens {
             background: hsla(0., 0., 1., 1.),
             foreground: hsla(0., 0., 0.039, 1.),
             surface: hsla(0., 0., 1., 1.),
-primary: hsla(0., 0., 0.09, 1.),
-muted_foreground: hsla(0., 0., 0.451, 1.),
+            primary: hsla(0., 0., 0.09, 1.),
+            muted_foreground: hsla(0., 0., 0.451, 1.),
             accent: hsla(0., 0., 0.961, 1.),
-destructive: hsla(0., 0.842, 0.602, 1.),
-border: hsla(0., 0., 0.898, 1.),
-ring: hsla(0., 0., 0.639, 1.),
+            destructive: hsla(0., 0.842, 0.602, 1.),
+            border: hsla(0., 0., 0.898, 1.),
+            ring: hsla(0., 0., 0.639, 1.),
             selection: Hsla::from(rgba(0x55a0fc4d)),
         }
     }
@@ -82,7 +81,7 @@ ring: hsla(0., 0., 0.639, 1.),
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RadiusTokens {
     pub sm: Pixels,
@@ -92,13 +91,13 @@ pub struct RadiusTokens {
 impl Default for RadiusTokens {
     fn default() -> Self {
         Self {
-sm: px(3.),
+            sm: px(3.),
             md: px(6.),
-}
+        }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TextStyleToken {
     pub size: Pixels,
@@ -111,7 +110,7 @@ impl Default for TextStyleToken {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TypographyTokens {
     pub sans: SharedString,
@@ -127,16 +126,14 @@ impl Default for TypographyTokens {
             sans: ".SystemUIFont".into(),
             mono: default_mono_font_family(),
             xs: text_style(12.),
-md: text_style(16.),
-mono_md: text_style(13.),
+            md: text_style(16.),
+            mono_md: text_style(13.),
         }
     }
 }
 
 fn text_style(size: f32) -> TextStyleToken {
-    TextStyleToken {
-        size: px(size),
-}
+    TextStyleToken { size: px(size) }
 }
 
 fn default_mono_font_family() -> SharedString {

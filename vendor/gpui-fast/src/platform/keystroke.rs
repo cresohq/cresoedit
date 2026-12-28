@@ -1,9 +1,5 @@
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::{
-    error::Error,
-    fmt::{Display, Write},
-};
+use std::{error::Error, fmt::Display};
 
 use crate::{OperatingSystem, PlatformKeyboardMapper};
 
@@ -242,26 +238,6 @@ impl Keystroke {
         unparse(&self.modifiers, &self.key, os)
     }
 
-    /// Formats this keystroke using the supplied host OS's key labels.
-    pub fn display(&self, os: OperatingSystem) -> KeystrokeDisplay<'_> {
-        KeystrokeDisplay {
-            modifiers: &self.modifiers,
-            key: &self.key,
-            os,
-        }
-    }
-
-    /// Returns true if this keystroke left
-    /// the ime system in an incomplete state.
-    pub fn is_ime_in_progress(&self) -> bool {
-        self.key_char.is_none()
-            && (is_printable_key(&self.key) || self.key.is_empty())
-            && !(self.modifiers.platform
-                || self.modifiers.control
-                || self.modifiers.function
-                || self.modifiers.alt)
-    }
-
     /// Returns a new keystroke with the key_char filled.
     /// This is used for dispatch_keystroke where we want users to
     /// be able to simulate typing "space", etc.
@@ -299,15 +275,6 @@ impl Keystroke {
 }
 
 impl KeybindingKeystroke {
-    /// Formats this binding using the supplied host OS's key labels.
-    pub fn display(&self, os: OperatingSystem) -> KeystrokeDisplay<'_> {
-        KeystrokeDisplay {
-            modifiers: self.modifiers(),
-            key: self.key(),
-            os,
-        }
-    }
-
     #[cfg(target_os = "windows")]
     #[expect(missing_docs)]
     pub fn new(inner: Keystroke, display_modifiers: Modifiers, display_key: String) -> Self {
@@ -382,41 +349,6 @@ impl KeybindingKeystroke {
             &self.inner.key
         }
     }
-
-    /// Sets the modifiers. On Windows this modifies both `inner.modifiers` and `display_modifiers`.
-    pub fn set_modifiers(&mut self, modifiers: Modifiers) {
-        self.inner.modifiers = modifiers;
-        #[cfg(target_os = "windows")]
-        {
-            self.display_modifiers = modifiers;
-        }
-    }
-
-    /// Sets the key. On Windows this modifies both `inner.key` and `display_key`.
-    pub fn set_key(&mut self, key: String) {
-        #[cfg(target_os = "windows")]
-        {
-            self.display_key = key.clone();
-        }
-        self.inner.key = key;
-    }
-
-    /// Serializes this binding with the supplied host OS's modifier spelling.
-    pub fn unparse(&self, os: OperatingSystem) -> String {
-        #[cfg(target_os = "windows")]
-        {
-            unparse(&self.display_modifiers, &self.display_key, os)
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            unparse(&self.inner.modifiers, &self.inner.key, os)
-        }
-    }
-
-    /// Removes the key_char
-    pub fn remove_key_char(&mut self) {
-        self.inner.key_char = None;
-    }
 }
 
 fn is_printable_key(key: &str) -> bool {
@@ -473,22 +405,8 @@ fn is_printable_key(key: &str) -> bool {
     )
 }
 
-/// A keystroke formatted with an explicit host operating system.
-pub struct KeystrokeDisplay<'a> {
-    modifiers: &'a Modifiers,
-    key: &'a str,
-    os: OperatingSystem,
-}
-
-impl std::fmt::Display for KeystrokeDisplay<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        display_modifiers(self.modifiers, self.os, f)?;
-        display_key(self.key, self.os, f)
-    }
-}
-
 /// The state of the modifier keys at some point in time
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Default, Serialize, Deserialize, Hash, JsonSchema)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Default, Serialize, Deserialize, Hash)]
 pub struct Modifiers {
     /// The control key
     #[serde(default)]
@@ -569,22 +487,6 @@ impl Modifiers {
         }
     }
 
-    /// Returns [`Modifiers`] with just the windows key.
-    pub fn windows() -> Modifiers {
-        Modifiers {
-            platform: true,
-            ..Default::default()
-        }
-    }
-
-    /// Returns [`Modifiers`] with just the super key.
-    pub fn super_key() -> Modifiers {
-        Modifiers {
-            platform: true,
-            ..Default::default()
-        }
-    }
-
     /// Returns [`Modifiers`] with just control.
     pub fn control() -> Modifiers {
         Modifiers {
@@ -613,15 +515,6 @@ impl Modifiers {
     pub fn function() -> Modifiers {
         Modifiers {
             function: true,
-            ..Default::default()
-        }
-    }
-
-    /// Returns [`Modifiers`] with command + shift.
-    pub fn command_shift() -> Modifiers {
-        Modifiers {
-            shift: true,
-            platform: true,
             ..Default::default()
         }
     }
@@ -697,7 +590,7 @@ impl std::ops::BitAndAssign for Modifiers {
 }
 
 /// The state of the capslock key at some point in time
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Default, Serialize, Deserialize, Hash, JsonSchema)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Default, Serialize, Deserialize, Hash)]
 pub struct Capslock {
     /// The capslock key is on
     #[serde(default)]
@@ -720,67 +613,6 @@ impl<T: AsKeystroke + ?Sized> AsKeystroke for &T {
     fn as_keystroke(&self) -> &Keystroke {
         (**self).as_keystroke()
     }
-}
-
-fn display_modifiers(
-    modifiers: &Modifiers,
-    os: OperatingSystem,
-    f: &mut std::fmt::Formatter<'_>,
-) -> std::fmt::Result {
-    if modifiers.control {
-        f.write_str(if os == OperatingSystem::Mac {
-            "^"
-        } else {
-            "ctrl-"
-        })?;
-    }
-    if modifiers.alt {
-        f.write_str(if os == OperatingSystem::Mac {
-            "⌥"
-        } else {
-            "alt-"
-        })?;
-    }
-    if modifiers.platform {
-        f.write_str(match os {
-            OperatingSystem::Mac => "⌘",
-            OperatingSystem::Windows => "⊞",
-            OperatingSystem::Linux | OperatingSystem::FreeBsd => "❖",
-            OperatingSystem::Unknown => "cmd-",
-        })?;
-    }
-    if modifiers.shift {
-        f.write_str(if os == OperatingSystem::Mac {
-            "⇧"
-        } else {
-            "shift-"
-        })?;
-    }
-    Ok(())
-}
-
-fn display_key(
-    key: &str,
-    os: OperatingSystem,
-    f: &mut std::fmt::Formatter<'_>,
-) -> std::fmt::Result {
-    let key = match key {
-        "backspace" if os == OperatingSystem::Mac => '⌫',
-        "up" if os == OperatingSystem::Mac => '↑',
-        "down" if os == OperatingSystem::Mac => '↓',
-        "left" if os == OperatingSystem::Mac => '←',
-        "right" if os == OperatingSystem::Mac => '→',
-        "tab" if os == OperatingSystem::Mac => '⇥',
-        "escape" if os == OperatingSystem::Mac => '⎋',
-        "shift" if os == OperatingSystem::Mac => '⇧',
-        "control" if os == OperatingSystem::Mac => '⌃',
-        "alt" if os == OperatingSystem::Mac => '⌥',
-        "platform" if os == OperatingSystem::Mac => '⌘',
-
-        key if key.len() == 1 => key.chars().next().unwrap().to_ascii_uppercase(),
-        key => return f.write_str(key),
-    };
-    f.write_char(key)
 }
 
 #[inline]

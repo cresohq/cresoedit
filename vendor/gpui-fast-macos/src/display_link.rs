@@ -414,17 +414,7 @@ mod sys {
 
     type CVTimeStampFlags = u64;
 
-    const kCVTimeStampVideoTimeValid: CVTimeStampFlags = 1 << 0;
     pub(super) const kCVTimeStampHostTimeValid: CVTimeStampFlags = 1 << 1;
-    const kCVTimeStampSMPTETimeValid: CVTimeStampFlags = 1 << 2;
-    const kCVTimeStampVideoRefreshPeriodValid: CVTimeStampFlags = 1 << 3;
-    const kCVTimeStampRateScalarValid: CVTimeStampFlags = 1 << 4;
-    const kCVTimeStampTopField: CVTimeStampFlags = 1 << 16;
-    const kCVTimeStampBottomField: CVTimeStampFlags = 1 << 17;
-    const kCVTimeStampVideoHostTimeValid: CVTimeStampFlags =
-        kCVTimeStampVideoTimeValid | kCVTimeStampHostTimeValid;
-    const kCVTimeStampIsInterlaced: CVTimeStampFlags =
-        kCVTimeStampTopField | kCVTimeStampBottomField;
 
     #[repr(C)]
     #[derive(Clone, Copy, Default)]
@@ -442,19 +432,7 @@ mod sys {
 
     type CVSMPTETimeType = u32;
 
-    const kCVSMPTETimeType24: CVSMPTETimeType = 0;
-    const kCVSMPTETimeType25: CVSMPTETimeType = 1;
-    const kCVSMPTETimeType30Drop: CVSMPTETimeType = 2;
-    const kCVSMPTETimeType30: CVSMPTETimeType = 3;
-    const kCVSMPTETimeType2997: CVSMPTETimeType = 4;
-    const kCVSMPTETimeType2997Drop: CVSMPTETimeType = 5;
-    const kCVSMPTETimeType60: CVSMPTETimeType = 6;
-    const kCVSMPTETimeType5994: CVSMPTETimeType = 7;
-
     type CVSMPTETimeFlags = u32;
-
-    const kCVSMPTETimeValid: CVSMPTETimeFlags = 1 << 0;
-    const kCVSMPTETimeRunning: CVSMPTETimeFlags = 1 << 1;
 
     pub(super) type CVDisplayLinkOutputCallback = unsafe extern "C" fn(
         display_link_out: *mut CVDisplayLink,

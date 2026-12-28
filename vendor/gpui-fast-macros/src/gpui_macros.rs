@@ -1,15 +1,10 @@
 mod derive_action;
-mod derive_app_context;
 mod derive_into_element;
-mod derive_render;
-mod derive_visual_context;
 mod property_test;
-mod register_action;
 mod styles;
 mod test;
 
 use proc_macro::TokenStream;
-use syn::{DeriveInput, Ident};
 
 /// `Action` derive macro - see the trait documentation for details.
 #[proc_macro_derive(Action, attributes(action))]
@@ -17,76 +12,11 @@ pub fn derive_action(input: TokenStream) -> TokenStream {
     derive_action::derive_action(input)
 }
 
-/// This can be used to register an action with the GPUI runtime when you want to manually implement
-/// the `Action` trait. Typically you should use the `Action` derive macro or `actions!` macro
-/// instead.
-#[proc_macro]
-pub fn register_action(ident: TokenStream) -> TokenStream {
-    register_action::register_action(ident)
-}
-
 /// #[derive(IntoElement)] generates an `IntoElement` impl for any `RenderOnce`
 /// type, wrapping it in a `ViewElement` so it can be used as a child.
 #[proc_macro_derive(IntoElement)]
 pub fn derive_into_element(input: TokenStream) -> TokenStream {
     derive_into_element::derive_into_element(input)
-}
-
-#[proc_macro_derive(Render)]
-#[doc(hidden)]
-pub fn derive_render(input: TokenStream) -> TokenStream {
-    derive_render::derive_render(input)
-}
-
-/// #[derive(AppContext)] is used to create a context out of anything that holds a `&mut App`
-/// Note that a `#[app]` attribute is required to identify the variable holding the &mut App.
-///
-/// Failure to add the attribute causes a compile error:
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(AppContext)]
-/// struct MyContext<'a> {
-///     app: &'a mut gpui::App
-/// }
-/// ```
-#[proc_macro_derive(AppContext, attributes(app))]
-pub fn derive_app_context(input: TokenStream) -> TokenStream {
-    derive_app_context::derive_app_context(input)
-}
-
-/// #[derive(VisualContext)] is used to create a visual context out of anything that holds a `&mut Window` and
-/// implements `AppContext`
-/// Note that a `#[app]` and a `#[window]` attribute are required to identify the variables holding the &mut App,
-/// and &mut Window respectively.
-///
-/// Failure to add both attributes causes a compile error:
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(VisualContext)]
-/// struct MyContext<'a, 'b> {
-///     #[app]
-///     app: &'a mut gpui::App,
-///     window: &'b mut gpui::Window
-/// }
-/// ```
-///
-/// ```compile_fail
-/// # #[macro_use] extern crate gpui_macros;
-/// # #[macro_use] extern crate gpui;
-/// #[derive(VisualContext)]
-/// struct MyContext<'a, 'b> {
-///     app: &'a mut gpui::App,
-///     #[window]
-///     window: &'b mut gpui::Window
-/// }
-/// ```
-#[proc_macro_derive(VisualContext, attributes(window, app))]
-pub fn derive_visual_context(input: TokenStream) -> TokenStream {
-    derive_visual_context::derive_visual_context(input)
 }
 
 /// Used by GPUI to generate the style helpers.
@@ -263,16 +193,4 @@ pub fn test(args: TokenStream, function: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn property_test(args: TokenStream, function: TokenStream) -> TokenStream {
     property_test::test(args.into(), function.into()).into()
-}
-
-pub(crate) fn get_simple_attribute_field(ast: &DeriveInput, name: &'static str) -> Option<Ident> {
-    match &ast.data {
-        syn::Data::Struct(data_struct) => data_struct
-            .fields
-            .iter()
-            .find(|field| field.attrs.iter().any(|attr| attr.path().is_ident(name)))
-            .map(|field| field.ident.clone().unwrap()),
-        syn::Data::Enum(_) => None,
-        syn::Data::Union(_) => None,
-    }
 }

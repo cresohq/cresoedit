@@ -5,11 +5,8 @@ use crate::{
 use async_task::Runnable;
 use backtrace::{Backtrace, BacktraceFrame};
 use futures::channel::oneshot;
-use parking_lot::{Mutex, MutexGuard};
-use rand::{
-    distr::{StandardUniform, uniform::SampleRange, uniform::SampleUniform},
-    prelude::*,
-};
+use parking_lot::Mutex;
+use rand::prelude::*;
 use std::any::Any;
 use std::{
     any::type_name_of_val,
@@ -202,10 +199,6 @@ impl TestScheduler {
         self.clock.clone()
     }
 
-    pub fn rng(&self) -> SharedRng {
-        SharedRng(self.rng.clone())
-    }
-
     pub fn set_timeout_ticks(&self, timeout_ticks: RangeInclusive<usize>) {
         self.state.lock().timeout_ticks = timeout_ticks;
     }
@@ -218,10 +211,6 @@ impl TestScheduler {
 
     pub fn forbid_parking(&self) {
         self.state.lock().allow_parking = false;
-    }
-
-    pub fn parking_allowed(&self) -> bool {
-        self.state.lock().allow_parking
     }
 
     pub fn is_main_thread(&self) -> bool {
@@ -255,12 +244,6 @@ impl TestScheduler {
 
     pub fn run(&self) {
         while self.step() {
-            // Continue until no work remains
-        }
-    }
-
-    pub fn run_with_clock_advancement(&self) {
-        while self.step() || self.advance_clock_to_next_timer() {
             // Continue until no work remains
         }
     }
@@ -877,46 +860,6 @@ impl TracingWaker {
 }
 
 pub struct Yield(usize);
-
-/// A wrapper around `Arc<Mutex<StdRng>>` that provides convenient methods
-/// for random number generation without requiring explicit locking.
-#[derive(Clone)]
-pub struct SharedRng(Arc<Mutex<StdRng>>);
-
-impl SharedRng {
-    /// Lock the inner RNG for direct access. Use this when you need multiple
-    /// random operations without re-locking between each one.
-    pub fn lock(&self) -> MutexGuard<'_, StdRng> {
-        self.0.lock()
-    }
-
-    /// Generate a random value in the given range.
-    pub fn random_range<T, R>(&self, range: R) -> T
-    where
-        T: SampleUniform,
-        R: SampleRange<T>,
-    {
-        self.0.lock().random_range(range)
-    }
-
-    /// Generate a random boolean with the given probability of being true.
-    pub fn random_bool(&self, p: f64) -> bool {
-        self.0.lock().random_bool(p)
-    }
-
-    /// Generate a random value of the given type.
-    pub fn random<T>(&self) -> T
-    where
-        StandardUniform: Distribution<T>,
-    {
-        self.0.lock().random()
-    }
-
-    /// Generate a random ratio - true with probability `numerator/denominator`.
-    pub fn random_ratio(&self, numerator: u32, denominator: u32) -> bool {
-        self.0.lock().random_ratio(numerator, denominator)
-    }
-}
 
 impl Future for Yield {
     type Output = ();

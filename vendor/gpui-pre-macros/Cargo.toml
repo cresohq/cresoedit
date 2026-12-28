@@ -40,17 +40,6 @@ test = false
 doctest = true
 proc-macro = true
 
-[[test]]
-name = "derive_context"
-path = "tests/derive_context.rs"
-
-[[test]]
-name = "render_test"
-path = "tests/render_test.rs"
-
-[dependencies.heck]
-version = "0.5"
-
 [dependencies.proc-macro-crate]
 version = "3"
 

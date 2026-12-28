@@ -1,7 +1,7 @@
-use crate::{ActivityGuard, App, PlatformDispatcher, PlatformScheduler};
+use crate::{App, PlatformDispatcher, PlatformScheduler};
 use futures::FutureExt as _;
 use gpui_scheduler::{Scheduler, SystemTime};
-use gpui_util::{TryFutureExt, TryFutureExtBacktrace};
+use gpui_util::TryFutureExt;
 use std::{future::Future, sync::Arc, time::Duration};
 
 pub use gpui_scheduler::{
@@ -52,9 +52,6 @@ impl SendForegroundExecutor {
 pub trait TaskExt<T, E> {
     /// Run the task to completion in the background and log any errors that occur.
     fn detach_and_log_err(self, cx: &App);
-    /// Like [`Self::detach_and_log_err`], but uses `{:?}` formatting on failure so `anyhow::Error`
-    /// values emit their full backtrace. Prefer `detach_and_log_err` unless a backtrace is wanted.
-    fn detach_and_log_err_with_backtrace(self, cx: &App);
 }
 
 impl<T, E> TaskExt<T, E> for Task<Result<T, E>>
@@ -67,14 +64,6 @@ where
         let location = core::panic::Location::caller();
         cx.foreground_executor()
             .spawn(self.log_tracked_err(*location))
-            .detach();
-    }
-
-    #[track_caller]
-    fn detach_and_log_err_with_backtrace(self, cx: &App) {
-        let location = *core::panic::Location::caller();
-        cx.foreground_executor()
-            .spawn(self.log_tracked_err_with_backtrace(location))
             .detach();
     }
 }
@@ -122,13 +111,6 @@ impl BackgroundExecutor {
         self.into()
     }
 
-    /// Prevents App Nap-style throttling while the returned guard is held.
-    ///
-    /// This does not prevent the system from entering idle sleep.
-    pub fn prevent_app_nap(&self, reason: &str) -> ActivityGuard {
-        self.dispatcher.prevent_app_nap(reason)
-    }
-
     /// Enqueues the given future to be run to completion on a background thread.
     #[track_caller]
     pub fn spawn<R>(&self, future: impl Future<Output = R> + Send + 'static) -> Task<R>
@@ -136,22 +118,6 @@ impl BackgroundExecutor {
         R: Send + 'static,
     {
         self.inner.spawn(future.boxed())
-    }
-
-    /// Enqueues the given future to be run to completion on a background thread with the given priority.
-    ///
-    /// When `Priority::RealtimeAudio` is used, the task runs on a dedicated thread with
-    /// realtime scheduling priority, suitable for audio processing.
-    #[track_caller]
-    pub fn spawn_with_priority<R>(
-        &self,
-        priority: Priority,
-        future: impl Future<Output = R> + Send + 'static,
-    ) -> Task<R>
-    where
-        R: Send + 'static,
-    {
-        self.inner.spawn_with_priority(priority, future)
     }
 
     /// Returns monotonic time, using the virtual clock in tests.
@@ -229,21 +195,6 @@ impl BackgroundExecutor {
     #[cfg(any(test, feature = "test-support"))]
     pub fn forbid_parking(&self) {
         self.test_scheduler().forbid_parking();
-    }
-
-    /// In tests, returns the rng used by the dispatcher.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn rng(&self) -> gpui_scheduler::SharedRng {
-        self.test_scheduler().rng()
-    }
-
-    /// How many CPUs are available to the dispatcher.
-    pub fn num_cpus(&self) -> usize {
-        #[cfg(any(test, feature = "test-support"))]
-        if let Some(test) = self.dispatcher.as_test() {
-            return test.num_cpus_override().unwrap_or(4);
-        }
-        num_cpus::get()
     }
 
     /// Override the number of CPUs reported by this executor in tests.
@@ -372,46 +323,6 @@ impl ForegroundExecutor {
         self.inner.spawn(future)
     }
 
-    /// On platforms with dedicated support, enqueues the given future to run
-    /// on the main thread during platform idle time. Without a `timeout`,
-    /// polls may be deferred indefinitely while the platform stays busy;
-    /// with one, a poll still waiting after that long runs as ordinary main-thread work.
-    /// Each poll occupies part of one idle slice, so long synchronous stretches
-    /// should bound themselves against [`Self::idle_time_remaining`] and yield.
-    ///
-    /// On platforms without dedicated support, schedules the given future to run
-    /// with a low priority, ignoring `timeout`.
-    #[track_caller]
-    pub fn spawn_when_idle<R>(
-        &self,
-        timeout: Option<Duration>,
-        future: impl Future<Output = R> + 'static,
-    ) -> Task<R>
-    where
-        R: 'static,
-    {
-        let dispatcher = self.dispatcher.clone();
-        #[cfg(feature = "profiler")]
-        let foreground_runnables = self.foreground_runnables.clone();
-        self.inner
-            .spawn_with_dispatch(future.boxed_local(), move |runnable| {
-                #[cfg(feature = "profiler")]
-                if let Some(foreground_runnables) = &foreground_runnables {
-                    foreground_runnables.queued();
-                }
-                dispatcher.dispatch_on_main_thread_when_idle(runnable, timeout);
-            })
-    }
-
-    /// The time remaining in the current idle slice, when called from a task
-    /// spawned via [`Self::spawn_when_idle`] on a platform that meters idle
-    /// time. `None` when idle time is unmetered (or the caller is not inside
-    /// an idle slice); work that must bound itself should then fall back to a
-    /// budget of its own.
-    pub fn idle_time_remaining(&self) -> Option<Duration> {
-        self.dispatcher.idle_time_remaining()
-    }
-
     /// Used by the test harness to run an async test in a synchronous fashion.
     #[cfg(any(test, feature = "test-support"))]
     #[track_caller]
@@ -432,12 +343,6 @@ impl ForegroundExecutor {
         scheduler.block(None, future.as_mut(), None);
 
         output.take().expect("block_test future did not complete")
-    }
-
-    /// Block the current thread until the given future resolves.
-    /// Consider using `block_with_timeout` instead.
-    pub fn block_on<R>(&self, future: impl Future<Output = R>) -> R {
-        self.inner.block_on(future)
     }
 
     /// Block the current thread until the given future resolves or the timeout elapses.
@@ -515,9 +420,8 @@ mod test {
         let foreground_executor = ForegroundExecutor::new(Arc::new(dispatcher.clone()));
         let platform = TestPlatform::new(foreground_executor);
         let asset_source = Arc::new(());
-        let http_client = http_client::FakeHttpClient::with_404_response();
 
-        let app = App::new_app(platform, asset_source, http_client);
+        let app = App::new_app(platform, asset_source);
         let background_executor = app.borrow().background_executor().clone();
         (dispatcher, background_executor, app)
     }

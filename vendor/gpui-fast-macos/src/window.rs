@@ -7,7 +7,6 @@ use crate::{
 };
 use anyhow::Result;
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
 use gpui::{
     AnyWindowHandle, BackgroundExecutor, Bounds, Capslock, CursorStyle, ExternalDragPayload,
     ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent,
@@ -41,14 +40,14 @@ use objc2::{
 )]
 use objc2_app_kit::NSFilenamesPboardType;
 use objc2_app_kit::{
-    NSAlert, NSAlertStyle, NSAppearance, NSAutoresizingMaskOptions, NSBackingStoreType, NSBeep,
-    NSButton, NSColor, NSDragOperation, NSDraggingContext, NSDraggingImageComponent,
+    NSAlert, NSAlertStyle, NSAppearance, NSAutoresizingMaskOptions, NSBackingStoreType, NSButton,
+    NSColor, NSDragOperation, NSDraggingContext, NSDraggingImageComponent,
     NSDraggingImageComponentIconKey, NSDraggingItem, NSEventModifierFlags, NSEventType,
-    NSPasteboardWriting, NSRequestUserAttentionType, NSScreen, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
-    NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState, NSWindow,
-    NSWindowAnimationBehavior, NSWindowButton, NSWindowCollectionBehavior, NSWindowOcclusionState,
-    NSWindowOrderingMode, NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
+    NSPasteboardWriting, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView,
+    NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy, NSVisualEffectBlendingMode,
+    NSVisualEffectMaterial, NSVisualEffectState, NSWindow, NSWindowAnimationBehavior,
+    NSWindowButton, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowOrderingMode,
+    NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
 };
 use objc2_core_graphics::CGColor;
 use objc2_foundation::{
@@ -69,7 +68,7 @@ use std::{
     ptr::{self, NonNull},
     rc::{Rc, Weak},
     sync::{
-        Arc, Once,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -78,8 +77,6 @@ use std::{
 mod native_views;
 
 pub(crate) const WINDOW_STATE_IVAR: &CStr = c"windowState";
-
-static RESTORES_WORKSPACE_AT_LAUNCH_DEFAULT: Once = Once::new();
 
 static mut WINDOW_CLASS: *const AnyClass = ptr::null();
 pub(crate) static mut PANEL_CLASS: *const AnyClass = ptr::null();
@@ -563,99 +560,6 @@ struct TrafficLightButtons {
     zoom: Retained<NSButton>,
 }
 
-// `NSApplicationPresentationOptions` bits (see `NSApplication.PresentationOptions`).
-const NS_APPLICATION_PRESENTATION_AUTO_HIDE_DOCK: NSUInteger = 1 << 0;
-const NS_APPLICATION_PRESENTATION_AUTO_HIDE_MENU_BAR: NSUInteger = 1 << 2;
-
-// State captured when entering simple (borderless) fullscreen, used to restore
-// the window on exit.
-pub(crate) struct SimpleFullscreenState {
-    frame: NSRect,
-    bounds: Bounds<Pixels>,
-    style_mask: NSWindowStyleMask,
-}
-
-enum SimpleFullscreenPlan {
-    Enter { screen_frame: NSRect },
-    Exit(SimpleFullscreenState),
-}
-
-struct SimpleFullscreenAppState {
-    window_count: usize,
-    saved_presentation_options: NSUInteger,
-}
-
-static SIMPLE_FULLSCREEN_APP_STATE: Mutex<Option<SimpleFullscreenAppState>> = Mutex::new(None);
-
-fn push_simple_fullscreen_presentation_options(_: MainThreadMarker) {
-    let mut app_state = SIMPLE_FULLSCREEN_APP_STATE.lock();
-    match app_state.as_mut() {
-        Some(app_state) => app_state.window_count += 1,
-        // SAFETY: the marker proves this runs on the main thread, where AppKit allows
-        // reading and setting the application's presentation options.
-        None => unsafe {
-            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-            let saved_presentation_options: NSUInteger = msg_send![app, presentationOptions];
-            let _: () = msg_send![
-                app,
-                setPresentationOptions: NS_APPLICATION_PRESENTATION_AUTO_HIDE_DOCK
-                    | NS_APPLICATION_PRESENTATION_AUTO_HIDE_MENU_BAR
-            ];
-            *app_state = Some(SimpleFullscreenAppState {
-                window_count: 1,
-                saved_presentation_options,
-            });
-        },
-    }
-}
-
-fn pop_simple_fullscreen_presentation_options(_: MainThreadMarker) {
-    let mut app_state = SIMPLE_FULLSCREEN_APP_STATE.lock();
-    if let Some(state) = app_state.as_mut() {
-        state.window_count = state.window_count.saturating_sub(1);
-        if state.window_count == 0 {
-            // SAFETY: the marker proves this runs on the main thread, where AppKit allows
-            // setting the application's presentation options.
-            unsafe {
-                let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-                let _: () = msg_send![
-                    app,
-                    setPresentationOptions: state.saved_presentation_options
-                ];
-            }
-            *app_state = None;
-        }
-    }
-}
-
-unsafe fn apply_simple_fullscreen_plan(
-    native_window: *mut AnyObject,
-    native_view: *mut AnyObject,
-    plan: SimpleFullscreenPlan,
-    marker: MainThreadMarker,
-) {
-    unsafe {
-        match plan {
-            SimpleFullscreenPlan::Exit(saved) => {
-                pop_simple_fullscreen_presentation_options(marker);
-                let _: () = msg_send![native_window, setStyleMask: saved.style_mask];
-                let _: () = msg_send![native_window, setFrame: saved.frame, display: Bool::YES];
-            }
-            SimpleFullscreenPlan::Enter { screen_frame } => {
-                push_simple_fullscreen_presentation_options(marker);
-                let _: () = msg_send![native_window, setStyleMask: NSWindowStyleMask::Borderless];
-                let _: () = msg_send![native_window, setFrame: screen_frame, display: Bool::YES];
-            }
-        }
-
-        // Changing the style mask makes AppKit resign the window's key status and
-        // first responder, so keyboard input stops reaching the editor. Re-make the
-        // window key and restore the GPUI view as first responder.
-        let _: () = msg_send![native_window, makeKeyAndOrderFront: ptr::null_mut::<AnyObject>()];
-        let _: Bool = msg_send![native_window, makeFirstResponder: native_view];
-    }
-}
-
 /// What paces a window's frames. The choice depends only on the OS version,
 /// so it is made once per window.
 pub(crate) enum FrameSource {
@@ -714,7 +618,6 @@ pub(crate) struct MacWindowState {
     app_owns_titlebar_drag: bool,
     fullscreen_restore_bounds: Bounds<Pixels>,
     is_exiting_fullscreen: bool,
-    pub(crate) simple_fullscreen_state: Option<SimpleFullscreenState>,
     move_tab_to_new_window_callback: Option<Box<dyn FnMut()>>,
     merge_all_windows_callback: Option<Box<dyn FnMut()>>,
     select_next_tab_callback: Option<Box<dyn FnMut()>>,
@@ -948,30 +851,6 @@ impl MacWindowState {
             .contains(NSWindowStyleMask::FullScreen)
     }
 
-    fn toggle_simple_fullscreen(&mut self) -> Option<SimpleFullscreenPlan> {
-        // If the window is in native fullscreen, simple fullscreen would conflict
-        // with AppKit's own fullscreen handling, so ignore the request.
-        if self.is_fullscreen() {
-            return None;
-        }
-
-        if let Some(saved) = self.simple_fullscreen_state.take() {
-            Some(SimpleFullscreenPlan::Exit(saved))
-        } else {
-            let screen = self.native_window().screen()?;
-            let screen_frame = screen.frame();
-            let bounds = self.bounds();
-
-            self.simple_fullscreen_state = Some(SimpleFullscreenState {
-                frame: self.native_window().frame(),
-                bounds,
-                style_mask: self.native_window().styleMask(),
-            });
-
-            Some(SimpleFullscreenPlan::Enter { screen_frame })
-        }
-    }
-
     fn bounds(&self) -> Bounds<Pixels> {
         let mut window_frame = self.native_window().frame();
         let Some(screen) = self.native_window().screen() else {
@@ -1010,8 +889,6 @@ impl MacWindowState {
     fn window_bounds(&self) -> WindowBounds {
         if self.is_fullscreen() {
             WindowBounds::Fullscreen(self.fullscreen_restore_bounds)
-        } else if let Some(state) = &self.simple_fullscreen_state {
-            WindowBounds::Windowed(state.bounds)
         } else {
             WindowBounds::Windowed(self.bounds())
         }
@@ -1243,7 +1120,6 @@ impl MacWindow {
                     app_owns_titlebar_drag,
                     fullscreen_restore_bounds: Bounds::default(),
                     is_exiting_fullscreen: false,
-                    simple_fullscreen_state: None,
                     move_tab_to_new_window_callback: None,
                     merge_all_windows_callback: None,
                     select_next_tab_callback: None,
@@ -1609,196 +1485,6 @@ impl PlatformWindow for MacWindow {
             .detach();
     }
 
-    fn merge_all_windows(&self) {
-        let native_window = self.0.lock().native_window;
-        extern "C" fn merge_windows_async(context: *mut std::ffi::c_void) {
-            unsafe {
-                let native_window = context as *mut AnyObject;
-                let _: () = msg_send![native_window, mergeAllWindows:ptr::null_mut::<AnyObject>()];
-            }
-        }
-
-        unsafe {
-            DispatchQueue::main()
-                .exec_async_f(native_window as *mut std::ffi::c_void, merge_windows_async);
-        }
-    }
-
-    fn move_tab_to_new_window(&self) {
-        let native_window = self.0.lock().native_window;
-        extern "C" fn move_tab_async(context: *mut std::ffi::c_void) {
-            unsafe {
-                let native_window = context as *mut AnyObject;
-                let _: () =
-                    msg_send![native_window, moveTabToNewWindow:ptr::null_mut::<AnyObject>()];
-                let _: () =
-                    msg_send![native_window, makeKeyAndOrderFront: ptr::null_mut::<AnyObject>()];
-            }
-        }
-
-        unsafe {
-            DispatchQueue::main()
-                .exec_async_f(native_window as *mut std::ffi::c_void, move_tab_async);
-        }
-    }
-
-    fn toggle_window_tab_overview(&self) {
-        let native_window = self.0.lock().native_window;
-        unsafe {
-            let _: () = msg_send![native_window, toggleTabOverview:ptr::null_mut::<AnyObject>()];
-        }
-    }
-
-    fn set_tabbing_identifier(&self, tabbing_identifier: Option<String>) {
-        let native_window = self.0.lock().native_window;
-        unsafe {
-            let allows_automatic_window_tabbing = tabbing_identifier.is_some();
-            if allows_automatic_window_tabbing {
-                let () = msg_send![class!(NSWindow), setAllowsAutomaticWindowTabbing: Bool::YES];
-            } else {
-                let () = msg_send![class!(NSWindow), setAllowsAutomaticWindowTabbing: Bool::NO];
-            }
-
-            if let Some(tabbing_identifier) = tabbing_identifier {
-                let tabbing_id = ns_string(tabbing_identifier.as_str());
-                let _: () = msg_send![native_window, setTabbingIdentifier: tabbing_id];
-            } else {
-                let _: () =
-                    msg_send![native_window, setTabbingIdentifier:ptr::null_mut::<AnyObject>()];
-            }
-        }
-    }
-
-    fn native_window_state(&self) -> Option<Vec<u8>> {
-        let native_window = {
-            let state = self.0.lock();
-            if state.is_fullscreen() || state.simple_fullscreen_state.is_some() {
-                return None;
-            }
-            state.native_window
-        };
-        // SAFETY: `native_window` is a live `NSWindow` retained by this window's state, and the
-        // selectors below are AppKit/Foundation methods sent with their documented signatures. The
-        // archived bytes are copied into an owned `Vec` before the objects we allocated are
-        // released, so no pointer into Objective-C memory escapes this block.
-        unsafe {
-            let archiver: *mut AnyObject = msg_send![class!(NSKeyedArchiver), alloc];
-            let archiver: *mut AnyObject =
-                msg_send![archiver, initRequiringSecureCoding: Bool::YES];
-            if archiver.is_null() {
-                log::warn!("failed to create an archiver for the native window state");
-                return None;
-            }
-            let delegate: *mut AnyObject = msg_send![WINDOW_STATE_ARCHIVER_DELEGATE_CLASS, new];
-            let _: () = msg_send![archiver, setDelegate: delegate];
-            let _: () = msg_send![native_window, encodeRestorableStateWithCoder: archiver];
-            let _: () = msg_send![archiver, finishEncoding];
-            // The archiver holds a weak reference to its delegate; clear it before the delegate
-            // is released below.
-            let _: () = msg_send![archiver, setDelegate: ptr::null_mut::<AnyObject>()];
-
-            let data: *mut AnyObject = msg_send![archiver, encodedData];
-            let bytes: *const c_void = if data.is_null() {
-                ptr::null()
-            } else {
-                msg_send![data, bytes]
-            };
-            let state = if bytes.is_null() {
-                log::warn!("the archiver produced no data for the native window state");
-                None
-            } else {
-                let length: NSUInteger = msg_send![data, length];
-                Some(std::slice::from_raw_parts(bytes.cast::<u8>(), length).to_vec())
-            };
-
-            let _: () = msg_send![delegate, release];
-            let _: () = msg_send![archiver, release];
-            state
-        }
-    }
-
-    fn restore_native_window_state(&self, state: &[u8]) {
-        if state.is_empty() {
-            return;
-        }
-        let native_window = self.0.lock().native_window;
-        // SAFETY: `native_window` is a live `NSWindow` retained by this window's state. The NSData,
-        // NSKeyedUnarchiver and `restoreStateWithCoder:` selectors are sent with their documented
-        // signatures, and the `NSData` only borrows `state` for the duration of this synchronous
-        // call (it is consumed before `state` could be freed).
-        unsafe {
-            let data: *mut AnyObject = msg_send![
-                class!(NSData),
-                dataWithBytes: state.as_ptr().cast::<c_void>(),
-                length: state.len()
-            ];
-            if data.is_null() {
-                log::warn!(
-                    "failed to wrap {} bytes of native window state",
-                    state.len()
-                );
-                return;
-            }
-
-            // On macOS < 15 the `NSWindowRestoresWorkspaceAtLaunch` user default controls whether
-            // the window is restored to its original Space. On macOS 15+ that default is broken
-            // (FB15644170), and the `_windowRestorationOptions` override on our unarchiver subclass
-            // handles it instead.
-            if !is_macos_version_at_least(NSOperatingSystemVersion {
-                majorVersion: 15,
-                minorVersion: 0,
-                patchVersion: 0,
-            }) {
-                RESTORES_WORKSPACE_AT_LAUNCH_DEFAULT.call_once(|| {
-                    let defaults: *mut AnyObject =
-                        msg_send![class!(NSUserDefaults), standardUserDefaults];
-                    let key = ns_string("NSWindowRestoresWorkspaceAtLaunch");
-                    let yes_value: *mut AnyObject =
-                        msg_send![class!(NSNumber), numberWithBool: Bool::YES];
-                    let dict: *mut AnyObject = msg_send![
-                        class!(NSDictionary),
-                        dictionaryWithObject: yes_value,
-                        forKey: key
-                    ];
-                    let _: () = msg_send![defaults, registerDefaults: dict];
-                });
-            }
-
-            let unarchiver: *mut AnyObject = msg_send![WINDOW_STATE_UNARCHIVER_CLASS, alloc];
-            let mut error: *mut AnyObject = ptr::null_mut::<AnyObject>();
-            let unarchiver: *mut AnyObject =
-                msg_send![unarchiver, initForReadingFromData: data, error: &mut error];
-            if unarchiver.is_null() {
-                log::warn!(
-                    "failed to unarchive the native window state: {}",
-                    ns_error_description(error)
-                );
-                return;
-            }
-            let _: () = msg_send![native_window, restoreStateWithCoder: unarchiver];
-            let error: *mut AnyObject = msg_send![unarchiver, error];
-            if !error.is_null() {
-                log::warn!(
-                    "failed to restore the native window state: {}",
-                    ns_error_description(error)
-                );
-            }
-            let _: () = msg_send![unarchiver, release];
-        }
-    }
-
-    fn set_native_titlebar_visibility(&self, visible: bool) {
-        let mut state = self.0.lock();
-        state.native_titlebar_visible = visible;
-        state.update_native_titlebar_visibility();
-    }
-
-    fn set_traffic_light_position(&self, position: Point<Pixels>) {
-        let mut state = self.0.lock();
-        state.traffic_light_position = Some(position);
-        state.move_traffic_light();
-    }
-
     fn scale_factor(&self) -> f32 {
         self.0.as_ref().lock().scale_factor()
     }
@@ -1941,22 +1627,6 @@ impl PlatformWindow for MacWindow {
             .detach();
     }
 
-    fn request_attention(&self) {
-        if self.is_active() {
-            return;
-        }
-
-        let executor = self.0.lock().foreground_executor.clone();
-        executor
-            .spawn(async move {
-                unsafe {
-                    let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
-                    let _: NSInteger = msg_send![app, requestUserAttention: NSRequestUserAttentionType::InformationalRequest];
-                }
-            })
-            .detach();
-    }
-
     fn is_active(&self) -> bool {
         self.0.lock().native_window().isKeyWindow()
     }
@@ -2044,29 +1714,6 @@ impl PlatformWindow for MacWindow {
         false
     }
 
-    fn set_edited(&mut self, edited: bool) {
-        unsafe {
-            let window = self.0.lock().native_window;
-            msg_send![window, setDocumentEdited: edited.to_objc()]
-        }
-
-        // Changing the document edited state resets the traffic light position,
-        // so we have to move it again.
-        self.0.lock().move_traffic_light();
-    }
-
-    fn set_document_path(&self, path: Option<&std::path::Path>) {
-        unsafe {
-            let window = self.0.lock().native_window;
-            let filename = path.map_or(ns_string(""), |p| ns_string(&p.to_string_lossy()));
-            let _: () = msg_send![window, setRepresentedFilename: filename];
-        }
-
-        // Changing the document path state resets the traffic light position,
-        // so we have to move it again.
-        self.0.lock().move_traffic_light();
-    }
-
     fn can_preview_files(&self) -> bool {
         true
     }
@@ -2143,38 +1790,6 @@ impl PlatformWindow for MacWindow {
                 })
             })
             .detach();
-    }
-
-    fn toggle_simple_fullscreen(&self) {
-        let state = self.0.clone();
-        let marker = self.1;
-        let (foreground_executor, closed) = {
-            let this = self.0.lock();
-            (this.foreground_executor.clone(), this.closed.clone())
-        };
-        foreground_executor
-            .spawn(async move {
-                if_window_not_closed(closed, move || {
-                    let (native_window, native_view, plan) = {
-                        let mut lock = state.lock();
-                        (
-                            lock.native_window,
-                            lock.native_view.as_ptr(),
-                            lock.toggle_simple_fullscreen(),
-                        )
-                    };
-                    if let Some(plan) = plan {
-                        unsafe {
-                            apply_simple_fullscreen_plan(native_window, native_view, plan, marker)
-                        };
-                    }
-                })
-            })
-            .detach();
-    }
-
-    fn is_simple_fullscreen(&self) -> bool {
-        self.0.lock().simple_fullscreen_state.is_some()
     }
 
     fn is_fullscreen(&self) -> bool {
@@ -2321,10 +1936,6 @@ impl PlatformWindow for MacWindow {
         native_views::set_focused(&self.0, id);
     }
 
-    fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
-        crate::fast::anchored_popup::set_input_region(self, region)
-    }
-
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {
         Some(self)
     }
@@ -2350,10 +1961,6 @@ impl PlatformWindow for MacWindow {
 
     fn enable_window_composition(&self) -> anyhow::Result<()> {
         crate::fast::composition::enable_window_composition(&self.0)
-    }
-
-    fn create_native_surface(&self) -> anyhow::Result<Rc<dyn gpui::PlatformSurfaceAttachment>> {
-        crate::fast::composition::create_native_surface(&self.0)
     }
 
     fn set_composition_order(
@@ -2456,67 +2063,6 @@ impl PlatformWindow for MacWindow {
                 }
             })
             .detach()
-    }
-
-    fn titlebar_double_click(&self, is_resizable: bool, is_minimizable: bool) {
-        let this = self.0.lock();
-        if this.simple_fullscreen_state.is_some() {
-            return;
-        }
-        let window = this.native_window;
-        let closed = this.closed.clone();
-        this.foreground_executor
-            .spawn(async move {
-                if_window_not_closed(closed, || {
-                    unsafe {
-                        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
-                        let domain = ns_string("NSGlobalDomain");
-                        let key = ns_string("AppleActionOnDoubleClick");
-
-                        let dict: *mut AnyObject = msg_send![defaults, persistentDomainForName: domain];
-                        let action: *mut AnyObject = if !dict.is_null() {
-                            msg_send![dict, objectForKey: key]
-                        } else {
-                            ptr::null_mut::<AnyObject>()
-                        };
-
-                        match action.to_str() {
-                            "None" => {
-                                // "Do Nothing" selected, so do no action
-                            }
-                            "Minimize" => {
-                                if is_minimizable {
-                                    let _: () = msg_send![window, miniaturize: ptr::null_mut::<AnyObject>()];
-                                }
-                            }
-                            "Maximize" => {
-                                if is_resizable {
-                                    let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
-                                }
-                            }
-                            "Fill" => {
-                                if is_resizable {
-                                    // Unlike `zoom:`, AppKit's private Fill action honors the system's
-                                    // "Tiled windows have margins" setting.
-                                    let responds_to_zoom_fill: Bool =
-                                        msg_send![window, respondsToSelector: sel!(_zoomFill:)];
-                                    if responds_to_zoom_fill == Bool::YES {
-                                        let _: () = msg_send![window, _zoomFill: ptr::null_mut::<AnyObject>()];
-                                    } else {
-                                        let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
-                                    }
-                                }
-                            }
-                            _ => {
-                                if is_resizable {
-                                    let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
-                                }
-                            }
-                        }
-                    }
-                })
-            })
-            .detach();
     }
 
     fn start_window_move(&self) {
@@ -2647,10 +2193,6 @@ impl PlatformWindow for MacWindow {
         }
     }
 
-    fn play_system_bell(&self) {
-        NSBeep()
-    }
-
     #[cfg(any(test, feature = "test-support"))]
     fn render_to_image(&self, scene: &gpui::Scene) -> Result<RgbaImage> {
         let mut this = self.0.lock();
@@ -2686,10 +2228,6 @@ impl PlatformWindow for MacWindow {
         if let Some(events) = events {
             events.raise();
         }
-    }
-
-    fn a11y_update_window_bounds(&self) {
-        // macOS handles window bounds tracking automatically via NSAccessibility.
     }
 }
 
@@ -3517,16 +3055,6 @@ pub(crate) fn is_macos_version_at_least(version: NSOperatingSystemVersion) -> bo
     NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(version)
 }
 
-fn ns_error_description(error: *mut AnyObject) -> String {
-    if error.is_null() {
-        return "unknown error".to_owned();
-    }
-    unsafe {
-        let description: *mut AnyObject = msg_send![error, localizedDescription];
-        description.to_str().to_owned()
-    }
-}
-
 extern "C" fn window_did_move(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     let window_state = unsafe { get_window_state(this) };
     let mut lock = window_state.as_ref().lock();
@@ -3698,24 +3226,18 @@ extern "C" fn window_should_close(this: &AnyObject, _: Sel, _: *mut AnyObject) -
 
 extern "C" fn close_window(this: &AnyObject, _: Sel) {
     unsafe {
-        let (native_view, close_callback, simple_fullscreen_state) = {
+        let (native_view, close_callback) = {
             let window_state = get_window_state(this);
             let mut lock = window_state.as_ref().lock();
             let was_closed = lock.closed.swap(true, Ordering::AcqRel);
             (
                 (!was_closed).then_some(lock.native_view),
                 lock.close_callback.take(),
-                lock.simple_fullscreen_state.take(),
             )
         };
 
         if let Some(native_view) = native_view {
             crate::quick_look::window_will_close(native_view.as_ref());
-        }
-        if simple_fullscreen_state.is_some()
-            && let Some(marker) = main_thread_marker()
-        {
-            pop_simple_fullscreen_presentation_options(marker);
         }
 
         if let Some(callback) = close_callback {

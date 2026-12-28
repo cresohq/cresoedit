@@ -1120,10 +1120,6 @@ impl WgpuRenderer {
         &self.atlas
     }
 
-    pub fn supports_dual_source_blending(&self) -> bool {
-        self.core().is_some_and(|core| core.dual_source_blending)
-    }
-
     /// Returns `None` once GPU resources have been released by `destroy` or a pending
     /// device recovery.
     pub fn gpu_specs(&self) -> Option<GpuSpecs> {

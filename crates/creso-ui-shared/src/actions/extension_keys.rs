@@ -21,7 +21,7 @@ use super::{BoundShortcutKey, SHORTCUT_SPECS, TERMINAL_CONTEXT, effective_keys_i
 /// Runs an extension command: from a context menu (with the clicked item for the Explorer and
 /// tabs) or from its shortcut.
 #[derive(Action, Clone, Debug, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub struct RunExtensionCommand {
     pub addon: String,
     pub command: String,

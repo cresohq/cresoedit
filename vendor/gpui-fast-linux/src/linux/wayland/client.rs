@@ -22,7 +22,7 @@ use calloop::{
 };
 use filedescriptor::Pipe;
 use gpui_util::{ResultExt as _, collections::FxHashMap};
-use http_client::Url;
+use url::Url;
 use smallvec::SmallVec;
 use wayland_backend::client::ObjectId;
 use wayland_backend::protocol::WEnum;
@@ -48,13 +48,6 @@ use wayland_protocols::ext::background_effect::v1::client::{
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1,
 };
-use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::{
-    self, ZwpPrimarySelectionOfferV1,
-};
-use wayland_protocols::wp::primary_selection::zv1::client::{
-    zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1,
-    zwp_primary_selection_source_v1,
-};
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::{
     ContentHint, ContentPurpose,
 };
@@ -69,7 +62,6 @@ use wayland_protocols::xdg::decoration::zv1::client::{
 use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
-use wayland_protocols::xdg::system_bell::v1::client::xdg_system_bell_v1;
 use wayland_protocols::{
     wp::cursor_shape::v1::client::{wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1},
     xdg::dialog::v1::client::xdg_wm_dialog_v1::{self, XdgWmDialogV1},
@@ -254,8 +246,6 @@ pub(crate) struct Globals {
         Option<wayland_client::protocol::wl_subcompositor::WlSubcompositor>,
     pub(crate) cursor_shape_manager: Option<wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     pub(crate) data_device_manager: Option<wl_data_device_manager::WlDataDeviceManager>,
-    pub(crate) primary_selection_manager:
-        Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
     pub(crate) wm_base: xdg_wm_base::XdgWmBase,
     pub(crate) shm: wl_shm::WlShm,
     pub(crate) seat: wl_seat::WlSeat,
@@ -270,7 +260,6 @@ pub(crate) struct Globals {
     pub(crate) text_input_manager: Option<zwp_text_input_manager_v3::ZwpTextInputManagerV3>,
     pub(crate) gesture_manager: Option<zwp_pointer_gestures_v1::ZwpPointerGesturesV1>,
     pub(crate) dialog: Option<xdg_wm_dialog_v1::XdgWmDialogV1>,
-    pub(crate) system_bell: Option<xdg_system_bell_v1::XdgSystemBellV1>,
     // CresoEdit patch: keyboard shortcuts inhibit.
     pub(crate) keyboard_shortcuts_inhibit_manager: Option<ZwpKeyboardShortcutsInhibitManagerV1>,
     pub(crate) executor: ForegroundExecutor,
@@ -304,7 +293,6 @@ impl Globals {
                     (),
                 )
                 .ok(),
-            primary_selection_manager: globals.bind(&qh, 1..=1, ()).ok(),
             shm: globals
                 .bind(&qh, 1..=1, ())
                 .context("Wayland compositor does not provide wl_shm")?,
@@ -324,7 +312,6 @@ impl Globals {
             text_input_manager: globals.bind(&qh, 1..=1, ()).ok(),
             gesture_manager: globals.bind(&qh, 1..=3, ()).ok(),
             dialog: globals.bind(&qh, dialog_v..=dialog_v, ()).ok(),
-            system_bell: globals.bind(&qh, 1..=1, ()).ok(),
             keyboard_shortcuts_inhibit_manager: globals.bind(&qh, 1..=1, ()).ok(),
             executor,
             qh,
@@ -381,7 +368,6 @@ pub(crate) struct WaylandClientState {
     wl_keyboard: Option<wl_keyboard::WlKeyboard>,
     cursor_shape_device: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
     data_device: Option<wl_data_device::WlDataDevice>,
-    primary_selection: Option<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1>,
     text_input: Option<zwp_text_input_v3::ZwpTextInputV3>,
     pre_edit_text: Option<String>,
     ime_pre_edit: Option<String>,
@@ -427,7 +413,6 @@ pub(crate) struct WaylandClientState {
     cursor_hidden_window: Option<WaylandWindowStatePtr>,
     clipboard: Clipboard,
     data_offers: Vec<DataOffer<WlDataOffer>>,
-    primary_data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
     cursor: Cursor,
     startup_activation_token: Option<String>,
     /// The environment this connection was made in, without its activation token.
@@ -1116,11 +1101,6 @@ impl WaylandConnection {
             .as_ref()
             .map(|data_device_manager| data_device_manager.get_data_device(&seat, &qh, ()));
 
-        let primary_selection = globals
-            .primary_selection_manager
-            .as_ref()
-            .map(|primary_selection_manager| primary_selection_manager.get_device(&seat, &qh, ()));
-
         let cursor = Cursor::new(&conn, &globals, 24);
         // CresoEdit patch: keyboard shortcuts inhibit.
         let shortcuts_inhibitor =
@@ -1139,7 +1119,6 @@ impl WaylandConnection {
             pinch_scale: 1.0,
             cursor_shape_device: None,
             data_device,
-            primary_selection,
             text_input: None,
             pre_edit_text: None,
             ime_pre_edit: None,
@@ -1202,7 +1181,6 @@ impl WaylandConnection {
             cursor_hidden_window: None,
             clipboard: Clipboard::new(conn.clone(), handle.clone()),
             data_offers: Vec::new(),
-            primary_data_offer: None,
             cursor,
             startup_activation_token: activation_token,
             graphical_environment: GraphicalEnvironment {
@@ -1509,31 +1487,6 @@ impl WaylandConnection {
         }
     }
 
-    pub(crate) fn write_to_primary(&self, item: gpui::ClipboardItem) {
-        let mut state = self.0.borrow_mut();
-        let (Some(primary_selection_manager), Some(primary_selection)) = (
-            state.globals.primary_selection_manager.clone(),
-            state.primary_selection.clone(),
-        ) else {
-            return;
-        };
-        if state.mouse_focused_window.is_some() || state.keyboard_focused_window.is_some() {
-            state.clipboard.set_primary(item);
-            let Some(serial) = state.serial_tracker.selection_serial() else {
-                log::warn!(
-                    "Skipping Wayland primary selection ownership request because no keyboard or pointer press serial has been received"
-                );
-                return;
-            };
-            let data_source = primary_selection_manager.create_source(&state.globals.qh, ());
-            for mime_type in TEXT_MIME_TYPES {
-                data_source.offer(mime_type.to_string());
-            }
-            data_source.offer(state.clipboard.self_mime());
-            primary_selection.set_selection(Some(&data_source), serial.as_raw());
-        }
-    }
-
     pub(crate) fn write_to_clipboard(&self, item: gpui::ClipboardItem) {
         let mut state = self.0.borrow_mut();
         let (Some(data_device_manager), Some(data_device)) = (
@@ -1560,10 +1513,6 @@ impl WaylandConnection {
             data_source.offer(state.clipboard.self_mime());
             data_device.set_selection(Some(&data_source), serial.as_raw());
         }
-    }
-
-    pub(crate) fn read_from_primary(&self) -> Option<gpui::ClipboardItem> {
-        self.0.borrow_mut().clipboard.read_primary()
     }
 
     pub(crate) fn read_from_clipboard(&self) -> Option<gpui::ClipboardItem> {
@@ -1736,12 +1685,10 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for WaylandClientStat
 }
 
 delegate_noop!(WaylandClientStatePtr: ignore xdg_activation_v1::XdgActivationV1);
-delegate_noop!(WaylandClientStatePtr: ignore xdg_system_bell_v1::XdgSystemBellV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_compositor::WlCompositor);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_device_v1::WpCursorShapeDeviceV1);
 delegate_noop!(WaylandClientStatePtr: ignore wp_cursor_shape_manager_v1::WpCursorShapeManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_data_device_manager::WlDataDeviceManager);
-delegate_noop!(WaylandClientStatePtr: ignore zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1);
 delegate_noop!(WaylandClientStatePtr: ignore wl_shm::WlShm);
 delegate_noop!(WaylandClientStatePtr: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(WaylandClientStatePtr: ignore wl_buffer::WlBuffer);
@@ -3254,92 +3201,6 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
                 let input = PlatformInput::FileDrop(FileDropEvent::Ended);
                 drop(state);
                 external_drag.window.handle_input(input);
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()>
-    for WaylandClientStatePtr
-{
-    fn event(
-        this: &mut Self,
-        _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
-        event: zwp_primary_selection_device_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let client = this.get_client();
-        let mut state = client.borrow_mut();
-
-        match event {
-            zwp_primary_selection_device_v1::Event::DataOffer { offer } => {
-                let old_offer = state.primary_data_offer.replace(DataOffer::new(offer));
-                if let Some(old_offer) = old_offer {
-                    old_offer.inner.destroy();
-                }
-            }
-            zwp_primary_selection_device_v1::Event::Selection { id: data_offer } => {
-                if data_offer.is_some() {
-                    let offer = state.primary_data_offer.clone();
-                    state.clipboard.set_primary_offer(offer);
-                } else {
-                    state.clipboard.set_primary_offer(None);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    event_created_child!(WaylandClientStatePtr, zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, [
-        zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()),
-    ]);
-}
-
-impl Dispatch<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()>
-    for WaylandClientStatePtr
-{
-    fn event(
-        this: &mut Self,
-        _data_offer: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1,
-        event: zwp_primary_selection_offer_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let client = this.get_client();
-        let mut state = client.borrow_mut();
-
-        if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event
-            && let Some(offer) = state.primary_data_offer.as_mut()
-        {
-            offer.add_mime_type(mime_type);
-        }
-    }
-}
-
-impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()>
-    for WaylandClientStatePtr
-{
-    fn event(
-        this: &mut Self,
-        selection_source: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1,
-        event: zwp_primary_selection_source_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let client = this.get_client();
-        let state = client.borrow_mut();
-
-        match event {
-            zwp_primary_selection_source_v1::Event::Send { mime_type, fd } => {
-                state.clipboard.send_primary(mime_type, fd);
-            }
-            zwp_primary_selection_source_v1::Event::Cancelled => {
-                selection_source.destroy();
             }
             _ => {}
         }

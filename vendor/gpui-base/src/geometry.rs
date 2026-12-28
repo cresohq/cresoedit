@@ -2,13 +2,12 @@
 use std::fmt::{self, Debug, Display, Formatter};
 
 use gpui::Axis;
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// A enum for defining the placement of the element.
 ///
 /// See also: [`Side`] if you need to define the left, right side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Placement {
     #[serde(rename = "top")]
     Top,

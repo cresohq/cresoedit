@@ -14,19 +14,17 @@
 //! window's view. Elsewhere, AppKit hit testing reaches the native views below.
 
 use std::{
-    any::Any,
-    cell::{Cell, RefCell},
+    cell::RefCell,
     ffi::{CStr, c_void},
     ptr::{self, NonNull},
-    rc::{Rc, Weak},
+    rc::Rc,
     sync::atomic::{AtomicPtr, Ordering},
 };
 
 use anyhow::{Context as _, Result, anyhow};
 use gpui::{
     Bounds, ComposedScene, ComposedSceneLayer, CompositionSurfaceId, DevicePixels,
-    PlatformCompositionSurface, PlatformCompositionSurfaceContent, PlatformSurfaceAttachment,
-    Point, Scene, Size, px,
+    PlatformCompositionSurface, PlatformCompositionSurfaceContent, Scene, Size, px,
 };
 use gpui_util::collections::{FxHashMap, FxHashSet};
 use objc2::{
@@ -675,13 +673,7 @@ pub(crate) fn window_activation_changed(state: &Rc<Mutex<MacWindowState>>, activ
 }
 
 pub(crate) fn start_window_move(state: &Rc<Mutex<MacWindowState>>) {
-    let window = {
-        let state = state.lock();
-        if state.simple_fullscreen_state.is_some() {
-            return;
-        }
-        state.native_window
-    };
+    let window = state.lock().native_window;
     clear_pointer_capture(state);
     unsafe {
         let app: Id = msg_send![class!(NSApplication), sharedApplication];
@@ -924,35 +916,6 @@ mod tests;
 /// compose, and sets itself up when it's first given an order.
 pub(crate) fn enable_window_composition(_window_state: &Rc<Mutex<MacWindowState>>) -> Result<()> {
     Ok(())
-}
-
-/// `PlatformWindow::create_native_surface`: a layer-backed `NSView` that
-/// clips the native view put in it.
-pub(crate) fn create_native_surface(
-    window_state: &Rc<Mutex<MacWindowState>>,
-) -> Result<Rc<dyn PlatformSurfaceAttachment>> {
-    enable_window_composition(window_state)?;
-    let state = window_state.lock();
-    let parent = state.native_view;
-
-    unsafe {
-        let view: Id = msg_send![class!(NSView), alloc];
-        let view: Id = msg_send![
-            view,
-            initWithFrame: NSRect::new(NSPoint::new(0., 0.), NSSize::new(0., 0.))
-        ];
-        anyhow::ensure!(!view.is_null(), "failed to create native surface container");
-        let _: () = msg_send![view, setWantsLayer: Bool::YES];
-        let layer: Id = msg_send![view, layer];
-        let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
-        let _: () = msg_send![parent.as_ptr(), addSubview: view];
-
-        Ok(Rc::new(MacNativeSurface {
-            window_state: Rc::downgrade(window_state),
-            view: NonNull::new(view).context("native surface container is null")?,
-            bounds: Cell::new(Bounds::default()),
-        }))
-    }
 }
 
 /// `PlatformWindow::set_composition_order`: creates and removes the views of
@@ -1320,64 +1283,4 @@ unsafe fn window_rect(native_view: Id, bounds: Bounds<DevicePixels>, scale_facto
         ),
         NSSize::new(f64::from(bounds.size.width), f64::from(bounds.size.height)),
     )
-}
-
-/// A native surface: a layer-backed container view the embedder puts its
-/// native view in.
-struct MacNativeSurface {
-    window_state: Weak<Mutex<MacWindowState>>,
-    view: NonNull<AnyObject>,
-    bounds: Cell<Bounds<DevicePixels>>,
-}
-
-impl PlatformSurfaceAttachment for MacNativeSurface {
-    fn set_bounds(&self, bounds: Bounds<DevicePixels>) -> Result<()> {
-        let window_state = self
-            .window_state
-            .upgrade()
-            .context("native surface window has been released")?;
-        let window_state = window_state.lock();
-        unsafe {
-            let native_view = window_state.native_view.as_ptr();
-            let parent: Id = msg_send![self.view.as_ptr(), superview];
-            let parent = if parent.is_null() {
-                native_view
-            } else {
-                parent
-            };
-            let window_frame = window_rect(native_view, bounds, window_state.scale_factor());
-            let frame: NSRect = msg_send![native_view, convertRect: window_frame, toView: parent];
-            let _: () = msg_send![self.view.as_ptr(), setFrame: frame];
-        }
-        self.bounds.set(bounds);
-        Ok(())
-    }
-
-    fn bounds(&self) -> Bounds<DevicePixels> {
-        self.bounds.get()
-    }
-
-    fn set_parent_origin(&self, _origin: Point<DevicePixels>) -> Result<()> {
-        self.set_bounds(self.bounds.get())
-    }
-
-    fn set_visible(&self, visible: bool) -> Result<()> {
-        unsafe {
-            let _: () = msg_send![self.view.as_ptr(), setHidden: Bool::new(!visible)];
-        }
-        Ok(())
-    }
-
-    fn platform_handle(&self) -> Result<Box<dyn Any>> {
-        Ok(Box::new(self.view.as_ptr() as usize))
-    }
-}
-
-impl Drop for MacNativeSurface {
-    fn drop(&mut self) {
-        unsafe {
-            let _: () = msg_send![self.view.as_ptr(), removeFromSuperview];
-            let _: () = msg_send![self.view.as_ptr(), release];
-        }
-    }
 }

@@ -8,7 +8,6 @@ use calloop::{LoopHandle, PostAction};
 use filedescriptor::Pipe;
 use strum::IntoEnumIterator;
 use wayland_client::{Connection, protocol::wl_data_offer::WlDataOffer};
-use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1;
 
 use crate::linux::platform::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
 use gpui::{ClipboardEntry, ClipboardItem, Image, ImageFormat, hash};
@@ -28,13 +27,10 @@ pub(crate) struct Clipboard {
 
     // Internal clipboard
     contents: Option<ClipboardItem>,
-    primary_contents: Option<ClipboardItem>,
 
     // External clipboard
     cached_read: Option<ClipboardItem>,
     current_offer: Option<DataOffer<WlDataOffer>>,
-    cached_primary_read: Option<ClipboardItem>,
-    current_primary_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
 }
 
 pub(crate) trait ReceiveData {
@@ -47,14 +43,8 @@ impl ReceiveData for WlDataOffer {
     }
 }
 
-impl ReceiveData for ZwpPrimarySelectionOfferV1 {
-    fn receive_data(&self, mime_type: String, fd: BorrowedFd<'_>) {
-        self.receive(mime_type, fd);
-    }
-}
-
 #[derive(Clone, Debug)]
-/// Wrapper for `WlDataOffer` and `ZwpPrimarySelectionOfferV1`, used to help track mime types.
+/// Wrapper for `WlDataOffer`, used to help track mime types.
 pub(crate) struct DataOffer<T: ReceiveData> {
     pub(super) inner: T,
     mime_types: Vec<String>,
@@ -151,12 +141,9 @@ impl Clipboard {
             self_mime: format!("pid/{}", std::process::id()),
 
             contents: None,
-            primary_contents: None,
 
             cached_read: None,
             current_offer: None,
-            cached_primary_read: None,
-            current_primary_offer: None,
         }
     }
 
@@ -164,21 +151,9 @@ impl Clipboard {
         self.contents = Some(item);
     }
 
-    pub(super) fn set_primary(&mut self, item: ClipboardItem) {
-        self.primary_contents = Some(item);
-    }
-
     pub(super) fn set_offer(&mut self, data_offer: Option<DataOffer<WlDataOffer>>) {
         self.cached_read = None;
         self.current_offer = data_offer;
-    }
-
-    pub(super) fn set_primary_offer(
-        &mut self,
-        data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
-    ) {
-        self.cached_primary_read = None;
-        self.current_primary_offer = data_offer;
     }
 
     pub(super) fn self_mime(&self) -> String {
@@ -196,16 +171,6 @@ impl Clipboard {
             return;
         }
         if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
-            self.send_bytes(fd, text.as_bytes().to_owned());
-        }
-    }
-
-    pub(super) fn send_primary(&self, _mime_type: String, fd: OwnedFd) {
-        if let Some(text) = self
-            .primary_contents
-            .as_ref()
-            .and_then(|contents| contents.text())
-        {
             self.send_bytes(fd, text.as_bytes().to_owned());
         }
     }
@@ -228,24 +193,6 @@ impl Clipboard {
         let item = crate::linux::file_list::with_files(item, files)?;
 
         self.cached_read = Some(item.clone());
-        Some(item)
-    }
-
-    pub(super) fn read_primary(&mut self) -> Option<ClipboardItem> {
-        let offer = self.current_primary_offer.as_ref()?;
-        if let Some(cached) = self.cached_primary_read.clone() {
-            return Some(cached);
-        }
-
-        if offer.has_mime_type(&self.self_mime) {
-            return self.primary_contents.clone();
-        }
-
-        let item = offer
-            .read_text(&self.connection)
-            .or_else(|| offer.read_image(&self.connection))?;
-
-        self.cached_primary_read = Some(item.clone());
         Some(item)
     }
 

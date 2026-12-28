@@ -7,9 +7,7 @@ use core::fmt::Debug;
 use derive_more::{Add, AddAssign, Div, DivAssign, Mul, Neg, Sub, SubAssign};
 use gpui_util::canonical_float_bits;
 use refineable::Refineable;
-use schemars::{JsonSchema, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use std::borrow::Cow;
 use std::ops::{AddAssign, Range};
 use std::{
     cmp::{self, PartialOrd},
@@ -30,15 +28,7 @@ pub enum Axis {
     Horizontal,
 }
 
-impl Axis {
-    /// Swap this axis to the opposite axis.
-    pub fn invert(self) -> Self {
-        match self {
-            Axis::Vertical => Axis::Horizontal,
-            Axis::Horizontal => Axis::Vertical,
-        }
-    }
-}
+impl Axis {}
 
 /// A trait for accessing the given unit along a certain axis.
 pub trait Along {
@@ -47,9 +37,6 @@ pub trait Along {
 
     /// Returns the unit along the given axis.
     fn along(&self, axis: Axis) -> Self::Unit;
-
-    /// Applies the given function to the unit along the given axis and returns a new value.
-    fn apply_along(&self, axis: Axis, f: impl Fn(Self::Unit) -> Self::Unit) -> Self;
 }
 
 /// Describes a location in a 2D cartesian space.
@@ -77,11 +64,10 @@ pub trait Along {
     Eq,
     Serialize,
     Deserialize,
-    JsonSchema,
     Hash,
     Neg,
 )]
-#[refineable(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[refineable(Debug, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct Point<T: Clone + Debug + Default + PartialEq> {
     /// The x coordinate of the point.
@@ -167,19 +153,6 @@ impl<T: Clone + Debug + Default + PartialEq> Along for Point<T> {
         match axis {
             Axis::Horizontal => self.x.clone(),
             Axis::Vertical => self.y.clone(),
-        }
-    }
-
-    fn apply_along(&self, axis: Axis, f: impl Fn(T) -> T) -> Point<T> {
-        match axis {
-            Axis::Horizontal => Point {
-                x: f(self.x.clone()),
-                y: self.y.clone(),
-            },
-            Axis::Vertical => Point {
-                x: self.x.clone(),
-                y: f(self.y.clone()),
-            },
         }
     }
 }
@@ -338,36 +311,6 @@ where
             },
         }
     }
-
-    /// Clamps the point to a specified range.
-    ///
-    /// Given a minimum point and a maximum point, this method constrains the current point
-    /// such that its coordinates do not exceed the range defined by the minimum and maximum points.
-    /// If the current point's coordinates are less than the minimum, they are set to the minimum.
-    /// If they are greater than the maximum, they are set to the maximum.
-    ///
-    /// # Arguments
-    ///
-    /// * `min` - A reference to a `Point` representing the minimum allowable coordinates.
-    /// * `max` - A reference to a `Point` representing the maximum allowable coordinates.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::Point;
-    /// let p = Point { x: 10, y: 20 };
-    /// let min = Point { x: 0, y: 5 };
-    /// let max = Point { x: 15, y: 25 };
-    /// let clamped_p = p.clamp(&min, &max);
-    /// assert_eq!(clamped_p, Point { x: 10, y: 20 });
-    ///
-    /// let p_out_of_bounds = Point { x: -5, y: 30 };
-    /// let clamped_p_out_of_bounds = p_out_of_bounds.clamp(&min, &max);
-    /// assert_eq!(clamped_p_out_of_bounds, Point { x: 0, y: 25 });
-    /// ```
-    pub fn clamp(&self, min: &Self, max: &Self) -> Self {
-        self.max(min).min(max)
-    }
 }
 
 impl<T: Clone + Debug + Default + PartialEq> Clone for Point<T> {
@@ -392,7 +335,7 @@ impl<T: Clone + Debug + Default + PartialEq + Display> Display for Point<T> {
 #[derive(
     Add, Clone, Copy, Default, Deserialize, Div, Hash, Neg, PartialEq, Refineable, Serialize, Sub,
 )]
-#[refineable(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[refineable(Debug, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct Size<T: Clone + Debug + Default + PartialEq> {
     /// The width component of the size.
@@ -463,18 +406,7 @@ where
     }
 }
 
-impl<T> Size<T>
-where
-    T: Clone + Debug + Default + PartialEq + Half,
-{
-    /// Compute the center point of the size.g
-    pub fn center(&self) -> Point<T> {
-        Point {
-            x: self.width.half(),
-            y: self.height.half(),
-        }
-    }
-}
+impl<T> Size<T> where T: Clone + Debug + Default + PartialEq + Half {}
 
 impl Size<Pixels> {
     /// Scales the size by a given factor.
@@ -515,56 +447,12 @@ where
             Axis::Vertical => self.height.clone(),
         }
     }
-
-    /// Returns the value of this size along the given axis.
-    fn apply_along(&self, axis: Axis, f: impl Fn(T) -> T) -> Self {
-        match axis {
-            Axis::Horizontal => Size {
-                width: f(self.width.clone()),
-                height: self.height.clone(),
-            },
-            Axis::Vertical => Size {
-                width: self.width.clone(),
-                height: f(self.height.clone()),
-            },
-        }
-    }
 }
 
 impl<T> Size<T>
 where
     T: PartialOrd + Clone + Debug + Default + PartialEq,
 {
-    /// Returns a new `Size` with the maximum width and height from `self` and `other`.
-    ///
-    /// # Arguments
-    ///
-    /// * `other` - A reference to another `Size` to compare with `self`.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::Size;
-    /// let size1 = Size { width: 30, height: 40 };
-    /// let size2 = Size { width: 50, height: 20 };
-    /// let max_size = size1.max(&size2);
-    /// assert_eq!(max_size, Size { width: 50, height: 40 });
-    /// ```
-    pub fn max(&self, other: &Self) -> Self {
-        Size {
-            width: if self.width >= other.width {
-                self.width.clone()
-            } else {
-                other.width.clone()
-            },
-            height: if self.height >= other.height {
-                self.height.clone()
-            } else {
-                other.height.clone()
-            },
-        }
-    }
-
     /// Returns a new `Size` with the minimum width and height from `self` and `other`.
     ///
     /// # Arguments
@@ -666,22 +554,7 @@ impl From<Size<Pixels>> for Size<AbsoluteLength> {
     }
 }
 
-impl Size<Length> {
-    /// Returns a `Size` with both width and height set to fill the available space.
-    ///
-    /// This function creates a `Size` instance where both the width and height are set to `Length::Definite(DefiniteLength::Fraction(1.0))`,
-    /// which represents 100% of the available space in both dimensions.
-    ///
-    /// # Returns
-    ///
-    /// A `Size<Length>` that will fill the available space when used in a layout.
-    pub fn full() -> Self {
-        Self {
-            width: relative(1.).into(),
-            height: relative(1.).into(),
-        }
-    }
-}
+impl Size<Length> {}
 
 impl Size<Length> {
     /// Returns a `Size` with both width and height set to `auto`, which allows the layout engine to determine the size.
@@ -1007,32 +880,7 @@ where
     }
 }
 
-impl<T> Bounds<T>
-where
-    T: Add<T, Output = T> + Clone + Debug + Default + PartialEq,
-{
-    /// Calculates the half perimeter of a rectangle defined by the bounds.
-    ///
-    /// The half perimeter is calculated as the sum of the width and the height of the rectangle.
-    /// This method is generic over the type `T` which must implement the `Sub` trait to allow
-    /// calculation of the width and height from the bounds' origin and size, as well as the `Add` trait
-    /// to sum the width and height for the half perimeter.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::{Bounds, Point, Size};
-    /// let bounds = Bounds {
-    ///     origin: Point { x: 0, y: 0 },
-    ///     size: Size { width: 10, height: 20 },
-    /// };
-    /// let half_perimeter = bounds.half_perimeter();
-    /// assert_eq!(half_perimeter, 30);
-    /// ```
-    pub fn half_perimeter(&self) -> T {
-        self.size.width.clone() + self.size.height.clone()
-    }
-}
+impl<T> Bounds<T> where T: Add<T, Output = T> + Clone + Debug + Default + PartialEq {}
 
 impl<T> Bounds<T>
 where
@@ -1221,19 +1069,9 @@ impl<T: PartialOrd + Add<T, Output = T> + Sub<Output = T> + Clone + Debug + Defa
     }
 }
 
-impl<T> Bounds<T>
-where
-    T: Add<T, Output = T> + Sub<T, Output = T> + Clone + Debug + Default + PartialEq,
+impl<T> Bounds<T> where
+    T: Add<T, Output = T> + Sub<T, Output = T> + Clone + Debug + Default + PartialEq
 {
-    /// Computes the space available within outer bounds.
-    pub fn space_within(&self, outer: &Self) -> Edges<T> {
-        Edges {
-            top: self.top() - outer.top(),
-            right: outer.right() - self.right(),
-            bottom: outer.bottom() - self.bottom(),
-            left: self.left() - outer.left(),
-        }
-    }
 }
 
 impl<T, Rhs> Mul<Rhs> for Bounds<T>
@@ -1504,44 +1342,6 @@ where
             && point.y < self.origin.y.clone() + self.size.height.clone()
     }
 
-    /// Checks if this bounds is completely contained within another bounds.
-    ///
-    /// This method determines whether the current bounds is entirely enclosed by the given bounds.
-    /// A bounds is considered to be contained within another if its origin (top-left corner) and
-    /// its bottom-right corner are both contained within the other bounds.
-    ///
-    /// # Arguments
-    ///
-    /// * `other` - A reference to another `Bounds` that might contain this bounds.
-    ///
-    /// # Returns
-    ///
-    /// Returns `true` if this bounds is completely inside the other bounds, `false` otherwise.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::{Bounds, Point, Size};
-    /// let outer_bounds = Bounds {
-    ///     origin: Point { x: 0, y: 0 },
-    ///     size: Size { width: 20, height: 20 },
-    /// };
-    /// let inner_bounds = Bounds {
-    ///     origin: Point { x: 5, y: 5 },
-    ///     size: Size { width: 10, height: 10 },
-    /// };
-    /// let overlapping_bounds = Bounds {
-    ///     origin: Point { x: 15, y: 15 },
-    ///     size: Size { width: 10, height: 10 },
-    /// };
-    ///
-    /// assert!(inner_bounds.is_contained_within(&outer_bounds));
-    /// assert!(!overlapping_bounds.is_contained_within(&outer_bounds));
-    /// ```
-    pub fn is_contained_within(&self, other: &Self) -> bool {
-        other.contains(&self.origin) && other.contains(&self.bottom_right())
-    }
-
     /// Applies a function to the origin and size of the bounds, producing a new `Bounds<U>`.
     ///
     /// This method allows for converting a `Bounds<T>` to a `Bounds<U>` by specifying a closure
@@ -1780,7 +1580,7 @@ impl Bounds<DevicePixels> {
 /// assert_eq!(edges.left, 40.0);
 /// ```
 #[derive(Refineable, Clone, Default, Debug, Eq, PartialEq)]
-#[refineable(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[refineable(Debug, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct Edges<T: Clone + Debug + Default + PartialEq> {
     /// The size of the top edge.
@@ -2145,53 +1945,7 @@ impl Edges<AbsoluteLength> {
     }
 }
 
-impl Edges<Pixels> {
-    /// Scales the `Edges<Pixels>` by a given factor, returning `Edges<ScaledPixels>`.
-    ///
-    /// This method is typically used for adjusting the edge sizes for different display densities or scaling factors.
-    ///
-    /// # Arguments
-    ///
-    /// * `factor` - The scaling factor to apply to each edge.
-    ///
-    /// # Returns
-    ///
-    /// Returns a new `Edges<ScaledPixels>` where each edge is the result of scaling the original edge by the given factor.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::{Edges, Pixels, ScaledPixels};
-    /// let edges = Edges {
-    ///     top: Pixels::from(10.0),
-    ///     right: Pixels::from(20.0),
-    ///     bottom: Pixels::from(30.0),
-    ///     left: Pixels::from(40.0),
-    /// };
-    /// let scaled_edges = edges.scale(2.0);
-    /// assert_eq!(scaled_edges.top, ScaledPixels::from(20.0));
-    /// assert_eq!(scaled_edges.right, ScaledPixels::from(40.0));
-    /// assert_eq!(scaled_edges.bottom, ScaledPixels::from(60.0));
-    /// assert_eq!(scaled_edges.left, ScaledPixels::from(80.0));
-    /// ```
-    pub fn scale(&self, factor: f32) -> Edges<ScaledPixels> {
-        Edges {
-            top: self.top.scale(factor),
-            right: self.right.scale(factor),
-            bottom: self.bottom.scale(factor),
-            left: self.left.scale(factor),
-        }
-    }
-
-    /// Returns the maximum value of any edge.
-    ///
-    /// # Returns
-    ///
-    /// The maximum `Pixels` value among all four edges.
-    pub fn max(&self) -> Pixels {
-        self.top.max(self.right).max(self.bottom).max(self.left)
-    }
-}
+impl Edges<Pixels> {}
 
 impl<T> Along for Edges<T>
 where
@@ -2203,23 +1957,6 @@ where
         match axis {
             Axis::Horizontal => self.left.clone() + self.right.clone(),
             Axis::Vertical => self.top.clone() + self.bottom.clone(),
-        }
-    }
-
-    fn apply_along(&self, axis: Axis, f: impl Fn(Self::Unit) -> Self::Unit) -> Self {
-        match axis {
-            Axis::Horizontal => Edges {
-                top: self.top.clone(),
-                bottom: self.bottom.clone(),
-                right: f(self.right.clone()),
-                left: f(self.left.clone()),
-            },
-            Axis::Vertical => Edges {
-                top: f(self.top.clone()),
-                bottom: f(self.bottom.clone()),
-                right: self.right.clone(),
-                left: self.left.clone(),
-            },
         }
     }
 }
@@ -2264,28 +2001,6 @@ pub enum Anchor {
 }
 
 impl Anchor {
-    /// Returns the directly opposite corner.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use gpui::Anchor;
-    /// assert_eq!(Anchor::TopLeft.opposite(), Anchor::BottomRight);
-    /// ```
-    #[must_use]
-    pub fn opposite(self) -> Self {
-        match self {
-            Anchor::TopLeft => Anchor::BottomRight,
-            Anchor::TopRight => Anchor::BottomLeft,
-            Anchor::BottomLeft => Anchor::TopRight,
-            Anchor::BottomRight => Anchor::TopLeft,
-            Anchor::TopCenter => Anchor::BottomCenter,
-            Anchor::BottomCenter => Anchor::TopCenter,
-            Anchor::LeftCenter => Anchor::RightCenter,
-            Anchor::RightCenter => Anchor::LeftCenter,
-        }
-    }
-
     /// Returns the corner across from this corner, moving along the specified axis.
     ///
     /// # Examples
@@ -2320,31 +2035,13 @@ impl Anchor {
             },
         }
     }
-
-    /// Returns whether the anchor is center-positioned.
-    #[inline]
-    pub fn is_center(&self) -> bool {
-        matches!(
-            self,
-            Self::TopCenter | Self::BottomCenter | Self::LeftCenter | Self::RightCenter
-        )
-    }
-
-    /// Returns whether the anchor is bottom-positioned.
-    #[inline]
-    pub fn is_bottom(&self) -> bool {
-        matches!(
-            self,
-            Self::BottomCenter | Self::BottomLeft | Self::BottomRight
-        )
-    }
 }
 
 /// Represents the corners of a box in a 2D space, such as border radius.
 ///
 /// Each field represents the size of the corner on one side of the box: `top_left`, `top_right`, `bottom_right`, and `bottom_left`.
 #[derive(Refineable, Clone, Default, Debug, Eq, PartialEq)]
-#[refineable(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[refineable(Debug, PartialEq, Serialize, Deserialize)]
 #[repr(C)]
 pub struct Corners<T: Clone + Debug + Default + PartialEq> {
     /// The value associated with the top left corner.
@@ -2391,63 +2088,6 @@ where
             top_right: value.clone(),
             bottom_right: value.clone(),
             bottom_left: value,
-        }
-    }
-
-    /// Returns the requested corner value, supporting all eight corner positions.
-    ///
-    /// For the four basic corners (TopLeft, TopRight, BottomLeft, BottomRight),
-    /// this returns the corresponding field value directly.
-    ///
-    /// For the center positions (TopCenter, BottomCenter, LeftCenter, RightCenter),
-    /// this calculates the average of the two adjacent corners.
-    ///
-    /// # Returns
-    ///
-    /// A value of type `T` representing the corner requested by the parameter.
-    ///
-    /// # Examples
-    ///
-    /// Basic corner positions:
-    ///
-    /// ```
-    /// # use gpui::{Anchor, Corners};
-    /// let corners = Corners {
-    ///     top_left: 10,
-    ///     top_right: 20,
-    ///     bottom_left: 30,
-    ///     bottom_right: 40
-    /// };
-    /// assert_eq!(corners.corner(Anchor::TopLeft), 10);
-    /// assert_eq!(corners.corner(Anchor::BottomRight), 40);
-    /// ```
-    ///
-    /// Center positions (calculated as average of adjacent corners):
-    ///
-    /// ```
-    /// # use gpui::{Anchor, Corners};
-    /// let corners = Corners {
-    ///     top_left: 10,
-    ///     top_right: 20,
-    ///     bottom_left: 30,
-    ///     bottom_right: 40
-    /// };
-    /// assert_eq!(corners.corner(Anchor::TopCenter), 15);
-    /// assert_eq!(corners.corner(Anchor::BottomCenter), 35);
-    /// assert_eq!(corners.corner(Anchor::LeftCenter), 20);
-    /// assert_eq!(corners.corner(Anchor::RightCenter), 30);
-    /// ```
-    #[must_use]
-    pub fn corner(&self, corner: Anchor) -> T {
-        match corner {
-            Anchor::TopLeft => self.top_left.clone(),
-            Anchor::TopRight => self.top_right.clone(),
-            Anchor::BottomLeft => self.bottom_left.clone(),
-            Anchor::BottomRight => self.bottom_right.clone(),
-            Anchor::TopCenter => (self.top_left.clone() + self.top_right.clone()).half(),
-            Anchor::BottomCenter => (self.bottom_left.clone() + self.bottom_right.clone()).half(),
-            Anchor::LeftCenter => (self.top_left.clone() + self.bottom_left.clone()).half(),
-            Anchor::RightCenter => (self.top_right.clone() + self.bottom_right.clone()).half(),
         }
     }
 }
@@ -2762,7 +2402,6 @@ impl From<Percentage> for Radians {
     PartialEq,
     Serialize,
     Deserialize,
-    JsonSchema,
 )]
 #[repr(transparent)]
 pub struct Pixels(pub(crate) f32);
@@ -2926,19 +2565,6 @@ impl Pixels {
     #[must_use]
     pub fn scale(&self, factor: f32) -> ScaledPixels {
         ScaledPixels(self.0 * factor)
-    }
-
-    /// Raises the `Pixels` value to a given power.
-    ///
-    /// # Arguments
-    ///
-    /// * `exponent` - The exponent to raise the `Pixels` value by.
-    ///
-    /// # Returns
-    ///
-    /// Returns a new `Pixels` instance with the value raised to the given exponent.
-    pub fn pow(&self, exponent: f32) -> Self {
-        Self(self.0.powf(exponent))
     }
 
     /// Returns the absolute value of the `Pixels`.
@@ -3351,15 +2977,9 @@ impl<'a> std::iter::Sum<&'a ScaledPixels> for ScaledPixels {
 pub struct Rems(pub f32);
 
 impl Rems {
-    /// A length of zero.
-    pub const ZERO: Self = Self(0.0);
     /// Convert this Rem value to pixels.
     pub fn to_pixels(self, rem_size: Pixels) -> Pixels {
         self * rem_size
-    }
-    /// Convert from pixels to Rem
-    pub fn from_pixels(length: Pixels, window: &gpui::Window) -> Self {
-        Self(length / window.rem_size())
     }
 }
 
@@ -3465,22 +3085,6 @@ impl AbsoluteLength {
             AbsoluteLength::Rems(rems) => rems.to_pixels(rem_size),
         }
     }
-
-    /// Converts an `AbsoluteLength` to `Rems` based on a given `rem_size`.
-    ///
-    /// # Arguments
-    ///
-    /// * `rem_size` - The size of one rem in pixels.
-    ///
-    /// # Returns
-    ///
-    /// Returns the `AbsoluteLength` as `Pixels`.
-    pub fn to_rems(self, rem_size: Pixels) -> Rems {
-        match self {
-            AbsoluteLength::Pixels(pixels) => Rems(pixels.0 / rem_size.0),
-            AbsoluteLength::Rems(rems) => rems,
-        }
-    }
 }
 
 impl Default for AbsoluteLength {
@@ -3519,19 +3123,6 @@ impl TryFrom<&'_ str> for AbsoluteLength {
                 "invalid AbsoluteLength '{value}', expected {EXPECTED_ABSOLUTE_LENGTH}"
             ))
         }
-    }
-}
-
-impl JsonSchema for AbsoluteLength {
-    fn schema_name() -> Cow<'static, str> {
-        "AbsoluteLength".into()
-    }
-
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json_schema!({
-            "type": "string",
-            "pattern": r"^-?\d+(\.\d+)?(px|rem)$"
-        })
     }
 }
 
@@ -3653,19 +3244,6 @@ impl TryFrom<&'_ str> for DefiniteLength {
     }
 }
 
-impl JsonSchema for DefiniteLength {
-    fn schema_name() -> Cow<'static, str> {
-        "DefiniteLength".into()
-    }
-
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json_schema!({
-            "type": "string",
-            "pattern": r"^-?\d+(\.\d+)?(px|rem|%)$"
-        })
-    }
-}
-
 impl<'de> Deserialize<'de> for DefiniteLength {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct StringVisitor;
@@ -3758,19 +3336,6 @@ impl TryFrom<&'_ str> for Length {
                 "invalid Length '{value}', expected {EXPECTED_LENGTH}"
             ))
         }
-    }
-}
-
-impl JsonSchema for Length {
-    fn schema_name() -> Cow<'static, str> {
-        "Length".into()
-    }
-
-    fn json_schema(_generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        json_schema!({
-            "type": "string",
-            "pattern": r"^(auto|-?\d+(\.\d+)?(px|rem|%))$"
-        })
     }
 }
 
@@ -3902,7 +3467,7 @@ impl From<()> for Length {
 }
 
 /// A location in a grid layout.
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, JsonSchema, Default)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
 pub struct GridLocation {
     /// The rows this item uses within the grid.
     pub row: Range<GridPlacement>,
@@ -3911,7 +3476,7 @@ pub struct GridLocation {
 }
 
 /// The placement of an item within a grid layout's column or row.
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, JsonSchema, Default)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, Default)]
 pub enum GridPlacement {
     /// The grid line index to place this item.
     Line(i16),

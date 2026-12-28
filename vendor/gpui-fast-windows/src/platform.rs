@@ -14,22 +14,13 @@ use std::{
 use anyhow::{Context as _, Result, anyhow};
 use futures::channel::oneshot::Receiver;
 use gpui_util::{ResultExt, get_powershell, new_std_command};
-use itertools::Itertools;
 use parking_lot::RwLock;
 use smallvec::SmallVec;
 use windows::{
     UI::ViewManagement::UISettings,
     Win32::{
         Foundation::*,
-        Security::Credentials::*,
-        System::{
-            Com::*,
-            Ole::*,
-            Power::*,
-            SystemInformation::*,
-            SystemServices::{GUID_POWER_SAVING_STATUS, POWER_REQUEST_CONTEXT_VERSION},
-            Threading::{POWER_REQUEST_CONTEXT_SIMPLE_STRING, REASON_CONTEXT, REASON_CONTEXT_0},
-        },
+        System::{Com::*, Ole::*, Power::*, SystemServices::GUID_POWER_SAVING_STATUS},
         UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
     core::*,
@@ -135,51 +126,6 @@ impl WindowsPlatformState {
             low_power_mode_enabled: Cell::new(false),
             menus: RefCell::new(Vec::new()),
         }
-    }
-}
-
-struct PowerRequest {
-    handle: HANDLE,
-    // `PowerCreateRequest` retains a pointer into the reason string for the
-    // lifetime of the handle, so the UTF-16 buffer must outlive the request.
-    _reason: Vec<u16>,
-}
-
-unsafe impl Send for PowerRequest {}
-
-impl PowerRequest {
-    fn prevent_idle_sleep(reason: &str) -> Result<Self> {
-        let mut reason = reason.encode_utf16().chain([0]).collect::<Vec<_>>();
-        let context = REASON_CONTEXT {
-            Version: POWER_REQUEST_CONTEXT_VERSION,
-            Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
-            Reason: REASON_CONTEXT_0 {
-                SimpleReasonString: PWSTR(reason.as_mut_ptr()),
-            },
-        };
-        let handle = unsafe { PowerCreateRequest(&context) }
-            .context("Failed to create a Windows power request")?;
-        if let Err(error) = unsafe { PowerSetRequest(handle, PowerRequestSystemRequired) } {
-            unsafe { CloseHandle(handle) }
-                .context("Failed to close the Windows power request")
-                .log_err();
-            return Err(error).context("Failed to set the Windows power request");
-        }
-        Ok(Self {
-            handle,
-            _reason: reason,
-        })
-    }
-}
-
-impl Drop for PowerRequest {
-    fn drop(&mut self) {
-        unsafe { PowerClearRequest(self.handle, PowerRequestSystemRequired) }
-            .context("Failed to clear the Windows power request")
-            .log_err();
-        unsafe { CloseHandle(self.handle) }
-            .context("Failed to close the Windows power request")
-            .log_err();
     }
 }
 
@@ -347,35 +293,6 @@ impl WindowsPlatform {
                 update_jump_list(&recent_workspaces, &dock_menus).log_err();
             })
             .detach();
-    }
-
-    fn update_jump_list(
-        &self,
-        menus: Vec<MenuItem>,
-        entries: Vec<SmallVec<[PathBuf; 2]>>,
-    ) -> Task<Vec<SmallVec<[PathBuf; 2]>>> {
-        let mut actions = Vec::new();
-        menus.into_iter().for_each(|menu| {
-            if let Some(dock_menu) = DockMenuItem::new(menu).log_err() {
-                actions.push(dock_menu);
-            }
-        });
-        let mut jump_list = self.inner.state.jump_list.borrow_mut();
-        jump_list.dock_menus = actions;
-        jump_list.recent_workspaces = entries.into();
-        let dock_menus = jump_list
-            .dock_menus
-            .iter()
-            .map(|menu| (menu.name.clone(), menu.description.clone()))
-            .collect::<Vec<_>>();
-        let recent_workspaces = jump_list.recent_workspaces.clone();
-        self.foreground_executor
-            .background_executor()
-            .spawn(async move {
-                update_jump_list(&recent_workspaces, &dock_menus)
-                    .log_err()
-                    .unwrap_or_default()
-            })
     }
 
     fn find_current_active_window(&self) -> Option<HWND> {
@@ -627,13 +544,6 @@ impl Platform for WindowsPlatform {
         ThermalState::Nominal
     }
 
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        Task::ready(
-            PowerRequest::prevent_idle_sleep(reason)
-                .map(|request| ActivityGuard::new(move || drop(request))),
-        )
-    }
-
     fn run(&self, on_finish_launching: Box<dyn 'static + FnOnce()>) {
         if !self.headless {
             self.connect_initially();
@@ -758,18 +668,6 @@ impl Platform for WindowsPlatform {
 
     fn activate(&self, _ignoring_other_apps: bool) {}
 
-    fn hide(&self) {}
-
-    // todo(windows)
-    fn hide_other_apps(&self) {
-        unimplemented!()
-    }
-
-    // todo(windows)
-    fn unhide_other_apps(&self) {
-        unimplemented!()
-    }
-
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {
         WindowsDisplay::displays()
     }
@@ -860,11 +758,6 @@ impl Platform for WindowsPlatform {
         crate::dialog::show_dialog(owner, &self.foreground_executor, move |window| {
             file_save_dialog(directory, suggested_name, Some(window))
         })
-    }
-
-    fn can_select_mixed_files_and_dirs(&self) -> bool {
-        // The FOS_PICKFOLDERS flag toggles between "only files" and "only folders".
-        false
     }
 
     fn reveal_path(&self, path: &Path) {
@@ -1087,124 +980,8 @@ impl Platform for WindowsPlatform {
         read_from_clipboard()
     }
 
-    fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
-        // CredWriteW rejects larger blobs with the opaque RPC error
-        // 0x800706F7 "The stub received bad data", so fail with a clear
-        // message instead.
-        if password.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
-            return Task::ready(Err(anyhow!(
-                "credential for {url} is {} bytes, which exceeds the Windows Credential Manager limit of {CRED_MAX_CREDENTIAL_BLOB_SIZE} bytes",
-                password.len()
-            )));
-        }
-        let password = password.to_vec();
-        let mut username = username.encode_utf16().chain(Some(0)).collect_vec();
-        let mut target_name = windows_credentials_target_name(url)
-            .encode_utf16()
-            .chain(Some(0))
-            .collect_vec();
-        let executor = self.foreground_executor.background_executor();
-        executor.spawn(async move {
-            let credentials = CREDENTIALW {
-                LastWritten: unsafe { GetSystemTimeAsFileTime() },
-                Flags: CRED_FLAGS(0),
-                Type: CRED_TYPE_GENERIC,
-                TargetName: PWSTR::from_raw(target_name.as_mut_ptr()),
-                CredentialBlobSize: password.len() as u32,
-                CredentialBlob: password.as_ptr() as *mut _,
-                Persist: CRED_PERSIST_LOCAL_MACHINE,
-                UserName: PWSTR::from_raw(username.as_mut_ptr()),
-                ..CREDENTIALW::default()
-            };
-            unsafe {
-                CredWriteW(&credentials, 0).map_err(|err| {
-                    anyhow!(
-                        "Failed to write credentials to Windows Credential Manager: {}",
-                        err,
-                    )
-                })?;
-            }
-            Ok(())
-        })
-    }
-
-    fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        let target_name = windows_credentials_target_name(url)
-            .encode_utf16()
-            .chain(Some(0))
-            .collect_vec();
-        let executor = self.foreground_executor.background_executor();
-        executor.spawn(async move {
-            let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
-            let result = unsafe {
-                CredReadW(
-                    PCWSTR::from_raw(target_name.as_ptr()),
-                    CRED_TYPE_GENERIC,
-                    None,
-                    &mut credentials,
-                )
-            };
-
-            if let Err(err) = result {
-                // ERROR_NOT_FOUND means the credential doesn't exist.
-                // Return Ok(None) to match macOS and Linux behavior.
-                if err.code() == ERROR_NOT_FOUND.to_hresult() {
-                    return Ok(None);
-                }
-                return Err(err.into());
-            }
-
-            if credentials.is_null() {
-                return Ok(None);
-            }
-
-            // SAFETY: `CredReadW` succeeded, so this points to a valid `CREDENTIALW` until `CredFree` below.
-            let result = unsafe { username_and_password(&*credentials) };
-            unsafe { CredFree(credentials as *const _ as _) };
-            result.map(Some)
-        })
-    }
-
-    fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        let target_name = windows_credentials_target_name(url)
-            .encode_utf16()
-            .chain(Some(0))
-            .collect_vec();
-        let executor = self.foreground_executor.background_executor();
-        executor.spawn(async move {
-            unsafe {
-                CredDeleteW(
-                    PCWSTR::from_raw(target_name.as_ptr()),
-                    CRED_TYPE_GENERIC,
-                    None,
-                )?
-            };
-            Ok(())
-        })
-    }
-
     fn register_url_scheme(&self, _: &str) -> Task<anyhow::Result<()>> {
         Task::ready(Err(anyhow!("register_url_scheme unimplemented")))
-    }
-
-    fn perform_dock_menu_action(&self, action: usize) {
-        unsafe {
-            PostMessageW(
-                Some(self.handle),
-                WM_GPUI_DOCK_MENU_ACTION,
-                WPARAM(self.inner.validation_number),
-                LPARAM(action as isize),
-            )
-            .log_err();
-        }
-    }
-
-    fn update_jump_list(
-        &self,
-        menus: Vec<MenuItem>,
-        entries: Vec<SmallVec<[PathBuf; 2]>>,
-    ) -> Task<Vec<SmallVec<[PathBuf; 2]>>> {
-        self.update_jump_list(menus, entries)
     }
 }
 
@@ -1902,38 +1679,6 @@ unsafe extern "system" fn window_procedure(
     result
 }
 
-/// Copies the username and secret out of a credential returned by `CredReadW`.
-///
-/// Both `UserName` and `CredentialBlob` are optional in Credential Manager and
-/// come back as null pointers when absent, so they are treated as empty here.
-///
-/// # Safety
-///
-/// A non-null `UserName` must point to a NUL-terminated wide string and a
-/// non-null `CredentialBlob` must be readable for `CredentialBlobSize` bytes,
-/// as is the case for credentials returned by `CredReadW`.
-unsafe fn username_and_password(credential: &CREDENTIALW) -> Result<(String, Vec<u8>)> {
-    let username = if credential.UserName.is_null() {
-        String::new()
-    } else {
-        // SAFETY: guaranteed by the caller.
-        unsafe { credential.UserName.to_string()? }
-    };
-    let password = if credential.CredentialBlob.is_null() {
-        Vec::new()
-    } else {
-        // SAFETY: guaranteed by the caller.
-        unsafe {
-            std::slice::from_raw_parts(
-                credential.CredentialBlob,
-                credential.CredentialBlobSize as usize,
-            )
-        }
-        .to_vec()
-    };
-    Ok((username, password))
-}
-
 #[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
@@ -1941,13 +1686,8 @@ mod tests {
     use crate::clipboard::read_raw_clipboard_text;
     use crate::{read_from_clipboard, write_to_clipboard};
     use gpui::ClipboardItem;
-    use windows::Win32::Security::Credentials::{
-        CRED_PERSIST_SESSION, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredFree, CredReadW,
-        CredWriteW,
-    };
-    use windows::core::{PCWSTR, PWSTR};
 
-    use super::{encode_restart_arguments, username_and_password};
+    use super::encode_restart_arguments;
 
     #[cfg(not(feature = "d3d11"))]
     #[test]
@@ -1999,59 +1739,6 @@ mod tests {
             "cannot open windows while headless",
         );
         Ok(())
-    }
-
-    #[test]
-    fn test_read_credential_with_username() {
-        assert_eq!(
-            round_trip_credential(Some("alice"), b"secret"),
-            ("alice".to_string(), b"secret".to_vec())
-        );
-    }
-
-    #[test]
-    fn test_read_credential_without_username() {
-        assert_eq!(
-            round_trip_credential(None, b"secret"),
-            (String::new(), b"secret".to_vec())
-        );
-    }
-
-    fn round_trip_credential(username: Option<&str>, secret: &[u8]) -> (String, Vec<u8>) {
-        let mut target_name: Vec<u16> = format!(
-            "zed-test-{}-{}",
-            std::process::id(),
-            username.unwrap_or_default()
-        )
-        .encode_utf16()
-        .chain(Some(0))
-        .collect();
-        let mut username: Vec<u16> = username
-            .map(|username| username.encode_utf16().chain(Some(0)).collect())
-            .unwrap_or_default();
-        let mut secret = secret.to_vec();
-        let credential = CREDENTIALW {
-            Type: CRED_TYPE_GENERIC,
-            TargetName: PWSTR::from_raw(target_name.as_mut_ptr()),
-            CredentialBlobSize: secret.len() as u32,
-            CredentialBlob: secret.as_mut_ptr(),
-            Persist: CRED_PERSIST_SESSION,
-            UserName: if username.is_empty() {
-                PWSTR::null()
-            } else {
-                PWSTR::from_raw(username.as_mut_ptr())
-            },
-            ..CREDENTIALW::default()
-        };
-        let target_name = PCWSTR::from_raw(target_name.as_ptr());
-        unsafe { CredWriteW(&credential, 0) }.unwrap();
-
-        let mut credentials: *mut CREDENTIALW = std::ptr::null_mut();
-        unsafe { CredReadW(target_name, CRED_TYPE_GENERIC, None, &mut credentials) }.unwrap();
-        let result = unsafe { username_and_password(&*credentials) };
-        unsafe { CredFree(credentials as *const _ as _) };
-        unsafe { CredDeleteW(target_name, CRED_TYPE_GENERIC, None) }.unwrap();
-        result.unwrap()
     }
 
     #[test]

@@ -55,16 +55,6 @@ pub struct DisplayLink {
 }
 
 impl DisplayLink {
-    /// Starts delivering vsync ticks on the main run loop in common modes using
-    /// the `CADisplayLink` returned by `create(target, selector)`.
-    pub fn new(
-        main_thread: MainThreadMarker,
-        create: impl FnOnce(&AnyObject, Sel) -> Retained<CADisplayLink>,
-        callback: impl Fn() + 'static,
-    ) -> Self {
-        Self::build(main_thread, false, create, callback)
-    }
-
     /// Creates a `CADisplayLink` registered on the main run loop in common
     /// modes, initially paused until [`Self::set_paused`] resumes it.
     pub fn new_paused(

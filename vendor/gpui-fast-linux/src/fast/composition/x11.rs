@@ -27,7 +27,6 @@
 use super::whole_scene_layer;
 
 use std::{
-    any::Any,
     cell::RefCell,
     num::NonZeroU32,
     ptr::NonNull,
@@ -299,114 +298,7 @@ fn scene_occluders(scene: &Scene, opaque_only: bool) -> Vec<Bounds<DevicePixels>
     super::occluders::scene_occluders(scene, opaque_only)
 }
 
-/// A child window slot for content produced outside GPUI's renderer. Its
-/// `platform_handle` is a `raw_window_handle::RawWindowHandle::Xcb`, which the
-/// producer must stop presenting to before this attachment is dropped.
-struct X11NativeSurface {
-    state: Rc<RefCell<X11NativeSurfaceState>>,
-    visual_id: u32,
-}
-
-impl PlatformSurfaceAttachment for X11NativeSurface {
-    fn set_bounds(&self, bounds: Bounds<DevicePixels>) -> anyhow::Result<()> {
-        let mut state = self.state.borrow_mut();
-        state.bounds = bounds;
-        state.apply()
-    }
-
-    fn bounds(&self) -> Bounds<DevicePixels> {
-        self.state.borrow().bounds
-    }
-
-    fn set_parent_origin(&self, origin: Point<DevicePixels>) -> anyhow::Result<()> {
-        let mut state = self.state.borrow_mut();
-        state.parent_origin = origin;
-        state.apply()
-    }
-
-    fn set_visible(&self, visible: bool) -> anyhow::Result<()> {
-        let mut state = self.state.borrow_mut();
-        state.visible = visible;
-        state.apply()
-    }
-
-    fn platform_handle(&self) -> anyhow::Result<Box<dyn Any>> {
-        let window = NonZeroU32::new(self.state.borrow().x_window)
-            .context("native surface has no X11 window")?;
-        let mut handle = rwh::XcbWindowHandle::new(window);
-        handle.visual_id = NonZeroU32::new(self.visual_id);
-        Ok(Box::new(rwh::RawWindowHandle::Xcb(handle)))
-    }
-}
-
-impl Drop for X11NativeSurface {
-    fn drop(&mut self) {
-        self.state.borrow_mut().destroy();
-    }
-}
-
 impl X11Composition {
-    fn create_native_surface(&mut self) -> anyhow::Result<Rc<RefCell<X11NativeSurfaceState>>> {
-        let window = self.xcb.generate_id()?;
-        check_reply(
-            || "X11 CreateWindow for a native surface failed.",
-            self.xcb.create_window(
-                self.depth,
-                window,
-                self.x_window,
-                0,
-                0,
-                1,
-                1,
-                0,
-                xproto::WindowClass::INPUT_OUTPUT,
-                self.visual_id,
-                &xproto::CreateWindowAux::new(),
-            ),
-        )?;
-        // Selecting pointer events here keeps them from propagating to the
-        // GPUI window, which would otherwise treat them as its own input.
-        let selected = check_reply(
-            || "X11 XiSelectEvents for a native surface failed.",
-            self.xcb.xinput_xi_select_events(
-                window,
-                &[xinput::EventMask {
-                    deviceid: XINPUT_ALL_DEVICE_GROUPS,
-                    mask: vec![
-                        xinput::XIEventMask::MOTION
-                            | xinput::XIEventMask::ENTER
-                            | xinput::XIEventMask::LEAVE
-                            | xinput::XIEventMask::BUTTON_PRESS
-                            | xinput::XIEventMask::BUTTON_RELEASE,
-                    ],
-                }],
-            ),
-        );
-        if let Err(error) = selected {
-            check_reply(
-                || "X11 DestroyWindow for a native surface failed.",
-                self.xcb.destroy_window(window),
-            )
-            .log_err();
-            return Err(error);
-        }
-        xcb_flush(&self.xcb);
-        let state = Rc::new(RefCell::new(X11NativeSurfaceState {
-            xcb: self.xcb.clone(),
-            x_window: window,
-            parent_window: self.x_window,
-            bounds: Bounds::default(),
-            parent_origin: Point::default(),
-            visible: true,
-            mapped: false,
-            occluders: Vec::new(),
-            applied_shape: None,
-            destroyed: false,
-        }));
-        self.native_surfaces.push(Rc::downgrade(&state));
-        Ok(state)
-    }
-
     fn native_surface(
         &mut self,
         attachment: &dyn PlatformSurfaceAttachment,
@@ -1469,20 +1361,6 @@ pub(crate) fn enable_window_composition(window: &X11Window) -> anyhow::Result<()
         "the X11 server does not support the SHAPE extension"
     );
     Ok(())
-}
-
-/// `PlatformWindow::create_native_surface`: a child window of the window.
-pub(crate) fn create_native_surface(
-    window: &X11Window,
-) -> anyhow::Result<Rc<dyn PlatformSurfaceAttachment>> {
-    enable_window_composition(window)?;
-    let composition = window.0.state.borrow().fast_composition.0.clone();
-    let mut composition = composition.borrow_mut();
-    let state = composition.create_native_surface()?;
-    Ok(Rc::new(X11NativeSurface {
-        state,
-        visual_id: composition.visual_id,
-    }))
 }
 
 /// `PlatformWindow::set_composition_order`: reparents, restacks and reshapes

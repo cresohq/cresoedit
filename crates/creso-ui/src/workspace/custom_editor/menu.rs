@@ -12,7 +12,7 @@ use crate::workspace::CresoWorkspace;
 
 /// Opens the context menu's file with an extension editor.
 #[derive(Action, Clone, PartialEq, Eq)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct OpenWithEditor {
     pub(crate) choice: EditorChoice,
 }
@@ -20,7 +20,7 @@ pub(crate) struct OpenWithEditor {
 /// Opens the context menu's file in the text editor, even when an extension opens it by
 /// default.
 #[derive(Action, Clone, PartialEq, Eq, Default)]
-#[action(namespace = creso, no_json)]
+#[action(namespace = creso)]
 pub(crate) struct OpenWithTextEditor;
 
 /// Adds the **Open With** submenu for `path`. Nothing without an extension editor for it.

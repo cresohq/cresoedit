@@ -2,10 +2,8 @@
 //! The window side of window composition: forwards `WindowsWindow`'s composition calls to
 //! `gpui_renderer_d3d11::fast::composition`, which owns the swap chains and visuals.
 
-use std::rc::Rc;
-
 use anyhow::Result;
-use gpui::{ComposedScene, PlatformCompositionSurface, PlatformSurfaceAttachment};
+use gpui::{ComposedScene, PlatformCompositionSurface};
 
 use crate::WindowsWindow;
 
@@ -28,15 +26,6 @@ pub(crate) fn draw_composed(window: &WindowsWindow, scene: ComposedScene<'_>) {
 pub(crate) fn enable_window_composition(window: &WindowsWindow) -> Result<()> {
     gpui_renderer_d3d11::fast::composition::enable_window_composition(
         &window.state.renderer.borrow(),
-    )
-}
-
-/// Forwarded to by `WindowsWindow::create_native_surface`.
-pub(crate) fn create_native_surface(
-    window: &WindowsWindow,
-) -> Result<Rc<dyn PlatformSurfaceAttachment>> {
-    gpui_renderer_d3d11::fast::composition::create_native_surface(
-        &mut window.state.renderer.borrow_mut(),
     )
 }
 

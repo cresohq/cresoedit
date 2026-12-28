@@ -54,11 +54,6 @@ impl Keymap {
         this
     }
 
-    /// Get the current version of the keymap.
-    pub fn version(&self) -> KeymapVersion {
-        self.version
-    }
-
     /// Add more bindings to the keymap.
     pub fn add_bindings<T: IntoIterator<Item = KeyBinding>>(&mut self, bindings: T) {
         for binding in bindings {

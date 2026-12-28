@@ -501,14 +501,6 @@ impl PlatformWindow for TestWindow {
 
     fn set_background_appearance(&self, _background: WindowBackgroundAppearance) {}
 
-    fn set_edited(&mut self, edited: bool) {
-        self.0.lock().edited = edited;
-    }
-
-    fn set_document_path(&self, path: Option<&std::path::Path>) {
-        self.0.lock().document_path = path.map(|p| p.to_path_buf());
-    }
-
     fn can_preview_files(&self) -> bool {
         true
     }

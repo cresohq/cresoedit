@@ -1,7 +1,7 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    AppleActivity, AppleDispatcher, BoolExt, MacDisplay, MacKeyboardLayout, MacKeyboardMapper,
-    MacWindow, NSStringExt, events::key_to_menu_equivalent, main_thread_marker, ns_string,
+    AppleDispatcher, BoolExt, MacDisplay, MacKeyboardLayout, MacKeyboardMapper, MacWindow,
+    NSStringExt, events::key_to_menu_equivalent, main_thread_marker, ns_string,
     pasteboard::Pasteboard, renderer, set_active_window_cursor_style,
     system_notifications::NotificationCommand,
 };
@@ -12,16 +12,13 @@ use ctor::ctor;
 use dispatch2::DispatchQueue;
 use futures::channel::oneshot;
 use gpui::{
-    Action, ActivationPolicy, ActivityGuard, AnyWindowHandle, ClipboardItem, CursorStyle,
-    ForegroundExecutor, GraphicalEnvironment, KeyContext, Keymap, Menu, MenuItem, OsMenu,
-    OwnedMenu, PathPromptOptions, Platform, PlatformDisplay, PlatformKeyboardLayout,
-    PlatformKeyboardMapper, PlatformTextSystem, PlatformWindow, PowerMode, Result, SystemMenuType,
-    Task, ThermalState, WindowAppearance, WindowParams, WindowingRequest,
+    Action, ActivationPolicy, AnyWindowHandle, ClipboardItem, CursorStyle, ForegroundExecutor,
+    GraphicalEnvironment, KeyContext, Keymap, Menu, MenuItem, OsMenu, OwnedMenu, PathPromptOptions,
+    Platform, PlatformDisplay, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
+    PlatformWindow, PowerMode, Result, SystemMenuType, Task, ThermalState, WindowAppearance,
+    WindowParams, WindowingRequest,
 };
-use gpui_platform_apple::{
-    keychain,
-    process_info::{self, ProcessInfoObserver},
-};
+use gpui_platform_apple::process_info::{self, ProcessInfoObserver};
 use gpui_util::{ResultExt, new_std_command};
 use itertools::Itertools;
 use objc2::{
@@ -31,16 +28,12 @@ use objc2::{
     sel,
 };
 use objc2_app_kit::{
-    NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSAppearanceNameVibrantDark,
-    NSAppearanceNameVibrantLight, NSApplication, NSApplicationActivationPolicy,
-    NSApplicationOcclusionState, NSControlStateValueOn, NSCursor, NSDocumentController,
-    NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseOK, NSOpenPanel,
-    NSSavePanel, NSScroller, NSScrollerStyle, NSWorkspace, NSWorkspaceDidWakeNotification,
-    NSWorkspaceWillSleepNotification,
+    NSAppearance, NSApplication, NSApplicationActivationPolicy, NSApplicationOcclusionState,
+    NSControlStateValueOn, NSCursor, NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse,
+    NSModalResponseOK, NSOpenPanel, NSSavePanel, NSScroller, NSScrollerStyle, NSWorkspace,
+    NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
 };
-use objc2_foundation::{
-    NSActivityOptions, NSArray, NSBundle, NSError, NSInteger, NSProcessInfo, NSString, NSURL,
-};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSInteger, NSProcessInfo, NSString, NSURL};
 use parking_lot::Mutex;
 use semver::Version;
 use std::{
@@ -173,7 +166,6 @@ pub(crate) struct MacPlatformState {
     activation_policy: ActivationPolicy,
     application_created: bool,
     general_pasteboard: Option<Pasteboard>,
-    find_pasteboard: Option<Pasteboard>,
     reopen: Option<Box<dyn FnMut()>>,
     on_keyboard_layout_change: Option<Box<dyn FnMut()>>,
     thermal_observer: Option<ProcessInfoObserver>,
@@ -242,7 +234,6 @@ impl MacPlatform {
             foreground_executor,
             renderer_context: renderer::Context::default(),
             general_pasteboard: Pasteboard::general(),
-            find_pasteboard: Pasteboard::find(),
             reopen: None,
             quit: None,
             menu_command: None,
@@ -675,18 +666,6 @@ impl Platform for MacPlatform {
             .then(GraphicalEnvironment::detect)
     }
 
-    fn hide(&self) {
-        NSApplication::sharedApplication(self.1).hide(None);
-    }
-
-    fn hide_other_apps(&self) {
-        NSApplication::sharedApplication(self.1).hideOtherApplications(None);
-    }
-
-    fn unhide_other_apps(&self) {
-        NSApplication::sharedApplication(self.1).unhideAllApplications(None);
-    }
-
     fn primary_display(&self) -> Option<Rc<dyn PlatformDisplay>> {
         MacDisplay::primary().map(|display| Rc::new(display) as Rc<_>)
     }
@@ -745,24 +724,6 @@ impl Platform for MacPlatform {
             let app = NSApplication::sharedApplication(self.1);
             let appearance: Option<Retained<NSAppearance>> = msg_send![&app, effectiveAppearance];
             crate::window_appearance::window_appearance_from_native(appearance.as_deref())
-        }
-    }
-
-    fn set_window_appearance(&self, appearance: Option<WindowAppearance>) {
-        unsafe {
-            let app: *mut AnyObject = msg_send![APP_CLASS, sharedApplication];
-            // `None` clears the override by setting a nil appearance, so the app
-            // falls back to tracking the system-wide light/dark setting.
-            let ns_appearance = appearance.and_then(|appearance| {
-                let name = match appearance {
-                    WindowAppearance::Light => NSAppearanceNameAqua,
-                    WindowAppearance::Dark => NSAppearanceNameDarkAqua,
-                    WindowAppearance::VibrantLight => NSAppearanceNameVibrantLight,
-                    WindowAppearance::VibrantDark => NSAppearanceNameVibrantDark,
-                };
-                NSAppearance::appearanceNamed(name)
-            });
-            let _: () = msg_send![app, setAppearance: ns_appearance.as_deref()];
         }
     }
 
@@ -965,10 +926,6 @@ impl Platform for MacPlatform {
         done_rx
     }
 
-    fn can_select_mixed_files_and_dirs(&self) -> bool {
-        true
-    }
-
     fn reveal_path(&self, path: &Path) {
         let path = path.to_path_buf();
         self.foreground_executor()
@@ -1077,13 +1034,6 @@ impl Platform for MacPlatform {
         process_info::thermal_state()
     }
 
-    fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
-        Task::ready(Ok(AppleActivity::begin(
-            reason,
-            NSActivityOptions::UserInitiated,
-        )))
-    }
-
     fn power_mode(&self) -> PowerMode {
         process_info::power_mode()
     }
@@ -1163,14 +1113,6 @@ impl Platform for MacPlatform {
         }
     }
 
-    fn add_recent_document(&self, path: &Path) {
-        if let Some(path_str) = path.to_str() {
-            let document_controller = NSDocumentController::sharedDocumentController(self.1);
-            let url = NSURL::fileURLWithPath(&NSString::from_str(path_str));
-            document_controller.noteNewRecentDocumentURL(&url);
-        }
-    }
-
     fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf> {
         unsafe {
             let bundle: *mut AnyObject = msg_send![class!(NSBundle), mainBundle];
@@ -1216,59 +1158,6 @@ impl Platform for MacPlatform {
         if let Some(pasteboard) = &state.general_pasteboard {
             pasteboard.write(item);
         }
-    }
-
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        let state = self.0.lock();
-        state.find_pasteboard.as_ref()?.read()
-    }
-
-    fn write_to_find_pasteboard(&self, item: ClipboardItem) {
-        let state = self.0.lock();
-        if let Some(pasteboard) = &state.find_pasteboard {
-            pasteboard.write(item);
-        }
-    }
-
-    fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
-        let url = url.to_string();
-        let username = username.to_string();
-        let password = password.to_vec();
-        self.foreground_executor()
-            .background_executor()
-            .spawn(async move { Ok(keychain::write_credentials(&url, &username, &password)?) })
-    }
-
-    fn write_credentials_if_not_exists(
-        &self,
-        url: &str,
-        username: &str,
-        password: &[u8],
-    ) -> Task<Result<bool>> {
-        let url = url.to_string();
-        let username = username.to_string();
-        let password = password.to_vec();
-        self.foreground_executor()
-            .background_executor()
-            .spawn(async move {
-                Ok(keychain::write_credentials_if_not_exists(
-                    &url, &username, &password,
-                )?)
-            })
-    }
-
-    fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        let url = url.to_string();
-        self.foreground_executor()
-            .background_executor()
-            .spawn(async move { Ok(keychain::read_credentials(&url)?) })
-    }
-
-    fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        let url = url.to_string();
-        self.foreground_executor()
-            .background_executor()
-            .spawn(async move { Ok(keychain::delete_credentials(&url)?) })
     }
 }
 

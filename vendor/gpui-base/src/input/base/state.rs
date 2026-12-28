@@ -60,7 +60,7 @@ pub(crate) enum ScrollPadding {
 }
 
 #[derive(Action, Clone, PartialEq, Eq, Deserialize)]
-#[action(namespace = input, no_json)]
+#[action(namespace = input)]
 pub struct Enter {
     /// Is confirm with secondary.
     pub secondary: bool,

@@ -15,7 +15,6 @@ use std::{
     hash::{Hash, Hasher},
     marker::PhantomData,
     mem,
-    num::NonZeroU64,
     sync::{
         Arc, Weak,
         atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst},
@@ -38,11 +37,6 @@ impl From<u64> for EntityId {
 }
 
 impl EntityId {
-    /// Converts this entity id to a [NonZeroU64]
-    pub fn as_non_zero_u64(self) -> NonZeroU64 {
-        NonZeroU64::new(self.0.as_ffi()).unwrap()
-    }
-
     /// Converts this entity id to a [u64]
     pub fn as_u64(self) -> u64 {
         self.0.as_ffi()
@@ -385,12 +379,6 @@ impl AnyEntity {
     #[inline]
     pub fn entity_id(&self) -> EntityId {
         self.entity_id
-    }
-
-    /// Returns the [TypeId] associated with this entity.
-    #[inline]
-    pub fn entity_type(&self) -> TypeId {
-        self.entity_type
     }
 
     /// Converts this entity handle into a weak variant, which does not prevent it from being released.

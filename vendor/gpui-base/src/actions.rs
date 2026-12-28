@@ -4,7 +4,7 @@ use gpui::{Action, App, KeyDownEvent, Window, actions};
 use serde::Deserialize;
 
 #[derive(Clone, Action, PartialEq, Eq, Deserialize)]
-#[action(namespace = ui, no_json)]
+#[action(namespace = ui)]
 pub struct Confirm {
     /// Whether the confirmation uses the secondary action.
     pub secondary: bool,

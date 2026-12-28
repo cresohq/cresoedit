@@ -1,24 +1,12 @@
 // Modified by Longbridge for gpui-fast.
 use crate::{
-    App, Bounds, DevicePixels, Half, Hsla, LineLayout, Pixels, Point, RenderGlyphParams, Result,
-    SharedString, StrikethroughStyle, TextAlign, UnderlineStyle, Window, WrapBoundary,
-    WrappedLineLayout, black, fill, point, px, size, underline_y_offset,
+    App, Bounds, Half, Hsla, LineLayout, Pixels, Point, Result, SharedString, StrikethroughStyle,
+    TextAlign, UnderlineStyle, Window, WrapBoundary, WrappedLineLayout, black, fill, point, px,
+    size, underline_y_offset,
 };
 use derive_more::{Deref, DerefMut};
 use smallvec::SmallVec;
 use std::{ops::Range, sync::Arc};
-
-/// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
-///
-/// This is produced by `ShapedLine::compute_glyph_raster_data` during prepaint
-/// and consumed by `ShapedLine::paint_with_raster_data` during paint.
-#[derive(Clone, Debug)]
-pub struct GlyphRasterData {
-    /// The raster bounds for each glyph, in paint order.
-    pub bounds: Vec<Bounds<DevicePixels>>,
-    /// The render params for each glyph (needed for sprite atlas lookup).
-    pub params: Vec<RenderGlyphParams>,
-}
 
 /// Set the text decoration for a run of text.
 #[derive(Debug, Clone)]
@@ -406,36 +394,6 @@ impl LineLayout {
             &[],
             window,
             &mut |_, origin, width, style, window| window.paint_underline(origin, width, style),
-        )
-    }
-
-    /// Paint the background of this layout to the window, using the given
-    /// decoration runs to determine background colors.
-    ///
-    /// This is a lower-level alternative to [`ShapedLine::paint_background`] for
-    /// callers that hold a bare layout and track decorations themselves.
-    pub fn paint_background(
-        &self,
-        origin: Point<Pixels>,
-        line_height: Pixels,
-        align: TextAlign,
-        align_width: Option<Pixels>,
-        decoration_runs: &[DecorationRun],
-        window: &mut Window,
-        _cx: &mut App,
-    ) -> Result<()> {
-        if !has_background(decoration_runs) {
-            return Ok(());
-        }
-        paint_line_background(
-            origin,
-            self,
-            line_height,
-            align,
-            align_width,
-            decoration_runs,
-            &[],
-            window,
         )
     }
 }
