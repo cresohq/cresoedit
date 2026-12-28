@@ -125,7 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_ranges_and_lists() {
+    fn parses_ranges() {
         let range = CellRange::parse("C3:A1");
         assert_eq!(
             range,

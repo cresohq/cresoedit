@@ -25,6 +25,8 @@ mod package;
 #[cfg(all(test, unix))]
 mod pdf_viewer_tests;
 mod pending;
+#[cfg(all(test, unix))]
+mod retired_tests;
 pub mod settings;
 #[cfg(all(test, unix))]
 mod tables_tests;

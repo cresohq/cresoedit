@@ -10,6 +10,9 @@
 //! - `ui.events`, `ui.render` and `ui.activate` implement views `count` (a status item listing
 //!   how many events arrived), `saved` (a tree of saved paths) and `wrong` (a status view that
 //!   answers with a tree). Activating item `refresh` requests a render of `count`.
+//! - `ui.render` of view `broken` answers with a tree that uses one ID twice; `ui.panel-rows`
+//!   with the query `too-many` sends one row more than asked for, and `ui.panel-event` for the
+//!   row `long` answers with a message above the limit.
 //! - `progress` reports progress twice (the second within the rate limit) and runs until
 //!   cancelled; `ask` shows a pick list and `answers` lists the answers received so far;
 //!   `bad-dialog` writes a dialog without items.
@@ -55,6 +58,10 @@ impl Fake {
                             _ => None,
                         }),
                     },
+                    "broken" => ViewModel::Tree {
+                        items: vec![TreeItem::new("same", "One"), TreeItem::new("same", "Two")],
+                        empty: None,
+                    },
                     view => ViewModel::Tree {
                         items: self
                             .events
@@ -71,18 +78,23 @@ impl Fake {
             }
             "ui.panel-rows" => {
                 let params: RowsParams = serde_json::from_value(request.params.clone()).ok()?;
+                let extra = usize::from(params.query == "too-many");
                 let rows = (params.offset..250)
-                    .take(params.limit)
+                    .take(params.limit + extra)
                     .map(|index| Row::new(index.to_string(), format!("{}{index}", params.query)))
                     .collect();
                 serde_json::to_value(Rows::new(rows, 250)).ok()?
             }
-            "ui.panel-event" => serde_json::to_value(
-                Activation::new()
-                    .with_message(request.params.get("event")?.to_string())
-                    .with_refresh(true),
-            )
-            .ok()?,
+            "ui.panel-event" => {
+                let event = request.params.get("event")?;
+                let message = if event.get("row").and_then(Value::as_str) == Some("long") {
+                    "x".repeat(64 * 1024)
+                } else {
+                    event.to_string()
+                };
+                serde_json::to_value(Activation::new().with_message(message).with_refresh(true))
+                    .ok()?
+            }
             "ui.activate" => {
                 if request.params.get("item").and_then(Value::as_str) == Some("refresh") {
                     self.notifier

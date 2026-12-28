@@ -79,6 +79,11 @@ fn rejected_credentials_ask_again_and_accepted_ones_are_stored()
         fs::read_to_string(store.credentials.join(&extension.id))?,
         "existing-token"
     );
+    // The token is a secret: other users of this machine must not read it.
+    let mode = fs::metadata(store.credentials.join(&extension.id))?
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o077, 0, "{mode:o}");
     Ok(())
 }
 

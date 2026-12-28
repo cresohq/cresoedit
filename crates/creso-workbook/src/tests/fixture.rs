@@ -244,7 +244,8 @@ pub(crate) fn raw_entry(bytes: &[u8], name: &str) -> Option<(u32, Vec<u8>)> {
     Some((crc, raw))
 }
 
-/// A minimal BIFF8 `.xls` file with one sheet "Legacy": A1 text, B1 a number, A2 TRUE.
+/// A minimal BIFF8 `.xls` file with one sheet "Legacy": A1 text, B1 a number, A2 TRUE,
+/// B2 the formula `=1+2` with the stored result 3.
 pub(crate) fn xls_bytes() -> Vec<u8> {
     fn record(out: &mut Vec<u8>, kind: u16, data: &[u8]) {
         out.extend_from_slice(&kind.to_le_bytes());
@@ -281,6 +282,17 @@ pub(crate) fn xls_bytes() -> Vec<u8> {
     let number = [&[0, 0, 1, 0, 0, 0][..], &42.5f64.to_le_bytes()].concat();
     record(&mut sheet, 0x0203, &number);
     record(&mut sheet, 0x0205, &[1, 0, 0, 0, 0, 0, 1, 0]);
+    // The parsed expression: the integers 1 and 2, then "add".
+    let expression = [0x1E, 1, 0, 0x1E, 2, 0, 0x03];
+    let formula = [
+        &[1, 0, 1, 0, 0, 0][..],
+        &3f64.to_le_bytes(),
+        &[0; 6],
+        &u16::try_from(expression.len()).unwrap_or(0).to_le_bytes(),
+        &expression,
+    ]
+    .concat();
+    record(&mut sheet, 0x0006, &formula);
     record(&mut sheet, 0x000A, &[]);
     globals.extend(sheet);
     let Ok(mut file) = cfb::CompoundFile::create(Cursor::new(Vec::new())) else {

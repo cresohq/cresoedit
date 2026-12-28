@@ -118,6 +118,25 @@ fn commands_and_answers_share_one_running_session() -> TestResult {
 }
 
 #[test]
+fn unreadable_messages_end_the_session_and_reach_the_log() -> TestResult {
+    let extension = extension("echo 'not json'")?;
+    let registry = Arc::new(SessionRegistry::default());
+    extension.attach(4, Arc::clone(&registry));
+    assert!(extension.run(&request("plain")).is_err());
+    assert_eq!(registry.running(), 0);
+    // The author needs to know which rule the message broke.
+    let log = crate::logs::entries("third-party.session");
+    assert!(
+        log.iter().any(|entry| {
+            entry.kind == crate::logs::LogKind::Error
+                && entry.text.starts_with("Unreadable message: ")
+        }),
+        "{log:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_session_without_events_gets_its_commands_in_an_own_run() -> TestResult {
     let extension = package(
         r#"#!/bin/sh

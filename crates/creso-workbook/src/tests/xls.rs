@@ -32,6 +32,10 @@ fn opens_legacy_workbooks_read_only() -> TestResult {
     assert_eq!(text(0, 0), "Hello");
     assert_eq!(text(0, 1), "42.5");
     assert_eq!(text(1, 0), "TRUE");
+    // A formula shows its stored result in the grid and its text in the formula bar.
+    assert_eq!(text(1, 1), "3");
+    assert_eq!(session.info(0, 1, 1).input, "=1+2");
+    assert_eq!(session.info(0, 0, 1).input, "42.5");
     assert!(session.set_cells(0, &[(0, 0, "x".into())]).is_err());
     assert!(
         session

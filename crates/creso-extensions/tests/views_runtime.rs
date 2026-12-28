@@ -37,6 +37,7 @@ fn views(registry: &Arc<SessionRegistry>) -> Result<LiveViews, Box<dyn Error>> {
             view("saved", ViewKind::Tree),
             view("wrong", ViewKind::Status),
             view("panel", ViewKind::Panel),
+            view("broken", ViewKind::Tree),
         ],
         &[Topic::Project, Topic::Saved],
         Arc::clone(registry),
@@ -157,5 +158,29 @@ fn panels_page_their_rows_and_report_events() -> TestResult {
         serde_json::from_str::<serde_json::Value>(&message)?,
         serde_json::json!({"type": "select", "row": "3"})
     );
+    Ok(())
+}
+
+#[test]
+fn answers_that_break_the_limits_are_rejected_and_the_session_goes_on() -> TestResult {
+    let registry = Arc::new(SessionRegistry::default());
+    let views = views(&registry)?;
+    views.set_visible("panel", true);
+    views.set_visible("broken", true);
+    assert!(matches!(
+        views.render("broken"),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    assert!(matches!(
+        views.panel_rows("panel", 0, 10, "too-many"),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    assert!(matches!(
+        views.panel_event("panel", PanelEvent::select("long")),
+        Err(ExtensionError::InvalidResponse)
+    ));
+    // One bad answer does not end the session: other views keep working.
+    assert_eq!(registry.running(), 1);
+    assert_eq!(views.panel_rows("panel", 0, 10, "")?.rows.len(), 10);
     Ok(())
 }
