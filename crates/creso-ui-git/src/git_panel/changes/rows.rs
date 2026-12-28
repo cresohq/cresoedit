@@ -1,15 +1,15 @@
 //! One file row in the change list: status badge, icon, path, and its stage, discard,
 //! conflict, and open controls.
 
-use crate::git_panel::host::GitPanelAction;
+use crate::git_panel::host::{GitPanelAction, GitPanelHost};
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use creso_git::{FileChangeKind, StatusEntry};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
-    App, ClickEvent, Div, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, StatefulInteractiveElement, Styled, div,
+    App, ClickEvent, Div, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div,
 };
 
 use crate::git_panel::model::GitRepoModel;
@@ -66,6 +66,29 @@ impl ChangeRowIds {
 }
 
 impl GitPanelCx<'_> {
+    /// A text button at the end of a change row that does not click the row itself.
+    fn row_button(
+        &self,
+        id: (&'static str, usize),
+        label: &'static str,
+        hover: Hsla,
+        cx: &App,
+        on_click: impl Fn(&GitPanelHost, &mut Window, &mut App) + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .px_1()
+            .rounded_sm()
+            .text_xs()
+            .text_color(cx.theme().muted_foreground)
+            .hover(move |s| s.text_color(hover))
+            .on_click(self.listener(move |this, _: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                on_click(this, window, cx);
+            }))
+            .child(label)
+    }
+
     fn render_git_entry_controls(
         &self,
         repo_root: &Path,
@@ -75,76 +98,45 @@ impl GitPanelCx<'_> {
         cx: &App,
     ) -> Div {
         let theme = cx.theme();
-        let default_text = theme.foreground;
-        let muted_text = theme.muted_foreground;
-        let danger_text = theme.danger;
-
         let is_staged = key.bucket == ChangeBucket::Staged;
-        let key_stage_toggle = key.clone();
-        let key_discard = key.clone();
-        let rel_open = key.path.clone();
-        let root_stage = repo_root.to_path_buf();
-        let root_discard = repo_root.to_path_buf();
-        let root_open = repo_root.to_path_buf();
+        let row = || (repo_root.to_path_buf(), key.clone());
 
-        let mut controls = div().flex().flex_row().items_center().gap_1().child(
-            div()
-                .id((ids.toggle, row_id))
-                .px_1()
-                .rounded_sm()
-                .text_xs()
-                .text_color(muted_text)
-                .hover(move |s| s.text_color(default_text))
-                .on_click(self.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.dispatch(
-                        GitPanelAction::ToggleStageRow(root_stage.clone(), &key_stage_toggle),
-                        window,
-                        cx,
-                    );
-                }))
-                .child(if is_staged { "−" } else { "+" }),
+        let (root, change) = row();
+        let toggle = self.row_button(
+            (ids.toggle, row_id),
+            if is_staged { "−" } else { "+" },
+            theme.foreground,
+            cx,
+            move |this, window, cx| {
+                let action = GitPanelAction::ToggleStageRow(root.clone(), &change);
+                this.dispatch(action, window, cx);
+            },
         );
-
-        if !is_staged {
-            controls = controls.child(
-                div()
-                    .id((ids.discard, row_id))
-                    .px_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .text_color(muted_text)
-                    .hover(move |s| s.text_color(danger_text))
-                    .on_click(self.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.dispatch(
-                            GitPanelAction::RequestDiscardRow(&root_discard, &key_discard),
-                            window,
-                            cx,
-                        );
-                    }))
-                    .child("↶"),
-            );
-        }
-
-        controls.child(
-            div()
-                .id((ids.open, row_id))
-                .px_1()
-                .rounded_sm()
-                .text_xs()
-                .text_color(muted_text)
-                .hover(move |s| s.text_color(default_text))
-                .on_click(self.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.dispatch(
-                        GitPanelAction::OpenGitFileInEditor(&root_open, &rel_open),
-                        window,
-                        cx,
-                    );
-                }))
-                .child(tr!("git.shared.open")),
-        )
+        let discard = (!is_staged).then(|| {
+            let (root, change) = row();
+            self.row_button(
+                (ids.discard, row_id),
+                "↶",
+                theme.danger,
+                cx,
+                move |this, window, cx| {
+                    let action = GitPanelAction::RequestDiscardRow(&root, &change);
+                    this.dispatch(action, window, cx);
+                },
+            )
+        });
+        let (root, change) = row();
+        let open = self.row_button(
+            (ids.open, row_id),
+            tr!("git.shared.open"),
+            theme.foreground,
+            cx,
+            move |this, window, cx| {
+                let action = GitPanelAction::OpenGitFileInEditor(&root, &change.path);
+                this.dispatch(action, window, cx);
+            },
+        );
+        button_row([Some(toggle), discard, Some(open)].into_iter().flatten())
     }
 
     pub(super) fn render_git_entry_row(
@@ -271,76 +263,43 @@ impl GitPanelCx<'_> {
         rel_path: &str,
         cx: &App,
     ) -> Div {
+        type Action = fn(PathBuf, String) -> GitPanelAction<'static>;
         let theme = cx.theme();
-        let muted_text = theme.muted_foreground;
-        let default_text = theme.foreground;
-        let danger_text = theme.danger;
-
-        let rel_ours = rel_path.to_owned();
-        let rel_theirs = rel_path.to_owned();
-        let rel_open = rel_path.to_owned();
-        let root_ours = repo_root.to_path_buf();
-        let root_theirs = repo_root.to_path_buf();
-        let root_open = repo_root.to_path_buf();
-
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_1()
-            .child(
-                div()
-                    .id(("git-conflict-ours", row_id))
-                    .px_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .text_color(muted_text)
-                    .hover(move |s| s.text_color(default_text))
-                    .on_click(self.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.dispatch(
-                            GitPanelAction::CheckoutOurs(root_ours.clone(), rel_ours.clone()),
-                            window,
-                            cx,
-                        );
-                    }))
-                    .child(tr!("git.shared.ours")),
-            )
-            .child(
-                div()
-                    .id(("git-conflict-theirs", row_id))
-                    .px_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .text_color(muted_text)
-                    .hover(move |s| s.text_color(default_text))
-                    .on_click(self.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.dispatch(
-                            GitPanelAction::CheckoutTheirs(root_theirs.clone(), rel_theirs.clone()),
-                            window,
-                            cx,
-                        );
-                    }))
-                    .child(tr!("git.shared.theirs")),
-            )
-            .child(
-                div()
-                    .id(("git-conflict-open", row_id))
-                    .px_1()
-                    .rounded_sm()
-                    .text_xs()
-                    .text_color(muted_text)
-                    .hover(move |s| s.text_color(danger_text))
-                    .on_click(self.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.dispatch(
-                            GitPanelAction::OpenConflict(root_open.clone(), rel_open.clone()),
-                            window,
-                            cx,
-                        );
-                    }))
-                    .child(tr!("git.shared.open")),
-            )
+        let button = |id, label, hover, action: Action| {
+            let (root, path) = (repo_root.to_path_buf(), rel_path.to_owned());
+            let on_click = move |this: &GitPanelHost, window: &mut Window, cx: &mut App| {
+                this.dispatch(action(root.clone(), path.clone()), window, cx);
+            };
+            self.row_button((id, row_id), label, hover, cx, on_click)
+        };
+        button_row([
+            button(
+                "git-conflict-ours",
+                tr!("git.shared.ours"),
+                theme.foreground,
+                GitPanelAction::CheckoutOurs,
+            ),
+            button(
+                "git-conflict-theirs",
+                tr!("git.shared.theirs"),
+                theme.foreground,
+                GitPanelAction::CheckoutTheirs,
+            ),
+            button(
+                "git-conflict-open",
+                tr!("git.shared.open"),
+                theme.danger,
+                GitPanelAction::OpenConflict,
+            ),
+        ])
     }
+}
+
+fn button_row(buttons: impl IntoIterator<Item = Stateful<Div>>) -> Div {
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .children(buttons)
 }

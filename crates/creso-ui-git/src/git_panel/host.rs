@@ -81,6 +81,15 @@ impl GitPanelHost {
         (self.0)(action, window, cx);
     }
 
+    /// Click handler that dispatches `action`.
+    pub(super) fn on_click(
+        &self,
+        action: impl Fn() -> GitPanelAction<'static> + 'static,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let host = self.clone();
+        move |_, window, cx| host.dispatch(action(), window, cx)
+    }
+
     pub(super) fn try_dispatch(
         &self,
         action: GitPanelAction<'_>,

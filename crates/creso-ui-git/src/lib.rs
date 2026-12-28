@@ -10,6 +10,7 @@
 #[macro_use]
 extern crate creso_i18n;
 
+mod gh_setup;
 pub mod git_panel;
 pub mod github_actions;
 pub mod pull_requests;
