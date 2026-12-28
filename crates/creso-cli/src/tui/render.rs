@@ -640,16 +640,23 @@ fn render_plan_overlay(
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let thinking_state = if app.show_thinking { "on" } else { "off" };
+    let (mode_label, mode_color, mode_hint) = if app.skip_permissions {
+        (
+            "▸ skip-permissions ",
+            STATUS_ERR,
+            "(auto-approves allow-once; plans ask)",
+        )
+    } else {
+        ("▸ ask mode ", STATUS_WARN, "(every tool asks)")
+    };
     let line = Line::from(vec![
         Span::styled(
-            "▸ ask mode ",
-            Style::default()
-                .fg(STATUS_WARN)
-                .add_modifier(Modifier::BOLD),
+            mode_label,
+            Style::default().fg(mode_color).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
             format!(
-                "(every tool asks)  ·  Ctrl+T thinking: {thinking_state}  ·  Esc cancel  ·  Ctrl+C quit"
+                "{mode_hint}  ·  Ctrl+T thinking: {thinking_state}  ·  Esc cancel  ·  Ctrl+C quit"
             ),
             Style::default().fg(TEXT_MUTED),
         ),

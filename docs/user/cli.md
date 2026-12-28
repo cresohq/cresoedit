@@ -85,6 +85,7 @@ creso --provider claude     # start a chat
 | `--profile <name>` | Account to use, by its ID or label |
 | `--model <id>` | Model for this chat |
 | `--plain` | Use plain-text output instead of the interactive terminal UI |
+| `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (prints a warning and logs every approval; plans and unrecognized requests still ask) |
 | `--help`, `--version` | Show the help or the version |
 
 In an interactive terminal, `creso` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
@@ -92,6 +93,8 @@ In an interactive terminal, `creso` opens a full-screen TUI with a scrollable tr
 ## Permissions and plans
 
 `creso` always starts agents in the mode that asks first. When an agent wants permission, type the number of an option, `y` to allow it once, or `n` to deny. Pressing Enter without an answer denies. Plans are shown in full and accepted with `y`; the agent then starts working on them. While a question is open, other output of the agent waits until you have answered.
+
+Passing `--dangerously-skip-permissions` opts in for that single run only: `creso` prints a warning at startup, auto-approves requests that have a unique `AllowOnce` option, and logs every auto-approval. It never writes desktop settings and still asks for plans and ambiguous or unrecognized requests.
 
 If several requests arrive at once, they wait in line and are asked one after the other. Commands are shown complete: control and invisible characters appear as text such as `\x1b`, so nothing in a command stays hidden.
 

@@ -135,3 +135,65 @@ fn plan_formatter_includes_overview_markdown_and_phases() {
     assert!(rendered.contains("Accept plan? [y/N]: "));
     assert!(!rendered.contains('\x1b'));
 }
+
+#[test]
+fn auto_approve_only_matches_unique_allow_once() {
+    let mut req = PermissionRequest {
+        request_id: String::from("r1"),
+        title: String::from("Run command\x1b[31m"),
+        tool_name: Some(String::from("bash")),
+        command: Some(String::from("cargo test")),
+        file_path: None,
+        mcp_server: None,
+        detail: String::new(),
+        crosses_sandbox_boundary: true,
+        options: vec![
+            PermissionOption {
+                option_id: String::from("allow"),
+                label: String::from("Allow once"),
+                kind: PermissionOptionKind::AllowOnce,
+            },
+            PermissionOption {
+                option_id: String::from("deny"),
+                label: String::from("Deny"),
+                kind: PermissionOptionKind::RejectOnce,
+            },
+        ],
+    };
+    assert_eq!(
+        super::auto_approve_option_id(&req).as_deref(),
+        Some("allow")
+    );
+    let log = super::format_auto_approved_log(&req);
+    assert!(log.starts_with("[auto-approved] "));
+    assert!(log.contains("cargo test"));
+    assert!(log.contains("[crosses sandbox boundary]"));
+    assert!(!log.contains('\x1b'));
+
+    // Never auto-approve AllowAlways without a unique AllowOnce.
+    req.options = vec![PermissionOption {
+        option_id: String::from("always"),
+        label: String::from("Allow always"),
+        kind: PermissionOptionKind::AllowAlways,
+    }];
+    assert_eq!(super::auto_approve_option_id(&req), None);
+
+    // Never auto-approve ambiguous multiple AllowOnce options.
+    req.options = vec![
+        PermissionOption {
+            option_id: String::from("a1"),
+            label: String::from("Allow 1"),
+            kind: PermissionOptionKind::AllowOnce,
+        },
+        PermissionOption {
+            option_id: String::from("a2"),
+            label: String::from("Allow 2"),
+            kind: PermissionOptionKind::AllowOnce,
+        },
+    ];
+    assert_eq!(super::auto_approve_option_id(&req), None);
+
+    // Never auto-approve empty options.
+    req.options.clear();
+    assert_eq!(super::auto_approve_option_id(&req), None);
+}

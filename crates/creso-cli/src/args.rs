@@ -31,6 +31,8 @@ pub(crate) struct ChatOptions {
     pub(crate) model: Option<String>,
     /// Force plain-text line mode instead of the interactive TUI.
     pub(crate) plain: bool,
+    /// Explicitly opt in to auto-approving unique `AllowOnce` permission requests for this chat.
+    pub(crate) skip_permissions: bool,
 }
 
 /// Error returned when CLI arguments are invalid.
@@ -103,6 +105,7 @@ where
                 opts.model = Some(value);
             }
             "--plain" => opts.plain = true,
+            "--dangerously-skip-permissions" => opts.skip_permissions = true,
             other => {
                 if let Some(value) = other.strip_prefix("--provider=") {
                     opts.provider = Some(parse_provider(value)?);
@@ -177,6 +180,9 @@ Options:
       --profile <name>   Account profile ID or label (read-only lookup)
       --model <id>       Model ID override for the session
       --plain            Use plain-text output instead of the interactive TUI
+      --dangerously-skip-permissions
+                         Auto-approve unique allow-once permission requests for this run only
+                         (prints a warning and logs every approval; plans still ask)
 
 Interactive commands:
   /cancel                Cancel the active turn (and deny any pending prompt)
