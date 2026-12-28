@@ -1,6 +1,5 @@
 use gpui::App;
 use std::ops::Deref;
-use std::sync::LazyLock;
 
 mod beyond_window;
 mod component_traits;
@@ -17,86 +16,38 @@ mod virtual_list;
 mod window_border;
 mod window_ext;
 
-pub(crate) mod actions {
-    pub use gpui_base::actions::*;
+pub(crate) use gpui_base::actions;
 
-    /// Key-down listener that keeps an unmodified Enter for the element it is
-    /// on, so an enclosing dialog does not also confirm on it.
-    ///
-    /// Mirrors the Base helper for elements built on a bare `on_click`, which
-    /// GPUI clicks when Enter is released.
-    pub(crate) fn claim_enter(
-        event: &gpui::KeyDownEvent,
-        window: &mut gpui::Window,
-        _: &mut gpui::App,
-    ) {
-        if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
-            window.prevent_default();
-        }
-    }
-}
-
-pub mod accordion;
-pub mod alert;
-pub mod attachment;
-pub mod avatar;
-pub mod badge;
-pub mod breadcrumb;
-pub mod bubble;
 pub mod button;
 pub mod checkbox;
-pub mod clipboard;
-pub mod collapsible;
-pub mod color_picker;
-pub mod combobox;
-pub mod description_list;
 pub mod dialog;
 pub mod diff;
-pub mod empty;
-pub mod grid_layout;
 pub mod group_box;
 pub mod highlighter;
 pub mod history;
-pub mod hover_card;
 pub mod input;
 pub mod kbd;
 pub mod label;
-pub mod link;
 pub mod list;
-pub mod live_region;
-pub mod marker;
 pub mod menu;
-pub mod message;
-pub mod message_scroller;
 pub mod native_menu;
 pub mod notification;
-pub mod pagination;
 pub mod popover;
 pub mod progress;
-pub mod radio;
-pub mod rating;
 pub mod resizable;
 pub mod scroll;
 pub mod searchable_list;
 pub mod select;
 pub mod separator;
 pub mod sheet;
-pub mod shimmer;
 pub mod skeleton;
 pub mod slider;
 pub mod speech;
 pub mod spinner;
-pub mod status_bar;
-pub mod stepper;
 pub mod switch;
-pub mod tab;
-pub mod table;
-pub mod tag;
 pub mod text;
 pub mod theme;
-pub mod toolbar;
 pub mod tooltip;
-pub mod tree;
 
 pub use crate::Disableable;
 pub use element_ext::*;
@@ -140,7 +91,6 @@ pub fn init(cx: &mut App) {
     notification::init(cx);
     popover::init(cx);
     menu::init(cx);
-    table::init(cx);
     tooltip::init(cx);
 }
 
@@ -152,16 +102,6 @@ pub fn locale() -> impl Deref<Target = str> {
 #[inline]
 pub fn set_locale(locale: &str) {
     rust_i18n::set_locale(locale)
-}
-
-/// Whether measurement logging is enabled, read once per process.
-///
-/// Measurement is a startup debug flag, and the table queries it for every
-/// rendered cell, so cache it instead of reading the environment each call.
-#[inline]
-pub(crate) fn measure_enable() -> bool {
-    static MEASURE_ENABLED: LazyLock<bool> = LazyLock::new(gpui_base::measurement_enabled);
-    *MEASURE_ENABLED
 }
 
 /// Draws a frame that re-renders every view. GPUI Fast replays retained

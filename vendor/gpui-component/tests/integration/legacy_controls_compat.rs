@@ -1,12 +1,9 @@
 use gpui::{
     InteractiveElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-    blue, green, px, red,
+    blue, green, red,
 };
 use gpui_component::{
-    Disableable as _, Selectable as _, Sizable as _, Size,
-    checkbox::Checkbox,
-    radio::{Radio, RadioGroup},
-    switch::Switch,
+    Disableable as _, Selectable as _, Sizable as _, Size, checkbox::Checkbox, switch::Switch,
 };
 
 #[test]
@@ -30,40 +27,6 @@ fn legacy_checkbox_builder_and_traits_remain_available() {
         .focus_visible(|style| style.border_1());
 
     assert!(!checkbox.is_selected());
-}
-
-#[test]
-fn legacy_radio_and_radio_group_paths_remain_available() {
-    let first = Radio::new("legacy-radio-a")
-        .label("Alpha")
-        .tooltip("Choose alpha")
-        .checked(true)
-        .disabled(false)
-        .with_size(px(18.))
-        .tab_index(0)
-        .tab_stop(true)
-        .on_click(|next, _, _| {
-            let _: &bool = next;
-        })
-        .child("application child")
-        .bg(red())
-        .hover(|style| style.bg(green()))
-        .active(|style| style.bg(blue()))
-        .focus_visible(|style| style.border_1());
-
-    let second = Radio::new("legacy-radio-b").label("Beta");
-    let _vertical = RadioGroup::vertical("legacy-radio-group")
-        .selected_index(Some(0))
-        .disabled(false)
-        .on_click(|index, _, _| {
-            let _: &usize = index;
-        })
-        .child(first)
-        .child(second)
-        .bg(red());
-
-    let _horizontal = RadioGroup::horizontal("legacy-radio-group-horizontal")
-        .children([Radio::new("one"), Radio::new("two")]);
 }
 
 #[test]

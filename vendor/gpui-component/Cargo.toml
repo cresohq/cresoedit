@@ -68,14 +68,6 @@ path = "src/lib.rs"
 doctest = false
 
 [[test]]
-name = "alert_a11y"
-path = "tests/alert_a11y.rs"
-
-[[test]]
-name = "combobox_editor_semantics"
-path = "tests/combobox_editor_semantics.rs"
-
-[[test]]
 name = "integration"
 path = "tests/integration/main.rs"
 

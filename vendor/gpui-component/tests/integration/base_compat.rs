@@ -158,10 +158,6 @@ fn base_collapsible_uses_normal_child_and_content_slots() {
         .open(true)
         .child("Trigger")
         .content("Content");
-    let _ = gpui_component::collapsible::Collapsible::new()
-        .open(true)
-        .child("Trigger")
-        .content("Content");
 }
 
 #[test]
@@ -218,12 +214,6 @@ fn base_table_and_toast_accept_application_owned_composition() {
 
     let _ = gpui_base::ToastStack::new("toasts", gpui_base::ToastStackState::default())
         .child(gpui_base::Toast::new("toast").child("Saved"));
-}
-
-#[test]
-fn legacy_tree_models_are_base_types() {
-    fn accepts_base(_: gpui_base::TreeItem) {}
-    accepts_base(gpui_component::tree::TreeItem::new("id", "Label"));
 }
 
 #[test]
@@ -316,16 +306,6 @@ fn legacy_global_state_is_the_base_type() {
 fn legacy_popover_state_is_the_base_type() {
     fn accepts_base(_: &gpui_base::PopoverState) {}
     fn through_legacy(state: &gpui_component::popover::PopoverState) {
-        accepts_base(state);
-    }
-
-    let _ = through_legacy;
-}
-
-#[test]
-fn legacy_hover_card_state_is_the_base_type() {
-    fn accepts_base(_: &gpui_base::HoverCardState) {}
-    fn through_legacy(state: &gpui_component::hover_card::HoverCardState) {
         accepts_base(state);
     }
 

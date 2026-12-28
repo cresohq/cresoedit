@@ -318,11 +318,6 @@ impl Button {
         self.variant
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_compact(&self) -> bool {
-        self.compact
-    }
-
     /// Presentation supplied by a styled compound control. Standalone buttons
     /// retain their normal size-derived content style.
     pub(crate) fn content_style(mut self, style: StyleRefinement, icon_size: Size) -> Self {

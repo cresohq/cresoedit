@@ -324,19 +324,12 @@ struct TooltipTrigger {
 pub(crate) trait ManagedTooltipExt:
     StatefulInteractiveElement + crate::ElementExt + Sized
 {
+    #[cfg(test)]
     fn managed_tooltip(
         self,
         build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
     ) -> Self {
         self.managed_tooltip_with(None, None, build_tooltip)
-    }
-
-    fn managed_tooltip_at(
-        self,
-        placement: Placement,
-        build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
-    ) -> Self {
-        self.managed_tooltip_with(Some(placement), None, build_tooltip)
     }
 
     fn managed_tooltip_with(

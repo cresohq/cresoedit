@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::ops::Range;
 
 use creso_core::DocumentId;
+use gpui_kit::base::ColorPickerState;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use gpui_kit::{

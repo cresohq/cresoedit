@@ -17,9 +17,8 @@ mod swatch;
 
 use creso_core::DocumentId;
 use creso_extension_api::language::ColorDecoration;
-use gpui_kit::base::HslaSliders;
+use gpui_kit::base::{ColorPickerState, HslaSliders};
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::color_picker::ColorPickerState;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::{ActiveTheme, Sizable};

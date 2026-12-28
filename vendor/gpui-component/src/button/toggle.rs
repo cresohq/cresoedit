@@ -831,37 +831,6 @@ mod tests {
         assert_eq!(color.get(), Some(foreground));
     }
 
-    #[gpui::test]
-    fn accessibility_label_names_the_group(cx: &mut TestAppContext) {
-        struct Harness;
-        impl Render for Harness {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                ToggleGroup::new("days")
-                    .accessibility_label("Working days")
-                    .child(Toggle::new("mon").label("Mon"))
-                    .child(Toggle::new("tue").label("Tue"))
-            }
-        }
-
-        cx.update(crate::init);
-        let (_, cx) = cx.add_window_view(|_, _| Harness);
-        cx.simulate_accessibility_activation();
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-
-        let tree = cx
-            .update(|window, _| window.debug_a11y_tree_json())
-            .expect("the accessibility tree is captured");
-        let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree json parses");
-        let toolbars = tree["nodes"]
-            .as_object()
-            .expect("nodes")
-            .values()
-            .filter(|node| node["aria"]["role"] == "Toolbar")
-            .collect::<Vec<_>>();
-        assert_eq!(toolbars.len(), 1, "{tree:#}");
-        assert_eq!(toolbars[0]["aria"]["label"], "Working days", "{tree:#}");
-    }
-
     #[cfg(feature = "test-support")]
     struct NamingHarness;
 

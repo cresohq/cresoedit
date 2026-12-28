@@ -5,12 +5,11 @@ use gpui_kit::{
     component::{
         button::Button,
         input::{Input, InputState},
-        link::Link,
     },
     div,
     prelude::*,
     px, size,
-    test::{TestSupportExt, TestWindowExt},
+    test::TestWindowExt,
 };
 
 struct Editor {
@@ -125,48 +124,4 @@ fn clipboard_transfers_between_windows_without_sharing_editor_state(cx: &mut Tes
         assert_eq!(window.find("editor").value(), Some("共享文字 🦀"));
     })
     .unwrap();
-}
-
-struct DocumentationLink {
-    activations: usize,
-}
-
-impl Render for DocumentationLink {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().p_4().child(
-            div()
-                .id("documentation-target")
-                .test_support()
-                .w(px(160.))
-                .h(px(32.))
-                .child(
-                    Link::new("documentation-link")
-                        .href("https://gpui-kit.com/docs/testing")
-                        .size_full()
-                        .child("Testing documentation")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.activations += 1;
-                            cx.notify();
-                        })),
-                ),
-        )
-    }
-}
-
-#[gpui_kit::test]
-fn link_pointer_activation_opens_url_and_notifies_owner(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::init);
-    let (handle, link) = common::open_window(cx, Some(size(px(320.), px(120.))), |_, cx| {
-        cx.new(|_| DocumentationLink { activations: 0 })
-    });
-    assert_eq!(cx.opened_url(), None);
-    cx.update_window(handle.into(), |_, window, cx| {
-        window.click("documentation-target", cx);
-    })
-    .unwrap();
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("https://gpui-kit.com/docs/testing")
-    );
-    cx.update(|cx| assert_eq!(link.read(cx).activations, 1));
 }
