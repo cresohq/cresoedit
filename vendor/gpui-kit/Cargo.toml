@@ -51,17 +51,6 @@ default = [
     "assets",
     "x11",
 ]
-driver = [
-    "test-support",
-    "dep:anyhow",
-    "dep:image",
-    "dep:serde_json",
-    "dep:smol",
-    "dep:objc2",
-    "dep:objc2-app-kit",
-    "dep:windows",
-]
-driver-in-release = ["driver"]
 hot-reload = ["gpui/hot-reload"]
 inspector = [
     "gpui/inspector",
@@ -241,41 +230,6 @@ x11 = ["gpui_platform/x11"]
 name = "gpui_kit"
 path = "src/lib.rs"
 
-[[example]]
-name = "data_table_workflows"
-path = "examples/data_table_workflows.rs"
-required-features = [
-    "component",
-    "assets",
-]
-
-[[example]]
-name = "driver_smoke"
-path = "examples/driver_smoke.rs"
-required-features = ["driver"]
-
-[[test]]
-name = "driver_native"
-path = "tests/driver_native.rs"
-test = false
-harness = false
-required-features = [
-    "driver",
-    "component",
-    "assets",
-]
-
-[[test]]
-name = "driver_rendering"
-path = "tests/driver_rendering.rs"
-test = false
-harness = false
-required-features = [
-    "driver",
-    "component",
-    "assets",
-]
-
 [[test]]
 name = "integration"
 path = "tests/integration/main.rs"
@@ -304,10 +258,6 @@ required-features = [
     "test-support",
     "component",
 ]
-
-[dependencies.anyhow]
-version = "1"
-optional = true
 
 [dependencies.gpui-base]
 version = "1.1.0"
@@ -341,20 +291,6 @@ features = [
 default-features = false
 package = "gpui-fast-platform"
 
-[dependencies.image]
-version = "0.25"
-features = ["png"]
-optional = true
-default-features = false
-
-[dependencies.serde_json]
-version = "1"
-optional = true
-
-[dependencies.smol]
-version = "2"
-optional = true
-
 [dev-dependencies.gpui]
 version = "0.1.24"
 features = ["test-support"]
@@ -369,48 +305,6 @@ features = ["proposed"]
 
 [dev-dependencies.serde_json]
 version = "1"
-
-[target.'cfg(target_os = "macos")'.dependencies.objc2]
-version = "0.6"
-optional = true
-
-[target.'cfg(target_os = "macos")'.dependencies.objc2-app-kit]
-version = "0.3"
-features = [
-    "NSApplication",
-    "NSResponder",
-    "NSRunningApplication",
-]
-optional = true
-
-[target.'cfg(target_os = "macos")'.dev-dependencies.objc2]
-version = "0.6"
-
-[target.'cfg(target_os = "macos")'.dev-dependencies.objc2-app-kit]
-version = "0.3"
-features = [
-    "NSApplication",
-    "NSEvent",
-    "NSResponder",
-    "NSRunningApplication",
-    "NSWorkspace",
-]
-
-[target.'cfg(target_os = "windows")'.dependencies.windows]
-version = "0.62"
-features = [
-    "Wdk",
-    "Wdk_System",
-    "Wdk_System_SystemServices",
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    "Win32_Storage_FileSystem",
-    "Win32_System_IO",
-    "Win32_System_Pipes",
-    "Win32_System_Threading",
-]
-optional = true
 
 [lints.clippy]
 almost_complete_range = "allow"

@@ -128,9 +128,6 @@ pub mod prelude {
 #[cfg(feature = "test-support")]
 pub mod test;
 
-#[cfg(feature = "driver")]
-pub mod driver;
-
 pub use ::gpui_base as base;
 pub use ::gpui_platform as platform;
 
@@ -179,14 +176,10 @@ pub fn open_window<V: Render>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
-    #[cfg(feature = "driver")]
-    let options = driver::prepare_window(options, cx);
     let built = std::rc::Rc::new(std::cell::RefCell::new(None));
     let window = cx.open_window(options, {
         let built = built.clone();
         move |window, cx| {
-            #[cfg(feature = "driver")]
-            driver::window_opened(window);
             let view = build(window, cx);
             *built.borrow_mut() = Some(view.clone());
             cx.new(|cx| base::Root::new(view, window, cx))

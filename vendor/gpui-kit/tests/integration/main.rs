@@ -40,8 +40,6 @@ mod diff;
 mod disclosure;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod dock;
-#[cfg(all(feature = "driver", feature = "component"))]
-mod driver;
 #[cfg(all(feature = "test-support", feature = "component"))]
 mod editor_a11y;
 #[cfg(all(feature = "test-support", feature = "component"))]
