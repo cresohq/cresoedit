@@ -36,11 +36,15 @@ crates/creso-ui-pilot/src/pilot/ops.rs	Could not push {}: {err}
 crates/creso-ui-pilot/src/pilot/ops.rs	Creso Pilot could not finish this issue: {reason}
 crates/creso-ui-pilot/src/pilot/ops.rs	Merged into `{}` by Creso Pilot.
 crates/creso-ui-pilot/src/pilot/ops.rs	Merged into {}.
+crates/creso-ui-pilot/src/pilot/ops.rs	Merged into {}. The issue is still open: {err}
 crates/creso-ui-pilot/src/pilot/ops.rs	Merging {} needs a person: {err}
 crates/creso-ui-pilot/src/pilot/ops.rs	Question posted on the issue.
 crates/creso-ui-pilot/src/pilot/ops.rs	The GitHub CLI (gh) is not signed in or could not be reached. The agent's work is kept: Retry continues it.
 crates/creso-ui-pilot/src/pilot/ops.rs	The worktree is gone.
 crates/creso-ui-pilot/src/pilot/ops.rs	an agent
+crates/creso-ui-pilot/src/pilot/ops.rs	change its labels
+crates/creso-ui-pilot/src/pilot/ops.rs	look for its PR
+crates/creso-ui-pilot/src/pilot/ops.rs	read its labels
 crates/creso-ui-pilot/src/pilot/prepare.rs	Could not create the worktree: {err}
 crates/creso-ui-pilot/src/pilot/prepare.rs	Could not fetch {branch}: {err}
 crates/creso-ui-pilot/src/pilot/prepare.rs	Could not fetch {}: {err}
