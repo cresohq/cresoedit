@@ -127,3 +127,6 @@ pub(super) fn finish_search(ws: &mut CresoWorkspace, done: Result<usize, SearchF
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

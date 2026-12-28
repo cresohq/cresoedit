@@ -65,13 +65,24 @@ mod tests {
             r"\\server\share\OrderService.php",
         ];
         #[cfg(not(windows))]
-        let paths = ["/Users/dev/My Project/Überblick/OrderService.php"];
+        let paths = [
+            "/Users/dev/My Project/Überblick/OrderService.php",
+            // Characters with a meaning in URIs.
+            "/srv/100%25 done/#1?.rs",
+        ];
         for path in paths.map(PathBuf::from) {
             let uri = path_to_file_uri(&path).ok_or("failed to encode URI")?;
             let decoded = file_uri_to_path(uri.as_str()).ok_or("failed to decode URI")?;
             assert_eq!(decoded, path);
         }
         Ok(())
+    }
+
+    #[test]
+    fn other_uris_and_broken_escapes_open_no_file() {
+        assert_eq!(file_uri_to_path("https://example.com/a.rs"), None);
+        // Not UTF-8: opening a similar name instead would be the wrong file.
+        assert_eq!(file_uri_to_path("file:///srv/%FF.rs"), None);
     }
 
     #[test]

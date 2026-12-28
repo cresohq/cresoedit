@@ -2,57 +2,11 @@ use gpui_kit::{Keystroke, Modifiers};
 
 use super::{
     KeySlot, RecordOutcome, RecordingIntercept, ShortcutId, ShortcutRecording, intercept_recording,
-    record_outcome,
 };
 use crate::actions::{KeyEdit, keystroke_to_binding_string};
 
-fn press(key: &'static str, slot: KeySlot) -> Result<RecordOutcome, Box<dyn std::error::Error>> {
-    let keystroke = Keystroke::parse(key)?;
-    let binding = (!matches!(key, "shift" | "cmd")).then(|| key.to_owned());
-    Ok(record_outcome(slot, &keystroke, binding))
-}
-
 fn recording_for(action_id: ShortcutId, slot: KeySlot) -> ShortcutRecording {
     ShortcutRecording { action_id, slot }
-}
-
-#[test]
-fn a_key_replaces_the_clicked_badge_or_adds_one() -> Result<(), Box<dyn std::error::Error>> {
-    assert_eq!(
-        press("cmd-e", KeySlot::Key(1))?,
-        RecordOutcome::Edit(KeyEdit::Replace(1, String::from("cmd-e")))
-    );
-    assert_eq!(
-        press("cmd-e", KeySlot::New)?,
-        RecordOutcome::Edit(KeyEdit::Add(String::from("cmd-e")))
-    );
-    assert_eq!(press("shift", KeySlot::New)?, RecordOutcome::Wait);
-    Ok(())
-}
-
-#[test]
-fn escape_cancels_and_backspace_removes_the_recorded_key() -> Result<(), Box<dyn std::error::Error>>
-{
-    for slot in [KeySlot::Key(0), KeySlot::New] {
-        assert_eq!(press("escape", slot)?, RecordOutcome::Cancel);
-    }
-    for key in ["backspace", "delete"] {
-        assert_eq!(
-            press(key, KeySlot::Key(2))?,
-            RecordOutcome::Edit(KeyEdit::Remove(2))
-        );
-        // On "+" they are recorded, so a removed bare Delete can be added back.
-        assert_eq!(
-            press(key, KeySlot::New)?,
-            RecordOutcome::Edit(KeyEdit::Add(key.to_owned()))
-        );
-    }
-    // With a modifier they are keys like any other.
-    assert_eq!(
-        press("cmd-backspace", KeySlot::New)?,
-        RecordOutcome::Edit(KeyEdit::Add(String::from("cmd-backspace")))
-    );
-    Ok(())
 }
 
 #[test]
@@ -193,12 +147,14 @@ fn escape_cancels_and_backspace_or_delete_edits_during_interception()
             ),
             RecordingIntercept::Capture(RecordOutcome::Edit(KeyEdit::Remove(1)))
         );
+        // On "+" they are recorded, so a removed bare Delete can be added back.
         assert_eq!(
             intercept_recording(Some(&add), true, &keystroke, keystroke_to_binding_string),
             RecordingIntercept::Capture(RecordOutcome::Edit(KeyEdit::Add(key.to_owned())))
         );
     }
 
+    // With a modifier they are keys like any other.
     let ctrl_backspace = Keystroke::parse("ctrl-backspace")?;
     assert_eq!(
         intercept_recording(
@@ -211,6 +167,17 @@ fn escape_cancels_and_backspace_or_delete_edits_during_interception()
             1,
             String::from("ctrl-backspace"),
         )))
+    );
+    assert_eq!(
+        intercept_recording(
+            Some(&add),
+            true,
+            &ctrl_backspace,
+            keystroke_to_binding_string
+        ),
+        RecordingIntercept::Capture(RecordOutcome::Edit(KeyEdit::Add(String::from(
+            "ctrl-backspace"
+        ))))
     );
     Ok(())
 }

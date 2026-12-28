@@ -540,7 +540,7 @@ impl CresoWorkspace {
 
 #[cfg(test)]
 mod tests {
-    use creso_projects::TextSearchResult;
+    use creso_projects::{TextSearchHit, TextSearchResult};
 
     use super::finished_summary;
 
@@ -552,6 +552,25 @@ mod tests {
         assert_eq!(
             finished_summary(&result),
             "No matches · 1 file or folder could not be read"
+        );
+        let hit = TextSearchHit {
+            full_path: "/p/a.rs".into(),
+            relative_path: String::from("a.rs"),
+            line_number: 1,
+            column: 1,
+            match_chars: 1,
+            line_preview: String::from("a"),
+        };
+        result.hits = vec![hit.clone(), hit];
+        result.unreadable = 3;
+        assert_eq!(
+            finished_summary(&result),
+            "2 matches · 3 files or folders could not be read"
+        );
+        result.truncated = true;
+        assert_eq!(
+            finished_summary(&result),
+            "2+ matches (limit reached) · 3 files or folders could not be read"
         );
     }
 }

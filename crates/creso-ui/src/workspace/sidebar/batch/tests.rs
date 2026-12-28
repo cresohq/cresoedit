@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use creso_projects::delete_entries_with_snapshots;
 
-use super::{CopyAction, SidebarCopyOutcome, duplicate_entries_batch, import_entries_batch};
+use super::{
+    CopyAction, SidebarCopyOutcome, delete_entries_batch, duplicate_entries_batch,
+    import_entries_batch,
+};
 
 fn entry_names(dir: &Path) -> Result<Vec<String>, Box<dyn Error>> {
     let mut names = fs::read_dir(dir)?
@@ -128,6 +131,35 @@ fn unreadable_second_file_keeps_the_first_copy_for_undo() -> Result<(), Box<dyn 
     undo_created(&imported.created, &root)?;
     assert_eq!(entry_names(&root)?, ["a.txt", "imports", "z.txt"]);
     assert_eq!(entry_names(&imports)?, Vec::<String>::new());
+    Ok(())
+}
+
+/// Its tab must close and the other entries must come back with Undo.
+#[cfg(unix)]
+#[test]
+fn a_deleted_file_without_a_snapshot_is_still_reported() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let locked = root.join("a.txt");
+    let readable = root.join("b.txt");
+    fs::write(&locked, "data")?;
+    fs::write(&readable, "data")?;
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000))?;
+    if fs::File::open(&locked).is_ok() {
+        // Running as root: permissions do not stop the snapshot.
+        return Ok(());
+    }
+
+    let outcome = delete_entries_batch(vec![locked.clone(), readable.clone()], &root);
+    assert!(outcome.error.is_none());
+    assert_eq!(outcome.deleted_paths, [locked, readable]);
+    assert_eq!(outcome.snapshots.len(), 1);
+    assert_eq!(entry_names(&root)?, Vec::<String>::new());
+    for snapshot in &outcome.snapshots {
+        creso_projects::restore_snapshot(snapshot, &root)?;
+    }
+    assert_eq!(entry_names(&root)?, ["b.txt"]);
     Ok(())
 }
 

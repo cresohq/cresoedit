@@ -30,20 +30,6 @@ fn sidebar_cursor_icons_are_embedded() -> gpui_kit::Result<()> {
     Ok(())
 }
 
-#[test]
-fn agent_provider_icons_are_embedded() -> gpui_kit::Result<()> {
-    for provider in creso_agents::ALL_PROVIDERS {
-        let path = format!("agents/{}.png", provider.as_str());
-        assert!(
-            CresoAssets
-                .load(&path)?
-                .is_some_and(|data| data.starts_with(b"\x89PNG\r\n\x1a\n")),
-            "missing PNG icon for {provider}"
-        );
-    }
-    Ok(())
-}
-
 /// Provider icons share one canvas and content box so dock/settings pills stay even.
 #[test]
 fn agent_provider_icons_share_uniform_frame() -> gpui_kit::Result<()> {
@@ -93,12 +79,13 @@ fn load_provider_icon(provider: creso_agents::ProviderId) -> gpui_kit::Result<im
             format!("missing PNG icon for {provider}"),
         )
     })?;
-    let image = image::load_from_memory(data.as_ref()).map_err(|error| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("invalid PNG for {provider}: {error}"),
-        )
-    })?;
+    let image = image::load_from_memory_with_format(data.as_ref(), image::ImageFormat::Png)
+        .map_err(|error| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid PNG for {provider}: {error}"),
+            )
+        })?;
     Ok(image.into_rgba8())
 }
 
@@ -149,36 +136,6 @@ fn agent_provider_marks_share_optical_size() -> gpui_kit::Result<()> {
     Ok(())
 }
 
-#[test]
-fn additional_control_icons_are_embedded() -> gpui_kit::Result<()> {
-    use gpui_kit::assets::IconName;
-
-    for icon in [
-        IconName::Clock,
-        IconName::KeyRound,
-        IconName::ListCollapse,
-        IconName::NotebookPen,
-        IconName::Package,
-        IconName::Pause,
-        IconName::Pencil,
-        IconName::Play,
-        IconName::Puzzle,
-        IconName::Trash,
-        IconName::Volume2,
-        IconName::VolumeX,
-        IconName::X,
-    ] {
-        let path = icon.path();
-        assert!(
-            CresoAssets
-                .load(path.as_ref())?
-                .is_some_and(|data| !data.is_empty()),
-            "missing control icon asset: {path}"
-        );
-    }
-    Ok(())
-}
-
 /// Every icon named in the UI sources must load, or it renders as an empty slot.
 #[test]
 #[expect(
@@ -201,24 +158,31 @@ fn every_icon_used_in_the_ui_is_embedded() -> Result<(), Box<dyn std::error::Err
     }
 
     let mut sources = Vec::new();
-    collect(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut sources,
-    )?;
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for entry in std::fs::read_dir(crates)? {
+        let entry = entry?;
+        // Also `creso-ui-agents` and the other UI crates: the app loads their icons from here.
+        if entry.file_name().to_string_lossy().starts_with("creso-ui") {
+            collect(&entry.path().join("src"), &mut sources)?;
+        }
+    }
+    // `LucideIcon` is the alias most files use.
+    let used: std::collections::HashSet<&str> = sources
+        .iter()
+        .flat_map(|source| {
+            ["LucideIcon::", "IconName::"]
+                .into_iter()
+                .flat_map(|prefix| source.split(prefix).skip(1))
+        })
+        .filter_map(|rest| {
+            rest.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+                .next()
+        })
+        .collect();
     let mut missing = Vec::new();
     for icon in IconName::ALL {
         let name = format!("{icon:?}");
-        let used = sources.iter().any(|source| {
-            ["LucideIcon::", "IconName::"].iter().any(|prefix| {
-                source
-                    .match_indices(&format!("{prefix}{name}"))
-                    .any(|(at, hit)| {
-                        !source[at + hit.len()..]
-                            .starts_with(|ch: char| ch.is_ascii_alphanumeric() || ch == '_')
-                    })
-            })
-        });
-        if used && CresoAssets.load(icon.path().as_ref())?.is_none() {
+        if used.contains(name.as_str()) && CresoAssets.load(icon.path().as_ref())?.is_none() {
             missing.push(name);
         }
     }

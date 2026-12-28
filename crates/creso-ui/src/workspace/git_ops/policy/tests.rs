@@ -1,14 +1,8 @@
 use super::{
-    GIT_FETCH_REFRESH_FOCUSED, GIT_FETCH_REFRESH_VISIBLE, GIT_FULL_FETCH_REFRESH,
-    GIT_HIDDEN_REFRESH, GIT_STATUS_REFRESH_FOCUSED, GIT_STATUS_REFRESH_VISIBLE,
-    GitAutoRefreshPolicy, git_auto_refresh_policy,
+    GIT_FETCH_REFRESH_FOCUSED, GIT_FETCH_REFRESH_VISIBLE, GIT_HIDDEN_REFRESH,
+    GIT_STATUS_REFRESH_FOCUSED, GIT_STATUS_REFRESH_VISIBLE, GitAutoRefreshPolicy,
+    git_auto_refresh_policy,
 };
-
-#[test]
-fn full_fetch_refresh_is_much_slower_than_upstream_fetch() {
-    assert!(GIT_FULL_FETCH_REFRESH > GIT_FETCH_REFRESH_FOCUSED);
-    assert!(GIT_FULL_FETCH_REFRESH >= std::time::Duration::from_mins(5));
-}
 
 #[test]
 fn auto_refresh_policy_prefers_fastest_cadence_when_git_is_focused() {

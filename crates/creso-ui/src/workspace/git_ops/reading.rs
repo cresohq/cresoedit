@@ -106,3 +106,6 @@ pub(in crate::workspace) fn apply_bound_profile(
             repo.set_local_identity(&profile.name, &profile.email)
         })
 }
+
+#[cfg(test)]
+mod tests;

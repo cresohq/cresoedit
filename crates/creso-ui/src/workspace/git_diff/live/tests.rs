@@ -45,15 +45,6 @@ fn diffs_decode_in_the_tab_encoding_or_a_detected_one() {
 }
 
 #[test]
-fn fingerprint_changes_when_patch_content_changes() {
-    let first = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
-    let same = live_diff_content_fingerprint("diff --git a/a b/a\n+one\n");
-    let second = live_diff_content_fingerprint("diff --git a/a b/a\n+two\n");
-    assert_eq!(first, same);
-    assert_ne!(first, second);
-}
-
-#[test]
 fn live_diff_keeps_view_on_transient_errors_and_identical_content() {
     let patch = String::from("diff --git a/a b/a\n+one\n");
     let fingerprint = live_diff_content_fingerprint(&patch);

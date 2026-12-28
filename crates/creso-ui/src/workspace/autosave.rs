@@ -510,22 +510,6 @@ mod tests {
     }
 
     #[test]
-    fn dirty_indicator_suppressed_when_autosave_covers_document() {
-        // Mirrors `show_dirty_indicator`: dirty && !(autosave && autosaveable).
-        let cases = [
-            (true, false, false, true, true),
-            (true, true, false, true, false),
-            (true, true, true, false, false),
-            (true, true, false, false, true),
-            (false, true, false, true, false),
-        ];
-        for (is_dirty, autosave, has_path, is_extension, expect_dot) in cases {
-            let covers = autosave && document_is_autosaveable(has_path, is_extension);
-            assert_eq!(is_dirty && !covers, expect_dot);
-        }
-    }
-
-    #[test]
     fn toggling_line_ending_marks_dirty_and_requires_save_or_backup() {
         let mut doc = Document::new_at_path(DocumentId::new(1), PathBuf::from("/tmp/sample.txt"));
         doc.sync_content("line1\nline2\n");
