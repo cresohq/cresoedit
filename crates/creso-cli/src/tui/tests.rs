@@ -135,6 +135,16 @@ fn permission_overlay_queues_and_renders_queued_badge() -> Result<(), Box<dyn st
     assert!(rendered.contains("+1 queued"));
     assert!(!rendered.contains("Second cmd"));
 
+    // Default selection is Deny, and keys are ignored during the grace window.
+    assert_eq!(app.prompt_cursor, 2);
+    assert_eq!(app.handle_key(key(KeyCode::Enter)), [] as [AppAction; 0]);
+
+    // After the grace window, Ctrl+Y is ignored and pressing '1' approves.
+    app.prompt_shown_at = None;
+    assert_eq!(
+        app.handle_key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::CONTROL)),
+        [] as [AppAction; 0]
+    );
     let actions = app.handle_key(key(KeyCode::Char('1')));
     assert_eq!(
         actions,
@@ -144,6 +154,108 @@ fn permission_overlay_queues_and_renders_queued_badge() -> Result<(), Box<dyn st
         }]
     );
     assert_eq!(app.prompts.waiting(), 0);
+    Ok(())
+}
+
+#[test]
+fn permission_overlay_preselects_deny_and_ignores_ctrl_combos_in_composer() {
+    let mut app = test_app();
+    app.composer = String::from("hello world");
+    app.cursor = app.composer.len();
+    let _ = app.handle_key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL));
+    assert_eq!(app.composer, "hello ");
+    let _ = app.handle_key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
+    assert_eq!(app.cursor, 0);
+    let _ = app.handle_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
+    assert_eq!(app.composer, "hello ");
+}
+
+#[test]
+fn transcript_scrolls_to_end_after_wrapping_long_lines() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = test_app();
+    app.handle_agent_event(&AgentEvent::TextDelta {
+        local_id: 1,
+        delta: "word ".repeat(80),
+    });
+    app.handle_agent_event(&AgentEvent::TextDelta {
+        local_id: 1,
+        delta: String::from("TAIL_MARKER_END"),
+    });
+
+    let backend = TestBackend::new(40, 12);
+    let mut terminal = Terminal::new(backend)?;
+    terminal.draw(|frame| render(frame, &app))?;
+    let rendered: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    assert!(rendered.contains("TAIL_MARKER_END"));
+    Ok(())
+}
+
+#[test]
+fn composer_grows_and_shows_tail_of_wrapped_input() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = test_app();
+    let long = format!("{} COMPOSER_END", "a".repeat(120));
+    app.cursor = long.len();
+    app.composer = long;
+
+    let backend = TestBackend::new(40, 16);
+    let mut terminal = Terminal::new(backend)?;
+    terminal.draw(|frame| render(frame, &app))?;
+    let rendered: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    assert!(rendered.contains("COMPOSER_END"), "rendered: {rendered}");
+    Ok(())
+}
+
+#[test]
+fn plan_overlay_shows_scroll_indicator_and_phases() -> Result<(), Box<dyn std::error::Error>> {
+    let mut app = test_app();
+    let body = (1..=20)
+        .map(|i| format!("Step {i}: do work"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    app.handle_agent_event(&AgentEvent::PlanRequested {
+        local_id: 1,
+        plan: AgentPlan {
+            request_id: String::from("plan-scroll"),
+            tool_call_id: String::from("tc-scroll"),
+            name: Some(String::from("Big Plan")),
+            overview: Some(String::from("Overview line")),
+            plan_markdown: body,
+            todos: Vec::new(),
+            phases: vec![creso_agents::PlanPhase {
+                name: String::from("Verification"),
+                todos: vec![creso_agents::PlanTodo {
+                    id: String::from("t1"),
+                    content: String::from("Run tests"),
+                    status: creso_agents::PlanTodoStatus::Pending,
+                }],
+            }],
+            decision: PlanDecision::Pending,
+        },
+    });
+    let backend = TestBackend::new(70, 16);
+    let mut terminal = Terminal::new(backend)?;
+    terminal.draw(|frame| render(frame, &app))?;
+    let rendered: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(ratatui::buffer::Cell::symbol)
+        .collect();
+    assert!(rendered.contains("Big Plan"));
+    assert!(rendered.contains("more (PgUp/PgDn)"));
     Ok(())
 }
 
@@ -163,6 +275,7 @@ fn plan_overlay_accept_triggers_continue_when_idle() {
             decision: PlanDecision::Pending,
         },
     });
+    app.prompt_shown_at = None;
     let actions = app.handle_key(key(KeyCode::Char('y')));
     assert_eq!(actions.len(), 2);
     assert!(matches!(

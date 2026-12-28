@@ -13,6 +13,10 @@ use crate::permissions::{deny_option_id, parse_permission_choice, reply_option_i
 use crate::prompts::{PendingPrompt, PromptQueue};
 use crate::sanitize::{sanitize_line, sanitize_multiline};
 
+/// Grace period after a prompt appears during which approval/deny keys are ignored so typing
+/// cannot approve a command by accident.
+pub(crate) const PROMPT_GUARD_DURATION: Duration = Duration::from_millis(350);
+
 /// Built-in slash commands shown in the composer autocomplete popup.
 pub(crate) const SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/cancel", "Cancel the active turn and deny open prompts"),
@@ -84,6 +88,8 @@ pub(crate) struct TuiApp {
     tool_index: HashMap<String, usize>,
     pub(crate) prompts: PromptQueue,
     pub(crate) prompt_cursor: usize,
+    pub(crate) prompt_scroll: usize,
+    pub(crate) prompt_shown_at: Option<Instant>,
     pub(crate) composer: String,
     pub(crate) cursor: usize,
     history: Vec<String>,
@@ -111,6 +117,8 @@ impl TuiApp {
             tool_index: HashMap::new(),
             prompts: PromptQueue::default(),
             prompt_cursor: 0,
+            prompt_scroll: 0,
+            prompt_shown_at: None,
             composer: String::new(),
             cursor: 0,
             history: Vec::new(),
@@ -195,14 +203,14 @@ impl TuiApp {
                     .prompts
                     .enqueue(PendingPrompt::Permission(request.clone()));
                 if was_empty {
-                    self.prompt_cursor = 0;
+                    self.focus_front_prompt();
                 }
             }
             AgentEvent::PlanRequested { plan, .. } => {
                 let was_empty = self.prompts.front().is_none();
                 let _ = self.prompts.enqueue(PendingPrompt::Plan(plan.clone()));
                 if was_empty {
-                    self.prompt_cursor = 0;
+                    self.focus_front_prompt();
                 }
             }
             AgentEvent::TurnCompleted { stop_reason, .. } => {
@@ -291,7 +299,36 @@ impl TuiApp {
                     self.scroll_from_bottom = 0;
                     return Vec::new();
                 }
-                _ => {}
+                KeyCode::Char('a') if self.prompts.front().is_none() => {
+                    self.cursor = 0;
+                    return Vec::new();
+                }
+                KeyCode::Char('e') if self.prompts.front().is_none() => {
+                    self.cursor = self.composer.len();
+                    return Vec::new();
+                }
+                KeyCode::Char('w') if self.prompts.front().is_none() => {
+                    self.delete_prev_word();
+                    return Vec::new();
+                }
+                _ => {
+                    // Never let unhandled Ctrl+key combos type literal characters or approve prompts.
+                    return Vec::new();
+                }
+            }
+        }
+
+        if self.prompts.front().is_some() {
+            match key.code {
+                KeyCode::PageUp => {
+                    self.prompt_scroll = self.prompt_scroll.saturating_sub(5);
+                    return Vec::new();
+                }
+                KeyCode::PageDown => {
+                    self.prompt_scroll = self.prompt_scroll.saturating_add(5);
+                    return Vec::new();
+                }
+                _ => return self.handle_prompt_key(key),
             }
         }
 
@@ -307,14 +344,45 @@ impl TuiApp {
             _ => {}
         }
 
-        if self.prompts.front().is_some() {
-            return self.handle_prompt_key(key);
-        }
-
         self.handle_composer_key(key)
     }
 
+    fn focus_front_prompt(&mut self) {
+        self.prompt_scroll = 0;
+        self.prompt_shown_at = Some(Instant::now());
+        self.prompt_cursor = match self.prompts.front() {
+            // Default selection is always Deny (the row right after the provider options).
+            Some(PendingPrompt::Permission(req)) => req.options.len(),
+            _ => 0,
+        };
+    }
+
+    fn prompt_guard_active(&self) -> bool {
+        self.prompt_shown_at
+            .is_some_and(|shown| shown.elapsed() < PROMPT_GUARD_DURATION)
+    }
+
+    fn delete_prev_word(&mut self) {
+        if self.cursor == 0 {
+            return;
+        }
+        let head = self.composer.get(..self.cursor).unwrap_or("");
+        let trimmed_len = head.trim_end().len();
+        let word_start = head
+            .get(..trimmed_len)
+            .and_then(|s| s.rfind(char::is_whitespace).map(|idx| idx + 1))
+            .unwrap_or(0);
+        self.composer.replace_range(word_start..self.cursor, "");
+        self.cursor = word_start;
+        self.slash_selected = 0;
+    }
+
     fn handle_prompt_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
+        if key.modifiers.contains(KeyModifiers::CONTROL)
+            || key.modifiers.contains(KeyModifiers::ALT)
+        {
+            return Vec::new();
+        }
         let Some(front) = self.prompts.front().cloned() else {
             return Vec::new();
         };
@@ -337,12 +405,20 @@ impl TuiApp {
                 }
                 Vec::new()
             }
-            KeyCode::Esc | KeyCode::Char('n' | 'N') => self.answer_permission_deny(req),
+            KeyCode::Esc | KeyCode::Char('n' | 'N') => {
+                if self.prompt_guard_active() {
+                    return Vec::new();
+                }
+                self.answer_permission_deny(req)
+            }
             KeyCode::Char('y' | 'Y') => {
+                if self.prompt_guard_active() {
+                    return Vec::new();
+                }
                 if let Some(reply) = parse_permission_choice("y", &req.options) {
                     let option_id = reply_option_id(reply, &req.options);
                     self.prompts.pop();
-                    self.prompt_cursor = 0;
+                    self.focus_front_prompt();
                     vec![AppAction::RespondPermission {
                         request_id: req.request_id.clone(),
                         option_id,
@@ -352,11 +428,14 @@ impl TuiApp {
                 }
             }
             KeyCode::Char(ch) if ch.is_ascii_digit() => {
+                if self.prompt_guard_active() {
+                    return Vec::new();
+                }
                 let s = ch.to_string();
                 if let Some(reply) = parse_permission_choice(&s, &req.options) {
                     let option_id = reply_option_id(reply, &req.options);
                     self.prompts.pop();
-                    self.prompt_cursor = 0;
+                    self.focus_front_prompt();
                     vec![AppAction::RespondPermission {
                         request_id: req.request_id.clone(),
                         option_id,
@@ -366,10 +445,13 @@ impl TuiApp {
                 }
             }
             KeyCode::Enter => {
+                if self.prompt_guard_active() {
+                    return Vec::new();
+                }
                 if let Some(option) = req.options.get(self.prompt_cursor) {
                     let option_id = option.option_id.clone();
                     self.prompts.pop();
-                    self.prompt_cursor = 0;
+                    self.focus_front_prompt();
                     vec![AppAction::RespondPermission {
                         request_id: req.request_id.clone(),
                         option_id,
@@ -385,7 +467,7 @@ impl TuiApp {
     fn answer_permission_deny(&mut self, req: &PermissionRequest) -> Vec<AppAction> {
         let option_id = deny_option_id(&req.options);
         self.prompts.pop();
-        self.prompt_cursor = 0;
+        self.focus_front_prompt();
         let _ = PermissionOptionKind::RejectOnce;
         vec![AppAction::RespondPermission {
             request_id: req.request_id.clone(),
@@ -394,6 +476,9 @@ impl TuiApp {
     }
 
     fn handle_plan_key(&mut self, key: KeyEvent, plan: &AgentPlan) -> Vec<AppAction> {
+        if self.prompt_guard_active() {
+            return Vec::new();
+        }
         match key.code {
             KeyCode::Char('y' | 'Y') => self.answer_plan(plan, true),
             KeyCode::Esc | KeyCode::Char('n' | 'N') | KeyCode::Enter => {
@@ -405,7 +490,7 @@ impl TuiApp {
 
     fn answer_plan(&mut self, plan: &AgentPlan, accepted: bool) -> Vec<AppAction> {
         self.prompts.pop();
-        self.prompt_cursor = 0;
+        self.focus_front_prompt();
         let mut actions = vec![AppAction::RespondPlan {
             request_id: plan.request_id.clone(),
             accepted,
@@ -495,7 +580,10 @@ impl TuiApp {
                 Vec::new()
             }
             KeyCode::Enter => self.submit_composer(),
-            KeyCode::Char(ch) => {
+            KeyCode::Char(ch)
+                if !key.modifiers.contains(KeyModifiers::CONTROL)
+                    && !key.modifiers.contains(KeyModifiers::ALT) =>
+            {
                 self.composer.insert(self.cursor, ch);
                 self.cursor += ch.len_utf8();
                 self.slash_selected = 0;

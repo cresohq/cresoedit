@@ -1,4 +1,4 @@
-//! High-contrast, Claude-Code-inspired `ratatui` renderer with a Creso teal-blue palette.
+//! Accessible, Claude-Code-inspired `ratatui` renderer with Creso branding.
 
 use creso_agents::{AgentPlan, PermissionOptionKind, PermissionRequest, ToolCallStatus};
 use ratatui::Frame;
@@ -13,21 +13,21 @@ use crate::sanitize::{escape_multiline, sanitize_line};
 
 const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-// High-contrast palette tuned for dark terminals (distinct from Claude Code's orange).
-const ACCENT: Color = Color::Rgb(92, 210, 200); // crisp teal
-const TEXT_PRIMARY: Color = Color::Rgb(236, 240, 248); // near-white
-const TEXT_SECONDARY: Color = Color::Rgb(186, 194, 210); // light slate
-const TEXT_MUTED: Color = Color::Rgb(136, 146, 166); // readable muted gray
-const RULE_COLOR: Color = Color::Rgb(74, 82, 98); // subtle horizontal hairline
-const STATUS_OK: Color = Color::Rgb(112, 214, 152);
-const STATUS_WARN: Color = Color::Rgb(242, 188, 92);
-const STATUS_ERR: Color = Color::Rgb(244, 114, 128);
+// Uses terminal default foreground for body text so both dark and light terminals stay readable.
+const ACCENT: Color = Color::Rgb(92, 210, 200);
+const TEXT_PRIMARY: Color = Color::Reset;
+const TEXT_SECONDARY: Color = Color::Rgb(150, 158, 174);
+const TEXT_MUTED: Color = Color::Rgb(124, 134, 152);
+const RULE_COLOR: Color = Color::Rgb(84, 92, 108);
+const STATUS_OK: Color = Color::Rgb(76, 178, 118);
+const STATUS_WARN: Color = Color::Rgb(220, 162, 62);
+const STATUS_ERR: Color = Color::Rgb(224, 88, 104);
 
 /// Draws the entire TUI frame.
 pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
     let area = frame.area();
     let slash = app.matching_slash_commands();
-    let bottom_height = bottom_slot_height(app, area.height);
+    let bottom_height = bottom_slot_height(app, area.width, area.height);
     let popup_height = if slash.is_empty() {
         0
     } else {
@@ -68,6 +68,7 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
             bottom_area,
             prompt,
             app.prompt_cursor,
+            app.prompt_scroll,
             app.prompts.waiting(),
         );
     } else {
@@ -76,27 +77,24 @@ pub(crate) fn render(frame: &mut Frame<'_>, app: &TuiApp) {
     render_footer(frame, footer_area, app);
 }
 
-fn bottom_slot_height(app: &TuiApp, total_height: u16) -> u16 {
+fn bottom_slot_height(app: &TuiApp, total_width: u16, total_height: u16) -> u16 {
     let max_bottom = total_height.saturating_sub(6).max(5);
     app.prompts.front().map_or_else(
         || {
-            let composer_lines = app.composer.split('\n').count().clamp(1, 6);
-            // top hairline + input lines + bottom hairline
-            u16::try_from(composer_lines + 2).unwrap_or(3)
+            let content_width = usize::from(total_width.saturating_sub(2)).max(1);
+            let wrapped_rows = wrapped_line_count(&app.composer, content_width).clamp(1, 6);
+            u16::try_from(wrapped_rows + 2).unwrap_or(3)
         },
         |prompt| {
-            let desired = match prompt {
-                PendingPrompt::Permission(req) => {
-                    let lines = 6 + req.options.len() + usize::from(req.command.is_some()) * 2;
-                    u16::try_from(lines).unwrap_or(14)
-                }
-                PendingPrompt::Plan(plan) => {
-                    let body_lines = plan.plan_markdown.lines().count().min(14);
-                    let todo_lines = plan.todos.len().min(8);
-                    u16::try_from(5 + body_lines + todo_lines).unwrap_or(18)
-                }
+            let inner_width = total_width.saturating_sub(2).max(1);
+            let lines = match prompt {
+                PendingPrompt::Permission(req) => build_permission_lines(req, 0),
+                PendingPrompt::Plan(plan) => build_plan_lines(plan),
             };
-            desired.clamp(7, max_bottom)
+            let wrapped = lines_wrapped_count(&lines, inner_width);
+            u16::try_from(wrapped.saturating_add(2))
+                .unwrap_or(18)
+                .clamp(7, max_bottom)
         },
     )
 }
@@ -146,23 +144,20 @@ fn welcome_lines(app: &TuiApp) -> Vec<Line<'static>> {
 
 fn render_transcript(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let mut lines: Vec<Line<'_>> = welcome_lines(app);
-
     for item in &app.items {
         append_item_lines(&mut lines, item, app.show_thinking, app.spinner_tick);
     }
 
-    let text = Text::from(lines);
-    let total_lines = text.lines.len();
+    // Count wrapped lines so the newest output stays visible when long lines wrap.
+    let total_lines = lines_wrapped_count(&lines, area.width.max(1));
+    let paragraph = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false });
     let visible = usize::from(area.height);
     let max_scroll = total_lines.saturating_sub(visible);
     let from_bottom = app.scroll_from_bottom.min(max_scroll);
     let top = max_scroll.saturating_sub(from_bottom);
     let scroll_y = u16::try_from(top).unwrap_or(u16::MAX);
 
-    let paragraph = Paragraph::new(text)
-        .wrap(Wrap { trim: false })
-        .scroll((scroll_y, 0));
-    frame.render_widget(paragraph, area);
+    frame.render_widget(paragraph.scroll((scroll_y, 0)), area);
 }
 
 fn append_item_lines<'a>(
@@ -194,13 +189,8 @@ fn append_item_lines<'a>(
             lines.push(Line::from(""));
             for (idx, line) in text.split('\n').enumerate() {
                 let prefix = if idx == 0 { "● " } else { "  " };
-                let prefix_style = if idx == 0 {
-                    Style::default().fg(TEXT_PRIMARY)
-                } else {
-                    Style::default()
-                };
                 lines.push(Line::from(vec![
-                    Span::styled(prefix, prefix_style),
+                    Span::styled(prefix, Style::default().fg(TEXT_PRIMARY)),
                     Span::styled(line.to_owned(), Style::default().fg(TEXT_PRIMARY)),
                 ]));
             }
@@ -320,8 +310,7 @@ fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     );
 
     let right_text = format!("{dot} {status}  ·  /help ");
-    let right_len = right_text.chars().count();
-    let pad = usize::from(area.width).saturating_sub(right_len);
+    let pad = usize::from(area.width).saturating_sub(right_text.chars().count());
     let line = Line::from(vec![
         Span::raw(" ".repeat(pad)),
         Span::styled(format!("{dot} "), Style::default().fg(dot_color)),
@@ -332,8 +321,7 @@ fn render_meta_bar(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 }
 
 fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let width = usize::from(area.width);
-    let rule = "─".repeat(width);
+    let rule = "─".repeat(usize::from(area.width));
     let rule_color = if app.is_working() {
         STATUS_WARN
     } else {
@@ -350,7 +338,6 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             top,
         );
     }
-
     if area.height >= 3 {
         let bottom = Rect::new(area.x, area.y + area.height - 1, area.width, 1);
         frame.render_widget(
@@ -369,45 +356,56 @@ fn render_composer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         area.width,
         inner_height,
     );
-
-    let prompt_prefix = Span::styled(
-        "❯ ",
-        Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+    let content_width = usize::from(inner.width.saturating_sub(2)).max(1);
+    let prefix_width = inner.width.min(2);
+    let prefix_area = Rect::new(inner.x, inner.y, prefix_width, inner.height);
+    let text_area = Rect::new(
+        inner.x.saturating_add(prefix_width),
+        inner.y,
+        inner.width.saturating_sub(prefix_width),
+        inner.height,
     );
+
+    let (row, col) = wrapped_cursor_row_col(&app.composer, app.cursor, content_width);
+    let visible_rows = usize::from(inner.height);
+    let scroll_y = u16::try_from(row.saturating_add(1).saturating_sub(visible_rows)).unwrap_or(0);
+
+    if scroll_y == 0 && prefix_area.height > 0 {
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "❯ ",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            ))),
+            prefix_area,
+        );
+    }
+
     let paragraph = if app.composer.is_empty() {
-        Paragraph::new(Line::from(vec![
-            prompt_prefix,
-            Span::styled(
-                "Ask anything…  (Shift+Enter for newline)",
-                Style::default().fg(TEXT_MUTED),
-            ),
-        ]))
+        Paragraph::new(Line::from(Span::styled(
+            "Ask anything…  (Alt+Enter or Shift+Enter for newline)",
+            Style::default().fg(TEXT_MUTED),
+        )))
     } else {
-        let mut text_lines = Vec::new();
-        for (idx, part) in app.composer.split('\n').enumerate() {
-            let pfx = if idx == 0 {
-                Span::styled(
-                    "❯ ",
-                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-                )
-            } else {
-                Span::raw("  ")
-            };
-            text_lines.push(Line::from(vec![
-                pfx,
-                Span::styled(part, Style::default().fg(TEXT_PRIMARY)),
-            ]));
-        }
+        let text_lines: Vec<Line<'_>> = app
+            .composer
+            .split('\n')
+            .map(|part| Line::from(Span::styled(part, Style::default().fg(TEXT_PRIMARY))))
+            .collect();
         Paragraph::new(text_lines).wrap(Wrap { trim: false })
     };
-    frame.render_widget(paragraph, inner);
+
+    if text_area.width > 0 && text_area.height > 0 {
+        frame.render_widget(paragraph.scroll((scroll_y, 0)), text_area);
+    }
 
     if inner.width > 2 && inner.height > 0 {
-        let (row, col) = cursor_row_col(&app.composer, app.cursor);
-        let cx = inner.x.saturating_add(2 + u16::try_from(col).unwrap_or(0));
-        let cy = inner.y.saturating_add(u16::try_from(row).unwrap_or(0));
-        if cy < inner.y + inner.height {
-            frame.set_cursor_position((cx.min(inner.x + inner.width - 1), cy));
+        let visible_row = row.saturating_sub(usize::from(scroll_y));
+        let cx = text_area.x.saturating_add(u16::try_from(col).unwrap_or(0));
+        let cy = text_area
+            .y
+            .saturating_add(u16::try_from(visible_row).unwrap_or(0));
+        if cy < text_area.y + text_area.height {
+            frame.set_cursor_position((cx.min(text_area.x + text_area.width - 1), cy));
         }
     }
 }
@@ -417,30 +415,36 @@ fn render_approval_overlay(
     area: Rect,
     prompt: &PendingPrompt,
     cursor: usize,
+    scroll: usize,
     queued: usize,
 ) {
     match prompt {
         PendingPrompt::Permission(req) => {
-            render_permission_overlay(frame, area, req, cursor, queued);
+            render_permission_overlay(frame, area, req, cursor, scroll, queued);
         }
-        PendingPrompt::Plan(plan) => render_plan_overlay(frame, area, plan, queued),
+        PendingPrompt::Plan(plan) => render_plan_overlay(frame, area, plan, scroll, queued),
     }
 }
 
-fn render_permission_overlay(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    req: &PermissionRequest,
-    cursor: usize,
-    queued: usize,
-) {
-    let mut lines: Vec<Line<'_>> = Vec::new();
-    lines.push(Line::from(Span::styled(
+fn build_permission_lines(req: &PermissionRequest, cursor: usize) -> Vec<Line<'static>> {
+    let mut lines: Vec<Line<'static>> = vec![Line::from(Span::styled(
         sanitize_line(&req.title),
         Style::default()
             .fg(STATUS_WARN)
             .add_modifier(Modifier::BOLD),
-    )));
+    ))];
+    if let Some(tool) = req.tool_name.as_deref().filter(|s| !s.is_empty()) {
+        lines.push(Line::from(vec![
+            Span::styled("tool: ", Style::default().fg(TEXT_MUTED)),
+            Span::styled(sanitize_line(tool), Style::default().fg(TEXT_SECONDARY)),
+        ]));
+    }
+    if let Some(server) = req.mcp_server.as_deref().filter(|s| !s.is_empty()) {
+        lines.push(Line::from(vec![
+            Span::styled("mcp server: ", Style::default().fg(TEXT_MUTED)),
+            Span::styled(sanitize_line(server), Style::default().fg(TEXT_SECONDARY)),
+        ]));
+    }
     if let Some(cmd) = req.command.as_deref().filter(|s| !s.is_empty()) {
         lines.push(Line::from(vec![
             Span::styled("cmd: ", Style::default().fg(TEXT_MUTED)),
@@ -463,10 +467,12 @@ fn render_permission_overlay(
         )));
     }
     if !req.detail.trim().is_empty() {
-        lines.push(Line::from(Span::styled(
-            format!("| {}", escape_multiline(req.detail.trim())),
-            Style::default().fg(TEXT_SECONDARY),
-        )));
+        for detail_line in escape_multiline(req.detail.trim()).lines() {
+            lines.push(Line::from(Span::styled(
+                format!("| {detail_line}"),
+                Style::default().fg(TEXT_SECONDARY),
+            )));
+        }
     }
     for (idx, opt) in req.options.iter().enumerate() {
         let selected = idx == cursor;
@@ -495,39 +501,17 @@ fn render_permission_overlay(
             Style::default().fg(TEXT_MUTED)
         },
     )));
-
-    let title = if queued > 0 {
-        format!(" Approval Required (+{queued} queued) · ↑/↓ Enter · n/Esc deny ")
-    } else {
-        String::from(" Approval Required · ↑/↓ Enter · n/Esc deny ")
-    };
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(STATUS_WARN))
-        .title(Span::styled(
-            title,
-            Style::default()
-                .fg(STATUS_WARN)
-                .add_modifier(Modifier::BOLD),
-        ));
-    frame.render_widget(Clear, area);
-    frame.render_widget(
-        Paragraph::new(lines)
-            .block(block)
-            .wrap(Wrap { trim: false }),
-        area,
-    );
+    lines
 }
 
-fn render_plan_overlay(frame: &mut Frame<'_>, area: Rect, plan: &AgentPlan, queued: usize) {
+fn build_plan_lines(plan: &AgentPlan) -> Vec<Line<'static>> {
     let title = plan
         .name
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map_or_else(|| String::from("Plan"), sanitize_line);
-    let mut lines: Vec<Line<'_>> = vec![Line::from(Span::styled(
+    let mut lines: Vec<Line<'static>> = vec![Line::from(Span::styled(
         title,
         Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
     ))];
@@ -537,48 +521,121 @@ fn render_plan_overlay(frame: &mut Frame<'_>, area: Rect, plan: &AgentPlan, queu
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        lines.push(Line::from(Span::styled(
-            escape_multiline(overview),
-            Style::default().fg(TEXT_SECONDARY),
-        )));
+        for ov_line in escape_multiline(overview).lines() {
+            lines.push(Line::from(Span::styled(
+                ov_line.to_owned(),
+                Style::default().fg(TEXT_SECONDARY),
+            )));
+        }
     }
-    for line in escape_multiline(plan.plan_markdown.trim()).lines().take(12) {
+    for line in escape_multiline(plan.plan_markdown.trim()).lines() {
         lines.push(Line::from(Span::styled(
             line.to_owned(),
             Style::default().fg(TEXT_PRIMARY),
         )));
     }
-    for todo in plan.todos.iter().take(6) {
-        lines.push(Line::from(Span::styled(
-            format!(
-                "- [{}] {}",
-                todo.status.display_name(),
-                sanitize_line(&todo.content)
-            ),
-            Style::default().fg(TEXT_MUTED),
-        )));
-    }
-
-    let header_title = if queued > 0 {
-        format!(" Plan Approval (+{queued} queued) · y accept · n/Esc reject ")
+    if plan.phases.is_empty() {
+        for todo in &plan.todos {
+            lines.push(Line::from(Span::styled(
+                format!(
+                    "- [{}] {}",
+                    todo.status.display_name(),
+                    sanitize_line(&todo.content)
+                ),
+                Style::default().fg(TEXT_MUTED),
+            )));
+        }
     } else {
-        String::from(" Plan Approval · y accept · n/Esc reject ")
+        for phase in &plan.phases {
+            lines.push(Line::from(Span::styled(
+                format!("Phase: {}", sanitize_line(&phase.name)),
+                Style::default()
+                    .fg(TEXT_SECONDARY)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            for todo in &phase.todos {
+                lines.push(Line::from(Span::styled(
+                    format!(
+                        "  - [{}] {}",
+                        todo.status.display_name(),
+                        sanitize_line(&todo.content)
+                    ),
+                    Style::default().fg(TEXT_MUTED),
+                )));
+            }
+        }
+    }
+    lines
+}
+
+fn render_scrollable_card(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    lines: Vec<Line<'static>>,
+    scroll: usize,
+    border_color: Color,
+    base_title: &str,
+) {
+    let inner_width = area.width.saturating_sub(2).max(1);
+    let inner_height = usize::from(area.height.saturating_sub(2));
+    let total = lines_wrapped_count(&lines, inner_width);
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let max_scroll = total.saturating_sub(inner_height);
+    let clamped = scroll.min(max_scroll);
+    let hidden_below = max_scroll.saturating_sub(clamped);
+    let title = if hidden_below > 0 {
+        format!("{base_title} · ↓ {hidden_below} more (PgUp/PgDn) ")
+    } else if clamped > 0 {
+        format!("{base_title} · PgUp/PgDn ")
+    } else {
+        format!("{base_title} ")
     };
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
+        .border_style(Style::default().fg(border_color))
         .title(Span::styled(
-            header_title,
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            title,
+            Style::default()
+                .fg(border_color)
+                .add_modifier(Modifier::BOLD),
         ));
+    let scroll_y = u16::try_from(clamped).unwrap_or(u16::MAX);
     frame.render_widget(Clear, area);
-    frame.render_widget(
-        Paragraph::new(lines)
-            .block(block)
-            .wrap(Wrap { trim: false }),
-        area,
-    );
+    frame.render_widget(paragraph.block(block).scroll((scroll_y, 0)), area);
+}
+
+fn render_permission_overlay(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    req: &PermissionRequest,
+    cursor: usize,
+    scroll: usize,
+    queued: usize,
+) {
+    let lines = build_permission_lines(req, cursor);
+    let title = if queued > 0 {
+        format!(" Approval Required (+{queued} queued) · ↑/↓ Enter · n/Esc deny")
+    } else {
+        String::from(" Approval Required · ↑/↓ Enter · n/Esc deny")
+    };
+    render_scrollable_card(frame, area, lines, scroll, STATUS_WARN, &title);
+}
+
+fn render_plan_overlay(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    plan: &AgentPlan,
+    scroll: usize,
+    queued: usize,
+) {
+    let lines = build_plan_lines(plan);
+    let title = if queued > 0 {
+        format!(" Plan Approval (+{queued} queued) · y accept · n/Esc reject")
+    } else {
+        String::from(" Plan Approval · y accept · n/Esc reject")
+    };
+    render_scrollable_card(frame, area, lines, scroll, ACCENT, &title);
 }
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -613,12 +670,47 @@ fn shorten_home(path: &str) -> String {
     path.to_owned()
 }
 
-fn cursor_row_col(text: &str, cursor: usize) -> (usize, usize) {
+fn lines_wrapped_count(lines: &[Line<'_>], width: u16) -> usize {
+    let w = usize::from(width.max(1));
+    lines
+        .iter()
+        .map(|line| {
+            let text: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
+            let mut rows = 1_usize;
+            let mut col = 0_usize;
+            for word in text.split_inclusive(' ') {
+                let len = word.chars().count();
+                if col > 0 && col + len > w {
+                    rows = rows.saturating_add(1);
+                    col = 0;
+                }
+                if len > w {
+                    rows = rows.saturating_add((col + len - 1) / w);
+                    col = (col + len) % w;
+                } else {
+                    col = col.saturating_add(len);
+                }
+            }
+            rows
+        })
+        .sum()
+}
+
+fn wrapped_line_count(text: &str, width: usize) -> usize {
+    let w = width.max(1);
+    text.split('\n')
+        .map(|part| part.chars().count().div_ceil(w).max(1))
+        .sum()
+}
+
+fn wrapped_cursor_row_col(text: &str, cursor: usize, width: usize) -> (usize, usize) {
+    let w = width.max(1);
     let slice = text.get(..cursor).unwrap_or(text);
-    let row = slice.chars().filter(|&c| c == '\n').count();
-    let col = slice
-        .rsplit('\n')
-        .next()
-        .map_or(0, |line| line.chars().count());
-    (row, col)
+    let mut row = 0_usize;
+    let parts: Vec<&str> = slice.split('\n').collect();
+    for part in parts.iter().take(parts.len().saturating_sub(1)) {
+        row = row.saturating_add(part.chars().count().div_ceil(w).max(1));
+    }
+    let last_len = parts.last().map_or(0, |part| part.chars().count());
+    (row.saturating_add(last_len / w), last_len % w)
 }
