@@ -86,6 +86,7 @@ creso --provider claude     # start a chat
 | `--model <id>` | Model for this chat |
 | `--plain` | Use plain-text output instead of the interactive terminal UI |
 | `--dangerously-skip-permissions` | Auto-approve unique allow-once permission requests for this run only (prints a warning and logs every approval; plans and unrecognized requests still ask) |
+| `--delegate` | Let the agent hand subtasks to other agents (terminal UI only, see [Subagents](#subagents)) |
 | `--help`, `--version` | Show the help or the version |
 
 In an interactive terminal, `creso` opens a full-screen TUI with a scrollable transcript, multi-line composer (`Alt+Enter` or `Shift+Enter` for a newline, `Enter` to send), `/` command autocomplete, and scrollable approval overlays where **Deny** is preselected by default. Pass `--plain` (or pipe stdin/stdout) to use plain-text mode. `/provider [id]`, `/profile [name]`, and `/model [id]` switch agents, accounts, or models in place (the current session stays until the new one is connected and a running answer has ended; the next message hands over the chat history). `/usage` displays reported tokens and quota windows. `/cancel` (or `Esc` while working) stops the current answer and denies every open request. `/quit`, `/exit`, `Ctrl+C`, or `Ctrl+D` end the chat and the agent.
@@ -98,6 +99,15 @@ Passing `--dangerously-skip-permissions` opts in for that single run only: `cres
 
 If several requests arrive at once, they wait in line and are asked one after the other. Commands are shown complete: control and invisible characters appear as text such as `\x1b`, so nothing in a command stays hidden.
 
+## Subagents
+
+With `creso --delegate`, the agent of the chat can hand subtasks to other agents. It uses the same settings as the app: only the agents allowed under **Settings → Delegation** are started, with the parallel and time limits set there.
+
+- `/agents` lists the subagents of the chat. `/delegate off` stops the agent from starting more, `/delegate on` allows it again. Turning it on needs a chat started with `--delegate`.
+- When a subagent needs permission, the question appears in your chat and names the subagent. With `--dangerously-skip-permissions`, requests of read-only subagents still ask.
+- When background subagents finish, the agent continues on its own to look at their results, if **Wake the chat when a background subagent finishes** is on.
+- `/cancel` or `Esc` stops the running answer together with all subagents.
+
 ## Settings
 
 `creso` reads the accounts and provider settings of the CresoEdit app and never changes them. Your global `AGENTS.md` applies too.
@@ -105,6 +115,6 @@ If several requests arrive at once, they wait in line and are asked one after th
 ## Still missing
 
 - Chats are not saved: you cannot continue one later, and they do not appear in the app.
-- You cannot switch the agent or account within a chat, and there is no fallback at a usage limit.
+- At a usage limit, `creso` offers to switch the agent but never does it on its own.
 - The [Remote Companion](remote-companion.md) cannot be started from `creso`.
 - There is no `creso` for Windows and no `.deb` or pacman package.

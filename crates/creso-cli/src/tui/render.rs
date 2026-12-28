@@ -522,6 +522,13 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     } else {
         ("▸ ask mode ", STATUS_WARN, "(every tool asks)")
     };
+    let agents_note = if app.active_subagents > 0 {
+        format!("  ·  agents: {}", app.active_subagents)
+    } else if app.delegation_enabled {
+        String::from("  ·  delegate: on")
+    } else {
+        String::new()
+    };
     let line = Line::from(vec![
         Span::styled(
             mode_label,
@@ -529,7 +536,7 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         ),
         Span::styled(
             format!(
-                "{mode_hint}  ·  Ctrl+T thinking: {thinking_state}  ·  Esc cancel  ·  Ctrl+C quit"
+                "{mode_hint}{agents_note}  ·  Ctrl+T thinking: {thinking_state}  ·  Esc cancel  ·  Ctrl+C quit"
             ),
             Style::default().fg(TEXT_MUTED),
         ),

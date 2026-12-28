@@ -26,6 +26,8 @@ pub(crate) const SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/profile", "Switch account profile"),
     ("/model", "Switch model for this chat"),
     ("/usage", "Show tokens and quota windows"),
+    ("/delegate", "Toggle subagent delegation (on/off)"),
+    ("/agents", "Show running and completed subagents"),
     ("/cancel", "Cancel the active turn and deny open prompts"),
     ("/clear", "Clear the transcript view"),
     ("/thinking", "Toggle thinking block visibility (Ctrl+T)"),
@@ -80,6 +82,10 @@ pub(crate) enum AppAction {
     SwitchProfile(String),
     /// Switch the active model live via `set_config_option`.
     SwitchModel(String),
+    /// Toggle cross-provider subagent delegation for this chat.
+    SetDelegation(bool),
+    /// Print the current delegated subagent summary (`/agents`).
+    ShowAgents,
     /// Exit the TUI cleanly and shut down the agent.
     Quit,
 }
@@ -125,6 +131,8 @@ pub(crate) struct TuiApp {
     pub(crate) usage: Option<UsageSnapshot>,
     pub(crate) usage_limit_notice: Option<String>,
     pub(crate) history: HistoryTracker,
+    pub(crate) delegation_enabled: bool,
+    pub(crate) active_subagents: usize,
     last_assistant_buf: String,
 }
 
@@ -157,6 +165,8 @@ impl TuiApp {
             usage: None,
             usage_limit_notice: None,
             history: HistoryTracker::default(),
+            delegation_enabled: false,
+            active_subagents: 0,
             last_assistant_buf: String::new(),
         }
     }
@@ -312,7 +322,10 @@ impl TuiApp {
         actions
     }
 
-    fn handle_permission_requested(&mut self, request: &PermissionRequest) -> Vec<AppAction> {
+    pub(super) fn handle_permission_requested(
+        &mut self,
+        request: &PermissionRequest,
+    ) -> Vec<AppAction> {
         if self.skip_permissions
             && let Some(option_id) = auto_approve_option_id(request)
         {
@@ -323,6 +336,12 @@ impl TuiApp {
                 option_id,
             }];
         }
+        self.queue_permission(request);
+        Vec::new()
+    }
+
+    /// Asks the user about `request`, after the prompts that wait already.
+    pub(super) fn queue_permission(&mut self, request: &PermissionRequest) {
         let was_empty = self.prompts.front().is_none();
         let _ = self
             .prompts
@@ -330,7 +349,6 @@ impl TuiApp {
         if was_empty {
             self.focus_front_prompt();
         }
-        Vec::new()
     }
 
     /// Processes a single keyboard event and returns actions for the runtime loop.
@@ -423,56 +441,6 @@ impl TuiApp {
     pub(super) fn prompt_guard_active(&self) -> bool {
         self.prompt_shown_at
             .is_some_and(|shown| shown.elapsed() < PROMPT_GUARD_DURATION)
-    }
-
-    fn handle_limit_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
-        match key.code {
-            KeyCode::Char('p' | 'P') => {
-                self.usage_limit_notice = None;
-                vec![AppAction::OpenPicker(PickerKind::Provider)]
-            }
-            KeyCode::Char('r' | 'R') | KeyCode::Esc | KeyCode::Enter => {
-                self.usage_limit_notice = None;
-                Vec::new()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn handle_picker_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
-        match key.code {
-            KeyCode::Esc => {
-                self.picker = None;
-                Vec::new()
-            }
-            KeyCode::Up => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_up();
-                }
-                Vec::new()
-            }
-            KeyCode::Down => {
-                if let Some(picker) = &mut self.picker {
-                    picker.move_down();
-                }
-                Vec::new()
-            }
-            KeyCode::Enter => {
-                let Some(picker) = self.picker.take() else {
-                    return Vec::new();
-                };
-                let Some(choice) = picker.current().cloned() else {
-                    return Vec::new();
-                };
-                match picker.kind {
-                    PickerKind::Provider => ProviderId::parse(&choice.value)
-                        .map_or_default(|provider| vec![AppAction::SwitchProvider(provider)]),
-                    PickerKind::Profile => vec![AppAction::SwitchProfile(choice.value)],
-                    PickerKind::Model => vec![AppAction::SwitchModel(choice.value)],
-                }
-            }
-            _ => Vec::new(),
-        }
     }
 
     fn handle_composer_key(&mut self, key: KeyEvent) -> Vec<AppAction> {
@@ -584,6 +552,24 @@ impl TuiApp {
             } else {
                 vec![AppAction::SwitchModel(id.to_owned())]
             };
+        }
+
+        if let Some(arg) = trimmed.strip_prefix("/delegate") {
+            let next = match arg.trim().to_ascii_lowercase().as_str() {
+                "on" | "true" | "1" => true,
+                "off" | "false" | "0" => false,
+                "" => !self.delegation_enabled,
+                _ => {
+                    self.items.push(TranscriptItem::Notice(String::from(
+                        "Usage: /delegate [on|off]",
+                    )));
+                    return Vec::new();
+                }
+            };
+            return vec![AppAction::SetDelegation(next)];
+        }
+        if trimmed == "/agents" {
+            return vec![AppAction::ShowAgents];
         }
 
         match trimmed {

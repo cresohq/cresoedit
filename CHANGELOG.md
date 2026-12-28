@@ -13,6 +13,7 @@ announcement start with these bullets.
 - `creso` now opens an interactive terminal UI with the Creso `C` mark, a scrollable transcript, in-place tool rows, a hairline multi-line composer, `/` command autocomplete, and scrollable permission/plan approval overlays (pass `--plain` or pipe stdin/stdout for plain-text mode). Thanks @triadwoozie for the contribution (#737).
 - `creso` now supports an explicit opt-in `--dangerously-skip-permissions` flag for a single run (prints a warning, auto-approves only unique allow-once requests, logs every approval, never writes desktop config, and still asks for plans and unrecognized requests). Thanks @triadwoozie for the contribution (#740).
 - `creso` can switch the provider, account, or model inside a chat with `/provider`, `/profile`, and `/model`, takes the conversation along, shows token use and quotas with `/usage`, and offers to switch when a usage limit is reached. Thanks @triadwoozie for the contribution (#738).
+- `creso --delegate` lets the agent hand subtasks to the agents allowed under Settings → Delegation, asks you about their permissions in the same chat, and lists them with `/agents`. Thanks @triadwoozie for the contribution (#739).
 
 ## 4.6.0
 
