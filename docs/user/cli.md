@@ -156,7 +156,7 @@ The mode decides what the agent may do without asking you. The modes are the sam
 - The mode stays when you switch the agent, the account, or the model. If the new one has no plan mode, the chat goes back to Ask and tells you.
 - [Subagents](#subagents) follow the mode; read-only ones always ask, and in Plan all of them do.
 
-Which actions an agent asks about also depends on the agent. Codex, for example, runs commands inside its sandbox without asking.
+Which actions an agent asks about also depends on the agent. Codex, for example, runs commands inside its sandbox without asking. When a command needs to leave the sandbox, Codex asks you in **Ask** and **Auto**, also when its own configuration lets a reviewer of Codex decide.
 
 ### Full Auto or `--dangerously-skip-permissions`
 
