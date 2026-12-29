@@ -165,6 +165,14 @@ impl<M: InputModeKind> InputBaseState<M> {
         cx.notify();
     }
 
+    /// Makes the first match at or after `offset` the current one, without scrolling. A search UI
+    /// calls this after [`Self::set_search_query`] to start each query from the same place.
+    pub fn select_search_match_at(&mut self, offset: usize, cx: &mut Context<Self>) {
+        self.sync_search_matcher();
+        self.search_session.matcher.update_cursor_by_offset(offset);
+        cx.notify();
+    }
+
     /// End the search: hide the match highlights. The
     /// query is kept, so the next search can resume it.
     pub fn close_search(&mut self, cx: &mut Context<Self>) {

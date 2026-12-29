@@ -127,7 +127,7 @@ pub(super) fn navigate(
     });
     // `set_value` sends no change event, so search for the shown query here.
     if field == FindField::Query {
-        ws.apply_find_query(id, &value, None, cx);
+        ws.change_find_query(id, &value, None, cx);
     }
     cx.notify();
     true
