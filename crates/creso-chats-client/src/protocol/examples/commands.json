@@ -89,6 +89,11 @@
             "value"
           ]
         ],
+        "initial_config": {
+          "effort": "high"
+        },
+        "model": "opus",
+        "profile_id": "work",
         "project": "/work/example",
         "prompt": "The checks failed",
         "provider": "claude"

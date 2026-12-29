@@ -107,7 +107,6 @@ fn active_run(run: &CurrentRun) -> ActiveRun {
         resume: stop_resume_point(&StoppedRun {
             reason: LEFT_BEHIND_REASON,
             chat_id: run.chat_id.as_deref(),
-            limited_chats: &run.limited_chats,
             interrupted: run.interrupted.is_some(),
             resume: run.retry.as_ref(),
         }),

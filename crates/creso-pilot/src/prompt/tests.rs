@@ -1,6 +1,6 @@
 use super::{
-    DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, conflict_prompt, expand_prompt,
-    limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,
+    DEFAULT_WORKFLOW, PromptContext, REPORT_TEMPLATE, conflict_prompt, continue_takeover_prompt,
+    expand_prompt, limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,
 };
 use crate::FinishMode;
 
@@ -69,6 +69,7 @@ fn manual_checks_are_optional_on_fresh_and_continued_runs() {
         expand_prompt(DEFAULT_WORKFLOW, &context),
         resume_prompt("interrupted", &context),
         limit_resume_prompt(&context),
+        continue_takeover_prompt("Codex", "usage limit reached", &context),
         conflict_prompt(&context),
     ] {
         assert!(prompt.contains("clicking through the app when useful"));
@@ -116,6 +117,31 @@ fn limit_resume_names_the_limit_and_asks_to_report() {
         assert!(review_idx.is_some() && full_checks_idx.is_some());
         assert!(review_idx < full_checks_idx);
     }
+}
+
+#[test]
+fn continue_takeover_names_the_stopped_provider_and_repeats_finish_and_report_rules() {
+    for finish in [FinishMode::OpenPr, FinishMode::MergeIntoBase] {
+        let prompt = continue_takeover_prompt("Codex", "usage limit reached", &ctx(finish));
+        assert!(!prompt.contains('{'), "unexpanded placeholder in {prompt}");
+        assert!(
+            prompt.starts_with("Codex stopped working on issue #42 (usage limit reached)."),
+            "{prompt}"
+        );
+        assert!(prompt.contains("/tmp/wt on branch `pilot/42-add-dark-mode`"));
+        assert!(prompt.contains("check `git status` and `git log` first"));
+        assert!(prompt.contains("git push -u origin pilot/42-add-dark-mode"));
+        assert!(prompt.contains("PILOT-RESULT: done | blocked | failed"));
+        assert!(prompt.contains("PILOT-CHECKS: passed | failed"));
+        assert!(prompt.contains("<!-- manual-test -->"));
+        assert!(prompt.ends_with(&expand_prompt(REPORT_TEMPLATE, &ctx(finish))));
+        let review_idx = prompt.find("review your own diff against `main`");
+        let full_checks_idx = prompt.find("run the project's full checks once until they pass");
+        assert!(review_idx.is_some() && full_checks_idx.is_some());
+        assert!(review_idx < full_checks_idx);
+    }
+    let pr = continue_takeover_prompt("Claude Code", "crashed", &ctx(FinishMode::OpenPr));
+    assert!(pr.contains("gh pr create --base main --head pilot/42-add-dark-mode"));
 }
 
 #[test]

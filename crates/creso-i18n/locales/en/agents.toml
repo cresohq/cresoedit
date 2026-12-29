@@ -544,6 +544,7 @@ send_planned_message_now = "Send planned message now"
 [session_switch]
 could_not_continue_the_earlier = "{provider} could not continue the earlier conversation and started a new session. The conversation so far will be sent with your next message."
 switched_from_to = "Switched from {previous_provider} to {provider}."
+switched_account_from_to = "Switched account from {from} to {to}."
 
 [sessions]
 archive_chat = "Archive Chat"

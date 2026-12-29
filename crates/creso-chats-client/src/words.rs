@@ -404,6 +404,8 @@ pub enum ChatText {
     ResumeFailed(ProviderId),
     /// The chat moved to another provider.
     ProviderSwitched { from: ProviderId, to: ProviderId },
+    /// The chat moved to another account on the same provider.
+    AccountSwitched { from: String, to: String },
     /// The chat now uses the stored API key.
     RunsOnApiKey,
     /// The chat now uses the sign-in of its account.
@@ -468,6 +470,9 @@ impl fmt::Display for ChatText {
                 previous_provider = from.display_name(),
                 provider = to.display_name()
             ),
+            Self::AccountSwitched { from, to } => {
+                write!(formatter, "Switched account from {from} to {to}.")
+            }
             Self::UnsentRewindPrompt => formatter.write_str("Unsent replacement prompt"),
             Self::Tasks => formatter.write_str("Tasks"),
             Self::Screenshot(number) => write!(formatter, "Screenshot {number}"),

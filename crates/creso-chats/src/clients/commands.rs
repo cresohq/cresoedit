@@ -171,11 +171,24 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             project,
             chat_id,
             provider,
+            profile_id,
+            model,
+            initial_config,
             prompt,
             env,
         } => {
             let continued = AgentRegistry::continue_unattended_chat(
-                &project, &chat_id, provider, &prompt, env.0, cx,
+                &crate::agent_registry::unattended::UnattendedContinue {
+                    project: &project,
+                    chat_id: &chat_id,
+                    provider,
+                    profile_id: profile_id.as_deref(),
+                    model: model.as_deref(),
+                    initial_config,
+                    prompt: &prompt,
+                    env: &env.0,
+                },
+                cx,
             );
             return Some(continued.map(|()| Answer::Nothing));
         }

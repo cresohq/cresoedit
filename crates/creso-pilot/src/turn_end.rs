@@ -2,8 +2,8 @@
 //!
 //! A usage limit has to be recognised however the CLI reports it (an error, or a short notice as
 //! the last reply of a turn that otherwise ended normally), and its reset time is taken from the
-//! provider's telemetry or parsed from that text. Only then is the chat kept and continued once
-//! the limit resets, instead of the next round opening a new chat.
+//! provider's telemetry or parsed from that text. Only then does the same provider entry keep and
+//! resume its existing native CLI session once the limit resets.
 
 use creso_agents::{extract_usage_limit_notice, parse_reset_time_from_text};
 use jiff::ZonedDateTime;

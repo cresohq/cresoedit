@@ -222,6 +222,11 @@ fn notice_text(text: &ChatText) -> String {
             previous_provider = from.display_name(),
             provider = to.display_name()
         ),
+        ChatText::AccountSwitched { from, to } => tr!(
+            "agents.session_switch.switched_account_from_to",
+            from = from,
+            to = to
+        ),
         ChatText::UnsentRewindPrompt => {
             String::from(tr!("agents.rewind.unsent_replacement_prompt"))
         }

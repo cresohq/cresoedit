@@ -26,6 +26,7 @@ use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use watchers::WatcherMap;
 
+pub use continue_chat::UnattendedContinue;
 pub use creso_chats_client::protocol::{TurnEnd, UnattendedChat};
 
 /// How a watched chat's turn ended.
@@ -75,6 +76,7 @@ impl AgentRegistry {
             .profile_id
             .as_deref()
             .and_then(|id| profiles.profile_by_id(id))
+            .filter(|profile| profile.provider == provider)
             .or_else(|| profiles.active_profile(provider))
             .cloned();
         let initial_model = chat.model.filter(|m| !m.trim().is_empty()).or_else(|| {
@@ -111,6 +113,7 @@ impl AgentRegistry {
                 .alloc_chat_id(provider)
         });
         let mcp = crate::editors::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
+        let run_config = spec.initial_config.clone();
         let now = cx.now();
         let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, _| {
             let local_id = reg
@@ -131,6 +134,7 @@ impl AgentRegistry {
             state.title_locked = true;
             state.full_auto = chat.full_auto;
             state.run_env = chat.env.0;
+            state.run_config = Some(run_config);
             state.set_mcp(mcp);
             let id = state.prompt_queue.enqueue(chat.prompt, Vec::new());
             state.automatic_prompt = chat.full_auto.then_some(id);
@@ -163,95 +167,6 @@ impl AgentRegistry {
         cx.profiles().map_or_else(BTreeMap::new, |shared| {
             shared.preferred_config_for_workspace(&normalize_workspace_path(project), provider)
         })
-    }
-
-    /// Sends `prompt` to an existing chat for an unattended turn.
-    ///
-    /// Restarts the CLI with `env` and automatic approvals when needed, resuming the conversation.
-    ///
-    /// # Errors
-    /// Returns an error when the chat is inactive, uses another provider, or has a turn in progress,
-    /// or when its provider is disabled or the prompt is empty or cannot be sent.
-    pub fn continue_unattended_chat(
-        project: &Path,
-        chat_id: &str,
-        provider: ProviderId,
-        prompt: &str,
-        env: Vec<(String, String)>,
-        cx: &mut Cx<'_>,
-    ) -> Result<(), ChatError> {
-        let canonical_cwd = normalize_workspace_path(project);
-        if prompt.trim().is_empty() {
-            return Err(ChatError::EmptyPrompt);
-        }
-        let session_of = |cx: &ReadCx<'_>| {
-            cx.try_global::<Self>()
-                .and_then(|reg| reg.workspaces.get(&canonical_cwd))
-                .and_then(|rt| rt.session_by_chat_id(chat_id))
-                .map(|s| {
-                    (
-                        s.provider,
-                        s.run_state.is_busy(),
-                        s.hub_connected && !s.full_auto,
-                        (
-                            matches!(
-                                s.run_state,
-                                AgentRunState::Working | AgentRunState::WaitingForApproval
-                            ),
-                            !s.prompt_queue.is_empty(),
-                        ),
-                        s.last_error.clone(),
-                    )
-                })
-        };
-        let (chat_provider, _, needs_restart, (in_turn, has_queue), _) =
-            session_of(cx).ok_or(ChatError::RunChatInactive)?;
-        // First of all: whoever asks must not start a second agent next to this one. Restarting is
-        // fine while it only connects; a running turn would be lost.
-        if in_turn {
-            return Err(ChatError::RunChatBusy);
-        }
-        if chat_provider != provider {
-            return Err(ChatError::RunChatProvider(chat_provider));
-        }
-        let enabled = cx
-            .profiles()
-            .is_some_and(|p| p.is_provider_enabled(provider));
-        if !enabled {
-            return Err(ChatError::AutomationProviderDisabled(provider));
-        }
-        if has_queue {
-            return Err(ChatError::RunChatQueue);
-        }
-        cx.update_global::<Self, _>(|reg, _| {
-            let Some(s) = reg.workspaces.get_mut(&canonical_cwd).and_then(|rt| {
-                rt.sessions
-                    .iter_mut()
-                    .find(|s| !s.ephemeral && s.chat_id == chat_id)
-            }) else {
-                return;
-            };
-            if needs_restart {
-                // Its CLI asks for approvals: the next prompt reconnects it in full-auto.
-                reg.hub.close_session(s.local_id);
-                reg.background_follows.end_session(s.local_id);
-                s.mark_parked();
-            }
-            s.full_auto = true;
-            s.run_env = env;
-        });
-        Self::handle_remote_send_prompt(&canonical_cwd, chat_id, prompt, cx);
-        match session_of(cx) {
-            Some((_, true, ..)) => {
-                info!(%chat_id, provider = %provider, "Continued unattended agent chat");
-                Ok(())
-            }
-            Some((.., error)) => {
-                Self::end_automation(&canonical_cwd, chat_id, cx);
-                Err(error.unwrap_or(ChatError::PromptNotSent))
-            }
-            None => Err(ChatError::RunChatInactive),
-        }
     }
 
     /// Calls `callback` once when the turn of `project`'s chat `chat_id` ends (finished, failed,
@@ -453,6 +368,7 @@ fn restore_manual_session(session: &mut AgentSessionState) {
     }
     session.full_auto = false;
     session.run_env.clear();
+    session.run_config = None;
     session.mark_parked();
     crate::agent_panel::mark_exited(session);
 }
@@ -512,6 +428,7 @@ fn wakeup_only_deadline(session: &AgentSessionState, now: SystemTime) -> Option<
         .and_then(|wakeup| wakeup.at.checked_add(WAKEUP_GRACE))
 }
 
+mod continue_chat;
 #[cfg(test)]
 mod tests;
 mod watchers;

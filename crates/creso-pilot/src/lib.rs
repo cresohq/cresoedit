@@ -32,7 +32,7 @@ pub mod turn_end;
 
 pub use active_runs::{ActiveRun, ReturnPlan, RunJournal, plan_return};
 pub use archive::{ArchiveOp, MAX_ARCHIVED, apply_archive_op, can_restore, waiting_on_user};
-pub use continuation::{ChatStart, NewChat, StartFacts, keeps_chat, plan_chat_start};
+pub use continuation::{ChatStart, ContinueChat, NewChat, StartFacts, plan_chat_start};
 pub use creso_agents::thinking::{ThinkingChoice, config_with_thinking, resolve_thinking};
 pub use creso_core::thinking::ThinkingLevel as PilotThinking;
 pub use fallback::{
@@ -51,8 +51,8 @@ pub use priority::{
     LimitKey, ProviderPick, SharedLimits, active_runs, pick_provider, release_account,
 };
 pub use prompt::{
-    DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, conflict_prompt, expand_prompt,
-    limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,
+    DEFAULT_WORKFLOW, PLACEHOLDERS, PromptContext, conflict_prompt, continue_takeover_prompt,
+    expand_prompt, limit_resume_prompt, resume_prompt, retry_prompt, takeover_prompt,
 };
 pub use queue::{Platform, QueueEntry, build_queue, other_platform, parse_dependencies};
 pub use restore::{IssueRestore, PilotWorktree, plan_issue_restore};

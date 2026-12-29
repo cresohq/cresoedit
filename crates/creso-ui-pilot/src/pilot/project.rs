@@ -47,8 +47,10 @@ pub(crate) struct CurrentRun {
     pub(crate) blocks: Vec<Option<ProviderBlock>>,
     /// Why no provider could run the issue (shown while waiting for a provider).
     pub(crate) waiting_reason: Option<StopReason>,
-    /// Chat of the current agent run.
+    /// The run's chat (kept across provider fallbacks and waits until forgotten or the run ends).
     pub(crate) chat_id: Option<String>,
+    /// Provider entry index that ran the last turn in `chat_id` (detects same-entry limit resume).
+    pub(crate) last_chat_entry: Option<usize>,
     /// Provider of the current agent run.
     pub(crate) provider: Option<ProviderId>,
     /// Provider entry of the current agent run (counts as active for the other runs' picks
@@ -59,12 +61,9 @@ pub(crate) struct CurrentRun {
     pub(crate) turn_started_at: u64,
     /// Per provider: already tried in this round (parallel to `providers`).
     pub(crate) tried: Vec<bool>,
-    /// Why the previous provider stopped (for the takeover prompt; cleared on retry).
+    /// Why the previous provider stopped (for a new-chat takeover prompt; cleared on retry).
     pub(crate) last_failure: Option<(ProviderId, FailureKind)>,
-    /// Per provider: its chat that a usage limit interrupted in this run, continued when the
-    /// provider runs again (parallel to `providers`).
-    pub(crate) limited_chats: Vec<Option<String>>,
-    /// Why the newest earlier chat of this run ended before it was finished (kept on retry).
+    /// Why the newest earlier turn of this run ended before it was finished (kept on retry).
     pub(crate) interrupted: Option<(ProviderId, FailureKind)>,
     /// Final message of the finished agent run.
     pub(crate) final_text: String,
@@ -72,7 +71,7 @@ pub(crate) struct CurrentRun {
     pub(crate) prepare_error: Option<String>,
     /// Why the run fails after it was prepared (merge conflicts the agent could not resolve).
     pub(crate) fail_reason: Option<String>,
-    /// The issue is a retry of a failed run: its chat is continued (first provider only).
+    /// The issue is a retry of a failed or stopped run.
     pub(crate) retry: Option<RetryRequest>,
 }
 
@@ -88,11 +87,11 @@ impl CurrentRun {
             started_at: unix_secs(),
             availability: vec![ProviderAvailability::Available; providers.len()],
             blocks: vec![None; providers.len()],
-            limited_chats: vec![None; providers.len()],
             tried: vec![false; providers.len()],
             waiting_reason: None,
             providers,
             chat_id: None,
+            last_chat_entry: None,
             provider: None,
             entry: None,
             turn_started_at: 0,

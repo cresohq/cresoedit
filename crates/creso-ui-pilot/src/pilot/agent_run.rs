@@ -6,15 +6,15 @@
 
 use creso_agents::ProviderId;
 use creso_core::clock::unix_secs;
-use creso_kit::{App, Context};
+use creso_kit::Context;
 use creso_pilot::{
     ChatStart, FailureKind, FleetEvent, PilotProvider, PilotSettings, ProviderAvailability,
-    ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, conflict_prompt, keeps_chat,
+    ProviderBlock, ProviderPick, TurnVerdict, active_runs, chat_title, conflict_prompt,
     pick_provider,
 };
 
 use super::project::PilotProject;
-use crate::automation::{self, Env, NextPrompt, TurnEnd, UnattendedChat};
+use crate::automation::{self, Env, TurnEnd, UnattendedChat};
 use creso_chats_client::words::ChatError;
 
 /// What a run waits for: its provider entry gets a prompt.
@@ -48,39 +48,21 @@ impl PilotProject {
             }
             return;
         };
-        let Some(entry) = self
-            .runs
-            .get(&issue)
-            .and_then(|run| run.providers.get(index).cloned())
-        else {
-            return;
-        };
-        self.start_entry((issue, index, entry.provider), conflict, cx);
+        self.start_entry(issue, index, conflict, cx);
     }
 
-    /// Starts the provider entry `start` (issue, index, provider) in an earlier chat, or in a
-    /// new one when there is none to continue.
+    /// Starts the provider entry at `index` in the run's existing chat (switching provider,
+    /// account, model, or thinking level in place when needed), or in a new chat when there is
+    /// none to continue.
     pub(super) fn start_entry(
         &mut self,
-        start: (u64, usize, ProviderId),
+        issue: u64,
+        index: usize,
         conflict: bool,
         cx: &mut Context<'_, Self>,
     ) {
-        let (issue, index, _) = start;
         let settings = self.settings.clone().unwrap_or_default();
-        let limited = match self.plan_start(issue, index) {
-            Some(ChatStart::Continue(chat_id)) => Some(chat_id.to_owned()),
-            _ => None,
-        };
-        let resume = limited
-            .and_then(|chat_id| self.limited_chat(start, chat_id, &settings, conflict))
-            // A retried run's chat is continued only for the implementation, not for a conflict.
-            .or_else(|| {
-                (!conflict)
-                    .then(|| self.failed_chat(start, &settings))
-                    .flatten()
-            });
-        match resume {
+        match self.plan_continue(issue, index, &settings, conflict, cx) {
             Some(resume) => self.send_resume(resume, cx),
             None => self.start_new_chat(issue, index, conflict, cx),
         }
@@ -99,7 +81,7 @@ impl PilotProject {
         let Some(entry) = entry.and_then(|run| run.providers.get(index).cloned()) else {
             return;
         };
-        let Some(ChatStart::New(new)) = self.plan_start(issue, index) else {
+        let Some(ChatStart::New(new)) = self.plan_start(issue, index, conflict, cx) else {
             return;
         };
         let prompt = if conflict {
@@ -179,7 +161,7 @@ impl PilotProject {
     }
 
     /// The provider could not start a chat: the next one gets the run.
-    fn start_failed(
+    pub(super) fn start_failed(
         &mut self,
         asked: Asked,
         provider: ProviderId,
@@ -253,6 +235,7 @@ impl PilotProject {
         }
         if let Some(run) = self.runs.get_mut(&issue) {
             run.chat_id = Some(chat_id);
+            run.last_chat_entry = Some(index);
             run.provider = Some(provider);
             run.entry = run.providers.get(index).cloned();
             run.turn_started_at = unix_secs();
@@ -294,11 +277,7 @@ impl PilotProject {
             self.dispatch(FleetEvent::AgentFinished(issue), cx);
             return;
         };
-        let chat_id = run.chat_id.take();
-        // After a usage limit, the provider continues this chat when it runs again.
-        if let Some(slot) = run.limited_chats.get_mut(index) {
-            *slot = chat_id.filter(|_| keeps_chat(kind));
-        }
+        // Keep `run.chat_id` so the next provider switches the same chat in place.
         if let Some(slot) = run.availability.get_mut(index) {
             *slot = match (kind, limited_until) {
                 (FailureKind::UsageLimit, Some(until)) => ProviderAvailability::LimitedUntil(until),
@@ -335,51 +314,7 @@ impl PilotProject {
     /// Merging hit a conflict: the run's agent gets the conflict prompt in its chat and ends
     /// its turn when the branch is rebased and pushed again.
     pub(super) fn resolve_conflict(&mut self, issue: u64, cx: &mut Context<'_, Self>) {
-        let settings = self.settings.clone().unwrap_or_default();
-        let prompt = self.with_prompt_context(issue, &settings, conflict_prompt);
         let index = self.fleet.run(issue).map_or(0, |run| run.provider);
-        let Some(slot) = self.runs.get(&issue).map(|run| run.slot) else {
-            return;
-        };
-        let env = self.run_env(&settings, slot);
-        let Some(asked) = self.agent_asked(issue, index) else {
-            return;
-        };
-        let chat = self.runs.get(&issue);
-        let chat = chat.and_then(|run| Some((prompt?, run.chat_id.clone()?, run.provider?)));
-        let Some(((prompt, chat_id, provider), host)) = chat.zip(automation::host(cx)) else {
-            self.conflict_not_sent(asked, &ChatError::RunChatInactive, cx);
-            return;
-        };
-        let next = NextPrompt {
-            chat_id: chat_id.clone(),
-            provider,
-            prompt,
-            env: Env(env),
-        };
-        let pilot = cx.weak_entity();
-        let sent = move |sent: Result<(), ChatError>, cx: &mut App| {
-            let _ = pilot.update(cx, |pilot, cx| match sent {
-                _ if !pilot.waits_for_agent(asked) => {}
-                Ok(()) => {
-                    tracing::info!(issue, %chat_id, "Creso Pilot asks the agent to resolve merge conflicts");
-                    pilot.agent_started(issue, chat_id, provider, index, cx);
-                }
-                Err(err) => pilot.conflict_not_sent(asked, &err, cx),
-            });
-        };
-        host.continue_chat(&self.project, next, Box::new(sent), cx);
-    }
-
-    fn conflict_not_sent(&mut self, asked: Asked, err: &ChatError, cx: &Context<'_, Self>) {
-        let issue = asked.issue;
-        tracing::warn!(%err, issue, "Creso Pilot could not send the conflict prompt");
-        if let Some(run) = self.runs.get_mut(&issue) {
-            if let Some(tried) = run.tried.get_mut(asked.index) {
-                *tried = true;
-            }
-            run.entry = None;
-        }
-        Self::defer_event(FleetEvent::ProviderFailed(issue), cx);
+        self.start_entry(issue, index, true, cx);
     }
 }

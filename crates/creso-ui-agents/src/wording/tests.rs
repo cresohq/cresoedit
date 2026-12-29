@@ -105,6 +105,10 @@ fn the_english_notices_of_the_core_are_those_of_the_editor() {
             from: ProviderId::Claude,
             to: ProviderId::Codex,
         },
+        ChatText::AccountSwitched {
+            from: String::from("Personal"),
+            to: String::from("Work"),
+        },
         ChatText::RunsOnApiKey,
         ChatText::RunsOnSignIn,
         ChatText::UnsentRewindPrompt,

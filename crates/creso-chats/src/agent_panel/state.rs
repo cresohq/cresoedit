@@ -86,6 +86,8 @@ pub struct AgentSessionState {
     pub(crate) is_terminal_env: bool,
     pub(crate) on_connect: alone::OnConnect,
     pub(crate) next_asks: alone::Asks,
+    /// Explicit start config (such as thinking level) for an unattended chat's next connect.
+    pub run_config: Option<std::collections::BTreeMap<String, String>>,
     /// Message ID of the notice that says why the running agent-started turn began.
     pub autonomous_notice: Option<u64>,
     /// A picked model the agent only applies fully after a restart.
@@ -191,6 +193,7 @@ impl AgentSessionState {
             is_terminal_env: false,
             on_connect: alone::OnConnect::default(),
             next_asks: alone::Asks::default(),
+            run_config: None,
             autonomous_notice: None,
             model_restart: ModelRestart::default(),
             setup: setup::ChatSetup::default(),

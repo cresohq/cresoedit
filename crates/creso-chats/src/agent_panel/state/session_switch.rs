@@ -65,6 +65,7 @@ impl AgentSessionState {
         self.usage_limit_continue = None;
         self.end_background_work();
         self.autonomous_notice = None;
+        self.handoff_files = super::handoff_files::HandoffFiles::NotCollected;
         self.needs_history_handoff = self.has_handoff_history();
         if let Some(last) = self.messages.last_mut().filter(|last| last.is_streaming) {
             Arc::make_mut(last).is_streaming = false;
@@ -100,7 +101,8 @@ impl AgentSessionState {
         }
     }
 
-    /// Keeps the local conversation and makes the selected provider start fresh on demand.
+    /// Keeps the local conversation and makes the selected provider or account start fresh on
+    /// demand.
     pub fn adopt_switched_provider(
         &mut self,
         dormant_id: LocalSessionId,
@@ -109,6 +111,11 @@ impl AgentSessionState {
         initial_model: Option<String>,
     ) {
         let previous_provider = self.provider;
+        let previous_profile = if self.profile_label.trim().is_empty() {
+            String::from("Default")
+        } else {
+            self.profile_label.clone()
+        };
         self.keep_reply_authors(previous_provider);
         self.local_id = dormant_id;
         self.provider = provider;
@@ -128,16 +135,18 @@ impl AgentSessionState {
         self.text_needs_break = false;
 
         if !self.messages.is_empty() {
-            self.push_message(
-                ChatMessageRole::System,
+            let note = if previous_provider == provider {
+                ChatText::AccountSwitched {
+                    from: previous_profile,
+                    to: self.profile_label.clone(),
+                }
+            } else {
                 ChatText::ProviderSwitched {
                     from: previous_provider,
                     to: provider,
                 }
-                .text(),
-                Vec::new(),
-                false,
-            );
+            };
+            self.push_message(ChatMessageRole::System, note.text(), Vec::new(), false);
         }
     }
 }

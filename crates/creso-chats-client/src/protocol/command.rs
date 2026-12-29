@@ -108,11 +108,21 @@ pub enum Command {
     },
     /// Start a chat nobody watches. Answer: [`Answer::Chat`].
     StartUnattended(UnattendedChat),
-    /// Go on with the chat of an earlier unattended run.
+    /// Go on with the chat of an earlier unattended run, switching its provider, account, model,
+    /// or start config in place when they differ.
     ContinueUnattended {
         project: PathBuf,
         chat_id: String,
         provider: ProviderId,
+        /// Account profile (`None` = active profile).
+        #[serde(default)]
+        profile_id: Option<String>,
+        /// Model (`None` = preferred model).
+        #[serde(default)]
+        model: Option<String>,
+        /// Start config such as the thinking level (`None` = the workspace's preferred config).
+        #[serde(default)]
+        initial_config: Option<BTreeMap<String, String>>,
         prompt: String,
         env: Env,
     },

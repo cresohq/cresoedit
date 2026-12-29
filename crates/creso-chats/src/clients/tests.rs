@@ -14,4 +14,5 @@ mod scenario_driver;
 mod scenarios;
 mod terminals;
 mod transcripts;
+mod unattended;
 mod windows;

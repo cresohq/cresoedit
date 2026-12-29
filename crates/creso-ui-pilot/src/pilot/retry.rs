@@ -1,25 +1,21 @@
 //! Retrying failed issues.
 //!
 //! Retry queues a failed issue again, in front of the rest of the queue. When the Pilot takes it,
-//! the worktree is rebuilt from the failed run's work and the agent continues the run's chat
-//! with the request to finish the issue and report ([`creso_pilot::resume_prompt`]). When that
-//! chat was archived, it is restored first ([`super::chat_start`]). When it cannot be continued (deleted, other provider
-//! first), a new chat starts with the workflow and the failure reason
+//! the worktree is rebuilt from the failed run's work and the picked provider continues the run's
+//! chat in place — switching provider, account, model, or thinking level when needed — with the
+//! request to finish the issue and report ([`creso_pilot::resume_prompt`]). When that chat was
+//! archived, it is restored first ([`super::chat_start`]). When it cannot be continued (deleted
+//! or unusable), a new chat starts with the workflow and the failure reason
 //! ([`creso_pilot::retry_prompt`]).
 
 use std::collections::BTreeMap;
 
-use creso_agents::ProviderId;
 use creso_kit::Context;
-use creso_pilot::{
-    IssueResult, PilotSettings, ResumePoint, chat_title, resume_prompt, retryable_failures,
-    worktree_path,
-};
+use creso_pilot::{IssueResult, ResumePoint, chat_title, retryable_failures, worktree_path};
 
-use super::chat_start::{Resume, ResumeOf};
 use super::ops;
 use super::project::PilotProject;
-use crate::automation::{self, Env};
+use crate::automation;
 
 /// An issue that continues an earlier run when the Pilot takes it next: a failed issue queued
 /// again, or a stopped run. Saved in `resume.json`, so it survives a restart.
@@ -132,39 +128,5 @@ impl PilotProject {
                 }
             });
         }));
-    }
-
-    /// How to continue the failed run's chat when this is the first start of a retry and the
-    /// chat's provider is the one picked by `start` (issue, index, provider).
-    pub(super) fn failed_chat(
-        &self,
-        start: (u64, usize, ProviderId),
-        settings: &PilotSettings,
-    ) -> Option<Resume> {
-        let (issue, index, provider) = start;
-        let run = self.runs.get(&issue)?;
-        // A provider of this round already failed: the next one starts a new chat.
-        if run.chat_id.is_some() || run.last_failure.is_some() {
-            return None;
-        }
-        let retry = run.retry.as_ref()?;
-        let chat_id = retry.chat_id.clone()?;
-        // The chat hit a usage limit in this run: its own provider continues it.
-        let mut limited = run.limited_chats.iter().flatten();
-        if limited.any(|limited| *limited == chat_id) {
-            return None;
-        }
-        let prompt =
-            self.with_prompt_context(issue, settings, |ctx| resume_prompt(&retry.reason, ctx))?;
-        Some(Resume {
-            of: ResumeOf::Retry,
-            issue,
-            chat_id,
-            provider,
-            index,
-            prompt,
-            env: Env(self.run_env(settings, run.slot)),
-            conflict: false,
-        })
     }
 }

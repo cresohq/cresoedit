@@ -91,6 +91,9 @@ impl AgentRegistry {
                         .prompt_queue
                         .enqueue_front(prompt.to_owned(), attachments.to_vec());
                     s.mark_unasked(id, unasked);
+                    if s.full_auto && s.automatic_prompt.is_none() {
+                        s.automatic_prompt = Some(id);
+                    }
                 }
                 HandoffStep::Queue => {
                     let unasked = std::mem::take(&mut s.next_asks) == Asks::No;

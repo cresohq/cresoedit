@@ -38,11 +38,9 @@ pub struct ResumePoint {
 pub struct StoppedRun<'a> {
     /// Why the run ends ([`STOPPED_REASON`], [`LEFT_BEHIND_REASON`]).
     pub reason: &'a str,
-    /// Chat the agent works in now.
+    /// Chat of this run (working now, or kept after a failure).
     pub chat_id: Option<&'a str>,
-    /// Per provider: its chat that a usage limit interrupted in this run.
-    pub limited_chats: &'a [Option<String>],
-    /// An earlier chat of the run ended before it was finished.
+    /// An earlier turn of the run ended before it was finished.
     pub interrupted: bool,
     /// The run continues an earlier one (retry or stopped run).
     pub resume: Option<&'a ResumePoint>,
@@ -51,26 +49,19 @@ pub struct StoppedRun<'a> {
 /// Where a stopped run continues on the next Play, or `None` when no agent worked in it yet
 /// (then its worktree holds nothing and is removed).
 ///
-/// The chat working now is continued first, then a chat a usage limit interrupted, then the
-/// chat of the run it continued itself.
+/// The run's own chat is continued first, then the chat of the run it continued itself.
 pub fn stop_resume_point(run: &StoppedRun<'_>) -> Option<ResumePoint> {
-    let limited = run
-        .limited_chats
-        .iter()
-        .flatten()
-        .next()
-        .map(String::as_str);
-    let chat_id = run.chat_id.or(limited);
     if let Some(resume) = run.resume {
         return Some(ResumePoint {
-            chat_id: chat_id
+            chat_id: run
+                .chat_id
                 .map(ToOwned::to_owned)
                 .or_else(|| resume.chat_id.clone()),
             reason: resume.reason.clone(),
         });
     }
-    (chat_id.is_some() || run.interrupted).then(|| ResumePoint {
-        chat_id: chat_id.map(ToOwned::to_owned),
+    (run.chat_id.is_some() || run.interrupted).then(|| ResumePoint {
+        chat_id: run.chat_id.map(ToOwned::to_owned),
         reason: run.reason.to_owned(),
     })
 }

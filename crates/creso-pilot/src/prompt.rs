@@ -181,7 +181,27 @@ pub fn expand_prompt(template: &str, ctx: &PromptContext<'_>) -> String {
         .replace("{working_label}", crate::WORKING_LABEL)
 }
 
-/// Prompt sent to a fallback provider that takes over an issue.
+/// Sent into an existing chat when another provider entry takes over after `previous` stopped.
+///
+/// States why the previous provider stopped (`reason`), asks to check the worktree, and repeats
+/// the finish and reporting rules in case the history handoff trimmed the original workflow
+/// message.
+pub fn continue_takeover_prompt(previous: &str, reason: &str, ctx: &PromptContext<'_>) -> String {
+    let rest = expand_prompt(
+        &format!(
+            "The worktree at {{worktree}} on branch `{{branch}}` holds the work so far: \
+check `git status` and `git log` first and keep any useful work.\n\n\
+{FINISH_AND_REPORT}{REPORT_TEMPLATE}"
+        ),
+        ctx,
+    );
+    format!(
+        "{previous} stopped working on issue #{} ({reason}). Continue from the current state of the worktree.\n\n{rest}",
+        ctx.issue_number
+    )
+}
+
+/// Prompt sent to a fallback provider that takes over an issue in a new chat.
 pub fn takeover_prompt(workflow: &str, previous: &str, reason: &str) -> String {
     format!(
         "{previous} stopped working on this issue ({reason}). Continue from the current state of the worktree: check `git status` and `git log` first and keep any useful work.\n\n{workflow}"

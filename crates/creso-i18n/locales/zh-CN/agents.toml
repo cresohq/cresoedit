@@ -544,6 +544,7 @@ send_planned_message_now = "立即发送已计划的消息"
 [session_switch]
 could_not_continue_the_earlier = "{provider} 无法继续之前的对话，已启动新会话。到目前为止的对话会随下一条消息一起发送。"
 switched_from_to = "已从 {previous_provider} 切换到 {provider}。"
+switched_account_from_to = "已将账号从 {from} 切换到 {to}。"
 
 [sessions]
 archive_chat = "归档对话"

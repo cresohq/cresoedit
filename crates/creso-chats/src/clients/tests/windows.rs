@@ -234,6 +234,9 @@ fn a_turn_that_is_over_is_told_at_once() -> TestResult {
             project: stage.project.clone(),
             chat_id: chat_id.clone(),
             provider,
+            profile_id: None,
+            model: None,
+            initial_config: None,
             prompt: "go on".into(),
             env: Env::default(),
         };
