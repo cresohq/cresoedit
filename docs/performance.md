@@ -274,6 +274,16 @@ Measured on an Intel graphics chip with Mesa, this repository open in a window o
 
 **Closed editors.** A strong `Entity<InputState>` in a closure or a global keeps the whole text and its line data after the tab is closed. Capture a weak handle in menu builders and callbacks that an element or window keeps.
 
+## Program size: code that is compiled many times
+
+Generic code is compiled for every type it is used with, and again in every crate that uses it. In 4.6.0 the drawing of a view existed 113 times and the handling of a background task 238 times.
+
+- **Thin generic shell:** a generic function that many types use only converts its arguments and calls one function that takes `&mut dyn FnMut(…)` or a trait object. Examples: `ErasedView` in `kit/creso-kit-engine/src/fast/retained/view.rs`, the functions at the end of `element/drawable.rs`, and `update_entity_erased` in `app.rs`. Do not do this inside a loop that runs per glyph, per line, or per key without measuring it.
+- **`#[inline(never)]` on a large generic function** lets a crate use the copy of a crate it depends on. Without it, each one gets its own.
+- **An `async fn` is compiled in every crate that awaits it.** A large one that several crates use returns a boxed future instead (`vendor/zbus`, `build_inner`).
+- **One deserializer per type:** the app's TOML files are read with `toml_text::read` and theme files with `ThemeSet::from_json`. Another format or reader compiles every settings type again.
+- **To find the largest groups,** build with symbols like `scripts/record-function-order.py` does, list the functions with `readelf -sW`, and add up the sizes by name without type arguments. Compare only programs that were built the same way.
+
 ## Memory under terminal load (1.4.0)
 
 Each build ran three 15-second `seq` tests in the integrated terminal on an Apple M3 Pro with the CresoEdit workspace open.
