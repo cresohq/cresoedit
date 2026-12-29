@@ -670,7 +670,7 @@ type_in_chat_to_see_saved = "Type / in chat to see saved skills. Press Enter to 
 [speech]
 active = "{blurb} · Active"
 active_2 = "Active"
-adds_a_button_to_replies = "Adds a button to the agents' replies, here and in the phone app, that reads them aloud. Code and tables are left out."
+adds_a_button_to_replies = "Lets you listen to replies here and in the phone app. The voice skips code blocks and tables. When this is off, the speaker button on this computer opens Speech settings."
 dictation = "Dictation"
 dictation_language = "Dictation language"
 dictation_runs_on_your_computer_with = "Dictation runs on your computer with a Whisper model. It works offline and transcribes when you stop. Download a model to use it."

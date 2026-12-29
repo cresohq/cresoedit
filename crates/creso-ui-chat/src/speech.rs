@@ -163,15 +163,15 @@ impl Chat {
                 cx.notify();
             }
             DictationModel::Missing => {
-                self.open_speech_settings(window, cx);
+                self.open_settings_page(ChatSettingsPage::Speech, window, cx);
                 self.set_info(tr!("agents.speech.download_a_whisper_model_to_dictate"));
             }
         }
     }
 
-    /// Opens Settings → Speech (used when no Whisper model is installed yet).
-    pub(crate) fn open_speech_settings(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        self.open_settings_page(ChatSettingsPage::Speech, window, cx);
+    /// Opens Settings → Speech at the voice download and reading switch.
+    pub(crate) fn open_voice_settings(&mut self, window: &mut Window, cx: &mut ChatContext<'_>) {
+        self.open_settings_page(ChatSettingsPage::Voice, window, cx);
     }
 
     fn handle_agent_speech_event(

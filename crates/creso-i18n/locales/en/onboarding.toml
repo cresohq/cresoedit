@@ -91,7 +91,7 @@ welcome_to = "Welcome to {metadata}"
 
 [read_aloud]
 listen_to_replies = "Listen to replies"
-optional_finished_replies_get_a_speaker = "Optional: finished replies get a speaker button that reads them aloud. The voice runs on this computer and needs a download. The download goes on while you continue, and you can change all of this later in Settings → Speech."
+optional_finished_replies_get_a_speaker = "To hear finished replies, turn on reading aloud and download the voice. It runs on this computer. The download continues while you finish setup. You can also set this up later with the speaker button on any reply."
 
 [shared]
 installed = "Installed"

@@ -20,12 +20,13 @@ announcement start with these bullets.
 - **Install `cresocli` from the app (Linux and macOS):** **Settings → Application → Terminal Command** and the command palette install the terminal program with one click, without `sudo`, and remove it again. If your terminal does not find it, the page shows the line to add; a `cresocli` you already have stays as it is ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#from-the-cresoedit-app)).
 - **Reasoning effort per delegation agent:** under **Settings → AI → Delegation**, choose an effort next to each agent's model, for example low for searches and high for reviews. You can add the same account and model twice with different efforts; the subagent card names the effort.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
-- **Reading replies aloud in the first-run setup:** a new optional step after dictation turns on the speaker button on replies and downloads its voice. To see it in an existing installation, choose **Help → Run Setup Again**.
+- **Reading replies aloud in the first-run setup:** a new optional step after dictation lets you turn on reading aloud and download the voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
 - **Live and reading aloud in eight more languages:** French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, besides German and English. Live uses the language of your phone or the one you choose in the phone app; replies are recognized by their text. In the new languages, permissions and plans need a tap instead of a spoken yes ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
 
 ### Changes
 
+- Finished agent replies on the desktop now have a speaker button even when reading aloud is off. Click it to open **Settings → Speech → Voice**.
 - **A spoken yes or no in Live counts only in the language of the call:** a German call no longer takes a phrase such as "do it" for a yes, nor an English one "mach das".
 - **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
 - **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.

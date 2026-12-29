@@ -320,7 +320,7 @@ pub struct AppConfig {
     pub speech_locale: Option<String>,
     /// Names and terms Local Whisper should expect when dictating (`speech_vocabulary`).
     pub speech_vocabulary: Vec<String>,
-    /// Whether agent replies have a button that reads them aloud, here and in the phone app.
+    /// Whether replies can be read aloud here and in the phone app.
     pub read_aloud: bool,
     /// How fast the voice talks in Live and when reading aloud, in percent of its own tempo.
     pub voice_speed: u16,

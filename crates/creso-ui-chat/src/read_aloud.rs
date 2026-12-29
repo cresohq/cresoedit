@@ -319,7 +319,7 @@ pub(crate) fn toggle(
                     this.set_info(tr!("remote.live_call.this_version_has_no_voice_for"));
                 }
                 Err(Missing::Model) => {
-                    this.open_speech_settings(window, cx);
+                    this.open_voice_settings(window, cx);
                     this.set_info(tr!("agents.read_aloud.download_the_voice_to_have"));
                 }
                 Ok(()) => {

@@ -16,6 +16,7 @@ mod chat_handle;
 mod chat_model_picker;
 // The memory of a scrolled chat; checks state, not render counts.
 mod chat_memory;
+mod chat_read_aloud;
 #[cfg(not(target_os = "linux"))]
 mod chat_search;
 // Uses the chat hooks of `chat_tabs`; a layout check without render counts.

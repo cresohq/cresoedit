@@ -109,6 +109,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) todo_markers_input: Entity<InputState>,
     pub(crate) speech_vocabulary_input: Entity<InputState>,
+    /// Created only when a reply links directly to the Voice section.
+    pub(crate) voice_scroll: Option<creso_kit::ScrollHandle>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) providers: creso_ui_chat::ProviderSettings,
@@ -317,6 +319,9 @@ impl CresoWorkspace {
             },
         );
 
+        let voice_scroll = settings.voice_scroll.as_ref().filter(|_| {
+            settings.category == SettingsCategory::Speech && !searching && !settings.show_modified
+        });
         div()
             .id("settings-modal-card")
             .track_focus(&settings.focus_handle)
@@ -352,6 +357,7 @@ impl CresoWorkspace {
                             .min_w(px(0.0))
                             .min_h(px(0.0))
                             .overflow_y_scroll()
+                            .when_some(voice_scroll, StatefulInteractiveElement::track_scroll)
                             .gap_3()
                             .pr_1()
                             .child(content),

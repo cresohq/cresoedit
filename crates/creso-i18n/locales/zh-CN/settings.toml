@@ -670,7 +670,7 @@ type_in_chat_to_see_saved = "在对话中输入 / 可查看已保存的技能。
 [speech]
 active = "{blurb} · 使用中"
 active_2 = "使用中"
-adds_a_button_to_replies = "在智能体的回复旁添加一个按钮，可在此处和手机应用中朗读回复。代码和表格会被略过。"
+adds_a_button_to_replies = "可在此处和手机应用中收听回复。朗读时会跳过代码块和表格。关闭此选项后，单击这台计算机上的扬声器按钮会打开语音设置。"
 dictation = "听写"
 dictation_language = "听写语言"
 dictation_runs_on_your_computer_with = "听写通过 Whisper 模型在你的计算机上运行。它可以离线工作，并在你停止听写后进行转写。下载模型后即可使用。"
