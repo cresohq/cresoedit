@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.AgentPlan
 import dev.creso.edit.api.ChatHead
+import dev.creso.edit.api.PermissionOption
 import dev.creso.edit.api.PermissionRequest
 import dev.creso.edit.api.QueuedPrompt
 import dev.creso.edit.api.RunState
@@ -105,15 +106,26 @@ private fun PermissionStrip(session: ComputerSession, chat: OpenChat, request: P
             Muted(APPROVALS_OFF)
             return@Strip
         }
+        fun answer(option: PermissionOption) {
+            busy = true
+            scope.launch {
+                if (!actions.answerPermission(chat.ref, request.requestId, option.optionId)) busy = false
+            }
+        }
+        // Some agents ask for the approval of a plan like for a permission.
+        val rejection = request.options.find { !it.allows }.takeIf { chat.takesReason(request.requestId) }
+        val draft = chat.composer.rejection?.takeIf { it.requestId == request.requestId }
+        if (rejection != null && draft != null) {
+            RejectionReason(chat, draft, actions, busy, onAnswered = {}) { answer(rejection) }
+            return@Strip
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in request.options) {
                 val color = if (option.allows) Creso.colors.ok else Creso.colors.danger
-                FilledAction(option.label, {
-                    busy = true
-                    scope.launch {
-                        if (!actions.answerPermission(chat.ref, request.requestId, option.optionId)) busy = false
-                    }
-                }, enabled = !busy, color = color)
+                FilledAction(
+                    option.label, { if (option == rejection) chat.composer.startRejection(request.requestId) else answer(option) },
+                    enabled = !busy && chat.composer.rejection?.sending != true, color = color,
+                )
             }
         }
     }

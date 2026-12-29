@@ -4,6 +4,7 @@
 //! at a time; the others wait in order, so none is left unanswered while its tool call stays
 //! "Queued" in the agent.
 
+use creso_agents::delegation::routed_child;
 use creso_agents::{AgentRunState, PermissionRequest};
 
 use super::ChatInfo;
@@ -63,6 +64,29 @@ impl ChatInfo {
         self.pending_plan
             .as_ref()
             .map(|plan| plan.request_id.as_str())
+    }
+
+    /// The option that rejects the plan the permission request `request_id` asks to accept, if it
+    /// is open and does. A subagent's plan does not count: the next message goes to its parent.
+    #[must_use]
+    pub fn plan_permission_rejection(&self, request_id: &str) -> Option<&str> {
+        if routed_child(request_id).is_some() {
+            return None;
+        }
+        let shown = self.pending_permission.iter();
+        shown
+            .chain(&self.queued_permissions)
+            .find(|request| request.request_id == request_id)?
+            .plan_rejection()
+    }
+
+    /// The open request about a plan that can be rejected with a reason.
+    #[must_use]
+    pub fn takes_rejection_reason(&self) -> Option<&str> {
+        self.open_plan().or_else(|| {
+            let request = self.pending_permission.as_ref()?.request_id.as_str();
+            self.plan_permission_rejection(request).map(|_| request)
+        })
     }
 
     /// Drops the shown and the waiting requests (the turn ended, or the chat starts over).

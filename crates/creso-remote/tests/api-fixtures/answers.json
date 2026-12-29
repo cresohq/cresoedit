@@ -509,6 +509,7 @@
       "queued_prompts": [
         "Then the tests"
       ],
+      "rejection_reason_for": "plan-1",
       "scheduled_items": [
         {
           "attachment_count": 1,

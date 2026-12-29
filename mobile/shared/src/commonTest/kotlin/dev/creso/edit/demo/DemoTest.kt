@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -110,6 +111,24 @@ class DemoTest {
         advanceTimeBy(10_000)
         assertNull(chat.detail?.head?.pendingPlan)
         assertEquals(PlanDecision.Accepted, chat.detail?.messages?.firstNotNullOf { it.plan }?.decision)
+    }
+
+    @Test
+    fun aRejectedPlanShowsTheReason() = test { phone ->
+        openWith(phone) { it.hasPendingPlan }
+        val chat = assertNotNull(phone.session.openChat)
+        chat.composer.startRejection(assertNotNull(chat.detail?.head?.rejectionReasonFor))
+        val draft = assertNotNull(chat.composer.rejection)
+        draft.text = "Two coupons per order"
+        assertTrue(ChatActions(phone.session).rejectPlan(chat, draft))
+        advanceTimeBy(10_000)
+        val detail = assertNotNull(chat.detail)
+        assertNull(detail.head.pendingPlan)
+        assertNull(detail.head.rejectionReasonFor)
+        assertEquals(PlanDecision.Rejected, detail.messages.firstNotNullOf { it.plan }.decision)
+        assertEquals("Two coupons per order", detail.messages[detail.messages.size - 2].text)
+        assertContains(detail.messages.last().text, "I change the plan")
+        assertEquals("", chat.composer.text)
     }
 
     @Test

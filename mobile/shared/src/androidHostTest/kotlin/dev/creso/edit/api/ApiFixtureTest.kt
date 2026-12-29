@@ -223,6 +223,7 @@ class ApiFixtureTest {
                 ),
             ),
             pendingPlan = plan(PlanDecision.Pending),
+            rejectionReasonFor = "plan-1",
             queueItems = listOf(QueuedPrompt(7, "Then the tests", 1)),
             scheduledItems = listOf(ScheduledPrompt(3, "Good morning", 1, 1_800_010_000)),
             connectingPromptId = 7, offersSteering = true, canSteer = true,
@@ -352,6 +353,7 @@ class ApiFixtureTest {
         api.cancelUsageLimitContinue(home, chat)
         api.answerPermission(home, chat, PermissionAnswer("perm-1", "allow"))
         api.answerPlan(home, chat, PlanAnswer("plan-1", true))
+        api.answerPlan(home, chat, PlanAnswer("plan-1", false, "One coupon per order"))
         api.setOption(home, chat, SetOptionRequest("effort", "high"))
         api.switchAccount(home, chat, SwitchAccountRequest(profileId = "home"))
         api.switchAccount(home, chat, SwitchAccountRequest(useApiKey = true))

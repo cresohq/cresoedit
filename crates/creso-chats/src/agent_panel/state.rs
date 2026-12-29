@@ -32,6 +32,13 @@ use creso_core::clock::unix_millis;
 /// Reserved local session ID for the archived-chat preview.
 pub const ARCHIVE_PREVIEW_ID: LocalSessionId = u64::MAX;
 
+/// A plan that was rejected with a reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedPlan {
+    pub request_id: String,
+    pub reason: String,
+}
+
 /// Tracks the handoff between Cursor plan approval and the execution turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanHandoff {
@@ -56,6 +63,10 @@ pub struct AgentSessionState {
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
     pub plan_handoff: PlanHandoff,
+    /// The last plan rejected with a reason, to notice when the same request comes again.
+    pub rejected_plan: Option<RejectedPlan>,
+    /// Whether the user stopped the running turn, until it ends.
+    pub turn_stopped: bool,
     /// Set once a message was steered into the running turn.
     pub steered_turn: Option<SteeredTurn>,
     pub text_needs_break: bool,
@@ -160,6 +171,8 @@ impl AgentSessionState {
             settled: Vec::new(),
             previous_remote_session_id: None,
             plan_handoff: PlanHandoff::None,
+            rejected_plan: None,
+            turn_stopped: false,
             steered_turn: None,
             text_needs_break: false,
             stop_notice: None,

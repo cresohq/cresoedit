@@ -606,3 +606,46 @@ fn automatic_approval_lasts_for_the_session_unless_a_later_switch_must_count() {
         .push(option("exit-plan-default", PermissionOptionKind::AllowOnce));
     assert!(request.is_plan_approval());
 }
+
+#[test]
+fn only_a_plan_approval_has_an_option_that_rejects_the_plan() {
+    use PermissionOptionKind::{AllowAlways, AllowOnce, RejectOnce};
+    let cases: [(&str, &[_], _); 4] = [
+        (
+            "Claude Code",
+            &[
+                ("exit-plan-auto", AllowAlways),
+                ("exit-plan-default", AllowOnce),
+                ("reject", RejectOnce),
+            ],
+            Some("reject"),
+        ),
+        (
+            "Qwen Code",
+            &[
+                ("restore_previous", AllowOnce),
+                ("proceed_always", AllowAlways),
+                ("cancel", RejectOnce),
+            ],
+            Some("cancel"),
+        ),
+        ("no way out", &[("exit-plan-default", AllowOnce)], None),
+        (
+            "a command",
+            &[("allow", AllowOnce), ("reject", RejectOnce)],
+            None,
+        ),
+    ];
+    for (name, options, expected) in cases {
+        let mut request = request(Some("switch_mode"), "Ready to code?", None, None);
+        request.options = options
+            .iter()
+            .map(|&(id, kind)| PermissionOption {
+                option_id: id.to_owned(),
+                label: id.to_owned(),
+                kind,
+            })
+            .collect();
+        assert_eq!(request.plan_rejection(), expected, "{name}");
+    }
+}

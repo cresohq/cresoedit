@@ -1,9 +1,12 @@
 package dev.creso.edit.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.creso.edit.api.AgentPlan
 import dev.creso.edit.api.PlanDecision
@@ -24,6 +28,7 @@ import dev.creso.edit.api.TodoStatus
 import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.ComputerSession
 import dev.creso.edit.session.OpenChat
+import dev.creso.edit.session.RejectionDraft
 import kotlinx.coroutines.launch
 
 /** A plan inside a message. [chat] is set while the plan can be answered from here. */
@@ -111,6 +116,7 @@ fun PlanAnswer(session: ComputerSession, chat: OpenChat, plan: AgentPlan, onAnsw
     }
     val scope = rememberCoroutineScope()
     val actions = remember(session) { ChatActions(session) }
+    val draft = chat.composer.rejection?.takeIf { it.requestId == plan.requestId }
     var busy by remember(plan.requestId) { mutableStateOf(false) }
     fun answer(accepted: Boolean) {
         busy = true
@@ -118,8 +124,57 @@ fun PlanAnswer(session: ComputerSession, chat: OpenChat, plan: AgentPlan, onAnsw
             if (actions.answerPlan(chat.ref, plan.requestId, accepted)) onAnswered() else busy = false
         }
     }
+    if (draft != null) {
+        RejectionReason(chat, draft, actions, busy, onAnswered) { answer(false) }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp)) {
         FilledAction("Approve Plan", { answer(true) }, Modifier.weight(1f), !busy, Creso.colors.ok)
-        FilledAction("Reject", { answer(false) }, Modifier.weight(1f), !busy, Creso.colors.danger)
+        FilledAction(
+            "Reject",
+            { if (chat.takesReason(plan.requestId)) chat.composer.startRejection(plan.requestId) else answer(false) },
+            Modifier.weight(1f), !busy && chat.composer.rejection?.sending != true, Creso.colors.danger,
+        )
+    }
+}
+
+/** Whether the computer takes a reason when the plan or permission [request] is rejected. */
+internal fun OpenChat.takesReason(request: String): Boolean = detail?.head?.rejectionReasonFor == request
+
+/**
+ * Asks why a plan is rejected. **Reject** stays where it was and works without a reason, so a
+ * second tap is enough. The field does not take the focus: the keyboard would move the button.
+ */
+@Composable
+internal fun RejectionReason(
+    chat: OpenChat,
+    draft: RejectionDraft,
+    actions: ChatActions,
+    busy: Boolean,
+    onAnswered: () -> Unit,
+    onRejectOnly: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val waiting = busy || draft.sending
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            draft.text, { draft.text = it }, Modifier.fillMaxWidth(), readOnly = waiting, maxLines = 5,
+            label = { Text("What should be different? (optional)") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        )
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            QuietAction("Cancel", chat.composer::cancelRejection, Modifier.weight(1f), enabled = !waiting)
+            FilledAction(
+                if (waiting) "Rejecting…" else "Reject",
+                {
+                    if (draft.reason.isEmpty()) {
+                        onRejectOnly()
+                    } else {
+                        scope.launch { if (actions.rejectPlan(chat, draft)) onAnswered() }
+                    }
+                },
+                Modifier.weight(1f), !waiting, Creso.colors.danger,
+            )
+        }
     }
 }

@@ -222,6 +222,20 @@ impl PermissionRequest {
             .any(|option| option.option_id.starts_with("exit-plan"))
     }
 
+    /// The option that rejects the plan this asks to accept, or `None` when it asks for something
+    /// else. Unlike [`Self::is_plan_approval`], this knows the options of Qwen Code as well.
+    #[must_use]
+    pub fn plan_rejection(&self) -> Option<&str> {
+        let of_qwen = |option: &PermissionOption| option.option_id == "restore_previous";
+        if !self.is_plan_approval() && !self.options.iter().any(of_qwen) {
+            return None;
+        }
+        let of_kind = |kind| self.options.iter().find(move |option| option.kind == kind);
+        of_kind(PermissionOptionKind::RejectOnce)
+            .or_else(|| of_kind(PermissionOptionKind::RejectAlways))
+            .map(|option| option.option_id.as_str())
+    }
+
     /// Evaluates whether this request is safe to approve automatically in [`ApprovalMode::Auto`](super::ApprovalMode::Auto).
     ///
     /// Decides strictly on the structured tool kind (`tool_name`), extracted `command`, and

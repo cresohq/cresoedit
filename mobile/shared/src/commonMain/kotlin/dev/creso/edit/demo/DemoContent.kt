@@ -170,7 +170,7 @@ internal class DemoContent(private val now: Long) {
                 user(1, "Plan coupons for the checkout. One per order is enough."),
                 reply(2, "Here is my plan. Tell me when I can start.").copy(plan = plan),
             ),
-        ) { copy(summary = summary.copy(hasPendingPlan = true), pendingPlan = plan) }
+        ) { copy(summary = summary.copy(hasPendingPlan = true), pendingPlan = plan, rejectionReasonFor = plan.requestId) }
     }
 
     private fun darkMode() = chat(

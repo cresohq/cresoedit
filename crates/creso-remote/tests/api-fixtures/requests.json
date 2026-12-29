@@ -178,6 +178,16 @@
     },
     {
       "body": {
+        "accepted": false,
+        "reason": "One coupon per order",
+        "request_id": "plan-1"
+      },
+      "command": "RespondPlan { workspace_id: \"ws-1\", chat_id: \"chat-1\", request_id: \"plan-1\", accepted: false, reason: Some(\"One coupon per order\") }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/plan"
+    },
+    {
+      "body": {
         "option_id": "effort",
         "value": "high"
       },

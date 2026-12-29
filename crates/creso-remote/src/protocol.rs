@@ -170,6 +170,10 @@ pub struct ChatDetailDto {
     pub pending_permission: Option<PermissionRequest>,
     /// Active blocking plan approval prompt, if any.
     pub pending_plan: Option<AgentPlan>,
+    /// The ID of the open request, a plan or a permission, that `POST …/plan` can reject with a
+    /// reason for the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejection_reason_for: Option<String>,
     /// Queued user prompts waiting to dispatch when the active turn completes.
     pub queued_prompts: Vec<String>,
     /// Queued prompts with identifiers for actions from the companion.
@@ -538,7 +542,8 @@ pub enum RemoteCommand {
         request_id: String,
         /// Accept or reject.
         accepted: bool,
-        /// Optional rejection reason.
+        /// What should be different, for the agent. Only for a request that
+        /// [`ChatDetailDto::rejection_reason_for`] names.
         reason: Option<String>,
         /// Says whether the plan was still open. `None` when nobody waits for it.
         reply: Option<RespondReply>,

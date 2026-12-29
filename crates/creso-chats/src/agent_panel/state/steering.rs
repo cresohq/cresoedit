@@ -48,7 +48,7 @@ impl AgentSessionState {
     }
 
     /// Adds the steered prompt as a user message where the agent took it.
-    fn push_steered_message(&mut self, prompt: QueuedPrompt) {
+    pub fn push_steered_message(&mut self, prompt: QueuedPrompt) {
         if self.run_state.is_busy() && self.steered_turn.is_none() {
             let prompt_index = self
                 .messages

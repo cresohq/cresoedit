@@ -116,7 +116,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
                 val allowed = answer.optionId != "reject"
                 startTurn(id, if (allowed) "All 50 runs passed. The test is stable now." else "Alright, I leave it as it is.")
             }
-            "plan" -> answerPlan(id, request.read<PlanAnswer>().accepted)
+            "plan" -> answerPlan(id, request.read())
             "config" -> setOption(id, request.read())
             "mark" -> changeHead(id) { copy(summary = summary.copy(marked = request.read<MarkRequest>().marked)) }
             "title" -> changeHead(id) { copy(summary = summary.copy(title = request.read<RenameChatRequest>().title)) }
@@ -183,16 +183,27 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         if (action != null) prompt(id, SendPromptRequest(item.text, requestId = ""))
     }
 
-    private fun answerPlan(id: String, accepted: Boolean) {
-        val decision = if (accepted) PlanDecision.Accepted else PlanDecision.Rejected
+    private fun answerPlan(id: String, answer: PlanAnswer) {
+        val decision = if (answer.accepted) PlanDecision.Accepted else PlanDecision.Rejected
         val chat = chats[id] ?: return
         val messages = chat.messages.map { message ->
             val plan: AgentPlan? = message.plan?.copy(decision = decision)
             message.copy(plan = plan)
         }
         chats[id] = chat.copy(messages = messages)
-        changeHead(id) { copy(pendingPlan = null) }
-        startTurn(id, if (accepted) "Thanks! I start with the server check." else "Tell me what to change in the plan.")
+        changeHead(id) { copy(pendingPlan = null, rejectionReasonFor = null) }
+        val reason = answer.reason
+        if (reason != null) {
+            addMessage(id, ChatMessage(nextId(), MessageRole.User, reason, createdAtSecs = times.nowSecs()))
+        }
+        startTurn(
+            id,
+            when {
+                answer.accepted -> "Thanks! I start with the server check."
+                reason != null -> "Thanks, that helps. I change the plan and show it to you again."
+                else -> "Tell me what to change in the plan."
+            },
+        )
     }
 
     private fun setOption(id: String, request: SetOptionRequest) = changeHead(id) {

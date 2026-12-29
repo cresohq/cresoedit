@@ -25,8 +25,9 @@ data class StopTaskRequest(val taskId: String)
 @Serializable
 data class PermissionAnswer(val requestId: String, val optionId: String)
 
+/** [reason] says what should be different; only for a request that [ChatHead.rejectionReasonFor] names. */
 @Serializable
-data class PlanAnswer(val requestId: String, val accepted: Boolean)
+data class PlanAnswer(val requestId: String, val accepted: Boolean, val reason: String? = null)
 
 @Serializable
 data class SetOptionRequest(val optionId: String, val value: String)

@@ -25,6 +25,7 @@ mod missing_folder;
 pub mod open_order;
 mod parking;
 pub mod persistence;
+mod plan_rejection;
 mod preferences;
 mod provider_switch;
 mod queue_policy;
@@ -101,6 +102,8 @@ pub struct AgentRegistry {
     empty_chats: Vec<(PathBuf, StoredChat)>,
     /// What phones asked for in projects that are not loaded yet.
     early: Vec<(PathBuf, RemoteCommand)>,
+    /// Plans being rejected with a reason.
+    plan_rejections: Vec<plan_rejection::PlanRejection>,
     /// A new version waits to take over.
     change_waits: bool,
     /// The program is about to end: nothing begins any more.
@@ -171,6 +174,7 @@ impl AgentRegistry {
             resuming: Waiting::default(),
             empty_chats: Vec::new(),
             early: Vec::new(),
+            plan_rejections: Vec::new(),
             change_waits: false,
             ends: false,
         });

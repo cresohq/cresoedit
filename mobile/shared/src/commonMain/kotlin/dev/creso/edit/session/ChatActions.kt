@@ -18,6 +18,7 @@ import dev.creso.edit.logic.SendGuard
 import dev.creso.edit.logic.SentMessage
 import dev.creso.edit.logic.sendBlockedReason
 import dev.creso.edit.platform.PickedImages
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.io.encoding.Base64
@@ -212,6 +213,42 @@ class ChatActions(private val session: ComputerSession) {
     suspend fun answerPlan(ref: ChatRef, request: String, accepted: Boolean): Boolean = attempt {
         api.answerPlan(ref.workspaceId, ref.chatId, PlanAnswer(request, accepted))
         if (accepted) toasts.show("Plan approved", ToastKind.Success) else toasts.show("Plan rejected")
+    }
+
+    /**
+     * Rejects a plan and tells the agent why, in one step on the computer. It goes on when the
+     * screen is left, and a reason that did not arrive stays in [draft] or goes to the message
+     * field. Returns whether the plan is answered, here or elsewhere.
+     */
+    suspend fun rejectPlan(chat: OpenChat, draft: RejectionDraft): Boolean {
+        if (draft.sending) return false
+        draft.startSending(chat.detail)
+        return env.scope.async {
+            val answer = PlanAnswer(draft.requestId, accepted = false, draft.reason)
+            val rejected = attempt {
+                try {
+                    // The computer takes the same rejection only once.
+                    SendGuard.sendWithRetry {
+                        try {
+                            api.answerPlan(chat.ref.workspaceId, chat.ref.chatId, answer)
+                        } catch (error: ApiException) {
+                            if (error.isUnanswered) draft.unconfirmed = true
+                            throw error
+                        }
+                    }
+                } catch (error: ApiException) {
+                    throw if (error.isUnanswered) ApiException(UNANSWERED, error.status) else error
+                }
+            }
+            draft.sending = false
+            if (rejected) {
+                if (chat.composer.rejection === draft) chat.composer.rejection = null
+                toasts.show("Plan rejected")
+            }
+            // The chat may have been closed and opened again meanwhile.
+            session.openChat?.takeIf { it.ref == chat.ref }?.let(session::settleRejection)
+            chat.composer.rejection !== draft
+        }.await()
     }
 
     // Options, provider, and account

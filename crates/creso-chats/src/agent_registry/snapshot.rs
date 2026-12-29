@@ -474,6 +474,7 @@ fn session_to_chat_detail(
         ),
         pending_permission: st.pending_permission.clone(),
         pending_plan: st.pending_plan.clone(),
+        rejection_reason_for: st.takes_rejection_reason().map(ToOwned::to_owned),
         queued_prompts: st.prompt_queue.iter().map(|q| q.text.clone()).collect(),
         queue_items: QueuedPromptDto::from_queue(&st.prompt_queue, st.send_now),
         scheduled_items: ScheduledPromptDto::from_queue(&st.scheduled_prompts),

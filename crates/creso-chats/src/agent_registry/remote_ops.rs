@@ -131,9 +131,10 @@ impl AgentRegistry {
                 reason,
                 reply,
                 ..
-            } => Self::answer_remote(cwd, &chat_id, reply, cx, |local_id, cx| {
-                Self::respond_plan(cwd, local_id, &request_id, accepted, reason, cx)
-            }),
+            } => {
+                let reason = reason.filter(|reason| !accepted && !reason.trim().is_empty());
+                Self::answer_remote_plan(cwd, &chat_id, request_id, accepted, reason, reply, cx);
+            }
             RemoteCommand::SetConfigOption {
                 chat_id,
                 option_id,
@@ -265,6 +266,37 @@ impl AgentRegistry {
         if let Some(reply) = reply {
             reply.respond(result.map_err(|err| err.text()));
         }
+    }
+
+    /// Answers a plan and tells the phone whether that worked: with a `reason`, whether the agent
+    /// gets it.
+    fn answer_remote_plan(
+        cwd: &Path,
+        chat_id: &str,
+        request_id: String,
+        accepted: bool,
+        reason: Option<String>,
+        reply: Option<RespondReply>,
+        cx: &mut Cx<'_>,
+    ) {
+        let Some(reason) = reason else {
+            return Self::answer_remote(cwd, chat_id, reply, cx, |local_id, cx| {
+                Self::respond_plan(cwd, local_id, &request_id, accepted, None, cx)
+            });
+        };
+        let chat = chat_id.to_owned();
+        let answered = move |result: Result<(), ChatError>| {
+            if let Err(err) = &result {
+                warn!(%err, chat_id = %chat, "Remote answer refused");
+            }
+            if let Some(reply) = reply {
+                reply.respond(result.map_err(|err| err.text()));
+            }
+        };
+        let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) else {
+            return answered(Err(ChatError::ChatNotOpen));
+        };
+        Self::reject_plan_with_reason(cwd, local_id, request_id, &reason, Box::new(answered), cx);
     }
 
     fn rename_remote_chat(cwd: &Path, chat_id: &str, title: &str, cx: &mut Cx<'_>) {

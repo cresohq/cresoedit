@@ -33,6 +33,11 @@ impl AgentRegistry {
             return Ok(());
         }
         let res = cx.global::<Self>().hub.cancel_turn(local_id);
+        if res.is_ok() {
+            Self::with_session_mut(&canonical_cwd, local_id, cx, |session| {
+                session.turn_stopped = session.run_state.is_busy();
+            });
+        }
         runs::cancel_runs_of(&mut RunHost(cx), &canonical_cwd, local_id);
         res
     }

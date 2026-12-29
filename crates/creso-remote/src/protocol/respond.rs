@@ -29,7 +29,8 @@ pub struct RespondPlanRequest {
     pub request_id: String,
     /// Whether the plan was accepted.
     pub accepted: bool,
-    /// Optional rejection reason.
+    /// What should be different, for the agent. Only for a request that
+    /// [`ChatDetailDto::rejection_reason_for`](crate::ChatDetailDto::rejection_reason_for) names.
     pub reason: Option<String>,
 }
 

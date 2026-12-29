@@ -337,7 +337,7 @@ class ComputerSession(
 
     /** Drafts of all chats that have one. */
     val drafts: Map<ChatRef, String>
-        get() = composers.filterValues { it.text.isNotBlank() }.mapValues { it.value.text }
+        get() = composers.mapValues { it.value.draft }.filterValues { it.isNotBlank() }
 
     fun restoreDrafts(drafts: Map<ChatRef, String>) {
         for ((ref, text) in drafts) if (ref !in composers) composers[ref] = Composer(text)
@@ -392,7 +392,7 @@ class ComputerSession(
         val decoded = decodeLoaded(loaded, chat.decoded)
         // A live update that arrived during the request is newer than this answer.
         if (openChat !== chat || chat.revision != revision) return
-        chat.show(decoded)
+        show(chat, decoded)
         live.follow(chat.ref, loaded.raw, loaded.base)
     }
 
@@ -409,7 +409,8 @@ class ComputerSession(
         openChat = null
         loadingChat?.cancel()
         // A message on its way may come back into its field.
-        val used = !chat.composer.isEmpty || chat.composer.lastSent != null || chat.composer.unconfirmed > 0
+        val used = !chat.composer.isEmpty || chat.composer.lastSent != null || chat.composer.unconfirmed > 0 ||
+            chat.composer.rejection != null
         if (!used) composers.remove(chat.ref)
         env.scope.launch { live.stop() }
         reload(chat.ref.workspaceId)
@@ -549,7 +550,26 @@ class ComputerSession(
         val decoded = decode { decodeChat(raw, chat.decoded) } ?: return
         if (openChat !== chat) return
         chat.revision += 1
+        show(chat, decoded)
+    }
+
+    private fun show(chat: OpenChat, decoded: DecodedChat) {
         chat.show(decoded)
+        settleRejection(chat)
+    }
+
+    /**
+     * Once the plan that the user is rejecting is no longer open, what they typed goes to the
+     * message field of [chat], unless it arrived.
+     */
+    internal fun settleRejection(chat: OpenChat) {
+        val draft = chat.composer.rejection ?: return
+        val detail = chat.detail ?: return
+        if (draft.sending || detail.head.rejectionReasonFor == draft.requestId) return
+        chat.composer.rejection = null
+        if (draft.reason.isEmpty() || draft.unconfirmed && draft.arrivedIn(detail)) return
+        chat.composer.add(draft.reason, emptyList())
+        env.toasts.show(if (draft.unconfirmed) REASON_UNCONFIRMED else REASON_KEPT)
     }
 
     private fun showHint(hint: LiveEvent.Hint) {
@@ -568,6 +588,9 @@ class ComputerSession(
 
     private companion object {
         const val GIT_REFRESH_WAIT = 450L
+        const val REASON_KEPT = "The plan was already answered. Your reason is now in the message field."
+        const val REASON_UNCONFIRMED =
+            "No answer from CresoEdit. Your reason is now in the message field: check the chat before you send it."
         const val NOT_CONNECTED = "Not connected to the computer. Try again in a moment."
 
         fun command(type: String, fields: JsonObjectBuilder.() -> Unit): JsonObject =

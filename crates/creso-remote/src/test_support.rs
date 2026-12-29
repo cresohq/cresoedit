@@ -34,6 +34,7 @@ pub(crate) fn empty_chat() -> ChatDetailDto {
         config_options: Vec::new(),
         pending_permission: None,
         pending_plan: None,
+        rejection_reason_for: None,
         queued_prompts: Vec::new(),
         queue_items: Vec::new(),
         scheduled_items: Vec::new(),

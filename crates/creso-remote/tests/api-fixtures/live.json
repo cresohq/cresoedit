@@ -62,6 +62,7 @@
           "x": [
             "background_tasks",
             "connecting_prompt_id",
+            "rejection_reason_for",
             "scheduled_items"
           ]
         },
@@ -556,6 +557,7 @@
       "queued_prompts": [
         "Then the tests"
       ],
+      "rejection_reason_for": "plan-1",
       "scheduled_items": [
         {
           "attachment_count": 1,

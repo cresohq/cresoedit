@@ -9,13 +9,13 @@ use creso_chats_client::words::{ChatError, ChatText};
 use super::{AgentRegistry, Stage, TestResult, connected, finished, prompts, saved_chats, text};
 
 /// Makes saving fail like a full disk: a file is where the folder of the chats belongs.
-fn block_saving(stage: &Stage) -> TestResult {
+pub(super) fn block_saving(stage: &Stage) -> TestResult {
     let projects = stage.store_dir().join("projects");
     fs::rename(&projects, stage.store_dir().join("away"))?;
     Ok(fs::write(projects, "")?)
 }
 
-fn allow_saving(stage: &Stage) -> TestResult {
+pub(super) fn allow_saving(stage: &Stage) -> TestResult {
     let projects = stage.store_dir().join("projects");
     fs::remove_file(&projects)?;
     Ok(fs::rename(stage.store_dir().join("away"), projects)?)

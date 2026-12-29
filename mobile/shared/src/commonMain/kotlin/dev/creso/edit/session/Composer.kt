@@ -16,13 +16,17 @@ import kotlin.time.Instant
 class Outgoing(val text: String, val images: List<AttachedImage>)
 
 /** The message field of one chat. It outlives the chat screen, so drafts and photos stay. */
-class Composer(draft: String = "") {
-    var text by mutableStateOf(draft)
+class Composer(text: String = "") {
+    var text by mutableStateOf(text)
         private set
     val images = mutableStateListOf<AttachedImage>()
 
     /** Time picked under "Plan for later", `null` while messages are sent at once. */
     var planTime by mutableStateOf<LocalTime?>(null)
+
+    /** Set while the user rejects a plan of the chat and may say why. */
+    var rejection by mutableStateOf<RejectionDraft?>(null)
+        internal set
 
     /** Messages on their way that the computer has not confirmed yet. */
     var unconfirmed by mutableIntStateOf(0)
@@ -36,7 +40,19 @@ class Composer(draft: String = "") {
      */
     private var clearedBySend = false
 
+    /** What is kept when the system ends the app: also why a plan is rejected, unless that is on its way. */
+    val draft: String get() = joinDraft(text, rejection?.takeIf { !it.sending }?.reason.orEmpty())
+
     val isEmpty: Boolean get() = text.isBlank() && images.isEmpty()
+
+    /** Lets the user say why they reject the plan of [request], once an earlier rejection is through. */
+    fun startRejection(request: String) {
+        if (rejection?.sending != true) rejection = RejectionDraft(request)
+    }
+
+    fun cancelRejection() {
+        if (rejection?.sending != true) rejection = null
+    }
 
     /** Takes over what the user typed. */
     fun edit(typed: String, now: Instant) {

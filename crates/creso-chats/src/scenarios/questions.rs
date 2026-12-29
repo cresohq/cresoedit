@@ -37,7 +37,7 @@ pub(super) fn asks(local_id: u64, request_id: &str) -> AgentEvent {
     }
 }
 
-fn plans(local_id: u64, request_id: &str) -> AgentEvent {
+pub(super) fn plans(local_id: u64, request_id: &str) -> AgentEvent {
     AgentEvent::PlanRequested {
         local_id,
         plan: AgentPlan {

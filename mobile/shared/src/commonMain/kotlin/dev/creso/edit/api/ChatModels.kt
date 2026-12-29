@@ -242,6 +242,8 @@ data class ChatHead(
     val configOptions: List<ConfigOption> = emptyList(),
     val pendingPermission: PermissionRequest? = null,
     val pendingPlan: AgentPlan? = null,
+    /** The open plan or permission that can be rejected with a reason. An older CresoEdit never names one. */
+    val rejectionReasonFor: String? = null,
     val queueItems: List<QueuedPrompt> = emptyList(),
     val scheduledItems: List<ScheduledPrompt> = emptyList(),
     val connectingPromptId: Long? = null,

@@ -103,6 +103,7 @@ pub(super) fn waiting() -> Value {
             ]
         },
         "pending_plan": plan("pending"),
+        "rejection_reason_for": "plan-1",
         "queued_prompts": ["Then the tests"],
         "queue_items": [{"id": 7, "text": "Then the tests", "attachment_count": 1, "sending": false}],
         "scheduled_items": [
@@ -144,6 +145,7 @@ pub(super) fn working() -> Value {
         }
         chat.insert("pending_permission".into(), Value::Null);
         chat.insert("pending_plan".into(), Value::Null);
+        chat.remove("rejection_reason_for");
         let sending =
             json!({"id": 7, "text": "Then the tests", "attachment_count": 1, "sending": true});
         chat.insert("queue_items".into(), json!([sending]));
