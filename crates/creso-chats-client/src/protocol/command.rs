@@ -211,6 +211,8 @@ pub enum ChatAction {
     /// The user edits this waiting message (`None`: no more): it is not sent meanwhile.
     HoldQueued {
         id: Option<u64>,
+        /// The window it is edited in. Every window holds back its own message.
+        viewer: u64,
     },
     RemoveQueued {
         id: u64,
@@ -375,7 +377,7 @@ pub struct Thinking {
 }
 
 /// A chat that works without the user.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnattendedChat {
     /// Project whose agent panel shows the chat.
     pub project: PathBuf,
@@ -397,6 +399,17 @@ pub struct UnattendedChat {
     pub full_auto: bool,
     /// Extra environment for the CLI.
     pub env: Env,
+}
+
+/// Without the prompt, which can be long and private.
+impl fmt::Debug for UnattendedChat {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("UnattendedChat")
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Environment variables for an agent. They may hold keys, so logs only say how many there are.
@@ -453,6 +466,8 @@ pub enum Answer {
     Count(usize),
     /// Whether anything changed.
     Changed(bool),
+    /// The message was taken, but it waits in the queue: the running turn did not take it.
+    Waits(ChatError),
     /// The label of the account a chat runs on, and whether the chat had to start again for it.
     Account {
         label: String,

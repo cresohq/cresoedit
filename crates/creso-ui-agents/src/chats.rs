@@ -372,14 +372,25 @@ pub fn watch_turn(
     cx: &mut App,
     then: impl FnOnce(TurnEnd, &mut App) + 'static,
 ) {
+    let chat = chat_id.clone();
     let command = Command::WatchTurn {
         project: project.to_path_buf(),
         chat_id,
         own_limits,
     };
-    ask(command, cx, |answer, cx| {
-        // Without an end nobody watches the turn any more, or the chat is gone.
-        if let Ok(Answer::TurnEnded(end)) = answer {
+    ask(command, cx, move |answer, cx| match answer {
+        Ok(Answer::TurnEnded(end)) => then(end, cx),
+        // Nobody watches the turn any more, or the chat was closed.
+        Ok(_) | Err(ChatError::ChatClosed) => {}
+        Err(error) => {
+            tracing::warn!(%chat, error = %error.text(), "Cannot watch the turn of a chat");
+            let end = TurnEnd {
+                ok: false,
+                cancelled: false,
+                error: Some(error),
+                final_text: String::new(),
+                limited_until: None,
+            };
             then(end, cx);
         }
     });

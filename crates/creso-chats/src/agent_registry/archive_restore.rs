@@ -22,10 +22,9 @@ use crate::agent_panel::{AgentSessionState, Effect, reduce_agent_event};
 /// What one agent event means for a chat that is being restored.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RestoreStep {
-    /// Still loading. `prompt_changed` when the request shown to the user changed;
-    /// `auto_answer` holds `(request_id, option_id)` when the approval mode answers it.
+    /// Still loading. `auto_answer` holds `(request_id, option_id)` when the approval mode
+    /// answers a request.
     Loading {
-        prompt_changed: bool,
         auto_answer: Option<(String, String)>,
     },
     /// The agent loaded the chat: move it into the chat list.
@@ -50,13 +49,6 @@ pub fn restore_prompt(session: &AgentSessionState) -> Option<RestorePrompt<'_>> 
         .or_else(|| session.pending_plan.as_ref().map(RestorePrompt::Plan))
 }
 
-fn prompt_key(session: &AgentSessionState) -> Option<String> {
-    restore_prompt(session).map(|prompt| match prompt {
-        RestorePrompt::Permission(request) => format!("permission:{}", request.request_id),
-        RestorePrompt::Plan(plan) => format!("plan:{}", plan.request_id),
-    })
-}
-
 /// Applies `event` to the hidden `session` of a restoring chat.
 ///
 /// `Connected` is not reduced here: the caller moves the session into the chat list and
@@ -78,7 +70,6 @@ pub fn step_restore(
         }
         _ => {}
     }
-    let before = prompt_key(session);
     let effect = reduce_agent_event(Some(session), event, mode, Some(cwd), clock);
     let auto_answer = match effect {
         Effect::Approve {
@@ -87,10 +78,7 @@ pub fn step_restore(
         } => Some((request_id, option_id)),
         _ => None,
     };
-    RestoreStep::Loading {
-        prompt_changed: before != prompt_key(session),
-        auto_answer,
-    }
+    RestoreStep::Loading { auto_answer }
 }
 
 /// Clears the permission request `request_id` once the user answered it.

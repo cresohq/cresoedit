@@ -161,3 +161,6 @@ impl ChatsCopy {
         ChatKey::new(self.last_key)
     }
 }
+
+#[cfg(test)]
+mod tests;

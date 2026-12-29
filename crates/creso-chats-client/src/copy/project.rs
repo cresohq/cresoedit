@@ -11,7 +11,7 @@ use creso_agents::{
 
 use super::{ChatCopy, ChatKey};
 use crate::chat::ChatInfo;
-use crate::project::{AgentWork, StatusCounts, StoreLoadState};
+use crate::project::{AgentWork, HiddenWork, StatusCounts, StoreLoadState};
 use crate::protocol::RestoringChat;
 
 /// The chats of one project.
@@ -23,7 +23,7 @@ pub struct ProjectCopy {
     pub load_error: Option<String>,
     /// The chats in the order they were opened, oldest first.
     pub chats: Vec<ChatCopy>,
-    pub(super) hidden: StatusCounts,
+    pub(super) hidden: HiddenWork,
     pub restoring: Vec<RestoringChat>,
     pub archive: Arc<[ArchivedChat]>,
     pub(super) commands: BTreeMap<ProviderId, Arc<[AgentCommand]>>,
@@ -117,7 +117,9 @@ impl ProjectCopy {
     /// Counts the chats per status for the status bar badge.
     #[must_use]
     pub fn status_counts(&self, profiles: &AgentProfilesConfig, now: SystemTime) -> StatusCounts {
-        let mut counts = self.hidden;
+        let mut counts = self.hidden.counts;
+        let waiting = self.hidden.wakeups.iter().filter(|until| **until > now);
+        counts.background = counts.background.saturating_add(waiting.count());
         for chat in self.visible_chats(profiles) {
             let count = match chat.run_state {
                 AgentRunState::Working | AgentRunState::Connecting => &mut counts.working,
@@ -134,8 +136,8 @@ impl ProjectCopy {
     /// session.
     #[must_use]
     pub fn has_active_work(&self) -> bool {
-        self.hidden.working > 0
-            || self.hidden.approvals > 0
+        self.hidden.counts.working > 0
+            || self.hidden.counts.approvals > 0
             || self
                 .chats
                 .iter()
@@ -145,9 +147,11 @@ impl ProjectCopy {
     /// The work of the project's chats at `now`.
     #[must_use]
     pub fn work(&self, now: SystemTime) -> AgentWork {
-        if self.has_active_work() || self.hidden.background > 0 {
+        if self.has_active_work() || self.hidden.counts.background > 0 {
             return AgentWork::Running;
         }
+        let hidden = self.hidden.wakeups.iter().copied();
+        let hidden = hidden.filter(|until| *until > now).map(AgentWork::Until);
         self.chats
             .iter()
             .map(|chat| {
@@ -159,6 +163,7 @@ impl ProjectCopy {
                     .and_then(|wakeup| wakeup.at.checked_add(WAKEUP_GRACE))
                     .map_or(AgentWork::None, AgentWork::Until)
             })
+            .chain(hidden)
             .max()
             .unwrap_or(AgentWork::None)
     }

@@ -90,13 +90,7 @@ fn request_is_shown_then_answered_then_the_load_finishes() {
     assert_eq!(restore_prompt(&session), None);
 
     let shown = step(&mut session, asked("r1"), ApprovalMode::Ask);
-    assert_eq!(
-        shown,
-        RestoreStep::Loading {
-            prompt_changed: true,
-            auto_answer: None
-        }
-    );
+    assert_eq!(shown, RestoreStep::Loading { auto_answer: None });
     let request = permission("r1");
     assert_eq!(
         restore_prompt(&session),
@@ -115,7 +109,7 @@ fn request_is_shown_then_answered_then_the_load_finishes() {
 }
 
 #[test]
-fn events_that_do_not_touch_the_request_do_not_report_a_change() {
+fn events_that_do_not_touch_the_request_leave_it_open() {
     let mut session = restoring_session();
     step(&mut session, asked("r1"), ApprovalMode::Ask);
     let title = AgentEvent::TextDelta {
@@ -124,10 +118,7 @@ fn events_that_do_not_touch_the_request_do_not_report_a_change() {
     };
     assert_eq!(
         step(&mut session, title, ApprovalMode::Ask),
-        RestoreStep::Loading {
-            prompt_changed: false,
-            auto_answer: None
-        }
+        RestoreStep::Loading { auto_answer: None }
     );
     assert!(restore_prompt(&session).is_some());
 }
@@ -162,7 +153,6 @@ fn full_auto_answers_the_request_without_showing_it() {
     assert_eq!(
         step(&mut session, asked("r1"), ApprovalMode::AutoApprove),
         RestoreStep::Loading {
-            prompt_changed: false,
             auto_answer: Some(("r1".into(), "allow".into())),
         }
     );
@@ -188,10 +178,7 @@ fn plan_request_is_shown_and_answered() {
     };
     assert!(matches!(
         step(&mut session, requested, ApprovalMode::Ask),
-        RestoreStep::Loading {
-            prompt_changed: true,
-            ..
-        }
+        RestoreStep::Loading { .. }
     ));
     assert_eq!(restore_prompt(&session), Some(RestorePrompt::Plan(&plan)));
     assert!(!answer_plan(

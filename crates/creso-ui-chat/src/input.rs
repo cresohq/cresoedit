@@ -1,7 +1,7 @@
 //! Prompt composer, context attachments, and queued prompts.
 
 use creso_chats_client::copy::ChatKey;
-use creso_chats_client::protocol::{ChatAction, SendMode, StartChat};
+use creso_chats_client::protocol::{Answer, ChatAction, SendMode, StartChat};
 use creso_chats_client::words::ChatError;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -362,8 +362,14 @@ impl Chat {
             mode,
         };
         cx.act_in(window, chat_key, action, move |this, answer, window, cx| {
-            if let Err(error) = answer {
-                this.take_back_prompt(chat_key, draft, &error, window, cx);
+            match answer {
+                // The message is in the queue.
+                Ok(Answer::Waits(error)) => {
+                    this.report_error(error.text());
+                    cx.notify();
+                }
+                Ok(_) => {}
+                Err(error) => this.take_back_prompt(chat_key, draft, &error, window, cx),
             }
         });
         if scheduled_for.is_some() {

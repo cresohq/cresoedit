@@ -140,7 +140,11 @@ impl PullRequestHost for WorkspaceGitHubHost {
         projects
             .flat_map(|(_, project)| &project.chats)
             .filter(|chat| {
-                chat.run_state.is_busy() || chat.rewinding || chat.background.keeps_alive(now)
+                chat.run_state.is_busy()
+                    || chat.rewinding
+                    || chat.background.keeps_alive(now)
+                    // Agents it delegated to work in the same folder.
+                    || chat.delegation.active > 0
             })
             .map(|chat| chat.cwd.clone())
             .collect()

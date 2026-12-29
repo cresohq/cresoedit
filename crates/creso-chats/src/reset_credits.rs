@@ -112,7 +112,6 @@ impl ResetCreditStore {
             account.credits = Some(credits.clone());
             account.fetched_at = Some(now);
         });
-        if !unchanged {}
     }
 
     /// Reads the credits of every Codex account whose data is missing or stale, off the UI thread

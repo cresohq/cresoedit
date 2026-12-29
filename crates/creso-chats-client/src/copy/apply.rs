@@ -128,6 +128,10 @@ impl ChatsCopy {
         for change in batch.changes {
             self.take_over(change, &old_keys, &mut applied);
         }
+        // The logic reports a new chat along with its id. Otherwise it is gone again already.
+        for project in self.projects.values_mut() {
+            project.chats.retain(|chat| !chat.is_fresh);
+        }
         for path in before {
             applied.projects.entry(path).or_default().chats = true;
         }
@@ -198,14 +202,14 @@ impl ChatsCopy {
                 return;
             };
             let held = std::mem::take(&mut chat.held);
-            match known {
-                Some(known) => {
-                    *chat = ChatCopy {
-                        chat_key: key,
-                        ..known
-                    }
-                }
-                None => chat.chat_id.clone_from(chat_id),
+            if let Some(known) = known {
+                *chat = ChatCopy {
+                    chat_key: key,
+                    ..known
+                };
+            } else {
+                chat.chat_id.clone_from(chat_id);
+                chat.is_fresh = true;
             }
             for (number, action) in held {
                 self.requests.get_mut().say(ToLogic::Request {
@@ -377,10 +381,13 @@ impl ChatCopy {
         match change {
             ChatChange::Info(changes) => {
                 let was_busy = self.run_state.is_busy();
+                let turn = self.turn_started_at;
                 for change in changes {
                     ChatInfo::apply(self, change);
                 }
-                if was_busy && !self.run_state.is_busy() {
+                // The next waiting message may already have started a turn of its own.
+                let next = turn.is_some() && self.turn_started_at != turn;
+                if was_busy && (next || !self.run_state.is_busy()) {
                     touched.ended.insert(self.chat_key);
                 }
                 touched.chats = true;

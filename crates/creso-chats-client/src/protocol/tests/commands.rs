@@ -256,7 +256,10 @@ fn chat_actions() -> TestResult {
             text: "hello".into(),
             attachments: vec![file()],
         },
-        ChatAction::HoldQueued { id: Some(1) },
+        ChatAction::HoldQueued {
+            id: Some(1),
+            viewer: 7,
+        },
         ChatAction::RemoveQueued { id: 1 },
         ChatAction::ClearQueue { keep: Some(1) },
         ChatAction::ResumeQueue,
@@ -322,13 +325,14 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts);
+        Nothing Chat Titles Count Changed Waits Account SignIn Once TurnEnded TaskEnded Transcripts);
     let examples = [
         Answer::Nothing,
         Answer::Chat(chat()),
         Answer::Titles(vec!["Greeting".into()]),
         Answer::Count(2),
         Answer::Changed(true),
+        Answer::Waits(ChatError::CliExited),
         Answer::Account {
             label: "Work".into(),
             switched: true,

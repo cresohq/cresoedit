@@ -126,19 +126,21 @@ impl AgentRegistry {
     }
 
     /// Asks the agent of `local_id` to stop one background task. The task leaves the chat when
-    /// the agent reports it stopped.
+    /// the agent reports it stopped. Returns whether the agent was asked.
     pub fn stop_background_task(
         cwd: &Path,
         local_id: LocalSessionId,
         task_id: String,
         cx: &mut Cx<'_>,
-    ) {
+    ) -> bool {
         let Some(registry) = cx.try_global::<Self>() else {
-            return;
+            return false;
         };
-        if let Err(err) = registry.hub.stop_background_task(local_id, task_id) {
+        let asked = registry.hub.stop_background_task(local_id, task_id);
+        if let Err(err) = &asked {
             warn!(local_id, project = %cwd.display(), error = %err, "Could not stop agent background task");
         }
+        asked.is_ok()
     }
 
     /// Stop request from the Remote Companion: stops `task_id` of the chat `chat_id` when the

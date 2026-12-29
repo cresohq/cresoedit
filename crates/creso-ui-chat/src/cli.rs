@@ -159,6 +159,9 @@ impl Chat {
                 Ok(Answer::SignIn {
                     asks_code: Some(false),
                 }) => {
+                    if let Some(settings) = this.provider_settings_mut() {
+                        settings.account_code_form = None;
+                    }
                     this.set_info(tr!(
                         "agents.cli.opening_login_flow_in_your_browser",
                         provider = provider.display_name()

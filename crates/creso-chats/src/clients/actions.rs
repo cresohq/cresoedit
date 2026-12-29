@@ -14,8 +14,6 @@ use crate::agent_registry::account_switch::AccountSwitchOutcome;
 use crate::context::Cx;
 use crate::words::ChatError;
 
-type Done = Result<(), ChatError>;
-
 fn session<'a>(
     project: &Path,
     id: LocalSessionId,
@@ -62,22 +60,26 @@ pub(super) fn run(
             text,
             attachments,
             mode,
-        } => return nothing(send(project, id, text, attachments, mode, cx)),
+        } => return Some(send(project, id, text, attachments, mode, cx)),
         ChatAction::SendQueued {
             id: prompt,
             reject_plan,
         } => {
-            return nothing(AgentRegistry::send_queued_prompt_now(
-                project,
-                id,
-                prompt,
-                reject_plan,
-                cx,
-            ));
+            let waited = waits(project, id, prompt, cx);
+            let sent = AgentRegistry::send_queued_prompt_now(project, id, prompt, reject_plan, cx);
+            let is_next =
+                session(project, id, cx).is_some_and(|chat| chat.send_now == Some(prompt));
+            let taken = waited && (is_next || !waits(project, id, prompt, cx));
+            return Some(sent.map(|()| Answer::Changed(taken)));
         }
         ChatAction::Steer { id: prompt } => {
+            let waited = waits(project, id, prompt, cx);
             let steered = AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
-            return nothing(steered.map_err(ChatError::from));
+            let taken = waited && !waits(project, id, prompt, cx);
+            return Some(match steered {
+                Ok(()) => Ok(Answer::Changed(taken)),
+                Err(error) => Err(error.into()),
+            });
         }
         ChatAction::EditQueued {
             id: prompt,
@@ -88,8 +90,8 @@ pub(super) fn run(
                 AgentRegistry::edit_queued_prompt(project, id, prompt, &text, attachments, cx);
             return Some(Ok(Answer::Changed(edited)));
         }
-        ChatAction::HoldQueued { id: prompt } => {
-            hold_queued(asker, project, chat_id, prompt, cx);
+        ChatAction::HoldQueued { id: prompt, viewer } => {
+            hold_queued(asker, viewer, project, chat_id, prompt, cx);
         }
         ChatAction::RemoveQueued { id: prompt } => {
             AgentRegistry::remove_queued_prompt(project, id, prompt, cx);
@@ -132,15 +134,17 @@ pub(super) fn run(
                 cx,
             ));
         }
-        action => return run_settings(asker, project, id, action, cx),
+        action => return run_settings(asker, project, chat_id, id, action, cx),
     }
     done()
 }
 
 /// Everything but messages, turns, and requests.
+#[expect(clippy::too_many_lines, reason = "one arm per action")]
 fn run_settings(
     asker: Asker,
     project: &Path,
+    chat_id: &str,
     id: LocalSessionId,
     action: ChatAction,
     cx: &mut Cx<'_>,
@@ -195,14 +199,32 @@ fn run_settings(
         }
         ChatAction::BeginPaste { paste } => {
             AgentRegistry::begin_paste(project, id, paste, cx);
+            if let Some(client) = client(asker.client, cx) {
+                let chat = (project.to_path_buf(), chat_id.to_owned());
+                client.late.pastes.insert((chat, paste));
+            }
         }
         ChatAction::FinishPaste { paste, image } => {
+            if let Some(client) = client(asker.client, cx) {
+                let chat = (project.to_path_buf(), chat_id.to_owned());
+                client.late.pastes.remove(&(chat, paste));
+            }
             let attached = AgentRegistry::finish_paste(project, id, paste, image, cx);
             return Some(Ok(Answer::Changed(attached)));
         }
-        ChatAction::BeginRewind => AgentRegistry::begin_rewind(project, id, cx),
+        ChatAction::BeginRewind => {
+            AgentRegistry::begin_rewind(project, id, cx);
+            if let Some(client) = client(asker.client, cx) {
+                let chat = (project.to_path_buf(), chat_id.to_owned());
+                client.late.rewinds.insert(chat);
+            }
+        }
         ChatAction::RewindAgent(turns) => return rewind(asker, id, turns, cx),
         ChatAction::FinishRewind { from, prompt } => {
+            if let Some(client) = client(asker.client, cx) {
+                let chat = (project.to_path_buf(), chat_id.to_owned());
+                client.late.rewinds.remove(&chat);
+            }
             let sent = finish_rewind(project, id, from, prompt, cx);
             return Some(Ok(Answer::Changed(sent)));
         }
@@ -211,7 +233,8 @@ fn run_settings(
         }
         ChatAction::Note { text } => AgentRegistry::add_note(project, id, text, cx),
         ChatAction::StopTask { task_id } => {
-            AgentRegistry::stop_background_task(project, id, task_id, cx);
+            let stops = AgentRegistry::stop_background_task(project, id, task_id, cx);
+            return Some(Ok(Answer::Changed(stops)));
         }
         ChatAction::FollowTask { task_id } => {
             let Some(ended) = AgentRegistry::follow_background_task(id, &task_id, cx) else {
@@ -256,7 +279,7 @@ fn send(
     attachments: Vec<ContextAttachment>,
     mode: SendMode,
     cx: &mut Cx<'_>,
-) -> Done {
+) -> Result<Answer, ChatError> {
     let refused = |id, cx: &Cx<'_>| {
         let error = session(project, id, cx).and_then(|chat| chat.last_error.clone());
         Err(error.unwrap_or(ChatError::NotConnected))
@@ -274,7 +297,7 @@ fn send(
     }
     if let SendMode::At(time) = mode {
         AgentRegistry::plan_prompt(project, id, text, attachments, time, cx);
-        return Ok(());
+        return Ok(Answer::Nothing);
     }
     if session(project, id, cx).is_some_and(|chat| chat.run_state.is_busy()) {
         AgentRegistry::queue_prompt(project, id, text, attachments, cx)
@@ -284,9 +307,12 @@ fn send(
         if let Some(prompt) = queued.map(|prompt| prompt.id)
             && mode == SendMode::Steer
         {
-            AgentRegistry::steer_queued_prompt(project, id, prompt, cx)?;
+            // The message was taken either way: it waits for the end of the turn then.
+            if let Err(error) = AgentRegistry::steer_queued_prompt(project, id, prompt, cx) {
+                return Ok(Answer::Waits(error.into()));
+            }
         }
-        return Ok(());
+        return Ok(Answer::Nothing);
     }
     if !AgentRegistry::dispatch_prompt_now(project, id, &text, &attachments, cx) {
         return refused(id, cx);
@@ -295,15 +321,28 @@ fn send(
     if !attachments.is_empty() {
         AgentRegistry::clear_attachments(project, id, cx);
     }
-    Ok(())
+    Ok(Answer::Nothing)
 }
 
-/// The user edits the waiting message `prompt`, or no more.
-fn hold_queued(asker: Asker, project: &Path, chat_id: &str, prompt: Option<u64>, cx: &mut Cx<'_>) {
+/// Whether the message `prompt` waits in the queue.
+fn waits(project: &Path, id: LocalSessionId, prompt: u64, cx: &Cx<'_>) -> bool {
+    session(project, id, cx)
+        .is_some_and(|chat| chat.prompt_queue.iter().any(|item| item.id == prompt))
+}
+
+/// The user edits the waiting message `prompt` in the window `viewer`, or no more.
+fn hold_queued(
+    asker: Asker,
+    viewer: u64,
+    project: &Path,
+    chat_id: &str,
+    prompt: Option<u64>,
+    cx: &mut Cx<'_>,
+) {
     let Some(client) = client(asker.client, cx) else {
         return;
     };
-    let chat = (project.to_path_buf(), chat_id.to_owned());
+    let chat = ((project.to_path_buf(), chat_id.to_owned()), viewer);
     let before = client.held.remove(&chat);
     let resume = before.is_some_and(|(_, resume)| resume);
     if let Some(prompt) = prompt {

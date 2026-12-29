@@ -69,7 +69,7 @@ impl Chat {
             });
         });
         // It is not sent while it is edited.
-        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: Some(id) });
+        self.hold_queued_prompt(chat_key, Some(id), cx);
         cx.notify();
     }
 
@@ -116,7 +116,7 @@ impl Chat {
             cx.act_or_say(chat_key, action);
         }
         // The queue goes on if it waited for this edit.
-        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: None });
+        self.hold_queued_prompt(chat_key, None, cx);
         self.update_agent_ui(chat_key, cx, |ui| ui.queue_edit = None);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -146,7 +146,7 @@ impl Chat {
     ) {
         let keep = connecting_prompt_id;
         cx.act_or_say(chat_key, ChatAction::ClearQueue { keep });
-        cx.act_or_say(chat_key, ChatAction::HoldQueued { id: None });
+        self.hold_queued_prompt(chat_key, None, cx);
         self.update_agent_ui(chat_key, cx, |ui| ui.queue_edit = None);
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -185,6 +185,12 @@ impl Chat {
         cx.act_or_say(chat_key, ChatAction::Steer { id });
     }
 
+    /// This window edits the queued prompt `id`, or none any more.
+    fn hold_queued_prompt(&self, chat: ChatKey, id: Option<u64>, cx: &mut ChatContext<'_>) {
+        let viewer = self.window_id().as_u64();
+        cx.act_or_say(chat, ChatAction::HoldQueued { id, viewer });
+    }
+
     /// Holds the queued prompts edited in this window back, or no more. The window holds nothing
     /// back while it shows another project.
     pub(crate) fn hold_edited_prompts(&self, hold: bool, cx: &mut ChatContext<'_>) {
@@ -197,8 +203,7 @@ impl Chat {
                 .collect()
         });
         for (chat, id) in edits {
-            let id = hold.then_some(id);
-            cx.act_or_say(chat, ChatAction::HoldQueued { id });
+            self.hold_queued_prompt(chat, hold.then_some(id), cx);
         }
     }
 }

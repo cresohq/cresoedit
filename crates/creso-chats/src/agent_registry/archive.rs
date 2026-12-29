@@ -328,17 +328,13 @@ impl AgentRegistry {
             ))
         })?;
         match step {
-            RestoreStep::Loading {
-                prompt_changed,
-                auto_answer,
-            } => {
+            RestoreStep::Loading { auto_answer } => {
                 if let Some((request_id, option_id)) = auto_answer {
                     let _ = cx
                         .global::<Self>()
                         .hub
                         .respond_permission(local_id, request_id, option_id);
                 }
-                if prompt_changed {}
             }
             RestoreStep::Connected => {
                 Self::finish_archive_connection(cwd, local_id, None, cx);

@@ -21,15 +21,15 @@ use crate::testing::TestHost;
 use crate::words::ChatError;
 
 /// A program with one open project and its agents.
-struct Stage {
-    host: TestHost,
-    agents: ScriptedAgents,
-    project: PathBuf,
+pub(super) struct Stage {
+    pub(super) host: TestHost,
+    pub(super) agents: ScriptedAgents,
+    pub(super) project: PathBuf,
     _folder: tempfile::TempDir,
 }
 
 impl Stage {
-    fn new() -> TestResult<Self> {
+    pub(super) fn new() -> TestResult<Self> {
         let folder = tempfile::tempdir()?;
         let project = crate::agent_registry::normalize_workspace_path(folder.path());
         let mut profiles = AgentProfilesConfig::default();
@@ -49,13 +49,13 @@ impl Stage {
         })
     }
 
-    fn connect(&self) -> TestResult<TestClient> {
+    pub(super) fn connect(&self) -> TestResult<TestClient> {
         let mut client = self.host.update(|cx| TestClient::new(cx));
         self.exchange(&mut [&mut client])?;
         Ok(client)
     }
 
-    fn batches(&self, client: &TestClient) -> Vec<Batch> {
+    pub(super) fn batches(&self, client: &TestClient) -> Vec<Batch> {
         self.host.run_until_parked();
         let batches = self.host.take_delivered().into_iter();
         batches
@@ -65,7 +65,7 @@ impl Stage {
     }
 
     /// Carries everything between the logic and `clients` until all are silent.
-    fn exchange(&self, clients: &mut [&mut TestClient]) -> TestResult<Vec<Applied>> {
+    pub(super) fn exchange(&self, clients: &mut [&mut TestClient]) -> TestResult<Vec<Applied>> {
         let mut all = Vec::new();
         loop {
             self.host.run_until_parked();
@@ -90,7 +90,7 @@ impl Stage {
     }
 
     /// Starts a chat whose agent answers a message.
-    fn working(&self) -> TestResult<(LocalSessionId, String)> {
+    pub(super) fn working(&self) -> TestResult<(LocalSessionId, String)> {
         let created = self.host.update(|cx| {
             let start = crate::agent_registry::ChatStart::default();
             let (project, provider) = (&self.project, ProviderId::Claude);
@@ -110,20 +110,20 @@ impl Stage {
         Ok((created.local_id, created.chat_id))
     }
 
-    fn say(&self, event: AgentEvent) -> TestResult {
+    pub(super) fn say(&self, event: AgentEvent) -> TestResult {
         self.agents.send(event)?;
         self.host.run_until_parked();
         Ok(())
     }
 
-    fn text(&self, local_id: LocalSessionId, delta: &str) -> TestResult {
+    pub(super) fn text(&self, local_id: LocalSessionId, delta: &str) -> TestResult {
         self.say(AgentEvent::TextDelta {
             local_id,
             delta: delta.into(),
         })
     }
 
-    fn act(
+    pub(super) fn act(
         &self,
         client: &mut TestClient,
         chat_id: &str,
@@ -136,7 +136,7 @@ impl Stage {
     }
 }
 
-fn message(text: &str) -> ChatAction {
+pub(super) fn message(text: &str) -> ChatAction {
     ChatAction::Send {
         text: text.into(),
         attachments: Vec::new(),
@@ -470,7 +470,7 @@ fn a_message_somebody_edits_waits_and_the_queue_goes_on_afterwards() -> TestResu
     stage.exchange(&mut [&mut client])?;
     let chat = client.chat(&stage.project, &chat_id).ok_or("no chat")?;
     let waiting = chat.prompt_queue.iter().next().ok_or("no message")?.id;
-    let hold = |id| ChatAction::HoldQueued { id };
+    let hold = |id| ChatAction::HoldQueued { id, viewer: 1 };
     stage.act(&mut client, &chat_id, hold(Some(waiting)))?;
     stage.say(AgentEvent::TurnCompleted {
         local_id: id,
@@ -502,7 +502,10 @@ fn a_client_that_goes_lets_the_queue_go_on_and_ends_its_one_time_requests() -> T
     stage.exchange(&mut [&mut client])?;
     let chat = client.chat(&stage.project, &chat_id).ok_or("no chat")?;
     let waiting = chat.prompt_queue.iter().next().ok_or("no message")?.id;
-    let hold = ChatAction::HoldQueued { id: Some(waiting) };
+    let hold = ChatAction::HoldQueued {
+        id: Some(waiting),
+        viewer: 1,
+    };
     stage.act(&mut client, &chat_id, hold)?;
     stage.say(AgentEvent::TurnCompleted {
         local_id: id,

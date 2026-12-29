@@ -55,6 +55,8 @@ pub struct ChatCopy {
     pub(super) step: Step,
     /// The transcript is here.
     pub(super) is_read: bool,
+    /// It got its id with the batch that is being taken over.
+    pub(super) is_fresh: bool,
     /// Waits for its id: what to do once it has one.
     pub(super) held: Vec<(u64, ChatAction)>,
 }
@@ -87,6 +89,7 @@ impl ChatCopy {
             message_count: 0,
             step: Step::default(),
             is_read: false,
+            is_fresh: false,
             held: Vec::new(),
         }
     }

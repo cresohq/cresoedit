@@ -469,6 +469,8 @@ impl Chat {
         };
         let Some((chat_id, edited_files)) = self
             .agent_session(chat_key, cx)
+            // The transcript of a chat that was just opened is on its way and brings this here again.
+            .filter(|session| session.is_read())
             .map(|session| (session.chat_id.clone(), session.edited_files()))
         else {
             return;

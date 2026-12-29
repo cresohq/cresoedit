@@ -130,7 +130,7 @@ fn review_target(ws: &Chat, id: ChatKey, cx: &ChatContext<'_>) {
                     {
                         return;
                     }
-                    ws.update_agent_ui(id, cx, |ui| ui.target_review = shown);
+                    targets::show_review(cwd.clone(), chat.clone(), shown, cx);
                     if empty {
                         ws.set_info(tr!("agents.targets.no_target_changes"));
                     } else {
@@ -161,8 +161,7 @@ fn finish_target_review(ws: &Chat, id: ChatKey, action: Action, cx: &ChatContext
         return;
     };
     let branch = format!("target/{}", s.chat_id);
-    let ui = ws.agent_state(cx).ui_by_chat.get(&s.chat_id);
-    let Some(review) = ui.and_then(|ui| ui.target_review.clone()) else {
+    let Some(review) = targets::open_review(&cwd, &s.chat_id, cx) else {
         return;
     };
     cx.spawn(async move |this, cx| {
@@ -189,7 +188,7 @@ fn finish_target_review(ws: &Chat, id: ChatKey, action: Action, cx: &ChatContext
             }
             match result {
                 Ok(message) => {
-                    ws.update_agent_ui(id, cx, |ui| ui.finish_target_review(&review));
+                    targets::finish_review(&review, cx);
                     ws.set_info(message);
                 }
                 Err(err) => ws.set_error(err.to_string()),
@@ -208,7 +207,7 @@ enum Action {
 }
 
 impl AgentPanelView {
-    pub(super) fn target_bar(&self, s: &ChatCopy, t: &TargetInfo) -> Div {
+    pub(super) fn target_bar(&self, s: &ChatCopy, t: &TargetInfo, review: bool) -> Div {
         let id = s.chat_key;
         let mut row = div()
             .flex()
@@ -248,8 +247,7 @@ impl AgentPanelView {
                     })),
             );
         }
-        let ui = self.state.ui_by_chat.get(&s.chat_id);
-        if ui.is_some_and(|ui| ui.target_review.is_some()) {
+        if review {
             for (label, action) in [
                 (tr!("agents.targets.apply_to_working_tree"), Action::Apply),
                 (tr!("agents.targets.create_branch"), Action::Branch),

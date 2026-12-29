@@ -62,9 +62,9 @@ impl AgentRegistry {
             return;
         }
         let canonical_cwd = normalize_workspace_path(cwd);
-        let change = cx.update_global::<Self, _>(|reg, cx| {
+        cx.update_global::<Self, _>(|reg, cx| {
             let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) else {
-                return MarkChange::None;
+                return;
             };
             let change = set_marked(runtime, local_id, marked);
             if change == MarkChange::Stored {
@@ -72,9 +72,7 @@ impl AgentRegistry {
                 reg.persistence
                     .persist_async(canonical_cwd.clone(), snapshot, cx);
             }
-            change
         });
-        if change != MarkChange::None {}
     }
 
     pub(super) fn mark_remote_chat(cwd: &Path, chat_id: &str, marked: bool, cx: &mut Cx<'_>) {

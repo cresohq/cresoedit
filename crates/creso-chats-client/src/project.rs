@@ -27,6 +27,15 @@ pub struct StatusCounts {
     pub background: usize,
 }
 
+/// What the hidden sessions of a project do.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct HiddenWork {
+    /// Without the sessions in `wakeups`.
+    pub counts: StatusCounts,
+    /// Idle sessions that only wait for a wake-up: until when each counts as background work.
+    pub wakeups: Vec<SystemTime>,
+}
+
 /// How long the work of agents lasts, ordered from none to open-ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AgentWork {

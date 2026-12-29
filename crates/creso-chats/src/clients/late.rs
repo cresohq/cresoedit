@@ -1,14 +1,15 @@
 //! What a client waits for that takes longer.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 
 use async_channel::Sender;
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_chats_client::ephemeral::EphemeralResult;
 use creso_chats_client::protocol::{Answer, SignInCode, TurnEnd};
 
-use super::{Asker, ClientId, Clients, client};
+use super::commands::find;
+use super::{Asker, ChatPath, ClientId, Clients, client};
 use crate::agent_registry::AgentRegistry;
 use crate::context::{Cx, Reads};
 use crate::words::ChatError;
@@ -19,7 +20,11 @@ pub(super) struct Late {
     /// Hidden sessions that answer a one-time request, with the window that asked.
     once: BTreeMap<u64, LocalSessionId>,
     /// Chats whose turns the client watches.
-    turns: BTreeMap<u64, (PathBuf, String)>,
+    turns: BTreeMap<u64, ChatPath>,
+    /// Images it reads for a chat, by the number of the paste.
+    pub(super) pastes: BTreeSet<(ChatPath, u64)>,
+    /// Chats it rewinds.
+    pub(super) rewinds: BTreeSet<ChatPath>,
     /// Where the code of a running sign-in goes.
     sign_ins: HashMap<ProviderId, Sender<String>>,
 }
@@ -36,6 +41,17 @@ impl Late {
         }
         for (project, chat_id) in self.turns.into_values() {
             AgentRegistry::unwatch_turn_end(&project, &chat_id, cx);
+        }
+        // Both keep others from sending in the chat.
+        for ((project, chat_id), paste) in self.pastes {
+            if let Ok(id) = find(&project, &chat_id, cx) {
+                AgentRegistry::finish_paste(&project, id, paste, None, cx);
+            }
+        }
+        for (project, chat_id) in self.rewinds {
+            if let Ok(id) = find(&project, &chat_id, cx) {
+                AgentRegistry::finish_rewind(&project, id, None, cx);
+            }
         }
     }
 }

@@ -11,7 +11,7 @@ use creso_agents::{AgentCommand, AgentRunState, ProviderId};
 use creso_chats_client::chat::{ChatInfo, Step};
 use creso_chats_client::clis::Clis;
 use creso_chats_client::models::ModelFetch;
-use creso_chats_client::project::{StatusCounts, StoreLoadState};
+use creso_chats_client::project::{HiddenWork, StoreLoadState};
 use creso_chats_client::protocol::{Change, ChatChange, CreditsInfo, ProjectChange, RestoringChat};
 
 use crate::agent_panel::AgentSessionState;
@@ -40,7 +40,7 @@ struct Project {
     load: (StoreLoadState, Option<String>),
     order: Vec<String>,
     chats: HashMap<String, Chat>,
-    hidden: StatusCounts,
+    hidden: HiddenWork,
     restoring: Vec<RestoringChat>,
     archive: Option<ArchiveRevision>,
     commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
@@ -53,7 +53,7 @@ impl Default for Project {
             load: Default::default(),
             order: Vec::new(),
             chats: HashMap::new(),
-            hidden: StatusCounts::default(),
+            hidden: HiddenWork::default(),
             restoring: Vec::new(),
             archive: None,
             commands: HashMap::new(),
@@ -113,7 +113,7 @@ impl Shadow {
                 });
             }
             let mut project_changes = Vec::new();
-            project.catch_up(registry, runtime, &mut project_changes, cx);
+            project.catch_up(registry, runtime, &mut project_changes);
             changes.extend(project_changes.into_iter().map(|change| Change::Project {
                 project: path.clone(),
                 change,
@@ -200,7 +200,6 @@ impl Project {
         registry: &AgentRegistry,
         runtime: &WorkspaceAgentRuntime,
         changes: &mut Vec<ProjectChange>,
-        cx: &Cx<'_>,
     ) {
         let visible = || runtime.sessions.iter().filter(|chat| !chat.ephemeral);
         if !visible()
@@ -212,9 +211,9 @@ impl Project {
             self.chats.retain(|id, _| order.contains(id));
             changes.push(ProjectChange::Chats(order.clone()));
         }
-        let hidden = hidden_counts(runtime, cx);
+        let hidden = hidden_work(runtime);
         if self.hidden != hidden {
-            self.hidden = hidden;
+            self.hidden.clone_from(&hidden);
             changes.push(ProjectChange::Hidden(hidden));
         }
         if !(self.restoring.is_empty() && runtime.restoring_chats.is_empty()) {
@@ -258,18 +257,24 @@ impl Project {
 }
 
 /// What the hidden sessions do.
-fn hidden_counts(runtime: &WorkspaceAgentRuntime, cx: &Cx<'_>) -> StatusCounts {
-    let mut counts = StatusCounts::default();
+fn hidden_work(runtime: &WorkspaceAgentRuntime) -> HiddenWork {
+    let mut hidden = HiddenWork::default();
+    let counts = &mut hidden.counts;
     for session in runtime.sessions.iter().filter(|chat| chat.ephemeral) {
         let count = match session.run_state {
             AgentRunState::Working | AgentRunState::Connecting => &mut counts.working,
             AgentRunState::WaitingForApproval => &mut counts.approvals,
-            AgentRunState::Idle if session.has_background_work(cx.time()) => &mut counts.background,
-            AgentRunState::Idle | AgentRunState::Error => continue,
+            AgentRunState::Idle if session.background.is_running() => &mut counts.background,
+            AgentRunState::Idle => {
+                // The client knows the time itself, so nothing has to be sent when it passes.
+                hidden.wakeups.extend(session.background.wakeup_ends());
+                continue;
+            }
+            AgentRunState::Error => continue,
         };
         *count = count.saturating_add(1);
     }
-    counts
+    hidden
 }
 
 impl Chat {

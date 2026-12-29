@@ -13,7 +13,7 @@ use crate::chat::{ChatInfo, InfoChange, Step};
 use crate::clis::Clis;
 use crate::credits::RedeemError;
 use crate::models::ModelFetch;
-use crate::project::{StatusCounts, StoreLoadState};
+use crate::project::{HiddenWork, StoreLoadState};
 
 /// Something that changed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,7 +65,7 @@ pub enum ProjectChange {
     /// The chats in their order; chats that are not in it are gone.
     Chats(Vec<String>),
     /// What hidden sessions do.
-    Hidden(StatusCounts),
+    Hidden(HiddenWork),
     /// Archived chats that are being opened.
     Restoring(Vec<RestoringChat>),
     /// The archive, newest first.

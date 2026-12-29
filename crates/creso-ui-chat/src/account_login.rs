@@ -2,7 +2,9 @@
 
 use async_channel::Sender;
 use creso_agents::ProviderId;
+use creso_chats_client::clis::CliTaskProgress;
 use creso_chats_client::protocol::{Command, SignInCode};
+use creso_chats_client::words::ChatText;
 use creso_kit::component::{
     Sizable as _,
     button::Button,
@@ -102,7 +104,10 @@ pub(super) fn render_account_code_form(
         return None;
     }
     let task = chats::clis(cx)?.cli_tasks.get(&provider);
-    task.filter(|task| task.running)?;
+    let signs_in = |task: &&CliTaskProgress| {
+        task.running && matches!(task.action, Some(ChatText::SigningIn(_)))
+    };
+    task.filter(signs_in)?;
     let settings = ws.provider_settings()?;
     let form = settings.account_code_form.as_ref()?;
     Some(

@@ -234,6 +234,12 @@ impl BackgroundWork {
         self.wakeup.as_ref().filter(|wakeup| wakeup.is_pending(now))
     }
 
+    /// Until when the scheduled wake-up counts as pending.
+    #[must_use]
+    pub fn wakeup_ends(&self) -> Option<SystemTime> {
+        self.wakeup.as_ref()?.at.checked_add(WAKEUP_GRACE)
+    }
+
     /// How many tasks and subagents of the agent work.
     #[must_use]
     pub const fn running_count(&self) -> usize {

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use creso_agents::{
     AgentCommand, AgentPlan, AgentRunState, ChatMessage, ChatMessageRole, ConfigOptionChoice,
@@ -11,7 +11,7 @@ use super::{TestResult, check, kinds, names};
 use crate::chat::{ChatInfo, InfoChange, Step};
 use crate::clis::Clis;
 use crate::models::ModelFetch;
-use crate::project::{StatusCounts, StoreLoadState};
+use crate::project::{HiddenWork, StatusCounts, StoreLoadState};
 use crate::protocol::{
     Answer, Batch, Change, ChatChange, CreditsInfo, LimitLift, LimitResetAccount, MessageUpdate,
     Outcome, ProjectChange, Reply, RestoringChat,
@@ -163,10 +163,13 @@ fn project_changes() -> TestResult {
             error: Some("The file is damaged".into()),
         },
         ProjectChange::Chats(vec!["claude-1700000000-1".into()]),
-        ProjectChange::Hidden(StatusCounts {
-            working: 1,
-            approvals: 0,
-            background: 0,
+        ProjectChange::Hidden(HiddenWork {
+            counts: StatusCounts {
+                working: 1,
+                approvals: 0,
+                background: 0,
+            },
+            wakeups: vec![SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)],
         }),
         ProjectChange::Restoring(vec![RestoringChat {
             chat_id: "claude-1690000000-1".into(),

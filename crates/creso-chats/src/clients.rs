@@ -13,7 +13,7 @@ mod shadow;
 mod tests;
 
 use std::any::TypeId;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use creso_chats_client::protocol::{
@@ -61,11 +61,14 @@ struct Client {
     shadow: Shadow,
     /// The chats whose transcripts the client reads, by project.
     reads: BTreeMap<PathBuf, Vec<String>>,
+    /// The projects its windows show.
+    open: BTreeSet<(PathBuf, u64)>,
     waiting: Waiting,
     /// What went out and is not confirmed; it goes out again with a new first state.
     unconfirmed: VecDeque<(u64, Waiting)>,
-    /// Waiting messages the user edits, and whether the queue goes on afterwards.
-    held: HashMap<ChatPath, (u64, bool)>,
+    /// Waiting messages the user edits, by chat and window, and whether the queue goes on
+    /// afterwards.
+    held: HashMap<(ChatPath, u64), (u64, bool)>,
     late: Late,
 }
 
@@ -206,13 +209,17 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     };
     let held = std::mem::take(&mut client.held);
     let late = std::mem::take(&mut client.late);
+    let open = std::mem::take(&mut client.open);
     Holds::<Clients>::state_mut(cx).list.remove(&id);
-    for (chat, (_, resume)) in held {
+    for ((chat, _), (_, resume)) in held {
         if resume {
             actions::resume_queue(&chat.0, &chat.1, cx);
         }
     }
     late.drop_all(cx);
+    for (project, viewer) in open {
+        AgentRegistry::detach_window(&project, commands::viewer_id(id, viewer), cx);
+    }
 }
 
 /// Hears what the client `id` says.
@@ -331,10 +338,10 @@ pub(crate) fn holds_queued(
     if !Reads::<Clients>::has_state(cx) {
         return false;
     }
-    let chat = (project.to_path_buf(), chat_id.to_owned());
     let mut held = false;
-    for client in Holds::<Clients>::state_mut(cx).list.values_mut() {
-        if let Some((_, resumes)) = client.held.get_mut(&chat).filter(|(held, _)| *held == id) {
+    let clients = Holds::<Clients>::state_mut(cx).list.values_mut();
+    for (((path, chat), _), (message, resumes)) in clients.flat_map(|client| &mut client.held) {
+        if path == project && chat == chat_id && *message == id {
             *resumes |= resume;
             held = true;
         }
@@ -348,12 +355,13 @@ pub(crate) fn drop_held(project: &Path, chat_id: &str, id: u64, cx: &mut Cx<'_>)
     if !Reads::<Clients>::has_state(cx) {
         return false;
     }
-    let chat = (project.to_path_buf(), chat_id.to_owned());
     let mut resumes = false;
     for client in Holds::<Clients>::state_mut(cx).list.values_mut() {
-        if client.held.get(&chat).is_some_and(|(held, _)| *held == id) {
-            resumes |= client.held.remove(&chat).is_some_and(|(_, resume)| resume);
-        }
+        client.held.retain(|((path, chat), _), (message, resume)| {
+            let gone = path == project && chat == chat_id && *message == id;
+            resumes |= gone && *resume;
+            !gone
+        });
     }
     resumes
 }

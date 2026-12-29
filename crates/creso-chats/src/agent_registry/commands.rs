@@ -387,7 +387,8 @@ impl AgentRegistry {
             s.last_turn_duration = None;
             s.text_needs_break = false;
             s.last_error = None;
-            let chat_id = s.chat_id.clone();
+            // Nobody sees a hidden session.
+            let chat_id = (!s.ephemeral).then(|| s.chat_id.clone());
             reg.persist_live_session_inner(&canonical_cwd, local_id, cx);
             Some((chat_id, cleared_usage_limit))
         }) else {
@@ -396,7 +397,9 @@ impl AgentRegistry {
         if cleared_usage_limit {
             Self::reschedule_usage_limit_timer(cx);
         }
-        cx.tell_show_end(&canonical_cwd, &chat_id);
+        if let Some(chat_id) = chat_id {
+            cx.tell_show_end(&canonical_cwd, &chat_id);
+        }
         true
     }
 

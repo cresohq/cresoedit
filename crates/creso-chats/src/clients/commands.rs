@@ -32,7 +32,7 @@ pub(super) fn run(asker: Asker, command: Command, cx: &mut Cx<'_>) {
 }
 
 /// The id a window of a client has in the registry: windows of two clients never share one.
-const fn viewer_id(client: ClientId, viewer: u64) -> u64 {
+pub(super) const fn viewer_id(client: ClientId, viewer: u64) -> u64 {
     let client = client.0.wrapping_sub(1);
     viewer.wrapping_add(client.wrapping_mul(0x9E37_79B9_7F4A_7C15))
 }
@@ -56,19 +56,31 @@ pub(super) fn find(
 fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
     match command {
         Command::OpenProject { project, viewer } => {
+            let project = normalize_workspace_path(&project);
+            if let Some(client) = client(asker.client, cx) {
+                client.open.insert((project.clone(), viewer));
+            }
             AgentRegistry::attach_window(&project, viewer_id(asker.client, viewer), cx);
         }
         Command::CloseProject { project, viewer } => {
             let project = normalize_workspace_path(&project);
             AgentRegistry::detach_window(&project, viewer_id(asker.client, viewer), cx);
             if let Some(client) = client(asker.client, cx) {
-                client.reads.remove(&project);
+                client.open.remove(&(project.clone(), viewer));
+                // Another window of the client may still show a chat of the project.
+                if !client.open.iter().any(|(open, _)| *open == project) {
+                    client.reads.remove(&project);
+                }
             }
             late::end_closed_once(asker.client, cx);
         }
         Command::ReadChats { project, chats } => {
             if let Some(client) = client(asker.client, cx) {
-                client.reads.insert(project, chats);
+                if chats.is_empty() {
+                    client.reads.remove(&project);
+                } else {
+                    client.reads.insert(project, chats);
+                }
                 schedule(cx);
             }
         }
@@ -142,6 +154,9 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             chat_id,
             own_limits,
         } => {
+            if let Err(error) = find(&project, &chat_id, cx) {
+                return Some(Err(error));
+            }
             late::watch_turn(asker, &project, chat_id, own_limits, cx);
             return None;
         }

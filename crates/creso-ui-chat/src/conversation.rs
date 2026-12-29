@@ -3,6 +3,7 @@
 use crate::AgentPanelView;
 use crate::Chat;
 use crate::event_ui::Asking;
+use creso_ui_agents::targets;
 mod approval_control;
 mod attachments;
 mod background;
@@ -106,7 +107,10 @@ impl AgentPanelView {
                     .state
                     .target
                     .as_ref()
-                    .map(|t| in_column(column, self.target_bar(session.state, t))),
+                    .map(|t| {
+                        let review = targets::has_review(session.state.chat_key, cx);
+                        in_column(column, self.target_bar(session.state, t, review))
+                    }),
             )
             // The timeline view renders the active chat, which is the one shown here.
             .child(self.timeline_view.clone().cached(TimelineView::slot_style()));

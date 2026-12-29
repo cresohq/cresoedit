@@ -3,12 +3,10 @@
 use crate::{AgentPanelView, surface::AgentPanelEvent};
 use creso_chats_client::copy::ChatKey;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::time::Duration;
 
 use creso_agents::{AgentPlan, PlanTodo};
 use creso_core::DocumentId;
-use creso_git::client::TargetReview;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::{ActiveTheme, Icon, Sizable};
@@ -50,8 +48,6 @@ pub struct SessionViewUi {
     pub(crate) changed_files_expanded: bool,
     pub(crate) changed_files_stats: ChatFileStatsCache,
     pub(super) timeline: Timeline,
-    /// The changes the chat's target made, until they are applied or discarded.
-    pub(super) target_review: Option<Arc<TargetReview>>,
 }
 
 impl std::fmt::Debug for SessionViewUi {
@@ -81,14 +77,7 @@ impl SessionViewUi {
             changed_files_expanded: false,
             changed_files_stats: ChatFileStatsCache::default(),
             timeline: Timeline::new(),
-            target_review: None,
         }
-    }
-
-    /// Drops `review` after it was applied or discarded, unless a newer one took its place.
-    pub(super) fn finish_target_review(&mut self, review: &Arc<TargetReview>) {
-        let shown = &mut self.target_review;
-        shown.take_if(|shown| Arc::ptr_eq(shown, review));
     }
 
     /// Returns to the latest message and resumes following new content.
