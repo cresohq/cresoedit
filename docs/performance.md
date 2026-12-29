@@ -249,6 +249,22 @@ It needs `sway`, `wtype`, `grim`, `dbus-daemon`, `dbus-send`, and `git`. All sce
 - **Frames after a click** are read from the messages between the app and Sway (`WAYLAND_DEBUG`).
 - The archive buttons are clicked at fixed places (`CHAT_ARCHIVE_BUTTONS`), the chats in the same rows. If a change moves them, `chats`, `long-chats`, and `switch-chats` fail and say so.
 
+### Views apart from the chat logic (#765)
+
+The views of the chats read a copy that the chat logic keeps up to date with changes ([AGENTS.md](../AGENTS.md)). Measured before and after that split on a Core Ultra 9 285K (7 alternating runs, medians with the smallest and largest value). Every range overlaps, so nothing got measurably slower:
+
+| | Before | After |
+| --- | ---: | ---: |
+| CPU time per typed key while a chat streams, ms | 3.59 (3.13–3.87) | 3.39 (3.15–3.79) |
+| CPU time per second of answer, one chat, ms | 68.3 (64.5–69.5) | 68.2 (66.3–69.3) |
+| CPU time per second of answers, three chats, ms | 75.1 (73.8–79.6) | 75.2 (74.3–77.6) |
+| CPU time per frame, scrolling up a long chat, ms | 2.38 (2.32–2.46) | 2.40 (2.28–2.46) |
+| CPU time per frame, scrolling back down, ms | 2.30 (2.27–2.42) | 2.40 (2.21–2.45) |
+| End of a click on a chat to its first frame, ms | 3.3 (3.2–3.4) | 3.3 (3.3–3.3) |
+| Memory with this repository and three long chats (PSS), MiB | 93.6 (92.5–95.3) | 91.8 (91.0–93.4) |
+
+An earlier series had scrolling back down at 2.39 before and 2.30 after: differences of this size are noise. Until the function order was recorded again, memory was 1 to 2 MiB higher in program code.
+
 ## Graphics memory, start, and frames on Linux
 
 Measured on an Intel graphics chip with Mesa, this repository open in a window of 1920×1080 (`scripts/bench-app.py`, 7 alternating runs, medians): graphics buffers 131 → 85 MiB, start 110 → 67 ms. One key press in the editor drew 3.8 frames and now draws 1.05.
