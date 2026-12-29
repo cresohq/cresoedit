@@ -2,6 +2,7 @@
 //!
 //! Integrates Antigravity, Claude Code, Codex, and Cursor behind a unified async event model.
 
+pub mod chat_files;
 pub mod chat_search;
 pub mod chat_store;
 pub mod claude_mode;

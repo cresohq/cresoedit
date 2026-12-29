@@ -22,7 +22,7 @@ const INDEX_VERSION: u32 = 1;
 static TRANSCRIPT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-struct TranscriptId {
+pub(crate) struct TranscriptId {
     chat_hash: u64,
     timestamp: u64,
     process: u32,
@@ -43,7 +43,7 @@ impl TranscriptId {
         }
     }
 
-    fn path(self, directory: &Path) -> PathBuf {
+    pub(crate) fn path(self, directory: &Path) -> PathBuf {
         directory.join(format!(
             "{:016x}-{:016x}-{:08x}-{:016x}.json",
             self.chat_hash, self.timestamp, self.process, self.sequence

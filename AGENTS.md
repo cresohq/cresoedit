@@ -24,7 +24,7 @@ Library crates (no UI):
 - `creso-history`: local file history and undoing one agent turn's file changes.
 - `creso-pilot`: Creso Pilot logic (queue, provider fallback, state machine, prompt).
 - `creso-terminal`: PTY session and VT100 emulation.
-- `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs.
+- `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs. `src/chat_files.rs` is the next chat store, for several programs (#741): one writer, one file per chat. The app still uses `src/chat_store.rs`.
 - `creso-chats`: the logic that runs agents and chats: registry, turns, queue, permissions and plans, limits, archive, saving. Commands go in, changes come out through `Host` (`src/context.rs`), which also provides the state, the clock, and tasks. What only an editor has (open files, dialogs, extensions, history, Pilot) is in `src/host.rs`, where every call says what happens without an editor. Errors and notices are codes in `src/words.rs`; `creso-ui-agents/src/wording.rs` turns them into text, and no logic compares text. Views read the state in place and change it only through named functions of `AgentRegistry`, never with `with_session_mut`. The scenarios in `src/scenarios/` play an agent against a clock of their own and run twice: here and, on GPUI, in `creso-ui-agents`.
 - `creso-i18n`: every interface text (`locales/<language>/<area>.toml`); used by the UI crates only.
 - `creso-extensions`: native extensions and catalog. `creso-extension-api`: the extension SDK, published on crates.io with its own version under `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL).
