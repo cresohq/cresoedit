@@ -1,6 +1,7 @@
 //! Native GPUI Settings modal opened from the macOS menu bar (`CresoEdit → Settings…`, `⌘,`).
 
 mod agent_picker;
+mod agent_priority;
 mod agent_setup;
 mod agents;
 mod ai_workspace;

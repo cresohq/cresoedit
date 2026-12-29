@@ -39,3 +39,16 @@ pub fn current_headless_renderer() -> anyhow::Result<Option<Box<dyn gpui::Platfo
         _ => Ok(None),
     }
 }
+
+/// Keeps the system from slowing down this process while no window is visible (App Nap on macOS),
+/// until the guard is dropped. The computer may still go to sleep. The guard does nothing where
+/// the system does not slow down such programs.
+pub fn prevent_app_nap(reason: &str) -> gpui::ActivityGuard {
+    cfg_select! {
+        target_os = "macos" => gpui_platform_macos::prevent_app_nap(reason),
+        _ => {
+            _ = reason;
+            gpui::ActivityGuard::new(|| {})
+        }
+    }
+}

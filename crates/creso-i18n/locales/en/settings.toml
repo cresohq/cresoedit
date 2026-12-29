@@ -4,6 +4,12 @@ could_not_load_models = "Could not load models: {err}"
 reported_no_models = "{provider} reported no models"
 small_fast_model = "Small fast model"
 
+[agent_priority]
+applies_to_agents_started_from_now = "Applies to agents started from now on. Alone on the computer, they are as fast as before. Agents on an SSH host are not affected."
+keeps_cresoedit_responsive = "Agents and the builds and tests they run give way to CresoEdit when the processor is busy (on by default)"
+lower_priority_off = "Run agents with lower priority: Off (agents started from now on)"
+lower_priority_on = "Run agents with lower priority: On (agents started from now on)"
+
 [agent_setup]
 a_new_server_runs_as_a = "A new server runs as a program with your permissions in new chats (off by default)"
 agent_setup_changes_off = "Agent setup changes: Off"
@@ -588,6 +594,7 @@ recover_unsaved_edits = "Recover unsaved edits"
 remote = "Remote"
 remote_companion = "Remote Companion"
 routines = "Routines"
+run_agents_with_lower_priority = "Run agents with lower priority"
 save_server = "Save server"
 show_sidebar = "Show sidebar"
 show_whitespace = "Show whitespace"

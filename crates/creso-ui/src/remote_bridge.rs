@@ -222,6 +222,7 @@ impl RemoteService {
             svc.command_task = Some(command_task);
             svc.retry_task = None;
         });
+        KeepAwake::set_companion_paired(bridge.has_paired_devices(), cx);
         KeepAwake::set_companion_serving(true, cx);
         sync_all_workspaces_if_needed(true, cx);
         Self::sync_themes(cx);
@@ -354,6 +355,8 @@ impl RemoteService {
             return;
         }
         cx.global::<Self>().bridge.revoke_device(device_id);
+        let paired = cx.global::<Self>().bridge.has_paired_devices();
+        KeepAwake::set_companion_paired(paired, cx);
         notify_open_windows(cx);
     }
 
@@ -364,6 +367,8 @@ impl RemoteService {
             return;
         }
         cx.global::<Self>().bridge.revoke_all_devices();
+        let paired = cx.global::<Self>().bridge.has_paired_devices();
+        KeepAwake::set_companion_paired(paired, cx);
         notify_open_windows(cx);
     }
 
@@ -505,6 +510,7 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                         svc.bridge.has_paired_devices(),
                     )
                 };
+                KeepAwake::set_companion_paired(has_devices, cx);
                 if clients == 0 && !has_pairing && !has_devices {
                     cx.update_global::<RemoteService, _>(|svc, _| {
                         svc.bridge.clear_workspaces();

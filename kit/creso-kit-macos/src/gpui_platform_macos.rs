@@ -21,6 +21,8 @@ use gpui_platform_apple::metal_renderer as renderer;
 #[cfg(feature = "font-kit")]
 pub use gpui_platform_apple::AppleTextSystem;
 
+pub use gpui_platform_apple::activity::prevent_app_nap;
+
 pub mod metal_renderer {
 
     #[cfg(any(test, feature = "headless-renderer"))]
