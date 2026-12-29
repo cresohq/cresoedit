@@ -14,6 +14,7 @@ mod phrases;
 mod projects;
 mod read_aloud;
 mod risk;
+mod script;
 mod session;
 mod speakable;
 mod spoken_language;
@@ -23,13 +24,11 @@ mod tools;
 mod voice;
 mod watch;
 
-pub use answer::{Answer, parse_answer};
 pub use ear::SpeechModel;
 pub use projects::{ProjectPolicy, ProjectProblem, create_project, project_to_add};
 pub use read_aloud::{Listener, ReadingEnd, SAMPLE_RATE};
 pub use risk::{AnswerBy, answer_by, option_of};
 pub use session::{CallSetup, LiveCalls, refuse};
-pub use speakable::{Piece, Speakable};
 pub use voice::{
     VOICE_CLI_ARG, VoiceEngine, VoiceError, run_voice_guard_if_requested, voice_program,
 };

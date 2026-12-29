@@ -46,7 +46,7 @@ Whisper writes a whole dictation in one language. When a short take mixes langua
 Turn on **Read replies aloud** in the **Listen to replies** step of the first-run setup or under **Settings → Speech → Voice** (`read_aloud`, off by default). Every finished agent reply then has a speaker button next to **Copy**, also in archived chats. Click it to hear the reply; click it again to stop. Nothing is ever read on its own.
 
 - The first click after a while takes a few seconds, until the voice is loaded. The sound starts with the first sentence, while the rest is still being made.
-- Code blocks and tables are left out. German and English replies are read in their language.
+- Code blocks and tables are left out. Replies in German, English, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean are recognized and read in their language. If the language of a reply is unclear, for example because it is very short, the voice decides itself how to read it.
 - One reply is read at a time: another one takes its place, also when it is started on the phone. Closing the chat stops the reading.
 - Starting a dictation on the computer stops a reply that is read there, in whatever chat or window. It does not continue afterwards; click the speaker button to hear it again from the beginning. A reply that is read on the phone goes on.
 - A running [Live](remote-companion.md#talk-to-your-agents-live) call has the voice to itself; a call that starts ends the reading.
