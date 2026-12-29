@@ -347,7 +347,11 @@ fn a_manager_killed_at_any_moment_loses_and_repeats_nothing() -> TestResult {
     let user = User::new()?;
     let mut editor = Editor::start(&user)?;
     editor.start_chat(&user)?;
-    let mut confirmed = Vec::new();
+    // A chat is saved with its first message. Killed before that, there is none to come back to.
+    let sent = editor.send("first")?;
+    editor.answer(sent)??;
+    editor.until("the first answer", is_idle)?;
+    let mut confirmed = vec![String::from("first")];
     // Different in every run, and in the output when it fails.
     let seed = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)?
