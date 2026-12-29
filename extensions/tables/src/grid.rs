@@ -266,8 +266,8 @@ impl Grid {
             .unwrap_or(0)
             .min(editors::MAX_ROWS);
         let end = start.saturating_add(count).min(self.count().max(1));
-        // Return a prefix for very wide rows. Even JSON control escapes fit the frame.
-        let mut budget = creso_extension_api::session::MAX_LINE - 4096;
+        // Return a prefix for very wide rows. Even JSON control escapes fit the answer.
+        let mut budget = creso_extension_api::session::MAX_REPLY - 4096;
         let rows = (start..end)
             .map(|index| {
                 let Some(row) = self.source(index) else {

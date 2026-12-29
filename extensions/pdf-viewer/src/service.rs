@@ -42,7 +42,7 @@ fn transfer_clipboard(
     if effect
         .clipboard
         .as_ref()
-        .is_some_and(|text| text.len() > creso_extension_api::session::MAX_LINE / 8)
+        .is_some_and(|text| text.len() > creso_extension_api::session::MAX_REPLY / 8)
         && let Some(text) = effect.clipboard.take()
     {
         if let Some(path) = path {
@@ -53,7 +53,7 @@ fn transfer_clipboard(
                 .and_then(|mut file| file.write_all(text.as_bytes()))
                 .map_err(|error| Reply::Error(error.to_string()))?;
         } else if serde_json::to_vec(&text)
-            .is_ok_and(|bytes| bytes.len() + 1024 < creso_extension_api::session::MAX_LINE)
+            .is_ok_and(|bytes| bytes.len() + 1024 < creso_extension_api::session::MAX_REPLY)
         {
             effect.clipboard = Some(text);
         } else {

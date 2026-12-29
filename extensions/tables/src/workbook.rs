@@ -9,7 +9,7 @@ use creso_extension_api::{
         self, Cell, CellText, Changed, Column, Effect, Layout, Row, Rows, RowsParams, SaveParams,
         Selection, Style, Tone, method,
     },
-    session::{Incoming, MAX_LINE, Reply},
+    session::{Incoming, MAX_REPLY, Reply},
 };
 use creso_workbook::{SaveTarget, Session, Sheet, Workbook, WorkbookError, cellref};
 use std::{
@@ -236,7 +236,7 @@ impl Book {
     }
 
     fn rows(&self, params: RowsParams) -> Rows {
-        let mut budget = MAX_LINE - 4096;
+        let mut budget = MAX_REPLY - 4096;
         let end = params
             .start
             .saturating_add(u64::from(params.count))

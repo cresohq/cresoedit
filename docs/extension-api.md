@@ -184,7 +184,7 @@ A selection can contain up to 32 KiB of UTF-8. An empty selection represents the
 
 **Opening files.** Every command can answer with `Effect::OpenFile { path, line, column }`. The path is relative to the project folder or absolute, and must stay inside the project. `line` and `column` count from 1 and are optional.
 
-**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 4 MiB, write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
+**Large clipboard replies.** Since API 1, Copy and Cut include an optional `clipboard_path`. If the JSON reply would exceed 2 MiB (`session::MAX_REPLY`), write the selected text as UTF-8 to that file (up to `MAX_CLIPBOARD`, 8 MiB) and omit `Effect.clipboard`. The host reads nonempty text and deletes the file after the request. Older hosts support inline replies only.
 
 The host shows a command in Quick Open, menus and tooltips as `<extension name>: <label>`. A command `label = "SQLite: Show"` of the extension "SQLite Browser" appears as "SQLite Browser: SQLite: Show", so leave the extension name out of your labels. Status buttons use `status_label` as written.
 
@@ -453,7 +453,7 @@ python3 scripts/package-addon.py \
   target/addons --native target/debug/examples/env_editor
 ```
 
-Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, press Enter for a new row, undo, and save. The [Hex Editor](../extensions/hex-editor/src/main.rs) is a larger example: it moves its own cursor, paints a selection that runs across rows, and has Find and Go to Offset prompts.
+Install the ZIP and open a `.env` file. It shows as a Key / Value grid; type into a cell, add a variable, undo, and save. [Byte Editor](../crates/creso-extension-api/examples/byte_editor/main.rs) opens binary files of any size, has a Go to Offset prompt, and restores unsaved edits after a crash. The [Hex Editor](../extensions/hex-editor/src/main.rs) is a larger example: it moves its own cursor and paints a selection that runs across rows.
 
 Declare up to 16 `[[editors]]`:
 
@@ -488,7 +488,7 @@ CresoEdit asks only for the rows on screen, in pages of 64, and caches up to 48 
 
 **Prompts.** A toolbar button with a `prompt` opens a text field under the toolbar instead of sending `command`. Enter sends `submit` with the button's id, the text, and `backwards` when Shift was held; the field closes unless `keep_open` is set, and Escape closes it. The `prompt_message` of the answer shows next to the field (`No results`, `At 0x1F`). A prompt can claim the `find` or `go_to` shortcut (⌘F and ⌘G, Ctrl elsewhere) while the tab has focus; without one, those keys keep their usual meaning. The `edit` shortcut opens the selected cell with Enter, F2 or a double click. Typing starts a replacement. Set `CellText.edit_text` to prefill the field with a different value from the displayed `text`. For example, [Creso Tables](../extensions/tables/src/workbook.rs) displays a cached result of `8` and edits `=A1*2`. Both values must be single lines of at most 1024 bytes. The deadline for `submit`, `command`, `answer`, `copy` and `cut` is one minute. Other inputs have ten seconds.
 
-**Wide rows.** If the requested page would exceed the 4 MiB frame limit, return as many complete rows as fit, starting at the requested offset. The host asks for the remaining rows until the page is full or the extension returns an empty list.
+**Wide rows.** If the requested page would exceed the 2 MiB limit for a reply, return as many complete rows as fit, starting at the requested offset. The host asks for the remaining rows until the page is full or the extension returns an empty list.
 
 **Saving.** CresoEdit tracks the dirty flag the package reports. By default the host checks the size and modification time before an in-place save. Set `own_save_conflicts` only if the package checks for external changes itself and protects unsaved edits on conflict. Every save names the path to write. After Save As the document belongs to the new path, also for reloads. Cell texts and labels are limited to 1024 bytes without line breaks, layouts to 256 columns and 32 tools, and answers to 512 rows.
 
@@ -551,7 +551,7 @@ An editor can ask about one open document with `Context::show_for(handle, dialog
 
 ### Text buffer editors
 
-Use this mode for another view of a local text file. [Creso Tables](../extensions/tables/src/main.rs) uses it for CSV and TSV. Add the following entry to a native extension manifest.
+Use this mode for another view of a local text file. [CSV Table](../crates/creso-extension-api/examples/csv_table/main.rs) is a small complete example, and [Creso Tables](../extensions/tables/src/main.rs) uses the mode for CSV and TSV. Add the following entry to a native extension manifest.
 
 ```toml
 [[editors]]
@@ -566,7 +566,7 @@ Choose **Open With → Table** to see the current unsaved buffer. **Edit as Text
 
 1. On `editor.open`, return a provisional layout with at least one column. The path is a hint. Read the text from `editor.text` including for a file already open with unsaved edits.
 2. Apply each `TextUpdate` to a local copy. Clear it on `reset`. Each replacement is a half-open **UTF-8 byte range** relative to the result of the preceding replacement. A snapshot can span several requests with the same revision. Reply with an empty `Effect` until `last`, then return the new layout and mark changed rows. A fresh snapshot can also follow a reload or a large edit.
-3. Answer `editor.rows` from that copy. If the rows would exceed the 4 MiB message limit, send a prefix. The host asks for the remainder until the page is full or you return no rows.
+3. Answer `editor.rows` from that copy. If the rows would exceed the 2 MiB limit for a reply, send a prefix. The host asks for the remainder until the page is full or you return no rows.
 4. On `editor.input`, propose one undo step by returning an `Effect` with a `transaction`. Use the latest complete revision. All ranges refer to **the same original text**, in increasing order with distinct starts and no overlap. The host rejects the whole transaction if the revision changed, any range splits a character or exceeds the buffer, or the edit count falls outside 1–1024. Use the chunk protocol below for large replies.
 5. Wait for the next `editor.text` to update your copy. Undo, redo, save and reload go through the text editor. Changes from undo and redo also arrive through `editor.text`. Never return a transaction in response to that method.
 
@@ -580,7 +580,7 @@ For example, replacing both digits in `A1,B2` in one undo step on revision 7 tak
 
 If JSON escaping makes a cell submission exceed the line limit, the host sends the serialized `InputParams` as ordered `editor.input-part` requests using the same fragment format as large replies. Reset the upload at offset zero, acknowledge intermediate parts with JSON null, and process only the complete request. Return the usual input effect for the final part.
 
-**Large replies.** Serialize the complete `editor.input` effect or cell string as JSON (64 MiB maximum). When it exceeds a session line, return `editors::transfer::part(&json, 0)` instead. Each part carries `offset`, `total` and `chunk`. Offsets and totals count UTF-8 bytes of the original JSON. Each fragment ends at the last character boundary within 1 MiB. Keep the reply on that handle until the host requests the last part via `editor.chunk` with the next byte offset as its numeric parameter. Discard abandoned transfers on the next input or release. The host assembles and decodes the complete response off the UI thread. A gap, duplicate, inconsistent total, timeout or stale revision leaves the buffer untouched.
+**Large replies.** Serialize the complete `editor.input` effect or cell string as JSON (64 MiB maximum). When it exceeds the 2 MiB limit for a reply, return `editors::transfer::part(&json, 0)` instead. Each part carries `offset`, `total` and `chunk`. Offsets and totals count UTF-8 bytes of the original JSON. Each fragment ends at the last character boundary within 1 MiB. Keep the reply on that handle until the host requests the last part via `editor.chunk` with the next byte offset as its numeric parameter. Discard abandoned transfers on the next input or release. The host assembles and decodes the complete response off the UI thread. A gap, duplicate, inconsistent total, timeout or stale revision leaves the buffer untouched.
 
 **Returning from text.** With `Layout.preserve_view`, the host requests `editor.view` with `[selection, top_row]` before releasing the handle. Return an opaque string of up to 64 KiB. After the new handle accepts its initial snapshot, `editor.resume` receives this string and returns `[effect, top_row]` including the restored layout and selection. Tables keeps sort order in the text, matches records by content and duplicate occurrence, and reports a reset when the rows no longer match.
 
