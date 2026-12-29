@@ -66,6 +66,7 @@ pub(crate) use remote_projects::SavedProjectFolders;
 use remote_projects::{refresh_saved_project_folders, saved_projects_section_visible};
 use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
+pub(crate) use speech::{live_voice_row, read_aloud_row};
 
 use crate::workspace::CresoWorkspace;
 

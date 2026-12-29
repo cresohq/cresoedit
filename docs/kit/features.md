@@ -220,7 +220,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Language | Switch to Simplified Chinese and back: every text changes at once and none is cut off. | `setting:language` |
 | Toasts | Several at once in the corner: stack, buttons, ×, no text behind them clickable. | |
 | Tooltips | Rest on icon buttons: after a moment, inside the window, gone on click. | |
-| First start | A new profile shows the setup: language, shortcuts, agents, identity, extensions, dictation. Skip, Back, and `>Help: Run Setup Again`. | [First start](../user/getting-started.md#first-start) `setting:onboarding_completed` `command:help_run_setup_again` `menu:run_setup_again` |
+| First start | A new profile shows the setup: language, shortcuts, agents, identity, extensions, dictation, reading aloud. Skip, Back, and `>Help: Run Setup Again`. | [First start](../user/getting-started.md#first-start) `setting:onboarding_completed` `command:help_run_setup_again` `menu:run_setup_again` |
 | Terminal command | macOS: install and remove `cresoedit`. | `command:shell_command_install_cresoedit` `command:shell_command_uninstall_cresoedit` `menu:install_cresoedit_command` `menu:uninstall_cresoedit_command` |
 | Report a bug | The draft opens, can be edited and copied. | `command:help_report_a_bug` `menu:report_a_bug` [Getting help](../user/getting-started.md#getting-help) |
 

@@ -78,6 +78,9 @@ impl CresoWorkspace {
             .small()
             .accessibility_label(String::from(label))
             .on_change(cx.listener(move |ws, enabled, _, cx| set(ws, *enabled, cx)));
+        let switch = div()
+            .debug_selector(|| format!("switch-{label}"))
+            .child(switch);
         self.render_setting_row(label, description, switch, cx)
     }
 

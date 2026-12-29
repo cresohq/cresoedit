@@ -12,8 +12,9 @@ use super::super::fixture::{Harness, OpenFile};
 use crate::actions::{DismissModal, RunSetupWizard};
 use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
-use crate::onboarding::OnboardingStep;
+use crate::onboarding::{OnboardingCloseRequest, OnboardingStep};
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 
 fn active_step(harness: &Harness, cx: &TestAppContext) -> Option<OnboardingStep> {
     harness.read_workspace(cx, |workspace, _| match &workspace.modal.active {
@@ -72,6 +73,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             OnboardingStep::GitIdentity,
             OnboardingStep::Extensions,
             OnboardingStep::Dictation,
+            OnboardingStep::ReadAloud,
             OnboardingStep::Project,
             OnboardingStep::GoodToKnow,
         ]
@@ -83,6 +85,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             OnboardingStep::GitIdentity,
             OnboardingStep::Extensions,
             OnboardingStep::Dictation,
+            OnboardingStep::ReadAloud,
             OnboardingStep::Project,
             OnboardingStep::GoodToKnow,
         ]
@@ -93,10 +96,7 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
         cx.run_until_parked();
         assert_eq!(active_step(&harness, cx), Some(step));
         // The Dictation step is the first to look for downloaded models.
-        let models_probed = harness.read_workspace(cx, |_, cx| {
-            cx.global::<creso_ui_chat::speech_models::SpeechModels>()
-                .probe_started()
-        });
+        let models_probed = cx.read(|cx| cx.global::<SpeechModels>().probe_started());
         let at_dictation = expected
             .iter()
             .position(|s| *s == OnboardingStep::Dictation);
@@ -120,6 +120,10 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
             assert!(enabled);
         }
     }
+
+    // Continue alone turned nothing on and downloaded nothing.
+    assert!(!reads_aloud(&harness, cx));
+    assert_ne!(voice(cx), SpeechModelState::Installing);
 
     // Back moves to Project, Next returns to GoodToKnow, then Finish closes & marks completed.
     harness.update_workspace(cx, CresoWorkspace::retreat_onboarding);
@@ -153,4 +157,63 @@ fn onboarding_wizard_walks_all_steps_lazily_and_reruns_safely(cx: &mut TestAppCo
     cx.dispatch_action(harness.window, DismissModal);
     cx.run_until_parked();
     assert_eq!(active_step(&harness, cx), None);
+}
+
+fn reads_aloud(harness: &Harness, cx: &TestAppContext) -> bool {
+    harness.read_workspace(cx, |workspace, _| workspace.config.read_aloud)
+}
+
+fn voice(cx: &TestAppContext) -> SpeechModelState {
+    cx.read(|cx| cx.global::<SpeechModels>().status(LIVE_VOICE).clone())
+}
+
+fn go_to(harness: &Harness, cx: &TestAppContext, step: OnboardingStep) {
+    while let Some(active) = active_step(harness, cx)
+        && active != step
+    {
+        harness.update_workspace(cx, CresoWorkspace::advance_onboarding);
+    }
+    assert_eq!(active_step(harness, cx), Some(step));
+}
+
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn the_setup_turns_on_reading_aloud_only_where_the_voice_runs(cx: &mut TestAppContext) {
+    let harness = Harness::boot_with(
+        "setup_read_aloud",
+        OpenFile::Main,
+        |config| config.onboarding_completed = false,
+        cx,
+    );
+    let pretend = |state, cx: &TestAppContext| {
+        cx.update(|cx| SpeechModels::pretend(LIVE_VOICE, state, cx));
+        cx.run_until_parked();
+    };
+
+    go_to(&harness, cx, OnboardingStep::ReadAloud);
+    pretend(SpeechModelState::Unsupported, cx);
+    harness.click(cx, "switch-Read replies aloud");
+    assert!(!reads_aloud(&harness, cx));
+
+    pretend(SpeechModelState::Available, cx);
+    harness.click(cx, "switch-Read replies aloud");
+    assert!(reads_aloud(&harness, cx));
+
+    // The choice and a running download outlive the wizard, also when it is skipped.
+    pretend(SpeechModelState::Installing, cx);
+    harness.update_workspace(cx, |ws, window, cx| {
+        ws.close_onboarding(OnboardingCloseRequest::Skip, window, cx);
+    });
+    assert_eq!(active_step(&harness, cx), None);
+    assert!(reads_aloud(&harness, cx));
+    assert_eq!(voice(cx), SpeechModelState::Installing);
+
+    // Run Setup Again starts from the saved choice: one click turns it off.
+    pretend(SpeechModelState::Installed, cx);
+    cx.dispatch_action(harness.window, RunSetupWizard);
+    cx.run_until_parked();
+    go_to(&harness, cx, OnboardingStep::ReadAloud);
+    assert!(reads_aloud(&harness, cx));
+    harness.click(cx, "switch-Read replies aloud");
+    assert!(!reads_aloud(&harness, cx));
 }

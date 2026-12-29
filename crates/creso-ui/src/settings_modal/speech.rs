@@ -2,6 +2,8 @@
 
 mod live_voice;
 
+pub(crate) use live_voice::{live_voice_row, read_aloud_row};
+
 use super::controls::setting_field;
 use super::section::setting_row_layout;
 use super::section::{SettingsSection, settings_page};
