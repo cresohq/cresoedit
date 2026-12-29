@@ -37,19 +37,26 @@ skrifa = "0.40"
 smallvec = { version = "1.6", features = ["union", "const_new"] }
 swash = "0.2.6"
 tiny-skia = "0.12"
+naga = { version = "31.0.1", default-features = false, features = ["deserialize"] }
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 unicode-bidi = { version = "0.3.18", features = ["hardcoded-data"], default-features = false }
 unicode-segmentation = "1.10"
 wgpu = { version = "31.0.1", default-features = false, features = [
     "std",
     "gles",
     "vulkan",
-    "wgsl",
+    "naga-ir",
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ash = "0.38"
 libloading = "0.8"
 serde_json = "1"
+
+# What the build script parses the shaders with. On the other systems the crate is empty.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.build-dependencies]
+naga = { version = "31.0.1", features = ["serialize", "wgsl-in"] }
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 gpui = { path = "../creso-kit-engine", package = "creso-kit-engine", features = ["test-support"] }

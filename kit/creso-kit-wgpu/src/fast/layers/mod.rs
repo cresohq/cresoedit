@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Scroll layer tiles on wgpu: the textures a layer's content is rasterized
 //! into, and the passes that draw them where the scene composites them.
 //! The core side is `gpui::fast::layers`; see
@@ -10,5 +11,9 @@ pub(crate) mod tile_cache;
 
 pub(crate) use tile_cache::TileCache;
 
+#[cfg(test)]
+mod damage_tests;
+#[cfg(test)]
+mod plain_pipeline_tests;
 #[cfg(test)]
 mod tests;

@@ -1501,21 +1501,10 @@ impl PlatformWindow for WaylandWindow {
         };
 
         if renderer.device_lost() {
-            let raw_window = RawWindow {
-                window: state.surface.id().as_ptr().cast::<std::ffi::c_void>(),
-                display: state
-                    .surface
-                    .backend()
-                    .upgrade()
-                    .unwrap()
-                    .display_ptr()
-                    .cast::<std::ffi::c_void>(),
-            };
-            match renderer.recover(&raw_window) {
-                Ok(()) => {}
-                Err(err) => {
-                    log::warn!("GPU recovery failed, will retry on next frame: {err}");
-                }
+            let recovered = crate::fast::composition::wayland::raw_window(&state.surface)
+                .and_then(|raw| renderer.recover(&raw));
+            if let Err(err) = recovered {
+                log::warn!("GPU recovery failed, will retry on next frame: {err}");
             }
 
             state.redraw_requested = true;
@@ -1528,7 +1517,7 @@ impl PlatformWindow for WaylandWindow {
             let callback = state.surface.frame(&state.globals.qh, state.surface.id());
             state.pending_frame_callback = Some(callback);
         }
-        if renderer.draw(scene) {
+        if crate::fast::present_changes::draw(renderer, &state.surface, state.visibility, scene) {
             state.presentation = PresentationState::Presented;
             self.0.frame_loop.set(FrameLoop::AwaitingCallback);
         } else {
@@ -1544,6 +1533,12 @@ impl PlatformWindow for WaylandWindow {
     fn release_scroll_layers(&self) {
         if let Some(renderer) = &mut self.borrow_mut().renderer {
             renderer.release_scroll_layers();
+        }
+    }
+
+    fn release_hidden(&self) {
+        if let Some(renderer) = &mut self.borrow_mut().renderer {
+            renderer.release_hidden();
         }
     }
 

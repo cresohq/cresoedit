@@ -39,8 +39,10 @@ pub(crate) fn configure(
 pub(crate) fn configure_moved(
     renderer: &mut WgpuRenderer,
     surface: wgpu::Surface<'static>,
-    core: WgpuRendererCore,
+    mut core: WgpuRendererCore,
 ) -> anyhow::Result<()> {
+    // Shows nothing yet.
+    core.fast_frame.damage.reset();
     match configure(&surface, &core.resources.device, &renderer.surface_config) {
         Ok(()) => {
             renderer.state = RendererState::Ready { surface, core };

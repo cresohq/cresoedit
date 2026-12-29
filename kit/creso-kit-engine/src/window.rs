@@ -2806,6 +2806,7 @@ impl Window {
         let visibility = self.platform_window.visibility();
         if self.visibility != visibility {
             self.visibility = visibility;
+            crate::fast::hidden_window::changed(self, cx);
             #[cfg(feature = "profiler")]
             profiler::journal::record_window_visibility(self.handle.window_id(), visibility);
             self.visibility_observers
@@ -2888,9 +2889,8 @@ impl Window {
 
     /// Whether frames drawn for this window will be shown.
     ///
-    /// This is not the window's shown/hidden state: a shown window that is
-    /// fully behind another window, minimized, or on a sleeping display is not
-    /// visible here.
+    /// This is not the window's shown/hidden state: a shown window that is fully behind another
+    /// window, minimized, or on a sleeping display is not visible here.
     pub fn is_visible(&self) -> bool {
         self.visibility.is_visible()
     }

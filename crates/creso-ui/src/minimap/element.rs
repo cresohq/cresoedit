@@ -356,10 +356,10 @@ fn cached_markers(
         return Rc::clone(markers);
     }
     let text = editor.text();
-    let git = state.git_marks.iter().map(|(kind, range)| {
-        let (first, last) = markers::byte_range_lines(text, range);
-        (markers::git_kind(*kind), first, last)
-    });
+    let git = state
+        .git_lines
+        .iter()
+        .map(|(kind, (first, last))| (markers::git_kind(*kind), *first, *last));
     let search = hits.iter().flat_map(|hits| hits.iter()).map(|range| {
         let (first, last) = markers::byte_range_lines(text, range);
         (MarkerKind::SearchHit, first, last)

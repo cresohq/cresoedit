@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Path fills by per-pixel winding.
 //!
 //! [`PathBuilder`](crate::PathBuilder) turns contours into closed chains of
@@ -34,8 +35,7 @@ use std::cell::RefCell;
 /// The extra 1/256 covers the rasterizer snapping tile edges to its subpixel grid.
 const MARGIN: f32 = 0.5 + 1.0 / 256.0;
 
-/// `f32::min`, `max` and `clamp` without IEEE-compliant NaN handling, which costs a
-/// compare and blend per call on x86-64's baseline target.
+/// `f32::min`, `max` and `clamp` without the IEEE NaN handling that is slow on baseline x86-64.
 trait FastFloat {
     fn fast_min(self, other: f32) -> f32;
     fn fast_max(self, other: f32) -> f32;
@@ -60,7 +60,7 @@ impl FastFloat for f32 {
 }
 
 /// A path's curves binned into tiles for one display scale.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct PathTiles {
     bounds: Bounds<ScaledPixels>,
     tiles: Vec<PathTile>,

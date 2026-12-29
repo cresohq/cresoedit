@@ -316,9 +316,15 @@ impl InputBaseState<EditorMode> {
                     return;
                 }
 
-                editor.extras.context_menu_content.completion.open = !completions.is_empty();
-                editor.extras.context_menu_content.completion.items = completions;
-                editor.extras.context_menu_content.completion.bump();
+                let menu = &mut editor.extras.context_menu_content.completion;
+                if completions.is_empty() && !menu.open {
+                    // Nothing was shown and nothing is: no frame for it.
+                    menu.items.clear();
+                    return;
+                }
+                menu.open = !completions.is_empty();
+                menu.items = completions;
+                menu.bump();
                 cx.notify();
             })
             .ok();
@@ -494,5 +500,52 @@ mod tests {
     fn prefix_does_not_split_a_character() {
         assert_eq!(highlight_prefix("你", &item("你好", None)), vec![0..3]);
         assert!(highlight_prefix("a", &item("你", None)).is_empty());
+    }
+
+    #[gpui::test]
+    fn an_empty_answer_redraws_only_when_a_menu_was_open(cx: &mut gpui::TestAppContext) {
+        struct Nothing;
+        impl CompletionProvider for Nothing {
+            fn completions(
+                &self,
+                _: &Rope,
+                _: usize,
+                _: CompletionContext,
+                _: &mut Window,
+                _: &mut App,
+            ) -> Task<Result<CompletionResponse>> {
+                Task::ready(Ok(CompletionResponse::Array(vec![])))
+            }
+            fn is_completion_trigger(&self, _: usize, _: &str, _: &mut App) -> bool {
+                true
+            }
+        }
+
+        cx.update(crate::init);
+        let (state, cx) = cx.add_window_view(|window, cx| {
+            crate::input::EditorState::new(window, cx).default_value("word")
+        });
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                state.focus(window, cx);
+                state.extras.lsp.completion_provider = Some(Rc::new(Nothing));
+            });
+        });
+        cx.run_until_parked();
+        for (was_open, redraws) in [(false, 0), (true, 1)] {
+            let notified = Rc::new(std::cell::Cell::new(0));
+            let count = notified.clone();
+            cx.update(|window, cx| {
+                state.update(cx, |state, cx| {
+                    state.show_completions(window, cx);
+                    state.extras.context_menu_content.completion.open = was_open;
+                });
+                cx.observe(&state, move |_, _| count.set(count.get() + 1))
+                    .detach();
+            });
+            cx.run_until_parked();
+            assert_eq!(notified.get(), redraws, "menu open before: {was_open}");
+            assert!(!state.read_with(cx, |state, cx| state.is_context_menu_open(cx)));
+        }
     }
 }

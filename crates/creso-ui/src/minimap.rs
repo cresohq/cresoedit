@@ -42,12 +42,25 @@ impl std::fmt::Debug for Minimap {
 }
 
 impl Minimap {
-    /// Records the Git changes shown beside the picture. The marks were computed for the text at
-    /// the time; markers are re-derived on the next paint.
-    pub(crate) fn set_git_marks(&self, marks: Vec<(GutterChangeKind, Range<usize>)>) {
+    /// Records the Git changes of `text`, shown beside the picture. Returns whether they are on
+    /// other lines than before: typing in a line only moves the bytes of those after it.
+    pub(crate) fn set_git_marks(
+        &self,
+        marks: Vec<(GutterChangeKind, Range<usize>)>,
+        text: &Rope,
+    ) -> bool {
+        let lines: Vec<_> = marks
+            .iter()
+            .map(|(kind, range)| (*kind, markers::byte_range_lines(text, range)))
+            .collect();
         let mut state = self.0.borrow_mut();
         state.git_marks = Rc::from(marks);
+        if state.git_lines == lines {
+            return false;
+        }
+        state.git_lines = lines;
         state.git_generation = state.git_generation.wrapping_add(1);
+        true
     }
 
     /// The Git changes last recorded with [`Self::set_git_marks`].
@@ -76,6 +89,7 @@ impl Minimap {
         let old = {
             let mut state = self.0.borrow_mut();
             fresh.git_marks = Rc::clone(&state.git_marks);
+            fresh.git_lines = std::mem::take(&mut state.git_lines);
             fresh.git_generation = state.git_generation;
             std::mem::replace(&mut *state, fresh)
         };
@@ -147,6 +161,8 @@ struct MinimapState {
     picture: Option<Picture>,
     target: Option<Target>,
     git_marks: Rc<[(GutterChangeKind, Range<usize>)]>,
+    /// The first and last line of each of `git_marks`.
+    git_lines: Vec<(GutterChangeKind, (usize, usize))>,
     git_generation: u64,
     markers: Option<(MarkerKey, Rc<[MinimapMarker]>)>,
     /// Where the pointer grabbed the viewport rectangle while dragging.
@@ -208,5 +224,27 @@ fn take_retired_images() -> Vec<Arc<RenderImage>> {
 pub(crate) fn drop_retired_images(cx: &mut creso_kit::App) {
     for image in take_retired_images() {
         cx.drop_image(image, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use creso_core::Rope;
+    use creso_git::GutterChangeKind::Modified;
+
+    use super::Minimap;
+
+    #[test]
+    fn git_marks_change_with_their_lines_not_with_the_bytes_before_them() {
+        let minimap = Minimap::default();
+        let marks = |range| vec![(Modified, range)];
+        assert!(minimap.set_git_marks(marks(4..8), &Rope::from("one\ntwo\n")));
+        // Typed in the first line: the mark still has the second.
+        assert!(!minimap.set_git_marks(marks(5..9), &Rope::from("one!\ntwo\n")));
+        assert_eq!(*minimap.git_marks(), [(Modified, 5..9)]);
+        // A line added above it, and the mark gone.
+        assert!(minimap.set_git_marks(marks(6..10), &Rope::from("one!\n\ntwo\n")));
+        assert!(minimap.set_git_marks(Vec::new(), &Rope::from("one!\n\ntwo\n")));
+        assert!(!minimap.set_git_marks(Vec::new(), &Rope::default()));
     }
 }

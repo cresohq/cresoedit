@@ -154,6 +154,12 @@ impl SpeechModels {
         self.probe.is_some()
     }
 
+    /// Shows `state` for `id` without a disk or network.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pretend(id: &'static str, state: SpeechModelState, cx: &mut App) {
+        Self::set_status(id, state, cx);
+    }
+
     /// Starts the inventory probe on first use and returns a future that
     /// resolves once its results are in the global.
     pub fn ensure_probed(cx: &mut App) -> Probe {

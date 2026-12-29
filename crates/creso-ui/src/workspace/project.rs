@@ -560,8 +560,9 @@ impl CresoWorkspace {
                         ws.queue_symbol_index(cx);
                     }
                     if !changes.is_empty() {
-                        ws.refresh_explorer(Some(&changes), cx);
-                        cx.notify();
+                        ws.redraw_if_files_changed(cx, |ws, cx| {
+                            ws.refresh_explorer(Some(&changes), cx);
+                        });
                     }
                     true
                 });

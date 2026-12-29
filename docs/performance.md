@@ -244,12 +244,29 @@ It needs `sway`, `wtype`, `grim`, `dbus-daemon`, `dbus-send`, and `git`. All sce
 - **Reading the table.** Each value is the median with the smallest and largest value. A change is bold when the values of the two builds do not overlap. With five runs that happens by chance about once in 100 rows, so repeat a surprising result. Pass the same program twice to see the noise of your machine.
 - The archive buttons are clicked at fixed places (`CHAT_ARCHIVE_BUTTONS`). If a change moves them, `chats` and `long-chats` fail and say so.
 
+## Graphics memory, start, and frames on Linux
+
+Measured on an Intel graphics chip with Mesa, this repository open in a window of 1920×1080 (`scripts/bench-app.py`, 7 alternating runs, medians): graphics buffers 131 → 85 MiB, start 110 → 67 ms. One key press in the editor drew 3.8 frames and now draws 1.05.
+
+| Graphics buffers | Before | Now |
+| --- | ---: | ---: |
+| Four window images | 32 MiB | 32 MiB |
+| Memory blocks of the renderer (depth image, atlases, scene buffers), most of it empty before | about 60 MiB | about 15 MiB |
+| The driver's own buffers | about 38 MiB | about 38 MiB |
+
+- **Memory blocks** are small and grow with what is in them. The atlases for glyphs start at 512×512, and the buffer for scene data starts with what the first frame needs. The atlas for images starts at 1024×1024, because another size changes the smoothing of scaled images by one step of color.
+- **Four window images** stay. Mesa needs them to present without waiting (`Mailbox`). With `Fifo` three are enough, but asking for the next image can then block the UI thread.
+- **Pipelines** (`kit/creso-kit-wgpu/src/fast/pipelines.rs`): the shaders are parsed when the kit is built. Those of the first frame compile on threads of their own while the interface is built. The rest is compiled into the driver's cache after the first frame and let go.
+- **A frame is drawn whole or not at all** (`fast/damage.rs`). It is compared with the one on the screen: an equal one is not drawn, otherwise the compositor gets the regions that differ. Drawing only those regions would need another image of the window's size and a copy, for a frame that takes the graphics chip about 1 ms.
+- **A hidden window** gives its images back after five seconds, about 40 MiB. The first frame after it is shown makes them again, in 16 ms.
+- **Tried and dropped:** finding the fonts on a thread of its own. Over 24 pairs of starts, the difference was within the noise.
+
 ## Memory on Linux: function order and freed memory
 
 **Function order (x86-64).** Of about 93,000 functions in the program, one session runs fewer than 12,000. The kernel loads program code in blocks, so functions in use that are spread over the whole file bring most of the unused code into memory with them. Release builds therefore place them next to each other: `scripts/link-ordered.py` runs as the linker of `package-linux.sh`, `bench.sh`, and `try-build.sh` and passes lld the order in `scripts/function-order/used.txt`. Debug builds and a plain `cargo build --release` do not use it, nor do ARM builds, which do not link with lld.
 
 - To build such a program yourself: `cargo rustc --release -p creso-app --bin cresoedit -- -C linker="$PWD/scripts/link-ordered.py"`. Cargo does not notice a new list by itself; it links again when the code changed.
-- The list holds hashes of readable function names. New functions stay where the linker puts them, and entries without a function are skipped, so an old list only saves less memory.
+- The list holds hashes of readable function names, without the hashes of their crates, which change with every dependency. New functions stay where the linker puts them, and entries without a function are skipped, so an old list only saves less memory.
 - Record a new list before a release and after large changes of the UI or the kit: `python3 -I scripts/record-function-order.py`. It builds a program with symbols, uses it in the headless session of `bench-app.py`, and notes every function at its first call. After the build it takes about two minutes. It needs x86-64 Linux and the tools of `bench-app.py`; commit the changed `used.txt`.
 - Compare memory with programs that were built the same way. One with and one without the order differ by more than most changes.
 

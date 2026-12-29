@@ -3,7 +3,7 @@
 use anyhow::{Context as _, anyhow};
 use x11rb::connection::RequestConnection;
 
-use crate::linux::X11ClientStatePtr;
+use crate::{fast::composition::x11_raw_window::RawWindow, linux::X11ClientStatePtr};
 use gpui::{
     AnyWindowHandle, Bounds, Decorations, DevicePixels, ForegroundExecutor, GpuSpecs, Modifiers,
     Pixels, PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow,
@@ -29,9 +29,7 @@ use x11rb::{
     xcb_ffi::XCBConnection,
 };
 
-use std::{
-    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
-};
+use std::{cell::RefCell, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc};
 
 use super::{X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
 
@@ -228,20 +226,6 @@ fn find_visuals(xcb: &XCBConnection, screen_index: usize) -> VisualSet {
     set
 }
 
-#[derive(Debug, Clone, Copy)]
-struct RawWindow {
-    connection: *mut c_void,
-    screen_id: usize,
-    window_id: u32,
-    visual_id: u32,
-}
-
-// Safety: The raw pointers in RawWindow point to X11 connection
-// which is valid for the window's lifetime. These are used only for
-// passing to wgpu which needs Send+Sync for surface creation.
-unsafe impl Send for RawWindow {}
-unsafe impl Sync for RawWindow {}
-
 #[derive(Default)]
 pub(crate) struct Callbacks {
     request_frame: Option<Box<dyn FnMut(RequestFrameOptions)>>,
@@ -318,28 +302,6 @@ pub(crate) struct X11WindowStatePtr {
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
     pub(crate) xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
-}
-
-impl rwh::HasWindowHandle for RawWindow {
-    fn window_handle(&self) -> Result<rwh::WindowHandle<'_>, rwh::HandleError> {
-        let Some(non_zero) = NonZeroU32::new(self.window_id) else {
-            log::error!("RawWindow.window_id zero when getting window handle.");
-            return Err(rwh::HandleError::Unavailable);
-        };
-        let mut handle = rwh::XcbWindowHandle::new(non_zero);
-        handle.visual_id = NonZeroU32::new(self.visual_id);
-        Ok(unsafe { rwh::WindowHandle::borrow_raw(handle.into()) })
-    }
-}
-impl rwh::HasDisplayHandle for RawWindow {
-    fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
-        let Some(non_zero) = NonNull::new(self.connection) else {
-            log::error!("Null RawWindow.connection when getting display handle.");
-            return Err(rwh::HandleError::Unavailable);
-        };
-        let handle = rwh::XcbDisplayHandle::new(Some(non_zero), self.screen_id as i32);
-        Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
-    }
 }
 
 impl rwh::HasWindowHandle for X11Window {
@@ -686,14 +648,7 @@ impl X11WindowState {
             xcb_flush(xcb);
 
             let mut renderer = {
-                let raw_window = RawWindow {
-                    connection: as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(
-                        xcb,
-                    ) as *mut _,
-                    screen_id: x_screen_index,
-                    window_id: x_window,
-                    visual_id: visual.id,
-                };
+                let raw_window = RawWindow::new(xcb, x_screen_index, x_window, visual.id);
                 let config = WgpuSurfaceConfig {
                     // Note: this has to be done after the GPU init, or otherwise
                     // the sizes are immediately invalidated.
@@ -1645,24 +1600,17 @@ impl PlatformWindow for X11Window {
             return;
         };
 
-        if renderer.device_lost() {
-            let raw_window = RawWindow {
-                connection: as_raw_xcb_connection::AsRawXcbConnection::as_raw_xcb_connection(
-                    &*self.0.xcb,
-                ) as *mut _,
-                screen_id: inner.x_screen_index,
-                window_id: self.0.x_window,
-                visual_id: inner.visual_id,
-            };
-            match renderer.recover(&raw_window) {
-                Ok(()) => {}
-                Err(err) => {
-                    log::warn!("GPU recovery failed, will retry on next frame: {err}");
-                }
+        if renderer.device_lost() || renderer.is_hidden() {
+            let raw_window = RawWindow::new(
+                &self.0.xcb,
+                inner.x_screen_index,
+                self.0.x_window,
+                inner.visual_id,
+            );
+            if !crate::fast::composition::x11::restore(renderer, &raw_window) {
+                inner.force_render_after_recovery = true;
+                return;
             }
-
-            inner.force_render_after_recovery = true;
-            return;
         }
 
         renderer.draw(scene);
@@ -1673,9 +1621,19 @@ impl PlatformWindow for X11Window {
     }
 
     fn release_scroll_layers(&self) {
-        if let Some(renderer) = &mut self.0.state.borrow_mut().renderer {
-            renderer.release_scroll_layers();
-        }
+        let mut state = self.0.state.borrow_mut();
+        state
+            .renderer
+            .iter_mut()
+            .for_each(WgpuRenderer::release_scroll_layers);
+    }
+
+    fn release_hidden(&self) {
+        let mut state = self.0.state.borrow_mut();
+        state
+            .renderer
+            .iter_mut()
+            .for_each(WgpuRenderer::release_hidden);
     }
 
     fn popup_host(&self) -> Option<&dyn gpui::PlatformPopupHost> {

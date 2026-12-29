@@ -464,23 +464,27 @@ impl CresoWorkspace {
                 }
                 slot.analysis_task = None;
                 // Keep the shared list when nothing changed, so the Outline skips its rebuild.
-                if *slot.cached_symbols != *output.symbols {
+                let mut changed = *slot.cached_symbols != *output.symbols;
+                if changed {
                     slot.cached_symbols = output.symbols.into();
                 }
                 if let Some((remapped, head_blame)) = output.remapped_blame
                     && let Some(blame) = slot.git_blame.as_mut()
                 {
-                    blame.apply_remapped(&head_blame, remapped);
+                    changed |= blame.apply_remapped(&head_blame, remapped);
                 }
                 let url_decorations =
                     crate::editor_urls::url_decorations_from_ranges(output.url_ranges, cx);
                 if let Some(slot) = ws.editors.get(&doc_id) {
                     slot.url_links.set(url_decorations, cx);
                     if let Some(marks) = output.gutter_marks {
-                        Self::apply_editor_gutter_marks(slot, marks, cx);
+                        changed |= Self::apply_editor_gutter_marks(slot, marks, cx);
                     }
                 }
-                cx.notify();
+                // The editor redraws its own decorations. Most keys change nothing else.
+                if changed {
+                    cx.notify();
+                }
             });
         }));
     }

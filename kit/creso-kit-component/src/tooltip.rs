@@ -8,7 +8,7 @@ use std::{
 
 use gpui::{
     Action, AnyElement, AnyView, App, AppContext, AvailableSpace, Bounds, Context, ElementId,
-    GlobalElementId, IntoElement, MouseButton, ParentElement, Pixels, Render, SharedString, Size,
+    Entity, IntoElement, MouseButton, ParentElement, Pixels, Render, SharedString, Size,
     StatefulInteractiveElement, StyleRefinement, Styled, Window, div, prelude::FluentBuilder, px,
     size,
 };
@@ -228,9 +228,16 @@ fn natural_size(content_view: &AnyView, window: &mut Window, cx: &mut App) -> Si
 
 // ── Internal managed tooltip trait ──────────────────────────────────────────
 
+/// Lives from the moment the pointer enters a trigger until it leaves, or
+/// until the trigger is gone: its release then hides the tooltip.
+pub(crate) struct TooltipOwner;
+
+/// Where a trigger keeps its [`TooltipOwner`] while it is hovered.
+pub(crate) type TooltipOwnerSlot = RefCell<Option<Entity<TooltipOwner>>>;
+
 #[derive(Default)]
 struct TooltipLifetime {
-    keep_alive: Rc<()>,
+    owner: Rc<TooltipOwnerSlot>,
     /// The trigger's bounds on the last frame it was painted, so a move
     /// under a resting pointer is visible without a hover change.
     last_bounds: Cell<Option<Bounds<Pixels>>>,
@@ -238,8 +245,8 @@ struct TooltipLifetime {
 
 #[derive(Default)]
 struct TooltipTrigger {
-    id: Option<GlobalElementId>,
-    lifetime: Weak<()>,
+    /// Gone once a frame no longer contains the trigger.
+    owner: Weak<TooltipOwnerSlot>,
     bounds: Bounds<Pixels>,
 }
 
@@ -258,7 +265,7 @@ pub(crate) trait ManagedTooltipExt:
             let id = window.with_global_id("managed-tooltip-trigger".into(), |id, _| id.clone());
             // GPUI retains keyed element state for cached subtrees too, and
             // drops it after a frame that no longer contains the trigger.
-            let (lifetime, moved) =
+            let (owner, moved) =
                 window.with_element_state(&id, |state: Option<TooltipLifetime>, window| {
                     let state = state.unwrap_or_default();
                     // The tooltip is anchored to the bounds the pointer
@@ -275,7 +282,7 @@ pub(crate) trait ManagedTooltipExt:
                         last.contains(&pointer) || bounds.contains(&pointer)
                     });
                     state.last_bounds.set(Some(bounds));
-                    ((Rc::downgrade(&state.keep_alive), moved), state)
+                    ((Rc::downgrade(&state.owner), moved), state)
                 });
             // A trigger that moves under a resting pointer (a scroll, a
             // reflow) would leave its tooltip behind, so dismiss it instead.
@@ -284,17 +291,13 @@ pub(crate) trait ManagedTooltipExt:
                     overlay.update(cx, |overlay, cx| overlay.hide(cx));
                 }
             }
-            *trigger_writer.borrow_mut() = TooltipTrigger {
-                id: Some(id),
-                lifetime,
-                bounds,
-            };
+            *trigger_writer.borrow_mut() = TooltipTrigger { owner, bounds };
         })
         .on_hover({
             let trigger = trigger.clone();
             move |hovered, window, cx| {
                 let trigger = trigger.borrow();
-                let Some(id) = trigger.id.as_ref() else {
+                let Some(owner) = trigger.owner.upgrade() else {
                     return;
                 };
                 let bounds = trigger.bounds;
@@ -304,13 +307,9 @@ pub(crate) trait ManagedTooltipExt:
                 if *hovered && WindowState::is_tooltip_trigger_pressed(bounds, window, cx) {
                     return;
                 }
-                if let Some(overlay) = WindowState::tooltip_overlay_for_trigger(
-                    id,
-                    trigger.lifetime.clone(),
-                    *hovered,
-                    window,
-                    cx,
-                ) {
+                if let Some(overlay) =
+                    WindowState::tooltip_overlay_for_trigger(&owner, *hovered, window, cx)
+                {
                     if *hovered {
                         overlay.update(cx, |o: &mut BaseTooltipOverlay, cx| {
                             let build = build_tooltip.clone();
@@ -833,7 +832,6 @@ mod tests {
     }
 
     #[gpui::test]
-    #[ignore = "the engine keeps the state of the removed button alive (issue 749 of this repository)"]
     fn removing_button_hides_visible_tooltip(cx: &mut TestAppContext) {
         let (mut cx, buttons, _) = open_buttons(cx, [true, false]);
         cx.simulate_mouse_move(point(px(50.), px(25.)), None, Default::default());

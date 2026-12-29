@@ -19,6 +19,7 @@ announcement start with these bullets.
 - **Suggestions for everything in `cresocli`:** `/` also lists the agent's own commands and skills, commands suggest their values, and `@` suggests project files. `Enter` only runs what you typed or highlighted; a mistyped command shows similar ones.
 - **Reasoning effort per delegation agent:** under **Settings → AI → Delegation**, choose an effort next to each agent's model, for example low for searches and high for reviews. You can add the same account and model twice with different efforts; the subagent card names the effort.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
+- **Reading replies aloud in the first-run setup:** a new optional step after dictation turns on the speaker button on replies and downloads its voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
 ### Changes
 
@@ -30,6 +31,9 @@ announcement start with these bullets.
 
 - **Much less memory on Linux:** the parts of the program that are in use now lie next to each other, and memory that is no longer needed goes back to the system after the start, after a project was indexed, and after you close a tab or archive a chat. On a PC with an Intel graphics card, CresoEdit needed 66 instead of 110 MiB with its own source code open and 48 instead of 91 MiB without a project. The first part applies to the x86_64 packages.
 - **Less memory for large files:** what the editor stores for each line is about a third smaller. A 10 MB file open on Linux needs 112 instead of 181 MiB, together with the change above.
+- **Less graphics memory on Linux:** a window reserves only what it draws with and takes more when it needs it. With CresoEdit's own source code open, that is about 85 MB instead of 129 MB. A window that is minimized or on another workspace gives back about 40 MB more after five seconds, if your desktop tells CresoEdit that it is hidden, and draws at once when you look at it again.
+- **Faster start on Linux:** CresoEdit prepares its drawing programs while the window is being built. The window appears after about 70 milliseconds instead of 115, also after an update of the graphics driver.
+- **Typing draws less:** a key press now draws the window once instead of three or four times, and your desktop is told that only the line you type in changed. While nothing changes, nothing is drawn. On Linux, the graphics card works about 60 % less while you type.
 - **Typing needs less power while a screen reader or another accessibility tool is running:** CresoEdit described the whole open file to it again on every keystroke. Now it only passes on the lines that changed. In a file with 2,000 lines on Linux, a keystroke takes about 40 % less processor time.
 - **Less graphics memory after scrolling in large windows:** three seconds after the last scroll, a window gives back the memory it used to scroll smoothly. On Linux, that is about 32 MB after scrolling a Markdown preview in a 4K window. Archiving a chat does the same at once.
 - **Faster start and less memory on Linux computers with several graphics drivers:** CresoEdit now loads only the driver of the graphics card that draws its window, not those of every installed card. On a computer with an Intel and an NVIDIA card, the window appeared about 0.1 seconds sooner and CresoEdit needed about 40 MB less memory. Dictation, Live, terminals, and agents still find every card.
@@ -39,6 +43,8 @@ announcement start with these bullets.
 
 ### Fixes
 
+- **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.
+- **Dictating while a reply is read aloud:** the voice now stops as soon as you start a dictation, in whatever chat or window it reads, instead of talking over you. A reply that is read on your phone goes on.
 - **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
 - **Search hits and jumps open folded code:** when Find in File, a line number or symbol in Quick Open, Go to Definition, Find References, Problems, Project Search, the outline, or Go Back leads into a fold, CresoEdit opens it and shows the place. Other folds stay closed.
 - **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.

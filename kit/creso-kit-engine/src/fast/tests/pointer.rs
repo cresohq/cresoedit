@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! `fast::pointer`: hover clears when the pointer leaves through the window edge.
 
 use crate::{AppContext, InputEvent, InteractiveElement};
@@ -172,6 +173,117 @@ mod hover_style_after_overlay {
         })
         .unwrap();
         assert_eq!(width.get(), px(10.));
+    }
+}
+
+// What an element lays out in the text color of its hover style, such as an icon, follows when a
+// menu opens over it under a still pointer. The engine asks for the frame that takes itself.
+mod hover_text_under_an_overlay {
+    use crate::prelude::FluentBuilder as _;
+    use crate::{
+        AppContext, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
+        RenderOnce, RequestFrameOptions, Styled, TestAppContext, Window, div, point, px,
+    };
+    use std::{cell::Cell, rc::Rc};
+
+    /// Reads the text color as it is laid out.
+    #[derive(crate::IntoElement)]
+    struct Icon(Rc<Cell<Hsla>>);
+
+    impl RenderOnce for Icon {
+        fn render(self, window: &mut Window, _: &mut crate::App) -> impl IntoElement {
+            self.0.set(window.text_style().color);
+            div()
+        }
+    }
+
+    struct Button {
+        menu_open: bool,
+        /// The hover style also moves the button away from the pointer.
+        jumps: bool,
+        icon: Rc<Cell<Hsla>>,
+        renders: Rc<Cell<usize>>,
+    }
+
+    impl Render for Button {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let jumps = self.jumps;
+            self.renders.set(self.renders.get() + 1);
+            div()
+                .relative()
+                .size_full()
+                .child(
+                    div()
+                        .id("button")
+                        .absolute()
+                        .size(px(10.))
+                        .text_color(crate::black())
+                        .hover(|style| {
+                            let left = if jumps { px(100.) } else { px(0.) };
+                            style.text_color(crate::red()).left(left)
+                        })
+                        .child(Icon(self.icon.clone())),
+                )
+                .when(self.menu_open, |root| {
+                    root.child(div().absolute().size_full().occlude())
+                })
+        }
+    }
+
+    /// Shows a button under the pointer behind a menu, which `then` changes, and lets the window
+    /// draw what it asks for. Returns the icon's color and the renders since.
+    fn button(cx: &mut TestAppContext, jumps: bool, then: fn(&mut Button)) -> (Hsla, usize) {
+        let (icon, renders) = (Rc::new(Cell::default()), Rc::new(Cell::new(0)));
+        let window = cx.add_window(|_, _| Button {
+            menu_open: true,
+            jumps,
+            icon: icon.clone(),
+            renders: renders.clone(),
+        });
+        let platform = cx.test_window(window.into());
+        let frames = |count| {
+            for _ in 0..count {
+                // Windows without the focus draw less often otherwise.
+                platform.simulate_frame_request(RequestFrameOptions {
+                    require_presentation: true,
+                    ..Default::default()
+                });
+            }
+        };
+        cx.update_window(window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.simulate_mouse_move(point(px(5.), px(5.)), cx);
+        })
+        .unwrap();
+        frames(3);
+        cx.run_until_parked();
+        assert_eq!(icon.get(), crate::black());
+        renders.set(0);
+        window
+            .update(cx, |button, _, cx| {
+                then(button);
+                cx.notify();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        frames(20);
+        cx.run_until_parked();
+        (icon.get(), renders.get())
+    }
+
+    #[crate::test]
+    fn follows_without_a_mouse_move(cx: &mut TestAppContext) {
+        let (icon, renders) = button(cx, false, |button| button.menu_open = false);
+        assert_eq!(icon, crate::red());
+        assert_eq!(renders, 2, "one frame for the change, one for the hover");
+        let (_, renders) = button(cx, false, |_| {});
+        assert_eq!(renders, 1, "nothing is hovered differently");
+    }
+
+    #[crate::test]
+    fn a_button_that_jumps_away_does_not_draw_forever(cx: &mut TestAppContext) {
+        let (_, renders) = button(cx, true, |button| button.menu_open = false);
+        assert!(renders <= 5, "{renders} frames for one change");
     }
 }
 
