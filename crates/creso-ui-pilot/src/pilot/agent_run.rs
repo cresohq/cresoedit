@@ -16,6 +16,7 @@ use creso_pilot::{
 use super::project::PilotProject;
 use crate::automation::{self, TurnEnd, UnattendedChat};
 use creso_chats::words::ChatError;
+use creso_chats_client::protocol::Env;
 
 impl PilotProject {
     /// Starts the run's next provider. `from == 0` starts a new round (nothing tried yet);
@@ -73,16 +74,16 @@ impl PilotProject {
         };
         let initial_config = self.run_config(issue, &entry, &settings, cx);
         let chat = UnattendedChat {
-            project: &self.project,
+            project: self.project.clone(),
             run_cwd: run.worktree.clone(),
             provider: entry.provider,
-            profile_id: entry.profile_id.as_deref(),
+            profile_id: entry.profile_id.clone(),
             model: entry.model.clone(),
             initial_config,
             prompt,
             title: chat_title(issue, &run.issue.title),
             full_auto: true,
-            env: self.run_env(&settings, run.slot),
+            env: Env(self.run_env(&settings, run.slot)),
         };
         match automation::required(cx).and_then(|host| host.start_chat(chat, cx)) {
             Ok(chat_id) => self.agent_started(issue, chat_id, entry.provider, index, cx),

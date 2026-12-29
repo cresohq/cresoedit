@@ -7,7 +7,7 @@
 
 use crate::words::ChatError;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 use crate::context::{Cx, ReadCx};
@@ -25,21 +25,9 @@ use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use watchers::WatcherMap;
 
-/// How a watched chat's turn ended.
-#[derive(Debug, Clone)]
-pub struct TurnEnd {
-    /// The provider answered without an error.
-    pub ok: bool,
-    /// The user stopped the turn.
-    pub cancelled: bool,
-    /// Why the turn failed or the CLI exited.
-    pub error: Option<ChatError>,
-    /// Text of the last assistant message.
-    pub final_text: String,
-    /// Unix time until which the account's quota is used up, when known.
-    pub limited_until: Option<u64>,
-}
+pub use creso_chats_client::protocol::{TurnEnd, UnattendedChat};
 
+/// How a watched chat's turn ended.
 type TurnCallback = Box<dyn FnOnce(TurnEnd, &mut Cx<'_>)>;
 
 struct TurnWatcher {
@@ -62,48 +50,13 @@ impl std::fmt::Debug for TurnWatchers {
     }
 }
 
-/// Parameters of an unattended chat.
-pub struct UnattendedChat<'a> {
-    /// Project whose agent panel shows the chat.
-    pub project: &'a Path,
-    /// Folder the CLI runs in.
-    pub run_cwd: PathBuf,
-    /// Agent CLI.
-    pub provider: ProviderId,
-    /// Account profile (`None` = active profile).
-    pub profile_id: Option<&'a str>,
-    /// Model (`None` = preferred model).
-    pub model: Option<String>,
-    /// Start config such as the thinking level (`None` = the workspace's preferred config, see
-    /// [`AgentRegistry::preferred_config`]).
-    pub initial_config: Option<BTreeMap<String, String>>,
-    /// First prompt.
-    pub prompt: String,
-    /// Chat title.
-    pub title: String,
-    /// Run without permission prompts.
-    pub full_auto: bool,
-    /// Extra environment for the CLI.
-    pub env: Vec<(String, String)>,
-}
-
-impl std::fmt::Debug for UnattendedChat<'_> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("UnattendedChat")
-            .field("provider", &self.provider)
-            .field("model", &self.model)
-            .finish_non_exhaustive()
-    }
-}
-
 impl AgentRegistry {
     /// Starts an unattended chat and queues its first prompt.
     ///
     /// # Errors
     /// Returns an error if the registry or provider is unavailable, or the CLI fails to start.
     pub fn create_unattended_chat(
-        chat: UnattendedChat<'_>,
+        chat: UnattendedChat,
         cx: &mut Cx<'_>,
     ) -> Result<CreatedChat, ChatError> {
         let Some(profiles) = cx.profiles().cloned().filter(|_| cx.has_global::<Self>()) else {
@@ -116,9 +69,10 @@ impl AgentRegistry {
         let Some(binary) = SharedCliState::resolve_binary(provider, &profiles, cx) else {
             return Err(ChatError::AutomationCliMissing(provider));
         };
-        let canonical_cwd = Self::startable_path(chat.project, cx)?;
+        let canonical_cwd = Self::startable_path(&chat.project, cx)?;
         let profile = chat
             .profile_id
+            .as_deref()
             .and_then(|id| profiles.profile_by_id(id))
             .or_else(|| profiles.active_profile(provider))
             .cloned();
@@ -146,7 +100,7 @@ impl AgentRegistry {
             codex_network_access: chat.full_auto || profiles.codex_network_access,
             oneshot_text: false,
             access: creso_agents::SessionAccess::for_chat(chat.full_auto),
-            extra_env: cx.launch_environment(&canonical_cwd, &chat.env),
+            extra_env: cx.launch_environment(&canonical_cwd, &chat.env.0),
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
@@ -175,7 +129,7 @@ impl AgentRegistry {
             state.turn_started_at = Some(now);
             state.title_locked = true;
             state.full_auto = chat.full_auto;
-            state.run_env = chat.env;
+            state.run_env = chat.env.0;
             state.set_mcp(mcp);
             let id = state.prompt_queue.enqueue(chat.prompt, Vec::new());
             state.automatic_prompt = chat.full_auto.then_some(id);

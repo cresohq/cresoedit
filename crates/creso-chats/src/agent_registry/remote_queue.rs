@@ -27,7 +27,8 @@ impl AgentRegistry {
             remove_unsent_prompt(session, prompt_id)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))?;
-        let resume = cx.queue_edit(&canonical, chat_id, prompt_id, QueueEdit::Discard);
+        let resume = cx.queue_edit(&canonical, chat_id, prompt_id, QueueEdit::Discard)
+            | crate::clients::drop_held(&canonical, chat_id, prompt_id, cx);
         Self::notify_workspace_windows(&canonical, cx);
         if resume {
             Self::dispatch_next_queued_prompt(&canonical, local_id, cx);

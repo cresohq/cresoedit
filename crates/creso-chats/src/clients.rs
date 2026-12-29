@@ -1,0 +1,359 @@
+//! The programs that show the chats and give commands.
+//!
+//! A client connects, says what it wants ([`ToLogic`]), and gets [`Batch`]es: what changed since
+//! the last one, and the answers. What to send is found by comparing the state with what the
+//! client has ([`shadow`]), once everything that runs has finished and only after a change.
+//! Nothing here runs on a timer.
+
+mod actions;
+mod commands;
+mod late;
+mod shadow;
+#[cfg(test)]
+mod tests;
+
+use std::any::TypeId;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+
+use creso_chats_client::protocol::{
+    Answer, BATCHES_AHEAD, Batch, Change, ChatChange, LimitLift, LimitResetAccount, OPEN_REQUESTS,
+    Outcome, ProjectChange, Reply, ToLogic,
+};
+use tracing::warn;
+
+use crate::agent_registry::AgentRegistry;
+use crate::context::{Cx, Holds, Host, Reads};
+use crate::words::ChatError;
+use late::Late;
+pub(crate) use late::once_ended;
+use shadow::Shadow;
+
+/// The most events kept for a client that does not read. The oldest are dropped.
+const MOST_EVENTS: usize = 256;
+
+/// Names a client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClientId(u64);
+
+/// All connected clients.
+#[derive(Debug, Default)]
+pub struct Clients {
+    list: BTreeMap<ClientId, Client>,
+    last_id: u64,
+    /// The next comparison will run.
+    scheduled: bool,
+    /// Something besides the chats may have changed.
+    accounts_changed: bool,
+}
+
+/// A chat, by project and id.
+type ChatPath = (PathBuf, String);
+
+/// One client: what it has, and what waits for it.
+#[derive(Debug, Default)]
+struct Client {
+    /// The number of the last batch.
+    sent: u64,
+    /// The number of the last batch the client has.
+    got: u64,
+    has_first: bool,
+    shadow: Shadow,
+    /// The chats whose transcripts the client reads, by project.
+    reads: BTreeMap<PathBuf, Vec<String>>,
+    waiting: Waiting,
+    /// What went out and is not confirmed; it goes out again with a new first state.
+    unconfirmed: VecDeque<(u64, Waiting)>,
+    /// Waiting messages the user edits, and whether the queue goes on afterwards.
+    held: HashMap<ChatPath, (u64, bool)>,
+    late: Late,
+}
+
+/// Answers and events for a client.
+#[derive(Debug, Default, Clone)]
+struct Waiting {
+    replies: Vec<Reply>,
+    events: Vec<Change>,
+}
+
+impl Waiting {
+    const fn is_empty(&self) -> bool {
+        self.replies.is_empty() && self.events.is_empty()
+    }
+
+    /// Puts `newer` behind this.
+    fn append(&mut self, mut newer: Self) {
+        self.replies.append(&mut newer.replies);
+        self.events.append(&mut newer.events);
+        let surplus = self.events.len().saturating_sub(MOST_EVENTS);
+        self.events.drain(..surplus);
+    }
+}
+
+impl Client {
+    /// How many answers wait for the client.
+    fn open_replies(&self) -> usize {
+        let unconfirmed = self.unconfirmed.iter();
+        let unconfirmed = unconfirmed.map(|(_, sent)| sent.replies.len());
+        self.waiting.replies.len() + unconfirmed.sum::<usize>()
+    }
+
+    fn confirm(&mut self, number: u64) {
+        self.got = self.got.max(number.min(self.sent));
+        while self
+            .unconfirmed
+            .front()
+            .is_some_and(|(sent, _)| *sent <= number)
+        {
+            self.unconfirmed.pop_front();
+        }
+    }
+
+    /// The client starts over: everything it did not confirm goes out again.
+    fn start_over(&mut self) {
+        self.has_first = false;
+        self.got = self.sent;
+        let mut waiting = Waiting::default();
+        for (_, sent) in self.unconfirmed.drain(..) {
+            waiting.append(sent);
+        }
+        waiting.append(std::mem::take(&mut self.waiting));
+        self.waiting = waiting;
+        self.shadow = Shadow::default();
+    }
+
+    /// The next batch, if there is something to say and the client keeps up.
+    fn next_batch(&mut self, accounts_changed: bool, cx: &Cx<'_>) -> Option<Batch> {
+        self.shadow.accounts_changed |= accounts_changed || !self.has_first;
+        if self.sent.saturating_sub(self.got) >= BATCHES_AHEAD {
+            return None;
+        }
+        let first = !self.has_first;
+        let mut changes = self.shadow.catch_up(&self.reads, cx);
+        if changes.is_empty() && self.waiting.is_empty() && !first {
+            return None;
+        }
+        let waiting = std::mem::take(&mut self.waiting);
+        self.sent = self.sent.saturating_add(1);
+        self.has_first = true;
+        if !waiting.is_empty() {
+            self.unconfirmed.push_back((self.sent, waiting.clone()));
+        }
+        changes.extend(waiting.events);
+        Some(Batch {
+            number: self.sent,
+            first,
+            changes,
+            replies: waiting.replies,
+        })
+    }
+}
+
+/// A state changed: the clients hear about it once everything that runs has finished.
+pub(crate) fn state_changed<T: 'static>(cx: &mut Cx<'_>) {
+    let Some(clients) = Reads::<Clients>::try_state(cx) else {
+        return;
+    };
+    let registry = TypeId::of::<T>() == TypeId::of::<AgentRegistry>();
+    if clients.list.is_empty() || (clients.scheduled && (registry || clients.accounts_changed)) {
+        return;
+    }
+    Holds::<Clients>::state_mut(cx).accounts_changed |= !registry;
+    schedule(cx);
+}
+
+fn schedule(cx: &mut Cx<'_>) {
+    let clients = Holds::<Clients>::state_mut(cx);
+    if !std::mem::replace(&mut clients.scheduled, true) {
+        cx.defer(report);
+    }
+}
+
+/// Sends every client what changed for it.
+fn report(cx: &mut Cx<'_>) {
+    let clients = Holds::<Clients>::state_mut(cx);
+    clients.scheduled = false;
+    let accounts_changed = std::mem::take(&mut clients.accounts_changed);
+    // Comparing only reads, so nothing asks for the list meanwhile.
+    let mut list = std::mem::take(&mut clients.list);
+    let batches: Vec<_> = list
+        .iter_mut()
+        .filter_map(|(id, client)| Some((*id, client.next_batch(accounts_changed, cx)?)))
+        .collect();
+    Holds::<Clients>::state_mut(cx).list = list;
+    for (id, batch) in batches {
+        cx.deliver(id, batch);
+    }
+}
+
+/// Connects a client. Its first batch follows.
+pub fn connect(cx: &mut Cx<'_>) -> ClientId {
+    if !Reads::<Clients>::has_state(cx) {
+        Holds::<Clients>::put_state(cx, Clients::default());
+    }
+    let clients = Holds::<Clients>::state_mut(cx);
+    clients.last_id = clients.last_id.saturating_add(1);
+    let id = ClientId(clients.last_id);
+    clients.list.insert(id, Client::default());
+    schedule(cx);
+    id
+}
+
+/// The client is gone: what it opened closes, and nobody waits for its answers.
+pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
+    let Some(client) = client(id, cx) else {
+        return;
+    };
+    let held = std::mem::take(&mut client.held);
+    let late = std::mem::take(&mut client.late);
+    Holds::<Clients>::state_mut(cx).list.remove(&id);
+    for (chat, (_, resume)) in held {
+        if resume {
+            actions::resume_queue(&chat.0, &chat.1, cx);
+        }
+    }
+    late.drop_all(cx);
+}
+
+/// Hears what the client `id` says.
+pub fn receive(id: ClientId, message: ToLogic, cx: &mut Cx<'_>) {
+    let Some(client) = client(id, cx) else {
+        warn!("A program that is not connected talks to the chat logic");
+        return;
+    };
+    match message {
+        ToLogic::Got(number) => {
+            let was_behind = client.sent.saturating_sub(client.got) >= BATCHES_AHEAD;
+            client.confirm(number);
+            if was_behind {
+                schedule(cx);
+            }
+        }
+        ToLogic::Again(number) => {
+            client.confirm(number);
+            client.start_over();
+            schedule(cx);
+        }
+        ToLogic::Request { number, command } => {
+            if client.open_replies() >= OPEN_REQUESTS {
+                warn!("A program asks but does not take the answers: closing its connection");
+                disconnect(id, cx);
+                return;
+            }
+            let asker = Asker { client: id, number };
+            commands::run(asker, command, cx);
+        }
+    }
+}
+
+fn client<'a>(id: ClientId, cx: &'a mut Cx<'_>) -> Option<&'a mut Client> {
+    Reads::<Clients>::try_state(cx)?;
+    Holds::<Clients>::state_mut(cx).list.get_mut(&id)
+}
+
+/// Who asked, to answer them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Asker {
+    client: ClientId,
+    number: u64,
+}
+
+impl Asker {
+    pub(crate) fn answer(self, result: Result<Answer, ChatError>, cx: &mut Cx<'_>) {
+        let Some(client) = client(self.client, cx) else {
+            return;
+        };
+        client.late.forget(self.number);
+        client.waiting.replies.push(Reply {
+            request: self.number,
+            outcome: Outcome::from(result),
+        });
+        schedule(cx);
+    }
+}
+
+/// Tells every client about something that happened.
+fn tell_all(event: &Change, cx: &mut Cx<'_>) {
+    if Reads::<Clients>::has_state(cx) {
+        for client in Holds::<Clients>::state_mut(cx).list.values_mut() {
+            client.waiting.append(Waiting {
+                replies: Vec::new(),
+                events: vec![event.clone()],
+            });
+        }
+        schedule(cx);
+    }
+}
+
+/// What the logic tells every client.
+impl dyn Host + '_ {
+    /// A CLI was installed, updated, or signed in, or that failed.
+    pub(crate) fn tell_cli_notice(&mut self, success: bool, message: &str) {
+        let message = message.to_owned();
+        tell_all(&Change::CliNotice { success, message }, self);
+    }
+
+    /// The usage limit of `account` was lifted: what else waits for it (Creso Pilot) goes on.
+    pub(crate) fn tell_limit_lifted(&mut self, account: &LimitResetAccount, lift: LimitLift) {
+        let account = account.clone();
+        tell_all(&Change::LimitLifted { account, lift }, self);
+    }
+
+    /// The windows that show `project` open the chat.
+    pub(crate) fn tell_select(&mut self, project: &Path, chat_id: &str) {
+        let event = Change::Project {
+            project: project.to_path_buf(),
+            change: ProjectChange::Select(chat_id.to_owned()),
+        };
+        tell_all(&event, self);
+    }
+
+    /// The windows that show the chat scroll to its end.
+    pub(crate) fn tell_show_end(&mut self, project: &Path, chat_id: &str) {
+        let event = Change::Chat {
+            project: project.to_path_buf(),
+            chat_id: chat_id.to_owned(),
+            change: ChatChange::ShowEnd,
+        };
+        tell_all(&event, self);
+    }
+}
+
+/// Whether a client edits the waiting message `id`, which is not sent then. With `resume`, the
+/// queue goes on once the edit ends.
+pub(crate) fn holds_queued(
+    project: &Path,
+    chat_id: &str,
+    id: u64,
+    resume: bool,
+    cx: &mut Cx<'_>,
+) -> bool {
+    if !Reads::<Clients>::has_state(cx) {
+        return false;
+    }
+    let chat = (project.to_path_buf(), chat_id.to_owned());
+    let mut held = false;
+    for client in Holds::<Clients>::state_mut(cx).list.values_mut() {
+        if let Some((_, resumes)) = client.held.get_mut(&chat).filter(|(held, _)| *held == id) {
+            *resumes |= resume;
+            held = true;
+        }
+    }
+    held
+}
+
+/// The waiting message `id` is gone: nobody edits it any more. Returns whether the queue waited
+/// for that.
+pub(crate) fn drop_held(project: &Path, chat_id: &str, id: u64, cx: &mut Cx<'_>) -> bool {
+    if !Reads::<Clients>::has_state(cx) {
+        return false;
+    }
+    let chat = (project.to_path_buf(), chat_id.to_owned());
+    let mut resumes = false;
+    for client in Holds::<Clients>::state_mut(cx).list.values_mut() {
+        if client.held.get(&chat).is_some_and(|(held, _)| *held == id) {
+            resumes |= client.held.remove(&chat).is_some_and(|(_, resume)| resume);
+        }
+    }
+    resumes
+}

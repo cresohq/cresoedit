@@ -18,10 +18,12 @@ extern crate self as creso_chats;
 pub mod account_usage;
 pub mod agent_panel;
 pub mod agent_registry;
+pub mod clients;
 pub mod context;
 pub mod host;
 pub mod model_catalog;
 pub mod reset_credits;
+pub mod revision;
 #[cfg(test)]
 mod scenario_driver;
 #[cfg(test)]

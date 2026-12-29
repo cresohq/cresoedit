@@ -1,0 +1,147 @@
+//! One project as a client knows it.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use creso_agents::{
+    AgentCommand, AgentProfilesConfig, AgentRunState, ArchivedChat, ProviderId, WAKEUP_GRACE,
+};
+
+use super::{ChatCopy, ChatKey};
+use crate::chat::ChatInfo;
+use crate::project::{AgentWork, StatusCounts, StoreLoadState};
+use crate::protocol::RestoringChat;
+
+/// The chats of one project.
+#[derive(Debug, Clone, Default)]
+pub struct ProjectCopy {
+    pub root_path: PathBuf,
+    pub load_state: StoreLoadState,
+    /// Why the saved chats could not be loaded.
+    pub load_error: Option<String>,
+    /// The chats in the order they were opened, oldest first.
+    pub chats: Vec<ChatCopy>,
+    pub(super) hidden: StatusCounts,
+    pub restoring: Vec<RestoringChat>,
+    pub archive: Arc<[ArchivedChat]>,
+    pub(super) commands: BTreeMap<ProviderId, Arc<[AgentCommand]>>,
+    pub folder_exists: bool,
+}
+
+impl ProjectCopy {
+    /// A project nothing is known about yet.
+    #[must_use]
+    pub fn new(root_path: PathBuf) -> Self {
+        Self {
+            root_path,
+            folder_exists: true,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn chat(&self, key: ChatKey) -> Option<&ChatCopy> {
+        self.chats.iter().find(|chat| chat.chat_key == key)
+    }
+
+    pub(super) fn chat_mut(&mut self, key: ChatKey) -> Option<&mut ChatCopy> {
+        self.chats.iter_mut().find(|chat| chat.chat_key == key)
+    }
+
+    #[must_use]
+    pub fn chat_by_id(&self, chat_id: &str) -> Option<&ChatCopy> {
+        self.chats.iter().find(|chat| chat.chat_id == chat_id)
+    }
+
+    /// The chats of the enabled providers.
+    pub fn visible_chats<'a>(
+        &'a self,
+        profiles: &AgentProfilesConfig,
+    ) -> impl DoubleEndedIterator<Item = &'a ChatCopy> {
+        self.chats
+            .iter()
+            .filter(move |chat| profiles.is_provider_enabled(chat.provider))
+    }
+
+    /// The archived chats of the enabled providers.
+    pub fn visible_archived_chats<'a>(
+        &'a self,
+        profiles: &'a AgentProfilesConfig,
+    ) -> impl Iterator<Item = &'a ArchivedChat> {
+        self.archive
+            .iter()
+            .filter(move |chat| profiles.is_provider_enabled(chat.provider))
+    }
+
+    #[must_use]
+    pub fn archived_chat(&self, chat_id: &str) -> Option<&ArchivedChat> {
+        self.archive.iter().find(|chat| chat.id == chat_id)
+    }
+
+    /// The archived chat with this id, while it is being opened.
+    #[must_use]
+    pub fn restoring_chat(&self, chat_id: &str) -> Option<&RestoringChat> {
+        self.restoring.iter().find(|chat| chat.chat_id == chat_id)
+    }
+
+    /// Slash commands for a chat: its own list once reported, otherwise the last list a chat of
+    /// the same provider reported in this project.
+    #[must_use]
+    pub fn commands<'a>(&'a self, chat: &'a ChatInfo) -> &'a [AgentCommand] {
+        chat.commands
+            .as_deref()
+            .or_else(|| self.commands.get(&chat.provider).map(AsRef::as_ref))
+            .unwrap_or_default()
+    }
+
+    /// Counts the chats per status for the status bar badge.
+    #[must_use]
+    pub fn status_counts(&self, profiles: &AgentProfilesConfig, now: SystemTime) -> StatusCounts {
+        let mut counts = self.hidden;
+        for chat in self.visible_chats(profiles) {
+            let count = match chat.run_state {
+                AgentRunState::Working | AgentRunState::Connecting => &mut counts.working,
+                AgentRunState::WaitingForApproval => &mut counts.approvals,
+                AgentRunState::Idle if chat.has_background_work(now) => &mut counts.background,
+                AgentRunState::Idle | AgentRunState::Error => continue,
+            };
+            *count = count.saturating_add(1);
+        }
+        counts
+    }
+
+    /// Whether a turn runs, a request is open, or a chat is being rewound, also in a hidden
+    /// session.
+    #[must_use]
+    pub fn has_active_work(&self) -> bool {
+        self.hidden.working > 0
+            || self.hidden.approvals > 0
+            || self
+                .chats
+                .iter()
+                .any(|chat| chat.run_state.is_busy() || chat.rewinding)
+    }
+
+    /// The work of the project's chats at `now`.
+    #[must_use]
+    pub fn work(&self, now: SystemTime) -> AgentWork {
+        if self.has_active_work() || self.hidden.background > 0 {
+            return AgentWork::Running;
+        }
+        self.chats
+            .iter()
+            .map(|chat| {
+                if chat.background.is_running() {
+                    return AgentWork::Running;
+                }
+                chat.background
+                    .wakeup(now)
+                    .and_then(|wakeup| wakeup.at.checked_add(WAKEUP_GRACE))
+                    .map_or(AgentWork::None, AgentWork::Until)
+            })
+            .max()
+            .unwrap_or(AgentWork::None)
+    }
+}

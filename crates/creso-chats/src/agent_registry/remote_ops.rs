@@ -452,6 +452,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         cx.select_chat(canonical_cwd, chat_id);
+        cx.tell_select(canonical_cwd, chat_id);
     }
 
     pub(super) fn pin_windows_timeline_to_bottom(
@@ -460,6 +461,7 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         cx.pin_timeline(canonical_cwd, chat_id);
+        cx.tell_show_end(canonical_cwd, chat_id);
     }
 }
 

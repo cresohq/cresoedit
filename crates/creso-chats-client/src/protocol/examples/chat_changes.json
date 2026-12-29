@@ -1,0 +1,245 @@
+{
+  "complete": [
+    {
+      "complete": {
+        "id": 2
+      }
+    }
+  ],
+  "info": [
+    {
+      "info": [
+        {
+          "run_state": "Error"
+        },
+        {
+          "last_error": "cli_exited"
+        },
+        {
+          "last_turn_duration": {
+            "nanos": 0,
+            "secs": 3
+          }
+        },
+        {
+          "models": [
+            {
+              "default_effort": "high",
+              "description": null,
+              "display_name": "Opus",
+              "efforts": [
+                {
+                  "label": "High",
+                  "value": "high"
+                }
+              ],
+              "id": "opus",
+              "is_default": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "keep": [
+    {
+      "keep": 1
+    }
+  ],
+  "message": [
+    {
+      "message": {
+        "context_chips": [],
+        "created_at_secs": 1700000000,
+        "id": 2,
+        "is_streaming": true,
+        "provider": "claude",
+        "role": "Assistant",
+        "text": "Hello",
+        "thinking": "A greeting",
+        "tool_calls": [
+          {
+            "call_id": "call",
+            "name": "read_file",
+            "output": "fn main() {}",
+            "status": "Completed",
+            "summary": "Read a file",
+            "touched_files": [
+              "main.rs"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "message_count": [
+    {
+      "message_count": 2
+    }
+  ],
+  "new": [
+    {
+      "new": {
+        "account_label": null,
+        "api_key_choice": null,
+        "attachments": [],
+        "background": {
+          "cancelled": null,
+          "subagents": [],
+          "tasks": [],
+          "wakeup": null
+        },
+        "chat_id": "claude-1700000000-1",
+        "commands": null,
+        "config_options": [],
+        "cwd": "/work/example",
+        "delegation": {
+          "active": 0,
+          "child": null,
+          "enabled": false,
+          "guidance_sent": false,
+          "wake": null
+        },
+        "ephemeral": false,
+        "full_auto": false,
+        "hub_connected": false,
+        "last_error": null,
+        "last_turn_duration": null,
+        "marked": false,
+        "mcp": {
+          "builtin_attached": false,
+          "delegate_wanted": false,
+          "delegation_tools": "missing",
+          "fingerprint": 0,
+          "labels": [],
+          "server_labels": []
+        },
+        "mcp_changed": false,
+        "models": [],
+        "needs_history_handoff": false,
+        "opened_at_ms": 0,
+        "pending_image_pastes": [],
+        "pending_permission": null,
+        "pending_plan": null,
+        "pending_steers": [],
+        "profile_id": null,
+        "profile_label": "",
+        "prompt_queue": {
+          "items": [],
+          "next_id": 0
+        },
+        "provider": "claude",
+        "queued_permissions": [],
+        "remote_session_id": null,
+        "rewinding": false,
+        "run_state": "Idle",
+        "scheduled_prompts": {
+          "items": [],
+          "next_id": 0
+        },
+        "selected_model": null,
+        "send_now": null,
+        "supports_images": null,
+        "supports_steering": false,
+        "target": null,
+        "title": "#1",
+        "title_locked": false,
+        "turn_started_at": null,
+        "usage": {
+          "cached_input_tokens": 0,
+          "context_used_tokens": null,
+          "context_window_tokens": null,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "plan_label": null,
+          "quota_windows": []
+        },
+        "usage_limit_continue": null
+      }
+    }
+  ],
+  "not_read": [
+    "not_read"
+  ],
+  "show_end": [
+    "show_end"
+  ],
+  "step": [
+    {
+      "step": "thinking"
+    },
+    {
+      "step": {
+        "tool": "Read a file"
+      }
+    }
+  ],
+  "text": [
+    {
+      "text": {
+        "id": 2,
+        "text": " there"
+      }
+    }
+  ],
+  "transcript": [
+    {
+      "transcript": [
+        {
+          "context_chips": [],
+          "created_at_secs": 1700000000,
+          "id": 2,
+          "is_streaming": true,
+          "provider": "claude",
+          "role": "Assistant",
+          "text": "Hello",
+          "thinking": "A greeting",
+          "tool_calls": [
+            {
+              "call_id": "call",
+              "name": "read_file",
+              "output": "fn main() {}",
+              "status": "Completed",
+              "summary": "Read a file",
+              "touched_files": [
+                "main.rs"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "update": [
+    {
+      "update": {
+        "checkpoint": null,
+        "id": 2,
+        "plan": {
+          "decision": "pending",
+          "name": "Plan",
+          "overview": null,
+          "plan_markdown": "1. Do it",
+          "request_id": "plan",
+          "todos": [],
+          "tool_call_id": ""
+        },
+        "tool_calls": [
+          [
+            0,
+            {
+              "call_id": "call",
+              "name": "read_file",
+              "output": "fn main() {}",
+              "status": "Completed",
+              "summary": "Read a file",
+              "touched_files": [
+                "main.rs"
+              ]
+            }
+          ]
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+//! Carrying out what a client asks for.
+
+use std::path::Path;
+
+use creso_agents::{AccountLogin, LocalSessionId};
+use creso_chats_client::protocol::{Answer, Command, StartChat};
+use creso_pilot::{LimitKey, PilotThinking};
+
+use super::{Asker, ClientId, actions, client, late, schedule};
+use crate::agent_panel::account_menu::StoredApiKeyStatus;
+use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
+use crate::context::Cx;
+use crate::model_catalog::ModelCatalog;
+use crate::reset_credits::ResetCreditStore;
+use crate::words::ChatError;
+
+/// `None`: the answer comes later.
+pub(super) type Now = Option<Result<Answer, ChatError>>;
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the answer of a command that is done now"
+)]
+pub(super) const fn done() -> Now {
+    Some(Ok(Answer::Nothing))
+}
+
+pub(super) fn run(asker: Asker, command: Command, cx: &mut Cx<'_>) {
+    if let Some(result) = start(asker, command, cx) {
+        asker.answer(result, cx);
+    }
+}
+
+/// The id a window of a client has in the registry: windows of two clients never share one.
+const fn viewer_id(client: ClientId, viewer: u64) -> u64 {
+    let client = client.0.wrapping_sub(1);
+    viewer.wrapping_add(client.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+}
+
+/// The session of an open chat.
+pub(super) fn find(
+    project: &Path,
+    chat_id: &str,
+    cx: &Cx<'_>,
+) -> Result<LocalSessionId, ChatError> {
+    let registry = cx.try_global::<AgentRegistry>();
+    let registry = registry.ok_or(ChatError::RegistryUnavailable)?;
+    let runtime = registry.workspaces.get(project);
+    let session = runtime.and_then(|runtime| runtime.session_by_chat_id(chat_id));
+    session
+        .map(|chat| chat.local_id)
+        .ok_or(ChatError::ChatNotOpen)
+}
+
+#[expect(clippy::too_many_lines, reason = "one arm per command")]
+fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
+    match command {
+        Command::OpenProject { project, viewer } => {
+            AgentRegistry::attach_window(&project, viewer_id(asker.client, viewer), cx);
+        }
+        Command::CloseProject { project, viewer } => {
+            let project = normalize_workspace_path(&project);
+            AgentRegistry::detach_window(&project, viewer_id(asker.client, viewer), cx);
+            if let Some(client) = client(asker.client, cx) {
+                client.reads.remove(&project);
+            }
+        }
+        Command::ReadChats { project, chats } => {
+            if let Some(client) = client(asker.client, cx) {
+                client.reads.insert(project, chats);
+                schedule(cx);
+            }
+        }
+        Command::Chat {
+            project,
+            chat_id,
+            action,
+        } => return actions::run(asker, &project, &chat_id, action, cx),
+        Command::Start { project, chat } => return Some(start_chat(&project, chat, cx)),
+        Command::ReserveId { project, provider } => {
+            let id = AgentRegistry::reserve_chat_id(&project, provider, cx);
+            return Some(Ok(Answer::Chat(id)));
+        }
+        Command::Archive { project, chats } => {
+            let chats = chats.iter().filter_map(|id| find(&project, id, cx).ok());
+            let chats: Vec<_> = chats.collect();
+            let titles = AgentRegistry::archive_sessions(&project, &chats, cx);
+            return Some(Ok(Answer::Titles(titles)));
+        }
+        Command::Restore { project, chat_id } => {
+            AgentRegistry::restore_archived_chat(&project, &chat_id, cx, move |result, cx| {
+                asker.answer(result.map(Answer::Chat), cx);
+            });
+            return None;
+        }
+        Command::CancelRestore { project, chat_id } => {
+            AgentRegistry::cancel_archive_restore(&project, &chat_id, cx);
+        }
+        Command::DeleteArchived { project, chats } => {
+            let count = AgentRegistry::delete_archived_chats(&project, &chats, cx);
+            return Some(Ok(Answer::Count(count)));
+        }
+        Command::AskOnce {
+            project,
+            viewer,
+            request,
+        } => {
+            let viewer = viewer_id(asker.client, viewer);
+            match AgentRegistry::spawn_ephemeral_session(&project, viewer, request, cx) {
+                Ok(session) => late::answers_once(asker, session, cx),
+                Err(error) => return Some(Err(error)),
+            }
+            return None;
+        }
+        Command::DropOnce { request } => late::drop_once(asker.client, request, cx),
+        Command::StartUnattended(chat) => {
+            let started = AgentRegistry::create_unattended_chat(chat, cx);
+            return Some(started.map(|chat| Answer::Chat(chat.chat_id)));
+        }
+        Command::ContinueUnattended {
+            project,
+            chat_id,
+            provider,
+            prompt,
+            env,
+        } => {
+            let continued = AgentRegistry::continue_unattended_chat(
+                &project, &chat_id, provider, &prompt, env.0, cx,
+            );
+            return Some(continued.map(|()| Answer::Nothing));
+        }
+        Command::StopUnattended { project, chat_id } => {
+            late::unwatch_turn(asker.client, &project, &chat_id, cx);
+            AgentRegistry::stop_automation(&project, &chat_id, cx);
+        }
+        Command::WatchTurn {
+            project,
+            chat_id,
+            own_limits,
+        } => {
+            late::watch_turn(asker, &project, chat_id, own_limits, cx);
+            return None;
+        }
+        Command::UnwatchTurn { project, chat_id } => {
+            late::unwatch_turn(asker.client, &project, &chat_id, cx);
+        }
+        Command::PilotWaits { project, accounts } => {
+            let waits = accounts.into_iter().map(|(provider, profile_id)| LimitKey {
+                provider,
+                profile_id,
+            });
+            AgentRegistry::set_pilot_limit_waits(&project, waits.collect(), cx);
+        }
+        Command::CancelLimitWaits => AgentRegistry::cancel_all_usage_limit_continues(cx),
+        command => return start_for_accounts(asker, command, cx),
+    }
+    done()
+}
+
+/// Commands about CLIs, accounts, and settings that no single project owns.
+fn start_for_accounts(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
+    match command {
+        Command::DetectClis { all: true } => SharedCliState::ensure_all_detected(cx),
+        Command::DetectClis { all: false } => SharedCliState::ensure_detected(cx),
+        Command::RecheckClis { folder } => SharedCliState::recheck_all(folder, cx),
+        Command::InstallCli { provider } => {
+            return Some(Ok(Answer::Changed(SharedCliState::install_cli(
+                provider, cx,
+            ))));
+        }
+        Command::UpdateCli { provider } => {
+            return Some(Ok(Answer::Changed(SharedCliState::update_cli(
+                provider, cx,
+            ))));
+        }
+        Command::SignIn {
+            provider,
+            profile_id,
+        } => {
+            let login = SharedCliState::trigger_account_login(provider, profile_id.as_deref(), cx);
+            return Some(login.map(|login| {
+                let asks_code = login.as_ref().map(|l| matches!(l, AccountLogin::Code(_)));
+                if let Some(AccountLogin::Code(sender)) = login {
+                    late::sign_in_started(asker.client, provider, sender, cx);
+                }
+                Answer::SignIn { asks_code }
+            }));
+        }
+        Command::SignInCode { provider, code } => {
+            let taken = late::sign_in_code(asker.client, provider, code, cx);
+            return Some(Ok(Answer::Changed(taken)));
+        }
+        Command::LoadModels { provider } => {
+            ModelCatalog::when_settled(provider, cx, move |cx| {
+                asker.answer(Ok(Answer::Nothing), cx);
+            });
+            return None;
+        }
+        Command::RefreshCredits => ResetCreditStore::refresh_stale(cx),
+        Command::RedeemCredit {
+            profile_id,
+            credit_id,
+        } => ResetCreditStore::redeem(&profile_id, credit_id, cx),
+        Command::KeyStored { stored } => StoredApiKeyStatus::record(stored, cx),
+        Command::ResetAccount { profile_id } => {
+            let profile = cx.profiles().and_then(|p| p.profile_by_id(&profile_id));
+            let Some(profile) = profile.cloned() else {
+                return Some(Err(ChatError::AccountNotFound(profile_id)));
+            };
+            AgentRegistry::reset_profile_account(&profile, cx);
+        }
+        Command::CodexNetwork { enabled } => {
+            AgentRegistry::set_codex_network_access_all(enabled, cx);
+        }
+        Command::ApprovalMode { project, mode } => {
+            AgentRegistry::push_approval_mode(&project, mode, cx);
+        }
+        Command::ParkIdle { except } => {
+            let except = except.and_then(|(project, chat)| find(&project, &chat, cx).ok());
+            AgentRegistry::park_idle_subprocesses(except, cx);
+        }
+        Command::McpChanged { project, chats } => {
+            let chats = chats.into_iter();
+            let chats =
+                chats.filter_map(|(id, changed)| Some((find(&project, &id, cx).ok()?, changed)));
+            let chats: Vec<_> = chats.collect();
+            AgentRegistry::set_mcp_changed(&project, &chats, cx);
+        }
+        // `start` handles all others.
+        _ => {}
+    }
+    done()
+}
+
+fn start_chat(project: &Path, chat: StartChat, cx: &mut Cx<'_>) -> Result<Answer, ChatError> {
+    let target = match chat.target {
+        Some(id) => {
+            let target = cx.take_target(&id).ok_or(ChatError::TargetUnavailable)?;
+            Some((id, target))
+        }
+        None => None,
+    };
+    let start = ChatStart {
+        target,
+        model: chat.model,
+        thinking: chat.thinking.map(|thinking| PilotThinking {
+            option: thinking.option,
+            value: thinking.value,
+        }),
+    };
+    let created = AgentRegistry::create_chat(
+        project,
+        chat.provider,
+        chat.profile_id.as_deref(),
+        start,
+        chat.prompt.as_deref(),
+        chat.title,
+        cx,
+    )?;
+    Ok(Answer::Chat(created.chat_id))
+}

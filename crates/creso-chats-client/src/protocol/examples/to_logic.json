@@ -1,0 +1,20 @@
+{
+  "again": [
+    {
+      "again": 3
+    }
+  ],
+  "got": [
+    {
+      "got": 3
+    }
+  ],
+  "request": [
+    {
+      "request": {
+        "command": "refresh_credits",
+        "number": 1
+      }
+    }
+  ]
+}

@@ -7,6 +7,9 @@ use creso_agents::AgentProfilesConfig;
 use crate::context::Cx;
 use crate::testing::TestHost;
 
+/// The scenarios call the functions of the registry themselves.
+pub(crate) use creso_chats::agent_registry::AgentRegistry;
+
 pub(crate) struct Driver(TestHost);
 
 impl Driver {

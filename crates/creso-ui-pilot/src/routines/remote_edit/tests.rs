@@ -45,7 +45,7 @@ impl AutomationHost for FakeHost {
     }
     fn start_chat(
         &self,
-        _: UnattendedChat<'_>,
+        _: UnattendedChat,
         _: &mut App,
     ) -> Result<String, creso_chats::words::ChatError> {
         Ok(String::from("chat-1"))

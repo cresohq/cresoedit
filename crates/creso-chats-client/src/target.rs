@@ -8,7 +8,7 @@ use creso_extension_api::targets::Phase;
 use creso_ssh::RemotePath;
 use serde::{Deserialize, Serialize};
 
-use crate::words::ChatError;
+use crate::words::{ChatError, ChatText};
 
 /// The target of a chat and its state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,17 @@ pub struct TargetInfo {
 }
 
 impl TargetInfo {
+    /// The target of a chat whose extension does not run (it is restored, or was closed).
+    #[must_use]
+    pub fn ended(binding: TargetBinding) -> Self {
+        Self {
+            binding,
+            state: Phase::Ended,
+            message: ChatText::TargetUnavailable.text(),
+            live: false,
+        }
+    }
+
     /// The folder paths in the chat are relative to.
     #[must_use]
     pub fn path_root(&self) -> &Path {

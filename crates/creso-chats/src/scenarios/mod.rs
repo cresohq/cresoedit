@@ -21,12 +21,13 @@ use creso_agents::{
 };
 
 use creso_chats::agent_panel::state::AgentSessionState;
+use creso_chats::agent_registry::AgentRegistry as Registry;
 use creso_chats::agent_registry::account_switch::AccountSwitchOutcome;
 use creso_chats::agent_registry::{
-    AgentRegistry, ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
+    ChatStart, SharedCliState, TurnEnd, UnattendedChat, normalize_workspace_path,
 };
 
-use crate::scenario_driver::Driver;
+use super::scenario_driver::{AgentRegistry, Driver};
 use creso_chats::context::Cx;
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -106,8 +107,8 @@ impl Stage {
         self.program.run(f)
     }
 
-    fn registry<R>(&self, read: impl FnOnce(&AgentRegistry) -> R) -> R {
-        self.run(|cx| read(cx.global::<AgentRegistry>()))
+    fn registry<R>(&self, read: impl FnOnce(&Registry) -> R) -> R {
+        self.run(|cx| read(cx.global::<Registry>()))
     }
 
     fn profiles(&self) -> AgentProfilesConfig {

@@ -129,7 +129,7 @@ fn unattended(stage: &Stage) -> Result<(u64, Ends), Box<dyn std::error::Error>> 
     let watch = Rc::clone(&ends);
     let created = stage.run(|cx| {
         let chat = UnattendedChat {
-            project: &stage.project,
+            project: stage.project.clone(),
             run_cwd: stage.project.clone(),
             provider: ProviderId::Claude,
             profile_id: None,
@@ -138,7 +138,7 @@ fn unattended(stage: &Stage) -> Result<(u64, Ends), Box<dyn std::error::Error>> 
             prompt: "do it".into(),
             title: "Run".into(),
             full_auto: true,
-            env: vec![("KEY".into(), "value".into())],
+            env: creso_chats_client::protocol::Env(vec![("KEY".into(), "value".into())]),
         };
         let created = AgentRegistry::create_unattended_chat(chat, cx);
         if let Ok(created) = &created {

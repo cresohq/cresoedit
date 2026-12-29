@@ -204,16 +204,6 @@ impl Offer {
     }
 }
 
-/// The target of a chat whose extension does not run (it is restored, or was closed).
-pub fn unavailable(binding: TargetBinding) -> TargetInfo {
-    TargetInfo {
-        binding,
-        state: Phase::Ended,
-        message: ChatText::TargetUnavailable.text(),
-        live: false,
-    }
-}
-
 impl Target {
     /// The working directory of the ready target.
     ///

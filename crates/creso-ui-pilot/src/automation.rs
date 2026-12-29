@@ -41,7 +41,7 @@ pub trait AutomationHost: Sync {
     /// # Errors
     ///
     /// Returns an error when the chat cannot be created or its provider cannot start.
-    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, ChatError>;
+    fn start_chat(&self, chat: UnattendedChat, cx: &mut App) -> Result<String, ChatError>;
     /// Sends the next prompt to an existing unattended chat.
     ///
     /// # Errors

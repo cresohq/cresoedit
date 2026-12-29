@@ -14,6 +14,7 @@ pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
 use crate::agent_registry::targets::Lease;
+use crate::revision::Revision;
 use crate::words::ChatError;
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
@@ -43,8 +44,8 @@ pub enum PlanHandoff {
 /// the transcript, and what only the logic needs.
 pub struct AgentSessionState {
     info: ChatInfo,
-    /// Grows with every write access to `info`.
-    info_revision: u64,
+    /// Changes with every write access to `info`.
+    info_revision: Revision,
     pub local_id: LocalSessionId,
     pub messages: MessageLog,
     next_message_id: u64,
@@ -84,7 +85,7 @@ impl Deref for AgentSessionState {
 
 impl DerefMut for AgentSessionState {
     fn deref_mut(&mut self) -> &mut ChatInfo {
-        self.info_revision = self.info_revision.wrapping_add(1);
+        self.info_revision = Revision::next();
         &mut self.info
     }
 }
@@ -107,7 +108,7 @@ impl AgentSessionState {
     }
 
     /// A number that changes whenever [`Self::info`] may have changed.
-    pub const fn info_revision(&self) -> u64 {
+    pub const fn info_revision(&self) -> Revision {
         self.info_revision
     }
 
@@ -151,7 +152,7 @@ impl AgentSessionState {
         let last_id = messages.iter().map(|message| message.id).max();
         Self {
             info,
-            info_revision: 0,
+            info_revision: Revision::next(),
             local_id,
             messages,
             next_message_id: last_id.unwrap_or(0).saturating_add(1),
@@ -177,7 +178,7 @@ impl AgentSessionState {
         let info = ChatInfo {
             target: stored
                 .target
-                .map(crate::agent_registry::targets::unavailable),
+                .map(creso_chats_client::target::TargetInfo::ended),
             profile_id: stored.profile_id,
             profile_label: stored.profile_label,
             account_label: stored.account_label,

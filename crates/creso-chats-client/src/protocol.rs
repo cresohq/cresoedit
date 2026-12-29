@@ -1,0 +1,105 @@
+//! How a client and the chat logic talk: numbered requests one way, numbered batches of changes
+//! the other way. Everything here is plain data and can be written as JSON.
+//!
+//! A batch carries what changed since the batch before it, and the answers that belong to it. A
+//! client that misses a number asks for a new first state ([`ToLogic::Again`]). The logic only
+//! sends a few batches ahead of [`ToLogic::Got`]; what changes meanwhile goes into the next one,
+//! so a slow client gets fewer, larger steps.
+
+mod change;
+mod command;
+#[cfg(test)]
+mod tests;
+
+use serde::{Deserialize, Serialize};
+
+pub use change::{
+    Change, ChatChange, CreditsInfo, LimitLift, LimitResetAccount, MessageUpdate, ProjectChange,
+    RestoringChat,
+};
+pub use command::{
+    Answer, ChatAction, Command, Env, RewindTurns, SendMode, SignInCode, StartChat, Thinking,
+    TurnEnd, UnattendedChat,
+};
+
+use crate::words::ChatError;
+
+/// Batches the logic sends ahead of the last one the client confirmed.
+pub const BATCHES_AHEAD: u64 = 2;
+
+/// The most requests a client may have open. More are refused before they are sent.
+pub const OPEN_REQUESTS: usize = 1024;
+
+/// What a client says.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "nearly everything a client says is a request"
+)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToLogic {
+    /// Do this. The answer names `number`.
+    Request { number: u64, command: Command },
+    /// The client has everything up to this batch.
+    Got(u64),
+    /// The client lost a batch after this one: it needs a new first state.
+    Again(u64),
+}
+
+/// What the logic says: everything that changed since the batch before.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Batch {
+    /// Counts up by one per batch and client.
+    pub number: u64,
+    /// The changes start from nothing: forget what was known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
+    /// Answers to requests. The changes of a request are in the same batch or an earlier one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<Reply>,
+}
+
+/// The answer to a request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reply {
+    /// The number of the request.
+    pub request: u64,
+    pub outcome: Outcome,
+}
+
+/// What became of a request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Done(Answer),
+    /// Not done, for a reason the logic knows.
+    Refused(ChatError),
+    /// It went wrong, in the words of the agent or the system.
+    Failed(String),
+}
+
+impl Outcome {
+    /// The outcome as a result: the answer, or why there is none.
+    ///
+    /// # Errors
+    /// Returns the reason when the request was refused or failed.
+    pub fn into_result(self) -> Result<Answer, ChatError> {
+        match self {
+            Self::Done(answer) => Ok(answer),
+            Self::Refused(error) => Err(error),
+            Self::Failed(message) => Err(ChatError::Message(message)),
+        }
+    }
+}
+
+impl From<Result<Answer, ChatError>> for Outcome {
+    fn from(result: Result<Answer, ChatError>) -> Self {
+        match result {
+            Ok(answer) => Self::Done(answer),
+            Err(ChatError::Message(message)) => Self::Failed(message),
+            Err(error) => Self::Refused(error),
+        }
+    }
+}

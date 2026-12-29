@@ -486,6 +486,7 @@ impl SharedCliState {
 
     fn broadcast_status_notice(success: bool, message: &str, cx: &mut Cx<'_>) {
         cx.cli_notice(success, message);
+        cx.tell_cli_notice(success, message);
     }
 }
 

@@ -1,0 +1,333 @@
+{
+  "approval_mode": [
+    {
+      "approval_mode": {
+        "mode": "auto_approve",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "archive": [
+    {
+      "archive": {
+        "chats": [
+          "claude-1700000000-1"
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
+  "ask_once": [
+    {
+      "ask_once": {
+        "project": "/work/example",
+        "request": {
+          "model": "haiku",
+          "prompt": "Describe the change",
+          "provider": "claude",
+          "title": "Commit message"
+        },
+        "viewer": 1
+      }
+    }
+  ],
+  "cancel_limit_waits": [
+    "cancel_limit_waits"
+  ],
+  "cancel_restore": [
+    {
+      "cancel_restore": {
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "chat": {
+        "action": "stop",
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "close_project": [
+    {
+      "close_project": {
+        "project": "/work/example",
+        "viewer": 1
+      }
+    }
+  ],
+  "codex_network": [
+    {
+      "codex_network": {
+        "enabled": true
+      }
+    }
+  ],
+  "continue_unattended": [
+    {
+      "continue_unattended": {
+        "chat_id": "claude-1700000000-1",
+        "env": [
+          [
+            "NAME",
+            "value"
+          ]
+        ],
+        "project": "/work/example",
+        "prompt": "The checks failed",
+        "provider": "claude"
+      }
+    }
+  ],
+  "delete_archived": [
+    {
+      "delete_archived": {
+        "chats": [
+          "claude-1700000000-1"
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
+  "detect_clis": [
+    {
+      "detect_clis": {
+        "all": true
+      }
+    }
+  ],
+  "drop_once": [
+    {
+      "drop_once": {
+        "request": 7
+      }
+    }
+  ],
+  "install_cli": [
+    {
+      "install_cli": {
+        "provider": "claude"
+      }
+    }
+  ],
+  "key_stored": [
+    {
+      "key_stored": {
+        "stored": true
+      }
+    }
+  ],
+  "load_models": [
+    {
+      "load_models": {
+        "provider": "claude"
+      }
+    }
+  ],
+  "mcp_changed": [
+    {
+      "mcp_changed": {
+        "chats": [
+          [
+            "claude-1700000000-1",
+            true
+          ]
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
+  "open_project": [
+    {
+      "open_project": {
+        "project": "/work/example",
+        "viewer": 1
+      }
+    }
+  ],
+  "park_idle": [
+    {
+      "park_idle": {
+        "except": [
+          "/work/example",
+          "claude-1700000000-1"
+        ]
+      }
+    }
+  ],
+  "pilot_waits": [
+    {
+      "pilot_waits": {
+        "accounts": [
+          [
+            "codex",
+            "work"
+          ],
+          [
+            "claude",
+            null
+          ]
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
+  "read_chats": [
+    {
+      "read_chats": {
+        "chats": [
+          "claude-1700000000-1"
+        ],
+        "project": "/work/example"
+      }
+    }
+  ],
+  "recheck_clis": [
+    {
+      "recheck_clis": {
+        "folder": "/work/example"
+      }
+    }
+  ],
+  "redeem_credit": [
+    {
+      "redeem_credit": {
+        "credit_id": "credit",
+        "profile_id": "work"
+      }
+    }
+  ],
+  "refresh_credits": [
+    "refresh_credits"
+  ],
+  "reserve_id": [
+    {
+      "reserve_id": {
+        "project": "/work/example",
+        "provider": "claude"
+      }
+    }
+  ],
+  "reset_account": [
+    {
+      "reset_account": {
+        "profile_id": "work"
+      }
+    }
+  ],
+  "restore": [
+    {
+      "restore": {
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "sign_in": [
+    {
+      "sign_in": {
+        "profile_id": "work",
+        "provider": "claude"
+      }
+    }
+  ],
+  "sign_in_code": [
+    {
+      "sign_in_code": {
+        "code": "example",
+        "provider": "claude"
+      }
+    }
+  ],
+  "start": [
+    {
+      "start": {
+        "chat": {
+          "model": null,
+          "profile_id": null,
+          "prompt": null,
+          "provider": "claude",
+          "target": null,
+          "thinking": null,
+          "title": null
+        },
+        "project": "/work/example"
+      }
+    },
+    {
+      "start": {
+        "chat": {
+          "model": "opus",
+          "profile_id": "work",
+          "prompt": "hello",
+          "provider": "claude",
+          "target": "claude-1700000000-1",
+          "thinking": {
+            "option": "effort",
+            "value": "high"
+          },
+          "title": "Greeting"
+        },
+        "project": "/work/example"
+      }
+    }
+  ],
+  "start_unattended": [
+    {
+      "start_unattended": {
+        "env": [
+          [
+            "NAME",
+            "value"
+          ]
+        ],
+        "full_auto": true,
+        "initial_config": {
+          "effort": "high"
+        },
+        "model": "opus",
+        "profile_id": "work",
+        "project": "/work/example",
+        "prompt": "Fix #1",
+        "provider": "claude",
+        "run_cwd": "/work/issue-1",
+        "title": "#1"
+      }
+    }
+  ],
+  "stop_unattended": [
+    {
+      "stop_unattended": {
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "unwatch_turn": [
+    {
+      "unwatch_turn": {
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "update_cli": [
+    {
+      "update_cli": {
+        "provider": "claude"
+      }
+    }
+  ],
+  "watch_turn": [
+    {
+      "watch_turn": {
+        "chat_id": "claude-1700000000-1",
+        "own_limits": true,
+        "project": "/work/example"
+      }
+    }
+  ]
+}

@@ -462,7 +462,9 @@ impl AgentRegistry {
         result: EphemeralResult,
         cx: &mut Cx<'_>,
     ) {
-        cx.ephemeral_result(owner_window_id, local_id, result);
+        if let Some(result) = crate::clients::once_ended(local_id, result, cx) {
+            cx.ephemeral_result(owner_window_id, local_id, result);
+        }
     }
 
     pub fn continue_prompt_queue(
@@ -670,7 +672,7 @@ impl AgentRegistry {
             chat_id,
             item_id,
             QueueEdit::Check { resume_queue },
-        )
+        ) | crate::clients::holds_queued(canonical_cwd, chat_id, item_id, resume_queue, cx)
     }
 }
 

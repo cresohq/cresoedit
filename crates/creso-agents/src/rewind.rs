@@ -96,6 +96,30 @@ pub struct RewindResult {
 }
 
 impl RewindPlan {
+    /// A plan for the agent's side only: which turns go, without files.
+    #[must_use]
+    pub const fn of_turns(
+        thread_id: String,
+        before_turn_id: String,
+        latest_turn_id: String,
+    ) -> Self {
+        Self {
+            root: PathBuf::new(),
+            thread_id,
+            before_turn_id,
+            latest_turn_id,
+            files: Vec::new(),
+            conflicts: Vec::new(),
+            untracked_tools: false,
+        }
+    }
+
+    /// The turns that go: the thread, the first of them, and the newest.
+    #[must_use]
+    pub fn turns(&self) -> (&str, &str, &str) {
+        (&self.thread_id, &self.before_turn_id, &self.latest_turn_id)
+    }
+
     /// Previews a chronological set of completed turns from the same thread.
     ///
     /// # Errors

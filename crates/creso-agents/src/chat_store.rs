@@ -5,6 +5,7 @@
 //! build does not know are kept on disk unchanged (see `foreign`).
 
 mod archive;
+mod archive_list;
 mod edit;
 mod folder_move;
 mod foreign;
@@ -25,11 +26,13 @@ use creso_core::sharing::keep_copy;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
+use archive_list::ArchiveList;
 use foreign::ForeignChats;
 
 use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
 
 pub use archive::{ArchivedChat, SearchMessage};
+pub use archive_list::ArchiveRevision;
 
 /// Current workspace chat-store schema. Bump only for breaking field changes after 1.0.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -228,7 +231,7 @@ pub struct WorkspaceChatStore {
     #[serde(skip)]
     foreign_chats: ForeignChats,
     #[serde(skip)]
-    archive: Vec<ArchivedChat>,
+    archive: ArchiveList,
     #[serde(skip)]
     archive_dirty: bool,
     #[serde(skip)]
@@ -247,7 +250,7 @@ impl PartialEq for WorkspaceChatStore {
             && self
                 .archive
                 .iter()
-                .zip(&other.archive)
+                .zip(other.archive.iter())
                 .all(|(a, b)| a.same_version(b))
     }
 }
@@ -259,7 +262,7 @@ impl Default for WorkspaceChatStore {
             chats: Vec::new(),
             last_chat_number: 0,
             foreign_chats: ForeignChats::default(),
-            archive: Vec::new(),
+            archive: ArchiveList::default(),
             archive_dirty: false,
             trim_legacy: false,
             load_error: None,
@@ -329,7 +332,7 @@ impl WorkspaceChatStore {
             None if store.load_error.is_none() => import.finish(store_dir, cwd, &index_path),
             None => Ok(Vec::new()),
         }) {
-            Ok(archive) => store.archive = archive,
+            Ok(archive) => *store.archive = archive,
             Err(err) => {
                 warn!(workspace = %cwd.display(), error = %err, "Failed to load workspace chat archive");
                 store.load_error = Some(err.to_string());
@@ -432,7 +435,7 @@ impl WorkspaceChatStore {
     /// when they changed since the last snapshot.
     pub fn take_persist_snapshot(&mut self) -> ChatStorePersistSnapshot {
         let active_chats = self.chats.clone();
-        let archived_chats = std::mem::take(&mut self.archive_dirty).then(|| self.archive.clone());
+        let archived_chats = std::mem::take(&mut self.archive_dirty).then(|| self.archive.to_vec());
         self.trim_legacy = false;
         ChatStorePersistSnapshot {
             active_chats,
@@ -450,7 +453,7 @@ impl WorkspaceChatStore {
             active_chats: self.chats.clone(),
             foreign_chats: Arc::clone(&self.foreign_chats),
             last_chat_number: self.last_chat_number,
-            archived_chats: Some(self.archive.clone()),
+            archived_chats: Some(self.archive.to_vec()),
             load_error: self.load_error.clone(),
         }
     }
@@ -574,6 +577,12 @@ impl WorkspaceChatStore {
         &self.archive
     }
 
+    /// Changes whenever [`Self::archived_chats`] may have changed.
+    #[must_use]
+    pub const fn archive_revision(&self) -> ArchiveRevision {
+        self.archive.revision()
+    }
+
     /// Finds an archived chat by its local identifier.
     #[must_use]
     pub fn archived_chat(&self, chat_id: &str) -> Option<&ArchivedChat> {
@@ -601,8 +610,11 @@ impl WorkspaceChatStore {
     }
 
     fn sort_archive(&mut self) {
-        self.archive
-            .sort_by_key(|chat| std::cmp::Reverse(chat.updated_at_secs));
+        let newest_first = |chat: &ArchivedChat| std::cmp::Reverse(chat.updated_at_secs);
+        // Sorting counts as a change.
+        if !self.archive.is_sorted_by_key(newest_first) {
+            self.archive.sort_by_key(newest_first);
+        }
     }
 }
 

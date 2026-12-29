@@ -8,6 +8,7 @@ use creso_agents::{
     AgentEvent, AgentRunState, ApprovalMode, ArchivedChat, ChatProfile, LocalSessionId,
     SessionLaunchSpec, StoredChat,
 };
+use creso_chats_client::protocol::RestoringChat;
 use creso_core::clock::unix_millis;
 
 use super::archive_restore::{
@@ -395,11 +396,43 @@ impl AgentRegistry {
     }
 
     /// The session id of the restoring chat `chat_id` in `cwd` once its agent was started.
-    fn archive_connection_id(&self, cwd: &Path, chat_id: &str) -> Option<LocalSessionId> {
+    pub(crate) fn archive_connection_id(
+        &self,
+        cwd: &Path,
+        chat_id: &str,
+    ) -> Option<LocalSessionId> {
         self.archive_connections
             .iter()
             .find(|(_, connection)| connection.entry.id == chat_id && connection.cwd == cwd)
             .map(|(local_id, _)| *local_id)
+    }
+
+    /// The archived chats of `runtime` that are being opened.
+    pub(crate) fn restoring(&self, runtime: &super::WorkspaceAgentRuntime) -> Vec<RestoringChat> {
+        let mut chats: Vec<_> = runtime
+            .restoring_chats
+            .iter()
+            .map(|chat_id| {
+                let connection = self
+                    .archive_connection_id(&runtime.root_path, chat_id)
+                    .and_then(|id| self.archive_connections.get(&id));
+                let prompt = connection.and_then(|connection| restore_prompt(&connection.session));
+                RestoringChat {
+                    chat_id: chat_id.clone(),
+                    connecting: connection.is_some(),
+                    permission: match prompt {
+                        Some(RestorePrompt::Permission(request)) => Some(request.clone()),
+                        _ => None,
+                    },
+                    plan: match prompt {
+                        Some(RestorePrompt::Plan(plan)) => Some(plan.clone()),
+                        _ => None,
+                    },
+                }
+            })
+            .collect();
+        chats.sort_by(|a, b| a.chat_id.cmp(&b.chat_id));
+        chats
     }
 
     /// Whether the agent of the restoring chat `chat_id` in `cwd` was started, so the restore

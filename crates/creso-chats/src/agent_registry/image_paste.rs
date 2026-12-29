@@ -88,6 +88,29 @@ impl AgentRegistry {
     }
 }
 
+impl AgentRegistry {
+    /// Ends the paste `paste` of a chat, with its image if it could be read. Returns whether the
+    /// image is attached now.
+    pub(crate) fn finish_paste(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        paste: u64,
+        image: Option<AttachedImage>,
+        cx: &mut Cx<'_>,
+    ) -> bool {
+        Self::with_session_mut(cwd, local_id, true, cx, |session| {
+            if let Some(image) = image {
+                let outcome = finish_session_paste(session, paste, Ok(image));
+                matches!(outcome, ImagePasteOutcome::Attached)
+            } else {
+                session.pending_image_pastes.remove(&paste);
+                false
+            }
+        })
+        .unwrap_or(false)
+    }
+}
+
 impl WorkspaceAgentRuntime {
     /// Records paste `id` on `local_id` and returns the chat it belongs to.
     pub fn begin_image_paste(&mut self, local_id: LocalSessionId, id: u64) -> Option<String> {

@@ -15,10 +15,13 @@ use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::desktop::DesktopUpdateBatch;
+use crate::agent_registry::targets::Target;
 use crate::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use crate::agent_registry::{EphemeralResult, TurnActivity};
+use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
 pub use creso_chats_client::mcp::{DelegationTools, SessionMcp};
+use creso_chats_client::protocol::Batch;
 
 /// How a registry action interacts with a window's queued-prompt editor.
 #[derive(Debug, Clone, Copy)]
@@ -169,6 +172,14 @@ pub trait Editor: ReadEditor {
 
     /// The usage limit of `account` was lifted: what else waits for it (Creso Pilot) goes on.
     fn limit_lifted(&mut self, _account: &LimitResetAccount, _lift: LimitLift) {}
+
+    /// What changed for a client that is part of this program.
+    fn deliver(&mut self, _client: ClientId, _batch: Batch) {}
+
+    /// Hands over the target the client prepared for the reserved chat `chat_id`.
+    fn take_target(&mut self, _chat_id: &str) -> Option<Target> {
+        None
+    }
 
     /// The program itself, for the callbacks it left with the logic. Without an editor: none.
     fn program(&mut self) -> Option<&mut dyn Any> {

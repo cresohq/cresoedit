@@ -1,0 +1,77 @@
+{
+  "account": [
+    {
+      "account": {
+        "label": "Work",
+        "switched": true
+      }
+    }
+  ],
+  "changed": [
+    {
+      "changed": true
+    }
+  ],
+  "chat": [
+    {
+      "chat": "claude-1700000000-1"
+    }
+  ],
+  "count": [
+    {
+      "count": 2
+    }
+  ],
+  "nothing": [
+    "nothing"
+  ],
+  "once": [
+    {
+      "once": {
+        "Ok": "Fix the parser"
+      }
+    },
+    {
+      "once": {
+        "Err": {
+          "error": "tool_refused"
+        }
+      }
+    },
+    {
+      "once": {
+        "Err": "exited"
+      }
+    }
+  ],
+  "sign_in": [
+    {
+      "sign_in": {
+        "asks_code": true
+      }
+    }
+  ],
+  "task_ended": [
+    {
+      "task_ended": "Stopped"
+    }
+  ],
+  "titles": [
+    {
+      "titles": [
+        "Greeting"
+      ]
+    }
+  ],
+  "turn_ended": [
+    {
+      "turn_ended": {
+        "cancelled": false,
+        "error": "cli_exited",
+        "final_text": "Half of it is done",
+        "limited_until": 1700000000,
+        "ok": false
+      }
+    }
+  ]
+}

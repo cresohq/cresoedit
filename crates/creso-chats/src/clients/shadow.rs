@@ -1,0 +1,318 @@
+//! What a client has, to find out what it lacks.
+
+mod transcript;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use creso_agents::chat_store::ArchiveRevision;
+use creso_agents::{AgentCommand, AgentRunState, ProviderId};
+use creso_chats_client::chat::{ChatInfo, Step};
+use creso_chats_client::clis::Clis;
+use creso_chats_client::models::ModelFetch;
+use creso_chats_client::project::{StatusCounts, StoreLoadState};
+use creso_chats_client::protocol::{Change, ChatChange, CreditsInfo, ProjectChange, RestoringChat};
+
+use crate::agent_panel::AgentSessionState;
+use crate::agent_panel::account_menu::StoredApiKeyStatus;
+use crate::agent_registry::{AgentRegistry, SharedCliState, WorkspaceAgentRuntime};
+use crate::context::Cx;
+use crate::model_catalog::ModelCatalog;
+use crate::reset_credits::ResetCreditStore;
+use crate::revision::Revision;
+pub(super) use transcript::Transcript;
+
+/// What a client has.
+#[derive(Debug, Default)]
+pub(super) struct Shadow {
+    projects: BTreeMap<PathBuf, Project>,
+    clis: Clis,
+    models: HashMap<ProviderId, ModelFetch>,
+    key_stored: Option<bool>,
+    credits: BTreeMap<String, CreditsInfo>,
+    /// Anything but the projects may have changed.
+    pub(super) accounts_changed: bool,
+}
+
+#[derive(Debug)]
+struct Project {
+    load: (StoreLoadState, Option<String>),
+    order: Vec<String>,
+    chats: HashMap<String, Chat>,
+    hidden: StatusCounts,
+    restoring: Vec<RestoringChat>,
+    archive: Option<ArchiveRevision>,
+    commands: HashMap<ProviderId, Arc<[AgentCommand]>>,
+    folder_exists: bool,
+}
+
+impl Default for Project {
+    fn default() -> Self {
+        Self {
+            load: Default::default(),
+            order: Vec::new(),
+            chats: HashMap::new(),
+            hidden: StatusCounts::default(),
+            restoring: Vec::new(),
+            archive: None,
+            commands: HashMap::new(),
+            folder_exists: true,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Chat {
+    revision: Revision,
+    info: ChatInfo,
+    step: Step,
+    messages: usize,
+    transcript: Option<Transcript>,
+}
+
+impl Shadow {
+    /// What changed since the last call, for a client that reads the transcripts of `reads`.
+    pub(super) fn catch_up(
+        &mut self,
+        reads: &BTreeMap<PathBuf, Vec<String>>,
+        cx: &Cx<'_>,
+    ) -> Vec<Change> {
+        let mut changes = Vec::new();
+        if std::mem::take(&mut self.accounts_changed) {
+            self.catch_up_accounts(&mut changes, cx);
+        }
+        let Some(registry) = cx.try_global::<AgentRegistry>() else {
+            return changes;
+        };
+        let gone = self.projects.keys();
+        let gone: Vec<PathBuf> = gone
+            .filter(|path| !registry.workspaces.contains_key(*path))
+            .cloned()
+            .collect();
+        for project in gone {
+            self.projects.remove(&project);
+            changes.push(Change::Project {
+                project,
+                change: ProjectChange::Closed,
+            });
+        }
+        for (path, runtime) in &registry.workspaces {
+            if !self.projects.contains_key(path) {
+                self.projects.insert(path.clone(), Project::default());
+            }
+            let Some(project) = self.projects.get_mut(path) else {
+                continue;
+            };
+            let read = reads.get(path).map_or(&[][..], Vec::as_slice);
+            for change in project.catch_up_chats(runtime, read) {
+                changes.push(Change::Chat {
+                    project: path.clone(),
+                    chat_id: change.0,
+                    change: change.1,
+                });
+            }
+            let mut project_changes = Vec::new();
+            project.catch_up(registry, runtime, &mut project_changes, cx);
+            changes.extend(project_changes.into_iter().map(|change| Change::Project {
+                project: path.clone(),
+                change,
+            }));
+        }
+        changes
+    }
+
+    fn catch_up_accounts(&mut self, changes: &mut Vec<Change>, cx: &Cx<'_>) {
+        if let Some(clis) = cx.try_global::<SharedCliState>()
+            && self.clis != **clis
+        {
+            self.clis = (**clis).clone();
+            changes.push(Change::Clis(Arc::new(self.clis.clone())));
+        }
+        for (provider, models) in cx
+            .try_global::<ModelCatalog>()
+            .into_iter()
+            .flat_map(ModelCatalog::all)
+        {
+            if self.models.get(&provider) != Some(models) {
+                self.models.insert(provider, models.clone());
+                changes.push(Change::Models {
+                    provider,
+                    models: models.clone(),
+                });
+            }
+        }
+        let key_stored = StoredApiKeyStatus::get(cx);
+        if self.key_stored != key_stored {
+            self.key_stored = key_stored;
+            changes.push(Change::KeyStored(key_stored));
+        }
+        for (profile_id, credits) in cx
+            .try_global::<ResetCreditStore>()
+            .into_iter()
+            .flat_map(ResetCreditStore::all)
+        {
+            if self.credits.get(profile_id) != Some(credits) {
+                self.credits.insert(profile_id.to_owned(), credits.clone());
+                changes.push(Change::Credits {
+                    profile_id: profile_id.to_owned(),
+                    credits: credits.clone(),
+                });
+            }
+        }
+    }
+}
+
+impl Project {
+    /// What changed in the chats, by chat id.
+    fn catch_up_chats(
+        &mut self,
+        runtime: &WorkspaceAgentRuntime,
+        read: &[String],
+    ) -> Vec<(String, ChatChange)> {
+        let mut changes = Vec::new();
+        for session in runtime.sessions.iter().filter(|chat| !chat.ephemeral) {
+            let is_read = read.contains(&session.chat_id);
+            let chat = if let Some(chat) = self.chats.get_mut(&session.chat_id) {
+                chat
+            } else {
+                let info = session.info().clone();
+                changes.push((
+                    session.chat_id.clone(),
+                    ChatChange::New(Box::new(info.clone())),
+                ));
+                self.chats.entry(session.chat_id.clone()).or_insert(Chat {
+                    revision: session.info_revision(),
+                    info,
+                    step: Step::default(),
+                    messages: 0,
+                    transcript: None,
+                })
+            };
+            let mut report = |change| changes.push((session.chat_id.clone(), change));
+            chat.catch_up(session, is_read, &mut report);
+        }
+        changes
+    }
+
+    fn catch_up(
+        &mut self,
+        registry: &AgentRegistry,
+        runtime: &WorkspaceAgentRuntime,
+        changes: &mut Vec<ProjectChange>,
+        cx: &Cx<'_>,
+    ) {
+        let visible = || runtime.sessions.iter().filter(|chat| !chat.ephemeral);
+        if !visible()
+            .map(|chat| chat.chat_id.as_str())
+            .eq(self.order.iter().map(String::as_str))
+        {
+            self.order = visible().map(|chat| chat.chat_id.clone()).collect();
+            let order = &self.order;
+            self.chats.retain(|id, _| order.contains(id));
+            changes.push(ProjectChange::Chats(order.clone()));
+        }
+        let hidden = hidden_counts(runtime, cx);
+        if self.hidden != hidden {
+            self.hidden = hidden;
+            changes.push(ProjectChange::Hidden(hidden));
+        }
+        if !(self.restoring.is_empty() && runtime.restoring_chats.is_empty()) {
+            let restoring = registry.restoring(runtime);
+            if self.restoring != restoring {
+                self.restoring.clone_from(&restoring);
+                changes.push(ProjectChange::Restoring(restoring));
+            }
+        }
+        for (provider, commands) in runtime.known_commands() {
+            let known = self.commands.get(&provider);
+            if known.is_none_or(|known| !Arc::ptr_eq(known, commands)) {
+                self.commands.insert(provider, Arc::clone(commands));
+                changes.push(ProjectChange::Commands {
+                    provider,
+                    commands: Arc::clone(commands),
+                });
+            }
+        }
+        if self.folder_exists != runtime.root_dir_exists {
+            self.folder_exists = runtime.root_dir_exists;
+            changes.push(ProjectChange::FolderExists(runtime.root_dir_exists));
+        }
+        let archive = runtime.chat_store.archive_revision();
+        if self.archive != Some(archive) {
+            let known = self.archive.replace(archive).is_some();
+            let chats = runtime.chat_store.archived_chats();
+            if known || !chats.is_empty() {
+                changes.push(ProjectChange::Archive(chats.into()));
+            }
+        }
+        let error = runtime.chat_store.load_error();
+        if self.load.0 != runtime.load_state || self.load.1.as_deref() != error {
+            self.load = (runtime.load_state, error.map(ToOwned::to_owned));
+            changes.push(ProjectChange::Loaded {
+                state: self.load.0,
+                error: self.load.1.clone(),
+            });
+        }
+    }
+}
+
+/// What the hidden sessions do.
+fn hidden_counts(runtime: &WorkspaceAgentRuntime, cx: &Cx<'_>) -> StatusCounts {
+    let mut counts = StatusCounts::default();
+    for session in runtime.sessions.iter().filter(|chat| chat.ephemeral) {
+        let count = match session.run_state {
+            AgentRunState::Working | AgentRunState::Connecting => &mut counts.working,
+            AgentRunState::WaitingForApproval => &mut counts.approvals,
+            AgentRunState::Idle if session.has_background_work(cx.time()) => &mut counts.background,
+            AgentRunState::Idle | AgentRunState::Error => continue,
+        };
+        *count = count.saturating_add(1);
+    }
+    counts
+}
+
+impl Chat {
+    fn catch_up(
+        &mut self,
+        session: &AgentSessionState,
+        is_read: bool,
+        report: &mut impl FnMut(ChatChange),
+    ) {
+        // The transcript comes first: a turn that ended has its whole text then.
+        match (&mut self.transcript, is_read) {
+            (Some(transcript), true) => transcript.catch_up(&session.messages, report),
+            (None, true) => {
+                let (transcript, messages) = Transcript::new(&session.messages);
+                self.transcript = Some(transcript);
+                report(ChatChange::Transcript(messages));
+            }
+            (Some(_), false) => {
+                self.transcript = None;
+                report(ChatChange::NotRead);
+            }
+            (None, false) => {}
+        }
+        if self.messages != session.messages.len() {
+            self.messages = session.messages.len();
+            report(ChatChange::MessageCount(self.messages));
+        }
+        if session.is_writing() || self.step != Step::default() {
+            let step = session.step();
+            if self.step != step {
+                self.step = step.clone();
+                report(ChatChange::Step(step));
+            }
+        }
+        if self.revision != session.info_revision() {
+            self.revision = session.info_revision();
+            let changes = session.info().changes_since(&self.info);
+            if !changes.is_empty() {
+                for change in &changes {
+                    self.info.apply(change.clone());
+                }
+                report(ChatChange::Info(changes));
+            }
+        }
+    }
+}

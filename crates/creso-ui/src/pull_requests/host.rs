@@ -14,6 +14,7 @@ use creso_ui_git::pull_requests::{
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, UnattendedChat};
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::{CresoWorkspace, pull_requests};
+use creso_chats_client::protocol::Env;
 
 pub(crate) struct WorkspaceGitHubHost(pub(crate) WeakEntity<CresoWorkspace>);
 
@@ -97,7 +98,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
         let created = if let Some(run_cwd) = chat.worktree {
             AgentRegistry::create_unattended_chat(
                 UnattendedChat {
-                    project: chat.project,
+                    project: chat.project.to_path_buf(),
                     run_cwd,
                     provider: chat.provider,
                     profile_id: None,
@@ -106,7 +107,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
                     prompt: chat.prompt,
                     title: chat.title,
                     full_auto: false,
-                    env: Vec::new(),
+                    env: Env::default(),
                 },
                 &mut cx.chats(),
             )

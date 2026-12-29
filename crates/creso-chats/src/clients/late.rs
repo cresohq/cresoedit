@@ -1,0 +1,142 @@
+//! What a client waits for that takes longer.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+
+use async_channel::Sender;
+use creso_agents::{LocalSessionId, ProviderId};
+use creso_chats_client::ephemeral::EphemeralResult;
+use creso_chats_client::protocol::{Answer, SignInCode, TurnEnd};
+
+use super::{Asker, ClientId, Clients, client};
+use crate::agent_registry::AgentRegistry;
+use crate::context::{Cx, Reads};
+use crate::words::ChatError;
+
+/// The requests of a client that are not answered yet but end when it goes, by number.
+#[derive(Debug, Default)]
+pub(super) struct Late {
+    /// Hidden sessions that answer a one-time request, with the window that asked.
+    once: BTreeMap<u64, LocalSessionId>,
+    /// Chats whose turns the client watches.
+    turns: BTreeMap<u64, (PathBuf, String)>,
+    /// Where the code of a running sign-in goes.
+    sign_ins: HashMap<ProviderId, Sender<String>>,
+}
+
+impl Late {
+    pub(super) fn forget(&mut self, number: u64) {
+        self.once.remove(&number);
+        self.turns.remove(&number);
+    }
+
+    pub(super) fn drop_all(self, cx: &mut Cx<'_>) {
+        for local_id in self.once.into_values() {
+            AgentRegistry::discard_ephemeral_session(local_id, cx);
+        }
+        for (project, chat_id) in self.turns.into_values() {
+            AgentRegistry::unwatch_turn_end(&project, &chat_id, cx);
+        }
+    }
+}
+
+/// The hidden session `local_id` answers `asker`.
+pub(super) fn answers_once(asker: Asker, local_id: LocalSessionId, cx: &mut Cx<'_>) {
+    if let Some(client) = client(asker.client, cx) {
+        client.late.once.insert(asker.number, local_id);
+    }
+}
+
+/// Gives up the one-time request `number`.
+pub(super) fn drop_once(id: ClientId, number: u64, cx: &mut Cx<'_>) {
+    let session = client(id, cx).and_then(|client| client.late.once.remove(&number));
+    if let Some(local_id) = session {
+        AgentRegistry::discard_ephemeral_session(local_id, cx);
+        let asker = Asker { client: id, number };
+        asker.answer(Err(ChatError::ChatClosed), cx);
+    }
+}
+
+/// Who waits for the hidden session `local_id`.
+fn once_asker(local_id: LocalSessionId, cx: &Cx<'_>) -> Option<Asker> {
+    let clients = Reads::<Clients>::try_state(cx)?;
+    clients.list.iter().find_map(|(id, client)| {
+        let mut once = client.late.once.iter();
+        let (number, _) = once.find(|(_, session)| **session == local_id)?;
+        Some(Asker {
+            client: *id,
+            number: *number,
+        })
+    })
+}
+
+/// The hidden session `local_id` ended. Returns the result when no client waits for it.
+pub(crate) fn once_ended(
+    local_id: LocalSessionId,
+    result: EphemeralResult,
+    cx: &mut Cx<'_>,
+) -> Option<EphemeralResult> {
+    let Some(asker) = once_asker(local_id, cx) else {
+        return Some(result);
+    };
+    asker.answer(Ok(Answer::Once(result)), cx);
+    None
+}
+
+/// Answers `asker` when the turn of a chat ends.
+pub(super) fn watch_turn(
+    asker: Asker,
+    project: &Path,
+    chat_id: String,
+    own_limits: bool,
+    cx: &mut Cx<'_>,
+) {
+    if let Some(client) = client(asker.client, cx) {
+        let chat = (project.to_path_buf(), chat_id.clone());
+        client.late.turns.insert(asker.number, chat);
+    }
+    let answer = move |end: TurnEnd, cx: &mut Cx<'_>| asker.answer(Ok(Answer::TurnEnded(end)), cx);
+    if own_limits {
+        AgentRegistry::watch_pilot_turn_end(project, chat_id, answer, cx);
+    } else {
+        AgentRegistry::watch_turn_end(project, chat_id, answer, cx);
+    }
+}
+
+/// Nobody waits for the end of the turn any more.
+pub(super) fn unwatch_turn(id: ClientId, project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+    AgentRegistry::unwatch_turn_end(project, chat_id, cx);
+    let waiting = client(id, cx).and_then(|client| {
+        let mut turns = client.late.turns.iter();
+        let watched = turns.find(|(_, chat)| chat.0 == project && chat.1 == chat_id);
+        watched.map(|(number, _)| *number)
+    });
+    if let Some(number) = waiting {
+        let asker = Asker { client: id, number };
+        asker.answer(Err(ChatError::ChatClosed), cx);
+    }
+}
+
+/// Keeps where the code of a sign-in goes.
+pub(super) fn sign_in_started(
+    id: ClientId,
+    provider: ProviderId,
+    code: Sender<String>,
+    cx: &mut Cx<'_>,
+) {
+    if let Some(client) = client(id, cx) {
+        client.late.sign_ins.insert(provider, code);
+    }
+}
+
+/// Hands the code to the sign-in. Returns whether one waited for it.
+pub(super) fn sign_in_code(
+    id: ClientId,
+    provider: ProviderId,
+    code: SignInCode,
+    cx: &mut Cx<'_>,
+) -> bool {
+    client(id, cx)
+        .and_then(|client| client.late.sign_ins.remove(&provider))
+        .is_some_and(|sender| sender.try_send(code.0).is_ok())
+}

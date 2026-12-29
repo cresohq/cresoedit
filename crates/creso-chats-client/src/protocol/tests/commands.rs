@@ -1,0 +1,367 @@
+use std::time::{Duration, SystemTime};
+
+use creso_agents::{
+    ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
+};
+
+use super::{TestResult, check, kinds, names};
+use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
+use crate::protocol::{
+    Answer, ChatAction, Command, Env, RewindTurns, SendMode, SignInCode, StartChat, Thinking,
+    ToLogic, TurnEnd, UnattendedChat,
+};
+use crate::words::ChatError;
+
+const CLAUDE: ProviderId = ProviderId::Claude;
+
+fn project() -> std::path::PathBuf {
+    "/work/example".into()
+}
+
+fn chat() -> String {
+    "claude-1700000000-1".into()
+}
+
+fn file() -> ContextAttachment {
+    ContextAttachment {
+        label: "main.rs:1-2".into(),
+        path: "/work/example/main.rs".into(),
+        line_range: Some((1, 2)),
+        snippet: Some("fn main() {\n}".into()),
+        image: None,
+        prompt_skill: false,
+        inline_range: Some((0, 1)),
+    }
+}
+
+fn unattended() -> UnattendedChat {
+    UnattendedChat {
+        project: project(),
+        run_cwd: "/work/issue-1".into(),
+        provider: CLAUDE,
+        profile_id: Some("work".into()),
+        model: Some("opus".into()),
+        initial_config: Some([("effort".into(), "high".into())].into()),
+        prompt: "Fix #1".into(),
+        title: "#1".into(),
+        full_auto: true,
+        env: Env(vec![("NAME".into(), "value".into())]),
+    }
+}
+
+#[test]
+#[expect(clippy::too_many_lines, reason = "one example for each command")]
+fn commands() -> TestResult {
+    let kinds = kinds!(Command:
+        OpenProject CloseProject ReadChats Chat Start ReserveId Archive Restore CancelRestore
+        DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
+        WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
+        UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
+        CodexNetwork ApprovalMode ParkIdle McpChanged);
+    let (project, chat_id, provider) = (project, chat, CLAUDE);
+    let examples = [
+        Command::OpenProject {
+            project: project(),
+            viewer: 1,
+        },
+        Command::CloseProject {
+            project: project(),
+            viewer: 1,
+        },
+        Command::ReadChats {
+            project: project(),
+            chats: vec![chat_id()],
+        },
+        Command::Chat {
+            project: project(),
+            chat_id: chat_id(),
+            action: ChatAction::Stop,
+        },
+        Command::Start {
+            project: project(),
+            chat: StartChat::new(provider),
+        },
+        Command::Start {
+            project: project(),
+            chat: StartChat {
+                profile_id: Some("work".into()),
+                model: Some("opus".into()),
+                thinking: Some(Thinking {
+                    option: "effort".into(),
+                    value: "high".into(),
+                }),
+                target: Some(chat_id()),
+                prompt: Some("hello".into()),
+                title: Some("Greeting".into()),
+                ..StartChat::new(provider)
+            },
+        },
+        Command::ReserveId {
+            project: project(),
+            provider,
+        },
+        Command::Archive {
+            project: project(),
+            chats: vec![chat_id()],
+        },
+        Command::Restore {
+            project: project(),
+            chat_id: chat_id(),
+        },
+        Command::CancelRestore {
+            project: project(),
+            chat_id: chat_id(),
+        },
+        Command::DeleteArchived {
+            project: project(),
+            chats: vec![chat_id()],
+        },
+        Command::AskOnce {
+            project: project(),
+            viewer: 1,
+            request: EphemeralRequest {
+                provider,
+                model: Some("haiku".into()),
+                title: "Commit message".into(),
+                prompt: "Describe the change".into(),
+            },
+        },
+        Command::DropOnce { request: 7 },
+        Command::StartUnattended(unattended()),
+        Command::ContinueUnattended {
+            project: project(),
+            chat_id: chat_id(),
+            provider,
+            prompt: "The checks failed".into(),
+            env: Env(vec![("NAME".into(), "value".into())]),
+        },
+        Command::StopUnattended {
+            project: project(),
+            chat_id: chat_id(),
+        },
+        Command::WatchTurn {
+            project: project(),
+            chat_id: chat_id(),
+            own_limits: true,
+        },
+        Command::UnwatchTurn {
+            project: project(),
+            chat_id: chat_id(),
+        },
+        Command::PilotWaits {
+            project: project(),
+            accounts: vec![(ProviderId::Codex, Some("work".into())), (provider, None)],
+        },
+        Command::CancelLimitWaits,
+        Command::DetectClis { all: true },
+        Command::RecheckClis {
+            folder: Some(project()),
+        },
+        Command::InstallCli { provider },
+        Command::UpdateCli { provider },
+        Command::SignIn {
+            provider,
+            profile_id: Some("work".into()),
+        },
+        Command::SignInCode {
+            provider,
+            code: SignInCode("example".into()),
+        },
+        Command::LoadModels { provider },
+        Command::RefreshCredits,
+        Command::RedeemCredit {
+            profile_id: "work".into(),
+            credit_id: Some("credit".into()),
+        },
+        Command::KeyStored { stored: true },
+        Command::ResetAccount {
+            profile_id: "work".into(),
+        },
+        Command::CodexNetwork { enabled: true },
+        Command::ApprovalMode {
+            project: project(),
+            mode: ApprovalMode::AutoApprove,
+        },
+        Command::ParkIdle {
+            except: Some((project(), chat_id())),
+        },
+        Command::McpChanged {
+            project: project(),
+            chats: vec![(chat_id(), true)],
+        },
+    ];
+    check("commands.json", &examples, &names(&kinds))
+}
+
+#[test]
+fn chat_actions() -> TestResult {
+    let kinds = kinds!(ChatAction:
+        Connect Send SendQueued Steer EditQueued HoldQueued RemoveQueued ClearQueue ResumeQueue
+        SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
+        SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
+        FinishPaste BeginRewind RewindAgent FinishRewind RewoundPrompt Note StopTask FollowTask
+        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted);
+    let send = |mode| ChatAction::Send {
+        text: "hello".into(),
+        attachments: vec![file()],
+        mode,
+    };
+    let later = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    let examples = [
+        ChatAction::Connect,
+        send(SendMode::Next),
+        send(SendMode::Steer),
+        send(SendMode::At(later)),
+        ChatAction::SendQueued {
+            id: 1,
+            reject_plan: true,
+        },
+        ChatAction::Steer { id: 1 },
+        ChatAction::EditQueued {
+            id: 1,
+            text: "hello".into(),
+            attachments: vec![file()],
+        },
+        ChatAction::HoldQueued { id: Some(1) },
+        ChatAction::RemoveQueued { id: 1 },
+        ChatAction::ClearQueue { keep: Some(1) },
+        ChatAction::ResumeQueue,
+        ChatAction::SendPlanned { id: 1 },
+        ChatAction::CancelPlanned { id: None },
+        ChatAction::Stop,
+        ChatAction::AnswerPermission {
+            request_id: "ask".into(),
+            option_id: "yes".into(),
+        },
+        ChatAction::AnswerPlan {
+            request_id: "plan".into(),
+            accepted: false,
+            reason: Some("Smaller steps".into()),
+        },
+        ChatAction::SetOption {
+            option_id: "effort".into(),
+            value: "high".into(),
+        },
+        ChatAction::PlanMode { plan: true },
+        ChatAction::SwitchAccount {
+            profile_id: "work".into(),
+        },
+        ChatAction::SwitchProvider {
+            provider: ProviderId::Codex,
+        },
+        ChatAction::UseApiKey { use_key: true },
+        ChatAction::Rename {
+            title: "Greeting".into(),
+        },
+        ChatAction::Mark { marked: true },
+        ChatAction::Delegate { enabled: true },
+        ChatAction::SetAttachments {
+            attachments: vec![file()],
+        },
+        ChatAction::BeginPaste { paste: 1 },
+        ChatAction::FinishPaste {
+            paste: 1,
+            image: None::<AttachedImage>,
+        },
+        ChatAction::BeginRewind,
+        ChatAction::RewindAgent(RewindTurns {
+            thread_id: "thread".into(),
+            before_turn_id: "turn-1".into(),
+            latest_turn_id: "turn-2".into(),
+        }),
+        ChatAction::FinishRewind { from: Some(3) },
+        ChatAction::RewoundPrompt {
+            text: "hello".into(),
+            attachments: Vec::new(),
+            send: true,
+        },
+        ChatAction::Note {
+            text: "Opened with another agent".into(),
+        },
+        ChatAction::StopTask {
+            task_id: "task".into(),
+        },
+        ChatAction::FollowTask {
+            task_id: "task".into(),
+        },
+        ChatAction::StopSubagent {
+            call_id: "call".into(),
+        },
+        ChatAction::CancelWakeup,
+        ChatAction::CancelLimitWait,
+        ChatAction::ReadUsage { only_unknown: true },
+        ChatAction::FolderTrusted,
+    ];
+    check("chat_actions.json", &examples, &names(&kinds))
+}
+
+#[test]
+fn answers() -> TestResult {
+    let kinds = kinds!(Answer:
+        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded);
+    let examples = [
+        Answer::Nothing,
+        Answer::Chat(chat()),
+        Answer::Titles(vec!["Greeting".into()]),
+        Answer::Count(2),
+        Answer::Changed(true),
+        Answer::Account {
+            label: "Work".into(),
+            switched: true,
+        },
+        Answer::SignIn {
+            asks_code: Some(true),
+        },
+        Answer::Once(Ok(Some("Fix the parser".into()))),
+        Answer::Once(Err(EphemeralFailure::Error(ChatError::ToolRefused))),
+        Answer::Once(Err(EphemeralFailure::Exited)),
+        Answer::TurnEnded(TurnEnd {
+            ok: false,
+            cancelled: false,
+            error: Some(ChatError::CliExited),
+            final_text: "Half of it is done".into(),
+            limited_until: Some(1_700_000_000),
+        }),
+        Answer::TaskEnded(BackgroundTaskState::Stopped),
+    ];
+    check("answers.json", &examples, &names(&kinds))
+}
+
+#[test]
+fn messages_to_the_logic() -> TestResult {
+    let kinds = kinds!(ToLogic: Request Got Again);
+    let request = ToLogic::Request {
+        number: 1,
+        command: Command::RefreshCredits,
+    };
+    let examples = [request, ToLogic::Got(3), ToLogic::Again(3)];
+    check("to_logic.json", &examples, &names(&kinds))
+}
+
+/// Logs write commands with `{:?}`.
+#[test]
+fn logs_never_show_environments_or_sign_in_codes() {
+    let mut chat = unattended();
+    chat.env = Env(vec![("API_KEY".into(), "hunter2".into())]);
+    let commands = [
+        Command::StartUnattended(chat.clone()),
+        Command::ContinueUnattended {
+            project: project(),
+            chat_id: self::chat(),
+            provider: CLAUDE,
+            prompt: "go on".into(),
+            env: chat.env,
+        },
+        Command::SignInCode {
+            provider: CLAUDE,
+            code: SignInCode("hunter2".into()),
+        },
+    ];
+    for command in commands {
+        let logged = format!("{command:?}");
+        assert!(
+            !logged.contains("hunter2") && !logged.contains("API_KEY"),
+            "{logged}"
+        );
+    }
+}

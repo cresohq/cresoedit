@@ -5,38 +5,52 @@ use std::sync::Arc;
 
 use creso_agents::ChatMessage;
 
+use crate::revision::Revision;
+
 /// The messages of a chat. Text that streams in goes through [`Self::append_text`] and
 /// [`Self::append_thinking`]; any other write access counts as a change of anything but that text.
 #[derive(Debug, Default)]
 pub struct MessageLog {
     list: Vec<Arc<ChatMessage>>,
-    revision: u64,
+    revision: Revision,
 }
 
 impl MessageLog {
     /// A number that changes whenever something but the end of a text may have changed.
-    pub const fn revision(&self) -> u64 {
+    pub const fn revision(&self) -> Revision {
         self.revision
     }
 
     /// Adds `delta` to the text of the last message.
     pub fn append_text(&mut self, delta: &str) {
-        if let Some(last) = self.list.last_mut() {
-            Arc::make_mut(last).text.push_str(delta);
+        if let Some(last) = self.writing() {
+            last.text.push_str(delta);
         }
     }
 
     /// Adds `delta` to the thinking of the last message.
     pub fn append_thinking(&mut self, delta: &str) {
-        if let Some(last) = self.list.last_mut() {
-            Arc::make_mut(last).thinking.push_str(delta);
+        if let Some(last) = self.writing() {
+            last.thinking.push_str(delta);
         }
+    }
+
+    /// The last message to write on. Only one that is still being written may grow unnoticed.
+    fn writing(&mut self) -> Option<&mut ChatMessage> {
+        let last = self.list.last_mut()?;
+        if !last.is_streaming {
+            self.revision = Revision::next();
+        }
+        Some(Arc::make_mut(last))
     }
 }
 
 impl From<Vec<Arc<ChatMessage>>> for MessageLog {
     fn from(list: Vec<Arc<ChatMessage>>) -> Self {
-        Self { list, revision: 0 }
+        Self {
+            list,
+            revision: Revision::next(),
+        }
     }
 }
 
@@ -50,7 +64,7 @@ impl Deref for MessageLog {
 
 impl DerefMut for MessageLog {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.revision = self.revision.wrapping_add(1);
+        self.revision = Revision::next();
         &mut self.list
     }
 }

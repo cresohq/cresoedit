@@ -1,0 +1,112 @@
+{
+  "chat": [
+    {
+      "chat": {
+        "change": "show_end",
+        "chat_id": "claude-1700000000-1",
+        "project": "/work/example"
+      }
+    }
+  ],
+  "cli_notice": [
+    {
+      "cli_notice": {
+        "message": "Installed",
+        "success": true
+      }
+    }
+  ],
+  "clis": [
+    {
+      "clis": {
+        "claude_cli_path": null,
+        "cli_statuses": {},
+        "cli_tasks": {},
+        "probed": [],
+        "probing": false
+      }
+    }
+  ],
+  "credits": [
+    {
+      "credits": {
+        "credits": {
+          "credits": {
+            "available_count": 1,
+            "credits": null
+          },
+          "redeeming": false,
+          "result": {
+            "Ok": "Reset"
+          }
+        },
+        "profile_id": "work"
+      }
+    }
+  ],
+  "key_stored": [
+    {
+      "key_stored": true
+    }
+  ],
+  "limit_lifted": [
+    {
+      "limit_lifted": {
+        "account": {
+          "profile_id": "work",
+          "provider": "claude"
+        },
+        "lift": "early"
+      }
+    }
+  ],
+  "models": [
+    {
+      "models": {
+        "models": "loading",
+        "provider": "claude"
+      }
+    },
+    {
+      "models": {
+        "models": {
+          "ready": {
+            "models": [
+              {
+                "default_effort": "high",
+                "description": null,
+                "display_name": "Opus",
+                "efforts": [
+                  {
+                    "label": "High",
+                    "value": "high"
+                  }
+                ],
+                "id": "opus",
+                "is_default": true
+              }
+            ],
+            "thought_options": []
+          }
+        },
+        "provider": "claude"
+      }
+    },
+    {
+      "models": {
+        "models": {
+          "failed": "no network"
+        },
+        "provider": "claude"
+      }
+    }
+  ],
+  "project": [
+    {
+      "project": {
+        "change": "closed",
+        "project": "/work/example"
+      }
+    }
+  ]
+}

@@ -27,6 +27,7 @@ use super::project::RoutineProject;
 use super::worktree::{self, PrepareWorktree};
 use crate::automation::{self, TurnEnd, UnattendedChat};
 use crate::pilot::{ModelCatalog, PilotHub};
+use creso_chats_client::protocol::Env;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
@@ -164,16 +165,16 @@ impl RoutineProject {
                 _ => run.prompt.clone(),
             };
             let chat = UnattendedChat {
-                project: &self.project,
+                project: self.project.clone(),
                 run_cwd: run.run_cwd.clone(),
                 provider: entry.provider,
-                profile_id: entry.profile_id.as_deref(),
+                profile_id: entry.profile_id.clone(),
                 model: entry.model.clone(),
                 initial_config: run_config(&self.project, &entry, cx),
                 prompt,
                 title: run.title.clone(),
                 full_auto: true,
-                env: Vec::new(),
+                env: Env::default(),
             };
             match automation::required(cx).and_then(|host| host.start_chat(chat, cx)) {
                 Ok(chat_id) => {

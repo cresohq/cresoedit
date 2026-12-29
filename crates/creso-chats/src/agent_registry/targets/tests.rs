@@ -36,7 +36,11 @@ done
     for id in 1..=2 {
         let (target, _) = offer.clone().prepare(cwd, "chat", &executor)?;
         assert_eq!(target.location()?, dir.canonicalize()?);
-        assert!(unavailable(target.info.binding.clone()).location().is_err());
+        assert!(
+            TargetInfo::ended(target.info.binding.clone())
+                .location()
+                .is_err()
+        );
         let mut state = AgentSessionState::new(
             id,
             "chat".into(),

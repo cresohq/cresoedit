@@ -97,11 +97,11 @@ pub struct ModelInfo {
     /// Whether the provider marks this as the default model.
     pub is_default: bool,
     /// Reasoning efforts this model takes, when the provider lists them per model. Only known
-    /// while the agent runs, so it is neither saved nor sent anywhere.
-    #[serde(skip)]
+    /// while the agent runs, so it is not saved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub efforts: Vec<ConfigOptionChoice>,
     /// The effort in [`Self::efforts`] the provider recommends for this model.
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_effort: Option<String>,
 }
 

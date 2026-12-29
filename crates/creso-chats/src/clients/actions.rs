@@ -1,0 +1,341 @@
+//! Carrying out what a client does with one chat.
+
+use std::path::Path;
+
+use creso_agents::{ContextAttachment, LocalSessionId, RewindPlan};
+use creso_chats_client::protocol::{Answer, ChatAction, RewindTurns, SendMode};
+
+use super::commands::{Now, done, find};
+use super::{Asker, client};
+use crate::agent_panel::AgentSessionState;
+use crate::agent_registry::AgentRegistry;
+use crate::agent_registry::account_switch::AccountSwitchOutcome;
+use crate::context::Cx;
+use crate::words::ChatError;
+
+type Done = Result<(), ChatError>;
+
+fn session<'a>(
+    project: &Path,
+    id: LocalSessionId,
+    cx: &'a Cx<'_>,
+) -> Option<&'a AgentSessionState> {
+    let registry = cx.try_global::<AgentRegistry>()?;
+    registry.workspaces.get(project)?.session(id)
+}
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the answer of an action that is done now"
+)]
+fn nothing(result: Result<(), ChatError>) -> Now {
+    Some(result.map(|()| Answer::Nothing))
+}
+
+pub(super) fn run(
+    asker: Asker,
+    project: &Path,
+    chat_id: &str,
+    action: ChatAction,
+    cx: &mut Cx<'_>,
+) -> Now {
+    // A chat that is being opened from the archive only answers what its agent asks.
+    let id = match find(project, chat_id, cx) {
+        Ok(id) => id,
+        Err(error) => {
+            let restoring = cx.try_global::<AgentRegistry>();
+            let restoring = restoring.and_then(|reg| reg.archive_connection_id(project, chat_id));
+            match (restoring, &action) {
+                (Some(id), ChatAction::AnswerPermission { .. } | ChatAction::AnswerPlan { .. }) => {
+                    id
+                }
+                _ => return Some(Err(error)),
+            }
+        }
+    };
+    match action {
+        ChatAction::Connect => {
+            AgentRegistry::ensure_session_connected(project, id, cx);
+        }
+        ChatAction::Send {
+            text,
+            attachments,
+            mode,
+        } => return nothing(send(project, id, text, attachments, mode, cx)),
+        ChatAction::SendQueued {
+            id: prompt,
+            reject_plan,
+        } => {
+            return nothing(AgentRegistry::send_queued_prompt_now(
+                project,
+                id,
+                prompt,
+                reject_plan,
+                cx,
+            ));
+        }
+        ChatAction::Steer { id: prompt } => {
+            let steered = AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
+            return nothing(steered.map_err(ChatError::from));
+        }
+        ChatAction::EditQueued {
+            id: prompt,
+            text,
+            attachments,
+        } => {
+            let edited =
+                AgentRegistry::edit_queued_prompt(project, id, prompt, &text, attachments, cx);
+            return Some(Ok(Answer::Changed(edited)));
+        }
+        ChatAction::HoldQueued { id: prompt } => {
+            hold_queued(asker, project, chat_id, prompt, cx);
+        }
+        ChatAction::RemoveQueued { id: prompt } => {
+            AgentRegistry::remove_queued_prompt(project, id, prompt, cx);
+            if super::drop_held(project, chat_id, prompt, cx) {
+                AgentRegistry::dispatch_next_queued_prompt(project, id, cx);
+            }
+        }
+        ChatAction::ClearQueue { keep } => AgentRegistry::clear_queue(project, id, keep, cx),
+        ChatAction::ResumeQueue => AgentRegistry::dispatch_next_queued_prompt(project, id, cx),
+        ChatAction::SendPlanned { id: prompt } => {
+            let sent = AgentRegistry::send_scheduled_prompt_now(project, id, prompt, cx);
+            return Some(Ok(Answer::Changed(sent)));
+        }
+        ChatAction::CancelPlanned { id: prompt } => {
+            AgentRegistry::cancel_scheduled(project, id, prompt, cx);
+        }
+        ChatAction::Stop => {
+            let stopped = AgentRegistry::cancel_turn(project, id, cx);
+            return nothing(stopped.map_err(ChatError::from));
+        }
+        ChatAction::AnswerPermission {
+            request_id,
+            option_id,
+        } => {
+            return nothing(AgentRegistry::respond_permission(
+                project, id, request_id, option_id, cx,
+            ));
+        }
+        ChatAction::AnswerPlan {
+            request_id,
+            accepted,
+            reason,
+        } => {
+            return nothing(AgentRegistry::respond_plan(
+                project,
+                id,
+                &request_id,
+                accepted,
+                reason,
+                cx,
+            ));
+        }
+        action => return run_settings(asker, project, id, action, cx),
+    }
+    done()
+}
+
+/// Everything but messages, turns, and requests.
+#[expect(clippy::too_many_lines, reason = "one arm per action")]
+fn run_settings(
+    asker: Asker,
+    project: &Path,
+    id: LocalSessionId,
+    action: ChatAction,
+    cx: &mut Cx<'_>,
+) -> Now {
+    match action {
+        ChatAction::SetOption { option_id, value } => {
+            let set = AgentRegistry::set_config_option(project, id, option_id, value, cx);
+            return nothing(set.map_err(ChatError::from));
+        }
+        ChatAction::PlanMode { plan } => {
+            let set = AgentRegistry::set_claude_plan_mode(project, id, plan, cx);
+            return nothing(set.map_err(ChatError::from));
+        }
+        ChatAction::SwitchAccount { profile_id } => {
+            let switched = AgentRegistry::switch_chat_account(project, id, &profile_id, cx);
+            return Some(switched.map(|outcome| match outcome {
+                AccountSwitchOutcome::Unchanged { label } => Answer::Account {
+                    label,
+                    switched: false,
+                },
+                AccountSwitchOutcome::Switched { label, .. } => Answer::Account {
+                    label,
+                    switched: true,
+                },
+            }));
+        }
+        ChatAction::SwitchProvider { provider } => {
+            return nothing(AgentRegistry::switch_session_provider(
+                project, id, provider, cx,
+            ));
+        }
+        ChatAction::UseApiKey { use_key } => {
+            AgentRegistry::choose_chat_api_key(project, id, use_key, cx, move |result, cx| {
+                asker.answer(result.map(Answer::Changed), cx);
+            });
+            return None;
+        }
+        ChatAction::Rename { title } => {
+            let renamed = AgentRegistry::rename_chat(project, id, &title, cx);
+            return Some(Ok(Answer::Changed(renamed)));
+        }
+        ChatAction::Mark { marked } => AgentRegistry::set_chat_marked(project, id, marked, cx),
+        ChatAction::Delegate { enabled } => {
+            AgentRegistry::set_chat_delegation(project, id, enabled, cx);
+        }
+        ChatAction::SetAttachments { attachments } => {
+            AgentRegistry::set_attachments(project, id, attachments, cx);
+        }
+        ChatAction::BeginPaste { paste } => {
+            AgentRegistry::with_session_mut(project, id, true, cx, |chat| {
+                chat.pending_image_pastes.insert(paste);
+            });
+        }
+        ChatAction::FinishPaste { paste, image } => {
+            let attached = AgentRegistry::finish_paste(project, id, paste, image, cx);
+            return Some(Ok(Answer::Changed(attached)));
+        }
+        ChatAction::BeginRewind => AgentRegistry::begin_rewind(project, id, cx),
+        ChatAction::RewindAgent(turns) => return rewind(asker, id, turns, cx),
+        ChatAction::FinishRewind { from } => {
+            AgentRegistry::finish_rewind(project, id, from, cx);
+        }
+        ChatAction::RewoundPrompt {
+            text,
+            attachments,
+            send,
+        } => {
+            let sent = AgentRegistry::send_or_keep_rewind_prompt(
+                project,
+                id,
+                &text,
+                &attachments,
+                send,
+                cx,
+            );
+            return Some(Ok(Answer::Changed(sent)));
+        }
+        ChatAction::Note { text } => AgentRegistry::add_note(project, id, text, cx),
+        ChatAction::StopTask { task_id } => {
+            AgentRegistry::stop_background_task(project, id, task_id, cx);
+        }
+        ChatAction::FollowTask { task_id } => {
+            let Some(ended) = AgentRegistry::follow_background_task(id, &task_id, cx) else {
+                return Some(Err(ChatError::ChatNotOpen));
+            };
+            cx.spawn(async move |cx| {
+                let state = ended.recv().await;
+                let state = state.unwrap_or(creso_agents::BackgroundTaskState::Stopped);
+                cx.update(|cx| asker.answer(Ok(Answer::TaskEnded(state)), cx));
+            })
+            .detach();
+            return None;
+        }
+        ChatAction::StopSubagent { call_id } => {
+            AgentRegistry::stop_subagent(project, id, &call_id, cx);
+        }
+        ChatAction::CancelWakeup => AgentRegistry::cancel_wakeup(project, id, cx),
+        ChatAction::CancelLimitWait => {
+            let cancelled = AgentRegistry::cancel_usage_limit_continue(project, id, cx);
+            return Some(Ok(Answer::Changed(cancelled)));
+        }
+        ChatAction::ReadUsage { only_unknown: true } => AgentRegistry::ensure_usage_probed(id, cx),
+        ChatAction::ReadUsage {
+            only_unknown: false,
+        } => AgentRegistry::refresh_usage(id, cx),
+        ChatAction::FolderTrusted => AgentRegistry::folder_trusted(project, id, cx),
+        // `run` handles all others.
+        _ => {}
+    }
+    done()
+}
+
+/// Sends a message, or keeps it until its time or the end of the running turn.
+fn send(
+    project: &Path,
+    id: LocalSessionId,
+    text: String,
+    attachments: Vec<ContextAttachment>,
+    mode: SendMode,
+    cx: &mut Cx<'_>,
+) -> Done {
+    let refused = |id, cx: &Cx<'_>| {
+        let error = session(project, id, cx).and_then(|chat| chat.last_error.clone());
+        Err(error.unwrap_or(ChatError::NotConnected))
+    };
+    if session(project, id, cx).is_some_and(AgentSessionState::send_blocked) {
+        return Err(ChatError::TargetUnavailable);
+    }
+    let id = AgentRegistry::ensure_session_connected(project, id, cx);
+    if session(project, id, cx).is_none_or(|chat| !chat.hub_connected) {
+        return refused(id, cx);
+    }
+    // An open plan keeps the chat busy: the message is the user's answer to it.
+    if session(project, id, cx).is_some_and(|chat| chat.pending_plan.is_some()) {
+        AgentRegistry::answer_open_plan(project, id, false, cx)?;
+    }
+    if let SendMode::At(time) = mode {
+        AgentRegistry::plan_prompt(project, id, text, attachments, time, cx);
+        return Ok(());
+    }
+    if session(project, id, cx).is_some_and(|chat| chat.run_state.is_busy()) {
+        AgentRegistry::queue_prompt(project, id, text, attachments, cx)
+            .ok_or(ChatError::ChatNotOpen)?;
+        let queued = session(project, id, cx).filter(|chat| chat.can_steer());
+        let queued = queued.and_then(|chat| chat.prompt_queue.iter().last());
+        if let Some(prompt) = queued.map(|prompt| prompt.id)
+            && mode == SendMode::Steer
+        {
+            AgentRegistry::steer_queued_prompt(project, id, prompt, cx)?;
+        }
+        return Ok(());
+    }
+    if !AgentRegistry::dispatch_prompt_now(project, id, &text, &attachments, cx) {
+        return refused(id, cx);
+    }
+    AgentRegistry::clear_attachments(project, id, cx);
+    Ok(())
+}
+
+/// The user edits the waiting message `prompt`, or no more.
+fn hold_queued(asker: Asker, project: &Path, chat_id: &str, prompt: Option<u64>, cx: &mut Cx<'_>) {
+    let Some(client) = client(asker.client, cx) else {
+        return;
+    };
+    let chat = (project.to_path_buf(), chat_id.to_owned());
+    let before = client.held.remove(&chat);
+    let resume = before.is_some_and(|(_, resume)| resume);
+    if let Some(prompt) = prompt {
+        client.held.insert(chat, (prompt, resume));
+    } else if resume {
+        resume_queue(project, chat_id, cx);
+    }
+}
+
+/// The edit that held back the queue is over.
+pub(super) fn resume_queue(project: &Path, chat_id: &str, cx: &mut Cx<'_>) {
+    if let Ok(id) = find(project, chat_id, cx) {
+        AgentRegistry::dispatch_next_queued_prompt(project, id, cx);
+    }
+}
+
+fn rewind(asker: Asker, id: LocalSessionId, turns: RewindTurns, cx: &Cx<'_>) -> Now {
+    let plan = RewindPlan::of_turns(turns.thread_id, turns.before_turn_id, turns.latest_turn_id);
+    let answer = match AgentRegistry::rewind_session(id, plan, cx) {
+        Ok(answer) => answer,
+        Err(error) => return Some(Err(error.into())),
+    };
+    cx.spawn(async move |cx| {
+        let result = match answer.recv().await {
+            Ok(Ok(_)) => Ok(Answer::Nothing),
+            Ok(Err(error)) => Err(error.into()),
+            Err(_) => Err(ChatError::CliExited),
+        };
+        cx.update(|cx| asker.answer(result, cx));
+    })
+    .detach();
+    None
+}

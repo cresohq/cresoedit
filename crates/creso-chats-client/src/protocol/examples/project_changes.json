@@ -1,0 +1,95 @@
+{
+  "archive": [
+    {
+      "archive": [
+        {
+          "id": "claude-1690000000-1",
+          "message_count": 2,
+          "model_id": null,
+          "profile_label": "Default",
+          "provider": "claude",
+          "title": "Old",
+          "title_locked": false,
+          "transcript": {
+            "chat_hash": 1,
+            "process": 3,
+            "sequence": 4,
+            "timestamp": 2
+          },
+          "updated_at_secs": 1690000000
+        }
+      ]
+    }
+  ],
+  "chats": [
+    {
+      "chats": [
+        "claude-1700000000-1"
+      ]
+    }
+  ],
+  "closed": [
+    "closed"
+  ],
+  "commands": [
+    {
+      "commands": {
+        "commands": [
+          {
+            "description": "Reviews the changes",
+            "input_hint": null,
+            "name": "review"
+          }
+        ],
+        "provider": "claude"
+      }
+    }
+  ],
+  "folder_exists": [
+    {
+      "folder_exists": false
+    }
+  ],
+  "hidden": [
+    {
+      "hidden": {
+        "approvals": 0,
+        "background": 0,
+        "working": 1
+      }
+    }
+  ],
+  "loaded": [
+    {
+      "loaded": {
+        "error": "The file is damaged",
+        "state": "loaded"
+      }
+    }
+  ],
+  "restoring": [
+    {
+      "restoring": [
+        {
+          "chat_id": "claude-1690000000-1",
+          "connecting": true,
+          "permission": null,
+          "plan": {
+            "decision": "pending",
+            "name": "Plan",
+            "overview": null,
+            "plan_markdown": "1. Do it",
+            "request_id": "plan",
+            "todos": [],
+            "tool_call_id": ""
+          }
+        }
+      ]
+    }
+  ],
+  "select": [
+    {
+      "select": "claude-1700000000-1"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ mod task;
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
+pub use creso_chats_client::clock::Clock;
 pub use task::{Background, Executor, JobHandle, LocalFuture, SendFuture, Task};
 
 use crate::account_usage::AccountUsageStore;
@@ -17,27 +18,10 @@ use crate::agent_registry::delegation::{Delegations, Knowledge};
 use crate::agent_registry::unattended::TurnWatchers;
 use crate::agent_registry::usage_limit::EarlyResetWatch;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
+use crate::clients::Clients;
 use crate::host::{Editor, ReadEditor};
 use crate::model_catalog::{CatalogWaiters, ModelCatalog};
 use crate::reset_credits::ResetCreditStore;
-
-/// One moment, for durations and on the wall clock.
-#[derive(Debug, Clone, Copy)]
-pub struct Clock {
-    pub now: Instant,
-    pub time: SystemTime,
-}
-
-impl Clock {
-    /// The clock of this computer.
-    #[must_use]
-    pub fn system() -> Self {
-        Self {
-            now: Instant::now(),
-            time: SystemTime::now(),
-        }
-    }
-}
 
 /// The context of code that may change something.
 pub type Cx<'a> = dyn Host + 'a;
@@ -70,6 +54,7 @@ pub trait ReadHost:
     + Reads<AccountUsageStore>
     + Reads<AgentRegistry>
     + Reads<CatalogWaiters>
+    + Reads<Clients>
     + Reads<Delegations>
     + Reads<EarlyResetWatch>
     + Reads<Knowledge>
@@ -103,6 +88,7 @@ pub trait Host:
     + Holds<AccountUsageStore>
     + Holds<AgentRegistry>
     + Holds<CatalogWaiters>
+    + Holds<Clients>
     + Holds<Delegations>
     + Holds<EarlyResetWatch>
     + Holds<Knowledge>
@@ -163,7 +149,10 @@ reading!(dyn Host + '_);
 
 impl dyn Host + '_ {
     /// Changes the state of type `T`, which must exist.
-    pub fn update_global<T, R>(&mut self, change: impl FnOnce(&mut T, &mut Cx<'_>) -> R) -> R
+    pub fn update_global<T: 'static, R>(
+        &mut self,
+        change: impl FnOnce(&mut T, &mut Cx<'_>) -> R,
+    ) -> R
     where
         Self: Holds<T>,
     {
@@ -171,33 +160,37 @@ impl dyn Host + '_ {
         <Self as Holds<T>>::update_state(self, &mut |state, cx| {
             change.run(|change| change(state, cx));
         });
+        crate::clients::state_changed::<T>(self);
         change.result()
     }
 
     /// The state of type `T` to change it, which must exist.
-    pub fn global_mut<T>(&mut self) -> &mut T
+    pub fn global_mut<T: 'static>(&mut self) -> &mut T
     where
         Self: Holds<T>,
     {
+        crate::clients::state_changed::<T>(self);
         <Self as Holds<T>>::state_mut(self)
     }
 
     /// The state of type `T` to change it, created when it does not exist.
-    pub fn default_global<T: Default>(&mut self) -> &mut T
+    pub fn default_global<T: Default + 'static>(&mut self) -> &mut T
     where
         Self: Holds<T>,
     {
         if !<Self as Reads<T>>::has_state(self) {
             <Self as Holds<T>>::put_state(self, T::default());
         }
+        crate::clients::state_changed::<T>(self);
         <Self as Holds<T>>::state_mut(self)
     }
 
-    pub fn set_global<T>(&mut self, state: T)
+    pub fn set_global<T: 'static>(&mut self, state: T)
     where
         Self: Holds<T>,
     {
         <Self as Holds<T>>::put_state(self, state);
+        crate::clients::state_changed::<T>(self);
     }
 
     /// Runs `action` once everything that runs now has finished.

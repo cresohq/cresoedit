@@ -37,6 +37,13 @@ impl std::fmt::Debug for CatalogWaiters {
 type Waiter = (ProviderId, Box<dyn FnOnce(&mut Cx<'_>)>);
 
 impl ModelCatalog {
+    /// What is known about the models of each provider.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (ProviderId, &ModelFetch)> {
+        self.by_provider
+            .iter()
+            .map(|(provider, models)| (*provider, models))
+    }
+
     /// Starts fetching `provider`'s models unless they are loaded or loading.
     pub fn ensure(provider: ProviderId, cx: &mut Cx<'_>) {
         let state = cx

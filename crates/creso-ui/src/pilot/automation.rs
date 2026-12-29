@@ -73,7 +73,7 @@ impl AutomationHost for DesktopAutomation {
         AgentRegistry::preferred_config(project, provider, &cx.chats_ref())
     }
 
-    fn start_chat(&self, chat: UnattendedChat<'_>, cx: &mut App) -> Result<String, ChatError> {
+    fn start_chat(&self, chat: UnattendedChat, cx: &mut App) -> Result<String, ChatError> {
         AgentRegistry::create_unattended_chat(chat, &mut cx.chats()).map(|created| created.chat_id)
     }
 

@@ -260,6 +260,15 @@ impl WorkspaceAgentRuntime {
             .unwrap_or_default()
     }
 
+    /// The last slash commands each provider reported here.
+    pub(crate) fn known_commands(
+        &self,
+    ) -> impl Iterator<Item = (ProviderId, &Arc<[AgentCommand]>)> {
+        self.known_commands
+            .iter()
+            .map(|(provider, commands)| (*provider, commands))
+    }
+
     /// Remembers the command list `local_id` reported for later chats of its provider.
     pub fn remember_commands(&mut self, local_id: LocalSessionId) {
         let Some(session) = self.sessions.iter().find(|s| s.local_id == local_id) else {

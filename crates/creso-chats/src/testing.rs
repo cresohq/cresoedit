@@ -13,7 +13,9 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::AgentProfilesConfig;
+use creso_chats_client::protocol::Batch;
 
+use crate::clients::ClientId;
 use crate::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
     Reads, SendFuture,
@@ -36,6 +38,7 @@ impl TestHost {
                     states: HashMap::new(),
                     deferred: VecDeque::new(),
                     profiles,
+                    delivered: Vec::new(),
                     schedule: Arc::clone(&schedule),
                     world: Weak::clone(world),
                 }),
@@ -47,6 +50,11 @@ impl TestHost {
 
     pub(crate) fn update<R>(&self, action: impl FnOnce(&mut Cx<'_>) -> R) -> R {
         self.0.update(action)
+    }
+
+    /// The batches for clients since the last call.
+    pub(crate) fn take_delivered(&self) -> Vec<(ClientId, Batch)> {
+        std::mem::take(&mut self.0.program.borrow_mut().delivered)
     }
 
     /// Runs everything that is ready, without letting time pass.
@@ -110,6 +118,7 @@ struct Program {
     states: HashMap<TypeId, Box<dyn Any>>,
     deferred: VecDeque<Action>,
     profiles: Option<AgentProfilesConfig>,
+    delivered: Vec<(ClientId, Batch)>,
     schedule: Arc<Schedule>,
     world: Weak<World>,
 }
@@ -123,6 +132,10 @@ impl ReadEditor for Program {
 impl Editor for Program {
     fn save_profiles(&mut self, profiles: AgentProfilesConfig) {
         self.profiles = Some(profiles);
+    }
+
+    fn deliver(&mut self, client: ClientId, batch: Batch) {
+        self.delivered.push((client, batch));
     }
 }
 

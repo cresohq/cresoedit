@@ -1540,6 +1540,8 @@ dependencies = [
  "creso-remote",
  "creso-ssh",
  "jiff",
+ "proptest",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

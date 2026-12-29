@@ -10,6 +10,9 @@ use creso_ui_shared::coalesced_writer::CoalescedWriter;
 use crate::editor::AppChats as _;
 use creso_chats::context::Cx;
 
+/// The scenarios call the functions of the registry themselves.
+pub(crate) use creso_chats::agent_registry::AgentRegistry;
+
 pub(crate) struct Driver(TestAppContext);
 
 impl Driver {

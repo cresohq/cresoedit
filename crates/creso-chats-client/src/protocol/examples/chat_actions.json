@@ -1,0 +1,336 @@
+{
+  "answer_permission": [
+    {
+      "answer_permission": {
+        "option_id": "yes",
+        "request_id": "ask"
+      }
+    }
+  ],
+  "answer_plan": [
+    {
+      "answer_plan": {
+        "accepted": false,
+        "reason": "Smaller steps",
+        "request_id": "plan"
+      }
+    }
+  ],
+  "begin_paste": [
+    {
+      "begin_paste": {
+        "paste": 1
+      }
+    }
+  ],
+  "begin_rewind": [
+    "begin_rewind"
+  ],
+  "cancel_limit_wait": [
+    "cancel_limit_wait"
+  ],
+  "cancel_planned": [
+    {
+      "cancel_planned": {
+        "id": null
+      }
+    }
+  ],
+  "cancel_wakeup": [
+    "cancel_wakeup"
+  ],
+  "clear_queue": [
+    {
+      "clear_queue": {
+        "keep": 1
+      }
+    }
+  ],
+  "connect": [
+    "connect"
+  ],
+  "delegate": [
+    {
+      "delegate": {
+        "enabled": true
+      }
+    }
+  ],
+  "edit_queued": [
+    {
+      "edit_queued": {
+        "attachments": [
+          {
+            "inline_range": [
+              0,
+              1
+            ],
+            "label": "main.rs:1-2",
+            "line_range": [
+              1,
+              2
+            ],
+            "path": "/work/example/main.rs",
+            "snippet": "fn main() {\n}"
+          }
+        ],
+        "id": 1,
+        "text": "hello"
+      }
+    }
+  ],
+  "finish_paste": [
+    {
+      "finish_paste": {
+        "image": null,
+        "paste": 1
+      }
+    }
+  ],
+  "finish_rewind": [
+    {
+      "finish_rewind": {
+        "from": 3
+      }
+    }
+  ],
+  "folder_trusted": [
+    "folder_trusted"
+  ],
+  "follow_task": [
+    {
+      "follow_task": {
+        "task_id": "task"
+      }
+    }
+  ],
+  "hold_queued": [
+    {
+      "hold_queued": {
+        "id": 1
+      }
+    }
+  ],
+  "mark": [
+    {
+      "mark": {
+        "marked": true
+      }
+    }
+  ],
+  "note": [
+    {
+      "note": {
+        "text": "Opened with another agent"
+      }
+    }
+  ],
+  "plan_mode": [
+    {
+      "plan_mode": {
+        "plan": true
+      }
+    }
+  ],
+  "read_usage": [
+    {
+      "read_usage": {
+        "only_unknown": true
+      }
+    }
+  ],
+  "remove_queued": [
+    {
+      "remove_queued": {
+        "id": 1
+      }
+    }
+  ],
+  "rename": [
+    {
+      "rename": {
+        "title": "Greeting"
+      }
+    }
+  ],
+  "resume_queue": [
+    "resume_queue"
+  ],
+  "rewind_agent": [
+    {
+      "rewind_agent": {
+        "before_turn_id": "turn-1",
+        "latest_turn_id": "turn-2",
+        "thread_id": "thread"
+      }
+    }
+  ],
+  "rewound_prompt": [
+    {
+      "rewound_prompt": {
+        "attachments": [],
+        "send": true,
+        "text": "hello"
+      }
+    }
+  ],
+  "send": [
+    {
+      "send": {
+        "attachments": [
+          {
+            "inline_range": [
+              0,
+              1
+            ],
+            "label": "main.rs:1-2",
+            "line_range": [
+              1,
+              2
+            ],
+            "path": "/work/example/main.rs",
+            "snippet": "fn main() {\n}"
+          }
+        ],
+        "mode": "next",
+        "text": "hello"
+      }
+    },
+    {
+      "send": {
+        "attachments": [
+          {
+            "inline_range": [
+              0,
+              1
+            ],
+            "label": "main.rs:1-2",
+            "line_range": [
+              1,
+              2
+            ],
+            "path": "/work/example/main.rs",
+            "snippet": "fn main() {\n}"
+          }
+        ],
+        "mode": "steer",
+        "text": "hello"
+      }
+    },
+    {
+      "send": {
+        "attachments": [
+          {
+            "inline_range": [
+              0,
+              1
+            ],
+            "label": "main.rs:1-2",
+            "line_range": [
+              1,
+              2
+            ],
+            "path": "/work/example/main.rs",
+            "snippet": "fn main() {\n}"
+          }
+        ],
+        "mode": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 1700000000
+          }
+        },
+        "text": "hello"
+      }
+    }
+  ],
+  "send_planned": [
+    {
+      "send_planned": {
+        "id": 1
+      }
+    }
+  ],
+  "send_queued": [
+    {
+      "send_queued": {
+        "id": 1,
+        "reject_plan": true
+      }
+    }
+  ],
+  "set_attachments": [
+    {
+      "set_attachments": {
+        "attachments": [
+          {
+            "inline_range": [
+              0,
+              1
+            ],
+            "label": "main.rs:1-2",
+            "line_range": [
+              1,
+              2
+            ],
+            "path": "/work/example/main.rs",
+            "snippet": "fn main() {\n}"
+          }
+        ]
+      }
+    }
+  ],
+  "set_option": [
+    {
+      "set_option": {
+        "option_id": "effort",
+        "value": "high"
+      }
+    }
+  ],
+  "steer": [
+    {
+      "steer": {
+        "id": 1
+      }
+    }
+  ],
+  "stop": [
+    "stop"
+  ],
+  "stop_subagent": [
+    {
+      "stop_subagent": {
+        "call_id": "call"
+      }
+    }
+  ],
+  "stop_task": [
+    {
+      "stop_task": {
+        "task_id": "task"
+      }
+    }
+  ],
+  "switch_account": [
+    {
+      "switch_account": {
+        "profile_id": "work"
+      }
+    }
+  ],
+  "switch_provider": [
+    {
+      "switch_provider": {
+        "provider": "codex"
+      }
+    }
+  ],
+  "use_api_key": [
+    {
+      "use_api_key": {
+        "use_key": true
+      }
+    }
+  ]
+}

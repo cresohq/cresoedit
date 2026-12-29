@@ -15,7 +15,7 @@ pub enum StoreLoadState {
 }
 
 /// How many chats of a workspace are in each status the status bar shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct StatusCounts {
     /// Running a turn or connecting.
     pub working: usize,

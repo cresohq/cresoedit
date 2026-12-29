@@ -9,21 +9,14 @@ use std::time::SystemTime;
 
 use crate::context::Cx;
 use creso_agents::delegation::clear_known_limit;
-use creso_agents::{AgentProfilesConfig, ChatProfile, ProviderId, ResetTimeSource};
+use creso_agents::{AgentProfilesConfig, ChatProfile};
 use tracing::info;
+
+pub use creso_chats_client::protocol::{LimitLift, LimitResetAccount};
 
 use super::super::AgentRegistry;
 use super::super::delegation::RunHost;
 use crate::agent_panel::AgentSessionState;
-
-/// An account whose usage limit was lifted: the provider and the resolved profile id.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct LimitResetAccount {
-    /// Agent CLI.
-    pub provider: ProviderId,
-    /// Account profile id (never "the active one": resolved before).
-    pub profile_id: String,
-}
 
 impl AgentRegistry {
     /// `account`'s usage limit is free again: every chat on it that waits for the limit sends
@@ -64,25 +57,7 @@ impl AgentRegistry {
             }
         }
         cx.limit_lifted(account, lift);
-    }
-}
-
-/// How an account's limit was lifted, which decides the chats that continue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LimitLift {
-    /// A reset credit was redeemed: every chat waiting on the account continues.
-    Redeemed,
-    /// A read showed no full quota window before the reset time. Only chats whose wait came
-    /// from the account's quota windows continue; a limit known only from an error message may
-    /// not show in the windows, and continuing would just hit it again.
-    Early,
-}
-
-impl LimitLift {
-    /// `true` when a chat waiting with a reset time from `source` continues.
-    #[must_use]
-    pub fn releases(self, source: ResetTimeSource) -> bool {
-        self == Self::Redeemed || source == ResetTimeSource::UsageSnapshot
+        cx.tell_limit_lifted(account, lift);
     }
 }
 

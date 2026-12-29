@@ -1,0 +1,14 @@
+//! Clients that talk to the logic the way another program would: everything as JSON.
+
+mod client;
+mod connections;
+mod scenario_driver;
+/// The scenarios once more: every call is a command, and after each step the copy of a client
+/// has to be the state of the logic.
+#[path = "../scenarios/mod.rs"]
+#[expect(
+    clippy::duplicate_mod,
+    reason = "the same scenarios with another driver"
+)]
+mod scenarios;
+mod transcripts;

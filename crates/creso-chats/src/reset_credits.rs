@@ -8,6 +8,7 @@
 //! ([`AgentRegistry::account_limit_reset`]).
 
 use std::collections::BTreeMap;
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -22,6 +23,7 @@ use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::SharedCliState;
 use crate::agent_registry::usage_limit::account_reset::LimitResetAccount;
 pub use creso_chats_client::credits::RedeemError;
+use creso_chats_client::protocol::CreditsInfo;
 
 /// How long a read of an account's credits is reused before the Codex card reads it again.
 pub const CREDITS_CACHE_TTL: Duration = Duration::from_mins(10);
@@ -29,12 +31,7 @@ pub const CREDITS_CACHE_TTL: Duration = Duration::from_mins(10);
 /// Reset credits of one account and the state of its redemption.
 #[derive(Debug, Clone, Default)]
 pub struct AccountCredits {
-    /// Latest known credits (`None` = not read yet, or the account reports none).
-    pub credits: Option<ResetCredits>,
-    /// A redemption runs: the button is disabled.
-    pub redeeming: bool,
-    /// Result of the last redemption.
-    pub result: Option<Result<ResetOutcome, RedeemError>>,
+    info: CreditsInfo,
     fetched_at: Option<Instant>,
     loading: bool,
     attempt: Option<RedeemAttempt>,
@@ -45,6 +42,20 @@ pub struct AccountCredits {
 struct RedeemAttempt {
     credit_id: Option<String>,
     key: String,
+}
+
+impl Deref for AccountCredits {
+    type Target = CreditsInfo;
+
+    fn deref(&self) -> &CreditsInfo {
+        &self.info
+    }
+}
+
+impl DerefMut for AccountCredits {
+    fn deref_mut(&mut self) -> &mut CreditsInfo {
+        &mut self.info
+    }
 }
 
 impl AccountCredits {
@@ -76,6 +87,13 @@ pub struct ResetCreditStore {
 }
 
 impl ResetCreditStore {
+    /// What is known about each account, by profile id.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (&str, &CreditsInfo)> {
+        self.accounts
+            .iter()
+            .map(|(profile_id, account)| (profile_id.as_str(), &account.info))
+    }
+
     /// What is known about `profile_id`'s credits.
     #[must_use]
     pub fn account<'a>(profile_id: &str, cx: &'a ReadCx<'_>) -> Option<&'a AccountCredits> {

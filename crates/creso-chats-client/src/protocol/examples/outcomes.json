@@ -1,0 +1,17 @@
+{
+  "done": [
+    {
+      "done": "nothing"
+    }
+  ],
+  "failed": [
+    {
+      "failed": "no such file"
+    }
+  ],
+  "refused": [
+    {
+      "refused": "turn_running"
+    }
+  ]
+}
