@@ -1,35 +1,32 @@
 //! GPUI-independent agent session state and transitions.
 
-mod activity;
-mod api_key_choice;
-mod dormant_choice;
 pub mod handoff_files;
+mod message_log;
 mod model_restart;
-mod permissions;
 mod queue;
 mod session_switch;
 mod steering;
 
-pub use activity::Activity;
+pub use creso_chats_client::chat::{Activity, ChatInfo, DormantChoice, Step};
 pub use creso_chats_client::clis::CliTaskProgress;
-pub use dormant_choice::DormantChoice;
+pub use message_log::MessageLog;
 pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
+use crate::agent_registry::targets::Lease;
 use crate::words::ChatError;
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use creso_agents::{
-    AccountProfile, AgentCommand, AgentPlan, AgentRunState, BackgroundWork, ChatMessage,
-    ChatMessageRole, ConfigOption, ContextAttachment, LocalSessionId, ModelInfo,
-    PendingUsageLimitContinue, PermissionRequest, PlanDecision, PromptQueue, ProviderId,
-    QueuedPrompt, ScheduledPromptQueue, StoredChat, StoredPromptQueue, UsageSnapshot,
-    collect_chat_edited_files,
+    AccountProfile, AgentPlan, AgentRunState, BackgroundWork, ChatMessage, ChatMessageRole,
+    ContextAttachment, LocalSessionId, PlanDecision, PromptQueue, ProviderId, ScheduledPromptQueue,
+    StoredChat, StoredPromptQueue, UsageSnapshot, collect_chat_edited_files,
 };
 use creso_core::clock::unix_millis;
+use creso_git::client::TargetReview;
 
 /// Reserved local session ID for the archived-chat preview.
 pub const ARCHIVE_PREVIEW_ID: LocalSessionId = u64::MAX;
@@ -42,96 +39,54 @@ pub enum PlanHandoff {
     ContinueAfterAccept,
 }
 
-/// Live data for one agent session.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "session flags are independent lifecycle bits, not a packed mode enum"
-)]
+/// Live data for one agent session: what views may know ([`ChatInfo`], reached like own fields),
+/// the transcript, and what only the logic needs.
 pub struct AgentSessionState {
+    info: ChatInfo,
+    /// Grows with every write access to `info`.
+    info_revision: u64,
     pub local_id: LocalSessionId,
-    pub chat_id: String,
-    pub target: Option<crate::agent_registry::targets::Target>,
-    pub cwd: PathBuf,
-    pub provider: ProviderId,
-    pub profile_id: Option<String>,
-    pub profile_label: String,
-    pub account_label: Option<String>,
-    pub api_key_choice: Option<bool>,
-    pub remote_session_id: Option<String>,
+    pub messages: MessageLog,
+    next_message_id: u64,
+    /// The running target, while `ChatInfo::target` is live.
+    pub(crate) lease: Option<Lease>,
     /// Session the chat used before a fresh one replaced it, kept so it stays reachable.
     pub previous_remote_session_id: Option<String>,
-    pub hub_connected: bool,
-    pub title: String,
-    /// User renamed this chat; ignore subsequent provider title updates.
-    pub title_locked: bool,
-    /// The user marked this chat to come back to it.
-    pub marked: bool,
-    pub run_state: AgentRunState,
-    pub selected_model: Option<String>,
-    pub models: Vec<ModelInfo>,
-    pub config_options: Vec<ConfigOption>,
-    /// Slash commands the agent advertised in the provider's order; `None` until it reports any.
-    pub commands: Option<Arc<[AgentCommand]>>,
-    pub usage: UsageSnapshot,
-    pub messages: Vec<Arc<ChatMessage>>,
-    next_message_id: u64,
-    pub pending_permission: Option<PermissionRequest>,
-    /// Requests the agent sent while another was shown, oldest first (see `permissions`).
-    queued_permissions: VecDeque<PermissionRequest>,
-    /// Blocking Cursor plan awaiting accept / reject (`cursor/create_plan`).
-    pub pending_plan: Option<AgentPlan>,
+    /// What the target changed, waiting for the user.
+    pub target_review: Option<Arc<TargetReview>>,
     pub plan_handoff: PlanHandoff,
-    pub attachments: Vec<ContextAttachment>,
-    pub pending_image_pastes: HashSet<u64>,
-    pub supports_images: Option<bool>,
-    /// The CLI takes queued messages into a running turn.
-    pub supports_steering: bool,
-    pub prompt_queue: PromptQueue,
-    /// Queued prompts steered into the running turn, waiting for the agent's answer.
-    pub pending_steers: Vec<QueuedPrompt>,
     /// Set once a message was steered into the running turn.
     pub steered_turn: Option<SteeredTurn>,
-    /// Prompts waiting for a wall-clock send time, saved with the chat.
-    pub scheduled_prompts: ScheduledPromptQueue,
-    /// Automatic `continue` waiting for a known usage-limit reset while CresoEdit runs.
-    pub usage_limit_continue: Option<PendingUsageLimitContinue>,
-    pub send_now: Option<u64>,
     pub text_needs_break: bool,
-    pub turn_started_at: Option<Instant>,
-    pub last_turn_duration: Option<Duration>,
-    pub last_error: Option<ChatError>,
     /// The last notice that the user stopped a turn.
     pub(crate) stop_notice: Option<u64>,
-    /// Hidden one-shot session (e.g. AI commit message) — not shown in the dock/archive.
-    pub ephemeral: bool,
     /// Owning window ID (`WindowId::as_u64()`) for ephemeral sessions like AI commit generation.
     pub owner_window_id: Option<u64>,
-    /// True while a Codex rewind RPC + file restore is actively in flight.
-    pub rewinding: bool,
-    /// Next outbound prompt should seed the new CLI session with the local transcript.
-    pub needs_history_handoff: bool,
     /// The files the chat changed, collected in the background for the next history handoff.
     pub handoff_files: handoff_files::HandoffFiles,
-    /// Unattended chat (Creso Pilot): approvals are granted and plans accepted automatically.
-    pub full_auto: bool,
     /// The run's opening prompt, removable by id if stopped before connection.
     pub automatic_prompt: Option<u64>,
     /// Extra environment for the CLI of an unattended chat (kept for reconnects).
     pub run_env: Vec<(String, String)>,
-    /// Background tasks and a scheduled wake-up that need the CLI process to stay alive.
-    pub background: BackgroundWork,
     /// Message ID of the notice that says why the running agent-started turn began.
     pub autonomous_notice: Option<u64>,
-    /// When the chat was started or restored from the archive; orders the sidebar newest first.
-    pub opened_at_ms: u64,
-    /// Extension MCP servers this session was started with.
-    pub mcp: crate::host::SessionMcp,
-    /// The enabled MCP servers changed since this session started.
-    pub mcp_changed: bool,
     /// A picked model the agent only applies fully after a restart.
     pub model_restart: ModelRestart,
-    /// Delegation to other agents: this chat's own switch, or the run a hidden session does.
-    pub delegation: creso_agents::delegation::SessionDelegation,
+}
+
+impl Deref for AgentSessionState {
+    type Target = ChatInfo;
+
+    fn deref(&self) -> &ChatInfo {
+        &self.info
+    }
+}
+
+impl DerefMut for AgentSessionState {
+    fn deref_mut(&mut self) -> &mut ChatInfo {
+        self.info_revision = self.info_revision.wrapping_add(1);
+        &mut self.info
+    }
 }
 
 impl std::fmt::Debug for AgentSessionState {
@@ -146,11 +101,19 @@ impl std::fmt::Debug for AgentSessionState {
 }
 
 impl AgentSessionState {
+    /// What views may know about the chat.
+    pub const fn info(&self) -> &ChatInfo {
+        &self.info
+    }
+
+    /// A number that changes whenever [`Self::info`] may have changed.
+    pub const fn info_revision(&self) -> u64 {
+        self.info_revision
+    }
+
     /// Whether a pending operation or an unavailable target prevents sending a prompt.
     pub fn send_blocked(&self) -> bool {
-        self.rewinding
-            || !self.pending_image_pastes.is_empty()
-            || self.target.as_ref().is_some_and(|t| t.location().is_err())
+        self.info.send_blocked() || self.target_folder().is_some_and(|folder| folder.is_err())
     }
 }
 
@@ -167,96 +130,62 @@ impl AgentSessionState {
         let mut usage = UsageSnapshot::default();
         let cached_account =
             creso_agents::AgentHub::apply_cached_quota(provider, profile, &mut usage);
-        Self {
-            local_id,
-            chat_id,
-            target: None,
-            cwd,
-            provider,
+        let info = ChatInfo {
             profile_id: profile.map(|p| p.id.clone()),
             profile_label: profile.map_or_else(|| String::from("Default"), |p| p.label.clone()),
             account_label: profile
                 .and_then(|p| p.account_hint.clone())
                 .or(cached_account),
-            api_key_choice: None,
-            remote_session_id: None,
-            previous_remote_session_id: None,
             hub_connected: true,
-            title,
-            title_locked: false,
-            marked: false,
             run_state: AgentRunState::Connecting,
             selected_model: initial_model,
-            models: Vec::new(),
-            config_options: Vec::new(),
-            commands: None,
             usage,
-            messages: Vec::new(),
-            next_message_id: 1,
-            pending_permission: None,
-            queued_permissions: VecDeque::new(),
-            pending_plan: None,
+            opened_at_ms: unix_millis(),
+            ..ChatInfo::new(chat_id, cwd, provider, title)
+        };
+        Self::with_info(local_id, info, MessageLog::default())
+    }
+
+    /// A session with nothing going on.
+    fn with_info(local_id: LocalSessionId, info: ChatInfo, messages: MessageLog) -> Self {
+        let last_id = messages.iter().map(|message| message.id).max();
+        Self {
+            info,
+            info_revision: 0,
+            local_id,
+            messages,
+            next_message_id: last_id.unwrap_or(0).saturating_add(1),
+            lease: None,
+            previous_remote_session_id: None,
+            target_review: None,
             plan_handoff: PlanHandoff::None,
-            attachments: Vec::new(),
-            pending_image_pastes: HashSet::new(),
-            supports_images: None,
-            supports_steering: false,
-            prompt_queue: PromptQueue::default(),
-            pending_steers: Vec::new(),
             steered_turn: None,
-            scheduled_prompts: ScheduledPromptQueue::default(),
-            usage_limit_continue: None,
-            send_now: None,
             text_needs_break: false,
-            turn_started_at: None,
-            last_turn_duration: None,
-            last_error: None,
             stop_notice: None,
-            ephemeral: false,
             owner_window_id: None,
-            rewinding: false,
-            needs_history_handoff: false,
             handoff_files: handoff_files::HandoffFiles::NotCollected,
-            full_auto: false,
             automatic_prompt: None,
             run_env: Vec::new(),
-            background: BackgroundWork::default(),
             autonomous_notice: None,
-            opened_at_ms: unix_millis(),
-            mcp: crate::host::SessionMcp::default(),
-            mcp_changed: false,
             model_restart: ModelRestart::default(),
-            delegation: creso_agents::delegation::SessionDelegation::default(),
         }
     }
 
     pub fn from_stored(local_id: LocalSessionId, stored: StoredChat, hub_connected: bool) -> Self {
-        let next_id = stored
-            .messages
-            .iter()
-            .map(|m| m.id)
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
-        let remote_session_id = stored
-            .remote_session_id
-            .filter(|id| !id.trim().is_empty() && id != "default" && id != "default-thread");
-        Self {
-            local_id,
-            chat_id: stored.id,
+        let previous_remote_session_id = stored.previous_remote_session_id;
+        let messages = creso_agents::delegation::settle_interrupted_runs(stored.messages);
+        let info = ChatInfo {
             target: stored
                 .target
-                .map(crate::agent_registry::targets::Target::unavailable),
-            cwd: stored.cwd,
-            provider: stored.provider,
+                .map(crate::agent_registry::targets::unavailable),
             profile_id: stored.profile_id,
             profile_label: stored.profile_label,
             account_label: stored.account_label,
             api_key_choice: stored.use_api_key,
-            remote_session_id,
-            previous_remote_session_id: stored.previous_remote_session_id,
+            remote_session_id: stored
+                .remote_session_id
+                .filter(|id| !id.trim().is_empty() && id != "default" && id != "default-thread"),
             hub_connected,
-            title: stored.title,
             title_locked: stored.title_locked,
             marked: stored.marked,
             run_state: if hub_connected {
@@ -265,48 +194,20 @@ impl AgentSessionState {
                 AgentRunState::Idle
             },
             selected_model: stored.model_id,
-            models: Vec::new(),
-            config_options: Vec::new(),
-            commands: None,
             usage: stored.usage,
-            messages: creso_agents::delegation::settle_interrupted_runs(stored.messages),
-            next_message_id: next_id,
-            pending_permission: None,
-            queued_permissions: VecDeque::new(),
-            pending_plan: None,
-            plan_handoff: PlanHandoff::None,
-            attachments: Vec::new(),
-            pending_image_pastes: HashSet::new(),
-            supports_images: None,
-            supports_steering: false,
             prompt_queue: PromptQueue::from_prompts(stored.queue.prompts),
-            pending_steers: Vec::new(),
-            steered_turn: None,
             scheduled_prompts: ScheduledPromptQueue::from_prompts(stored.queue.scheduled),
-            usage_limit_continue: None,
-            send_now: None,
-            text_needs_break: false,
-            turn_started_at: None,
-            last_turn_duration: None,
-            last_error: None,
-            stop_notice: None,
-            ephemeral: false,
-            owner_window_id: None,
-            rewinding: false,
             needs_history_handoff: stored.needs_history_handoff,
-            handoff_files: handoff_files::HandoffFiles::NotCollected,
-            full_auto: false,
-            automatic_prompt: None,
-            run_env: Vec::new(),
             background: BackgroundWork::restored(stored.cancelled_wakeup_secs),
-            autonomous_notice: None,
             opened_at_ms: stored.opened_at_ms,
-            mcp: crate::host::SessionMcp::default(),
-            mcp_changed: false,
-            model_restart: ModelRestart::default(),
             delegation: creso_agents::delegation::SessionDelegation::enabled(
                 stored.delegation.is_on(),
             ),
+            ..ChatInfo::new(stored.id, stored.cwd, stored.provider, stored.title)
+        };
+        Self {
+            previous_remote_session_id,
+            ..Self::with_info(local_id, info, messages.into())
         }
     }
 
@@ -490,16 +391,6 @@ impl AgentSessionState {
         }
     }
 
-    /// Thought/effort values currently active on this chat (keeps reconnect from resetting them).
-    pub fn thought_config_overrides(&self) -> BTreeMap<String, String> {
-        self.config_options
-            .iter()
-            .filter(|opt| opt.is_thought_option())
-            .filter(|opt| !opt.current_value.trim().is_empty())
-            .map(|opt| (opt.id.clone(), opt.current_value.clone()))
-            .collect()
-    }
-
     /// True when the session has no conversation content yet (misclick / abandoned empty tab).
     pub fn is_unused(&self) -> bool {
         self.messages.is_empty()
@@ -525,11 +416,6 @@ impl AgentSessionState {
             && !self.background.keeps_alive(now)
     }
 
-    /// Idle, but the agent still runs background tasks or waits for a wake-up.
-    pub fn has_background_work(&self, now: SystemTime) -> bool {
-        self.run_state == AgentRunState::Idle && self.background.keeps_alive(now)
-    }
-
     /// True when a finished turn can be automatically parked with zero data loss on resume.
     pub fn can_auto_park_after_turn(&self, now: SystemTime) -> bool {
         self.can_park_subprocess(now)
@@ -547,18 +433,7 @@ impl AgentSessionState {
 
     /// True when a user message in this Codex session has a valid checkpoint for rewinding.
     pub fn can_rewind(&self, message: &ChatMessage) -> bool {
-        self.target.is_none()
-            && self.delegation.active == 0
-            && self.delegation.wake.is_none()
-            && !self.is_read_only()
-            && self.provider == ProviderId::Codex
-            && message.role == ChatMessageRole::User
-            && self.remote_session_id.as_deref().is_some_and(|thread| {
-                message
-                    .checkpoint
-                    .as_ref()
-                    .is_some_and(|checkpoint| checkpoint.belongs_to(thread))
-            })
+        !self.is_read_only() && self.info.can_rewind(message)
     }
 
     /// Marks the UI session as dormant after its hub subprocess has been closed.
@@ -582,6 +457,7 @@ impl AgentSessionState {
     ) -> &mut ChatMessage {
         let id = self.next_message_id;
         self.next_message_id = self.next_message_id.saturating_add(1);
+        let provider = (role == ChatMessageRole::Assistant).then_some(self.provider);
         Arc::make_mut(self.messages.push_mut(Arc::new(ChatMessage {
             id,
             role,
@@ -593,16 +469,27 @@ impl AgentSessionState {
             plan: None,
             is_streaming: streaming,
             created_at_secs: Some(unix_millis() / 1000).filter(|secs| *secs > 0),
-            provider: (role == ChatMessageRole::Assistant).then_some(self.provider),
+            provider,
         })))
     }
 
-    pub(crate) fn ensure_streaming_assistant(&mut self) -> Option<&mut ChatMessage> {
-        let needs_new = self
-            .messages
+    /// Whether the last message is a reply that is still being written.
+    pub(crate) fn is_writing(&self) -> bool {
+        self.messages
             .last()
-            .is_none_or(|msg| msg.role != ChatMessageRole::Assistant || !msg.is_streaming);
-        if needs_new {
+            .is_some_and(|last| last.role == ChatMessageRole::Assistant && last.is_streaming)
+    }
+
+    /// What the running turn does, as its message shows.
+    pub fn step(&self) -> Step {
+        Step::of(
+            self.messages.last().map(AsRef::as_ref),
+            self.text_needs_break,
+        )
+    }
+
+    pub(crate) fn ensure_streaming_assistant(&mut self) -> Option<&mut ChatMessage> {
+        if !self.is_writing() {
             self.text_needs_break = false;
             return Some(self.push_message(
                 ChatMessageRole::Assistant,
@@ -623,27 +510,6 @@ impl AgentSessionState {
             .iter()
             .find(|message| message.id == id)
             .map(|message| message.text.as_str())
-    }
-
-    /// How long the running turn takes, or how long the last one took.
-    pub fn turn_duration(&self, now: Instant) -> Option<Duration> {
-        self.turn_started_at
-            .filter(|_| self.run_state.is_busy())
-            .map(|started| now.saturating_duration_since(started))
-            .or(self.last_turn_duration)
-    }
-
-    /// Returns the currently selected model label for display in headers.
-    pub fn active_model_label(&self) -> Option<&str> {
-        let opt = self
-            .config_options
-            .iter()
-            .find(|opt| opt.is_model_option())?;
-        opt.choices
-            .iter()
-            .find(|choice| choice.value == opt.current_value)
-            .map(|choice| choice.label.as_str())
-            .or(Some(opt.current_value.as_str()))
     }
 }
 

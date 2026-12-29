@@ -1,21 +1,17 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use creso_agents::{ConfigOption, ConfigOptionChoice, ProviderId};
 
-use super::{AgentSessionState, DormantChoice};
+use super::{ChatInfo, DormantChoice};
 
-fn dormant() -> AgentSessionState {
-    let mut session = AgentSessionState::new(
-        1,
+fn dormant() -> ChatInfo {
+    ChatInfo::new(
         "chat".into(),
         PathBuf::from("workspace"),
         ProviderId::Codex,
-        None,
-        None,
         "Example".into(),
-    );
-    session.mark_parked();
-    session
+    )
 }
 
 fn effort(current: &str) -> ConfigOption {
@@ -42,7 +38,7 @@ fn model_choice_updates_a_reported_model_option() {
     let mut model = effort("old");
     model.id = "model_id".into();
     model.category = Some("model".into());
-    session.config_options.push(model);
+    Arc::make_mut(&mut session.config_options).push(model);
     assert_eq!(
         session.choose_while_dormant("model", "o3", &[]),
         Some(DormantChoice::Model)
@@ -99,7 +95,7 @@ fn model_change_clears_levels_the_new_model_lacks() {
         value: "max".into(),
         label: "Max".into(),
     }];
-    session.config_options.push(max);
+    Arc::make_mut(&mut session.config_options).push(max);
     session.drop_unoffered_thinking(&[]);
     assert_eq!(session.thought_config_overrides().len(), 1);
 
@@ -124,7 +120,7 @@ fn a_chat_lists_only_the_models_it_knows() {
         value: "qwen3-4b".into(),
         label: String::new(),
     });
-    session.config_options.push(model);
+    Arc::make_mut(&mut session.config_options).push(model);
     for option in ["model", "model_id"] {
         assert!(!session.is_unoffered_model(option, " qwen3-4b "));
         assert!(session.is_unoffered_model(option, "gpt-5"));

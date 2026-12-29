@@ -165,3 +165,41 @@ fn queued_prompts_are_saved_with_the_chat() {
     assert_eq!(texts, ["first", "second"]);
     assert!(stored.queue.resume);
 }
+
+fn claude_account(id: &str) -> AccountProfile {
+    AccountProfile {
+        id: id.to_owned(),
+        provider: ProviderId::Claude,
+        label: String::from("Work"),
+        account_hint: None,
+        config_dir: None,
+        is_default: false,
+        use_api_key: false,
+        ollama: None,
+        custom_server: None,
+    }
+}
+
+#[test]
+fn the_key_choice_survives_a_restart_and_resets_on_another_account() {
+    let work = claude_account("claude-work");
+    let mut session = AgentSessionState::new(
+        1,
+        String::from("chat"),
+        PathBuf::from("/work"),
+        ProviderId::Claude,
+        Some(&work),
+        None,
+        String::from("Chat"),
+    );
+    session.choose_api_key(&work, true);
+
+    let restored = AgentSessionState::from_stored(2, session.to_stored_chat(false), false);
+    assert_eq!(restored.api_key_choice, Some(true));
+    assert!(restored.uses_api_key(&work));
+
+    let personal = claude_account("claude-personal");
+    session.adopt_switched_account(3, &personal, Instant::now());
+    assert_eq!(session.api_key_choice, None);
+    assert!(!session.uses_api_key(&personal));
+}

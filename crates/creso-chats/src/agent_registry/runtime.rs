@@ -118,12 +118,7 @@ impl WorkspaceAgentRuntime {
     /// True if any session runs in a live target of an extension.
     #[must_use]
     pub fn has_live_target(&self) -> bool {
-        self.sessions.iter().any(|session| {
-            session
-                .target
-                .as_ref()
-                .is_some_and(super::targets::Target::is_live)
-        })
+        self.sessions.iter().any(|session| session.lease.is_some())
     }
 
     /// True if any session is waiting for a usage-limit reset to auto-continue.

@@ -149,10 +149,11 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> bool {
         Self::with_session_mut(cwd, local_id, true, cx, |chat| {
-            chat.target
-                .as_mut()
-                .map(|target| target.review = review)
-                .is_some()
+            let has_target = chat.target.is_some();
+            if has_target {
+                chat.target_review = review;
+            }
+            has_target
         })
         .unwrap_or(false)
     }
@@ -165,13 +166,9 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) {
         Self::with_session_mut(cwd, local_id, true, cx, |chat| {
-            if let Some(target) = &mut chat.target
-                && target
-                    .review
-                    .as_ref()
-                    .is_some_and(|shown| Arc::ptr_eq(shown, review))
-            {
-                target.review = None;
+            let shown = chat.target_review.as_ref();
+            if shown.is_some_and(|shown| Arc::ptr_eq(shown, review)) {
+                chat.target_review = None;
             }
         });
     }

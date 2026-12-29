@@ -175,8 +175,8 @@ fn apply_connected(session: &mut AgentSessionState, event: AgentEvent) -> Effect
     session.supports_images = Some(supports_images);
     session.supports_steering = supports_steering;
     session.remote_session_id = Some(remote_session_id);
-    session.models = models;
-    session.config_options = config_options;
+    session.models = models.into();
+    session.config_options = config_options.into();
     session.sync_selected_model_from_options();
     if account_label.is_some() {
         session.account_label = account_label;
@@ -200,10 +200,8 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
         }
         AgentEvent::ThinkingDelta { delta, .. } => {
             mark_text_break(session);
-            session.run_state = AgentRunState::Working;
-            if let Some(message) = session.ensure_streaming_assistant() {
-                message.thinking.push_str(&delta);
-            }
+            begin_writing(session);
+            session.messages.append_thinking(&delta);
             Effect::None
         }
         AgentEvent::ToolCallUpdated { tool_call, .. } => {
@@ -219,7 +217,7 @@ fn reduce_update(session: &mut AgentSessionState, event: AgentEvent) -> Effect {
             Effect::None
         }
         AgentEvent::ConfigOptionsUpdated { options, .. } => {
-            session.config_options = options;
+            session.config_options = options.into();
             session.sync_selected_model_from_options();
             Effect::None
         }
@@ -314,20 +312,33 @@ fn reduce_permission(
 }
 
 fn apply_text_delta(session: &mut AgentSessionState, delta: &str) {
-    session.run_state = AgentRunState::Working;
     let needs_break = session.text_needs_break;
-    if let Some(message) = session.ensure_streaming_assistant() {
-        if needs_break
-            && !message.text.is_empty()
-            && !message.text.ends_with('\n')
-            && !delta.starts_with('\n')
-            && !delta.starts_with(['.', ',', ';', ':', '!', '?', ')'])
-        {
-            message.text.push_str("\n\n");
-        }
-        message.text.push_str(delta);
+    begin_writing(session);
+    let text = session
+        .messages
+        .last()
+        .map_or("", |last| last.text.as_str());
+    if needs_break
+        && !text.is_empty()
+        && !text.ends_with('\n')
+        && !delta.starts_with('\n')
+        && !delta.starts_with(['.', ',', ';', ':', '!', '?', ')'])
+    {
+        session.messages.append_text("\n\n");
     }
+    session.messages.append_text(delta);
     session.text_needs_break = false;
+}
+
+/// Makes sure the agent works on a reply. Touches nothing while it does, so streaming text counts
+/// as nothing but added text.
+fn begin_writing(session: &mut AgentSessionState) {
+    if session.run_state != AgentRunState::Working {
+        session.run_state = AgentRunState::Working;
+    }
+    if !session.is_writing() {
+        session.ensure_streaming_assistant();
+    }
 }
 
 fn mark_text_break(session: &mut AgentSessionState) {
@@ -395,8 +406,9 @@ fn apply_todos(session: &mut AgentSessionState, todos: Vec<PlanTodo>, merge: boo
     } else {
         plan.todos = todos;
     }
+    let todos = plan.todos.clone();
     if let Some(pending) = session.pending_plan.as_mut() {
-        pending.todos.clone_from(&plan.todos);
+        pending.todos = todos;
     }
 }
 

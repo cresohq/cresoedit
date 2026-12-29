@@ -31,7 +31,8 @@ fn session(provider: ProviderId, mode: &str) -> AgentSessionState {
                 label: value.to_owned(),
             })
             .collect(),
-    }];
+    }]
+    .into();
     session
 }
 

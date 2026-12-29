@@ -19,6 +19,7 @@ creso-i18n.workspace = true
 creso-pilot.workspace = true
 creso-remote.workspace = true
 creso-chats.workspace = true
+creso-chats-client.workspace = true
 creso-ui-agents.workspace = true
 creso-ui-shared.workspace = true
 creso-kit.workspace = true

@@ -154,7 +154,7 @@ fn an_accepted_plan_continues_in_the_same_turn() -> TestResult {
     let stage = Stage::new()?;
     let id = stage.working(ProviderId::Cursor, "plan it")?;
     stage.edit(id, |chat| {
-        chat.config_options = vec![option("mode", "mode", "plan", &["plan", "agent"])];
+        chat.config_options = vec![option("mode", "mode", "plan", &["plan", "agent"])].into();
     })?;
     stage.say(plans(id, "plan-1"))?;
     assert_eq!(stage.state(id)?, AgentRunState::WaitingForApproval);

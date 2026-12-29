@@ -363,7 +363,7 @@ fn acp_checklist_updates_remove_only_informational_plans() {
         todos,
     };
     apply(&mut session, checklist(Vec::new()));
-    assert_eq!(session.messages, []);
+    assert_eq!(*session.messages, []);
     apply(
         &mut session,
         checklist(vec![todo("one", "Review", PlanTodoStatus::Pending)]),

@@ -566,8 +566,8 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> Result<(), AgentError> {
         let Some(prompt) = Self::with_session_mut(cwd, local_id, true, cx, |s| {
-            if let Some(t) = &s.target {
-                t.location().ok()?;
+            if let Some(folder) = s.target_folder() {
+                folder.ok()?;
             }
             let mut prompt = s.take_for_steer(prompt_id)?;
             if let Some(t) = &s.target {

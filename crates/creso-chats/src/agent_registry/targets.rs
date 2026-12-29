@@ -2,9 +2,11 @@
 #[cfg(all(test, unix))]
 mod tests;
 use super::AgentRegistry;
+use crate::agent_panel::AgentSessionState;
 use crate::context::{Cx, Executor, ReadCx};
 use crate::words::{ChatError, ChatText};
 use creso_agents::{LocalSessionId, chat_store::TargetBinding};
+use creso_chats_client::target::TargetInfo;
 use creso_extension_api::targets::{CAPABILITY, Contribution, Phase, Prepare, Prepared, Status};
 use creso_extensions::session::{
     CallOptions, RefreshSink, Session, SessionConfig, SessionKey, SessionProgram, SessionRegistry,
@@ -32,23 +34,23 @@ impl std::fmt::Debug for Offer {
     }
 }
 
+/// A target an extension prepared, with the hold that keeps it running.
 pub struct Target {
-    pub binding: TargetBinding,
-    pub status: Status,
-    pub review: Option<Arc<creso_git::client::TargetReview>>,
-    live: Option<Lease>,
+    pub info: TargetInfo,
+    lease: Lease,
 }
 
 impl std::fmt::Debug for Target {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Target")
-            .field("status", &self.status)
+            .field("info", &self.info)
             .finish_non_exhaustive()
     }
 }
 
-struct Lease {
+/// Keeps a target running until it is dropped.
+pub(crate) struct Lease {
     session: Arc<Session>,
     source: Prepared,
     _stop: async_channel::Sender<()>,
@@ -178,79 +180,91 @@ impl Offer {
         };
         Ok((
             Target {
-                binding: TargetBinding {
-                    extension: self.extension,
-                    id: self.target.id,
-                    name: self.target.name,
-                    location,
-                    base,
+                info: TargetInfo {
+                    binding: TargetBinding {
+                        extension: self.extension,
+                        id: self.target.id,
+                        name: self.target.name,
+                        location,
+                        base,
+                    },
+                    state: current.state,
+                    message: current.message,
+                    live: true,
                 },
-                status: current,
-                review: None,
-                live: Some(Lease {
+                lease: Lease {
                     session,
                     source,
                     _stop: stop,
                     stopped,
-                }),
+                },
             },
             updates,
         ))
     }
 }
 
+/// The target of a chat whose extension does not run (it is restored, or was closed).
+pub fn unavailable(binding: TargetBinding) -> TargetInfo {
+    TargetInfo {
+        binding,
+        state: Phase::Ended,
+        message: ChatText::TargetUnavailable.text(),
+        live: false,
+    }
+}
+
 impl Target {
-    pub const fn is_live(&self) -> bool {
-        self.live.is_some()
-    }
-    pub fn unavailable(binding: TargetBinding) -> Self {
-        Self {
-            binding,
-            status: Status::new(Phase::Ended, ChatText::TargetUnavailable.text()),
-            live: None,
-            review: None,
-        }
-    }
-    pub fn path_root(&self) -> &Path {
-        let path = &self.binding.location;
-        creso_ssh::RemotePath::parse(path)
-            .map_or(path.as_path(), |remote| Path::new(remote.client_path()))
-    }
-    /// Returns the working directory of the ready target.
+    /// The working directory of the ready target.
     ///
     /// # Errors
     /// Returns an error if the target is unready or its live session has exited.
     pub fn location(&self) -> Result<&Path, ChatError> {
-        if self.status.state == Phase::Ready
-            && self.live.as_ref().is_some_and(|l| l.session.is_running())
-        {
-            Ok(&self.binding.location)
+        self.lease.folder(&self.info)
+    }
+}
+
+impl Lease {
+    fn folder<'a>(&self, info: &'a TargetInfo) -> Result<&'a Path, ChatError> {
+        if self.session.is_running() {
+            info.location()
         } else {
             Err(ChatError::TargetUnavailable)
         }
     }
-    pub(super) fn map_attachments(
-        &self,
-        cwd: &Path,
-        attachments: &mut [creso_agents::ContextAttachment],
-    ) {
-        for item in attachments {
-            if let Ok(rel) = item.path.strip_prefix(cwd) {
-                item.path = self.path_root().join(rel);
-            }
-        }
+}
+
+impl AgentSessionState {
+    /// The working directory of the chat's target, when it has one, or why it cannot be used.
+    pub fn target_folder(&self) -> Option<Result<&Path, ChatError>> {
+        let info = self.info().target.as_ref()?;
+        Some(
+            self.lease
+                .as_ref()
+                .map_or(Err(ChatError::TargetUnavailable), |lease| {
+                    lease.folder(info)
+                }),
+        )
     }
-    pub fn fetch(
+
+    /// Runs the chat in `target`.
+    pub fn set_target(&mut self, target: Target) {
+        self.target = Some(target.info);
+        self.lease = Some(target.lease);
+    }
+
+    /// Reads what the target changed, off the UI thread. `None` when it does not run.
+    pub fn fetch_target(
         &self,
         cwd: PathBuf,
-        chat: String,
     ) -> Option<
         impl FnOnce() -> Result<creso_git::client::TargetReview, ReviewError> + Send + 'static,
     > {
-        let live = self.live.as_ref()?;
-        let session = live.session.clone();
-        let base = self.binding.base.clone();
-        let source = live.source.clone();
+        let lease = self.lease.as_ref()?;
+        let session = lease.session.clone();
+        let base = self.info().target.as_ref()?.binding.base.clone();
+        let source = lease.source.clone();
+        let chat = self.chat_id.clone();
         Some(move || {
             let current = match status(&session, true) {
                 Ok(value) => value,
@@ -322,13 +336,16 @@ impl AgentRegistry {
     pub fn target_status(cwd: &Path, id: LocalSessionId, next: Status, cx: &mut Cx<'_>) -> bool {
         let active = cx.update_global::<Self, _>(|reg, _| {
             let s = reg.workspaces.get_mut(cwd)?.session_mut(id)?;
-            let t = s.target.as_mut()?;
-            t.live.as_ref()?;
+            s.lease.as_ref()?;
             let stop = next.state != Phase::Ready;
-            if next.state == Phase::Ended {
-                t.live = None;
+            let ended = next.state == Phase::Ended;
+            if ended {
+                s.lease = None;
             }
-            t.status = next;
+            let t = s.target.as_mut()?;
+            t.live = !ended;
+            t.state = next.state;
+            t.message = next.message;
             if stop {
                 s.mark_parked();
                 reg.close_hub_session(id);
@@ -346,7 +363,7 @@ impl AgentRegistry {
             .into_iter()
             .flat_map(|r| r.workspaces.values())
             .flat_map(|rt| &rt.sessions)
-            .filter_map(|s| Some(s.target.as_ref()?.live.as_ref()?.stopped.clone()))
+            .filter_map(|s| Some(s.lease.as_ref()?.stopped.clone()))
             .collect()
     }
 }

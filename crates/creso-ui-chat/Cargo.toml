@@ -27,6 +27,7 @@ creso-remote.workspace = true
 creso-speech.workspace = true
 creso-ssh.workspace = true
 creso-chats.workspace = true
+creso-chats-client.workspace = true
 creso-ui-agents.workspace = true
 creso-ui-git.workspace = true
 creso-ui-pilot.workspace = true

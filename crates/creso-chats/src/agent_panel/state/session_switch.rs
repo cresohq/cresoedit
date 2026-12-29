@@ -55,8 +55,8 @@ impl AgentSessionState {
         self.supports_steering = false;
         self.requeue_pending_steers();
         self.steered_turn = None;
-        self.models.clear();
-        self.config_options.clear();
+        self.models = Arc::default();
+        self.config_options = Arc::default();
         self.clear_permissions();
         self.pending_plan = None;
         self.plan_handoff = PlanHandoff::None;
@@ -89,23 +89,10 @@ impl AgentSessionState {
         true
     }
 
-    /// Only switch between turns, once outstanding requests to the old provider are resolved.
-    pub const fn can_switch_provider(&self) -> bool {
-        !self.ephemeral && self.can_switch_account()
-    }
-
-    /// Only change the account between turns, with nothing pending and no rewind running.
-    pub const fn can_switch_account(&self) -> bool {
-        !self.rewinding
-            && !self.run_state.is_busy()
-            && self.pending_permission.is_none()
-            && self.pending_plan.is_none()
-    }
-
     /// Stamps replies saved before messages remembered their provider with the provider that
     /// wrote them, so a switch does not relabel them with the new provider.
     fn keep_reply_authors(&mut self, provider: ProviderId) {
-        for message in &mut self.messages {
+        for message in self.messages.iter_mut() {
             if message.role == ChatMessageRole::Assistant && message.provider.is_none() {
                 Arc::make_mut(message).provider = Some(provider);
             }

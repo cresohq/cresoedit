@@ -1,5 +1,4 @@
 use super::*;
-use crate::agent_panel::AgentSessionState;
 use crate::testing::TestHost;
 use creso_agents::ProviderId;
 
@@ -37,11 +36,7 @@ done
     for id in 1..=2 {
         let (target, _) = offer.clone().prepare(cwd, "chat", &executor)?;
         assert_eq!(target.location()?, dir.canonicalize()?);
-        assert!(
-            Target::unavailable(target.binding.clone())
-                .location()
-                .is_err()
-        );
+        assert!(unavailable(target.info.binding.clone()).location().is_err());
         let mut state = AgentSessionState::new(
             id,
             "chat".into(),
@@ -51,7 +46,7 @@ done
             None,
             String::new(),
         );
-        state.target = Some(target);
+        state.set_target(target);
         cx.update(|app| {
             app.update_global::<AgentRegistry, _>(|reg, _| {
                 reg.ensure_workspace_mut(cwd, true).sessions.push(state);

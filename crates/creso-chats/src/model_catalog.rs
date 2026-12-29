@@ -151,7 +151,7 @@ impl ModelCatalog {
             .filter(|session| {
                 profiles.is_none_or(|p| !p.is_server_profile(session.profile_id.as_deref()))
             })
-            .map(|session| (session.config_options.as_slice(), session.models.as_slice()));
+            .map(|session| (session.config_options.as_slice(), &session.models[..]));
         let choices = model_choices(std::iter::once((&[][..], models)).chain(sessions));
         ModelMenu {
             choices,

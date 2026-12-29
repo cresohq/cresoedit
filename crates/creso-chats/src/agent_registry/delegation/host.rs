@@ -20,6 +20,7 @@ use creso_core::agent_delegation::AgentDelegationSettings;
 use crate::agent_panel::AgentSessionState;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::model_catalog::ModelCatalog;
+use creso_chats_client::chat::ChatInfo;
 
 /// Delegated runs and their timers; created on the first delegation call.
 #[derive(Debug, Default)]
@@ -327,7 +328,7 @@ impl DelegationSession for AgentSessionState {
     }
 
     fn settle_permission(&mut self, request_id: &str) -> bool {
-        Self::settle_permission(self, request_id)
+        ChatInfo::settle_permission(self, request_id)
     }
 
     fn delegation(&self) -> &SessionDelegation {

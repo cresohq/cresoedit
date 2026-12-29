@@ -91,7 +91,10 @@ fn running_task_blocks_parking_until_it_ends() {
     assert!(!session.can_park_subprocess(SystemTime::now()));
     assert!(!session.can_auto_park_after_turn(SystemTime::now()));
     assert!(session.has_background_work(SystemTime::now()));
-    assert_eq!(session.activity(SystemTime::now()), Activity::Background);
+    assert_eq!(
+        session.activity(&session.step(), SystemTime::now()),
+        Activity::Background
+    );
     // The same state again is no change.
     assert!(matches!(
         apply(&mut session, shell_task(BackgroundTaskState::Running)),
@@ -101,7 +104,10 @@ fn running_task_blocks_parking_until_it_ends() {
     apply(&mut session, shell_task(BackgroundTaskState::Completed));
     assert!(session.can_auto_park_after_turn(SystemTime::now()));
     assert!(!session.has_background_work(SystemTime::now()));
-    assert_eq!(session.activity(SystemTime::now()), Activity::Ready);
+    assert_eq!(
+        session.activity(&session.step(), SystemTime::now()),
+        Activity::Ready
+    );
 }
 
 #[test]
@@ -249,7 +255,10 @@ fn user_cancel_of_a_pending_wakeup_leaves_the_chat_idle_and_parkable() {
     assert!(!session.has_background_work(SystemTime::now()));
     assert!(session.background.wakeup(SystemTime::now()).is_none());
     assert!(session.can_auto_park_after_turn(SystemTime::now()));
-    assert_eq!(session.activity(SystemTime::now()), Activity::Ready);
+    assert_eq!(
+        session.activity(&session.step(), SystemTime::now()),
+        Activity::Ready
+    );
 
     // Parking keeps the note for the agent's next prompt.
     session.mark_parked();

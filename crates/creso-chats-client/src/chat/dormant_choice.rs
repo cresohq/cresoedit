@@ -1,10 +1,12 @@
 //! Model and thinking choices made for a chat without a CLI process (a Remote Companion can pick
 //! them before the chat connects). They apply when it connects: the model as its start model,
-//! the thinking level through [`AgentSessionState::thought_config_overrides`].
+//! the thinking level through [`ChatInfo::thought_config_overrides`].
+
+use std::sync::Arc;
 
 use creso_agents::ConfigOption;
 
-use super::AgentSessionState;
+use super::ChatInfo;
 
 /// What a choice recorded before connecting changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,10 +15,11 @@ pub enum DormantChoice {
     Thinking,
 }
 
-impl AgentSessionState {
+impl ChatInfo {
     /// Whether `option_id = value` picks a model the chat does not list. A chat that was never
     /// connected lists none.
-    pub(crate) fn is_unoffered_model(&self, option_id: &str, value: &str) -> bool {
+    #[must_use]
+    pub fn is_unoffered_model(&self, option_id: &str, value: &str) -> bool {
         let option = self
             .config_options
             .iter()
@@ -41,7 +44,10 @@ impl AgentSessionState {
         }
         let wanted =
             |o: &ConfigOption| o.id == option_id || (option_id == "model" && o.is_model_option());
-        if let Some(option) = self.config_options.iter_mut().find(|o| wanted(o)) {
+        if let Some(option) = Arc::make_mut(&mut self.config_options)
+            .iter_mut()
+            .find(|o| wanted(o))
+        {
             let choice = if option.is_model_option() {
                 DormantChoice::Model
             } else if option.is_thought_option() {
@@ -64,7 +70,7 @@ impl AgentSessionState {
             .find(|o| o.id == option_id && o.is_thought_option())?
             .clone();
         value.clone_into(&mut option.current_value);
-        self.config_options.push(option);
+        Arc::make_mut(&mut self.config_options).push(option);
         Some(DormantChoice::Thinking)
     }
 
@@ -75,8 +81,7 @@ impl AgentSessionState {
         if self.hub_connected || known.is_empty() {
             return;
         }
-        for option in self
-            .config_options
+        for option in Arc::make_mut(&mut self.config_options)
             .iter_mut()
             .filter(|o| o.is_thought_option())
         {

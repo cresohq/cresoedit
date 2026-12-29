@@ -40,7 +40,7 @@ impl AgentPanelView {
         let tooltip = session_tab_tooltip(
             session.provider.display_name(),
             &session.title,
-            activity_label(session.activity(SystemTime::now())),
+            activity_label(session.activity(&session.step(), SystemTime::now())),
             self.state.config.tooltip_title_chars,
         );
         let (bg, border) =

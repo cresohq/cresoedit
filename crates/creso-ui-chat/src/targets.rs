@@ -4,9 +4,10 @@ use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_chats::agent_registry::{
     AgentRegistry, ChatStart,
-    targets::{Offer, ReviewError, Target},
+    targets::{Offer, ReviewError},
 };
 use creso_chats::context::ReadHost as _;
+use creso_chats_client::target::TargetInfo;
 use creso_extension_api::targets::{Phase, Status};
 use creso_kit::component::{
     Sizable,
@@ -105,11 +106,7 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
         return;
     };
     let chat = s.chat_id.clone();
-    let Some(fetch) = s
-        .target
-        .as_ref()
-        .and_then(|t| t.fetch(cwd.clone(), chat.clone()))
-    else {
+    let Some(fetch) = s.fetch_target(cwd.clone()) else {
         return;
     };
     cx.spawn(async move |this, cx| {
@@ -177,7 +174,7 @@ fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &Chat
         return;
     };
     let branch = format!("target/{}", s.chat_id);
-    let Some(review) = s.target.as_ref().and_then(|t| t.review.clone()) else {
+    let Some(review) = s.target_review.clone() else {
         return;
     };
     cx.spawn(async move |this, cx| {
@@ -223,7 +220,7 @@ enum Action {
 }
 
 impl AgentPanelView {
-    pub(super) fn target_bar(&self, s: &AgentSessionState, t: &Target) -> Div {
+    pub(super) fn target_bar(&self, s: &AgentSessionState, t: &TargetInfo) -> Div {
         let id = s.local_id;
         let mut row = div()
             .flex()
@@ -231,11 +228,8 @@ impl AgentPanelView {
             .gap_1()
             .items_center()
             .text_xs()
-            .child(format!(
-                "{} · {:?} {}",
-                t.binding.name, t.status.state, t.status.message
-            ));
-        if t.location().is_ok() {
+            .child(format!("{} · {:?} {}", t.binding.name, t.state, t.message));
+        if s.target_folder().is_some_and(|folder| folder.is_ok()) {
             row = row.child(
                 Button::new("review-target")
                     .xsmall()
@@ -259,7 +253,7 @@ impl AgentPanelView {
                 );
             }
         }
-        if t.status.state != Phase::Ended {
+        if t.state != Phase::Ended {
             row = row.child(
                 Button::new("end-target")
                     .xsmall()
@@ -275,7 +269,7 @@ impl AgentPanelView {
                     })),
             );
         }
-        if t.review.is_some() {
+        if s.target_review.is_some() {
             for (label, action) in [
                 (tr!("agents.targets.apply_to_working_tree"), Action::Apply),
                 (tr!("agents.targets.create_branch"), Action::Branch),

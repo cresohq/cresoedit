@@ -368,7 +368,7 @@ fn hash_session_remote_state(
     }
     session.models.len().hash(hasher);
     session.config_options.len().hash(hasher);
-    for opt in &session.config_options {
+    for opt in session.config_options.iter() {
         opt.id.hash(hasher);
         opt.current_value.hash(hasher);
     }
@@ -519,7 +519,7 @@ fn session_to_chat_detail(
     ChatDetailDto {
         summary,
         messages: st.messages.clone(),
-        models: st.models.clone(),
+        models: st.models.to_vec(),
         config_options: with_permission_option(
             st.provider,
             &st.config_options,

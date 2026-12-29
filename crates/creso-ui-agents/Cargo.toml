@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 creso-agents.workspace = true
 creso-chats.workspace = true
+creso-chats-client.workspace = true
 creso-core.workspace = true
 creso-history.workspace = true
 creso-i18n.workspace = true

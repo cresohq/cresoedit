@@ -6,9 +6,9 @@
 
 use creso_agents::{AgentRunState, PermissionRequest};
 
-use super::AgentSessionState;
+use super::ChatInfo;
 
-impl AgentSessionState {
+impl ChatInfo {
     /// Shows `request`, or puts it behind the prompt already shown. A request the agent sends
     /// again under the same ID replaces the earlier copy.
     pub fn ask_permission(&mut self, request: PermissionRequest) {
@@ -83,7 +83,7 @@ mod tests {
 
     use creso_agents::{AgentRunState, PermissionRequest, ProviderId};
 
-    use super::AgentSessionState;
+    use super::ChatInfo;
 
     fn request(id: &str) -> PermissionRequest {
         PermissionRequest {
@@ -99,7 +99,7 @@ mod tests {
         }
     }
 
-    fn shown(session: &AgentSessionState) -> Option<&str> {
+    fn shown(session: &ChatInfo) -> Option<&str> {
         session
             .pending_permission
             .as_ref()
@@ -108,13 +108,10 @@ mod tests {
 
     #[test]
     fn requests_wait_in_order_and_answers_show_the_next() {
-        let mut session = AgentSessionState::new(
-            1,
+        let mut session = ChatInfo::new(
             "chat".into(),
             PathBuf::from("/w"),
             ProviderId::Claude,
-            None,
-            None,
             "Chat".into(),
         );
         session.ask_permission(request("a"));

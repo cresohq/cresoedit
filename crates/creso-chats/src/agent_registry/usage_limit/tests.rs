@@ -67,7 +67,7 @@ fn arms_from_snapshot_or_text_and_queues_plain_continue_ahead_of_queued_prompts(
         Some((expected_send, ResetTimeSource::UsageSnapshot))
     );
     assert_eq!(
-        session.activity(SystemTime::now()),
+        session.activity(&session.step(), SystemTime::now()),
         Activity::WaitingForLimit
     );
 

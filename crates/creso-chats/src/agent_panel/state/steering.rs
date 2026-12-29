@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use creso_agents::{
-    AgentRunState, ChatMessage, ChatMessageRole, QueuedPrompt, SteerOutcome, ToolCallInfo,
-};
+use creso_agents::{ChatMessage, ChatMessageRole, QueuedPrompt, SteerOutcome, ToolCallInfo};
 
 use super::AgentSessionState;
 
@@ -19,35 +17,6 @@ pub struct SteeredTurn {
 }
 
 impl AgentSessionState {
-    /// Whether queued messages can be steered into the running turn (the Steer button shows).
-    pub const fn offers_steering(&self) -> bool {
-        self.supports_steering
-            && self.hub_connected
-            && matches!(
-                self.run_state,
-                AgentRunState::Working | AgentRunState::WaitingForApproval
-            )
-    }
-
-    /// Whether a steer can go out now: not while a permission answer or "Send now" is pending.
-    pub fn can_steer(&self) -> bool {
-        self.offers_steering()
-            && self.run_state == AgentRunState::Working
-            && self.send_now.is_none()
-            && !self.rewinding
-            && !self.needs_history_handoff
-    }
-
-    /// Takes a queued prompt out of the queue to steer it into the running turn.
-    pub fn take_for_steer(&mut self, id: u64) -> Option<QueuedPrompt> {
-        if !self.can_steer() {
-            return None;
-        }
-        let prompt = self.prompt_queue.remove(id)?;
-        self.pending_steers.push(prompt.clone());
-        Some(prompt)
-    }
-
     /// Applies the agent's answer to a steer. Returns `true` when the prompt went back to the
     /// head of the queue, to be sent as the next prompt.
     pub fn finish_steer(&mut self, prompt_id: u64, outcome: SteerOutcome) -> bool {
@@ -73,7 +42,7 @@ impl AgentSessionState {
 
     /// Puts steers that will get no answer (the CLI exited or was parked) back into the queue.
     pub fn requeue_pending_steers(&mut self) {
-        for prompt in self.pending_steers.drain(..).rev() {
+        for prompt in std::mem::take(&mut self.pending_steers).into_iter().rev() {
             self.prompt_queue.requeue_front(prompt);
         }
     }

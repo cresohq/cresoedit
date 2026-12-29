@@ -286,7 +286,8 @@ impl AgentRegistry {
         let local_id = Self::find_local_id_by_chat_id(cwd, chat_id, cx)
             .ok_or(QueuedPromptEditError::Missing)?;
         Self::with_session_mut(cwd, local_id, true, cx, |session| {
-            apply_queued_edit(&mut session.prompt_queue, session.send_now, prompt_id, edit)
+            let send_now = session.send_now;
+            apply_queued_edit(&mut session.prompt_queue, send_now, prompt_id, edit)
         })
         .unwrap_or(Err(QueuedPromptEditError::Missing))
     }

@@ -6,6 +6,7 @@
 
 use crate::words::ChatError;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::context::{Cx, ReadCx};
 use creso_agents::creso_mcp::delegation::DelegationNote;
@@ -132,7 +133,9 @@ impl AgentRegistry {
                 state.prompt_queue.enqueue(prompt.to_owned(), Vec::new());
             }
             state.turn_started_at = Some(now);
-            state.target = target;
+            if let Some(target) = target {
+                state.set_target(target);
+            }
             state.set_mcp(mcp);
             runtime.sessions.push(state);
             reg.session_index.insert(local_id, canonical_cwd.clone());
@@ -187,8 +190,8 @@ impl AgentRegistry {
         if s.hub_connected || !profiles.is_provider_enabled(s.provider) {
             return None;
         }
-        let (session_cwd, restore_cwd) = match &s.target {
-            Some(t) => (t.location().ok()?.to_path_buf(), None),
+        let (session_cwd, restore_cwd) = match s.target_folder() {
+            Some(folder) => (folder.ok()?.to_path_buf(), None),
             None => (
                 s.cwd.clone(),
                 cx.restore_cwd(canonical_cwd, &s.cwd, &s.title),
@@ -341,9 +344,7 @@ impl AgentRegistry {
                 .workspaces
                 .get_mut(&canonical_cwd)
                 .and_then(|rt| rt.session_mut(local_id))?;
-            if let Some(t) = &s.target
-                && let Err(error) = t.location()
-            {
+            if let Some(Err(error)) = s.target_folder() {
                 s.last_error = Some(error);
                 return None;
             }
@@ -488,7 +489,9 @@ impl AgentRegistry {
                 if has_mode {
                     if let Some(rt) = reg.workspaces.get_mut(&canonical_cwd)
                         && let Some(s) = rt.session_mut(local_id)
-                        && let Some(opt) = s.config_options.iter_mut().find(|opt| opt.id == "mode")
+                        && let Some(opt) = Arc::make_mut(&mut s.config_options)
+                            .iter_mut()
+                            .find(|opt| opt.id == "mode")
                     {
                         opt.current_value = String::from("agent");
                     }
@@ -565,7 +568,10 @@ impl AgentRegistry {
                     provider = Some(s.provider);
                     profile_id.clone_from(&s.profile_id);
                     session_cwd.clone_from(&s.cwd);
-                    if let Some(opt) = s.config_options.iter_mut().find(|opt| opt.id == option_id) {
+                    if let Some(opt) = Arc::make_mut(&mut s.config_options)
+                        .iter_mut()
+                        .find(|opt| opt.id == option_id)
+                    {
                         opt.current_value.clone_from(&value);
                         is_model = opt.is_model_option();
                         is_thought = opt.is_thought_option();

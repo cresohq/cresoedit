@@ -1,9 +1,10 @@
+use std::error::Error;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use creso_agents::{API_KEY_ACCOUNT_LABEL, AccountProfile, ProviderId};
+use creso_agents::{API_KEY_ACCOUNT_LABEL, AccountProfile, AgentRunState, ProviderId};
 
-use crate::agent_panel::AgentSessionState;
+use super::{ChatInfo, InfoChange};
 
 fn profile(provider: ProviderId, use_api_key: bool) -> AccountProfile {
     AccountProfile {
@@ -19,16 +20,18 @@ fn profile(provider: ProviderId, use_api_key: bool) -> AccountProfile {
     }
 }
 
-fn chat(profile: &AccountProfile) -> AgentSessionState {
-    AgentSessionState::new(
-        1,
-        String::from("chat"),
-        PathBuf::from("/work"),
-        profile.provider,
-        Some(profile),
-        None,
-        String::from("Chat"),
-    )
+fn chat(profile: &AccountProfile) -> ChatInfo {
+    ChatInfo {
+        profile_id: Some(profile.id.clone()),
+        profile_label: profile.label.clone(),
+        account_label: profile.account_hint.clone(),
+        ..ChatInfo::new(
+            String::from("chat"),
+            PathBuf::from("/work"),
+            profile.provider,
+            String::from("Chat"),
+        )
+    }
 }
 
 #[test]
@@ -84,18 +87,21 @@ fn providers_without_keys_ignore_the_choice() {
 }
 
 #[test]
-fn the_choice_survives_a_restart_and_resets_on_another_account() {
-    let work = profile(ProviderId::Claude, false);
-    let mut session = chat(&work);
-    session.choose_api_key(&work, true);
+fn a_change_of_every_part_reaches_the_copy() -> Result<(), Box<dyn Error>> {
+    let old = chat(&profile(ProviderId::Claude, false));
+    let mut new = chat(&profile(ProviderId::Codex, true));
+    new.title = String::from("Renamed");
+    new.run_state = AgentRunState::Working;
+    new.turn_started_at = Some(Instant::now());
+    new.prompt_queue.enqueue(String::from("Next"), Vec::new());
 
-    let restored = AgentSessionState::from_stored(2, session.to_stored_chat(false), false);
-    assert_eq!(restored.api_key_choice, Some(true));
-    assert!(restored.uses_api_key(&work));
-
-    let mut personal = profile(ProviderId::Claude, false);
-    personal.id = String::from("claude-personal");
-    session.adopt_switched_account(3, &personal, Instant::now());
-    assert_eq!(session.api_key_choice, None);
-    assert!(!session.uses_api_key(&personal));
+    let changes = new.changes_since(&old);
+    assert!(changes.contains(&InfoChange::Title(String::from("Renamed"))));
+    let sent = serde_json::to_string(&changes)?;
+    let mut copy = old;
+    for change in serde_json::from_str::<Vec<InfoChange>>(&sent)? {
+        copy.apply(change);
+    }
+    assert_eq!(copy.changes_since(&new).len(), 0, "{copy:?}");
+    Ok(())
 }

@@ -1550,6 +1550,7 @@ name = "creso-chats-client"
 version = "4.6.0"
 dependencies = [
  "creso-agents",
+ "creso-extension-api",
  "creso-ssh",
  "serde",
  "serde_json",
@@ -2427,6 +2428,7 @@ dependencies = [
  "async-signal",
  "creso-agents",
  "creso-chats",
+ "creso-chats-client",
  "creso-core",
  "creso-extension-api",
  "creso-extensions",
@@ -2481,6 +2483,7 @@ version = "4.6.0"
 dependencies = [
  "creso-agents",
  "creso-chats",
+ "creso-chats-client",
  "creso-core",
  "creso-history",
  "creso-i18n",
@@ -2499,6 +2502,7 @@ dependencies = [
  "async-channel",
  "creso-agents",
  "creso-chats",
+ "creso-chats-client",
  "creso-core",
  "creso-extension-api",
  "creso-git",
@@ -2562,6 +2566,7 @@ dependencies = [
  "async-channel",
  "creso-agents",
  "creso-chats",
+ "creso-chats-client",
  "creso-core",
  "creso-git",
  "creso-github",

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use creso_agents::{ProviderId, ToolCallStatus};
+use creso_agents::{AgentRunState, ProviderId, ToolCallStatus};
 
 use super::*;
 
