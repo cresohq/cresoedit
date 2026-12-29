@@ -2406,6 +2406,7 @@ dependencies = [
  "creso-ssh",
  "creso-terminal",
  "creso-ui-agents",
+ "creso-ui-chat",
  "creso-ui-extensions",
  "creso-ui-git",
  "creso-ui-pilot",
@@ -2455,6 +2456,37 @@ dependencies = [
  "jiff",
  "serde_json",
  "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "creso-ui-chat"
+version = "4.6.0"
+dependencies = [
+ "async-channel",
+ "creso-agents",
+ "creso-core",
+ "creso-extension-api",
+ "creso-git",
+ "creso-i18n",
+ "creso-kit",
+ "creso-live",
+ "creso-media",
+ "creso-projects",
+ "creso-remote",
+ "creso-speech",
+ "creso-ssh",
+ "creso-ui-agents",
+ "creso-ui-git",
+ "creso-ui-pilot",
+ "creso-ui-shared",
+ "creso-ui-terminal",
+ "dirs 6.0.0",
+ "futures-util",
+ "jiff",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tracing",
 ]
 
@@ -2522,8 +2554,12 @@ dependencies = [
  "creso-i18n",
  "creso-kit",
  "creso-projects",
+ "creso-ssh",
  "jiff",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

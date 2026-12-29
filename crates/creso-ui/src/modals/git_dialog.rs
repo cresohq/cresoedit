@@ -513,7 +513,9 @@ impl CresoWorkspace {
         };
         let details = dialog.error_details_text();
         self.dismiss_modal(window, cx);
-        self.attach_text_to_new_agent_chat("git-error", &details, window, cx);
+        self.with_chat(cx, |chat, cx| {
+            chat.attach_text_to_new_agent_chat("git-error", &details, window, cx);
+        });
     }
 
     fn handle_git_dialog_action(

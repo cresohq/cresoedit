@@ -225,7 +225,7 @@ fn run_action(
         }
         GoodToKnowAction::AskAgent => {
             if !ws.config.agent_dock_visible {
-                ws.toggle_agent_dock(window, cx);
+                ws.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
             }
         }
         GoodToKnowAction::EnableRemoteCompanion => {

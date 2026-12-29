@@ -9,7 +9,6 @@ mod application;
 mod chat_tips;
 pub(crate) use chat_tips::set_chat_tips;
 mod controls;
-pub(crate) use controls::setting_row_layout;
 mod custom_servers;
 mod delegation;
 mod editor;
@@ -42,7 +41,6 @@ mod profiles;
 mod remote;
 mod remote_projects;
 mod routines;
-pub(crate) mod section;
 mod sidebar;
 mod skills;
 mod speech;
@@ -59,6 +57,7 @@ use creso_kit::{
     prelude::FluentBuilder as _, px, relative, rems,
 };
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
+pub(crate) use creso_ui_shared::settings_section as section;
 pub(crate) use mcp_servers::McpServerSettings;
 pub(crate) use remote::{
     RemoteFirewallState, refresh_remote_firewall, remote_firewall_section_visible,
@@ -67,6 +66,7 @@ pub(crate) use remote_projects::SavedProjectFolders;
 use remote_projects::{refresh_saved_project_folders, saved_projects_section_visible};
 use section::settings_query_matches;
 pub(crate) use skills::SkillSettings;
+pub(crate) use speech::{live_voice_row, read_aloud_row};
 
 use crate::workspace::CresoWorkspace;
 
@@ -106,9 +106,7 @@ pub(crate) struct SettingsModalState {
     pub(crate) speech_vocabulary_input: Entity<InputState>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
-    pub(crate) account_code_form: Option<crate::agent_panel::AccountCodeForm>,
-    /// Settings → Providers API key form, created on expanding Claude Code.
-    pub(crate) api_key_form: Option<crate::agent_panel::ApiKeyForm>,
+    pub(crate) providers: creso_ui_chat::ProviderSettings,
     /// Settings → Providers Ollama host field and model status, created when that page opens.
     pub(crate) ollama_form: Option<ollama::OllamaForm>,
     /// Settings → Providers custom servers: their status and the editor.
@@ -118,7 +116,6 @@ pub(crate) struct SettingsModalState {
     pub(crate) mcp_servers: McpServerSettings,
     /// Created only while editing a custom delegation role.
     pub(crate) role_editor: Option<delegation::RoleEditor>,
-    pub(crate) expanded_providers: std::collections::HashSet<creso_agents::ProviderId>,
     pub(crate) shortcut_lookup: ShortcutLookup,
     pub(crate) search_scope: Option<SettingsCategory>,
     pub(crate) show_icon_choices: bool,
@@ -229,14 +226,16 @@ fn prepare_search(
     if saved_projects_section_visible(&query) {
         refresh_saved_project_folders(ws, false, cx);
     }
-    if crate::agent_panel::agent_provider_cards_visible(&query) {
+    if creso_ui_chat::agent_provider_cards_visible(&query) {
         crate::agent_registry::SharedCliState::ensure_all_detected(cx);
     }
-    if crate::agent_panel::codex_accounts_visible(&query) {
+    if creso_ui_chat::codex_accounts_visible(&query) {
         creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
     }
-    if crate::agent_panel::claude_settings_visible(&query) {
-        crate::agent_panel::open_api_key_settings(ws, window, cx);
+    if creso_ui_chat::claude_settings_visible(&query) {
+        ws.with_chat(cx, |chat, cx| {
+            creso_ui_chat::open_api_key_settings(chat, window, cx);
+        });
     }
     if ollama::section_visible(&query) {
         ollama::open_settings_page(ws, window, cx);
@@ -421,7 +420,18 @@ impl CresoWorkspace {
             SettingsCategory::Environments => {
                 environments::render_settings_environments(self, settings, query, cx)
             }
-            SettingsCategory::Providers => self.render_settings_providers(query, cx),
+            SettingsCategory::Providers => {
+                let cx_chat = self.chat_render_cx(cx);
+                section::settings_page([
+                    self.chat().render_settings_providers(
+                        query,
+                        |label| self.render_codex_network_setting_row(label, cx),
+                        &cx_chat,
+                    ),
+                    render_ollama_section(self, query, cx),
+                    render_custom_servers_section(self, query, cx),
+                ])
+            }
             SettingsCategory::Terminal => terminal::render_settings_terminal(self, query, cx),
             SettingsCategory::Git => git::render_settings_git(self, query, cx),
             SettingsCategory::Agents => section::settings_page([

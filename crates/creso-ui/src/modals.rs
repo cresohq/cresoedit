@@ -13,9 +13,8 @@ use creso_kit::component::button::{Button, ButtonVariants as _};
 use creso_kit::component::input::{Input, InputState};
 use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use creso_kit::{
-    AnyElement, App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, ScrollHandle, Stateful, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, px, rgba,
+    AnyElement, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, div, px,
 };
 
 use crate::actions::MODAL_LIST_CONTEXT;
@@ -24,13 +23,13 @@ use crate::settings_modal::SettingsModalState;
 use crate::workspace::CresoWorkspace;
 
 mod branches;
-mod confirm_dialog;
 pub(crate) mod git_dialog;
 mod quick_open;
 pub(crate) mod shell;
 
 pub(crate) use branches::{BranchCreation, BranchPickerMode};
-pub(crate) use confirm_dialog::ConfirmDialog;
+pub(crate) use creso_ui_shared::confirm_dialog::ConfirmDialog;
+pub(crate) use creso_ui_shared::view_helpers::modal_backdrop;
 pub(crate) use git_dialog::GitDialogState;
 pub(crate) use quick_open::{QUICK_OPEN_LIMIT, QuickOpenItem, quick_open_row};
 pub(crate) use shell::{modal_card, name_prompt_card};
@@ -133,31 +132,6 @@ pub(crate) enum ActiveModal {
         scroll: ScrollHandle,
         focus_handle: FocusHandle,
     },
-}
-
-/// Builds the canonical full-window modal backdrop shared by every floating overlay in CresoEdit.
-///
-/// Guarantees `.occlude()`, vertical/horizontal centering, plus scroll-wheel and mouse-down
-/// propagation blocking so hovering or scrolling anywhere inside an overlay can never bleed
-/// through to background editors or sidebars. Window buttons the app draws itself stay above it
-/// ([`crate::window_chrome::buttons_above_modal`]).
-pub(crate) fn modal_backdrop(
-    id: impl Into<ElementId>,
-    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .occlude()
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(rgba(0x0000_0088))
-        .on_scroll(|_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-        .on_click(on_dismiss)
 }
 
 impl CresoWorkspace {
@@ -300,7 +274,9 @@ impl CresoWorkspace {
                         .label(tr!("common.rename"))
                         .disabled(!can_submit)
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.submit_rename_agent_chat(window, cx);
+                            this.with_chat(cx, |chat, cx| {
+                                chat.submit_rename_agent_chat(window, cx);
+                            });
                         })),
                 ),
         )

@@ -19,6 +19,7 @@ announcement start with these bullets.
 - **Suggestions for everything in `cresocli`:** `/` also lists the agent's own commands and skills, commands suggest their values, and `@` suggests project files. `Enter` only runs what you typed or highlighted; a mistyped command shows similar ones.
 - **Reasoning effort per delegation agent:** under **Settings → AI → Delegation**, choose an effort next to each agent's model, for example low for searches and high for reviews. You can add the same account and model twice with different efforts; the subagent card names the effort.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
+- **Reading replies aloud in the first-run setup:** a new optional step after dictation turns on the speaker button on replies and downloads its voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
 ### Changes
 

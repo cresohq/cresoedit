@@ -5,9 +5,9 @@ use creso_agents::{
     AgentEvent, ApprovalMode, PermissionOption, PermissionOptionKind, PermissionRequest, ProviderId,
 };
 
-use crate::agent_panel::AgentSessionState;
 use crate::extension_mcp::SessionMcp;
 use creso_ui_agents::agent_panel::events::{Effect, reduce_agent_event};
+use creso_ui_agents::agent_panel::state::AgentSessionState;
 
 #[test]
 fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {

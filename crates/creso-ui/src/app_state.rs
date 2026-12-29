@@ -232,12 +232,12 @@ impl AfterLaunch {
 fn init_app_services(cx: &mut App) {
     LanguageAddons::init(cx);
     UnsavedBackups::init(cx);
-    crate::speech_models::SpeechModels::init(cx);
-    crate::speech_models::SpeechModels::remove_retired_voices(cx);
+    creso_ui_chat::speech_models::SpeechModels::init(cx);
+    creso_ui_chat::speech_models::SpeechModels::remove_retired_voices(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
     crate::agent_registry::SharedCliState::init(cx);
-    crate::agent_panel::CliUpdateLater::init(cx);
+    creso_ui_chat::CliUpdateLater::init(cx);
     crate::agent_registry::host::install(cx);
     crate::pilot::automation::install(cx);
     crate::agent_registry::AgentRegistry::init(&initial_remote_config.pinned_projects, cx);

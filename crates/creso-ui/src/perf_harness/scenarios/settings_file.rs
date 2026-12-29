@@ -92,7 +92,7 @@ fn open_config_from_settings_leaves_creso_pilot(cx: &TestAppContext) {
 
     // ⌘I returns to Creso Pilot.
     harness.update_workspace(cx, |workspace, window, cx| {
-        workspace.toggle_agent_fullscreen(window, cx);
+        workspace.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
     });
     let pilot = harness.read_workspace(cx, |workspace, cx| {
         (

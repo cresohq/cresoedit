@@ -13,10 +13,11 @@ use creso_kit::{
 };
 
 use crate::actions::{KeyStyle, shortcut_text};
-use crate::agent_panel::{CliTaskProgress, provider_icon};
 use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
+use creso_ui_agents::agent_panel::state::CliTaskProgress;
+use creso_ui_chat::provider_icon;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
 /// The keys are [`shortcut_text`] templates, so they reflect the chosen style and overrides.
@@ -113,8 +114,8 @@ pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWork
         return;
     }
     state.agents_initialized = true;
-    let keep = ws.agent_state(cx).profiles.default_provider;
-    ws.select_only_agent_provider(keep, cx);
+    let keep = ws.chat().agent_state(cx).profiles.default_provider;
+    ws.with_chat(cx, |chat, cx| chat.select_only_agent_provider(keep, cx));
 }
 
 /// Renders the interactive Agents step: provider picker + CLI install actions + built-in MCP
@@ -126,7 +127,7 @@ pub(super) fn render_step(
     cx: &Context<'_, CresoWorkspace>,
 ) -> Div {
     let theme = cx.theme();
-    let profiles = &ws.agent_state(cx).profiles;
+    let profiles = &ws.chat().agent_state(cx).profiles;
     let cli = cx.try_global::<SharedCliState>();
 
     let mut list = div()
@@ -276,7 +277,7 @@ fn render_provider_row(
         .hover(|s| s.bg(cx.theme().secondary.opacity(0.7)))
         .cursor_pointer()
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.toggle_onboarding_agent(provider, cx);
+            this.with_chat(cx, |chat, cx| chat.toggle_onboarding_agent(provider, cx));
         }))
         .child(
             div()
@@ -301,7 +302,9 @@ fn render_provider_row(
                                     })
                                     .disabled(installing)
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.install_agent_cli(provider, window, cx);
+                                        this.with_chat(cx, |chat, cx| {
+                                            chat.install_agent_cli(provider, window, cx);
+                                        });
                                     })),
                             ),
                     )
@@ -483,7 +486,7 @@ mod tests {
 
     use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
     use crate::actions::SHORTCUT_SPECS;
-    use crate::agent_panel::CliTaskProgress;
+    use creso_ui_agents::agent_panel::state::CliTaskProgress;
 
     #[test]
     fn shortcut_list_covers_core_actions() {

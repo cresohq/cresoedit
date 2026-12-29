@@ -64,25 +64,25 @@ impl CresoWorkspace {
             .on_action(cx.listener(Self::on_toggle_sidebar))
             .on_action(cx.listener(Self::on_toggle_sidebar_position))
             .on_action(cx.listener(|this, _: &ToggleAgentDock, window, cx| {
-                this.toggle_agent_dock(window, cx);
+                this.with_chat(cx, |chat, cx| chat.toggle_agent_dock(window, cx));
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentFullscreen, window, cx| {
-                this.toggle_agent_fullscreen(window, cx);
+                this.with_chat(cx, |chat, cx| chat.toggle_agent_fullscreen(window, cx));
             }))
             .on_action(cx.listener(|this, _: &OpenCresoPilot, window, cx| {
-                super::pull_requests::toggle_pilot_view(this, window, cx);
+                this.with_chat(cx, |chat, cx| chat.toggle_pilot_view(window, cx));
             }))
             .on_action(cx.listener(|this, _: &RenameAgentChat, window, cx| {
-                this.begin_rename_agent_chat(window, cx);
+                this.with_chat(cx, |chat, cx| chat.begin_rename_agent_chat(window, cx));
             }))
             .on_action(cx.listener(|this, _: &ArchiveAgentChat, _, cx| {
-                this.archive_context_menu_agent_chat(cx);
+                this.with_chat(cx, creso_ui_chat::Chat::archive_context_menu_agent_chat);
             }))
             .on_action(cx.listener(|this, _: &ToggleAgentChatMark, _, cx| {
-                this.toggle_context_menu_agent_chat_mark(cx);
+                this.with_chat(cx, |chat, cx| chat.toggle_context_menu_agent_chat_mark(cx));
             }))
             .on_action(cx.listener(|this, _: &AttachSelectionToAgent, window, cx| {
-                this.attach_active_editor_context_to_agent(window, cx);
+                this.with_chat(cx, |chat, cx| chat.attach_active_editor_context_to_agent(window, cx));
             }))
             .on_action(cx.listener(Self::on_toggle_terminal))
             .on_action(cx.listener(crate::tasks::on_run_task))

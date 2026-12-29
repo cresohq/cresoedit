@@ -99,7 +99,7 @@ pub(crate) fn open_settings_page(
     {
         return;
     }
-    let host = ws.agent_state(cx).profiles.ollama.host.clone();
+    let host = ws.chat().agent_state(cx).profiles.ollama.host.clone();
     let host_input = cx.new(|cx| {
         InputState::new(window, cx)
             .placeholder(DEFAULT_OLLAMA_HOST)
@@ -128,7 +128,7 @@ pub(crate) fn render_section(
 ) -> Option<Div> {
     let mut section =
         SettingsSection::new(tr_key!("settings.ollama.local_models"), query, KEYWORDS);
-    let settings = &ws.agent_state(cx).profiles.ollama;
+    let settings = &ws.chat().agent_state(cx).profiles.ollama;
     let enabled = settings.enabled;
     section.row(
         tr_key!("settings.ollama.ollama"),
@@ -207,10 +207,13 @@ fn ollama_form(ws: &CresoWorkspace) -> Option<&OllamaForm> {
 }
 
 fn set_enabled(ws: &mut CresoWorkspace, enabled: bool, cx: &mut Context<'_, CresoWorkspace>) {
-    if !ws.update_agent_state(cx, |agents| agents.profiles.set_ollama_enabled(enabled)) {
+    if !ws
+        .chat()
+        .update_agent_state(cx, |agents| agents.profiles.set_ollama_enabled(enabled))
+    {
         return;
     }
-    ws.persist_agent_profiles_async(cx);
+    ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
     refresh_models(ws, cx);
     cx.notify();
 }
@@ -220,8 +223,11 @@ fn apply_host(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
         return;
     };
     let host = form.host_input.read(cx).value().to_string();
-    if ws.update_agent_state(cx, |agents| agents.profiles.set_ollama_host(&host)) {
-        ws.persist_agent_profiles_async(cx);
+    if ws
+        .chat()
+        .update_agent_state(cx, |agents| agents.profiles.set_ollama_host(&host))
+    {
+        ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
     }
     refresh_models(ws, cx);
     cx.notify();
@@ -229,7 +235,7 @@ fn apply_host(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
 
 /// Lists the installed models off the UI thread while the setting is on; idle otherwise.
 fn refresh_models(ws: &mut CresoWorkspace, cx: &Context<'_, CresoWorkspace>) {
-    let settings = &ws.agent_state(cx).profiles.ollama;
+    let settings = &ws.chat().agent_state(cx).profiles.ollama;
     let host = settings.enabled.then(|| normalize_host(&settings.host));
     let Some(form) = ws.modal.settings_mut().and_then(|s| s.ollama_form.as_mut()) else {
         return;

@@ -13,8 +13,8 @@ use creso_kit::component::input::EditorState;
 use creso_kit::{App, AppContext, Context, Entity, Subscription, WeakEntity, Window};
 
 use super::{CresoWorkspace, StatusNotice};
-use crate::agent_panel::AgentStatusBadge;
 use crate::window_frame::WindowFrame;
+use creso_ui_chat::AgentStatusBadge;
 use model::StatusBarModel;
 pub(crate) use progress::ProgressLine;
 

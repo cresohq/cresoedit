@@ -285,7 +285,7 @@ impl CresoWorkspace {
             cx.notify();
             return;
         };
-        let Some(provider) = self.resolve_commit_message_provider(cx) else {
+        let Some(provider) = self.chat().resolve_commit_message_provider(cx) else {
             self.set_error(tr!(
                 "git.git_profiles.no_agent_available_for_commit_messages"
             ));
@@ -332,7 +332,9 @@ impl CresoWorkspace {
                         title: tr!("git.git_profiles.commit_message"),
                         prompt,
                     };
-                    match ws.spawn_ephemeral_agent_session(request, cx) {
+                    match ws.with_chat(cx, |chat, cx| {
+                        chat.spawn_ephemeral_agent_session(request, cx)
+                    }) {
                         Ok(local_id) => {
                             ws.git.ai_commit_gen = AiCommitGenState::Running(local_id);
                             ws.set_info(tr!(

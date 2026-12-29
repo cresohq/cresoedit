@@ -15,6 +15,7 @@ use creso_kit::{
 };
 
 use crate::workspace::CresoWorkspace;
+use creso_ui_shared::text::truncate_summary;
 
 /// Skip running `git blame` on unusually large tracked files.
 const MAX_BLAME_FILE_BYTES: usize = creso_core::MAX_GUTTER_DIFF_BYTES;
@@ -123,26 +124,6 @@ pub(crate) fn format_relative_time(timestamp_secs: i64, now_secs: i64) -> String
     }
     let years = delta / SECONDS_PER_YEAR;
     tr_n!("git.git_blame.years_ago", years)
-}
-
-/// Truncates `summary` to at most `max_chars` characters, appending `…` when trimmed.
-pub(crate) fn truncate_summary(summary: &str, max_chars: usize) -> String {
-    let trimmed = summary.trim();
-    if max_chars == 0 {
-        return String::new();
-    }
-    let mut chars = trimmed.chars();
-    let prefix: String = chars.by_ref().take(max_chars).collect();
-    if chars.next().is_some() {
-        let mut shortened: String = prefix.chars().take(max_chars.saturating_sub(1)).collect();
-        while shortened.ends_with(' ') {
-            shortened.pop();
-        }
-        shortened.push('…');
-        shortened
-    } else {
-        prefix
-    }
 }
 
 /// Formats a single line's blame metadata into a compact ghost-text label.

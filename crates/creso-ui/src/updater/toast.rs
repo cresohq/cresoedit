@@ -7,7 +7,7 @@ use creso_kit::{
 
 use super::linux::Offer;
 use super::{UpdatePhase, UpdateState, run_action};
-use crate::workspace::toast_card::{action_button, close_button, toast_card};
+use creso_ui_shared::toast_card::{action_button, close_button, toast_card};
 
 /// Something the user can do from the toast or the settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

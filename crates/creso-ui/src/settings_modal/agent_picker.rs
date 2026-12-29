@@ -13,9 +13,9 @@ use creso_kit::{
     StatefulInteractiveElement as _, Styled as _, div, rems,
 };
 
-use crate::agent_panel::provider_icon;
 use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::provider_icon;
 
 /// Stores the picked provider (`None` = Auto) in the config.
 pub(super) type SelectAgent =
@@ -74,8 +74,12 @@ pub(super) fn agent_pills(
                 .child(tr!("settings.agent_picker.auto")),
         );
     for (index, provider) in ALL_PROVIDERS.into_iter().enumerate() {
-        if !ws.agent_state(cx).profiles.is_provider_enabled(provider)
-            || !ws.is_cli_installed(provider, cx)
+        if !ws
+            .chat()
+            .agent_state(cx)
+            .profiles
+            .is_provider_enabled(provider)
+            || !ws.chat().is_cli_installed(provider, cx)
         {
             continue;
         }

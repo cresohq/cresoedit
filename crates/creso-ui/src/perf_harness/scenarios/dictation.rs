@@ -52,7 +52,7 @@ fn boot_with_chat(scenario: &str, cx: &TestAppContext) -> Harness {
             .agent_panel
             .update(cx, |panel, cx| panel.add_idle_chats_for_perf(1, cx));
         assert!(added, "no chat is open");
-        ws.focus_agent_prompt_input(window, cx);
+        ws.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
     });
     cx.run_until_parked();
     harness
@@ -69,7 +69,7 @@ fn write(harness: &Harness, text: &str, cx: &mut TestAppContext) {
 /// Reports `event` the way a running dictation does.
 fn speak(harness: &Harness, event: SpeechEvent, cx: &TestAppContext) {
     harness.update_workspace(cx, |ws, _, cx| {
-        let speech = ws.agent_state(cx).speech_state.clone();
+        let speech = ws.chat().agent_state(cx).speech_state.clone();
         speech.update(cx, |_, cx| cx.emit(event));
     });
     cx.run_until_parked();
@@ -77,6 +77,11 @@ fn speak(harness: &Harness, event: SpeechEvent, cx: &TestAppContext) {
 
 fn draft(harness: &Harness, cx: &TestAppContext) -> String {
     harness.read_workspace(cx, |ws, cx| {
-        ws.agent_state(cx).prompt_input.read(cx).value().to_string()
+        ws.chat()
+            .agent_state(cx)
+            .prompt_input
+            .read(cx)
+            .value()
+            .to_string()
     })
 }

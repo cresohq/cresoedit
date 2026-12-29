@@ -384,7 +384,7 @@ impl RemoteService {
                 )
             });
         KeepAwake::set_companion_serving(false, cx);
-        crate::live_call::end_call(cx);
+        creso_ui_chat::live_voice::end_call(cx);
         drop(retry_task);
         drop(sync_task);
         drop(command_task);
@@ -553,7 +553,7 @@ fn collect_open_window_git(cx: &mut App) -> HashMap<PathBuf, Arc<creso_git::Repo
         .filter_map(|window| {
             window.update(cx, |ws, _, cx| {
                 let summary = ws.git.summary.clone()?;
-                Some((ws.bound_agent_cwd(cx), summary))
+                Some((ws.chat().bound_agent_cwd(cx), summary))
             })?
         })
         .collect()
@@ -622,7 +622,7 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
             let bridge = cx.global::<RemoteService>().bridge.clone();
             crate::live_call::open(caller, bridge, cx);
         }
-        RemoteCommand::ReadAloud(caller) => crate::read_aloud::on_phone(caller, cx),
+        RemoteCommand::ReadAloud(caller) => creso_ui_chat::read_aloud::on_phone(caller, cx),
         RemoteCommand::LiveProject { change, reply } => {
             crate::live_call::change_project(change, reply, cx);
         }

@@ -9,8 +9,8 @@ use crate::settings_modal::SettingsCategory;
 use crate::workspace::{CresoWorkspace, pull_requests};
 
 pub(crate) use creso_ui_pilot::pilot::{
-    Follow, ModelCatalog, ModelChoice, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor,
-    PilotSettingsPage, PilotView, known_catalog_menu, live_catalog_menu, remote,
+    ModelCatalog, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor, PilotSettingsPage,
+    known_catalog_menu, live_catalog_menu, remote,
 };
 
 pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowActions {
@@ -28,7 +28,7 @@ pub(crate) fn window_actions(workspace: WeakEntity<CresoWorkspace>) -> WindowAct
                 cx.notify();
             }
             WindowAction::ShowChat(local_id) => {
-                pull_requests::show_agent_chat(ws, local_id, window, cx);
+                ws.with_chat(cx, |chat, cx| chat.show_agent_chat(local_id, window, cx));
             }
             WindowAction::InstallGitHubCli => pull_requests::install_gh_cli(window, cx),
             WindowAction::SignInToGitHub => pull_requests::run_gh_auth_login(ws, window, cx),
@@ -57,7 +57,7 @@ pub(crate) fn open_settings_page(
         return;
     }
     // The Pilot view uses the same path, so both edit the same runner's settings.
-    let project = ws.bound_agent_cwd(cx);
+    let project = ws.chat().bound_agent_cwd(cx);
     let pilot = PilotHub::project(&project, cx);
     let workspace = cx.weak_entity();
     if let Some(settings) = ws.modal.settings_mut()

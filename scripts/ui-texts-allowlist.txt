@@ -94,14 +94,14 @@ crates/creso-ui-shared/src/icon_pack_registry.rs	Invalid or reserved pack identi
 crates/creso-ui-shared/src/icon_pack_registry.rs	Minimal
 crates/creso-ui-terminal/src/terminal_panel/find.rs	FileFind TerminalFind
 crates/creso-ui-terminal/src/terminal_panel/urls.rs	 on line 
-crates/creso-ui/src/agent_panel/conversation/changed_files.rs	bin
-crates/creso-ui/src/agent_panel/conversation/formatting/mcp.rs	CresoEdit
-crates/creso-ui/src/agent_panel/conversation/formatting/mcp.rs	GitHub
-crates/creso-ui/src/agent_panel/conversation/formatting/mcp.rs	GitLab
-crates/creso-ui/src/agent_panel/input/scheduled.rs	HH
-crates/creso-ui/src/agent_panel/input/scheduled.rs	MM
-crates/creso-ui/src/agent_panel/stage.rs	Creso Pilot
-crates/creso-ui/src/agent_panel/view.rs	\n## Todos\n\n
+crates/creso-ui-chat/src/conversation/changed_files.rs	bin
+crates/creso-ui-chat/src/conversation/formatting/mcp.rs	CresoEdit
+crates/creso-ui-chat/src/conversation/formatting/mcp.rs	GitHub
+crates/creso-ui-chat/src/conversation/formatting/mcp.rs	GitLab
+crates/creso-ui-chat/src/input/scheduled.rs	HH
+crates/creso-ui-chat/src/input/scheduled.rs	MM
+crates/creso-ui-chat/src/stage.rs	Creso Pilot
+crates/creso-ui-chat/src/view.rs	\n## Todos\n\n
 crates/creso-ui/src/inline_edit/request.rs	Plain Text
 crates/creso-ui/src/language_addons.rs	the highlighting query is empty
 crates/creso-ui/src/onboarding/git_identity.rs	user.email

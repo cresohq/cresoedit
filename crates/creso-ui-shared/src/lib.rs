@@ -13,8 +13,10 @@ extern crate creso_i18n;
 pub mod actions;
 pub mod agent_profiles;
 pub mod background_task;
+pub mod clipboard;
 pub mod clock_format;
 pub mod coalesced_writer;
+pub mod confirm_dialog;
 pub mod dates;
 pub mod documentation;
 pub mod drag;
@@ -28,7 +30,12 @@ pub mod markdown_urls;
 pub mod moving_folder;
 pub mod search_history;
 pub mod selectable_markdown;
+pub mod settings_section;
+pub mod text;
+pub mod toast_card;
 pub mod view_helpers;
+pub mod window_chrome;
+pub mod window_frame;
 
 /// Traces a render under `creso_render` in debug builds.
 #[macro_export]

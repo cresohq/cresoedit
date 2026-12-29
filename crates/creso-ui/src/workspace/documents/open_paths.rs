@@ -206,7 +206,7 @@ pub(in crate::workspace) fn open_paths(
                 ws.save_active_project_session(cx);
             }
             if restore_agent_focus {
-                ws.focus_agent_prompt_if_visible(window, cx);
+                ws.focus_chat_prompt_if_visible(window, cx);
             }
             ws.update_window_title(window, cx);
             if kind == OpenKind::Session {

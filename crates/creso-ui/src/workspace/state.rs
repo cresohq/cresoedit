@@ -275,11 +275,6 @@ impl ModalWorkspaceState {
 }
 
 pub(crate) struct ModalWorkspaceState {
-    pub(crate) agent_option_picker: Option<crate::agent_panel::ActiveOptionPicker>,
-    pub(crate) agent_option_picker_input: Entity<InputState>,
-    pub(super) _agent_option_picker_sub: Subscription,
-    /// The CLI update toast was closed with **Update** in this window for this run.
-    pub(crate) cli_update_toast_dismissed: bool,
     /// Missing language packs this window no longer offers.
     pub(crate) language_prompts: super::language_prompt::LanguagePrompts,
     pub(crate) pending_close: Option<DocumentId>,

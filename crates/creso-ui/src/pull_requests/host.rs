@@ -88,7 +88,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
 
     fn show_chat(&self, id: LocalSessionId, window: &mut Window, cx: &mut App) {
         let _ = self.0.update(cx, |ws, cx| {
-            pull_requests::show_agent_chat(ws, id, window, cx);
+            ws.with_chat(cx, |chat, cx| chat.show_agent_chat(id, window, cx));
         });
     }
 

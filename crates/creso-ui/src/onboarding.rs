@@ -1,6 +1,6 @@
 //! First-run and re-runnable setup wizard:
 //! welcome → shortcut style (Linux) → theme → agents → git identity → extensions →
-//! dictation → project → good to know.
+//! dictation → reading aloud → project → good to know.
 
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
@@ -17,6 +17,7 @@ mod footer;
 mod git_identity;
 mod good_to_know;
 mod prefill;
+mod read_aloud;
 mod shortcut_style;
 mod steps;
 mod terminal_command;
@@ -145,7 +146,7 @@ impl CresoWorkspace {
         self.cancel_theme_preview(window, cx);
         let prefill = prefill::OnboardingPrefill::from_state(
             &self.config,
-            &self.agent_state(cx).profiles,
+            &self.chat().agent_state(cx).profiles,
             crate::workspace::extensions::addon_store::installed_addon_ids(self),
             self.explorer.root_path(),
             true,
@@ -231,8 +232,10 @@ impl CresoWorkspace {
             OnboardingStep::Agents => agents::enter_step(self, cx),
             OnboardingStep::GitIdentity => git_identity::enter_step(self, window, cx),
             OnboardingStep::Extensions => extensions::enter_step(self, window, cx),
-            OnboardingStep::Dictation => {
-                drop(crate::speech_models::SpeechModels::ensure_probed(cx));
+            OnboardingStep::Dictation | OnboardingStep::ReadAloud => {
+                drop(creso_ui_chat::speech_models::SpeechModels::ensure_probed(
+                    cx,
+                ));
             }
             OnboardingStep::Welcome
             | OnboardingStep::Shortcuts
@@ -397,6 +400,7 @@ impl CresoWorkspace {
             OnboardingStep::Dictation => {
                 dictation::render_step(&self.config.speech_model, cx).into_any_element()
             }
+            OnboardingStep::ReadAloud => read_aloud::render_step(self, cx).into_any_element(),
             OnboardingStep::Project => self
                 .render_onboarding_project(state.open_project_name.as_deref(), cx)
                 .into_any_element(),

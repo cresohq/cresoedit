@@ -68,15 +68,17 @@ pub(super) fn send(
     });
     // A request still running for an earlier instruction stops first.
     update(ws, doc_id, cx, |inline, cx| inline.back_to_prompt(None, cx));
-    let spawned = ws.spawn_ephemeral_agent_session(
-        EphemeralRequest {
-            provider,
-            model,
-            title: tr!("app.request.inline_edit"),
-            prompt,
-        },
-        cx,
-    );
+    let spawned = ws.with_chat(cx, |chat, cx| {
+        chat.spawn_ephemeral_agent_session(
+            EphemeralRequest {
+                provider,
+                model,
+                title: tr!("app.request.inline_edit"),
+                prompt,
+            },
+            cx,
+        )
+    });
     let agent: SharedString = provider.display_name().into();
     update(ws, doc_id, cx, move |inline, _| {
         inline.agent = agent;

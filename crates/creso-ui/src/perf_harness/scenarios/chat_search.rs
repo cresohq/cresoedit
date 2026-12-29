@@ -8,7 +8,6 @@ use creso_kit::{TestAppContext, VisualTestContext};
 
 use super::super::fixture::{Harness, OpenFile, check};
 use crate::actions::ToggleAgentFullscreen;
-use crate::agent_panel::ChatSearchTarget;
 
 /// Covers the search's typing pause.
 const SEARCH_SETTLE: Duration = Duration::from_millis(400);
@@ -85,7 +84,7 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
 
     // Opening the hit selects its chat, scrolled to the match instead of the bottom.
     let chat_id = harness.read_workspace(cx, |workspace, cx| {
-        workspace.agent_runtime(cx).and_then(|runtime| {
+        workspace.chat().agent_runtime(cx).and_then(|runtime| {
             runtime
                 .sessions
                 .iter()
@@ -93,13 +92,11 @@ fn typing_a_chat_search(cx: &mut TestAppContext) {
                 .map(|session| session.chat_id.clone())
         })
     });
-    let target = ChatSearchTarget {
-        chat_id: chat_id.unwrap_or_default(),
-        archived: false,
-        message_index: Some(0),
-    };
+    let target = chat_id.unwrap_or_default();
     harness.update_workspace(cx, |workspace, window, cx| {
-        crate::agent_panel::open_chat_search_hit(workspace, &target, window, cx);
+        workspace.with_chat(cx, |chat, cx| {
+            chat.open_chat_search_hit_for_perf(target, window, cx);
+        });
     });
     cx.run_until_parked();
     let shown = harness.read_workspace(cx, |workspace, cx| {
@@ -210,7 +207,7 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
     );
 
     let session = harness.read_workspace(cx, |workspace, cx| {
-        workspace.agent_runtime(cx).and_then(|runtime| {
+        workspace.chat().agent_runtime(cx).and_then(|runtime| {
             runtime
                 .sessions
                 .iter()
@@ -221,7 +218,7 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
     assert!(session.is_some(), "Chat number 1 is missing");
     let (local_id, chat_id) = session.unwrap_or_default();
     harness.update_workspace(cx, |workspace, _, cx| {
-        workspace.archive_agent_session(local_id, cx);
+        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(local_id, cx));
     });
     settle(cx);
     assert_eq!(titles(&harness, cx), chat_number_1(true), "after archiving");
@@ -240,13 +237,11 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
         "after restoring"
     );
     // The search is still open and its hit opens the restored chat.
-    let target = ChatSearchTarget {
-        chat_id: chat_id.clone(),
-        archived: false,
-        message_index: Some(0),
-    };
+    let target = chat_id.clone();
     harness.update_workspace(cx, |workspace, window, cx| {
-        crate::agent_panel::open_chat_search_hit(workspace, &target, window, cx);
+        workspace.with_chat(cx, |chat, cx| {
+            chat.open_chat_search_hit_for_perf(target, window, cx);
+        });
     });
     cx.run_until_parked();
     let shown = harness.read_workspace(cx, |workspace, cx| {
@@ -260,6 +255,7 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
 
     let session = harness.read_workspace(cx, |workspace, cx| {
         workspace
+            .chat()
             .agent_runtime(cx)
             .and_then(|runtime| runtime.session_by_chat_id(&chat_id))
             .map(|session| session.local_id)
@@ -270,12 +266,12 @@ fn chat_search_follows_archive_changes(cx: &mut TestAppContext) {
     );
     let local_id = session.unwrap_or_default();
     harness.update_workspace(cx, |workspace, _, cx| {
-        workspace.archive_agent_session(local_id, cx);
+        workspace.with_chat(cx, |chat, cx| chat.archive_agent_session(local_id, cx));
     });
     settle(cx);
     assert_eq!(titles(&harness, cx), chat_number_1(true), "archived again");
     harness.update_workspace(cx, |workspace, _, cx| {
-        workspace.delete_archived_chat(&chat_id, cx);
+        workspace.with_chat(cx, |chat, cx| chat.delete_archived_chat(&chat_id, cx));
     });
     settle(cx);
     assert_eq!(titles(&harness, cx), [], "after deleting");

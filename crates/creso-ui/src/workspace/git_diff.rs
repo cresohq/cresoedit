@@ -17,8 +17,7 @@ use super::git_image_diff::{
 };
 use super::git_ops::GitMutationKind;
 use super::read_failure::{failure_news, show_failure_news};
-use crate::git_panel::ActiveDiffView;
-pub(crate) use live::live_diff_content_fingerprint;
+use crate::git_panel::{ActiveDiffView, live_diff_content_fingerprint};
 use live::{
     LiveDiffApply, LiveDiffRecompute, LiveDiffTarget, apply_hunk_in, decoded_diff,
     live_diff_apply_decision, same_live_diff_target,

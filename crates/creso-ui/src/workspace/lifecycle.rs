@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use creso_core::{ConfigNotice, Document, DocumentId, LogLevel, WindowSession};
-use creso_kit::{App, Context, Subscription, Task, Window};
+use creso_kit::{App, Context, Subscription, Task, WeakEntity, Window};
 
 use super::custom_editor::workspace as custom;
 use super::focus_fallback::{self, FocusTarget};
@@ -26,6 +26,7 @@ use crate::git_panel::SidebarTab;
 use crate::launch::new_files;
 use crate::modals::ConfirmDialog;
 use crate::unsaved_backups::UnsavedBackups;
+use crate::window_frame::FrameActions;
 
 use super::documents::open_paths::{OpenKind, open_paths};
 use super::session::RestoredTabs;
@@ -94,6 +95,27 @@ fn clear_missing_restored_project(
         "workspace.lifecycle.project_folder_not_found",
         missing = missing.display()
     ))
+}
+
+/// What the window buttons and the menu button in the upper corners do.
+pub(super) fn frame_actions(workspace: WeakEntity<CresoWorkspace>) -> FrameActions {
+    FrameActions {
+        // The same path as File → Close Window: ask about edits no backup covers, save the
+        // session, then close.
+        close: Box::new(move |window, cx| {
+            let close_now = workspace
+                .update(cx, |workspace, cx| {
+                    workspace.request_window_close(window, cx)
+                })
+                .unwrap_or(true);
+            if close_now {
+                window.remove_window();
+            }
+        }),
+        show_menu: |position, window, cx| {
+            crate::menu::compact_app_menu().show(position, window, cx);
+        },
+    }
 }
 
 impl CresoWorkspace {
@@ -275,7 +297,7 @@ impl CresoWorkspace {
     /// Detaches this window's agents and stops the project watcher and PTY sessions so no
     /// window-local child processes outlive the window.
     pub(crate) fn shutdown_runtime_resources(&mut self, cx: &mut Context<'_, Self>) {
-        self.detach_workspace_agents(cx);
+        self.chat().detach_workspace_agents(cx);
         self.explorer.watcher = None;
         drop(self.explorer.watcher_task.take());
         drop(self.explorer.projectless_probe_task.take());

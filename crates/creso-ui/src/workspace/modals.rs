@@ -351,7 +351,7 @@ impl CresoWorkspace {
         if was_inline_rename {
             self.explorer.focus_handle.focus(window, cx);
         } else if return_to_chat {
-            self.focus_agent_prompt_input(window, cx);
+            self.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
         } else {
             self.focus_active_editor(window, cx);
         }

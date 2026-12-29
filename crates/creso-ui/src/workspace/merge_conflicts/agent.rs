@@ -141,14 +141,14 @@ fn start(
         conflict: &text.selection,
     })
     .ok_or_else(|| tr!("git.agent.the_markers_of_this_conflict_are"))?;
-    let session = ws.spawn_ephemeral_agent_session(
+    let session = ws.chat().spawn_ephemeral_agent_session(
         EphemeralRequest {
             provider,
             model,
             title: tr!("git.agent.merge_conflict"),
             prompt,
         },
-        cx,
+        &mut ws.chat_cx(cx),
     )?;
     Ok((session, text.selection.into()))
 }

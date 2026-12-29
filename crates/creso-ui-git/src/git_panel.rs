@@ -16,6 +16,7 @@ mod view;
 
 pub use view::GitPanelView;
 
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -97,6 +98,14 @@ pub struct ActiveImageDiff {
     pub old: Option<Arc<Image>>,
     /// New revision (index / working tree). Absent when the image was deleted.
     pub new: Option<Arc<Image>>,
+}
+
+/// Fingerprint of the patch shown in the live diff pane.
+#[must_use]
+pub fn live_diff_content_fingerprint(content: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// Active native diff viewer opened in the center workspace pane.

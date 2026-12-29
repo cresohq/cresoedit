@@ -5,8 +5,8 @@ use super::{
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use super::{explorer, extensions, search};
-use crate::agent_panel::AgentPanelMount;
 use crate::app_state::{self, AppState, SharedAgentProfiles};
+use crate::chat_host::{ChatWiring, chat_services};
 use crate::git_panel::SidebarTab;
 use crate::icon_pack_registry::{BUILTIN, IconPackRegistry};
 use crate::language_addons::LanguageAddons;
@@ -17,6 +17,7 @@ use creso_kit::component::input::{InputEvent, InputState};
 use creso_kit::{
     AppContext, Context, Entity, FocusHandle, Subscription, UniformListScrollHandle, Window,
 };
+use creso_ui_chat::{Chat, ChatContext};
 use std::collections::{HashMap, HashSet};
 
 const fn initial_sidebar_tab(has_pending_project: bool, has_saved_projects: bool) -> SidebarTab {
@@ -107,18 +108,22 @@ impl CresoWorkspace {
         let window_id = window.window_handle().window_id();
         let mut window_subscriptions = Self::build_window_subscriptions(window, cx);
         let terminal = Self::create_terminal_view(&mut window_subscriptions, window, cx);
-        let window_frame = WindowFrame::create(&metadata.window_title(None), window, cx);
-        let agent_mount = AgentPanelMount::default();
-        let agent_panel = Self::create_agent_panel(
-            &config,
-            &agent_mount,
-            &window_frame,
-            &mut window_subscriptions,
+        let window_frame = WindowFrame::create(
+            &metadata.window_title(None),
+            super::lifecycle::frame_actions(cx.weak_entity()),
             window,
             cx,
         );
-        let (agent_option_picker_input, agent_option_picker_sub) =
-            Self::new_agent_option_picker_input(window, cx);
+        let chat_wiring = ChatWiring::new(window, cx);
+        let agent_panel = Chat::create_agent_panel(
+            &config,
+            &chat_wiring.state,
+            &window_frame,
+            chat_services(cx),
+            &mut window_subscriptions,
+            window,
+            &mut ChatContext::new(cx, chat_wiring.state.handle().clone()),
+        );
         let startup_notice = app_state::take_startup_notice(cx);
         let git_commit_input = Self::create_git_commit_input(window, cx);
         let search = Self::create_search_state(window, cx);
@@ -136,7 +141,7 @@ impl CresoWorkspace {
             icon_packs: std::sync::Arc::new(IconPackRegistry::builtin(BUILTIN)),
             _window_subscriptions: window_subscriptions,
             agent_fullscreen_open: false,
-            agent_mount,
+            chat_wiring,
             agent_panel,
             config,
             focus_handle,
@@ -160,10 +165,6 @@ impl CresoWorkspace {
             search,
             explorer: Self::create_explorer_state(cx),
             modal: ModalWorkspaceState {
-                agent_option_picker: None,
-                agent_option_picker_input,
-                _agent_option_picker_sub: agent_option_picker_sub,
-                cli_update_toast_dismissed: false,
                 language_prompts: super::language_prompt::LanguagePrompts::default(),
                 pending_close: None,
                 active: Self::initial_onboarding_modal(onboarding_completed, window, cx),
@@ -251,10 +252,14 @@ impl CresoWorkspace {
         }));
         window_subscriptions.push(super::extensions::watch_inventory(window, cx));
         window_subscriptions.push(super::extensions::watch_saved_documents(window, cx));
-        window_subscriptions
-            .push(cx.observe_global::<crate::speech_models::SpeechModels>(|_this, cx| cx.notify()));
-        window_subscriptions
-            .push(cx.observe_global::<SharedAgentProfiles>(Self::sync_shared_agent_profiles));
+        window_subscriptions.push(
+            cx.observe_global::<creso_ui_chat::speech_models::SpeechModels>(|_this, cx| {
+                cx.notify();
+            }),
+        );
+        window_subscriptions.push(cx.observe_global::<SharedAgentProfiles>(|ws, cx| {
+            ws.with_chat(cx, creso_ui_chat::Chat::sync_shared_agent_profiles);
+        }));
         window_subscriptions.push(
             cx.observe_global::<crate::environments::EnvironmentRegistry>(
                 super::status_bar::WorkspaceStatus::sync,
@@ -271,7 +276,7 @@ impl CresoWorkspace {
     fn schedule_agents_init(window: &Window, cx: &Context<'_, Self>) {
         cx.spawn_in(window, async move |weak, cx| {
             let _ = weak.update_in(cx, |this, window, cx| {
-                this.init_agents_background(window, cx);
+                this.with_chat(cx, |chat, cx| chat.init_agents_background(window, cx));
             });
         })
         .detach();

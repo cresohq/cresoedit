@@ -223,7 +223,7 @@ fn apply_settings(
         }
         ws.apply_config_live(next, window, cx);
         if shows_dock {
-            ws.sync_workspace_chat_store(window, cx);
+            ws.with_chat(cx, |chat, cx| chat.sync_workspace_chat_store(window, cx));
         }
     }
     if let Some(open) = settings.terminal_open

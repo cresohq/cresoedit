@@ -1,20 +1,17 @@
 //! Workspace side of the PR view and Creso Pilot: patch diffs, PR checkout with open-editor
-//! protection, `gh` install / sign-in in the built-in terminal, and showing an agent chat.
+//! protection, and `gh` install / sign-in in the built-in terminal.
 //!
 //! Free functions over [`CresoWorkspace`] so the coordinator does not grow another `impl` file.
 
 use std::path::PathBuf;
 
-use creso_agents::LocalSessionId;
 use creso_git::GitError;
 use creso_github::{GhCli, gh_install_command, homebrew_available};
 use creso_kit::component::diff::{DiffFile, DiffState};
 use creso_kit::{AppContext as _, Context, Window};
 
 use super::CresoWorkspace;
-use super::git_diff::live_diff_content_fingerprint;
-use crate::agent_panel::AgentPanelView;
-use crate::git_panel::ActiveDiffView;
+use crate::git_panel::{ActiveDiffView, live_diff_content_fingerprint};
 use crate::tasks::run_command_in_terminal;
 
 /// Where the GitHub CLI can be installed by hand.
@@ -43,14 +40,6 @@ pub(crate) fn open_patch_diff(
         Err(err) => ws.set_error(tr!("git.pull_requests.could_not_parse_the_pr_diff", err)),
     }
     cx.notify();
-}
-
-pub(crate) fn parse_target_diff(patch: &str) -> Result<(Vec<DiffFile>, u64), String> {
-    let files = DiffFile::parse(patch).map_err(|e| e.to_string())?;
-    if files.is_empty() && !patch.is_empty() {
-        return Err(tr!("git.pull_requests.cannot_display_this_patch").into());
-    }
-    Ok((files, live_diff_content_fingerprint(patch)))
 }
 
 pub(crate) fn show_parsed_diff(
@@ -150,32 +139,13 @@ pub(crate) fn run_gh_auth_login(
     );
 }
 
-/// Opens the fullscreen AI workspace and one of its views in it with `show`.
-fn show_stage(
-    ws: &mut CresoWorkspace,
-    show: fn(&mut AgentPanelView, &mut Context<'_, AgentPanelView>),
-    window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
-    if !ws.agent_fullscreen_open {
-        ws.toggle_agent_fullscreen(window, cx);
-    }
-    ws.agent_panel.update(cx, show);
-}
-
-/// Opens the fullscreen AI workspace on Creso Pilot (sidebar indicator click), or says where to
-/// turn it on.
+/// Opens the fullscreen AI workspace on Creso Pilot (command palette).
 pub(crate) fn open_pilot_view(
     ws: &mut CresoWorkspace,
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    if !ws.config.ai_workspace.pilot {
-        ws.set_info(tr!("pilot.project.turned_off"));
-        cx.notify();
-        return;
-    }
-    show_stage(ws, AgentPanelView::open_pilot, window, cx);
+    ws.with_chat(cx, |chat, cx| chat.open_pilot_view(window, cx));
 }
 
 /// Opens the fullscreen AI workspace on Routines (command palette, only while Routines is on).
@@ -184,31 +154,7 @@ pub(crate) fn open_routines_view(
     window: &mut Window,
     cx: &mut Context<'_, CresoWorkspace>,
 ) {
-    show_stage(ws, AgentPanelView::open_routines, window, cx);
-}
-
-/// The Open Creso Pilot shortcut: opens Creso Pilot like [`open_pilot_view`], or closes the
-/// fullscreen AI workspace when it already shows Pilot (like ⌘I).
-pub(crate) fn toggle_pilot_view(
-    ws: &mut CresoWorkspace,
-    window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
-    if ws.agent_fullscreen_open && ws.agent_panel.read(cx).shows_pilot() {
-        ws.toggle_agent_fullscreen(window, cx);
-    } else {
-        open_pilot_view(ws, window, cx);
-    }
-}
-
-/// Lets the sidebar indicator follow this window's Pilot runner.
-pub(crate) fn attach_pilot_indicator(
-    ws: &CresoWorkspace,
-    pilot: creso_kit::Entity<crate::pilot::PilotProject>,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
-    ws.sidebar_view
-        .update(cx, |sidebar, cx| sidebar.set_pilot(pilot, cx));
+    ws.with_chat(cx, |chat, cx| chat.open_routines_view(window, cx));
 }
 
 /// Points the sidebar indicator and the Pilot stage at `project`'s runner after this window
@@ -226,15 +172,4 @@ pub(crate) fn follow_project_pilot(
         panel.follow_project_routines(project, cx);
         panel.follow_project_github(project, stage_on_screen, cx);
     });
-}
-
-/// Selects an agent chat and shows it in the fullscreen AI workspace.
-pub(crate) fn show_agent_chat(
-    ws: &CresoWorkspace,
-    local_id: LocalSessionId,
-    window: &mut Window,
-    cx: &mut Context<'_, CresoWorkspace>,
-) {
-    ws.agent_panel.update(cx, AgentPanelView::show_chat_stage);
-    ws.select_agent_session(local_id, window, cx);
 }

@@ -161,7 +161,7 @@ fn apply(harness: &Harness, layout: &Layout, cx: &TestAppContext) {
         workspace.config.sidebar_position = layout.sidebar.unwrap_or(SidebarPosition::Left);
         workspace.config.agent_dock_visible = layout.dock;
         workspace.agent_fullscreen_open = layout.agent_fullscreen;
-        workspace.sync_agent_panel_config(cx);
+        workspace.with_chat(cx, |chat, cx| chat.sync_agent_panel_config(cx));
         cx.notify();
     });
     redraw(harness, cx);

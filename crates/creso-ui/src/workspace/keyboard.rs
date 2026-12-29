@@ -287,8 +287,8 @@ impl CresoWorkspace {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.modal.agent_option_picker.take().is_some() {
-            self.focus_agent_prompt_input(window, cx);
+        if self.chat_wiring.state.option_picker.take().is_some() {
+            self.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
             cx.notify();
             return;
         }

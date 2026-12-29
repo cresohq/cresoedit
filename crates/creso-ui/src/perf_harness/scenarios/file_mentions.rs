@@ -15,7 +15,7 @@ fn typing_a_file_mention(cx: &mut TestAppContext) {
         added = workspace
             .agent_panel
             .update(cx, |panel, cx| panel.add_idle_chats_for_perf(1, cx));
-        workspace.focus_agent_prompt_input(window, cx);
+        workspace.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
     });
     assert!(added, "the agent dock has no project or provider");
 
@@ -68,7 +68,7 @@ fn typing_a_file_mention(cx: &mut TestAppContext) {
     // With the setting off, `@` stays plain text.
     harness.update_workspace(cx, |workspace, _, cx| {
         workspace.config.agent_file_mentions = false;
-        workspace.sync_agent_panel_config(cx);
+        workspace.with_chat(cx, |chat, cx| chat.sync_agent_panel_config(cx));
     });
     for text in [" ", "@", "m"] {
         cx.simulate_input(harness.window, text);

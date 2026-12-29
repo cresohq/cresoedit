@@ -30,12 +30,13 @@ impl CresoWorkspace {
             return;
         }
         let Some(chat_id) = self
+            .chat()
             .agent_session(local_id, cx)
             .map(|session| session.chat_id.clone())
         else {
             return;
         };
-        let cwd = self.bound_agent_cwd(cx);
+        let cwd = self.chat().bound_agent_cwd(cx);
         let store = LocalHistory::store(&cwd, cx);
         let turn = TurnRef { chat_id, prompt_id };
         let protected = self.rewind_protected_paths();

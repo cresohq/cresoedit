@@ -8,13 +8,13 @@ use creso_kit::{
 };
 
 use super::CresoWorkspace;
-use crate::agent_panel::{AGENT_BAR_REMS, AgentPanelLayout};
 use crate::resize_handle::{ResizeCallbacks, resize_handle, resized};
 use crate::split_view::TAB_BAR_REMS;
 use crate::window_chrome::{
     buttons_above_modal, has_traffic_lights, left_corner, panel_strip_height, right_corner,
 };
 use crate::window_frame::{CornerRows, HeldCorners, TopRow};
+use creso_ui_chat::{AGENT_BAR_REMS, AgentPanelLayout};
 use creso_ui_git::git_panel::diff_view::HEADER_HEIGHT as DIFF_HEADER_HEIGHT;
 use creso_ui_shared::drag::TerminalResizeDrag;
 
@@ -69,7 +69,7 @@ impl CresoWorkspace {
         &self,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        if self.modal.active.is_none() && self.modal.agent_option_picker.is_none() {
+        if self.modal.active.is_none() && self.chat_wiring.state.option_picker.is_none() {
             return None;
         }
         let rows = CornerRows::of(&self.config, self.agent_fullscreen_open);
@@ -180,7 +180,9 @@ impl CresoWorkspace {
             None
         };
         let agent_dock_width = self.config.agent_dock_width * self.config.ui_scale;
-        self.mount_agent_panel(agent_layout, agent_dock_width, cx);
+        self.with_chat(cx, |chat, cx| {
+            chat.mount_agent_panel(agent_layout, agent_dock_width, cx);
+        });
         let center_column = self.render_center_column(corners, cx);
 
         let mut main_row = Self::render_workspace_row();

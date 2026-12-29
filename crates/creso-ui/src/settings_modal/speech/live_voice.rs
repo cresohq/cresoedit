@@ -6,8 +6,8 @@ use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div};
 use creso_speech::VOICE_MODEL_BYTES;
 
 use crate::settings_modal::section::SettingsSection;
-use crate::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
+use creso_ui_chat::speech_models::{LIVE_VOICE, SpeechModelState, SpeechModels};
 
 pub(super) fn render_section(
     ws: &CresoWorkspace,
@@ -29,29 +29,7 @@ pub(super) fn render_section(
     section.row(
         tr_key!("settings.speech.voice_for_live_and_reading_aloud"),
         &["download model", "speak", "remove"],
-        |label| {
-            let status = cx.global::<SpeechModels>().status(LIVE_VOICE);
-            let about = if matches!(status, SpeechModelState::Unsupported) {
-                String::from(tr!("settings.speech.no_voice_for_this_computer"))
-            } else {
-                let size = VOICE_MODEL_BYTES / 1_000_000;
-                tr!(
-                    "settings.speech.speaks_answers_in_live_and_reads",
-                    size = size
-                )
-            };
-            let row = ws.render_setting_row(label, about, live_voice_action(status, cx), cx);
-            let (SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message)) =
-                status
-            else {
-                return row;
-            };
-            let error = div()
-                .text_xs()
-                .text_color(cx.theme().danger)
-                .child(message.clone());
-            div().flex().flex_col().gap_2().child(row).child(error)
-        },
+        |label| live_voice_row(ws, label, cx),
     );
     section.row(
         tr_key!("settings.shared.read_replies_aloud"),
@@ -98,7 +76,36 @@ fn speed_choices(current: u16) -> Vec<(String, String)> {
         .collect()
 }
 
-fn read_aloud_row(
+/// The voice with its size, state, and action; also used by the setup wizard.
+pub(crate) fn live_voice_row(
+    ws: &CresoWorkspace,
+    label: impl Into<String>,
+    cx: &Context<'_, CresoWorkspace>,
+) -> Div {
+    let status = cx.global::<SpeechModels>().status(LIVE_VOICE);
+    let about = if matches!(status, SpeechModelState::Unsupported) {
+        String::from(tr!("settings.speech.no_voice_for_this_computer"))
+    } else {
+        let size = VOICE_MODEL_BYTES / 1_000_000;
+        tr!(
+            "settings.speech.speaks_answers_in_live_and_reads",
+            size = size
+        )
+    };
+    let row = ws.render_setting_row(label, about, live_voice_action(status, cx), cx);
+    let (SpeechModelState::Failed(message) | SpeechModelState::RemovalFailed(message)) = status
+    else {
+        return row;
+    };
+    let error = div()
+        .text_xs()
+        .text_color(cx.theme().danger)
+        .child(message.clone());
+    div().flex().flex_col().gap_2().child(row).child(error)
+}
+
+/// The switch for the speaker button of replies; also used by the setup wizard.
+pub(crate) fn read_aloud_row(
     ws: &CresoWorkspace,
     label: &'static str,
     cx: &Context<'_, CresoWorkspace>,

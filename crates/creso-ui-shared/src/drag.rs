@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use creso_core::{DocumentId, PaneId};
 use creso_kit::component::ActiveTheme;
 use creso_kit::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
 
@@ -16,6 +20,22 @@ impl Render for EmptyDragView {
         render_span!("EmptyDragView");
         div()
     }
+}
+
+/// Drag payload emitted when dragging one or more files from the sidebar explorer.
+///
+/// Every selected Explorer row carries the same shared selection, so it is an `Arc`.
+#[derive(Debug, Clone)]
+pub struct DraggedSidebarFiles {
+    pub paths: Arc<[PathBuf]>,
+}
+
+/// Drag payload emitted when dragging an open tab from any pane's tab bar.
+#[derive(Debug, Clone)]
+pub struct DraggedEditorTab {
+    pub source_pane: PaneId,
+    pub doc_id: DocumentId,
+    pub label: String,
 }
 
 /// Floating pill preview rendered under the cursor while dragging a file or tab.

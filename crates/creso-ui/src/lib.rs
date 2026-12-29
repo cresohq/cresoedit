@@ -18,7 +18,6 @@ macro_rules! render_span {
 }
 
 mod actions;
-mod agent_panel;
 mod agent_registry;
 mod agent_setup;
 mod app_icons;
@@ -27,7 +26,7 @@ mod assets;
 mod bracket_colors;
 mod breadcrumbs;
 mod bug_report;
-mod clipboard;
+mod chat_host;
 mod clock_format;
 mod color_preview;
 mod command_palette;
@@ -47,7 +46,6 @@ mod fold_targets;
 mod formatter_install;
 mod git_blame;
 mod git_panel;
-mod github_actions;
 mod home_path;
 mod icon_pack_registry;
 mod inline_edit;
@@ -75,17 +73,14 @@ mod project_rename;
 mod projects_panel;
 mod pull_requests;
 mod quick_open_query;
-mod read_aloud;
 mod remote_bridge;
 mod resize_handle;
 mod routines;
 mod search_panel;
-mod selectable_markdown;
 mod settings_modal;
 mod shell_command;
 mod sidebar;
 mod snippets;
-mod speech_models;
 mod split_view;
 mod ssh_remote;
 mod sticky_scroll;
@@ -99,13 +94,11 @@ mod ui_scale;
 mod unsaved_backups;
 mod updater;
 mod user_error;
-mod whisper_recognizer;
-mod window_chrome;
-mod window_frame;
 mod workspace;
 mod workspace_profiles;
 
 use creso_core::AppMetadata;
+use creso_ui_shared::{clipboard, window_chrome, window_frame};
 use thiserror::Error;
 use tracing::info;
 

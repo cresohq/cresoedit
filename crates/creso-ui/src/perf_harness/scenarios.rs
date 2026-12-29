@@ -5,11 +5,13 @@
 
 // `perf-baseline-linux.json` has no counts for these scenarios yet: record them on Linux with
 // `./scripts/perf-check.sh --update`, then drop this `cfg` and the matching
-// `cfg(all(test, not(target_os = "linux")))` on the `*_for_perf` hooks in `agent_panel` and
-// on `OpenFile::Large` in `fixture.rs`.
+// `cfg(all(feature = "test-support", not(target_os = "linux")))` on the `*_for_perf` hooks in
+// `creso-ui-chat` and `cfg(all(test, not(target_os = "linux")))` on `OpenFile::Large` in `fixture.rs`.
 // Uses the chat hooks of `chat_tabs`, which `perf-baseline-linux.json` does not cover yet.
 #[cfg(not(target_os = "linux"))]
 mod chat_mark;
+// How the chat reaches the workspace; checks state, not render counts.
+mod chat_handle;
 // The memory of a scrolled chat; checks state, not render counts.
 mod chat_memory;
 #[cfg(not(target_os = "linux"))]

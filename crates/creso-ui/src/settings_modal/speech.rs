@@ -2,9 +2,11 @@
 
 mod live_voice;
 
-use super::controls::{setting_field, setting_row_layout};
+pub(crate) use live_voice::{live_voice_row, read_aloud_row};
+
+use super::controls::setting_field;
+use super::section::setting_row_layout;
 use super::section::{SettingsSection, settings_page};
-use crate::speech_models::{SpeechModelState, SpeechModels};
 use crate::workspace::CresoWorkspace;
 use creso_core::AppConfig;
 use creso_kit::component::{
@@ -17,6 +19,7 @@ use creso_kit::{
     Window, div,
 };
 use creso_speech::SPEECH_MODELS;
+use creso_ui_chat::speech_models::{SpeechModelState, SpeechModels};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 impl CresoWorkspace {
@@ -42,7 +45,7 @@ impl CresoWorkspace {
             |ws, state, event: &InputEvent, _window, cx| {
                 if matches!(event, InputEvent::Change | InputEvent::PressEnter { .. }) {
                     let next = AppConfig::parse_speech_vocabulary(&state.read(cx).value());
-                    ws.set_speech_vocabulary(next, cx);
+                    ws.with_chat(cx, |chat, cx| chat.set_speech_vocabulary(next, cx));
                 }
             },
         );
@@ -65,7 +68,7 @@ impl CresoWorkspace {
                         tr!("common.retry")
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.download_speech_model(spec, window, cx);
+                        this.with_chat(cx, |chat, cx| chat.download_speech_model(spec, window, cx));
                     }))
                     .into_any_element()
             }
@@ -102,7 +105,9 @@ impl CresoWorkspace {
                             .disabled(is_active)
                             .on_click(move |_, window, cx| {
                                 let _ = workspace.update(cx, |this, cx| {
-                                    this.set_speech_model(model_id, window, cx);
+                                    this.with_chat(cx, |chat, cx| {
+                                        chat.set_speech_model(model_id, window, cx);
+                                    });
                                 });
                             }),
                     )
@@ -151,7 +156,8 @@ impl CresoWorkspace {
                 self.render_setting_row(
                     label,
                     tr!("settings.speech.whisper_detects_the_language_of_each"),
-                    self.render_dictation_language_menu(cx),
+                    self.chat()
+                        .render_dictation_language_menu(&self.chat_render_cx(cx)),
                     cx,
                 )
             },

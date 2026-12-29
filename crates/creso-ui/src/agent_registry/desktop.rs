@@ -5,8 +5,8 @@ use creso_kit::App;
 use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 
 use super::AgentRegistry;
-use crate::agent_panel::AgentPanelView;
 use crate::app_state::{AppState, open_windows_with_ids};
+use creso_ui_chat::AgentPanelView;
 
 pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
     let (Some(registry), Some(app)) = (
@@ -72,11 +72,14 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
                         match update.changed_files {
                             ChangedFilesUpdate::Keep => {}
                             ChangedFilesUpdate::Refresh => {
-                                workspace
-                                    .refresh_active_chat_changed_files_stats(false, window, cx);
+                                workspace.with_chat(cx, |chat, cx| {
+                                    chat.refresh_active_chat_changed_files_stats(false, window, cx);
+                                });
                             }
                             ChangedFilesUpdate::Bump => {
-                                workspace.bump_chat_changed_files_stats(window, cx);
+                                workspace.with_chat(cx, |chat, cx| {
+                                    chat.bump_chat_changed_files_stats(window, cx);
+                                });
                             }
                         }
                     });
@@ -120,9 +123,13 @@ pub(crate) fn reconcile_window_selections(
     cx.defer(move |cx| {
         for target in targets {
             target.update(cx, |ws, window, cx| {
-                ws.reconcile_active_chat_selection(&visible_chat_ids, window, cx);
+                ws.with_chat(cx, |chat, cx| {
+                    chat.reconcile_active_chat_selection(&visible_chat_ids, window, cx);
+                });
                 // A search started while the store loaded saw none of its chats.
-                ws.refresh_chat_search_if_attached(&cwd, cx);
+                ws.with_chat(cx, |chat, cx| {
+                    chat.refresh_chat_search_if_attached(&cwd, cx);
+                });
             });
         }
     });

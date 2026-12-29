@@ -217,7 +217,7 @@ impl CresoWorkspace {
         label: &'static str,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let enabled = self.agent_state(cx).profiles.codex_network_access;
+        let enabled = self.chat().agent_state(cx).profiles.codex_network_access;
         self.render_switch_row(
             label,
             tr!("settings.agents.allow_git_push_crates_io_and"),
@@ -226,7 +226,7 @@ impl CresoWorkspace {
                 .tooltip(tr!("settings.agents.lets_codex_resolve_hosts_and_push")),
             cx,
             |this, enabled, cx| {
-                this.set_codex_network_access(enabled, cx);
+                this.with_chat(cx, |chat, cx| chat.set_codex_network_access(enabled, cx));
             },
         )
     }
@@ -249,7 +249,10 @@ impl CresoWorkspace {
             },
             cx,
         );
-        let hint = match (current.is_empty(), self.resolve_commit_message_provider(cx)) {
+        let hint = match (
+            current.is_empty(),
+            self.chat().resolve_commit_message_provider(cx),
+        ) {
             (true, Some(provider)) => tr!(
                 "settings.agents.uses_automatically",
                 provider = provider.display_name()
@@ -285,7 +288,7 @@ impl CresoWorkspace {
             },
             cx,
         );
-        let resolved = self.resolve_oneshot_provider(current, cx);
+        let resolved = self.chat().resolve_oneshot_provider(current, cx);
         let hint = match (current.is_empty(), resolved) {
             (true, Some(provider)) => tr!(
                 "settings.agents.edit_with_agent_and_resolve_with",
@@ -358,7 +361,7 @@ impl CresoWorkspace {
             cx,
             |ws, compact, cx| {
                 if ws.config.agent_chat_tabs_compact != compact {
-                    ws.toggle_agent_chat_tabs_compact(cx);
+                    ws.with_chat(cx, creso_ui_chat::Chat::toggle_agent_chat_tabs_compact);
                     cx.notify();
                 }
             },
@@ -430,7 +433,7 @@ impl CresoWorkspace {
     fn set_planned_messages_enabled(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
         self.config.planned_messages_enabled = enabled;
         if !enabled {
-            self.clear_agent_schedule_picker(cx);
+            self.with_chat(cx, |chat, cx| chat.clear_agent_schedule_picker(cx));
         }
         self.persist_switch(
             enabled,

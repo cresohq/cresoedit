@@ -92,7 +92,7 @@ pub(crate) fn open_settings_page(ws: &mut CresoWorkspace, cx: &Context<'_, Creso
         return;
     };
     let known: Vec<String> = settings.statuses.keys().cloned().collect();
-    let servers = ws.agent_state(cx).profiles.custom_servers.clone();
+    let servers = ws.chat().agent_state(cx).profiles.custom_servers.clone();
     for server in servers.into_iter().filter(|s| !known.contains(&s.id)) {
         check(ws, server, cx);
     }
@@ -120,12 +120,12 @@ fn check(ws: &mut CresoWorkspace, server: CustomServer, cx: &Context<'_, CresoWo
             .await;
         let _ = this.update(cx, |ws, cx| {
             if let Ok(check) = &result
-                && ws.update_agent_state(cx, |agents| {
+                && ws.chat().update_agent_state(cx, |agents| {
                     let profiles = &mut agents.profiles;
                     profiles.set_custom_server_apis(&server.id, &server.base_url, check)
                 })
             {
-                ws.persist_agent_profiles_async(cx);
+                ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
             }
             // A newer check (or the removal of the server) replaced this one.
             let Some(slot) = settings_mut(ws)
@@ -237,11 +237,12 @@ fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Creso
         ApiKey::new(&typed_key).map(Some)
     }
     .and_then(|key| {
-        ws.update_agent_state(cx, |agents| {
-            let profiles = &mut agents.profiles;
-            profiles.save_custom_server(id.as_deref(), &name, &address)
-        })
-        .map(|id| (id, key))
+        ws.chat()
+            .update_agent_state(cx, |agents| {
+                let profiles = &mut agents.profiles;
+                profiles.save_custom_server(id.as_deref(), &name, &address)
+            })
+            .map(|id| (id, key))
     });
     let (id, key) = match saved {
         Ok(saved) => saved,
@@ -254,7 +255,7 @@ fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Creso
         }
     };
     close_editor(ws, window, cx);
-    ws.persist_agent_profiles_async(cx);
+    ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
     match (key, remove_key) {
         (Some(key), _) => change_key(ws, id, Some(key), cx),
         (None, true) => change_key(ws, id, None, cx),
@@ -263,7 +264,12 @@ fn save(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Creso
 }
 
 fn check_id(ws: &mut CresoWorkspace, id: &str, cx: &Context<'_, CresoWorkspace>) {
-    let server = ws.agent_state(cx).profiles.custom_server(id).cloned();
+    let server = ws
+        .chat()
+        .agent_state(cx)
+        .profiles
+        .custom_server(id)
+        .cloned();
     if let Some(server) = server {
         check(ws, server, cx);
     }
@@ -303,10 +309,10 @@ fn change_key(
                 cx.notify();
                 return;
             }
-            if ws.update_agent_state(cx, |agents| {
+            if ws.chat().update_agent_state(cx, |agents| {
                 agents.profiles.set_custom_server_has_key(&id, has_key)
             }) {
-                ws.persist_agent_profiles_async(cx);
+                ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
             }
             check_id(ws, &id, cx);
             cx.notify();
@@ -331,8 +337,11 @@ fn delete(ws: &mut CresoWorkspace, window: &mut Window, cx: &mut Context<'_, Cre
     if let Some(settings) = settings_mut(ws) {
         settings.statuses.remove(&id);
     }
-    if ws.update_agent_state(cx, |agents| agents.profiles.remove_custom_server(&id)) {
-        ws.persist_agent_profiles_async(cx);
+    if ws
+        .chat()
+        .update_agent_state(cx, |agents| agents.profiles.remove_custom_server(&id))
+    {
+        ws.with_chat(cx, |chat, cx| chat.persist_agent_profiles_async(cx));
     }
     close_editor(ws, window, cx);
     cx.background_executor()
@@ -352,7 +361,7 @@ pub(crate) fn render_section(
 ) -> Option<Div> {
     let settings = ws.modal.settings()?;
     let mut section = SettingsSection::new(TITLE, query, KEYWORDS);
-    let servers = &ws.agent_state(cx).profiles.custom_servers;
+    let servers = &ws.chat().agent_state(cx).profiles.custom_servers;
     let matches = section.query().is_empty()
         || servers
             .iter()
