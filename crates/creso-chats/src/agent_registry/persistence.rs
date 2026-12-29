@@ -175,21 +175,19 @@ pub(super) fn workspace_dir_exists(cwd: &Path) -> bool {
     creso_ssh::is_remote(cwd) || cwd.is_dir()
 }
 
-/// Whether the project folder exists, and its chats from `store_dir`.
+/// Whether the project folder exists, and its chats from `store_dir`. The chats are read in either
+/// case: an empty list would replace them with the next save.
 fn load_workspace(
     slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
     store_dir: &Path,
     cwd: &Path,
 ) -> (bool, WorkspaceChatStore) {
-    if !workspace_dir_exists(cwd) {
-        return (false, WorkspaceChatStore::default());
-    }
     let loaded = with_workspace_writer(slots, cwd, || {
         drain_workspace_saves(slots, store_dir, cwd)?;
         Ok(WorkspaceChatStore::load_from(store_dir, cwd))
     })
     .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
-    (true, loaded)
+    (workspace_dir_exists(cwd), loaded)
 }
 
 fn should_schedule_stream_persist(last_scheduled: Option<&Instant>, now: Instant) -> bool {

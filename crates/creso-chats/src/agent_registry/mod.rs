@@ -20,6 +20,7 @@ mod ephemeral;
 pub mod events;
 pub mod image_paste;
 mod mark;
+mod missing_folder;
 pub mod open_order;
 mod parking;
 pub mod persistence;
@@ -387,8 +388,12 @@ impl AgentRegistry {
                     SharedCliState::ensure_detected(cx);
                 }
                 Self::seed_cached_quota_for_sessions(&canonical_cwd, &newly_added_ids, cx);
-                for local_id in resume_queues {
-                    Self::start_prompt_queue(&canonical_cwd, local_id, cx);
+                if dir_exists {
+                    for local_id in resume_queues {
+                        Self::start_prompt_queue(&canonical_cwd, local_id, cx);
+                    }
+                } else {
+                    Self::wait_for_folder(canonical_cwd.clone(), resume_queues, cx);
                 }
                 // Restored planned messages need the registry timer to send on time.
                 Self::ensure_working_timer_running(cx);

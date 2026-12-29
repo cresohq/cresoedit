@@ -25,8 +25,9 @@ fn chats_of_an_ssh_project_load_again() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(loaded, saved);
     assert_ne!(loaded.next_chat_title(), title);
 
-    let gone = dir.path().join("deleted project");
-    assert!(!load_workspace(&slots, dir.path(), &gone).0);
+    let gone = dir.path().join("unplugged project");
+    saved.save_to(dir.path(), &gone)?;
+    assert_eq!(load_workspace(&slots, dir.path(), &gone), (false, saved));
     Ok(())
 }
 

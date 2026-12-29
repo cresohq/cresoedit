@@ -57,6 +57,8 @@ pub struct WorkspaceAgentRuntime {
     pub git_refreshing: bool,
     /// Cached directory existence probed off the UI thread (avoids synchronous `is_dir()` on sync ticks).
     pub root_dir_exists: bool,
+    /// Chats whose queue was running when they were saved and waits for the missing folder.
+    pub(super) held_queues: Vec<LocalSessionId>,
     /// Memoized Remote Companion DTOs for archived chats keyed by a zero-alloc archive fingerprint.
     pub archived_dto_cache: Option<(u64, Arc<Vec<ArchivedChatSnapshot>>)>,
     /// Last slash command list each provider reported here, shown until a chat reports its own.
@@ -95,6 +97,7 @@ impl WorkspaceAgentRuntime {
             git_cache: None,
             git_refreshing: false,
             root_dir_exists: true,
+            held_queues: Vec::new(),
             archived_dto_cache: None,
             known_commands: HashMap::new(),
             eviction_recheck_at: None,
@@ -429,7 +432,7 @@ impl WorkspaceAgentRuntime {
             if !should_store_session(&self.chat_store, session) {
                 continue;
             }
-            let stored = session.to_stored_chat(false);
+            let stored = self.to_stored(session);
             self.chat_store.upsert_preserving_timestamp(stored);
             dirty = true;
         }
@@ -442,7 +445,7 @@ impl WorkspaceAgentRuntime {
         let Some(stored) = self
             .session(local_id)
             .filter(|session| should_store_session(&self.chat_store, session))
-            .map(|session| session.to_stored_chat(false))
+            .map(|session| self.to_stored(session))
         else {
             return false;
         };

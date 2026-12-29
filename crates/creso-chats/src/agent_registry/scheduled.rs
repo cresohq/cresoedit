@@ -17,7 +17,9 @@ impl AgentRegistry {
         let ready = cx.update_global::<Self, _>(|registry, _| {
             let mut ready = Vec::new();
             // Planned messages send while the app runs, with or without an open window.
-            for (cwd, runtime) in &mut registry.workspaces {
+            // Those of a project whose folder is missing wait until it is back.
+            let present = registry.workspaces.iter_mut();
+            for (cwd, runtime) in present.filter(|(_, runtime)| runtime.root_dir_exists) {
                 for session in &mut runtime.sessions {
                     if queue_due_prompts(session, now) {
                         ready.push((cwd.clone(), session.local_id));

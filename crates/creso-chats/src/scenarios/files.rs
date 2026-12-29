@@ -48,6 +48,56 @@ fn a_queue_that_was_running_goes_on_after_a_restart() -> TestResult {
 }
 
 #[test]
+fn chats_of_a_missing_folder_stay_and_their_work_waits() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "one")?;
+    stage.enqueue(id, "two")?;
+    let planned = stage.idle(ProviderId::Codex)?;
+    let soon = stage.wall_time();
+    stage.edit(planned, |chat| {
+        chat.scheduled_prompts
+            .enqueue("planned".into(), Vec::new(), soon);
+    })?;
+    let unplugged = stage.folder.path().join("unplugged");
+    std::fs::rename(&stage.project, &unplugged)?;
+
+    // Started, used, and closed twice without the folder.
+    let mut stage = stage.restart();
+    for _ in 0..2 {
+        assert_eq!(saved_chats(&stage).chats.len(), 2);
+        stage.pass(Duration::from_secs(60));
+        assert!(stage.agents.started().is_empty(), "nothing can run there");
+        let chats = stage.registry(|registry| {
+            let project = registry.workspace(&stage.project);
+            project.map(|project| {
+                project
+                    .sessions
+                    .iter()
+                    .map(|c| c.local_id)
+                    .collect::<Vec<_>>()
+            })
+        });
+        for id in chats.ok_or("no project")? {
+            stage.run(|cx| AgentRegistry::persist_live_session(&stage.project, id, cx));
+        }
+        stage = stage.restart();
+    }
+    assert_eq!(saved_chats(&stage).chats.len(), 2);
+
+    std::fs::rename(&unplugged, &stage.project)?;
+    stage.pass(Duration::from_secs(31));
+    let mut sent = Vec::new();
+    for live in stage.agents.started() {
+        stage.say(connected(live))?;
+        let commands = stage.agents.commands(live);
+        sent.extend(prompts(&commands).into_iter().map(ToOwned::to_owned));
+    }
+    sent.sort();
+    assert_eq!(sent, ["planned", "two"]);
+    Ok(())
+}
+
+#[test]
 fn a_running_reply_is_saved_now_and_then() -> TestResult {
     let stage = Stage::new()?;
     let id = stage.working(ProviderId::Claude, "one")?;
