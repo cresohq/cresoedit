@@ -4,6 +4,7 @@
 import contextlib
 import importlib.util
 import io
+import shutil
 import struct
 import sys
 import tempfile
@@ -34,6 +35,14 @@ class OrderTests(unittest.TestCase):
         symbols = ["_a", "_b1", "_c", "_b2"]
         names = ["start", "draw", "unlisted", "draw"]
         self.assertEqual(link.ordered_symbols(order, symbols, names), (["_b1", "_b2", "_a"], 2))
+
+    @unittest.skipUnless(shutil.which("c++filt"), "needs c++filt")
+    def test_a_name_stays_when_a_crate_changes(self):
+        # One function from two builds.
+        node = "_22accesskit_atspi_common4nodeNtB2_11NodeWrapper10cache_node"
+        symbols = [f"_RNvMNtCsbd7Twn5qOVm{node}", f"_RNvMNtCscw4HIf2g4Cb{node}.llvm.12"]
+        self.assertEqual(link.demangle(symbols), ["<accesskit_atspi_common::node::NodeWrapper>::cache_node"] * 2)
+        self.assertEqual(link.CRATE_HASH.sub("", "a[1f0c]::b::<[u8; 4], &[u8]>"), "a::b::<[u8; 4], &[u8]>")
 
     def test_the_recorded_list_is_complete_and_has_no_doubles(self):
         order = link.read_order(link.ORDER.read_text())

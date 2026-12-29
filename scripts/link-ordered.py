@@ -30,6 +30,9 @@ ORDER = Path(__file__).resolve().parent / "function-order" / "used.txt"
 STALE = 0.8
 # LLVM renames a local function that another module uses; the number differs per build.
 LLVM_SUFFIX = re.compile(r"\.llvm\.\d+")
+# `serde[1f0c…]::`: changes with the version and features of a crate and of all it depends on.
+# An array or slice type, `[u8; 4]`, never follows a name directly.
+CRATE_HASH = re.compile(r"(?<=\w)\[[0-9a-f]+\]")
 
 
 def expand(args: list[str]) -> list[str]:
@@ -49,11 +52,11 @@ def object_files(args: list[str]) -> list[str]:
 
 
 def demangle(symbols: list[str]) -> list[str]:
-    """Readable names. They have no crate hashes, which change with every version of a crate."""
+    """Readable names without crate hashes, so that they stay the same when a dependency changes."""
     plain = [LLVM_SUFFIX.sub("", symbol) for symbol in symbols]
     done = subprocess.run(["c++filt"], input="\n".join(plain) + "\n", capture_output=True,
                           text=True, check=True)
-    names = done.stdout.splitlines()
+    names = [CRATE_HASH.sub("", name) for name in done.stdout.splitlines()]
     if len(names) != len(symbols):
         raise ValueError(f"c++filt returned {len(names)} names for {len(symbols)} symbols")
     return names
