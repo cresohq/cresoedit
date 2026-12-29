@@ -252,6 +252,7 @@ impl CresoWorkspace {
             color_picker_extensions_input,
             todo_markers_input,
             speech_vocabulary_input,
+            voice_scroll: None,
             remote_port_input,
             remote_public_url_input,
             providers: creso_ui_chat::ProviderSettings::default(),

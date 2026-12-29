@@ -302,6 +302,17 @@ def session_env(root: Path, inherited: dict[str, str]) -> dict[str, str]:
     return env
 
 
+def app_folder(base: Path) -> Path:
+    """`cresoedit` in `base`, for files a build of either kind finds: a debug build keeps its data
+    and state in `cresoedit-dev` (crates/creso-core/src/paths/own.rs), here a link to the same folder."""
+    folder = base / "cresoedit"
+    folder.mkdir(parents=True, exist_ok=True)
+    link = base / "cresoedit-dev"
+    if not link.is_symlink():
+        link.symlink_to(folder.name, target_is_directory=True)
+    return folder
+
+
 def profile_env(base: Path) -> dict[str, str]:
     return {
         "HOME": str(base / "home"),

@@ -292,7 +292,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `speech_model` | `"base-q5_1"` | Whisper model: `"tiny-q5_1"`, `"base-q5_1"`, `"small-q5_1"`, or `"large-v3-turbo-q5_0"`. Download it under **Whisper models**. |
 | `speech_locale` | none | **Dictation language**, for example `"en-US"` or `"de-DE"`. Not set: Whisper detects the language. |
 | `speech_vocabulary` | `[]` | **Vocabulary**: names and technical terms Whisper should expect, for example `["Tauri", "Hyprland"]`. |
-| `read_aloud` | `false` | **Read replies aloud**: adds a button to agent replies, on the desktop and in the phone app, that [reads them aloud](speech-input.md#read-replies-aloud). Needs the voice. |
+| `read_aloud` | `false` | **Read replies aloud** lets you [listen to replies](speech-input.md#read-replies-aloud) on the desktop and in the phone app. Requires a downloaded voice. When off, the desktop speaker opens Speech settings and the phone app hides its speaker. |
 | `voice_speed` | `100` | **Speaking speed**: how fast the [voice](speech-input.md#voice) talks in Live and when it reads replies aloud, on the desktop and in the phone app, in percent (`50` to `200`). |
 
 ## Extensions
@@ -327,7 +327,7 @@ Under **Roles**, choose **Add role** to define a name, a one-line description an
 | `keep_awake` | `"agents_and_remote"` | **Keep computer awake** (under **Power**): `"off"`, `"agents"` (**While agents or Creso Pilot work**), or `"agents_and_remote"` (**While agents or Creso Pilot work, or Remote Companion is on**). Stops the computer from going to sleep on its own, only on external power. See below. |
 | `log_level` | `"info"` | **Log level**: `"error"`, `"warn"`, `"info"`, `"debug"`, or `"trace"`. Applies at the next start; `CRESO_LOG` or `RUST_LOG` override it. |
 
-The page also has **Report a Bug…**, **Terminal Command** (installs the `cresoedit` command on macOS), and the **Config** copy buttons.
+The page also has **Report a Bug…**, **Terminal Command** (installs or removes the [`cresocli` program](cli.md#from-the-cresoedit-app) on Linux and macOS, and on macOS the `cresoedit` command, which opens files in the editor), and the **Config** copy buttons.
 
 ### Keep computer awake
 

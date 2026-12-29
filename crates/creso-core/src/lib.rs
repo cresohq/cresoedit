@@ -53,6 +53,8 @@ pub mod theme;
 pub mod thinking;
 mod toml_text;
 pub mod tool_install;
+#[cfg(any(windows, test))]
+pub mod windows_user;
 pub use folder_move::{FolderMove, move_stored_data};
 pub use font::resolve_mono_font;
 pub mod line_ops;
@@ -129,9 +131,9 @@ pub use line_range::{
 };
 pub use local_history_settings::{LocalHistorySettings, format_disk_size};
 pub use paths::{
-    addons_dir, app_data_dir, app_state_dir, app_support_dir, crash_last_path, downloads_dir,
-    ensure_logs_dir, logs_dir, pilot_dir, remote_devices_path, runtime_dir, session_path,
-    take_pending_crash_notice, write_crash_report,
+    addons_dir, app_cache_dir, app_data_dir, app_state_dir, app_support_dir, crash_last_path,
+    downloads_dir, ensure_logs_dir, logs_dir, pilot_dir, remote_devices_path, runtime_dir,
+    session_path, take_pending_crash_notice, write_crash_report,
 };
 pub use remote_settings::{
     DEFAULT_REMOTE_PORT, MIN_REMOTE_PORT, RemoteAccessConfig, RemoteBindMode,

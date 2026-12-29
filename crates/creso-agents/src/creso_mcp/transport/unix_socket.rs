@@ -22,9 +22,6 @@ use crate::creso_mcp::protocol::ToolCallOutcome;
 /// Bounded wait when stopping the accept thread in case the socket file was unlinked externally.
 const STOP_WAIT_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// Maximum safe Unix domain socket path length (macOS `sun_path` is 104 bytes incl. NUL).
-const MAX_SOCKET_DIR_LEN: usize = 72;
-
 /// Local Unix socket server accepting tool calls from `cresoedit --mcp` processes.
 pub struct McpSocketServer {
     socket_path: PathBuf,
@@ -216,10 +213,7 @@ fn read_bounded_line<R: io::Read>(reader: R, limit: u64) -> io::Result<Option<St
 /// Returns an I/O error if the folder cannot be created or belongs to another user.
 pub fn private_socket_dir() -> io::Result<PathBuf> {
     let uid = rustix::process::getuid().as_raw();
-    let base = dirs::runtime_dir()
-        .filter(|dir| dir.as_os_str().len() <= MAX_SOCKET_DIR_LEN)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
-    let dir = base.join(format!("creso-mcp-{uid}"));
+    let dir = creso_core::paths::socket_dir(&format!("creso-mcp-{uid}"));
     match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}

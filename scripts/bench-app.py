@@ -569,7 +569,7 @@ def measure(session, scenario: Scenario, exe: Path, files: Path) -> tuple[dict, 
         CONFIG.format(dock="true" if chats else "false"))
     file = files / scenario.file if scenario.file else None
     if chats:
-        store = base / "data" / "cresoedit" / "agent-chats"
+        store = desk.app_folder(base / "data") / "agent-chats"
         store.mkdir(parents=True)
         message = long_chat_message if scenario.metrics in (LONG_CHAT, SWITCH) else chat_message
         name = f"{workspace_hash(str(file.parent)):016x}.json"

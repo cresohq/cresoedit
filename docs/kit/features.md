@@ -223,6 +223,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 | Tooltips | Rest on icon buttons: after a moment, inside the window, gone on click. | |
 | First start | A new profile shows the setup: language, shortcuts, agents, identity, extensions, dictation, reading aloud. Skip, Back, and `>Help: Run Setup Again`. | [First start](../user/getting-started.md#first-start) `setting:onboarding_completed` `command:help_run_setup_again` `menu:run_setup_again` |
 | Terminal command | macOS: install and remove `cresoedit`. | `command:shell_command_install_cresoedit` `command:shell_command_uninstall_cresoedit` `menu:install_cresoedit_command` `menu:uninstall_cresoedit_command` |
+| `cresocli` from the app | Linux, macOS: Settings → Application → Terminal Command. Without one: Install, then Remove. With one from elsewhere: its version and place, no button. With `~/.local/bin` missing in the `PATH`: the line to add, and Copy. The palette command opens the page and installs. | `command:install_cresocli` [From the app](../user/cli.md#from-the-cresoedit-app) |
 | Report a bug | The draft opens, can be edited and copied. | `command:help_report_a_bug` `menu:report_a_bug` [Getting help](../user/getting-started.md#getting-help) |
 
 ## Sidebar
@@ -327,7 +328,7 @@ IME, clipboard, context menu, right-to-left text, and the screen reader in one o
 |---|---|---|
 | Dictation | The bar with level and clock moves smoothly, the text lands at the caret. | [Language](../user/speech-input.md#language) [Vocabulary](../user/speech-input.md#vocabulary) [Privacy](../user/speech-input.md#privacy) `setting:speech_locale` `setting:speech_vocabulary` |
 | Models | Download with progress, cancel, choose, remove. | [Whisper models](../user/speech-input.md#whisper-models) [Settings](../user/settings.md#speech) `setting:speech_model` |
-| Read aloud | The button on a reply starts and stops. | [Read replies aloud](../user/speech-input.md#read-replies-aloud) [Voice](../user/speech-input.md#voice) [In chats](../user/agents.md#listening-to-replies) `setting:read_aloud` `setting:voice_speed` |
+| Read aloud | With reading off or the voice missing, click the speaker on a finished reply to open Speech settings. Once set up, start and stop playback. | [Read replies aloud](../user/speech-input.md#read-replies-aloud) [Voice](../user/speech-input.md#voice) [In chats](../user/agents.md#listening-to-replies) `setting:read_aloud` `setting:voice_speed` |
 
 ## Extensions
 

@@ -86,7 +86,7 @@ The file is `instructions/AGENTS.md` next to `config.toml`. CresoEdit does not r
 
 ## Listening to replies
 
-With **Settings → Speech → Voice → Read replies aloud** turned on, finished replies have a speaker button next to **Copy** that reads them aloud with a voice on your computer. See [Read replies aloud](speech-input.md#read-replies-aloud).
+Click the speaker next to **Copy** on a finished reply to listen, then click again to stop. If reading aloud is off or the voice is missing, the button opens **Settings → Speech**. See [Read replies aloud](speech-input.md#read-replies-aloud).
 
 ## Approvals
 

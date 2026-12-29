@@ -39,6 +39,8 @@ cargo run --locked -p creso-app
 cargo install --locked cargo-deny --version 0.22.2
 ```
 
+A debug build never touches the chats and data of an installed CresoEdit. It keeps its own next to them, in `cresoedit-dev` instead of `cresoedit`: `~/.local/share/`, `~/.local/state/`, `~/.cache/`, and `$XDG_RUNTIME_DIR/` on Linux, `~/Library/Application Support/` and `~/Library/Caches/` on macOS, `%APPDATA%` and `%LOCALAPPDATA%` on Windows. The log of the editor names the folders at the start. It shares the settings folder (`config.toml`, projects, agent accounts, themes) with the installed app; to keep that apart too, start it with a throwaway `XDG_CONFIG_HOME` (Linux), `HOME` (macOS), or `CRESO_DEBUG_PROFILE` (Windows).
+
 ## Workspace layout
 
 | Crate | Responsibility |

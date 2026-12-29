@@ -16,6 +16,7 @@ mod chat_handle;
 mod chat_model_picker;
 // The memory of a scrolled chat; checks state, not render counts.
 mod chat_memory;
+mod chat_read_aloud;
 #[cfg(not(target_os = "linux"))]
 mod chat_search;
 // Uses the chat hooks of `chat_tabs`; a layout check without render counts.
@@ -44,6 +45,7 @@ mod dock_resize;
 mod diff_header_fit;
 // The top row of the agent dock; a layout check without render counts.
 mod dock_row;
+mod markdown_resize;
 // Environment Manager entry points; checks state, not render counts.
 mod environments;
 // Commands that edit the document; checks state, not render counts.

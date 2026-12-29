@@ -63,10 +63,20 @@ fn navigation_commands_match_names_and_aliases() {
 
 #[test]
 fn the_shell_command_entries_exist_only_on_macos() {
-    let first = matching(">install cli").and_then(|labels| labels.first().copied());
+    let first = matching(">install cresoedit").and_then(|labels| labels.first().copied());
     let expected =
         cfg!(target_os = "macos").then_some("Shell Command: Install \"cresoedit\" Command");
     assert_eq!(first, expected);
+}
+
+#[test]
+fn the_terminal_program_is_offered_where_it_exists() {
+    let expected = if cfg!(unix) {
+        vec!["Install the \"cresocli\" Terminal Command"]
+    } else {
+        Vec::new()
+    };
+    assert_eq!(matching(">cresocli"), Some(expected));
 }
 
 #[test]

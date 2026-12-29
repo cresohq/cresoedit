@@ -197,6 +197,34 @@ pub fn fetch_latest_release() -> Result<Release, UpdateError> {
     Release::parse(&json)
 }
 
+/// Asks GitHub for the release of `version`.
+///
+/// # Errors
+/// [`UpdateError::NoPackage`] when there is none; otherwise as [`fetch_latest_release`].
+#[cfg(unix)]
+pub(crate) fn fetch_release(version: &Version) -> Result<Release, UpdateError> {
+    let url = crate::rehearsal::current().feed.unwrap_or_else(|| {
+        format!("https://api.github.com/repos/{RELEASES_REPO}/releases/tags/v{version}")
+    });
+    let release = fetch_release_from(&download::agent(), &url)?;
+    if release.version == *version {
+        Ok(release)
+    } else {
+        Err(UpdateError::NoPackage)
+    }
+}
+
+#[cfg(unix)]
+fn fetch_release_from(agent: &ureq::Agent, url: &str) -> Result<Release, UpdateError> {
+    let json = download::fetch_text(agent, url, MAX_RELEASE_BYTES).map_err(|err| match err {
+        UpdateError::Http(http) if matches!(*http, ureq::Error::StatusCode(404)) => {
+            UpdateError::NoPackage
+        }
+        other => name_rate_limit(other),
+    })?;
+    Release::parse(&json)
+}
+
 /// GitHub refuses requests over its hourly limit with 403 or 429.
 fn name_rate_limit(err: UpdateError) -> UpdateError {
     match err {

@@ -23,6 +23,7 @@ members = [
     "crates/creso-workbook",
     "crates/creso-chats",
     "crates/creso-chats-client",
+    "crates/creso-manager",
     "crates/creso-ui",
     "crates/creso-ui-agents",
     "crates/creso-ui-chat",

@@ -32,8 +32,8 @@ kit/creso-kit-base/src/text/format/markdown.rs 3507
 kit/creso-kit-base/src/text/inline.rs 3324
 kit/creso-kit-base/src/text/inline_flow.rs 3973
 kit/creso-kit-base/src/text/node.rs 4476
-kit/creso-kit-base/src/text/range_highlight.rs 1398
-kit/creso-kit-base/src/text/state.rs 2648
+kit/creso-kit-base/src/text/range_highlight.rs 1397
+kit/creso-kit-base/src/text/state.rs 2641
 kit/creso-kit-base/src/text/text_view.rs 4148
 kit/creso-kit-base/src/text_selection.rs 6758
 kit/creso-kit-base/src/virtual_list.rs 1344

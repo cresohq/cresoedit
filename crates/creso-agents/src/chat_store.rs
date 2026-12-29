@@ -31,6 +31,7 @@ use foreign::ForeignChats;
 
 use crate::{AgentError, ChatMessage, ProviderId, UsageSnapshot};
 
+pub(crate) use archive::TranscriptId;
 pub use archive::{ArchivedChat, SearchMessage};
 pub use archive_list::ArchiveRevision;
 
@@ -636,12 +637,12 @@ fn write_json_atomic<T: Serialize>(
     Ok(())
 }
 
-fn workspace_hash(cwd: &Path) -> u64 {
+pub(crate) fn workspace_hash(cwd: &Path) -> u64 {
     let canonical = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
     fnv1a(canonical.to_string_lossy().as_bytes())
 }
 
-fn parse_hash_title(title: &str) -> Option<u64> {
+pub(crate) fn parse_hash_title(title: &str) -> Option<u64> {
     let digits = title.strip_prefix('#')?;
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;

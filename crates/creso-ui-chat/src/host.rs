@@ -31,6 +31,8 @@ pub enum ChatSettingsPage {
     Providers,
     Delegation,
     Speech,
+    /// The voice section at the end of the Speech page.
+    Voice,
 }
 
 /// A diff of a chat's execution target.

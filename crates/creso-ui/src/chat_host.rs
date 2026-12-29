@@ -156,9 +156,17 @@ impl ChatHost for CresoWorkspace {
         let category = match page {
             ChatSettingsPage::Providers => SettingsCategory::Providers,
             ChatSettingsPage::Delegation => SettingsCategory::Delegation,
-            ChatSettingsPage::Speech => SettingsCategory::Speech,
+            ChatSettingsPage::Speech | ChatSettingsPage::Voice => SettingsCategory::Speech,
         };
         self.with_cx(cx, |ws, cx| ws.open_settings_at(category, window, cx));
+        if page == ChatSettingsPage::Voice
+            && let Some(settings) = self.modal.settings_mut()
+        {
+            settings
+                .voice_scroll
+                .get_or_insert_default()
+                .scroll_to_bottom();
+        }
     }
 
     fn turn_off_chat_tips(&mut self, cx: &mut App) {

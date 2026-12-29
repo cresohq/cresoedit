@@ -82,6 +82,7 @@ pub struct TextViewState {
     /// See [`super::TextView::skip_offscreen_blocks`].
     pub(super) skip_offscreen_blocks: bool,
     pub(super) block_heights: SharedBlockHeights,
+    pub(super) block_list: Option<Box<super::block_list::BlockList>>,
     pub(super) text_view_style: Arc<TextViewStyle>,
     pub(super) code_block_actions: Option<std::sync::Arc<CodeBlockActionsFn>>,
     pub(super) code_block_highlighter: Option<std::sync::Arc<CodeBlockHighlighterFn>>,
@@ -178,6 +179,7 @@ impl TextViewState {
             hover_cursor: None,
             skip_offscreen_blocks: false,
             block_heights: SharedBlockHeights::default(),
+            block_list: None,
             text_view_style: Arc::default(),
             code_block_actions: None,
             code_block_highlighter: None,
@@ -350,7 +352,7 @@ impl TextViewState {
         if parse_synchronously {
             match parse_content(self.format, ParsedContent::default(), &update_options) {
                 Ok(content) => {
-                    self.reconcile_reveal(&content.document, self.revision, false);
+                    self.prepare_document(&content.document, self.revision, false);
                     self.parsed_content = content;
                     self.parsed_error = None;
                     self.block_heights.borrow_mut().clear();
@@ -405,7 +407,7 @@ impl TextViewState {
         match parsed_update.result {
             Ok(content) => {
                 let append = parsed_update.selection_compatible && !parsed_update.full_parse;
-                self.reconcile_reveal(&content.document, parsed_update.revision, append);
+                self.prepare_document(&content.document, parsed_update.revision, append);
                 if append {
                     // The last block was parsed again with the new text; those before it stayed.
                     let unchanged = self.parsed_content.document.blocks.len().saturating_sub(1);
@@ -548,14 +550,16 @@ impl TextViewState {
         self.apply_parsed_update(ParsedUpdate::new(&options, result), cx);
     }
 
-    /// Carry the pending reveal over to `new`, the document the update of
-    /// `revision` parsed, before it replaces the current one.
+    /// Sync the viewport and pending reveal before replacing the document.
     ///
     /// `append` is whether that update parsed only appended text onto the
     /// document before it. Only when no update has replaced the text since
     /// the current document was committed was that document the current one,
     /// so only then do the blocks before its last stay unchanged.
-    fn reconcile_reveal(&mut self, new: &ParsedDocument, revision: usize, append: bool) {
+    fn prepare_document(&mut self, new: &ParsedDocument, revision: usize, append: bool) {
+        if let Some(list) = &self.block_list {
+            list.sync(new.blocks.len());
+        }
         let tail_only = append && self.full_update_revision <= self.committed_revision;
         self.committed_revision = revision;
         self.rendered_index = Arc::default();
@@ -566,11 +570,6 @@ impl TextViewState {
                 .take()
                 .and_then(|reveal| reveal.remap(&remap));
         }
-    }
-
-    /// Save bounds and unselect if bounds changed.
-    pub(super) fn update_bounds(&mut self, bounds: Bounds<Pixels>, _cx: &mut App) {
-        self.bounds = bounds;
     }
 
     #[doc(hidden)]
@@ -831,7 +830,7 @@ impl TextViewState {
     /// `None` when it needs every block: something reads the blocks out of view (a selection,
     /// a reveal, Tab from a focused control of a block), they keep state of their own while
     /// drawn (scrollable code), or the width they get is not known yet.
-    fn prepare_block_heights(
+    pub(super) fn prepare_block_heights(
         &self,
         window: &Window,
         cx: &Context<Self>,
@@ -884,21 +883,11 @@ impl Render for TextViewState {
             body_font_size,
         };
 
-        let block_heights = self.prepare_block_heights(window, cx);
         v_flex()
             .w_full()
             .h_full()
             .map(|this| match &self.parsed_error {
-                None if block_heights.is_some() => this.children(block_heights.map(|heights| {
-                    self.parsed_content
-                        .document
-                        .render_root_in_view(heights, &node_cx, window, cx)
-                })),
-                None => this.child(
-                    self.parsed_content
-                        .document
-                        .render_root(&node_cx, window, cx),
-                ),
+                None => this.child(self.render_blocks(node_cx, window, cx)),
                 Some(err) => this.child(
                     v_flex()
                         .gap_1()
@@ -908,6 +897,7 @@ impl Render for TextViewState {
             })
             .on_prepaint(move |bounds, window, cx| {
                 let (
+                    bounds,
                     size_changed,
                     selection_involves_view,
                     has_selection_snapshot,
@@ -916,12 +906,15 @@ impl Render for TextViewState {
                     preserve_width_selection,
                 ) = {
                     let state = state.read(cx);
+                    let list = state.block_list.as_ref();
                     let has_selection_snapshot = state.selection_adapter.has_selection_snapshot(cx);
                     let preserve_width_selection = !state.is_selecting
                         && state.bounds().size.width != bounds.size.width
                         && (has_selection_snapshot || state.has_view_selection());
                     (
-                        state.bounds().size != bounds.size,
+                        list.map_or(bounds, |list| list.content_bounds(bounds)),
+                        // Measuring new rows changes the estimated height while scrolling.
+                        list.is_none() && state.bounds().size != bounds.size,
                         state.selection_adapter.is_part_of_window_selection(cx),
                         has_selection_snapshot,
                         state.is_selecting,
@@ -934,7 +927,7 @@ impl Render for TextViewState {
                     )
                 };
                 let mut revision_changed = false;
-                state.update(cx, |state, cx| {
+                state.update(cx, |state, _| {
                     revision_changed = state
                         .selection_adapter
                         .update_layout_revision(state.selection_revision, state.is_selecting);
@@ -942,7 +935,7 @@ impl Render for TextViewState {
                         // Arm logical retention before inline paint.
                         state.preserve_inline_selection = true;
                     }
-                    state.update_bounds(bounds, cx);
+                    state.bounds = bounds;
                     state.compatible_layout_update = false;
                 });
                 if !is_selecting

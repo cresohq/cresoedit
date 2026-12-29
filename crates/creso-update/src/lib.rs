@@ -4,7 +4,8 @@
 //! every function that touches the network or the disk blocks and belongs on a background
 //! thread.
 //!
-//! It also updates the `cresocli` command on Linux and macOS ([`apply_cli_update`]).
+//! It also updates the `cresocli` command on Linux and macOS ([`apply_cli_update`]) and installs
+//! and removes it for the app (`ManagedCli`).
 //!
 //! macOS updates of the app go through Sparkle and do not use this crate. Windows updates must be
 //! signed with [`WINDOWS_RELEASE_KEY`].
@@ -26,6 +27,8 @@ use std::path::PathBuf;
 
 pub use apply::{Installed, apply_update};
 pub use cli::{CliInstall, apply_cli_update, cli_package};
+#[cfg(unix)]
+pub use cli::{CliReport, FoundCli, ManagedCli, PathHint};
 pub use install::{Arch, Installation, PackageKind};
 pub use menu_entry::repair_menu_entry;
 pub use release::{
@@ -72,6 +75,12 @@ pub enum UpdateError {
     /// The folder of the installation cannot be written.
     #[error("CresoEdit cannot write to {0}. Update it the way it was installed.")]
     NotWritable(PathBuf),
+    /// A `cresocli` is there already, and it stays as it is.
+    #[error("{0} is there already. Nothing was changed.")]
+    CliExists(PathBuf),
+    /// The user's shell does not say in which folders another `cresocli` could be.
+    #[error("The shell did not name its PATH, so another cresocli may be installed.")]
+    PathUnknown,
     /// The downloaded archive does not contain CresoEdit.
     #[error("The downloaded archive is not a CresoEdit package: {0}")]
     Archive(String),

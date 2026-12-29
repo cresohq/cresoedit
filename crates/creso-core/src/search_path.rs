@@ -27,6 +27,11 @@ use std::time::Instant;
 mod cache;
 #[cfg(windows)]
 mod registry_path;
+#[cfg(unix)]
+mod terminal;
+
+#[cfg(unix)]
+pub use terminal::{terminal_dirs, terminal_shell};
 
 /// The search path shared by every caller in the process.
 static CACHE: cache::Cache = cache::Cache::new();

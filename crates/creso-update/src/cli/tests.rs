@@ -92,13 +92,13 @@ fn knows_who_updates_an_installation() -> TestResult {
 }
 
 #[cfg(unix)]
-mod replacing {
+pub(super) mod replacing {
     use std::os::unix::fs::{PermissionsExt as _, symlink};
 
     use super::*;
 
     /// Writes an archive like the release's, whose `cresocli` reports `version`.
-    fn write_archive(dest: &Path, version: &str) -> Result<(), UpdateError> {
+    pub(in crate::cli) fn write_archive(dest: &Path, version: &str) -> Result<(), UpdateError> {
         let source = tempfile::tempdir()?;
         let folder = source.path().join("cresocli");
         fs::create_dir(&folder)?;

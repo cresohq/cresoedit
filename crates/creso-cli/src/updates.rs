@@ -9,7 +9,9 @@ use std::thread;
 
 use creso_core::clock::unix_secs;
 use creso_core::{APP_VERSION, AppConfig};
-use creso_update::{CliInstall, UpdateError, Version};
+#[cfg(unix)]
+use creso_update::ManagedCli;
+use creso_update::{CliInstall, Package, UpdateError, Version};
 
 /// File in the state folder with the last check. The app keeps its own.
 const CHECK_FILE: &str = "last-cresocli-update-check";
@@ -177,13 +179,31 @@ fn update(out: &mut dyn Write) -> Result<(), UpdateError> {
     let package = creso_update::cli_package(&release).ok_or(UpdateError::NoPackage)?;
     writeln!(out, "Downloading cresocli {}...", release.version)?;
     out.flush()?;
-    creso_update::apply_cli_update(&package, &release.version, program)?;
+    install_update(&package, &release.version, program)?;
     writeln!(
         out,
         "Updated cresocli {APP_VERSION} to {}. What is new: {}",
         release.version, release.page_url
     )?;
     Ok(())
+}
+
+/// Replaces `program`. If the app installed it, the app is still the one that can remove it.
+#[cfg(unix)]
+fn install_update(package: &Package, version: &Version, program: &Path) -> Result<(), UpdateError> {
+    std::env::home_dir().map_or_else(
+        || creso_update::apply_cli_update(package, version, program),
+        |home| {
+            ManagedCli::new(&home, &creso_core::app_state_dir())
+                .apply_update(package, version, program)
+        },
+    )
+}
+
+/// No `cresocli` is released for other systems.
+#[cfg(not(unix))]
+fn install_update(package: &Package, version: &Version, program: &Path) -> Result<(), UpdateError> {
+    creso_update::apply_cli_update(package, version, program)
 }
 
 fn explain(err: &UpdateError) -> String {

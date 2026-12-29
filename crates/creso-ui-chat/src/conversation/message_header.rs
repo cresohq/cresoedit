@@ -9,9 +9,10 @@ use creso_kit::component::{
     ActiveTheme, Disableable, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
-use creso_kit::{App, Div, ParentElement, Styled, div};
+use creso_kit::{App, Div, InteractiveElement, ParentElement, Styled, div};
 
 use super::formatting::message_time;
+use crate::config::ReadAloudButton;
 use crate::{AgentPanelView, AgentSessionRef};
 
 impl AgentPanelView {
@@ -162,11 +163,8 @@ impl AgentPanelView {
         if msg.role == ChatMessageRole::Assistant && !msg.is_streaming {
             let is_read =
                 (session.ui.reading.as_ref()).is_some_and(|reading| reading.msg_id == msg_id);
-            // Stays while it reads, also when the setting was turned off meanwhile.
-            if is_read || self.state.config.read_aloud.is_shown() {
-                header_right =
-                    header_right.child(self.render_read_aloud_button(chat_key, msg_id, is_read));
-            }
+            header_right =
+                header_right.child(self.render_read_aloud_button(chat_key, msg_id, is_read));
         }
         header_right.child(
             Button::new(("copy-msg-btn", (chat_key.number() << 20) ^ msg_id))
@@ -192,19 +190,28 @@ impl AgentPanelView {
     }
 
     fn render_read_aloud_button(&self, chat_key: ChatKey, msg_id: u64, is_read: bool) -> Button {
+        // Keep Stop available if the setting changes during playback.
+        let setup = !is_read && self.state.config.read_aloud == ReadAloudButton::SetUp;
         let (icon, label) = if is_read {
             (LucideIcon::Square, tr!("agents.read_aloud.stop_reading"))
+        } else if setup {
+            (LucideIcon::Volume2, tr!("agents.read_aloud.set_up_reading"))
         } else {
             (LucideIcon::Volume2, tr!("agents.read_aloud.read_aloud"))
         };
         Button::new(("read-aloud-btn", (chat_key.number() << 20) ^ msg_id))
+            .debug_selector(|| String::from("read-aloud-btn"))
             .xsmall()
             .ghost()
             .icon(Icon::new(icon).xsmall())
             .tooltip(label)
             .accessibility_label(label)
             .on_click(self.workspace_listener(move |this, _, window, cx| {
-                crate::read_aloud::toggle(this, chat_key, msg_id, window, cx);
+                if setup {
+                    this.open_voice_settings(window, cx);
+                } else {
+                    crate::read_aloud::toggle(this, chat_key, msg_id, window, cx);
+                }
             }))
     }
 }

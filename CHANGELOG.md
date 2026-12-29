@@ -17,14 +17,16 @@ announcement start with these bullets.
 - `cresocli config` shows and changes accounts, providers, default models, and delegation from the terminal, so you can set up `cresocli` without the app. An open app takes the changes over and keeps its own.
 - **Modes and effort in `cresocli`:** choose **Ask**, **Auto**, **Plan** (Claude Code), or **Full Auto** with `/mode`, `Shift+Tab`, or `--mode`, and the reasoning effort with `/effort` or `--effort`. The active mode, the model, and its effort are always visible ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#modes)).
 - **Suggestions for everything in `cresocli`:** `/` also lists the agent's own commands and skills, commands suggest their values, and `@` suggests project files. `Enter` only runs what you typed or highlighted; a mistyped command shows similar ones.
+- **Install `cresocli` from the app (Linux and macOS):** **Settings → Application → Terminal Command** and the command palette install the terminal program with one click, without `sudo`, and remove it again. If your terminal does not find it, the page shows the line to add; a `cresocli` you already have stays as it is ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/cli.md#from-the-cresoedit-app)).
 - **Reasoning effort per delegation agent:** under **Settings → AI → Delegation**, choose an effort next to each agent's model, for example low for searches and high for reviews. You can add the same account and model twice with different efforts; the subagent card names the effort.
 - **Formatted replies in `cresocli`:** headings, bold text, lists, tables, and code are shown as such instead of as Markdown source.
-- **Reading replies aloud in the first-run setup:** a new optional step after dictation turns on the speaker button on replies and downloads its voice. To see it in an existing installation, choose **Help → Run Setup Again**.
+- **Reading replies aloud in the first-run setup:** a new optional step after dictation lets you turn on reading aloud and download the voice. To see it in an existing installation, choose **Help → Run Setup Again**.
 
 - **Live and reading aloud in eight more languages:** French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, besides German and English. Live uses the language of your phone or the one you choose in the phone app; replies are recognized by their text. In the new languages, permissions and plans need a tap instead of a spoken yes ([how it works](https://github.com/cresohq/cresoedit/blob/main/docs/user/remote-companion.md#talk-to-your-agents-live)).
 
 ### Changes
 
+- Finished agent replies on the desktop now have a speaker button even when reading aloud is off. Click it to open **Settings → Speech → Voice**.
 - **A spoken yes or no in Live counts only in the language of the call:** a German call no longer takes a phrase such as "do it" for a yes, nor an English one "mach das".
 - **More room for the chat in the agent dock:** the app menu, the new-chat buttons, and the dock's own buttons now share one row at the top. The empty strip above them, the **Agents** title, and the chat count are gone, as is the **AI Workspace** title in the full-window view. In a narrow dock, the new-chat buttons move below the row.
 - **The delegation switch in the chat header is now an icon:** it is filled while delegation is on and has a small dot when no agent is set up. Its tooltip names the state.
@@ -32,6 +34,7 @@ announcement start with these bullets.
 
 ### Performance
 
+- Dragging the sidebar or Agent Dock stays smoother with a long Markdown preview open. Only blocks near the visible area need to wrap again.
 - **Half the memory on a Mac:** while you do not type, scroll, or watch something move, CresoEdit no longer redraws its window for the blinking text cursor, and macOS takes back the memory its graphics driver had reserved for that. With CresoEdit's own source code and a chat open, Activity Monitor shows about 113 instead of 225 MB. A window that is hidden or minimized gives back about 22 MB more after five seconds. Everything looks the same as before.
 - **Much less memory on Linux:** the parts of the program that are in use now lie next to each other, and memory that is no longer needed goes back to the system after the start, after a project was indexed, and after you close a tab or archive a chat. On a PC with an Intel graphics card, CresoEdit needed 66 instead of 110 MiB with its own source code open and 48 instead of 91 MiB without a project. The first part applies to the x86_64 packages.
 - **Less memory for large files:** what the editor stores for each line is about a third smaller. A 10 MB file open on Linux needs 112 instead of 181 MiB, together with the change above.

@@ -8,6 +8,8 @@ mod ai_workspace;
 mod appearance;
 mod application;
 mod chat_tips;
+#[cfg(unix)]
+mod cli_command;
 pub(crate) use chat_tips::set_chat_tips;
 use creso_chats_client::protocol::Command;
 use creso_ui_agents::chats;
@@ -108,6 +110,8 @@ pub(crate) struct SettingsModalState {
     pub(crate) color_picker_extensions_input: Entity<InputState>,
     pub(crate) todo_markers_input: Entity<InputState>,
     pub(crate) speech_vocabulary_input: Entity<InputState>,
+    /// Created only when a reply links directly to the Voice section.
+    pub(crate) voice_scroll: Option<creso_kit::ScrollHandle>,
     pub(crate) remote_port_input: Entity<InputState>,
     pub(crate) remote_public_url_input: Entity<InputState>,
     pub(crate) providers: creso_ui_chat::ProviderSettings,
@@ -174,6 +178,8 @@ pub(crate) fn page_opened(
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
         }
+        #[cfg(unix)]
+        SettingsCategory::Application => crate::cli_command::look(true, cx),
         _ => {}
     }
 }
@@ -223,6 +229,10 @@ fn prepare_search(
     }
     if crate::local_history::local_history_section_visible(&query) {
         crate::local_history::measure_usage(ws, cx);
+    }
+    #[cfg(unix)]
+    if cli_command::row_visible(&query) {
+        crate::cli_command::look(false, cx);
     }
     if remote_firewall_section_visible(&query) {
         refresh_remote_firewall(ws, false, cx);
@@ -310,6 +320,9 @@ impl CresoWorkspace {
             },
         );
 
+        let voice_scroll = settings.voice_scroll.as_ref().filter(|_| {
+            settings.category == SettingsCategory::Speech && !searching && !settings.show_modified
+        });
         div()
             .id("settings-modal-card")
             .track_focus(&settings.focus_handle)
@@ -345,6 +358,7 @@ impl CresoWorkspace {
                             .min_w(px(0.0))
                             .min_h(px(0.0))
                             .overflow_y_scroll()
+                            .when_some(voice_scroll, StatefulInteractiveElement::track_scroll)
                             .gap_3()
                             .pr_1()
                             .child(content),

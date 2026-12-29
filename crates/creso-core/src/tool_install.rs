@@ -17,7 +17,7 @@ use thiserror::Error;
 mod process;
 
 use process::Ended;
-pub use process::InstallCancel;
+pub use process::{InstallCancel, read_output};
 
 /// Lines of installer output kept for the error message (the end, where the error is).
 const OUTPUT_MAX_LINES: usize = 12;

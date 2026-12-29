@@ -24,9 +24,10 @@ Library crates (no UI):
 - `creso-history`: local file history and undoing one agent turn's file changes.
 - `creso-pilot`: Creso Pilot logic (queue, provider fallback, state machine, prompt).
 - `creso-terminal`: PTY session and VT100 emulation.
-- `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs.
+- `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs. `src/chat_files.rs` is the next chat store, for several programs (#741): one writer, one file per chat. The app still uses `src/chat_store.rs`.
 - `creso-chats`: the logic that runs agents and chats: registry, turns, queue, permissions and plans, limits, archive, saving. Programs that show chats are its clients (`src/clients.rs`): they send commands and get changes, found by comparing the state with what the client already has. `Host` (`src/context.rs`) provides the state, the clock, and tasks. What only an editor has (open files, dialogs, extensions, history, Pilot) is in `src/host.rs`, where every call says what happens without an editor. Errors and notices are codes in `src/words.rs`, and no logic compares text. The scenarios in `src/scenarios/` play an agent against a clock of their own and run three times: here directly, here through commands and changes, and on GPUI in `creso-ui-agents`.
 - `creso-chats-client`: what a program needs to show chats that other code runs. `protocol/` has the commands, answers, and changes: plain data, each kind with a JSON example (`src/protocol/examples/`, write them again with `CRESO_UPDATE_PROTOCOL=1 cargo test -p creso-chats-client protocol`). `copy/` has the copy that views read. What the user just did shows in it at once (`copy/predict.rs`) and is taken back when the logic refuses.
+- `creso-manager`: the connection to the chat manager, a program without a window that will run the chats of one user (not used by the app yet): finding it, starting it exactly once, messages, handover to a newer version, and programs that end with it. It knows nothing about chats. Its tests run real processes of `probe/main.rs`.
 - `creso-i18n`: every interface text (`locales/<language>/<area>.toml`); used by the UI crates only.
 - `creso-extensions`: native extensions and catalog. `creso-extension-api`: the extension SDK, published on crates.io with its own version under `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL).
 - `creso-workbook`: Excel workbooks for the Tables extension.
@@ -150,6 +151,8 @@ Before editing files in a shared checkout, or when `check.sh` / Clippy reports f
 
 ### 6.1 Test builds yes, releases no
 **Build and run the app to check your own change**, without asking: debug builds with a throwaway config/data dir, or, when the change is about packaging, startup, or bundled resources, a release bundle (`CRESO_BUNDLE_DIR="$PWD/target/agent-bundle/CresoEdit.app" ./scripts/bundle-macos.sh` on macOS, `./scripts/package-linux.sh` into `target/` on Linux).
+
+A debug build (any build with debug assertions) keeps data, state, caches, and sockets in `cresoedit-dev` next to the `cresoedit` folders of the installed app, also inside a throwaway folder, and `cresoedit` names the folders in its log at the start (level `info`). It leaves the launcher icon of the installed app alone. **It shares the settings folder with the installed app**, so still give it a throwaway config. `crates/creso-core/src/paths/own.rs` alone decides this: other crates ask `creso_core::paths` and never build such a path.
 
 **Never without an explicit allow from the user in the current session:** signing with a real identity, notarizing, DMG/Sparkle artefacts, GitHub releases, publishing a feed, or anything else that ships a build to users. Never write to `dist/` (the user's own app lives there) or to `/Applications`, and never run `scripts/install-macos.sh` (it signs and replaces the user's installed app).
 

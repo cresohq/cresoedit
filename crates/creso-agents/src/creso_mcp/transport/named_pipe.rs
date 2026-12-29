@@ -1,19 +1,18 @@
 //! Windows named pipe endpoint that only the current user can open.
 //!
 //! The pipe is created as the first instance of a random name, rejects remote clients, and has a
-//! protected DACL granting the current user's SID alone (see [`super::pipe_identity`]). All pipe
+//! protected DACL granting the current user's SID alone (see [`creso_core::windows_user`]). All pipe
 //! I/O runs on a private current-thread Tokio runtime, so every read and write is bounded by a
 //! timeout without polling; tool handlers run on Tokio's blocking pool.
 
-use std::io::{self, Read as _};
-use std::os::windows::process::CommandExt as _;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, mpsc};
+use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use creso_core::windows_user::{current_user_sid, user_only_sddl};
 use interprocess::ConnectWaitMode;
 use interprocess::os::windows::named_pipe::PipeListenerOptions;
 use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
@@ -26,12 +25,9 @@ use tokio::sync::{Semaphore, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tracing::{debug, error, warn};
-use wait_timeout::ChildExt as _;
 use widestring::U16CString;
 
-use super::pipe_identity::{
-    NONCE_HEX_LEN, parse_whoami_sid, pipe_name, pipe_server_pid, user_only_sddl,
-};
+use super::pipe_identity::{NONCE_HEX_LEN, pipe_name, pipe_server_pid};
 use super::{
     BUSY_TEXT, INVALID_REQUEST_TEXT, MAX_CONCURRENT_IPC_CONNECTIONS, MAX_IPC_REQUEST_BYTES,
     MAX_IPC_RESPONSE_BYTES, NOT_RUNNING_TEXT, SOCKET_IO_TIMEOUT, TokenStore, ToolHandler,
@@ -50,9 +46,6 @@ const CANCEL_SETTLE_TIME: Duration = Duration::from_millis(20);
 
 /// Accept errors in a row after which the listener gives up instead of spinning.
 const MAX_CONSECUTIVE_ACCEPT_ERRORS: u32 = 32;
-
-/// `CREATE_NO_WINDOW`: no console window flashes for the one-time `whoami` lookup.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 type Pipe = PipeStream<Bytes, Bytes>;
 
@@ -397,50 +390,6 @@ fn random_nonce() -> io::Result<String> {
     let mut bytes = [0_u8; NONCE_HEX_LEN / 2];
     getrandom::fill(&mut bytes).map_err(|err| io::Error::other(err.to_string()))?;
     Ok(hex::encode(bytes))
-}
-
-/// SID of the user running CresoEdit, looked up once per process.
-fn current_user_sid() -> io::Result<String> {
-    static SID: OnceLock<String> = OnceLock::new();
-    if let Some(sid) = SID.get() {
-        return Ok(sid.clone());
-    }
-    let sid = query_user_sid()?;
-    Ok(SID.get_or_init(|| sid).clone())
-}
-
-/// Asks `%SystemRoot%\System32\whoami.exe` for the current user's SID (no `PATH` lookup).
-fn query_user_sid() -> io::Result<String> {
-    let system_root =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    let mut child = Command::new(system_root.join("System32").join("whoami.exe"))
-        .args(["/user", "/fo", "csv", "/nh"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
-    let Some(status) = child.wait_timeout(SOCKET_IO_TIMEOUT)? else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "whoami did not answer in time",
-        ));
-    };
-    let mut output = Vec::new();
-    if let Some(mut stdout) = child.stdout.take() {
-        stdout.read_to_end(&mut output)?;
-    }
-    if !status.success() {
-        return Err(io::Error::other("whoami could not read the current user"));
-    }
-    parse_whoami_sid(&String::from_utf8_lossy(&output)).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "whoami returned no valid user SID",
-        )
-    })
 }
 
 #[cfg(test)]
