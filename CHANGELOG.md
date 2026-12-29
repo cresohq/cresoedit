@@ -32,6 +32,7 @@ announcement start with these bullets.
 
 ### Performance
 
+- **Half the memory on a Mac:** while you do not type, scroll, or watch something move, CresoEdit no longer redraws its window for the blinking text cursor, and macOS takes back the memory its graphics driver had reserved for that. With CresoEdit's own source code and a chat open, Activity Monitor shows about 113 instead of 225 MB. A window that is hidden or minimized gives back about 22 MB more after five seconds. Everything looks the same as before.
 - **Much less memory on Linux:** the parts of the program that are in use now lie next to each other, and memory that is no longer needed goes back to the system after the start, after a project was indexed, and after you close a tab or archive a chat. On a PC with an Intel graphics card, CresoEdit needed 66 instead of 110 MiB with its own source code open and 48 instead of 91 MiB without a project. The first part applies to the x86_64 packages.
 - **Less memory for large files:** what the editor stores for each line is about a third smaller. A 10 MB file open on Linux needs 112 instead of 181 MiB, together with the change above.
 - **Less graphics memory on Linux:** a window reserves only what it draws with and takes more when it needs it. With CresoEdit's own source code open, that is about 85 MB instead of 129 MB. A window that is minimized or on another workspace gives back about 40 MB more after five seconds, if your desktop tells CresoEdit that it is hidden, and draws at once when you look at it again.

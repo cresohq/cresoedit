@@ -284,16 +284,31 @@ python3 -I scripts/bench-macos.py BEFORE AFTER --scenario repository-chat --runs
 python3 -I scripts/bench-macos.py BEFORE AFTER --pictures /tmp/pictures
 ```
 
-- **Values.** Memory is the physical footprint, the *Memory* value of Activity Monitor, 14 s after the first image, and again 8 s after the window was hidden. The parts come from `footprint`. Resident memory is listed too, because it is the only value with program code in it. Typing and scrolling are counted in CPU time and in instructions, which vary less, without what the idle app uses.
+- **Values.** Memory is the physical footprint, the *Memory* value of Activity Monitor, 14 s after the first image, and again 8 s after the window was hidden. The parts come from `footprint`. Resident memory is listed too, because it is the only value with program code in it. Typing and scrolling are counted in CPU time and in instructions, which vary less. What the app does at rest is included: taking it off would favor a build that does more of it.
 - **Isolation.** A small library loaded into the app (`scripts/macos-bench/driver.m`) keeps the window invisible and without the focus and stands in for the display, so the script also works while the screen is locked. Every launch gets a throwaway home folder, no network, and no agent CLIs. The library cannot be loaded into a signed CresoEdit; measure what Cargo built.
 - **Parallel launches.** Memory is measured with four launches at a time (`--jobs`), start, typing, and scrolling with one.
 - **Pictures.** `--pictures` measures nothing. It compares what both builds draw, pixel by pixel, with the text cursor shown and hidden, and ends with exit code 1 if anything differs.
 
-@@TABLE@@
+Measured on an Apple M3 Pro with a window of 1440×900 points on a Retina display (7 alternating runs, medians in MiB, before and after the changes below):
+
+| Scenario | Memory | Window hidden |
+| --- | ---: | ---: |
+| No project | 78 → 77 | 78 → 56 |
+| This repository | 211 → 98 | 100 → 76 |
+| This repository and a chat | 225 → 113 | 113 → 91 |
+| 10 MB Rust file | 289 → 176 | 177 → 155 |
+| A long chat | 210 → 96 | – |
+| The same after scrolling over 90 messages | 221 → 107 | – |
 
 What this repository with an open chat needs, in MiB:
 
-@@PARTS@@
+| Part | Before | Now | Now, window hidden |
+| --- | ---: | ---: | ---: |
+| Graphics driver | 107 | 3 | 3 |
+| Heap | 52 | 53 | 53 |
+| Window images | 40 | 40 | 20 |
+| Metal textures and buffers | 12 | 8 | 7 |
+| Everything else (data of libraries, stacks, page tables) | 13 | 8 | 8 |
 
 - **The graphics driver** charges every program about 104 MiB with its first Metal command, however small, and takes them back about a second after the last one. A text cursor that blinked twice a second kept them forever. A window that rests is therefore not drawn for its cursor (`kit/creso-kit-apple/src/fast/rest.rs`): its last frame has none, and a small layer above it is shown and hidden. A frame that is the same as the one before is not drawn either. The first frame after a rest takes no longer than others.
 - **So nothing may draw a resting window all the time.** An animation, or an entity that is notified every second and changes a pixel, brings the 104 MiB back for as long as it runs. An agent at work does that as well.

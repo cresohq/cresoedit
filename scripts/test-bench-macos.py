@@ -27,13 +27,9 @@ class ReadingTests(unittest.TestCase):
             for name, (dirty, swapped) in sizes.items()}}]}
         self.assertEqual(bench.categories(report), {"heap": 4, "images": 40, "metal": 9, "driver": 107})
 
-    def test_work_is_counted_without_what_happens_at_rest(self):
+    def test_work_is_counted_per_key(self):
         before, after = {"instructions": 100, "cpu": 10}, {"instructions": 700, "cpu": 40}
-        idle = {"instructions": 50, "cpu": 5}
-        self.assertEqual(bench.per_unit(before, after, idle, 2, 10, "key"),
-                         {"key_instructions": 50, "key_cpu": 2})
-        with self.assertRaises(bench.BenchError):
-            bench.per_unit(before, after, {"instructions": 50, "cpu": 15}, 2, 10, "key")
+        self.assertEqual(bench.per_unit(before, after, 10, "key"), {"key_instructions": 60, "key_cpu": 3})
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS only")
     def test_a_process_has_memory_and_used_the_processor(self):

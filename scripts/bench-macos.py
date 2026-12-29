@@ -247,36 +247,23 @@ def measure_memory(app: App, _file: Path | None) -> dict:
     return got
 
 
-def per_unit(before: dict, after: dict, idle: dict, seconds: float, units: int, name: str) -> dict:
-    """What each key or frame cost, without what the app uses at rest."""
-    got = {}
-    for key in ("instructions", "cpu"):
-        value = (after[key] - before[key] - idle[key] * seconds) / units
-        if value <= 0:
-            raise BenchError("the app did no more than at rest")
-        got[f"{name}_{key}"] = value
-    return got
+def per_unit(before: dict, after: dict, units: int, name: str) -> dict:
+    """What each key or frame cost, with all the app did meanwhile.
 
-
-def at_rest(app: App, seconds: float = 2.0) -> dict:
-    """What the app uses per second while nothing happens."""
-    before = usage(app.process.pid)
-    time.sleep(seconds)
-    after = usage(app.process.pid)
-    return {key: (after[key] - before[key]) / seconds for key in ("instructions", "cpu")}
+    Work at rest is not taken off: the build that does more of it would look better.
+    """
+    return {f"{name}_{key}": (after[key] - before[key]) / units for key in ("instructions", "cpu")}
 
 
 def measure_typing(app: App, file: Path) -> dict:
     original = file.read_bytes()
     try:
         time.sleep(TIMED_SETTLE)
-        idle = at_rest(app)
-        before, start = usage(app.process.pid), time.monotonic()
+        before = usage(app.process.pid)
         app.type(bench.TYPED)
         app.wait(lambda: bench.typed_arrived(file, original), "the typed text did not arrive in the file")
         time.sleep(0.5)
-        return per_unit(before, usage(app.process.pid), idle, time.monotonic() - start,
-                        len(bench.TYPED), "key")
+        return per_unit(before, usage(app.process.pid), len(bench.TYPED), "key")
     finally:
         file.write_bytes(original)
 
@@ -304,10 +291,9 @@ def measure_chat(app: App, _file: Path) -> dict:
 
 def measure_scrolling(app: App, _file: Path) -> dict:
     time.sleep(TIMED_SETTLE)
-    idle = at_rest(app)
-    before, start = usage(app.process.pid), time.monotonic()
+    before = usage(app.process.pid)
     drawn = scroll_chat(app)
-    return per_unit(before, usage(app.process.pid), idle, time.monotonic() - start, drawn, "frame")
+    return per_unit(before, usage(app.process.pid), drawn, "frame")
 
 
 def prepare_home(home: Path, scenario: Scenario, folder: Path | None) -> None:
