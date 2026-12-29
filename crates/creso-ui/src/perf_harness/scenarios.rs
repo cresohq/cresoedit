@@ -44,6 +44,7 @@ mod dock_resize;
 mod diff_header_fit;
 // The top row of the agent dock; a layout check without render counts.
 mod dock_row;
+mod markdown_resize;
 // Environment Manager entry points; checks state, not render counts.
 mod environments;
 // Commands that edit the document; checks state, not render counts.

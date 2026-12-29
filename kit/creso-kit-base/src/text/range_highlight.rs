@@ -1328,11 +1328,10 @@ impl PendingReveal {
     }
 }
 
-/// The start of a pending reveal, as rendering hands it to the `Inline`
-/// that lays that text out.
+/// The start of a pending reveal for the inline that lays it out.
 #[derive(Clone, Debug)]
 pub(crate) struct RevealRequest {
-    key: TextLeafKey,
+    pub(super) key: TextLeafKey,
     offset: usize,
     report: Arc<Mutex<Option<bool>>>,
 }

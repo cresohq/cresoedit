@@ -10,7 +10,7 @@ use creso_kit::component::native_menu::NativeMenu;
 use creso_kit::component::text::{TextView, TextViewState};
 use creso_kit::{
     Action, AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, Window, div,
+    ParentElement, Styled, Window, div, rems,
 };
 
 use super::CresoWorkspace;
@@ -19,7 +19,8 @@ use super::CresoWorkspace;
 pub(crate) struct MarkdownPreview {
     pub(crate) source_id: DocumentId,
     view: Entity<TextViewState>,
-    scroll: ScrollHandle,
+    #[cfg(test)]
+    pub(crate) code_blocks_built: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 #[derive(Action, Clone, PartialEq, Eq)]
@@ -156,13 +157,14 @@ impl CresoWorkspace {
         text: &str,
         cx: &mut Context<'_, Self>,
     ) {
-        let view = cx.new(|cx| TextViewState::markdown(text, cx));
+        let view = cx.new(|cx| TextViewState::markdown(text, cx).scrollable(rems(60.), rems(1.5)));
         self.markdown_previews.insert(
             preview_id,
             MarkdownPreview {
                 source_id,
                 view,
-                scroll: ScrollHandle::new(),
+                #[cfg(test)]
+                code_blocks_built: std::sync::Arc::default(),
             },
         );
     }
@@ -239,21 +241,22 @@ impl CresoWorkspace {
         let Some(preview) = self.markdown_previews.get(&preview_id) else {
             return div().size_full().into_any_element();
         };
+        let body = TextView::new(&preview.view).selectable(true);
+        #[cfg(test)]
+        let body = {
+            let built = preview.code_blocks_built.clone();
+            body.code_block_actions(move |_, _, _| {
+                built.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                div()
+            })
+        };
         div()
             .id(("markdown-preview", preview_id.raw()))
             .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&preview.scroll)
+            .overflow_hidden()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(
-                div()
-                    .w_full()
-                    .max_w(creso_kit::rems(60.))
-                    .mx_auto()
-                    .p_6()
-                    .child(TextView::new(&preview.view).selectable(true)),
-            )
+            .child(body.size_full())
             .into_any_element()
     }
 }

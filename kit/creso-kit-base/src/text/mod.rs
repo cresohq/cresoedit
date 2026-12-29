@@ -1,4 +1,5 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
+mod block_list;
 mod document;
 mod format;
 mod inline;

@@ -238,7 +238,7 @@ impl ParsedDocument {
     }
 }
 
-fn render_block(
+pub(super) fn render_block(
     blocks: &[BlockNode],
     ix: usize,
     node_cx: &NodeContext,
