@@ -44,6 +44,7 @@ announcement start with these bullets.
 ### Fixes
 
 - **No tooltip left behind:** when a button with the pointer on it disappeared because its panel updated, for example in the agent dock, its tooltip could stay on screen. It now goes away with the button.
+- **Dictating while a reply is read aloud:** the voice now stops as soon as you start a dictation, in whatever chat or window it reads, instead of talking over you. A reply that is read on your phone goes on.
 - **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
 - **Search hits and jumps open folded code:** when Find in File, a line number or symbol in Quick Open, Go to Definition, Find References, Problems, Project Search, the outline, or Go Back leads into a fold, CresoEdit opens it and shows the place. Other folds stay closed.
 - **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.

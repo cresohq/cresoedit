@@ -17,18 +17,41 @@ const DEVICE_BUFFER: Duration = Duration::from_millis(100);
 /// Stops a [`PcmOutput`] at once, from any thread and without waiting. Works before the output
 /// is opened, too.
 #[derive(Debug, Clone, Default)]
-pub struct Silencer(Arc<AtomicBool>);
+pub struct Silencer(Arc<Quiet>);
+
+#[derive(Debug, Default)]
+struct Quiet {
+    /// Nothing plays any more.
+    silent: AtomicBool,
+    /// Nothing plays for now.
+    held: AtomicBool,
+}
 
 impl Silencer {
     /// Plays nothing any more.
     pub fn silence(&self) {
-        self.0.store(true, Ordering::Release);
+        self.0.silent.store(true, Ordering::Release);
+    }
+
+    /// Plays nothing while `held`, and goes on where it was afterwards.
+    pub fn hold(&self, held: bool) {
+        self.0.held.store(held, Ordering::Release);
+    }
+
+    /// Whether this is the only copy left, so no output plays or will play with it.
+    #[must_use]
+    pub fn is_unused(&self) -> bool {
+        Arc::strong_count(&self.0) == 1
     }
 
     /// Whether it was silenced.
     #[must_use]
     pub fn is_silent(&self) -> bool {
-        self.0.load(Ordering::Acquire)
+        self.0.silent.load(Ordering::Acquire)
+    }
+
+    fn is_held(&self) -> bool {
+        self.0.held.load(Ordering::Acquire)
     }
 }
 
@@ -110,6 +133,9 @@ impl Iterator for PcmSource {
         if self.silencer.is_silent() {
             return None;
         }
+        if self.silencer.is_held() {
+            return Some(0);
+        }
         loop {
             for byte in self.piece.by_ref() {
                 match self.half.take() {
@@ -175,5 +201,31 @@ mod tests {
         assert_eq!(source.next(), Some(1));
         silencer.silence();
         assert_eq!(source.next(), None);
+    }
+
+    #[test]
+    fn a_held_sound_goes_on_where_it_was() {
+        let (pieces, received) = channel();
+        let silencer = Silencer::default();
+        let mut source = PcmSource::new(received, 24_000, silencer.clone());
+        let _ = pieces.send(vec![1, 0, 2, 0]);
+        assert_eq!(source.next(), Some(1));
+        silencer.hold(true);
+        assert_eq!(source.next(), Some(0));
+        silencer.hold(false);
+        assert_eq!(source.next(), Some(2));
+        silencer.hold(true);
+        silencer.silence();
+        assert_eq!(source.next(), None);
+    }
+
+    #[test]
+    fn a_silencer_is_unused_once_its_sound_is_gone() {
+        let (_pieces, received) = channel();
+        let silencer = Silencer::default();
+        let source = PcmSource::new(received, 24_000, silencer.clone());
+        assert!(!silencer.is_unused());
+        drop(source);
+        assert!(silencer.is_unused());
     }
 }
