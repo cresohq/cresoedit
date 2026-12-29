@@ -53,6 +53,8 @@ pub mod theme;
 pub mod thinking;
 mod toml_text;
 pub mod tool_install;
+#[cfg(any(windows, test))]
+pub mod windows_user;
 pub use folder_move::{FolderMove, move_stored_data};
 pub use font::resolve_mono_font;
 pub mod line_ops;

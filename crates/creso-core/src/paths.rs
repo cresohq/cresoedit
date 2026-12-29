@@ -38,6 +38,8 @@ const SESSION_FILE_NAME: &str = "session.toml";
 const PILOT_DIR_NAME: &str = "pilot";
 /// Paired Remote Companion devices in [`app_state_dir`].
 const REMOTE_DEVICES_FILE_NAME: &str = "remote-devices.json";
+/// The chat manager's locks and socket in [`app_state_dir`].
+const MANAGER_DIR_NAME: &str = "manager";
 /// Installed add-ons in [`app_data_dir`].
 const ADDONS_DIR_NAME: &str = "addons";
 
@@ -77,6 +79,12 @@ pub fn app_support_dir() -> PathBuf {
     config_base()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(APP_DIR_NAME)
+}
+
+/// Folder of the locks and the socket of the chat manager in [`app_state_dir`].
+#[must_use]
+pub fn manager_dir() -> PathBuf {
+    app_state_dir().join(MANAGER_DIR_NAME)
 }
 
 /// Resolves the folder for files the user asked to download (`~/Downloads`), or `downloads/` in

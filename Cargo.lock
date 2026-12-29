@@ -2230,6 +2230,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "creso-manager"
+version = "4.6.0"
+dependencies = [
+ "base64 0.22.1",
+ "creso-core",
+ "getrandom 0.4.3",
+ "interprocess",
+ "proptest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "widestring",
+ "win32job",
+]
+
+[[package]]
 name = "creso-media"
 version = "4.6.0"
 dependencies = [
