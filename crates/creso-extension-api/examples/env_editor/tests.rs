@@ -45,6 +45,8 @@ fn the_field_replaces_the_cell_and_undo_restores_it() {
     let effect = env.input(at(0, 1, Input::Undo));
     assert_eq!(effect.dirty, Some(false));
     assert_eq!(serialize(&env.lines), "HOST=local\n# note\n");
+    // The same text again changes nothing and keeps what can be redone.
+    env.input(at(0, 1, Input::submit("edit", "local", false)));
     env.input(at(0, 1, Input::Redo));
     assert_eq!(serialize(&env.lines), "HOST=localhost\n# note\n");
 }

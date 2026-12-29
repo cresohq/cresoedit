@@ -21,7 +21,7 @@ use creso_extension_api::session::{self, Context, Handle, Incoming, Reply, Servi
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use table::Table;
+use table::{Table, from_clipboard, to_clipboard};
 
 /// Longer JSON goes out in parts, and a page of rows ends before it.
 const WHOLE: usize = 1024 * 1024;
@@ -162,10 +162,10 @@ impl Grid {
     }
 
     /// Proposes to write `lines` of values from the first selected cell on.
-    fn write<'a>(
+    fn write(
         &self,
         selection: Selection,
-        lines: impl IntoIterator<Item = Vec<&'a str>>,
+        lines: impl IntoIterator<Item = Vec<String>>,
     ) -> Result<Effect, String> {
         let (rows, columns) = self.block(selection);
         let mut edits = Vec::new();
@@ -174,7 +174,9 @@ impl Grid {
                 .table
                 .set(rows.start + offset, columns.start, &values)
                 .ok_or("There are not enough rows. Add some first.")?;
-            edits.push(Replacement::new(range, text));
+            if self.table.differs(&range, &text) {
+                edits.push(Replacement::new(range, text));
+            }
         }
         self.propose(edits)
     }
@@ -192,30 +194,29 @@ impl Grid {
     /// Proposes to write `value` to every selected cell.
     fn fill(&self, selection: Selection, value: &str) -> Result<Effect, String> {
         let (rows, columns) = self.block(selection);
-        self.write(selection, rows.map(|_| vec![value; columns.len()]))
+        self.write(
+            selection,
+            rows.map(|_| vec![value.to_owned(); columns.len()]),
+        )
     }
 
     fn copy(&self, selection: Selection) -> String {
         let (rows, columns) = self.block(selection);
-        rows.map(|row| {
-            let values: Vec<_> = columns.clone().map(|c| self.table.value(row, c)).collect();
-            values.join("\t")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+        let values = |row| columns.clone().map(|c| self.table.value(row, c)).collect();
+        to_clipboard(&rows.map(values).collect::<Vec<_>>())
     }
 
     fn input(&self, params: &InputParams) -> Result<Effect, String> {
         let selection = params.selection;
         match &params.input {
             Input::Submit { id, text, .. } if id == "edit" => {
-                self.write(Selection::new(selection.cursor), [vec![text.as_str()]])
+                self.write(Selection::new(selection.cursor), [vec![text.clone()]])
             }
-            Input::Paste { text, .. } if text.contains(['\t', '\n']) => self.write(
-                selection,
-                text.lines().map(|line| line.split('\t').collect()),
-            ),
-            Input::Paste { text, .. } => self.fill(selection, text),
+            Input::Paste { text, .. } => match from_clipboard(text).as_slice() {
+                // One value goes into every selected cell.
+                [row] if row.len() == 1 => self.fill(selection, &row.concat()),
+                rows => self.write(selection, rows.iter().cloned()),
+            },
             Input::Key { key, .. } if matches!(key.as_str(), "delete" | "backspace") => {
                 self.fill(selection, "")
             }

@@ -40,6 +40,18 @@ pub(crate) struct Book {
     overwrite: Option<DiskVersion>,
 }
 
+/// Bytes of `text` in JSON, without the quotes around it. A row of long cells would not fit an
+/// answer if every byte counted as the longest escape.
+fn json_len(text: &str) -> usize {
+    text.bytes()
+        .map(|byte| match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' => 2,
+            0..=0x1f => 6,
+            _ => 1,
+        })
+        .sum()
+}
+
 impl Book {
     pub(crate) fn open(path: &Path, recovery: bool, full_cells: bool) -> Result<Self, String> {
         let book = Workbook::open(path).map_err(|e| e.to_string())?;
@@ -254,8 +266,8 @@ impl Book {
             })
             .take_while(|row| {
                 let bytes = row.cells.iter().fold(64, |sum, cell| {
-                    sum + 160
-                        + 6 * (cell.text.len() + cell.edit_text.as_ref().map_or(0, String::len))
+                    let edit_text = cell.edit_text.as_deref().map_or(0, json_len);
+                    sum + 160 + json_len(&cell.text) + edit_text
                 });
                 if bytes > budget {
                     return false;

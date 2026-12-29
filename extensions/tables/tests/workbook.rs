@@ -256,6 +256,23 @@ fn wide_rows_span_protocol_frames_and_undo_keeps_a_valid_grid() -> TestResult {
     Ok(())
 }
 
+/// Every cell shortened, so each comes with the text to edit as well.
+#[test]
+fn a_full_row_of_long_cells_is_shown() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("long.xlsm");
+    fixture(&path)?;
+    let editors = editors();
+    let (doc, _) = editors.open("workbook", &path.to_string_lossy())?;
+    let send = |input| doc.input(input, Selection::default(), 10);
+    send(command("sheet-1"))?;
+    send(Input::paste(vec!["x".repeat(2000); 256].join("\t")))?;
+    let page = doc.rows(0, 64)?;
+    let row = page.rows.first().ok_or("the row is missing")?;
+    assert_eq!(row.cells.len(), 256);
+    Ok(())
+}
+
 #[test]
 fn recreating_a_deleted_workbook_requires_confirmation_and_preserves_a_replacement() -> TestResult {
     let dir = tempfile::tempdir()?;

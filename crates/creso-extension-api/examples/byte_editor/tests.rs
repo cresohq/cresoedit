@@ -65,6 +65,21 @@ fn two_digits_replace_a_byte_and_undo_takes_them_back() -> TestResult {
 }
 
 #[test]
+fn a_byte_starts_over_after_the_cursor_was_elsewhere() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("a.bin");
+    fs::write(&path, [0x11; 9])?;
+    for away in [Input::Select, Input::submit("goto", "7", false)] {
+        let mut document = open(&path)?;
+        type_digits(&mut document, 5, "a")?;
+        document.input(&InputParams::new(away.clone(), cell(7)))?;
+        type_digits(&mut document, 5, "b")?;
+        assert_eq!(document.bytes.read(5, 1)?, [0xb1], "{away:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn saving_writes_every_byte_and_undo_goes_on() -> TestResult {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("a.bin");

@@ -138,9 +138,11 @@ impl EnvFile {
 
     /// Replaces the text of a cell. The file has one line per variable, so line breaks go.
     fn set(&mut self, selection: Selection, text: &str) -> bool {
+        let text = text.replace(['\n', '\r'], " ");
         self.edit(|file| {
             file.cell_mut(selection)
-                .map(|cell| *cell = text.replace(['\n', '\r'], " "))
+                .filter(|cell| **cell != text)
+                .map(|cell| *cell = text)
                 .is_some()
         })
     }

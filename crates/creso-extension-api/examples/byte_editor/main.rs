@@ -72,6 +72,7 @@ impl Document {
                 Prompt::new("Offset, for example 0x1f").with_shortcut(Shortcut::GoTo),
             )])
             .with_status(format!("{} bytes", self.bytes.len()))
+            .with_selection_events(true)
             .with_dirty(self.bytes.dirty());
         if self.recovery {
             layout.with_recovery_format("bytes-1")
@@ -169,8 +170,14 @@ impl Document {
                         })
                 }))
             }
+            Input::Select => {
+                // Typing goes on with the first digit after the cursor was somewhere else.
+                self.half = self.half.filter(|half| *half == offset);
+                Ok(Effect::new())
+            }
             Input::Submit { text, .. } => Ok(match parse_offset(text) {
                 Some(offset) if offset < self.bytes.len() => {
+                    self.half = None;
                     Effect::new().with_selection(cell(offset))
                 }
                 _ => Effect::new().with_message("There is no such offset in this file"),

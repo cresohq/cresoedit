@@ -151,6 +151,52 @@ fn blocks_are_copied_pasted_and_cleared() -> TestResult {
 }
 
 #[test]
+fn copied_cells_keep_line_breaks_tabs_and_quotes() -> TestResult {
+    for value in ["1\n2", "a\tb", "\"quoted\"", "5\" pipe", "", "plain"] {
+        let mut host = open("x,y\na,b\nc,d");
+        let at = |row| Selection::new(cell(row, 0));
+        host.input(Input::submit("edit", value, false), at(0))?;
+        let copied = host.input(Input::Copy, at(0))?.clipboard;
+        host.input(Input::paste(copied.ok_or("nothing copied")?), at(1))?;
+        let column = [0, 1, 2].map(|row| host.grid.table.value(row, 0));
+        assert_eq!(column, [value, value, "c"]);
+        host.check();
+    }
+    // From a program that does not quote.
+    let mut host = open("a\nb");
+    let first = Selection::new(cell(0, 0));
+    host.input(Input::paste("5\" pipe\r\n6\" pipe\r\n"), first)?;
+    assert_eq!(host.grid.table.value(1, 0), "6\" pipe");
+    Ok(())
+}
+
+#[test]
+fn one_column_gets_and_loses_its_last_row() -> TestResult {
+    for text in ["", "a", "a\n", "a\nb"] {
+        let mut host = open(text);
+        let last = host.grid.table.len() as u64 - 1;
+        host.input(Input::command("row"), Selection::new(cell(last, 0)))?;
+        assert_eq!(host.grid.table.len() as u64, last + 2, "{text:?}");
+        host.check();
+    }
+    let mut host = open("a\nb");
+    let delete = Input::key("delete", Modifiers::default());
+    host.input(delete, Selection::new(cell(1, 0)))?;
+    assert_eq!(host.text, "a\n");
+    host.check();
+    Ok(())
+}
+
+#[test]
+fn clearing_cells_a_record_does_not_have_changes_nothing() -> TestResult {
+    let mut host = open("a,b,c\nlast");
+    let delete = Input::key("delete", Modifiers::default());
+    host.input(delete, Selection::new(cell(1, 2)))?;
+    assert_eq!((host.text.as_str(), host.revision), ("a,b,c\nlast", 1));
+    Ok(())
+}
+
+#[test]
 fn large_answers_go_out_in_parts() -> TestResult {
     let long = "x".repeat(3 * 1024 * 1024);
     let mut host = open(&format!("{long},b"));
