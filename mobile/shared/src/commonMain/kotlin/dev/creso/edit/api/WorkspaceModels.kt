@@ -228,6 +228,8 @@ data class Me(
     val accountUsage: Boolean = false,
     /** Whether routines can be created, changed, and run from here; older computers only list them. */
     val manageRoutines: Boolean = false,
+    /** Longest title of a chat in Unicode characters; `null` from computers that cannot rename chats. */
+    val maxChatTitleChars: Int? = null,
     /** Whether Live calls are possible; the computer may still lack a voice. */
     val live: Boolean = false,
     /** Whether the computer reads replies aloud when asked to. */

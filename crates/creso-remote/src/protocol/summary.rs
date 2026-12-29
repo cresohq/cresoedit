@@ -1,4 +1,4 @@
-//! The summary row of a chat in the Companion's lists, and the request that marks one.
+//! The summary row of a chat in the Companion's lists, and the requests that mark or rename one.
 
 use creso_agents::ProviderId;
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,13 @@ use super::{BackgroundWakeupDto, RemoteRunState};
 pub struct SetChatMarkedRequest {
     /// Whether the chat should be marked.
     pub marked: bool,
+}
+
+/// Body of `POST …/chats/{chat_id}/title`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenameChatRequest {
+    /// The new title. It must not be blank.
+    pub title: String,
 }
 
 /// Summary row for an active or archived chat inside a workspace.

@@ -19,6 +19,7 @@ import dev.creso.edit.api.PermissionAnswer
 import dev.creso.edit.api.PlanAnswer
 import dev.creso.edit.api.PlanDecision
 import dev.creso.edit.api.QueuedPrompt
+import dev.creso.edit.api.RenameChatRequest
 import dev.creso.edit.api.RunState
 import dev.creso.edit.api.SchedulePromptRequest
 import dev.creso.edit.api.ScheduledPrompt
@@ -113,6 +114,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             "plan" -> answerPlan(id, request.read<PlanAnswer>().accepted)
             "config" -> setOption(id, request.read())
             "mark" -> changeHead(id) { copy(summary = summary.copy(marked = request.read<MarkRequest>().marked)) }
+            "title" -> changeHead(id) { copy(summary = summary.copy(title = request.read<RenameChatRequest>().title)) }
             "archive" -> {
                 stopTurn(id)
                 changeHead(id) { copy(summary = summary.copy(archived = true)) }
@@ -309,6 +311,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             hostTheme = DemoContent.THEMES.first(),
             accountUsage = true,
             manageRoutines = true,
+            maxChatTitleChars = 255,
         )
     }
 }

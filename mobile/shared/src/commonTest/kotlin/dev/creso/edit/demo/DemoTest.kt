@@ -113,6 +113,18 @@ class DemoTest {
     }
 
     @Test
+    fun aChatIsRenamed() = test { phone ->
+        openWith(phone) { it.runState == RunState.Idle }
+        val chat = assertNotNull(phone.session.openChat)
+        assertNotNull(phone.session.maxChatTitle)
+        ChatActions(phone.session).rename(chat.ref, "Cart rework")
+        advanceTimeBy(1_000)
+        assertEquals("Cart rework", chat.detail?.summary?.title)
+        val answer = phone.session.api.workspaceChats(chat.ref.workspaceId)
+        assertEquals("Cart rework", answer.active.first { it.chatId == chat.ref.chatId }.title)
+    }
+
+    @Test
     fun aNewChatOpensItself() = test { phone ->
         val session = phone.session
         val home = assertNotNull(session.selectedWorkspace)

@@ -377,7 +377,7 @@ The web app and the phone app do not use the kit. Check their settings page and 
 | Without the editor | With the setting on, quit: the phone stays connected, and Pilot, routines, and Live are gone until CresoEdit is open again. | [While closed](../user/remote-companion.md#while-cresoedit-is-closed) `setting:remote.stay_reachable` |
 | Follow a chat | Send from a browser: the desktop shows it, and the other way round. An approval answered there closes here. | [From the phone](../user/remote-companion.md#what-you-can-do-from-the-phone) [Awake](../user/remote-companion.md#keeping-the-computer-awake) |
 | Share to the phone app | Only after changes to the phone app: on Android, share a text and several images from other apps to an existing and to a new chat. | [Share](../user/remote-companion.md#share-from-other-android-apps) |
-| Phone app and Live | Only after changes to `creso-remote` or `creso-live`. | [Phone app](../user/remote-companion.md#phone-app-for-android-and-iphone) [Testers](../user/remote-companion.md#get-the-android-app-as-a-tester) [Use it](../user/remote-companion.md#use-the-phone-app) [Live](../user/remote-companion.md#talk-to-your-agents-live) [Read aloud](../user/remote-companion.md#read-replies-aloud-on-the-phone) |
+| Phone app and Live | Only after changes to `creso-remote` or `creso-live`. Rename a chat on the phone: the desktop shows the title. | [Phone app](../user/remote-companion.md#phone-app-for-android-and-iphone) [Testers](../user/remote-companion.md#get-the-android-app-as-a-tester) [Use it](../user/remote-companion.md#use-the-phone-app) [Live](../user/remote-companion.md#talk-to-your-agents-live) [Read aloud](../user/remote-companion.md#read-replies-aloud-on-the-phone) |
 
 ## Updates and install
 

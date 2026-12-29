@@ -32,6 +32,10 @@ pub struct MeResponse {
     /// Whether routines can be created, edited, and run remotely (absent on older hosts).
     #[serde(default)]
     pub manage_routines: bool,
+    /// Longest title of a chat in Unicode scalars. Its presence says that chats can be renamed
+    /// (absent on older hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_chat_title_chars: Option<usize>,
     /// Whether the host serves Live calls at `/api/v1/live` (absent on older hosts).
     #[serde(default)]
     pub live: bool,

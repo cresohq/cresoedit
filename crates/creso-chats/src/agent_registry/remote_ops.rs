@@ -163,12 +163,9 @@ impl AgentRegistry {
             RemoteCommand::RestoreArchivedChat { chat_id, reply, .. } => {
                 Self::restore_remote_archive(cwd, &chat_id, reply, cx);
             }
-            RemoteCommand::ArchiveChat { chat_id, .. } => {
-                Self::archive_remote_chat(cwd, &chat_id, cx);
-            }
-            RemoteCommand::SetChatMarked {
-                chat_id, marked, ..
-            } => Self::mark_remote_chat(cwd, &chat_id, marked, cx),
+            cmd @ (RemoteCommand::ArchiveChat { .. }
+            | RemoteCommand::SetChatMarked { .. }
+            | RemoteCommand::RenameChat { .. }) => Self::dispatch_remote_list_command(cwd, cmd, cx),
             RemoteCommand::ListProviderModels {
                 provider, reply, ..
             } => Self::reply_provider_models(cwd, provider, reply, cx),
@@ -182,6 +179,22 @@ impl AgentRegistry {
             | RemoteCommand::OpenLiveCall(_)
             | RemoteCommand::ReadAloud(_)
             | RemoteCommand::LiveProject { .. } => {}
+        }
+    }
+
+    /// Runs what a chat offers in the phone's list.
+    fn dispatch_remote_list_command(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
+        match cmd {
+            RemoteCommand::ArchiveChat { chat_id, .. } => {
+                Self::archive_remote_chat(cwd, &chat_id, cx);
+            }
+            RemoteCommand::SetChatMarked {
+                chat_id, marked, ..
+            } => Self::mark_remote_chat(cwd, &chat_id, marked, cx),
+            RemoteCommand::RenameChat { chat_id, title, .. } => {
+                Self::rename_remote_chat(cwd, &chat_id, &title, cx);
+            }
+            other => warn!(?other, "Not a command of the chat list"),
         }
     }
 
@@ -251,6 +264,12 @@ impl AgentRegistry {
         }
         if let Some(reply) = reply {
             reply.respond(result.map_err(|err| err.text()));
+        }
+    }
+
+    fn rename_remote_chat(cwd: &Path, chat_id: &str, title: &str, cx: &mut Cx<'_>) {
+        if let Some(local_id) = Self::find_local_id_by_chat_id(cwd, chat_id, cx) {
+            Self::rename_chat(cwd, local_id, title, cx);
         }
     }
 
@@ -483,6 +502,7 @@ fn remote_command_workspace_id(cmd: &RemoteCommand) -> &str {
         | RemoteCommand::RestoreArchivedChat { workspace_id, .. }
         | RemoteCommand::ArchiveChat { workspace_id, .. }
         | RemoteCommand::SetChatMarked { workspace_id, .. }
+        | RemoteCommand::RenameChat { workspace_id, .. }
         | RemoteCommand::RefreshGit { workspace_id }
         | RemoteCommand::PilotControl { workspace_id, .. }
         | RemoteCommand::Routine { workspace_id, .. } => workspace_id,

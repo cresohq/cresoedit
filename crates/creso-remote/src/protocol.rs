@@ -43,7 +43,8 @@ pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
 pub use new_chat::{
-    CreateChatRequest, ModelOptionDto, ProviderModelsDto, ProviderModelsReply, ThinkingOptionDto,
+    CreateChatRequest, ModelOptionDto, ProfileOptionDto, ProviderModelsDto, ProviderModelsReply,
+    ProviderOptionDto, ThinkingOptionDto,
 };
 pub(crate) use prompt::{PROMPT_BODY_LIMIT, normalize_prompt_images};
 pub use prompt::{SendPromptError, SendPromptReply, SendPromptRequest};
@@ -55,7 +56,7 @@ pub use respond::{
     RespondPermissionRequest, RespondPlanRequest, RespondReply, SetConfigOptionRequest,
 };
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
-pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
+pub use summary::{ChatSummaryDto, RenameChatRequest, SetChatMarkedRequest};
 
 /// Protocol schema version exposed by `/api/v1`.
 pub const API_VERSION: u32 = 1;
@@ -80,30 +81,6 @@ pub enum RemoteServerStatus {
     Standby,
     /// Server failed to start (e.g. port already bound by another process).
     Failed(String),
-}
-
-/// Summary of an installed/enabled provider profile offered when creating a new chat.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProviderOptionDto {
-    /// Stable agent provider identifier.
-    pub provider: ProviderId,
-    /// Human-readable provider name.
-    pub display_name: String,
-    /// Whether the provider CLI is installed and available.
-    pub installed: bool,
-    /// Optional profiles available for this provider.
-    pub profiles: Vec<ProfileOptionDto>,
-    /// Default model ID configured for this provider, if known.
-    pub default_model: Option<String>,
-}
-
-/// One selectable account profile for a provider.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProfileOptionDto {
-    /// Stable profile identifier (`None` represents the default profile).
-    pub id: Option<String>,
-    /// Display label shown in the New Chat sheet.
-    pub label: String,
 }
 
 /// Lightweight overview of one open CresoEdit workspace window.
@@ -647,6 +624,15 @@ pub enum RemoteCommand {
         chat_id: String,
         /// The wanted state.
         marked: bool,
+    },
+    /// Give an active chat a title of the user's choice, which no automatic one replaces.
+    RenameChat {
+        /// Target workspace ID.
+        workspace_id: String,
+        /// Active chat ID.
+        chat_id: String,
+        /// The new title; a longer one than a chat can have is cut.
+        title: String,
     },
     /// Refresh Git status for the target workspace.
     RefreshGit {

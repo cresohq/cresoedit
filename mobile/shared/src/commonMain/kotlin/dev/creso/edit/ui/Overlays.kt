@@ -80,6 +80,7 @@ private fun SessionOverlay(session: ComputerSession, overlay: Overlay, close: ()
         is Overlay.Account -> AccountSheet(session, overlay.chat, close)
         is Overlay.Plan -> PlanSheet(session, overlay, close)
         is Overlay.EditQueued -> EditQueuedSheet(session, overlay, close)
+        is Overlay.RenameChat -> RenameChatDialog(session, overlay, close)
         else -> Unit
     }
 }

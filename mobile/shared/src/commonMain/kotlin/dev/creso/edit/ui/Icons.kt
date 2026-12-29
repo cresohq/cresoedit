@@ -61,6 +61,9 @@ object Icons {
     )
     val Computer = icon("M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M8 21h8M12 17v4")
     val Scan = icon("M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3", "M7 12h10")
+    val More = icon(
+        "M6 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0", "M13 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0", "M20 12a1 1 0 1 1-2 0a1 1 0 1 1 2 0",
+    )
     val Edit = icon("M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z")
     val Trash = icon("M3 6h18", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6", "M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2")
     val Check = icon("M20 6L9 17L4 12")

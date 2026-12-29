@@ -2,7 +2,7 @@ package dev.creso.edit.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,8 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,17 +68,31 @@ fun ChatList(session: ComputerSession, chats: List<ChatSummary>?, archived: Bool
                 return@items
             }
             val confirm = archiveNeedsConfirm(chat)
+            val archive = {
+                if (confirm) navigator.open(confirmArchive(BUSY_ARCHIVE) { actions.archive(chat) }) else actions.archive(chat)
+            }
+            val markLabel = chat.marked?.let { if (it) "Remove mark" else "Mark" }
+            val mark = { actions.setMarked(ref, chat.marked != true) }
+            val rename = renameEntry(session, navigator, chat)
+            var menuOpen by remember { mutableStateOf(false) }
             SwipeRow(
                 key = chat.chatId,
                 openRow = openRow,
                 modifier = Modifier.animateItem(),
                 staysOnArchive = confirm,
-                onArchive = {
-                    if (confirm) navigator.open(confirmArchive(BUSY_ARCHIVE) { actions.archive(chat) }) else actions.archive(chat)
-                },
-                markLabel = chat.marked?.let { if (it) "Remove mark" else "Mark" },
-                onMark = { actions.setMarked(ref, chat.marked != true) },
-            ) { shape -> ChatCard(chat, selected, archived = false, shape) { session.openChat(ref) } }
+                onArchive = archive,
+                markLabel = markLabel,
+                onMark = mark,
+                onRename = rename?.onClick,
+            ) { shape ->
+                ChatCard(chat, selected, archived = false, shape, onLongClick = { menuOpen = true }) { session.openChat(ref) }
+                val entries = listOfNotNull(
+                    rename,
+                    markLabel?.let { ChatMenuEntry(it, if (chat.marked == true) Icons.BookmarkFilled else Icons.Bookmark, mark) },
+                    ChatMenuEntry("Archive", Icons.Archive, archive),
+                )
+                ChatMenu(menuOpen, entries) { menuOpen = false }
+            }
         }
     }
 }
@@ -89,7 +105,14 @@ private const val BUSY_ARCHIVE =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, shape: Shape = CardShape, onClick: () -> Unit) {
+internal fun ChatCard(
+    chat: ChatSummary,
+    selected: Boolean,
+    archived: Boolean,
+    shape: Shape = CardShape,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val times = LocalApp.current.times
     val border = when {
         selected -> Creso.colors.accent
@@ -98,7 +121,8 @@ internal fun ChatCard(chat: ChatSummary, selected: Boolean, archived: Boolean, s
     }
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Creso.colors.surface).border(1.dp, border, shape)
-            .clickable(onClick = onClick).padding(12.dp),
+            .combinedClickable(onLongClickLabel = onLongClick?.let { "More actions" }, onLongClick = onLongClick, onClick = onClick)
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

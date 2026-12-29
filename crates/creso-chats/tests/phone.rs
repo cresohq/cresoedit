@@ -67,6 +67,13 @@ impl Paired {
         let body = json!({ "prompt": text, "request_id": id });
         http(self.port, &self.token, "POST", &path, &body).map(|(status, _)| status)
     }
+
+    fn rename(&self, user: &User, chat: &str, title: &str) -> Option<u16> {
+        let project = workspace_id_for_path(&user.project());
+        let path = format!("workspaces/{project}/chats/{chat}/title");
+        let body = json!({ "title": title });
+        http(self.port, &self.token, "POST", &path, &body).map(|(status, _)| status)
+    }
 }
 
 fn free_port() -> Result<u16, Box<dyn Error>> {
@@ -120,6 +127,12 @@ fn a_phone_goes_on_while_the_editor_is_closed_and_updated() -> TestResult {
     let chat = editor.chat().ok_or("no chat")?.chat_id.clone();
     let phone = pair(&mut editor, port)?;
     assert_eq!(phone.has_editor(), Some(true));
+    assert_eq!(phone.rename(&user, &chat, "Cart rework"), Some(202));
+    editor.until("the new title", |editor| {
+        editor
+            .chat()
+            .is_some_and(|chat| chat.title == "Cart rework")
+    })?;
 
     drop(editor);
     wait_until("the end of the editor", || {

@@ -12,6 +12,7 @@ mod prompt;
 pub(crate) mod prompt_dedup;
 mod queue;
 mod read_aloud;
+mod rename;
 mod respond;
 mod routines;
 mod schedule;

@@ -7,6 +7,7 @@ use axum::Json;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use creso_agents::MAX_CHAT_TITLE_CHARS;
 use creso_pilot::routine::next_run::{system_utc_offset_secs, system_zone_name};
 use serde_json::json;
 
@@ -39,6 +40,7 @@ pub(super) async fn handle_me(
         host_theme: state.bridge.host_theme(),
         account_usage: true,
         manage_routines: true,
+        max_chat_title_chars: Some(MAX_CHAT_TITLE_CHARS),
         live: state.bridge.is_editor_open(),
         read_aloud: state.bridge.read_aloud_enabled(),
         time_zone: system_zone_name(),

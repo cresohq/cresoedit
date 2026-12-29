@@ -39,6 +39,7 @@
       },
       "live": true,
       "manage_routines": true,
+      "max_chat_title_chars": 255,
       "planned_messages": true,
       "read_aloud": true,
       "time_zone": "time_zone",
