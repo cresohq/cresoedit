@@ -252,6 +252,7 @@ zoom_in = "Zoom in"
 zoom_out = "Zoom out"
 
 [project_rename]
+chats_not_ready = "The chat manager is not ready, so the chats cannot come along. Try again once the chats are there."
 could_not_rename_the_folder = "Could not rename the folder: {err}"
 could_not_save_the_chats = "Nothing was renamed, because the project's chats could not be saved: {err}"
 folder_already_exists = "{path} already exists. Choose another name."

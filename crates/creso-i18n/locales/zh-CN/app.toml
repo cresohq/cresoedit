@@ -252,6 +252,7 @@ zoom_in = "放大"
 zoom_out = "缩小"
 
 [project_rename]
+chats_not_ready = "对话管理器尚未就绪，无法一并移动对话。请在对话显示后重试。"
 could_not_rename_the_folder = "无法重命名文件夹：{err}"
 could_not_save_the_chats = "未重命名任何内容，因为无法保存该项目的聊天：{err}"
 folder_already_exists = "{path} 已存在。请选择其他名称。"

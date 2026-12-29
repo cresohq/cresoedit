@@ -30,6 +30,8 @@ pub enum LineEvent {
     /// The manager is of an older version and ends when this is done.
     Waiting(WorkReport),
     Said(FromLogic),
+    /// This request cannot be sent, because it names a path that is no text.
+    Refused(u64),
     /// The connection has ended, or there never was one. Nothing follows.
     Ended(LineEnd),
 }
@@ -157,7 +159,7 @@ async fn exchange(
         let done = tokio::select! {
             message = said.recv(), if !ending => {
                 ending = message.is_none();
-                message.map_or(Ok(()), |message| outgoing.send(&message))
+                message.map_or(Ok(()), |message| say(&mut outgoing, message, events))
             }
             event = client.next() => match event {
                 Some(ClientEvent::Message(message)) => match incoming.take(message) {
@@ -186,11 +188,40 @@ async fn exchange(
                 warn!(%error, "Ending the connection to the chat manager");
                 return Some(match error {
                     LineError::NotUnderstood(_) => LineEnd::NotUnderstood,
-                    LineError::Closed | LineError::Stuck => LineEnd::NotAnswering,
+                    LineError::Closed | LineError::Stuck | LineError::Unsayable(_) => {
+                        LineEnd::NotAnswering
+                    }
                 });
             }
         }
     }
+}
+
+/// Sends `message`, or what can be sent of it.
+fn say(
+    outgoing: &mut Outgoing,
+    message: ToLogic,
+    events: &async_channel::Sender<LineEvent>,
+) -> Result<(), LineError> {
+    let error = match outgoing.send(&message) {
+        Err(LineError::Unsayable(error)) => error,
+        sent => return sent,
+    };
+    match message {
+        ToLogic::Request { number, .. } => {
+            tell(events, LineEvent::Refused(number));
+        }
+        // The others must not be missing because of one.
+        ToLogic::Editor(changes) if changes.len() > 1 => {
+            for change in changes {
+                say(outgoing, ToLogic::Editor(vec![change]), events)?;
+            }
+            return Ok(());
+        }
+        ToLogic::Editor(_) | ToLogic::Answer { .. } | ToLogic::Got(_) | ToLogic::Again(_) => {}
+    }
+    warn!(%error, "Did not send something to the chat manager");
+    Ok(())
 }
 
 fn ended(why: &Closed) -> LineEnd {

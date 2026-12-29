@@ -3,7 +3,7 @@
 //! before the reported time (`creso_ui_agents`' early reset check, which reads the accounts
 //! published by [`PilotProject::publish_limit_waits`]).
 
-use creso_chats_client::protocol::{Command, LimitLift, LimitResetAccount};
+use creso_chats_client::protocol::{LimitLift, LimitResetAccount};
 use std::collections::BTreeSet;
 
 use creso_core::clock::unix_secs;
@@ -99,10 +99,6 @@ impl PilotProject {
             return;
         }
         self.published_waits.clone_from(&waits);
-        let command = Command::PilotWaits {
-            project: self.project.clone(),
-            accounts: waits,
-        };
-        chats::tell(command, cx);
+        chats::pilot_waits(self.project.clone(), waits, cx);
     }
 }

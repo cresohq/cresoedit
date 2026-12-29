@@ -7,6 +7,7 @@ use creso_agents::AgentProfilesConfig;
 use creso_chats_client::protocol::{
     EditorAnswer, EditorChange, EditorState, ForEditor, Question, ToLogic,
 };
+use creso_core::child_env::{is_private, is_same_name};
 use creso_core::search_path::enriched_path;
 use creso_kit::{App, BorrowAppContext as _, Global};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -37,7 +38,9 @@ impl Global for OwnEnvironment {}
 pub(crate) fn own_environment() -> Vec<(String, String)> {
     let variables = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
-    let mut variables: Vec<_> = variables.filter(|(name, _)| name != "PATH").collect();
+    // The tokens and the `AppImage` belong to this start of the editor alone.
+    let shared = |name: &str| !is_same_name(name, "PATH") && !is_private(name);
+    let mut variables: Vec<_> = variables.filter(|(name, _)| shared(name)).collect();
     let path = enriched_path().to_string_lossy().into_owned();
     variables.push((String::from("PATH"), path));
     variables

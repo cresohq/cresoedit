@@ -73,10 +73,9 @@ pub(super) fn run(
         } => return Some(send_queued(project, id, prompt, reject_plan, cx)),
         ChatAction::Steer { id: prompt } => {
             let waited = waits(project, id, prompt, cx);
-            let steered = AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
+            AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
             let taken = waited && !waits(project, id, prompt, cx);
-            let answer = steered.map(|()| Answer::Changed(taken));
-            return Some(answer.map_err(ChatError::from));
+            return Some(Ok(Answer::Changed(taken)));
         }
         ChatAction::EditQueued {
             id: prompt,
@@ -312,10 +311,7 @@ fn send(
         if let Some(prompt) = queued.map(|prompt| prompt.id)
             && mode == SendMode::Steer
         {
-            // The message was taken either way: it waits for the end of the turn then.
-            if let Err(error) = AgentRegistry::steer_queued_prompt(project, id, prompt, cx) {
-                return Ok(Answer::Waits(error.into()));
-            }
+            AgentRegistry::steer_queued_prompt(project, id, prompt, cx);
         }
         return Ok(Answer::Nothing);
     }

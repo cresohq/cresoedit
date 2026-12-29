@@ -166,3 +166,46 @@ fn a_paused_queue_waits_for_the_user_and_goes_on_with_one_click() -> TestResult 
     assert!(!stage.chat(live, |chat| chat.queue_paused)?);
     Ok(())
 }
+
+/// Nobody knows whether the agent took it, so it does not go out again by itself.
+#[test]
+fn a_message_on_its_way_into_the_running_turn_waits_for_the_user_after_a_crash() -> TestResult {
+    for in_order in [false, true] {
+        let stage = Stage::new()?;
+        let id = stage.working(ProviderId::Claude, "one")?;
+        stage.say(text(id, "yes"))?;
+        let prompt = stage.enqueue(id, "also this")?;
+        stage.enqueue(id, "later")?;
+        drop(stage.agents.commands(id));
+        stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt, cx));
+        assert!(stage.agents.commands(id).is_empty(), "saved first");
+        stage.settle();
+        assert_eq!(stage.agents.commands(id).len(), 1);
+
+        let stage = if in_order {
+            stage.restart()
+        } else {
+            stage.crash()
+        };
+        let id = stage.only_chat()?;
+        assert!(stage.agents.started().is_empty(), "in order: {in_order}");
+        let queued = stage.queued(id)?;
+        assert_eq!(queued, ["also this", "later"], "in order: {in_order}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_message_that_cannot_be_saved_does_not_go_into_the_running_turn() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "one")?;
+    stage.say(text(id, "yes"))?;
+    let prompt = stage.enqueue(id, "also this")?;
+    drop(stage.agents.commands(id));
+    block_saving(&stage)?;
+    stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt, cx));
+    stage.settle();
+    assert!(stage.agents.commands(id).is_empty());
+    assert_eq!(stage.queued(id)?, ["also this"]);
+    allow_saving(&stage)
+}

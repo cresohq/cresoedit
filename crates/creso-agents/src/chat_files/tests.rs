@@ -86,6 +86,7 @@ fn ids(files: &mut ChatFiles) -> TestResult<Vec<String>> {
 }
 
 /// Every file below `dir` with its bytes.
+/// Every file but the lock, which Windows lets nobody read.
 fn contents(dir: &Path) -> TestResult<BTreeMap<PathBuf, Vec<u8>>> {
     let mut files = BTreeMap::new();
     let mut open = vec![dir.to_path_buf()];
@@ -94,7 +95,7 @@ fn contents(dir: &Path) -> TestResult<BTreeMap<PathBuf, Vec<u8>>> {
             let path = entry?.path();
             if path.is_dir() {
                 open.push(path);
-            } else {
+            } else if path.file_name().is_none_or(|name| name != "lock") {
                 files.insert(path.strip_prefix(dir)?.to_path_buf(), fs::read(&path)?);
             }
         }

@@ -118,22 +118,98 @@ fn a_deleted_chat_does_not_come_back_by_a_late_save() -> TestResult {
     Ok(())
 }
 
+/// Runs `jobs` while nothing can be created in the store, like on a full disk.
+fn on_a_full_disk<T>(
+    shared: &Shared,
+    jobs: Vec<Job>,
+    then: impl FnOnce() -> Result<T, Box<dyn Error>>,
+) -> Result<T, Box<dyn Error>> {
+    let (room, away) = (
+        shared.folders.chats.join("tmp"),
+        shared.folders.chats.join("away"),
+    );
+    std::fs::rename(&room, &away)?;
+    std::fs::write(&room, "")?;
+    for job in jobs {
+        shared.queue().add(job);
+    }
+    shared.drain();
+    let result = then()?;
+    std::fs::remove_file(&room)?;
+    std::fs::rename(&away, &room)?;
+    Ok(result)
+}
+
+#[test]
+fn a_project_that_is_opened_again_has_what_could_not_be_saved() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let shared = shared(folder.path());
+    let earlier = vec![save("a", 1), save("gone", 1)];
+    assert_eq!(saved(&shared, earlier)?.len(), 2);
+
+    let later = vec![save("a", 2), save("b", 1), delete("gone")];
+    let expected = [("a".to_owned(), 2), ("b".to_owned(), 1)];
+    let loaded = on_a_full_disk(&shared, later, || {
+        let (answer, loaded) = async_channel::bounded(1);
+        shared.queue().add(Job::Load(PROJECT.into(), answer));
+        shared.drain();
+        Ok(loaded.try_recv()?)
+    })?;
+    let chats = loaded.chats.iter();
+    let mut chats: Vec<_> = chats
+        .map(|saved| (saved.chat.id.clone(), saved.chat.messages.len()))
+        .collect();
+    chats.sort();
+    assert_eq!(chats, expected);
+    let mut unsaved: Vec<_> = loaded.unsaved.iter().map(|(chat, _)| chat).collect();
+    unsaved.sort();
+    assert_eq!(unsaved, ["a", "b"], "the user hears about them");
+
+    // Loading alone tries it again.
+    assert_eq!(saved(&shared, Vec::new())?, expected);
+    assert!(!shared.requeue_unsaved());
+    Ok(())
+}
+
+#[test]
+fn a_message_that_cannot_be_saved_keeps_the_notes_about_earlier_ones() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let shared = shared(folder.path());
+    let sending = |messages, message, settled| {
+        let (answer, saved) = async_channel::bounded(1);
+        let job = Job::Save(Save {
+            project: PROJECT.into(),
+            chat: Box::new(chat("a", messages)),
+            settled,
+            before_sending: Some((message, answer)),
+        });
+        (job, saved)
+    };
+    let (first, _) = sending(1, 1, Vec::new());
+    saved(&shared, vec![first])?;
+    let (second, answer) = sending(2, 2, vec![1]);
+    let refused = on_a_full_disk(&shared, vec![second], || Ok(answer.try_recv()?))?;
+    assert!(refused.is_err());
+
+    // The logic takes the message back and saves the chat again.
+    shared.queue().add(save("a", 1));
+    let (answer, loaded) = async_channel::bounded(1);
+    shared.queue().add(Job::Load(PROJECT.into(), answer));
+    shared.drain();
+    let chats = loaded.try_recv()?.chats;
+    let being_sent: Vec<_> = chats.iter().map(|saved| &saved.being_sent).collect();
+    assert_eq!(being_sent, [&[] as &[u64]], "the agent has the first one");
+    Ok(())
+}
+
 #[test]
 fn a_chat_that_could_not_be_saved_is_kept_until_it_is() -> TestResult {
     let folder = tempfile::tempdir()?;
     let shared = shared(folder.path());
     assert_eq!(saved(&shared, vec![save("a", 1)])?, [("a".to_owned(), 1)]);
-    let projects = folder.path().join("chats/projects");
-    let away = folder.path().join("away");
-    std::fs::rename(&projects, &away)?;
-    std::fs::write(&projects, "")?;
-    shared.queue().add(save("a", 2));
-    shared.queue().add(save("b", 1));
-    shared.drain();
+    on_a_full_disk(&shared, vec![save("a", 2), save("b", 1)], || Ok(()))?;
     assert_eq!(shared.queue().unsaved.len(), 2);
 
-    std::fs::remove_file(&projects)?;
-    std::fs::rename(&away, &projects)?;
     // A newer version takes the place of the unsaved one.
     shared.queue().add(save("a", 3));
     assert_eq!(shared.queue().unsaved.len(), 1);

@@ -376,6 +376,7 @@ fn store_files(stage: &Stage) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn Erro
     files_in(&stage.store_dir())
 }
 
+/// Every file but the lock, which Windows lets nobody read.
 fn files_in(folder: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn Error>> {
     let mut files = BTreeMap::new();
     let mut folders = vec![folder.to_path_buf()];
@@ -384,7 +385,7 @@ fn files_in(folder: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, Box<dyn Error>>
             let path = entry?.path();
             if path.is_dir() {
                 folders.push(path);
-            } else {
+            } else if path.file_name().is_none_or(|name| name != "lock") {
                 files.insert(path.clone(), std::fs::read(path)?);
             }
         }

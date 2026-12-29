@@ -225,6 +225,10 @@ impl Editor {
                 }
                 LineEvent::Waiting(report) => self.waited |= report.total > 0,
                 LineEvent::Ended(end) => self.end = Some(end),
+                LineEvent::Refused(number) => {
+                    let refused = self.copy.refuse(number, ChatError::PathNotText);
+                    self.answers.extend(refused.replies);
+                }
                 LineEvent::Connected | LineEvent::Said(FromLogic::Editor(_)) => {}
             }
             self.say();
@@ -507,5 +511,48 @@ fn chats_of_a_newer_version_stay_as_they_are() -> TestResult {
     })?;
     assert_eq!(std::fs::read_to_string(&marker)?, r#"{"format":99}"#);
     assert_eq!(files(&folder)?, 1);
+    Ok(())
+}
+
+/// Such folders and files are opened now and then, and the other agents have to go on.
+#[test]
+fn a_path_that_is_no_text_is_refused_and_ends_nothing() -> TestResult {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let user = User::new()?;
+    let mut editor = Editor::start(&user)?;
+    editor.start_chat(&user)?;
+    let path = PathBuf::from(std::ffi::OsStr::from_bytes(b"/tmp/\xff"));
+    let open = Command::OpenProject {
+        project: path.clone(),
+        viewer: 2,
+    };
+    let opened = editor.request(open)?;
+    assert_eq!(editor.answer(opened)?, Err(ChatError::PathNotText));
+
+    // What only shows at once goes away again.
+    let file = creso_agents::ContextAttachment {
+        label: String::from("file"),
+        path,
+        line_range: None,
+        snippet: None,
+        image: None,
+        prompt_skill: false,
+        inline_range: None,
+    };
+    let sent = editor.act(ChatAction::Send {
+        text: "lost".into(),
+        attachments: vec![file],
+        mode: SendMode::Next,
+    })?;
+    assert_eq!(editor.answer(sent)?, Err(ChatError::PathNotText));
+    assert_eq!(editor.texts(ChatMessageRole::User), [] as [&str; 0]);
+
+    let sent = editor.send("Hello")?;
+    editor.answer(sent)??;
+    editor.until("the answer", |editor| {
+        editor.texts(ChatMessageRole::Assistant) == ["Answer to Hello"]
+    })?;
+    assert_eq!(editor.end, None);
     Ok(())
 }

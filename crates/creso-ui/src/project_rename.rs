@@ -23,7 +23,7 @@ use creso_core::FolderMove;
 use creso_history::HistoryStore;
 use creso_kit::{App, AsyncApp, BorrowAppContext as _};
 use creso_projects::ProjectError;
-use creso_ui_agents::chats::{self, Answered};
+use creso_ui_agents::chats::{self, Answered, ManagerState};
 use creso_ui_agents::wording::store_error;
 use creso_ui_shared::moving_folder;
 use tracing::warn;
@@ -174,6 +174,21 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
         .spawn(async move { creso_projects::check_rename(&folder, &new_name) })
         .await
         .map_err(|err| error_text(&err))?;
+
+    // The logic lets go of the chats before the folder may move, so somebody has to answer.
+    let is_ready = |cx: &mut App| {
+        let state = chats::manager_state(cx);
+        state.is_none_or(|state| *state == ManagerState::Running)
+    };
+    for _ in 0..MAX_POLLS {
+        if cx.update(is_ready) {
+            break;
+        }
+        cx.background_executor().timer(POLL).await;
+    }
+    if !cx.update(is_ready) {
+        return Err(String::from(tr!("app.project_rename.chats_not_ready")));
+    }
 
     // Background work such as a Git refresh is over in a moment.
     for _ in 0..MAX_POLLS {

@@ -319,6 +319,10 @@ pub fn remote_state(
     if !cx.has_global::<Link>() || cx.global::<Link>().remote_asked {
         return;
     }
+    // Asked several times a second, which only costs while nobody can answer.
+    if manager_state(cx).is_some_and(ManagerState::is_down) {
+        return;
+    }
     let link = cx.global_mut::<Link>();
     link.remote_asked = true;
     let again = std::mem::take(&mut link.remote_again);
@@ -333,9 +337,14 @@ pub fn remote_state(
     ask(command, cx, |answer, cx| {
         let link = cx.global_mut::<Link>();
         link.remote_asked = false;
-        if let Ok(Answer::RemoteState(Some(changes))) = answer {
-            let snapshots = link.remote.apply(*changes);
-            then(snapshots, cx);
+        match answer {
+            Ok(Answer::RemoteState(Some(changes))) => {
+                let snapshots = link.remote.apply(*changes);
+                then(snapshots, cx);
+            }
+            Ok(_) => {}
+            // It may not have heard that everything is wanted.
+            Err(_) => link.remote_again = true,
         }
     });
 }
@@ -469,6 +478,30 @@ pub fn close_project(project: PathBuf, window: WindowId, cx: &mut App) {
     tell(Command::CloseProject { project, viewer }, cx);
 }
 
+/// Whether a window or the Remote Companion wants the project at `path`, which is normalized. It
+/// may not be loaded yet.
+#[must_use]
+pub fn is_wanted(path: &Path, cx: &App) -> bool {
+    shown_paths(cx).contains(path)
+        || AgentHost::get(cx).is_some_and(|host| {
+            let pinned = (host.state)(cx).settings.pinned;
+            pinned.iter().any(|pinned| pinned == path)
+        })
+}
+
+/// Creso Pilot waits in `project` until the limits of `accounts` are lifted.
+pub fn pilot_waits(project: PathBuf, accounts: Vec<(ProviderId, Option<String>)>, cx: &mut App) {
+    if cx.has_global::<Link>() {
+        let waits = &mut cx.global_mut::<Link>().pilot_waits;
+        if accounts.is_empty() {
+            waits.remove(&project);
+        } else {
+            waits.insert(project.clone(), accounts.clone());
+        }
+    }
+    tell(Command::PilotWaits { project, accounts }, cx);
+}
+
 /// The windows that show the project at `project`, by id.
 #[must_use]
 pub fn windows_showing(project: &Path, cx: &App) -> HashSet<u64> {
@@ -535,7 +568,14 @@ pub(crate) fn apply(batch: Batch, cx: &mut App) {
 
 /// The logic is gone: everybody who waits for it gets `error`.
 pub(crate) fn lose(error: &ChatError, cx: &mut App) {
-    let applied = change(cx, |copy, _| copy.connection_lost(error));
+    let known = copy(cx).and_then(|copy| copy.still_lost(error));
+    let applied = known.unwrap_or_else(|| change(cx, |copy, _| copy.connection_lost(error)));
+    react(applied, cx);
+}
+
+/// The request `number` could not be sent.
+pub(crate) fn refuse(number: u64, cx: &mut App) {
+    let applied = change(cx, |copy, _| copy.refuse(number, ChatError::PathNotText));
     react(applied, cx);
 }
 

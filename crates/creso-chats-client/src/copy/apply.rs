@@ -111,13 +111,7 @@ impl ChatsCopy {
         self.lost = false;
         self.requests.get_mut().say(ToLogic::Got(batch.number));
 
-        for (path, project) in &mut self.projects {
-            for chat in &mut project.chats {
-                if chat.withdraw() {
-                    applied.projects.entry(path.clone()).or_default().chats = true;
-                }
-            }
-        }
+        self.withdraw(&mut applied);
         for reply in batch.replies {
             self.settle(reply.request, reply.outcome, &mut applied);
         }
@@ -142,6 +136,36 @@ impl ChatsCopy {
             }
         }
         applied
+    }
+
+    /// The request `number` was not even sent: it is answered with `error`.
+    pub fn refuse(&mut self, number: u64, error: ChatError) -> Applied {
+        let mut applied = Applied::default();
+        if !self.requests.get_mut().shows(number) {
+            if self.requests.get_mut().close(number).is_some() {
+                applied.replies.push((number, Err(error)));
+            }
+            return applied;
+        }
+        self.withdraw(&mut applied);
+        self.settle(number, Outcome::from(Err(error)), &mut applied);
+        for project in self.projects.values_mut() {
+            for chat in &mut project.chats {
+                chat.predict(self.requests.get_mut());
+            }
+        }
+        applied
+    }
+
+    /// Takes back what is only predicted.
+    fn withdraw(&mut self, applied: &mut Applied) {
+        for (path, project) in &mut self.projects {
+            for chat in &mut project.chats {
+                if chat.withdraw() {
+                    applied.projects.entry(path.clone()).or_default().chats = true;
+                }
+            }
+        }
     }
 
     /// Forgets everything but chats that wait for their id, and returns the known projects.

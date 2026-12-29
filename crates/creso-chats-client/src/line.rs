@@ -42,6 +42,9 @@ pub enum LineError {
     Stuck,
     /// A message could not be written or read. Another version may be on the other side.
     NotUnderstood(String),
+    /// This message cannot be sent, for example because of a path that is no text. The next ones
+    /// can.
+    Unsayable(String),
 }
 
 impl std::fmt::Display for LineError {
@@ -50,6 +53,7 @@ impl std::fmt::Display for LineError {
             Self::Closed => formatter.write_str("the connection has ended"),
             Self::Stuck => formatter.write_str("the other side does not read"),
             Self::NotUnderstood(detail) => write!(formatter, "not understood: {detail}"),
+            Self::Unsayable(detail) => write!(formatter, "cannot be sent: {detail}"),
         }
     }
 }
@@ -79,9 +83,10 @@ impl Outgoing {
     /// Sends `message`, now or once there is room. Never waits.
     ///
     /// # Errors
-    /// When nothing can be sent any more. The connection is of no use then.
+    /// [`LineError::Unsayable`] for a message that cannot be sent. With any other error the
+    /// connection is of no use any more.
     pub fn send(&mut self, message: &impl Serialize) -> Result<(), LineError> {
-        let not_written = |err: serde_json::Error| LineError::NotUnderstood(err.to_string());
+        let not_written = |err: serde_json::Error| LineError::Unsayable(err.to_string());
         let bytes = serde_json::to_vec(message).map_err(not_written)?;
         if bytes.len() <= SHORT_BYTES {
             let body = serde_json::from_slice(&bytes).map_err(not_written)?;

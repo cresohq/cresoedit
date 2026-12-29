@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
+use creso_agents::ProviderId;
 #[cfg(any(test, feature = "test-support"))]
 use creso_chats::clients::{self, ClientId};
 use creso_chats_client::connection::{self, Connection, LineEnd, LineEvent};
@@ -50,7 +51,7 @@ pub enum ManagerState {
 impl Global for ManagerState {}
 
 impl ManagerState {
-    const fn is_down(&self) -> bool {
+    pub(crate) const fn is_down(&self) -> bool {
         matches!(self, Self::Failed(_) | Self::Crashes)
     }
 }
@@ -59,12 +60,17 @@ impl ManagerState {
 enum Line {
     /// Nowhere at the moment.
     None,
+    /// Nowhere any more: the editor ends.
+    Closing,
     /// In the chat manager, with what happens on the connection.
     Manager(Connection, Receiver<LineEvent>),
     /// In this program.
     #[cfg(any(test, feature = "test-support"))]
     Here(ClientId),
 }
+
+/// Accounts by provider; `None` is the one of the CLI itself.
+pub(crate) type PilotAccounts = Vec<(ProviderId, Option<String>)>;
 
 /// The connection to the chat logic. It is apart from the copy, because nothing draws it.
 pub(crate) struct Link {
@@ -82,6 +88,8 @@ pub(crate) struct Link {
     pub(crate) remote: RemoteShadow,
     pub(crate) remote_asked: bool,
     pub(crate) remote_again: bool,
+    /// The accounts Creso Pilot waits for, by project.
+    pub(crate) pilot_waits: BTreeMap<PathBuf, PilotAccounts>,
     /// The project each window shows, by window.
     pub(crate) open: BTreeMap<u64, PathBuf>,
     /// The chat each window shows, by window.
@@ -107,7 +115,8 @@ fn prepare(cx: &mut App) -> bool {
         clis_waiting: Vec::new(),
         remote: RemoteShadow::default(),
         remote_asked: false,
-        remote_again: false,
+        remote_again: true,
+        pilot_waits: BTreeMap::new(),
         open: BTreeMap::new(),
         shown: BTreeMap::new(),
     });
@@ -147,7 +156,7 @@ pub fn state(cx: &App) -> Option<&ManagerState> {
 pub fn try_again(cx: &mut App) {
     if state(cx).is_some_and(ManagerState::is_down) {
         cx.global_mut::<Link>().lost.clear();
-        start(cx);
+        start_again(cx);
     }
 }
 
@@ -159,8 +168,6 @@ fn set_state(state: ManagerState, cx: &mut App) {
 
 fn start(cx: &mut App) {
     set_state(ManagerState::Starting, cx);
-    about::forget(cx);
-    show_again(cx);
     cx.spawn(async move |cx| {
         let background = cx.background_executor();
         let found = background.spawn(async {
@@ -191,12 +198,11 @@ fn start(cx: &mut App) {
 }
 
 /// A new manager knows nothing about this editor: says again what its windows show.
-fn show_again(cx: &mut App) {
+fn start_again(cx: &mut App) {
+    about::forget(cx);
     let link = cx.global_mut::<Link>();
     link.remote_again = true;
-    if link.open.is_empty() && link.shown.is_empty() {
-        return;
-    }
+    let waits = link.pilot_waits.clone();
     let open = link.open.clone();
     let shown = link.shown.values();
     let shown: BTreeSet<PathBuf> = shown.filter_map(Shown::project).collect();
@@ -206,7 +212,11 @@ fn show_again(cx: &mut App) {
     for project in shown {
         chats::read_shown(project, cx);
     }
+    for (project, accounts) in waits {
+        chats::tell(Command::PilotWaits { project, accounts }, cx);
+    }
     chats::detect_clis(false, cx);
+    start(cx);
 }
 
 fn hear(event: LineEvent, cx: &mut App) {
@@ -214,6 +224,7 @@ fn hear(event: LineEvent, cx: &mut App) {
         LineEvent::Connected => set_state(ManagerState::Running, cx),
         LineEvent::Waiting(report) => set_state(ManagerState::Waiting(report), cx),
         LineEvent::Said(message) => take(message, cx),
+        LineEvent::Refused(number) => chats::refuse(number, cx),
         LineEvent::Ended(end) => ended(end, cx),
     }
 }
@@ -237,6 +248,9 @@ pub(crate) fn deliver(client: ClientId, message: FromLogic, cx: &mut App) {
 /// There is no connection any more.
 fn ended(end: LineEnd, cx: &mut App) {
     let link = cx.global_mut::<Link>();
+    if matches!(link.line, Line::Closing) {
+        return;
+    }
     link.line = Line::None;
     link.outgoing.clear();
     let was_running = *cx.global::<ManagerState>() == ManagerState::Running;
@@ -264,7 +278,7 @@ fn ended(end: LineEnd, cx: &mut App) {
     // Whoever hears this may ask again right away, which the new manager gets.
     set_state(ManagerState::Starting, cx);
     chats::lose(&ChatError::ManagerLost, cx);
-    start(cx);
+    start_again(cx);
 }
 
 fn revoke_tools(cx: &App) {
@@ -284,7 +298,7 @@ pub(crate) fn disconnect(cx: &mut App) -> Option<Receiver<()>> {
         return None;
     }
     send(cx);
-    let line = std::mem::replace(&mut cx.global_mut::<Link>().line, Line::None);
+    let line = std::mem::replace(&mut cx.global_mut::<Link>().line, Line::Closing);
     let Line::Manager(connection, events) = line else {
         return None;
     };
@@ -340,6 +354,19 @@ fn send_later(cx: &mut App) {
     }
 }
 
+/// Whether `message` says nothing that depends on this editor: confirmations, and what a connected
+/// phone asks for several times a second.
+const fn is_routine(message: &ToLogic) -> bool {
+    matches!(
+        message,
+        ToLogic::Got(_)
+            | ToLogic::Request {
+                command: Command::RemoteState { .. },
+                ..
+            }
+    )
+}
+
 fn send(cx: &mut App) {
     cx.global_mut::<Link>().sending = false;
     if matches!(cx.global::<Link>().line, Line::None) {
@@ -359,16 +386,15 @@ fn send(cx: &mut App) {
         return;
     }
     let outgoing = std::mem::take(&mut cx.global_mut::<Link>().outgoing);
-    // First, because a command counts on it. A confirmation alone needs no look.
-    let confirms = |message: &ToLogic| matches!(message, ToLogic::Got(_));
-    let about = if outgoing.is_empty() || !outgoing.iter().all(confirms) {
+    // First, because a command counts on it. What is sent all the time needs no look.
+    let about = if outgoing.is_empty() || !outgoing.iter().all(is_routine) {
         about::changes(cx)
     } else {
         None
     };
     for message in about.into_iter().chain(outgoing) {
         match &cx.global::<Link>().line {
-            Line::None => {}
+            Line::None | Line::Closing => {}
             Line::Manager(connection, _) => connection.say(message),
             #[cfg(any(test, feature = "test-support"))]
             Line::Here(client) => clients::receive(*client, message, &mut cx.chats()),

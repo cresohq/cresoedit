@@ -11,6 +11,7 @@ fn the_english_words_of_the_core_are_those_of_the_editor() {
         ChatError::RegistryUnavailable,
         ChatError::ManagerUnavailable,
         ChatError::ManagerLost,
+        ChatError::PathNotText,
         ChatError::ProfilesUnavailable,
         ChatError::CliServiceUnavailable,
         ChatError::ProjectNotFound,

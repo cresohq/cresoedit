@@ -335,6 +335,7 @@ did_not_start = "The chat manager, which runs your agents, did not start ({statu
 failed = "The chat manager, which runs your agents, cannot be reached: {reason}"
 folder_not_restorable = "It is not known how to create it again."
 lost = "The chat manager ended unexpectedly. If your last step is missing in the chat, do it again."
+path_not_text = "The name of this file or folder contains characters that are not valid (no UTF-8), so chats cannot use it."
 not_answering = "The chat manager, which runs your agents, does not answer. End the process “cresoedit --chat-manager” if trying again does not help."
 not_running = "The chat manager is not running."
 not_understood = "The chat manager, which runs your agents, belongs to a different version. Close every CresoEdit window and start it again."

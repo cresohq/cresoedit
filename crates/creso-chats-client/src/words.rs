@@ -40,6 +40,8 @@ pub enum ChatError {
     ManagerUnavailable,
     /// The chat manager ended before it answered. Whether it did what it was asked is unknown.
     ManagerLost,
+    /// A path is no text (UTF-8), and the chats cannot use it.
+    PathNotText,
     /// The accounts of this program are not set up.
     ProfilesUnavailable,
     /// The state of the agent CLIs is not set up.
@@ -191,6 +193,10 @@ impl fmt::Display for ChatError {
             Self::ManagerLost => formatter.write_str(
                 "The chat manager ended unexpectedly. If your last step is missing in the chat, \
                 do it again.",
+            ),
+            Self::PathNotText => formatter.write_str(
+                "The name of this file or folder contains characters that are not valid (no \
+                UTF-8), so chats cannot use it.",
             ),
             Self::ProfilesUnavailable => formatter.write_str("Agent profiles unavailable."),
             Self::CliServiceUnavailable => formatter.write_str("CLI service unavailable."),

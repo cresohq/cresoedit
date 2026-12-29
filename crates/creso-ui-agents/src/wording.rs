@@ -20,6 +20,7 @@ fn error_text(error: &ChatError) -> String {
         }
         ChatError::ManagerUnavailable => String::from(tr!("agents.manager.not_running")),
         ChatError::ManagerLost => String::from(tr!("agents.manager.lost")),
+        ChatError::PathNotText => String::from(tr!("agents.manager.path_not_text")),
         ChatError::ProfilesUnavailable => {
             String::from(tr!("agents.shared.agent_profiles_unavailable"))
         }

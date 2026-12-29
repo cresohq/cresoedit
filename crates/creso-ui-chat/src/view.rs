@@ -2,7 +2,7 @@
 
 use crate::{AgentPanelView, surface::AgentPanelEvent};
 use creso_chats_client::copy::ChatKey;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use creso_agents::{AgentPlan, PlanTodo};
@@ -17,7 +17,7 @@ use creso_kit::{
 
 use super::{
     conversation::{ChatFileStatsCache, Timeline},
-    input::QueuedPromptEdit,
+    input::{Draft, QueuedPromptEdit},
     rewind::RewindEdit,
 };
 use crate::event_ui::Asking;
@@ -37,6 +37,8 @@ pub struct SessionViewUi {
     pub(crate) opened_plan_docs: HashMap<String, DocumentId>,
     pub(crate) queue_edit: Option<QueuedPromptEdit>,
     pub(super) rewind_edit: Option<RewindEdit>,
+    /// Messages that could not be sent and wait for room in the composer.
+    pub(crate) unsent: VecDeque<Draft>,
     pub(crate) expanded_thoughts: HashSet<u64>,
     pub(crate) expanded_tools: HashSet<u64>,
     pub(crate) expanded_tool_calls: HashSet<(u64, usize)>,
@@ -68,6 +70,7 @@ impl SessionViewUi {
             opened_plan_docs: HashMap::new(),
             queue_edit: None,
             rewind_edit: None,
+            unsent: VecDeque::new(),
             expanded_thoughts: HashSet::new(),
             expanded_tools: HashSet::new(),
             expanded_tool_calls: HashSet::new(),

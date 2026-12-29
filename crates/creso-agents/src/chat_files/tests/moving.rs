@@ -187,3 +187,22 @@ fn only_folders_that_were_renamed_change_in_the_chats() -> TestResult {
     }
     Ok(())
 }
+
+/// Where upper and lower case are the same, both names find the folder before and after.
+#[test]
+#[cfg(any(windows, target_os = "macos"))]
+fn a_name_that_differs_only_in_its_case_counts() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let work = Work::new(dir.path())?;
+    let mut files = work.fill()?;
+    let renamed = FolderMove::new(work.app(), work.root.join("APP"));
+    files.begin_move(&work.old, std::slice::from_ref(&renamed), &[])?;
+    files.finish_move()?;
+    assert_eq!(chats_of(&mut files, renamed.from())?, ["new", "old"]);
+
+    work.rename(&mut files, &renamed)?;
+    assert_eq!(chats_of(&mut files, renamed.to())?, ["new", "old"]);
+    let cwd = files.load(renamed.to(), "new")?.chat.cwd;
+    assert_eq!(cwd, renamed.to().join("src"));
+    Ok(())
+}

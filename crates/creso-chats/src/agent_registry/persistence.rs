@@ -3,6 +3,8 @@
 //! One worker at a time writes, for all projects. A chat that is saved again before its turn came
 //! is written once, with its latest state.
 
+mod loading;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,6 +19,7 @@ use tracing::warn;
 use crate::context::{ReadCx, Task};
 
 use super::AgentRegistry;
+pub(super) use loading::workspace_dir_exists;
 
 /// Minimum gap between crash-recovery checkpoints of a chat while its agent writes.
 ///
@@ -66,6 +69,8 @@ pub(super) struct LoadedChats {
     /// The last number used in a title.
     pub last_number: u64,
     pub problems: Vec<StoreProblem>,
+    /// The chats among them that are newer than on the disk, and why they are not saved.
+    pub unsaved: Vec<(String, StoreError)>,
     /// Why nothing could be loaded.
     pub error: Option<StoreError>,
     /// Whether the project folder is there.
@@ -128,6 +133,25 @@ enum Job {
     Settle(PathBuf, Answer<Result<(), StoreError>>),
 }
 
+impl Job {
+    /// Whether this deletes a chat of `project` or lets its queue go on.
+    fn is_in(&self, wanted: &Path) -> bool {
+        matches!(
+            self,
+            Self::Delete { project, .. } | Self::ResumeQueue { project, .. } if project == wanted
+        )
+    }
+
+    /// Like [`Self::is_in`], for one chat.
+    fn is_for(&self, wanted: &Path, id: &str) -> bool {
+        self.is_in(wanted)
+            && matches!(
+                self,
+                Self::Delete { chat_id, .. } | Self::ResumeQueue { chat_id, .. } if chat_id == id
+            )
+    }
+}
+
 /// How writing one chat ended.
 #[derive(Debug)]
 pub(super) struct Written {
@@ -145,6 +169,8 @@ struct Queue {
     written: Vec<Written>,
     /// Chats that could not be saved. Nothing else may have them any more.
     unsaved: Vec<(Save, StoreError)>,
+    /// What else could not be done with a chat, such as deleting it.
+    undone: Vec<Job>,
     retry_planned: bool,
 }
 
@@ -319,8 +345,15 @@ impl ChatWriter {
     pub(super) fn flush(&self) {
         self.shared.requeue_unsaved();
         self.shared.drain();
-        for (save, error) in &self.shared.queue().unsaved {
+        let queue = self.shared.queue();
+        for (save, error) in &queue.unsaved {
             warn!(chat_id = %save.chat.id, %error, "A chat could not be saved before the end");
+        }
+        if !queue.undone.is_empty() {
+            warn!(
+                chats = queue.undone.len(),
+                "Chats could not be deleted before the end"
+            );
         }
     }
 
@@ -362,7 +395,8 @@ impl ChatWriter {
     pub(super) fn plan_retry(&self, cx: &ReadCx<'_>) {
         {
             let mut queue = self.shared.queue();
-            if queue.unsaved.is_empty() || queue.retry_planned {
+            let is_done = queue.unsaved.is_empty() && queue.undone.is_empty();
+            if is_done || queue.retry_planned {
                 return;
             }
             queue.retry_planned = true;
@@ -390,6 +424,7 @@ impl Queue {
             if let Job::Delete { project, chat_id } = &job {
                 self.unsaved
                     .retain(|(unsaved, _)| !unsaved.is_for(project, chat_id));
+                self.undone.retain(|job| !job.is_for(project, chat_id));
             }
             self.jobs.push_back(job);
             return;
@@ -448,12 +483,32 @@ impl Shared {
     fn requeue_unsaved(&self) -> bool {
         let mut queue = self.queue();
         let unsaved = std::mem::take(&mut queue.unsaved);
-        let any = !unsaved.is_empty();
+        let undone = std::mem::take(&mut queue.undone);
+        let any = !unsaved.is_empty() || !undone.is_empty();
         // A newer version of a chat replaced its unsaved one, so the order does not matter.
         for (save, _) in unsaved {
             queue.jobs.push_front(Job::Save(save));
         }
+        for job in undone {
+            queue.jobs.push_front(job);
+        }
         any
+    }
+
+    /// Tries what could not be saved of `project` again, before it is loaded.
+    fn try_again(&self, project: &Path, files: &mut Option<ChatFiles>) {
+        let jobs: Vec<_> = {
+            let mut queue = self.queue();
+            let of_project = |(save, _): &mut (Save, StoreError)| save.project == project;
+            let unsaved: Vec<_> = queue.unsaved.extract_if(.., of_project).collect();
+            let undone = queue.undone.extract_if(.., |job| job.is_in(project));
+            let undone: Vec<_> = undone.collect();
+            let saves = unsaved.into_iter().map(|(save, _)| Job::Save(save));
+            undone.into_iter().chain(saves).collect()
+        };
+        for job in jobs {
+            self.run(job, files);
+        }
     }
 
     fn drain(&self) {
@@ -488,12 +543,20 @@ impl Shared {
                 let deleted = self
                     .open(files)
                     .and_then(|files| files.delete(&project, &chat_id));
+                self.keep_undone(&deleted, || Job::Delete {
+                    project: project.clone(),
+                    chat_id: chat_id.clone(),
+                });
                 self.report(project, chat_id, deleted.map(|_| ()));
             }
             Job::ResumeQueue { project, chat_id } => {
                 let resumed = self
                     .open(files)
                     .and_then(|files| files.resume_queue(&project, &chat_id));
+                self.keep_undone(&resumed, || Job::ResumeQueue {
+                    project: project.clone(),
+                    chat_id: chat_id.clone(),
+                });
                 self.report(project, chat_id, resumed);
             }
             Job::Number { project, number } => {
@@ -525,6 +588,7 @@ impl Shared {
                 reply_moved(finished, &answer);
             }
             Job::Load(project, answer) => {
+                self.try_again(&project, files);
                 let loaded = self.load(&project, files);
                 if answer.try_send(loaded).is_err() {
                     tracing::debug!("Nobody waits for the loaded chats any more");
@@ -545,6 +609,12 @@ impl Shared {
     fn saved(&self, mut save: Save, result: Result<(), ChatFilesError>) {
         let error = result.as_ref().err().map(StoreError::from);
         if let Some((_, answer)) = save.before_sending.take() {
+            if let Some(error) = &error
+                && !save.settled.is_empty()
+            {
+                // What the logic saves next takes these notes along.
+                self.queue().unsaved.push((save, error.clone()));
+            }
             // The logic takes the message back when it is not saved, and saves the chat again.
             if answer.try_send(error.map_or(Ok(()), Err)).is_err() {
                 tracing::debug!("The message was given up while it was saved");
@@ -558,6 +628,15 @@ impl Shared {
             self.queue().unsaved.push((save, error));
         }
         self.report(project, chat_id, result);
+    }
+
+    /// Keeps a job that failed, to try it again.
+    fn keep_undone<T>(&self, result: &Result<T, ChatFilesError>, job: impl FnOnce() -> Job) {
+        if let Err(error) = result
+            && !matches!(error, ChatFilesError::Missing(_))
+        {
+            self.queue().undone.push(job());
+        }
     }
 
     fn report(&self, project: PathBuf, chat_id: String, result: Result<(), ChatFilesError>) {
@@ -575,65 +654,6 @@ impl Shared {
             result,
         });
     }
-
-    fn load(&self, project: &Path, files: &mut Option<ChatFiles>) -> LoadedChats {
-        let folder_exists = workspace_dir_exists(project);
-        let read = self.open(files).and_then(|files| self.read(project, files));
-        match read {
-            Ok(loaded) => LoadedChats {
-                folder_exists,
-                ..loaded
-            },
-            Err(error) => {
-                warn!(project = %project.display(), %error, "Could not load the chats");
-                LoadedChats {
-                    error: Some(StoreError::from(&error)),
-                    folder_exists,
-                    ..LoadedChats::default()
-                }
-            }
-        }
-    }
-
-    fn read(&self, project: &Path, files: &mut ChatFiles) -> Result<LoadedChats, ChatFilesError> {
-        let mut problems = Vec::new();
-        // The chats that are here already are shown nevertheless.
-        if let Err(error) = files.take_over(&self.folders.earlier, project) {
-            warn!(project = %project.display(), %error, "Could not take over earlier chats");
-            problems.push(StoreProblem::NotTakenOver(StoreError::from(&error)));
-        }
-        let list = files.list(project)?;
-        for chat in list.unknown_provider {
-            problems.push(StoreProblem::Newer {
-                file: ChatFiles::file_of(&self.folders.chats, project, &chat.id),
-                chat: Some(chat.id),
-            });
-        }
-        let (archived, active): (Vec<_>, Vec<_>) =
-            list.chats.into_iter().partition(|chat| chat.archived);
-        let mut chats = Vec::new();
-        for chat in active {
-            match files.load(project, &chat.id) {
-                Ok(saved) => chats.push(saved),
-                // It is among the problems of the folder.
-                Err(ChatFilesError::Damaged(_)) => {}
-                Err(error) => problems.push(StoreProblem::Unreadable {
-                    file: chat.file,
-                    reason: error.to_string(),
-                }),
-            }
-        }
-        let last_number = files.last_chat_number(project)?;
-        problems.extend(files.take_problems().into_iter().map(StoreProblem::from));
-        Ok(LoadedChats {
-            chats,
-            archive: archived.into_iter().map(ArchivedChat::from).collect(),
-            last_number,
-            problems,
-            error: None,
-            folder_exists: true,
-        })
-    }
 }
 
 fn reply_moved(result: Result<(), ChatFilesError>, answer: &Answer<Result<(), StoreError>>) {
@@ -643,15 +663,6 @@ fn reply_moved(result: Result<(), ChatFilesError>, answer: &Answer<Result<(), St
     if answer.try_send(result).is_err() {
         tracing::debug!("Nobody waits for the chats to move any more");
     }
-}
-
-/// Whether the project folder `cwd` is there. Blocks.
-///
-/// The chats of an SSH project are stored on this computer, so they are there whether or not its
-/// host is connected.
-#[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
-pub(super) fn workspace_dir_exists(cwd: &Path) -> bool {
-    creso_ssh::is_remote(cwd) || cwd.is_dir()
 }
 
 #[cfg(test)]

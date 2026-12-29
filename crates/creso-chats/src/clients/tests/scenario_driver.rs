@@ -296,8 +296,8 @@ impl AgentRegistry {
         id: LocalSessionId,
         prompt: u64,
         cx: &mut Cx<'_>,
-    ) -> Result<(), ChatError> {
-        act(project, id, ChatAction::Steer { id: prompt }, cx).map(drop)
+    ) {
+        assert!(act(project, id, ChatAction::Steer { id: prompt }, cx).is_ok());
     }
 
     pub(crate) fn send_queued_prompt_now(

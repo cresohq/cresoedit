@@ -39,14 +39,28 @@ impl Folder {
 
     /// The move, once it has happened on the disk.
     fn done(&self) -> Option<FolderMove> {
-        (!self.from.exists() && self.to.exists()).then(|| FolderMove::new(&self.from, &self.to))
+        let there = self.to.canonicalize().ok()?;
+        // Where upper and lower case are the same, the old name still finds the folder.
+        let moved = self.from.canonicalize().map_or_else(
+            |_| !self.from.exists(),
+            |from| from == there && is_respelled(&self.from, &self.to, &there),
+        );
+        moved.then(|| FolderMove::new(&self.from, &self.to))
     }
+}
+
+/// Whether `there`, the folder both names find, is written like `to` where `from` differs.
+fn is_respelled(from: &Path, to: &Path, there: &Path) -> bool {
+    let mut names = from.components().rev().zip(to.components().rev());
+    let mut there = there.components().rev();
+    from != to && names.all(|(from, to)| there.next() == Some(to) || from == to)
 }
 
 #[derive(Serialize, Deserialize)]
 struct Journal {
     format: u32,
-    /// The project folder and projects inside it, with the names of their folders here.
+    /// The project folder and projects inside it, with the names of their folders here. The new
+    /// names follow from the new paths, once they exist.
     projects: Vec<Project>,
     /// What else the chats may name.
     folders: Vec<Folder>,
@@ -57,7 +71,6 @@ struct Project {
     #[serde(flatten)]
     folder: Folder,
     from_key: String,
-    to_key: String,
 }
 
 /// What becomes of a chat's old place.
@@ -93,7 +106,6 @@ impl ChatFiles {
                 .map(|project| Project {
                     folder: Folder::of(project),
                     from_key: project_key(project.from()),
-                    to_key: project_key(project.to()),
                 })
                 .collect(),
             folders: folders.iter().map(Folder::of).collect(),
@@ -130,8 +142,12 @@ impl ChatFiles {
             .filter_map(Folder::done)
             .collect();
         for project in &journal.projects {
-            if project.folder.done().is_some() && project.from_key != project.to_key {
-                self.move_project(&project.from_key, &project.to_key, &folders)?;
+            if project.folder.done().is_none() {
+                continue;
+            }
+            let to_key = project_key(&project.folder.to);
+            if project.from_key != to_key {
+                self.move_project(&project.from_key, &to_key, &folders)?;
             }
         }
         disk::remove_file(&path).at(&path)?;
@@ -276,5 +292,26 @@ fn rewrite(fields: &mut Map<String, Value>, key: &str, folders: &[FolderMove]) {
     // A path that is no text was saved as something this version does not know.
     if let Some(next) = next.as_deref().and_then(Path::to_str) {
         fields.insert(key.to_owned(), next.into());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_respelled_once_the_disk_has_the_new_name() {
+        let cases = [
+            ("/code/app", "/code/APP", "/code/APP", true),
+            ("/code/app", "/code/APP", "/code/app", false),
+            // What stays may be written differently on the disk, for example behind a link.
+            ("/var/app/x", "/var/App/x", "/private/var/App/x", true),
+            ("/code/app/x", "/code/App/x", "/code/app/x", false),
+            ("/code/app", "/code/app", "/code/app", false),
+        ];
+        for (from, to, there, expected) in cases {
+            let respelled = is_respelled(Path::new(from), Path::new(to), Path::new(there));
+            assert_eq!(respelled, expected, "{from} to {to}, on the disk {there}");
+        }
     }
 }

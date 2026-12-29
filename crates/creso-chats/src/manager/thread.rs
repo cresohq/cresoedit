@@ -156,6 +156,14 @@ impl Drop for EndWithPanic {
     }
 }
 
+/// Runs `future` on this thread. The runtime would only drop one that panics.
+fn run_here(future: impl Future<Output = ()> + 'static) -> JoinHandle<()> {
+    tokio::task::spawn_local(async move {
+        let _crash = EndWithPanic;
+        future.await;
+    })
+}
+
 struct Line {
     peer: Arc<Peer>,
     outgoing: Outgoing,
@@ -179,6 +187,11 @@ impl Around {
             return;
         };
         if let Err(error) = action(&mut line.outgoing) {
+            if matches!(error, LineError::Unsayable(_)) {
+                // Only a path that is no text cannot be sent, and editors send none.
+                warn!(%error, "Left out a message to an editor");
+                return;
+            }
             if !matches!(error, LineError::Closed) {
                 warn!(%error, "Ending the connection to an editor");
             }
@@ -208,7 +221,7 @@ impl Surroundings for Around {
     }
 
     fn spawn_local(&self, future: LocalFuture) -> Box<dyn JobHandle> {
-        Box::new(LocalJob(Some(tokio::task::spawn_local(future))))
+        Box::new(LocalJob(Some(run_here(future))))
     }
 
     fn deliver(&self, client: ClientId, message: FromLogic) {
@@ -233,7 +246,7 @@ impl Working {
             return;
         }
         let working = Rc::clone(self);
-        tokio::task::spawn_local(async move {
+        run_here(async move {
             tokio::time::sleep(WORK_PAUSE).await;
             working.looks.set(false);
             working.look();
@@ -285,6 +298,7 @@ impl Background for Threads {
         let handle = self.0.clone();
         let (runnable, task) = async_task::spawn(future, move |step: async_task::Runnable| {
             handle.spawn_blocking(move || {
+                let _crash = EndWithPanic;
                 step.run();
             });
         });
@@ -309,9 +323,51 @@ impl JobHandle for BackgroundJob {
 
 #[cfg(test)]
 mod tests {
+    use std::process::Command;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::*;
+
+    const PANICS: &str = "CRESO_TEST_PANICS_IN";
+
+    /// Only useful when [`a_panic_anywhere_ends_the_program`] starts it.
+    #[test]
+    #[expect(clippy::panic, reason = "this is about panics")]
+    fn panics_when_told() -> Result<(), Box<dyn std::error::Error>> {
+        let Ok(place) = std::env::var(PANICS) else {
+            return Ok(());
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+        LocalSet::new().block_on(&runtime, async {
+            if place == "here" {
+                drop(run_here(async { panic!("on purpose") }).await);
+            } else {
+                let executor = Executor::new(Threads(Handle::current()));
+                executor.spawn(async { panic!("on purpose") }).detach();
+                tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_secs(5))).await?;
+            }
+            // Not reached.
+            Ok(())
+        })
+    }
+
+    #[test]
+    #[expect(clippy::disallowed_methods, reason = "a test may wait for a process")]
+    fn a_panic_anywhere_ends_the_program() -> Result<(), Box<dyn std::error::Error>> {
+        for place in ["here", "elsewhere"] {
+            let ended = Command::new(std::env::current_exe()?)
+                .args(["--exact", "manager::thread::tests::panics_when_told"])
+                .env(PANICS, place)
+                .output()?;
+            // A test that fails ends with 101.
+            let code = ended.status.code();
+            assert!(
+                !ended.status.success() && code != Some(101),
+                "{place}: {code:?}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn work_that_blocks_does_not_stop_other_work() -> Result<(), Box<dyn std::error::Error>> {

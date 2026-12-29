@@ -247,3 +247,36 @@ fn only_what_changed_is_sent_and_it_leads_to_the_same_state() {
     assert_eq!(state, new);
     assert_eq!(state.changes(&new), []);
 }
+
+#[test]
+fn what_an_editor_did_for_the_others_goes_on_without_it() {
+    let host = TestHost::new();
+    let state = EditorState {
+        profiles: Some(Arc::new(AgentProfilesConfig::default())),
+        tools: Some(tools()),
+        ..EditorState::default()
+    };
+    let first = editor(&host, &state);
+    let second = editor(&host, &state);
+    let project = Path::new("/code/app");
+    let attach = || {
+        let mut spec = spec();
+        host.update(|cx| cx.attach_mcp(&mut spec, project, project, "chat", true));
+        let told = host.take_for_editors();
+        told.first().map(|(id, _)| *id)
+    };
+    assert_eq!(attach(), Some(second));
+    host.update(|cx| {
+        assert!(!cx.lost_tools(project, "chat"));
+        clients::disconnect(second, cx);
+        assert!(cx.lost_tools(project, "chat"), "its tools ended with it");
+        cx.save_profiles(AgentProfilesConfig::default());
+    });
+    let told = host.take_for_editors();
+    assert!(
+        matches!(told.as_slice(), [(id, ForEditor::SaveProfiles { .. })] if *id == first),
+        "{told:?}"
+    );
+    assert_eq!(attach(), Some(first));
+    assert!(!host.update(|cx| cx.lost_tools(project, "chat")));
+}

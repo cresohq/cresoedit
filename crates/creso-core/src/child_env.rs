@@ -89,6 +89,18 @@ pub fn sanitize_with(mut remove: impl FnMut(&str)) {
     }
 }
 
+/// Whether `name` is one of the variables [`sanitize`] removes.
+#[must_use]
+pub fn is_private(name: &str) -> bool {
+    APPIMAGE_VARS.contains(&name) || LAUNCH_TOKEN_VARS.contains(&name)
+}
+
+/// Whether two names mean the same variable. Windows ignores upper and lower case.
+#[must_use]
+pub fn is_same_name(one: &str, other: &str) -> bool {
+    one == other || (cfg!(windows) && one.eq_ignore_ascii_case(other))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;

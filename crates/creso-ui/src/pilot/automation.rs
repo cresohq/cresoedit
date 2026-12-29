@@ -39,8 +39,14 @@ impl AutomationHost for DesktopAutomation {
     }
 
     fn readiness(&self, project: &Path, cx: &App) -> Readiness {
-        let Some(project) = chats::project(&canonicalize_project_path(project), cx) else {
-            return Readiness::Closed;
+        let path = canonicalize_project_path(project);
+        let Some(project) = chats::project(&path, cx) else {
+            // Right after the launch the chat manager only starts.
+            return if chats::is_wanted(&path, cx) {
+                Readiness::Loading
+            } else {
+                Readiness::Closed
+            };
         };
         let clis_checked = match (chats::clis(cx), cx.try_global::<SharedAgentProfiles>()) {
             (Some(clis), Some(profiles)) => clis.enabled_known(&profiles.config),

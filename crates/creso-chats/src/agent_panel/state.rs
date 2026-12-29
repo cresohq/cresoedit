@@ -383,6 +383,7 @@ impl AgentSessionState {
             cancelled_wakeup_secs: self.background.cancelled_note_secs(),
             queue: StoredPromptQueue {
                 // A steer the agent has not answered yet is saved as queued, so it is never lost.
+                // Whether it arrived is unknown then: the user decides whether it goes out again.
                 prompts: self
                     .pending_steers
                     .iter()
@@ -391,7 +392,8 @@ impl AgentSessionState {
                     .collect(),
                 scheduled: self.scheduled_prompts.iter().cloned().collect(),
                 // A busy chat drains its queue after the turn; an idle one with prompts is paused.
-                resume: !(self.prompt_queue.is_empty() && self.pending_steers.is_empty())
+                resume: !self.prompt_queue.is_empty()
+                    && self.pending_steers.is_empty()
                     && self.run_state.is_busy(),
             },
             turn_running: !archived

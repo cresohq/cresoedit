@@ -1,9 +1,8 @@
 //! Prompt composer, context attachments, and queued prompts.
 
 use creso_chats_client::copy::ChatKey;
-use creso_chats_client::protocol::{Answer, ChatAction, SendMode, StartChat};
-use creso_chats_client::words::ChatError;
-use std::collections::{HashMap, HashSet};
+use creso_chats_client::protocol::{ChatAction, SendMode, StartChat};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -11,7 +10,7 @@ use std::time::SystemTime;
 
 use creso_agents::{AgentRunState, AttachedImage, ContextAttachment, MAX_CLIPBOARD_IMAGE_BYTES};
 use creso_core::{DocumentId, copy_line};
-use creso_kit::component::input::{InlineTokenError, InlineTokenSpan, InputContent};
+use creso_kit::component::input::{InlineTokenError, InlineTokenSpan};
 use creso_kit::{ClipboardEntry, ClipboardItem, Window};
 
 use super::file_mention::mention_attachment;
@@ -33,14 +32,6 @@ pub(super) struct CapturedEditorCopy {
     attachment: ContextAttachment,
 }
 
-/// What the composer held when a message was sent.
-struct Draft {
-    content: InputContent,
-    inline_attachments: HashMap<String, ContextAttachment>,
-    /// The attachments above the text.
-    attachments: Vec<ContextAttachment>,
-}
-
 /// A number for an image that is being read. It differs from those of other programs that show
 /// the same chat.
 fn next_paste() -> u64 {
@@ -53,9 +44,11 @@ fn next_paste() -> u64 {
     now.max(last.saturating_add(1))
 }
 
+mod drafts;
 mod queue;
 mod scheduled;
 
+pub(crate) use drafts::Draft;
 pub(crate) use queue::QueuedPromptEdit;
 
 impl Chat {
@@ -362,14 +355,8 @@ impl Chat {
             mode,
         };
         cx.act_in(window, chat_key, action, move |this, answer, window, cx| {
-            match answer {
-                // The message is in the queue.
-                Ok(Answer::Waits(error)) => {
-                    this.report_error(error.text());
-                    cx.notify();
-                }
-                Ok(_) => {}
-                Err(error) => this.take_back_prompt(chat_key, draft, &error, window, cx),
+            if let Err(error) = answer {
+                this.take_back_prompt(chat_key, draft, &error, window, cx);
             }
         });
         if scheduled_for.is_some() {
@@ -384,36 +371,8 @@ impl Chat {
         });
         self.stop_agent_dictation_for_send(cx);
         input_entity.update(cx, |state, cx| state.set_value("", window, cx));
+        self.restore_draft(window, cx);
         self.focus_agent_prompt_input(window, cx);
-        cx.notify();
-    }
-
-    /// Puts a message that was not sent back into the composer, unless the user went on.
-    fn take_back_prompt(
-        &mut self,
-        chat_key: ChatKey,
-        draft: Draft,
-        error: &ChatError,
-        window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) {
-        // The chat itself shows why its agent did not start.
-        let chat = self.agent_session(chat_key, cx);
-        if chat.is_none_or(|chat| chat.last_error.as_ref() != Some(error)) {
-            self.report_error(error.text());
-        }
-        let missing = chat.is_some_and(|chat| chat.attachments.is_empty());
-        if missing && !draft.attachments.is_empty() {
-            let attachments = draft.attachments;
-            cx.act_or_say(chat_key, ChatAction::SetAttachments { attachments });
-        }
-        let input = self.agent_state(cx).prompt_input.clone();
-        if self.active_agent_session_id(cx) == Some(chat_key) && input.read(cx).value().is_empty() {
-            self.update_agent_state(cx, |agents| {
-                agents.inline_attachments = draft.inline_attachments;
-            });
-            input.update(cx, |input, cx| input.set_value(draft.content, window, cx));
-        }
         cx.notify();
     }
 

@@ -180,3 +180,57 @@ fn phones_get_only_what_changed() -> TestResult {
     assert_eq!(texts, ["hi", &long, "more"]);
     Ok(())
 }
+
+#[test]
+fn a_rename_in_one_editor_leaves_the_other_alone() -> TestResult {
+    let stage = Stage::new()?;
+    let (old, new) = (stage.project.join("old"), stage.project.join("new"));
+    std::fs::create_dir(&old)?;
+    let (mut renames, mut shows) = (stage.connect()?, stage.connect()?);
+    let project = || old.clone();
+    let open = |viewer| Command::OpenProject {
+        project: project(),
+        viewer,
+    };
+    for client in [&mut renames, &mut shows] {
+        assert_eq!(ask(&stage, client, open(1))?, Ok(Answer::Nothing));
+    }
+    stage.exchange(&mut [&mut renames, &mut shows])?;
+
+    let unload = Command::Unload {
+        projects: vec![project()],
+    };
+    assert!(ask(&stage, &mut renames, unload)?.is_ok());
+    let begin = |to: &std::path::Path| Command::BeginMove {
+        projects: vec![FolderMove::new(project(), to.to_path_buf())],
+        folders: Vec::new(),
+    };
+    assert_eq!(ask(&stage, &mut renames, begin(&new))?, Ok(Answer::Nothing));
+    // The note about the first rename has to stay until that one is over.
+    let other = begin(&stage.project.join("other"));
+    assert_eq!(
+        ask(&stage, &mut shows, other)?,
+        Err(ChatError::ProjectMoving)
+    );
+    let finish = || Command::FinishMove;
+    assert_eq!(ask(&stage, &mut shows, finish())?, Ok(Answer::Nothing));
+    let journal = stage.project.join("chats/moves.json");
+    assert!(journal.exists());
+
+    // It fails. The window of the other editor still shows the project.
+    assert_eq!(ask(&stage, &mut renames, finish())?, Ok(Answer::Nothing));
+    assert!(!journal.exists());
+    let load = Command::Load {
+        project: project(),
+        pinned: false,
+    };
+    assert_eq!(ask(&stage, &mut renames, load)?, Ok(Answer::Nothing));
+    let close = Command::CloseProject {
+        project: project(),
+        viewer: 1,
+    };
+    assert_eq!(ask(&stage, &mut renames, close)?, Ok(Answer::Nothing));
+    stage.exchange(&mut [&mut renames, &mut shows])?;
+    assert!(shows.copy.project(&old).is_some());
+    Ok(())
+}

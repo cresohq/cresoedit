@@ -6,6 +6,21 @@ use super::{Applied, ChatsCopy};
 use crate::words::ChatError;
 
 impl ChatsCopy {
+    /// Answers what was asked since [`Self::connection_lost`] with `error`. `None` when that
+    /// changes what is shown, or the loss is news.
+    #[must_use]
+    pub fn still_lost(&self, error: &ChatError) -> Option<Applied> {
+        let mut requests = self.requests.borrow_mut();
+        if !self.lost || self.received.get() != 0 || requests.show_something() {
+            return None;
+        }
+        let numbers = requests.give_up().into_iter();
+        Some(Applied {
+            replies: numbers.map(|number| (number, Err(error.clone()))).collect(),
+            ..Applied::default()
+        })
+    }
+
     /// Everything that was asked gets `error` as its answer.
     ///
     /// What is known stays, so there is something to look at until the next first state, but

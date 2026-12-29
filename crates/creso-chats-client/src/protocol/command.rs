@@ -538,8 +538,6 @@ pub enum Answer {
     Count(usize),
     /// Whether anything changed.
     Changed(bool),
-    /// The message was taken, but it waits in the queue: the running turn did not take it.
-    Waits(ChatError),
     /// The label of the account a chat runs on, and whether the chat had to start again for it.
     Account {
         label: String,

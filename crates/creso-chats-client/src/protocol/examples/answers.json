@@ -161,10 +161,5 @@
         ]
       }
     }
-  ],
-  "waits": [
-    {
-      "waits": "cli_exited"
-    }
   ]
 }

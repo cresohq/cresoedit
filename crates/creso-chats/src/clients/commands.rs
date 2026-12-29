@@ -10,10 +10,10 @@ use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
 use creso_remote::GitOverviewDto;
 
-use super::{Asker, ClientId, actions, client, late, schedule};
+use super::{Asker, ClientId, Clients, actions, client, late, schedule};
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
-use crate::context::{Cx, Task};
+use crate::context::{Cx, Holds, Task};
 use crate::model_catalog::ModelCatalog;
 use crate::reset_credits::ResetCreditStore;
 use crate::words::ChatError;
@@ -228,13 +228,26 @@ fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             .detach();
             return None;
         }
-        Command::Load { project, pinned } => AgentRegistry::reload_workspace(project, pinned, cx),
+        Command::Load { project, pinned } => {
+            AgentRegistry::reload_workspace(project.clone(), pinned, cx);
+            super::attach_windows(&project, cx);
+        }
         Command::BeginMove { projects, folders } => {
+            let clients = Holds::<Clients>::state_mut(cx);
+            if clients.others_move(asker.client) {
+                return Some(Err(ChatError::ProjectMoving));
+            }
+            clients.moving = Some(asker.client);
             let begun = AgentRegistry::begin_folder_move(projects, folders, cx);
             answer_once_saved(asker, begun, cx);
             return None;
         }
         Command::FinishMove => {
+            let clients = Holds::<Clients>::state_mut(cx);
+            if clients.others_move(asker.client) {
+                return done();
+            }
+            clients.moving = None;
             answer_once_saved(asker, AgentRegistry::finish_folder_move(cx), cx);
             return None;
         }

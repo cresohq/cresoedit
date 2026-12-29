@@ -61,6 +61,7 @@ impl Chat {
         self.update_agent_state(cx, |agents| {
             agents.ui_for_chat_mut(&chat_id).pin_timeline_to_bottom();
         });
+        self.restore_draft(window, cx);
         self.refresh_active_chat_changed_files_stats(false, window, cx);
         chats::tell(Command::ParkIdle { except: None }, cx);
         let only_unknown = true;

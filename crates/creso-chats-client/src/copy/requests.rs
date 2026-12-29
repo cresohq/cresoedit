@@ -73,6 +73,11 @@ impl Requests {
             .is_some_and(|open| open.starts || open.prediction.is_some())
     }
 
+    /// Whether any open request changes what is shown.
+    pub(super) fn show_something(&self) -> bool {
+        self.open.keys().any(|number| self.shows(*number))
+    }
+
     /// The open requests that show something in the chat `key`, oldest first.
     pub(super) fn predictions(&self, key: ChatKey) -> impl Iterator<Item = &Prediction> {
         self.open

@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::context::{Cx, ReadCx};
 use creso_agents::delegation::{self as runs, DelegationHost as _};
 use creso_agents::{
-    AgentError, AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId,
+    AgentEvent, AgentRunState, ApprovalMode, ChatMessageRole, LocalSessionId, QueuedPrompt,
     SteerOutcome,
 };
 
@@ -495,16 +495,14 @@ impl AgentRegistry {
         result
     }
 
-    /// Sends one queued prompt into the running turn. The answer arrives as [`AgentEvent::SteerFinished`].
-    ///
-    /// # Errors
-    /// Returns an error if the agent hub cannot deliver the queued prompt.
+    /// Sends one queued prompt into the running turn once the chat is saved with it on its way.
+    /// The answer arrives as [`AgentEvent::SteerFinished`].
     pub fn steer_queued_prompt(
         cwd: &Path,
         local_id: LocalSessionId,
         prompt_id: u64,
         cx: &mut Cx<'_>,
-    ) -> Result<(), AgentError> {
+    ) {
         let Some(prompt) = Self::with_session_mut(cwd, local_id, cx, |s| {
             if let Some(folder) = s.target_folder() {
                 folder.ok()?;
@@ -516,20 +514,46 @@ impl AgentRegistry {
             Some(prompt)
         })
         .flatten() else {
-            return Ok(());
+            return;
         };
-        let sent = cx.global::<Self>().hub.steer_prompt(
-            local_id,
-            prompt.id,
-            prompt.text,
-            prompt.attachments,
-        );
-        if sent.is_err() {
-            Self::with_session_mut(cwd, local_id, cx, |s| {
-                s.finish_steer(prompt_id, SteerOutcome::Requeue);
-            });
+        cx.update_global::<Self, _>(|reg, cx| reg.persist_live_session_inner(cwd, local_id, cx));
+        let saved = Self::chats_saved(cwd, cx);
+        let cwd = cwd.to_path_buf();
+        cx.spawn(async move |cx| {
+            let saved = saved.await.map_err(ChatError::NotSaved);
+            cx.update(|cx| Self::steer_saved(&cwd, local_id, prompt, saved, cx));
+        })
+        .detach();
+    }
+
+    /// Hands a steered prompt to the agent, unless it went back to the queue meanwhile.
+    fn steer_saved(
+        cwd: &Path,
+        local_id: LocalSessionId,
+        prompt: QueuedPrompt,
+        saved: Result<(), ChatError>,
+        cx: &mut Cx<'_>,
+    ) {
+        let waits = Self::with_session_mut(cwd, local_id, cx, |s| {
+            s.pending_steers.iter().any(|other| other.id == prompt.id)
+        });
+        if waits != Some(true) {
+            return;
         }
-        sent
+        let id = prompt.id;
+        let sent = saved.and_then(|()| {
+            let hub = &cx.global::<Self>().hub;
+            let sent = hub.steer_prompt(local_id, id, prompt.text, prompt.attachments);
+            sent.map_err(ChatError::from)
+        });
+        if let Err(error) = sent {
+            tracing::warn!(%error, "A message did not go into the running turn");
+            let requeued = Self::with_session_mut(cwd, local_id, cx, |s| {
+                s.last_error = Some(error);
+                s.finish_steer(id, SteerOutcome::Requeue)
+            });
+            Self::handle_steer_finished(cwd, local_id, requeued == Some(true), cx);
+        }
     }
 
     pub fn dispatch_next_queued_prompt(

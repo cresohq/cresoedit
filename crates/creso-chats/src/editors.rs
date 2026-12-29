@@ -39,6 +39,10 @@ pub struct Editors {
     profiles: Option<Arc<AgentProfilesConfig>>,
     /// Who sent the profiles, and their number.
     profiles_from: Option<(ClientId, u64)>,
+    /// The number of the last profiles each editor sent.
+    profile_numbers: BTreeMap<ClientId, u64>,
+    /// The editor whose tools the agent of a chat uses, by project and chat.
+    serving: HashMap<(PathBuf, String), ClientId>,
     asked: HashMap<u64, (ClientId, Sender<EditorAnswer>)>,
     questions: u64,
 }
@@ -151,6 +155,16 @@ pub trait ReadEditors: Reads<Editors> + Reads<Clients> {
         }
     }
 
+    /// Whether the agent of a chat was given the tools of an editor that is gone.
+    #[must_use]
+    fn lost_tools(&self, project: &Path, chat_id: &str) -> bool {
+        self.editors().is_some_and(|editors| {
+            let chat = (project.to_path_buf(), chat_id.to_owned());
+            let serving = editors.serving.get(&chat);
+            serving.is_some_and(|id| !editors.list.contains_key(id))
+        })
+    }
+
     /// Whether the folder at `path` is being renamed: nothing may open, load, or save there.
     #[must_use]
     fn is_moving(&self, path: &Path) -> bool {
@@ -230,6 +244,7 @@ impl dyn Host + '_ {
                 EditorChange::Profiles(number, profiles) => {
                     editors.profiles.clone_from(profiles);
                     editors.profiles_from = Some((id, *number));
+                    editors.profile_numbers.insert(id, *number);
                 }
                 EditorChange::Tools(_)
                 | EditorChange::Servers(_)
@@ -270,8 +285,18 @@ impl dyn Host + '_ {
         let editors = self.editors_mut();
         editors.list.remove(&id);
         editors.asked.retain(|_, (asked, _)| *asked != id);
+        editors.profile_numbers.remove(&id);
+        if editors.profiles_from.is_some_and(|(from, _)| from == id) {
+            // The settings are the same for all: another editor saves them now.
+            let other = editors.profile_numbers.last_key_value();
+            editors.profiles_from = other.map(|(id, number)| (*id, *number));
+        }
+        let others = !editors.list.is_empty();
         self.use_hosts();
         self.pin_projects();
+        if others {
+            AgentRegistry::mark_changed_servers(self);
+        }
     }
 
     /// Uses the connections to other computers that any editor keeps open.
@@ -361,6 +386,8 @@ impl dyn Host + '_ {
 
     /// The agent of a chat is gone: its access to the MCP server of the editors ends.
     pub(crate) fn revoke_chat(&mut self, project: &Path, chat_id: &str) {
+        let chat = (project.to_path_buf(), chat_id.to_owned());
+        self.editors_mut().serving.remove(&chat);
         let editors = self.try_global::<Editors>();
         let with_tools = |e: &Editors| {
             let states = e.list.iter().filter(|(_, state)| state.tools.is_some());
@@ -473,6 +500,8 @@ impl dyn Host + '_ {
             },
         };
         self.deliver(id, FromLogic::Editor(allow));
+        let chat = (project.to_path_buf(), chat_id.to_owned());
+        self.editors_mut().serving.insert(chat, id);
         access
     }
 }

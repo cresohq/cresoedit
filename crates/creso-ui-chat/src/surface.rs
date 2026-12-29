@@ -28,7 +28,7 @@ use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, ChatCopy};
 use crate::{Chat, ChatContext, ChatHandle};
 use creso_chats_client::copy::ProjectCopy;
-use creso_chats_client::project::StatusCounts;
+use creso_chats_client::project::{StatusCounts, StoreLoadState};
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 
 /// Where the workspace shows the chat panel.
@@ -362,10 +362,17 @@ impl AgentPanelView {
 
     /// Takes over which chats of the project are open. A selection that is gone moves on to
     /// another chat.
+    ///
+    /// Nothing happens while the chats are loaded: after a crash of the chat manager they come back
+    /// in a moment, and the window still shows the same one then.
     pub fn reconcile_visible_chats(&mut self, cx: &mut App) {
         let Some(project) = self.runtime(cx) else {
             return;
         };
+        let is_loaded = project.load_state == StoreLoadState::Loaded;
+        if !is_loaded && self.state.active_chat_id.is_some() {
+            return;
+        }
         let visible = project.visible_chats(&self.state.profiles);
         // A chat that is being started has no id yet.
         let ids: Vec<String> = visible

@@ -179,7 +179,7 @@ impl AgentRegistry {
                 .iter()
                 .filter(|chat| chat.hub_connected && chat.target.is_none());
             marks.extend(running.filter_map(|chat| {
-                let changed = chat.mcp.fingerprint != now;
+                let changed = chat.mcp.fingerprint != now || cx.lost_tools(path, &chat.chat_id);
                 (chat.mcp_changed != changed).then_some((path.clone(), chat.local_id, changed))
             }));
         }

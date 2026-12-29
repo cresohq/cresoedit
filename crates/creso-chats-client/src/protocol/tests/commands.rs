@@ -383,7 +383,7 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Waits Account SignIn Once TurnEnded TaskEnded Transcripts Agents
+        Nothing Chat Titles Count Changed Account SignIn Once TurnEnded TaskEnded Transcripts Agents
         Delegated Unloaded Remote RemoteState);
     let examples = vec![
         Answer::Nothing,
@@ -391,7 +391,6 @@ fn answers() -> TestResult {
         Answer::Titles(vec!["Greeting".into()]),
         Answer::Count(2),
         Answer::Changed(true),
-        Answer::Waits(ChatError::CliExited),
         Answer::Account {
             label: "Work".into(),
             switched: true,

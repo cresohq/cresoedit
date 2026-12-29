@@ -91,6 +91,7 @@ impl SavedChats {
         self.archive_revision = Revision::next();
         self.last_number = self.last_number.max(loaded.last_number);
         self.load_error = loaded.error;
+        self.unsaved.extend(loaded.unsaved);
         // Taking over and loading both look at the same files.
         self.found.clear();
         for problem in loaded.problems {

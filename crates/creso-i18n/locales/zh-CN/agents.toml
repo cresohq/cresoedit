@@ -335,6 +335,7 @@ did_not_start = "运行智能体的对话管理器未能启动（{status}）。�
 failed = "无法连接运行智能体的对话管理器：{reason}"
 folder_not_restorable = "不知道如何重新创建它。"
 lost = "对话管理器意外退出。如果对话中缺少您的上一步操作，请重新执行。"
+path_not_text = "此文件或文件夹的名称包含无效字符（非 UTF-8），因此对话无法使用它。"
 not_answering = "运行智能体的对话管理器没有响应。如果重试无效，请结束进程“cresoedit --chat-manager”。"
 not_running = "对话管理器未运行。"
 not_understood = "运行智能体的对话管理器属于其他版本。请关闭所有 CresoEdit 窗口后重新启动。"

@@ -306,9 +306,7 @@ impl AgentRegistry {
             );
             return;
         }
-        if let Err(err) = Self::steer_queued_prompt(cwd, local_id, prompt_id, cx) {
-            warn!(%err, local_id, "Remote steer of queued prompt failed");
-        }
+        Self::steer_queued_prompt(cwd, local_id, prompt_id, cx);
     }
 
     fn send_remote_scheduled_prompt_now(

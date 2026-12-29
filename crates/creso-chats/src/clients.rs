@@ -47,9 +47,16 @@ pub struct Clients {
     scheduled: bool,
     /// Something besides the chats may have changed.
     accounts_changed: bool,
+    /// Who renames a project folder: one at a time, as the store notes one rename.
+    moving: Option<ClientId>,
 }
 
 impl Clients {
+    /// Whether another client than `id` renames a project folder.
+    fn others_move(&self, id: ClientId) -> bool {
+        self.moving.is_some_and(|moving| moving != id)
+    }
+
     /// Whether a window of the client shows `project`.
     pub(crate) fn shows(&self, id: ClientId, project: &Path) -> bool {
         let client = self.list.get(&id);
@@ -231,7 +238,11 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     let late = std::mem::take(&mut client.late);
     let open = std::mem::take(&mut client.open);
     let targets = std::mem::take(&mut client.targets);
-    Holds::<Clients>::state_mut(cx).list.remove(&id);
+    let clients = Holds::<Clients>::state_mut(cx);
+    clients.list.remove(&id);
+    if clients.moving == Some(id) {
+        clients.moving = None;
+    }
     for ((chat, _), (_, resume)) in held {
         if resume {
             actions::resume_queue(&chat.0, &chat.1, cx);
@@ -246,6 +257,18 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     }
     for (project, viewer) in open {
         AgentRegistry::detach_window(&project, commands::viewer_id(id, viewer), cx);
+    }
+}
+
+/// The project was unloaded and loaded again: the windows that show it still do.
+fn attach_windows(project: &Path, cx: &mut Cx<'_>) {
+    let mut windows = Vec::new();
+    for (id, client) in &Holds::<Clients>::state_mut(cx).list {
+        let open = client.open.iter().filter(|(open, _)| open == project);
+        windows.extend(open.map(|(_, viewer)| commands::viewer_id(*id, *viewer)));
+    }
+    for window in windows {
+        AgentRegistry::attach_window(project, window, cx);
     }
 }
 

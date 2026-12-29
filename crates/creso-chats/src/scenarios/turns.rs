@@ -118,7 +118,8 @@ fn steering_adds_a_message_to_the_running_turn() -> TestResult {
     let id = stage.working(ProviderId::Claude, "one")?;
     let steer = |prompt: &str, outcome| -> TestResult {
         let prompt_id = stage.enqueue(id, prompt)?;
-        stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt_id, cx))?;
+        stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt_id, cx));
+        stage.settle();
         let commands = stage.agents.commands(id);
         assert!(
             matches!(commands.as_slice(), [SessionCommand::SteerPrompt { prompt_id: sent, prompt: text, .. }]
@@ -146,7 +147,8 @@ fn steering_adds_a_message_to_the_running_turn() -> TestResult {
 
     // The answer comes after the end of the turn: the message goes out at once.
     let prompt_id = stage.enqueue(id, "even later")?;
-    stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt_id, cx))?;
+    stage.run(|cx| AgentRegistry::steer_queued_prompt(&stage.project, id, prompt_id, cx));
+    stage.settle();
     stage.say(finished(id))?;
     assert_eq!(prompts(&stage.agents.commands(id)), [] as [&str; 0]);
     stage.say(AgentEvent::SteerFinished {
