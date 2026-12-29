@@ -15,7 +15,6 @@ creso-agents.workspace = true
 creso-chats-client.workspace = true
 creso-core.workspace = true
 creso-extension-api.workspace = true
-creso-extensions.workspace = true
 creso-git.workspace = true
 creso-history.workspace = true
 creso-pilot.workspace = true
@@ -29,6 +28,5 @@ tracing.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 creso-agents = { workspace = true, features = ["test-support"] }
-creso-extensions = { workspace = true, features = ["test-support"] }
 serde.workspace = true
 tempfile.workspace = true

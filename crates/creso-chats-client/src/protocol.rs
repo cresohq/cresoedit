@@ -19,7 +19,7 @@ pub use change::{
 };
 pub use command::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
-    Thinking, Transcript, TurnEnd, UnattendedChat,
+    StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
 };
 
 use crate::words::ChatError;
@@ -62,7 +62,7 @@ pub struct Batch {
 }
 
 /// The answer to a request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reply {
     /// The number of the request.
     pub request: u64,
@@ -70,7 +70,7 @@ pub struct Reply {
 }
 
 /// What became of a request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Done(Answer),

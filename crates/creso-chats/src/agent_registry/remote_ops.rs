@@ -7,8 +7,7 @@ use crate::context::{Cx, ReadCx};
 use creso_agents::{LocalSessionId, PromptQueue};
 use creso_remote::{
     ArchiveRestoreReply, EditQueuedPromptRequest, GitOverviewDto, QueuedPromptEditError,
-    RemoteCommand, RespondReply, RoutineError, SchedulePromptError, SendPromptError,
-    git_overview_from_summary,
+    RemoteCommand, RespondReply, SchedulePromptError, SendPromptError, git_overview_from_summary,
 };
 use tracing::warn;
 
@@ -55,7 +54,6 @@ impl AgentRegistry {
                 | RemoteCommand::SwitchChatProvider { reply, .. } => {
                     reply.respond(Err(ChatError::ProjectNotFound.text()));
                 }
-                RemoteCommand::Routine { reply, .. } => reply.respond(Err(RoutineError::Off)),
                 _ => warn!(workspace_id = %ws_id, "Remote command targeted unknown workspace"),
             }
             return;
@@ -155,26 +153,16 @@ impl AgentRegistry {
             RemoteCommand::ListProviderModels {
                 provider, reply, ..
             } => Self::reply_provider_models(cwd, provider, reply, cx),
-            RemoteCommand::RefreshGit { .. } => Self::refresh_git_for_workspace(cwd, cx),
-            cmd @ (RemoteCommand::PilotControl { .. } | RemoteCommand::Routine { .. }) => {
-                Self::dispatch_remote_automation(cwd, cmd, cx);
+            RemoteCommand::RefreshGit { .. } => {
+                Self::refresh_headless_git_async(cwd.to_path_buf(), cx);
             }
-            // They need no workspace: answered in `handle_remote_command`, and before it.
-            RemoteCommand::ReadAccountUsage { .. }
+            // They need no workspace or belong to the editor: answered before this.
+            RemoteCommand::PilotControl { .. }
+            | RemoteCommand::Routine { .. }
+            | RemoteCommand::ReadAccountUsage { .. }
             | RemoteCommand::OpenLiveCall(_)
             | RemoteCommand::ReadAloud(_)
             | RemoteCommand::LiveProject { .. } => {}
-        }
-    }
-
-    /// Hands Creso Pilot and routine commands to the workspace, which owns both.
-    fn dispatch_remote_automation(cwd: &Path, cmd: RemoteCommand, cx: &mut Cx<'_>) {
-        match cmd {
-            RemoteCommand::PilotControl { action, .. } => cx.pilot_control(cwd, action),
-            RemoteCommand::Routine { action, reply, .. } => {
-                cx.routine_action(cwd, action, reply);
-            }
-            _ => {}
         }
     }
 
@@ -264,7 +252,6 @@ impl AgentRegistry {
             match &result {
                 Ok(restored_id) => {
                     cx.tell_select(&target, restored_id);
-                    cx.sync_remote_workspaces(false);
                 }
                 Err(err) => {
                     warn!(%err, cwd = %target.display(), "Remote archive restore failed");
@@ -365,20 +352,6 @@ impl AgentRegistry {
                 reg.persist_live_session_inner(&canonical, local_id, cx);
             }
         });
-    }
-
-    /// Triggers a Git status refresh: delegates to an open window when one exists, otherwise runs
-    /// a lightweight background `creso_git` summary for headless Remote Companion access.
-    pub fn refresh_git_for_workspace(cwd: &Path, cx: &mut Cx<'_>) {
-        let canonical_cwd = normalize_workspace_path(cwd);
-        if Self::refresh_git_in_open_window(&canonical_cwd, cx) {
-            return;
-        }
-        Self::refresh_headless_git_async(canonical_cwd, cx);
-    }
-
-    fn refresh_git_in_open_window(canonical_cwd: &Path, cx: &mut Cx<'_>) -> bool {
-        cx.refresh_git(canonical_cwd)
     }
 
     /// Runs a lightweight background Git status probe for a headless workspace.

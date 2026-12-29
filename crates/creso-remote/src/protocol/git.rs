@@ -16,7 +16,7 @@ pub struct GitFileDto {
 }
 
 /// Lightweight Git repository overview for a workspace (no diffs).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Independent Git status flags serialized directly in /api/v1 JSON"

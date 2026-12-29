@@ -1,6 +1,7 @@
 //! The way back to an HTTP client whose request the desktop carries out.
 
 use async_channel::{Receiver, Sender};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A waiting HTTP response, carried with the command the desktop runs for it.
 #[derive(Debug)]
@@ -26,6 +27,20 @@ impl<T> Reply<T> {
         if !self.0.is_closed() {
             self.respond(apply());
         }
+    }
+}
+
+/// Another process answers through [`crate::RemoteCommand::answer_there`]: only that somebody
+/// waits is sent.
+impl<T> Serialize for Reply<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(true)
+    }
+}
+
+impl<'de, T> Deserialize<'de> for Reply<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        bool::deserialize(deserializer).map(|_| Self::new().0)
     }
 }
 

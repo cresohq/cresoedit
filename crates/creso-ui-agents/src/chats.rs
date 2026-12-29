@@ -24,9 +24,11 @@ use creso_chats_client::protocol::{
     Answer, Batch, ChatAction, Command, CreditsInfo, LimitLift, LimitResetAccount, StartChat,
     ToLogic, TurnEnd,
 };
+use creso_chats_client::remote::{RemoteShadow, Snapshots};
 use creso_chats_client::words::ChatError;
 use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, Subscription, WindowId};
+use creso_remote::{GitOverviewDto, RemoteCommand};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::editor::{AgentHost, AppChats as _};
@@ -58,6 +60,10 @@ struct Link {
     waiting: HashMap<u64, Waiting>,
     /// Closed when no CLI is being looked for any more.
     clis_waiting: Vec<async_channel::Sender<()>>,
+    /// What the phones show, and whether the logic was asked for more.
+    remote: RemoteShadow,
+    remote_asked: bool,
+    remote_again: bool,
     /// The project each window shows, by window.
     open: BTreeMap<u64, PathBuf>,
     /// The chat each window shows, by window.
@@ -97,6 +103,9 @@ pub fn connect(cx: &mut App) {
         sending: false,
         waiting: HashMap::new(),
         clis_waiting: Vec::new(),
+        remote: RemoteShadow::default(),
+        remote_asked: false,
+        remote_again: false,
         open: BTreeMap::new(),
         shown: BTreeMap::new(),
     });
@@ -314,6 +323,65 @@ pub fn drop_once(number: u64, cx: &mut App) {
     }
 }
 
+/// Lets the logic do what a paired phone asks for.
+pub fn remote(mut command: RemoteCommand, cx: &mut App) {
+    let answer = command.answer_here();
+    let command = Command::Remote {
+        command: Box::new(command),
+    };
+    ask(command, cx, move |answered, _| {
+        let answered = answered.inspect_err(|error| {
+            tracing::warn!(%error, "The chat logic refused what a phone asks for");
+        });
+        if let Some(answer) = answer {
+            answer(match answered {
+                Ok(Answer::Remote(value)) => value,
+                _ => None,
+            });
+        }
+    });
+}
+
+/// Calls `then` with what the phones show, if that changed since the last call. `git` is the
+/// state of the projects windows show.
+pub fn remote_state(
+    git: BTreeMap<PathBuf, GitOverviewDto>,
+    has_phones: bool,
+    cx: &mut App,
+    then: impl FnOnce(Snapshots, &mut App) + 'static,
+) {
+    // The logic answers with a difference, so nothing is lost by waiting for the last answer.
+    if !cx.has_global::<Link>() || cx.global::<Link>().remote_asked {
+        return;
+    }
+    let link = cx.global_mut::<Link>();
+    link.remote_asked = true;
+    let again = std::mem::take(&mut link.remote_again);
+    if again {
+        link.remote = RemoteShadow::default();
+    }
+    let command = Command::RemoteState {
+        git,
+        has_phones,
+        again,
+    };
+    ask(command, cx, |answer, cx| {
+        let link = cx.global_mut::<Link>();
+        link.remote_asked = false;
+        if let Ok(Answer::RemoteState(Some(changes))) = answer {
+            let snapshots = link.remote.apply(*changes);
+            then(snapshots, cx);
+        }
+    });
+}
+
+/// The next [`remote_state`] brings everything: what the last ones brought is gone.
+pub fn forget_remote_state(cx: &mut App) {
+    if cx.has_global::<Link>() {
+        cx.global_mut::<Link>().remote_again = true;
+    }
+}
+
 /// Asks the logic for something. A refusal is only logged.
 pub fn tell(command: Command, cx: &mut App) {
     ask(command, cx, |answer, _| {
@@ -357,9 +425,17 @@ pub fn start(
     cx: &mut App,
     then: impl FnOnce(Answered, &mut App) + 'static,
 ) -> Option<ChatKey> {
+    let target = chat.target.as_ref().map(|target| target.chat_id.clone());
     let started = change(cx, |copy, _| copy.start(project, chat, title));
     let key = started.as_ref().ok().map(|(key, _)| *key);
-    wait(started.map(|(_, number)| number), cx, then);
+    wait(started.map(|(_, number)| number), cx, |answer, cx| {
+        match (target, &answer) {
+            (Some(chat), Ok(_)) => crate::targets::started(&chat, cx),
+            (Some(chat), Err(_)) => crate::targets::give_up(&chat, cx),
+            (None, _) => {}
+        }
+        then(answer, cx);
+    });
     key
 }
 
@@ -498,6 +574,7 @@ pub(crate) fn deliver(client: ClientId, batch: Batch, cx: &mut App) {
         }
         Err(batch) => change(cx, |copy, _| copy.apply(batch)),
     };
+    crate::targets::close_unused(cx);
     let replies = std::mem::take(&mut applied.replies);
     if applied.accounts {
         let accounts = AccountsCopy(Arc::clone(cx.global::<Copy>().0.accounts()));

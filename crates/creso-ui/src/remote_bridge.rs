@@ -15,10 +15,11 @@ use creso_chats_client::protocol::Command;
 use creso_core::RemoteAccessConfig;
 use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_remote::{
-    ActivePairing, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand, RemoteServerConfig,
-    RemoteServerStatus, WorkspaceSnapshot, build_pairing_url,
+    ActivePairing, GitOverviewDto, PairedDeviceInfo, QrMatrix, RemoteBridge, RemoteCommand,
+    RemoteServerConfig, RemoteServerStatus, RoutineError, WorkspaceSnapshot, build_pairing_url,
+    git_overview_from_summary, workspace_id_for_path,
 };
-use creso_ui_agents::logic::{self, WindowGit};
+use creso_ui_agents::logic;
 use tracing::{info, warn};
 
 use crate::app_state::{notify_open_windows, open_windows};
@@ -40,7 +41,6 @@ pub(crate) struct RemoteService {
     /// ignored.
     generation: Arc<AtomicU64>,
     active_config: RemoteAccessConfig,
-    last_sync_fingerprint: Option<u64>,
     /// What the Creso Pilot overview last sent per project was built from.
     pilot_sent: HashMap<PathBuf, crate::pilot::remote::PilotSyncKey>,
     /// What the routines last sent per project were built from.
@@ -84,7 +84,6 @@ impl RemoteService {
             running: false,
             generation: Arc::new(AtomicU64::new(0)),
             active_config: RemoteAccessConfig::default(),
-            last_sync_fingerprint: None,
             pilot_sent: HashMap::new(),
             routines_sent: HashMap::new(),
             sync_writer,
@@ -149,7 +148,7 @@ impl RemoteService {
         if needs_restart {
             Self::start_or_stop_server(&normalized, prev_enabled, cx);
         } else if pins_changed {
-            sync_all_workspaces_now(cx);
+            sync_all_workspaces(cx);
             notify_open_windows(cx);
         }
     }
@@ -218,7 +217,6 @@ impl RemoteService {
         let command_task = spawn_command_loop(&bridge, cx);
         cx.update_global::<Self, _>(|svc, _| {
             svc.running = true;
-            svc.last_sync_fingerprint = None;
             svc.pilot_sent.clear();
             svc.sync_task = Some(sync_task);
             svc.command_task = Some(command_task);
@@ -226,7 +224,7 @@ impl RemoteService {
         });
         KeepAwake::set_companion_paired(bridge.has_paired_devices(), cx);
         KeepAwake::set_companion_serving(true, cx);
-        sync_all_workspaces_if_needed(true, cx);
+        sync_all_workspaces(cx);
         Self::sync_themes(cx);
         notify_open_windows(cx);
     }
@@ -321,7 +319,7 @@ impl RemoteService {
         let pairing = bridge.start_pairing().map_err(|err| err.to_string())?;
         let pairing_url = build_pairing_url(&access_url, &pairing.code);
         let qr = QrMatrix::encode(&pairing_url).map_err(|err| err.to_string())?;
-        sync_all_workspaces_if_needed(true, cx);
+        sync_all_workspaces(cx);
         notify_open_windows(cx);
         Ok((pairing, pairing_url, qr))
     }
@@ -382,7 +380,6 @@ impl RemoteService {
                 svc.bridge.cancel_pairing();
                 svc.bridge.clear_workspaces();
                 svc.bridge.set_server_status(RemoteServerStatus::Stopped);
-                svc.last_sync_fingerprint = None;
                 svc.pilot_sent.clear();
                 (
                     generation,
@@ -391,6 +388,7 @@ impl RemoteService {
                     svc.retry_task.take(),
                 )
             });
+        chats::forget_remote_state(cx);
         KeepAwake::set_companion_serving(false, cx);
         creso_ui_chat::live_voice::end_call(cx);
         drop(retry_task);
@@ -516,12 +514,12 @@ fn spawn_sync_loop(cx: &App) -> Task<()> {
                 if clients == 0 && !has_pairing && !has_devices {
                     cx.update_global::<RemoteService, _>(|svc, _| {
                         svc.bridge.clear_workspaces();
-                        svc.last_sync_fingerprint = None;
                         svc.pilot_sent.clear();
                     });
+                    chats::forget_remote_state(cx);
                     return Some(IDLE_SYNC_INTERVAL);
                 }
-                sync_all_workspaces_if_needed(false, cx);
+                sync_all_workspaces(cx);
                 if has_pairing {
                     notify_open_windows(cx);
                 }
@@ -546,49 +544,44 @@ fn spawn_command_loop(bridge: &RemoteBridge, cx: &App) -> Task<()> {
         while let Ok(cmd) = rx.recv().await {
             cx.update(|cx| {
                 dispatch_remote_command(cmd, cx);
-                sync_all_workspaces_if_needed(true, cx);
+                sync_all_workspaces(cx);
             });
         }
     })
 }
 
-fn sync_all_workspaces_now(cx: &mut App) {
-    sync_all_workspaces_if_needed(true, cx);
-}
-
-fn collect_open_window_git(cx: &mut App) -> WindowGit {
+fn collect_open_window_git(cx: &mut App) -> BTreeMap<PathBuf, GitOverviewDto> {
     let windows = open_windows(cx).into_iter();
     let git = windows.filter_map(|window| {
         window.update(cx, |ws, _, cx| {
-            let summary = ws.git.summary.clone()?;
+            let summary = git_overview_from_summary(ws.git.summary.as_ref()?);
             Some((ws.chat().bound_agent_cwd(cx), summary))
         })?
     });
-    WindowGit(git.collect())
+    git.collect()
 }
 
-pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
+pub(crate) fn sync_all_workspaces(cx: &mut App) {
     if !cx.has_global::<RemoteService>() || !logic::is_running(cx) {
         return;
     }
 
-    let (has_clients, has_pairing, has_devices, prev_fp) = {
+    let (has_clients, has_pairing, has_devices) = {
         let svc = cx.global::<RemoteService>();
         (
             svc.bridge.connected_clients() > 0,
             svc.bridge.active_pairing().is_some(),
             svc.bridge.has_paired_devices(),
-            svc.last_sync_fingerprint,
         )
     };
 
     if !has_clients && !has_pairing && !has_devices {
         cx.update_global::<RemoteService, _>(|svc, _| {
             svc.bridge.clear_workspaces();
-            svc.last_sync_fingerprint = None;
             svc.pilot_sent.clear();
             svc.routines_sent.clear();
         });
+        chats::forget_remote_state(cx);
         return;
     }
 
@@ -608,20 +601,25 @@ pub(crate) fn sync_all_workspaces_if_needed(force: bool, cx: &mut App) {
         });
     }
 
-    let open_window_git = collect_open_window_git(cx);
-    let next_fp = logic::remote_fingerprint(&open_window_git, has_clients, cx);
-    if !force && prev_fp == Some(next_fp) {
-        return;
-    }
-
-    let snapshots = logic::remote_snapshots(&open_window_git, has_clients, cx);
-
-    cx.update_global::<RemoteService, _>(|svc, _| {
-        svc.last_sync_fingerprint = Some(next_fp);
-        if svc.sync_writer.try_send(snapshots).is_err() {
+    let git = collect_open_window_git(cx);
+    chats::remote_state(git, has_clients, cx, |snapshots, cx| {
+        if cx.has_global::<RemoteService>()
+            && cx
+                .global::<RemoteService>()
+                .sync_writer
+                .try_send(snapshots)
+                .is_err()
+        {
             warn!("Remote snapshot sync worker stopped");
         }
     });
+}
+
+/// The path of the project the phones know as `workspace_id`.
+fn project_by_id(workspace_id: &str, cx: &App) -> Option<PathBuf> {
+    let mut projects = chats::copy(cx)?.projects();
+    let (path, _) = projects.find(|(path, _)| workspace_id_for_path(path) == workspace_id)?;
+    Some(path.to_path_buf())
 }
 
 fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
@@ -634,6 +632,32 @@ fn dispatch_remote_command(cmd: RemoteCommand, cx: &mut App) {
         RemoteCommand::LiveProject { change, reply } => {
             crate::live_call::change_project(change, reply, cx);
         }
-        cmd => logic::run_remote_command(cmd, cx),
+        RemoteCommand::PilotControl {
+            workspace_id,
+            action,
+        } => {
+            if let Some(project) = project_by_id(&workspace_id, cx) {
+                crate::pilot::remote::handle_control(&project, action, cx);
+            }
+        }
+        RemoteCommand::Routine {
+            workspace_id,
+            action,
+            reply,
+        } => match project_by_id(&workspace_id, cx) {
+            Some(project) => {
+                creso_ui_pilot::routines::remote_edit::handle(&project, action, reply, cx);
+            }
+            None => reply.respond(Err(RoutineError::Off)),
+        },
+        RemoteCommand::RefreshGit { workspace_id } => {
+            // Without a window the chat logic reads the state itself.
+            let shown = project_by_id(&workspace_id, cx)
+                .is_some_and(|project| crate::chats::windows::refresh_git(&project, cx));
+            if !shown {
+                chats::remote(RemoteCommand::RefreshGit { workspace_id }, cx);
+            }
+        }
+        cmd => chats::remote(cmd, cx),
     }
 }

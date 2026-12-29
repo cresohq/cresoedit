@@ -18,16 +18,20 @@ creso-agents.workspace = true
 creso-chats.workspace = true
 creso-chats-client.workspace = true
 creso-core.workspace = true
+creso-extension-api.workspace = true
+creso-extensions.workspace = true
 creso-git.workspace = true
 creso-history.workspace = true
 creso-i18n.workspace = true
 creso-kit.workspace = true
 creso-remote.workspace = true
+creso-ssh.workspace = true
 creso-ui-shared.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 creso-agents = { workspace = true, features = ["test-support"] }
+creso-extensions = { workspace = true, features = ["test-support"] }
 creso-kit = { workspace = true, features = ["test-support"] }
-serde_json.workspace = true
 tempfile.workspace = true

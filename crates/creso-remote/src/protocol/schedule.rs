@@ -46,7 +46,7 @@ impl SchedulePromptRequest {
 }
 
 /// Reasons the host rejects a planned prompt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SchedulePromptError {
     /// The chat is gone or archived.
     Missing,

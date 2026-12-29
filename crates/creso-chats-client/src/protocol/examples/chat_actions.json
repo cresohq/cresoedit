@@ -357,6 +357,14 @@
       }
     }
   ],
+  "target_status": [
+    {
+      "target_status": {
+        "message": "No answer",
+        "state": "lost"
+      }
+    }
+  ],
   "use_api_key": [
     {
       "use_api_key": {

@@ -1,6 +1,6 @@
 //! Connects the chats to the windows and app services that own their UI.
 
-mod windows;
+pub(crate) mod windows;
 
 use creso_kit::App;
 use creso_ui_agents::editor::AgentHost;
@@ -22,12 +22,8 @@ pub(crate) fn install(cx: &mut App) {
                 cx,
             )
         },
-        pilot_control: crate::pilot::remote::handle_control,
-        routine_action: creso_ui_pilot::routines::remote_edit::handle,
-        sync_remote_workspaces: crate::remote_bridge::sync_all_workspaces_if_needed,
         record_turn_activity: crate::local_history::record_turn_activity,
         chat_file_changes: crate::local_history::chat_file_changes,
-        refresh_git: windows::refresh_git,
         chats_applied: windows::chats_applied,
         refused: windows::show_refusal,
     });

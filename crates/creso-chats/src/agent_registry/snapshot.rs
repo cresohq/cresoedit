@@ -18,9 +18,8 @@ use creso_chats_client::project::display_name;
 use creso_core::clock::unix_seconds;
 use creso_remote::{
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundWakeupDto, ChatDetailDto, ChatSummaryDto,
-    ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState, ScheduledPromptDto,
-    UsageLimitDto, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
-    git_overview_from_summary,
+    GitOverviewDto, ProfileOptionDto, ProviderOptionDto, QueuedPromptDto, RemoteRunState,
+    ScheduledPromptDto, UsageLimitDto, WorkspaceOverviewDto, WorkspaceSnapshot, git_dirty_count,
 };
 
 use super::runtime::WorkspaceAgentRuntime;
@@ -38,7 +37,7 @@ mod switch_options;
 pub fn build_workspace_snapshot(
     runtime: &mut WorkspaceAgentRuntime,
     context: SwitchContext<'_>,
-    live_git: Option<&creso_git::RepoSummary>,
+    live_git: Option<&GitOverviewDto>,
 ) -> WorkspaceSnapshot {
     let (profiles, cli_statuses) = (context.profiles, context.cli_statuses);
     let workspace_id = runtime.workspace_id.clone();
@@ -86,9 +85,7 @@ pub fn build_workspace_snapshot(
     let active_chats = sort_active_chats_newest_first(indexed_active);
     let archived_chats = cached_archived_chat_dtos(runtime, profiles);
 
-    let git = live_git
-        .map(git_overview_from_summary)
-        .or_else(|| runtime.git_cache.clone());
+    let git = live_git.cloned().or_else(|| runtime.git_cache.clone());
     let git_branch = git
         .as_ref()
         .filter(|g| g.is_repo && !g.branch.is_empty())
@@ -162,7 +159,7 @@ fn cached_archived_chat_dtos(
 pub fn hash_workspace_remote_state(
     runtime: &WorkspaceAgentRuntime,
     context: SwitchContext<'_>,
-    live_git: Option<&creso_git::RepoSummary>,
+    live_git: Option<&GitOverviewDto>,
     hasher: &mut DefaultHasher,
 ) {
     let (profiles, cli_statuses) = (context.profiles, context.cli_statuses);
@@ -193,7 +190,7 @@ pub fn hash_workspace_remote_state(
         }
     }
 
-    hash_git_remote_state(live_git, runtime.git_cache.as_ref(), hasher);
+    hash_git_remote_state(live_git.or(runtime.git_cache.as_ref()), hasher);
     let mut workspace_approval = None;
     for session in runtime.visible_sessions(profiles) {
         hash_session_remote_state(session, context.now, hasher);
@@ -220,41 +217,8 @@ fn shown_approval_mode(
         .then(|| *cached.get_or_insert_with(|| profiles.approval_mode_for_workspace(root_path)))
 }
 
-fn hash_git_remote_state(
-    live_git: Option<&creso_git::RepoSummary>,
-    cached_git: Option<&creso_remote::GitOverviewDto>,
-    hasher: &mut DefaultHasher,
-) {
-    if let Some(summary) = live_git {
-        1_u8.hash(hasher);
-        summary.branch.hash(hasher);
-        summary.detached.hash(hasher);
-        summary.upstream.hash(hasher);
-        summary.ahead.hash(hasher);
-        summary.behind.hash(hasher);
-        summary.in_merge.hash(hasher);
-        summary.in_rebase.hash(hasher);
-        summary.staged.len().hash(hasher);
-        summary.unstaged.len().hash(hasher);
-        summary.untracked.len().hash(hasher);
-        summary.conflicted.len().hash(hasher);
-        for f in &summary.staged {
-            f.path.hash(hasher);
-            std::mem::discriminant(&f.kind).hash(hasher);
-            f.is_submodule.hash(hasher);
-        }
-        for f in &summary.unstaged {
-            f.path.hash(hasher);
-            std::mem::discriminant(&f.kind).hash(hasher);
-            f.is_submodule.hash(hasher);
-        }
-        for f in &summary.untracked {
-            f.path.hash(hasher);
-        }
-        for f in &summary.conflicted {
-            f.path.hash(hasher);
-        }
-    } else if let Some(git) = cached_git {
+fn hash_git_remote_state(git: Option<&GitOverviewDto>, hasher: &mut DefaultHasher) {
+    if let Some(git) = git {
         2_u8.hash(hasher);
         git.is_repo.hash(hasher);
         git.branch.hash(hasher);

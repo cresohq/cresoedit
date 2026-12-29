@@ -1,10 +1,11 @@
 use crate::reply::Reply;
 use creso_agents::ArchivedChat;
+use serde::{Deserialize, Serialize};
 
 use super::ChatSummaryDto;
 
 /// Archive list metadata and a handle for reading the detail on demand.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArchivedChatSnapshot {
     /// Summary sent to companion clients.
     pub summary: ChatSummaryDto,

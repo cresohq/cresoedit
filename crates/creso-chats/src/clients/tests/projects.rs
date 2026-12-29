@@ -1,13 +1,16 @@
 //! Commands about whole projects, and what agents ask about each other.
 
 use creso_agents::AgentEvent;
+use std::collections::BTreeMap;
+
 use creso_agents::creso_mcp::delegation::DelegationRequest;
 use creso_agents::creso_mcp::model::AgentStatus;
 use creso_chats_client::protocol::{Answer, Command};
+use creso_chats_client::remote::RemoteShadow;
 use creso_core::FolderMove;
 
 use super::client::{TestClient, TestResult};
-use super::connections::Stage;
+use super::connections::{Stage, message};
 use crate::words::ChatError;
 
 type Heard = Result<Answer, ChatError>;
@@ -109,8 +112,71 @@ fn an_agent_hears_why_it_cannot_delegate() -> TestResult {
         let Ok(Answer::Delegated(result)) = answer else {
             return Err(format!("{request:?}: {answer:?}").into());
         };
-        let told = result.map_or_else(|error| error, |run| run["error"].to_string());
+        let told = result.map_or_else(|error| error, |run| run.to_string());
         assert!(told.contains("turned off"), "{request:?}: {told}");
     }
+    Ok(())
+}
+
+/// The texts the phones show, as they arrive at the program that serves them.
+fn on_phones(
+    stage: &Stage,
+    client: &mut TestClient,
+    shadow: &mut RemoteShadow,
+) -> TestResult<Option<Vec<String>>> {
+    let command = Command::RemoteState {
+        git: BTreeMap::new(),
+        has_phones: false,
+        again: false,
+    };
+    let Ok(Answer::RemoteState(changes)) = ask(stage, client, command)? else {
+        return Err("no state".into());
+    };
+    Ok(changes.map(|changes| {
+        let snapshots = shadow.apply(*changes);
+        let chats = snapshots.values().flat_map(|project| &project.active_chats);
+        let messages = chats.flat_map(|chat| &chat.messages);
+        messages.map(|message| message.text.clone()).collect()
+    }))
+}
+
+#[test]
+fn phones_get_only_what_changed() -> TestResult {
+    let stage = Stage::new()?;
+    let (id, chat_id) = stage.working()?;
+    let mut client = stage.connect()?;
+    let mut shadow = RemoteShadow::default();
+    let long = "word ".repeat(10_000);
+    stage.text(id, &long)?;
+    let texts = on_phones(&stage, &mut client, &mut shadow)?;
+    assert_eq!(texts, Some(vec!["hi".into(), long.clone()]));
+    assert_eq!(on_phones(&stage, &mut client, &mut shadow)?, None);
+
+    stage.say(AgentEvent::TurnCompleted {
+        local_id: id,
+        stop_reason: Some("end_turn".into()),
+    })?;
+    assert!(on_phones(&stage, &mut client, &mut shadow)?.is_some());
+    stage.act(&mut client, &chat_id, message("more"))?;
+    let number = client.copy.request(Command::RemoteState {
+        git: BTreeMap::new(),
+        has_phones: false,
+        again: false,
+    })?;
+    stage.host.update(|cx| client.speak(cx))?;
+    let answer = stage.exchange(&mut [&mut client])?;
+    let mut answers = answer.into_iter().flat_map(|applied| applied.replies);
+    let Some((_, Ok(Answer::RemoteState(Some(changes))))) =
+        answers.find(|(answered, _)| *answered == number)
+    else {
+        return Err("no change".into());
+    };
+    let size = serde_json::to_string(&changes)?.len();
+    assert!(size < long.len(), "the transcript was sent again: {size}");
+    let snapshots = shadow.apply(*changes);
+    let mut chats = snapshots.values().flat_map(|project| &project.active_chats);
+    let chat = chats.next().ok_or("no chat")?;
+    let texts: Vec<_> = chat.messages.iter().map(|message| &*message.text).collect();
+    assert_eq!(texts, ["hi", &long, "more"]);
     Ok(())
 }

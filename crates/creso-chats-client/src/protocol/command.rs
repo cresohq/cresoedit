@@ -10,10 +10,15 @@ use creso_agents::creso_mcp::delegation::DelegationRequest;
 use creso_agents::creso_mcp::model::AgentSnapshotEntry;
 use creso_agents::{ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId};
 use creso_core::FolderMove;
+use creso_extension_api::targets::Phase;
+use creso_remote::{GitOverviewDto, RemoteCommand};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::ephemeral::{EphemeralRequest, EphemeralResult};
+use crate::remote::RemoteChanges;
 use crate::store::StoreError;
+use crate::target::TargetInfo;
 use crate::words::ChatError;
 
 /// Something a client wants done.
@@ -216,6 +221,18 @@ pub enum Command {
     /// Take the chats along to the folders that have other names since [`Self::BeginMove`]. Also
     /// when none has.
     FinishMove,
+    /// Do what a paired phone asks for.
+    Remote {
+        command: Box<RemoteCommand>,
+    },
+    /// What the Remote Companion shows, if that changed since this client asked last. `git` is
+    /// the state of the projects its windows show; `has_phones` whether one is connected.
+    /// `again`: the client starts over and has nothing.
+    RemoteState {
+        git: BTreeMap<PathBuf, GitOverviewDto>,
+        has_phones: bool,
+        again: bool,
+    },
     /// Close the CLIs of chats that do nothing, except the one of `except` (project and chat).
     ParkIdle {
         except: Option<(PathBuf, String)>,
@@ -370,7 +387,12 @@ pub enum ChatAction {
     },
     /// The user trusts the folder now: try again.
     FolderTrusted,
-    /// Close the place an extension provides for the agent.
+    /// The place an extension provides for the agent reports its state.
+    TargetStatus {
+        state: Phase,
+        message: String,
+    },
+    /// Close that place.
     EndTarget,
 }
 
@@ -396,8 +418,8 @@ pub struct StartChat {
     pub model: Option<String>,
     /// The thinking level; `None`: the preferred one of the project.
     pub thinking: Option<Thinking>,
-    /// Runs in a target this client prepared: the chat id reserved for it.
-    pub target: Option<String>,
+    /// Runs in a target this client prepared.
+    pub target: Option<StartTarget>,
     /// The first message.
     pub prompt: Option<String>,
     pub title: Option<String>,
@@ -417,6 +439,15 @@ impl StartChat {
             title: None,
         }
     }
+}
+
+/// The target of a new chat. The client that prepared it reports what happens to it
+/// ([`ChatAction::TargetStatus`]) and closes it once the chat does not need it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartTarget {
+    /// The chat id reserved for it.
+    pub chat_id: String,
+    pub info: TargetInfo,
 }
 
 /// A thinking level: the option of the agent and its value.
@@ -506,7 +537,7 @@ pub struct RewoundPrompt {
 }
 
 /// What a request that was done has to say.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Answer {
     Nothing,
@@ -541,6 +572,10 @@ pub enum Answer {
         /// Why not all of their chats are saved.
         error: Option<StoreError>,
     },
+    /// The answer for the phone, if it waits for one.
+    Remote(Option<Value>),
+    /// What the Remote Companion shows. `None`: nothing changed.
+    RemoteState(Option<Box<RemoteChanges>>),
 }
 
 /// What was written in a chat.

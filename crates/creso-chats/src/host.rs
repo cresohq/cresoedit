@@ -9,11 +9,9 @@ use std::path::Path;
 use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
-use creso_remote::{PilotControl, RoutineAction, RoutineReply};
 
 use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::TurnActivity;
-use crate::agent_registry::targets::{Target, Updates};
 use crate::clients::ClientId;
 use crate::context::{ReadCx, Task};
 pub use creso_chats_client::mcp::{DelegationTools, SessionMcp};
@@ -86,17 +84,6 @@ pub trait Editor: ReadEditor {
     /// Saves the accounts and preferences of the agent CLIs.
     fn save_profiles(&mut self, profiles: AgentProfilesConfig);
 
-    /// A command for Creso Pilot from the Remote Companion. Without an editor Creso Pilot does
-    /// not run, and the command is dropped.
-    fn pilot_control(&mut self, _project: &Path, _action: PilotControl) {}
-
-    /// Reads, changes, or runs a routine for the Remote Companion. Without an editor `reply` is
-    /// dropped, which answers that there are no routines.
-    fn routine_action(&mut self, _project: &Path, _action: RoutineAction, _reply: RoutineReply) {}
-
-    /// Sends the open projects to the Remote Companion, if they changed or with `force`.
-    fn sync_remote_workspaces(&mut self, _force: bool) {}
-
     /// A turn started, changed files, or ended, for the local history.
     fn record_turn_activity(&mut self, _activity: TurnActivity, _project: &Path) {}
 
@@ -106,20 +93,8 @@ pub trait Editor: ReadEditor {
         Task::ready(Vec::new())
     }
 
-    /// Lets a window that shows `project` read its Git state again. Without one: `false`, and the
-    /// logic reads it itself.
-    fn refresh_git(&mut self, _project: &Path) -> bool {
-        false
-    }
-
     /// What changed for a client that is part of this program.
     fn deliver(&mut self, _client: ClientId, _batch: Batch) {}
-
-    /// Hands over the target the client prepared for the reserved chat `chat_id`, and what it
-    /// reports about itself.
-    fn take_target(&mut self, _chat_id: &str) -> Option<(Target, Updates)> {
-        None
-    }
 }
 
 /// Adds the MCP servers and the guidance for delegation to `spec`.

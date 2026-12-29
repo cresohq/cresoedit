@@ -14,7 +14,6 @@ pub use message_log::MessageLog;
 pub use model_restart::ModelRestart;
 pub use steering::SteeredTurn;
 
-use crate::agent_registry::targets::Lease;
 use crate::revision::Revision;
 use crate::words::{ChatError, ChatText};
 use std::ops::{Deref, DerefMut};
@@ -50,8 +49,6 @@ pub struct AgentSessionState {
     pub local_id: LocalSessionId,
     pub messages: MessageLog,
     next_message_id: u64,
-    /// The running target, while `ChatInfo::target` is live.
-    pub(crate) lease: Option<Lease>,
     /// The last message to the agent, until it reacted to it.
     pub(crate) delivery: sending::Delivery,
     /// Messages whose delivery is settled since the chat was saved last.
@@ -159,7 +156,6 @@ impl AgentSessionState {
             local_id,
             messages,
             next_message_id: last_id.unwrap_or(0).saturating_add(1),
-            lease: None,
             delivery: sending::Delivery::None,
             settled: Vec::new(),
             previous_remote_session_id: None,

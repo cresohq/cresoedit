@@ -74,7 +74,7 @@ pub struct EditQueuedPromptRequest {
 }
 
 /// Reasons a queued edit or removal can be rejected by the host.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QueuedPromptEditError {
     /// The chat or its queued message is gone.
     Missing,

@@ -262,6 +262,9 @@ fn run_settings(
             only_unknown: false,
         } => AgentRegistry::refresh_usage(id, cx),
         ChatAction::FolderTrusted => AgentRegistry::folder_trusted(project, id, cx),
+        ChatAction::TargetStatus { state, message } => {
+            AgentRegistry::target_status(project, id, Status::new(state, message), cx);
+        }
         ChatAction::EndTarget => {
             let ended = Status::new(Phase::Ended, String::new());
             AgentRegistry::target_status(project, id, ended, cx);

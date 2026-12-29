@@ -251,6 +251,42 @@
   "refresh_credits": [
     "refresh_credits"
   ],
+  "remote": [
+    {
+      "remote": {
+        "command": {
+          "cancel_turn": {
+            "chat_id": "claude-1700000000-1",
+            "workspace_id": "w"
+          }
+        }
+      }
+    }
+  ],
+  "remote_state": [
+    {
+      "remote_state": {
+        "again": false,
+        "git": {
+          "/work/example": {
+            "ahead": 0,
+            "behind": 0,
+            "branch": "",
+            "conflicted": [],
+            "detached": false,
+            "in_merge": false,
+            "in_rebase": false,
+            "is_repo": false,
+            "staged": [],
+            "unstaged": [],
+            "untracked": [],
+            "upstream": null
+          }
+        },
+        "has_phones": true
+      }
+    }
+  ],
   "reserve_id": [
     {
       "reserve_id": {
@@ -325,7 +361,21 @@
           "profile_id": "work",
           "prompt": "hello",
           "provider": "claude",
-          "target": "claude-1700000000-1",
+          "target": {
+            "chat_id": "claude-1700000000-1",
+            "info": {
+              "binding": {
+                "base": "1234567",
+                "extension": "devbox",
+                "id": "box",
+                "location": "/box/project",
+                "name": "Box"
+              },
+              "live": true,
+              "message": "Target not available",
+              "state": "ended"
+            }
+          },
           "thinking": {
             "option": "effort",
             "value": "high"

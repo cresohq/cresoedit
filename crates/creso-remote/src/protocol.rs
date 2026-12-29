@@ -5,6 +5,7 @@ mod archive;
 mod background;
 mod chat_switch;
 mod device;
+mod forward;
 mod git;
 mod host_theme;
 mod new_chat;
@@ -38,6 +39,7 @@ pub use chat_switch::{
     ProviderChoiceDto, SwitchChatAccountRequest, SwitchChatProviderRequest,
 };
 pub use device::{MeResponse, PairRequest, PairResponse};
+pub use forward::{AnswerJson, JsonAnswer};
 pub use git::{GitFileDto, GitOverviewDto};
 pub use host_theme::{HostThemeDto, ThemeListResponse, is_hex_color};
 pub use new_chat::{
@@ -228,7 +230,7 @@ pub struct ChatDetailDto {
 }
 
 /// Internal snapshot of one open workspace maintained by the desktop bridge.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct WorkspaceSnapshot {
     /// Overview metadata.
     pub overview: Option<WorkspaceOverviewDto>,
@@ -416,7 +418,8 @@ pub enum ClientWsCommand {
 }
 
 /// Commands dispatched from `creso-remote` back into CresoEdit's desktop `AppState`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RemoteCommand {
     /// Send a user prompt into the target workspace's chat.
     SendPrompt {
@@ -657,6 +660,7 @@ pub enum RemoteCommand {
         action: crate::pilot::PilotControl,
     },
     /// Read, change, or run a routine of the target workspace.
+    #[serde(skip)]
     Routine {
         /// Target workspace ID.
         workspace_id: String,
@@ -674,10 +678,13 @@ pub enum RemoteCommand {
         reply: AccountUsageReply,
     },
     /// Start or resume a Live call (not tied to a workspace).
+    #[serde(skip)]
     OpenLiveCall(LiveCaller),
     /// Read a reply aloud to a phone (not tied to a workspace).
+    #[serde(skip)]
     ReadAloud(ReadAloudCaller),
     /// Change which projects paired devices can reach (not tied to a workspace).
+    #[serde(skip)]
     LiveProject {
         /// What to do.
         change: LiveProjectChange,

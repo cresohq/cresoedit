@@ -1,39 +1,50 @@
-//! Places extensions provide for agents. The editor prepares them, because the extensions run in
-//! it; the chat logic takes one over with the chat that starts in it.
+//! Places extensions provide for agents.
+//!
+//! The extensions run in the editor, so it prepares the places, reports what happens to them, and closes them; the chat logic only knows where the
+//! agent of a chat runs and whether that place is ready.
+
+mod place;
+#[cfg(all(test, unix))]
+mod tests;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use async_channel::Receiver;
 use creso_agents::ProviderId;
-use creso_chats::agent_registry::AgentRegistry;
-use creso_chats::agent_registry::targets::{ReviewError, Target, Updates};
-use creso_chats::context::ReadHost as _;
 use creso_chats_client::copy::ChatKey;
-use creso_chats_client::protocol::{Answer, Command};
+use creso_chats_client::protocol::{Answer, ChatAction, Command, StartTarget};
 use creso_chats_client::words::ChatError;
+use creso_extension_api::targets::{Phase, Status};
 use creso_git::client::TargetReview;
 use creso_kit::{App, BorrowAppContext as _, Global, Task};
 
-pub use creso_chats::agent_registry::targets::Offer;
-
+pub use self::place::Offer;
+use self::place::{Place, ReviewError, Updates};
 use crate::chats;
-use crate::editor::AppChats as _;
 
-/// Prepared targets whose chats did not start yet, by the id reserved for the chat.
+/// The prepared places, by the id of their chat. Exists once the first one was prepared.
 #[derive(Default)]
-struct Waiting(HashMap<String, (Target, Updates)>);
+struct Places(HashMap<String, Held>);
 
-impl Global for Waiting {}
+impl Global for Places {}
 
-/// Prepares `offer` for a new chat of `provider`. The id returned names it in the
+struct Held {
+    project: PathBuf,
+    place: Place,
+    /// What is reported once the chat runs.
+    updates: Option<Updates>,
+}
+
+/// Prepares `offer` for a new chat of `provider`. What is returned belongs in the
 /// [`Command::Start`] that has to follow.
 pub fn prepare(
     project: PathBuf,
     provider: ProviderId,
     offer: Offer,
     cx: &mut App,
-) -> Task<Result<String, ChatError>> {
+) -> Task<Result<StartTarget, ChatError>> {
     let id = chats::answer(
         Command::ReserveId {
             project: project.clone(),
@@ -42,32 +53,116 @@ pub fn prepare(
         cx,
     );
     cx.spawn(async move |cx| {
-        let Ok(Answer::Chat(id)) = id.recv().await.unwrap_or(Err(ChatError::CliExited)) else {
+        let Ok(Answer::Chat(chat_id)) = id.recv().await.unwrap_or(Err(ChatError::CliExited)) else {
             return Err(ChatError::RegistryUnavailable);
         };
-        let executor = cx.update(|cx| cx.chats_ref().background_executor());
-        let chat = id.clone();
-        let prepare = async move { offer.prepare(&project, &chat, &executor) };
-        let prepared = cx.background_executor().spawn(prepare).await?;
+        let executor = cx.background_executor().clone();
+        let (cwd, chat, background) = (project.clone(), chat_id.clone(), executor.clone());
+        let prepare = async move { offer.prepare(&cwd, &chat, &background) };
+        let (info, place, updates) = executor.spawn(prepare).await?;
         cx.update(|cx| {
-            let waiting = &mut cx.default_global::<Waiting>().0;
-            waiting.insert(id.clone(), prepared);
+            let held = Held {
+                project,
+                place,
+                updates: Some(updates),
+            };
+            let places = &mut cx.default_global::<Places>().0;
+            places.insert(chat_id.clone(), held);
         });
-        Ok(id)
+        Ok(StartTarget { chat_id, info })
     })
 }
 
-/// Hands over the target prepared for `chat_id`.
-pub(crate) fn take(chat_id: &str, cx: &mut App) -> Option<(Target, Updates)> {
-    if !cx.has_global::<Waiting>() {
-        return None;
+/// Closes the place prepared for `chat_id`, whose chat does not start after all.
+pub fn give_up(chat_id: &str, cx: &mut App) {
+    if cx.has_global::<Places>() {
+        let place = cx.update_global::<Places, _>(|places, _| places.0.remove(chat_id));
+        drop(place);
     }
-    cx.update_global::<Waiting, _>(|waiting, _| waiting.0.remove(chat_id))
 }
 
-/// Closes the target prepared for `chat_id`, whose chat does not start after all.
-pub fn give_up(chat_id: &str, cx: &mut App) {
-    drop(take(chat_id, cx));
+/// The chat `chat_id` runs in its place: the logic hears what happens to it.
+pub(crate) fn started(chat_id: &str, cx: &mut App) {
+    let watched = cx.has_global::<Places>().then(|| {
+        cx.update_global::<Places, _>(|places, _| {
+            let held = places.0.get_mut(chat_id)?;
+            Some((held.project.clone(), held.updates.take()?))
+        })
+    });
+    let Some((project, updates)) = watched.flatten() else {
+        return;
+    };
+    let chat_id = chat_id.to_owned();
+    cx.spawn(async move |cx| {
+        loop {
+            let refreshed = updates.recv().await.is_ok();
+            let ask = cx.update(|cx| {
+                let places = cx.try_global::<Places>()?;
+                Some(places.0.get(&chat_id)?.place.ask_status())
+            });
+            let Some(ask) = ask else {
+                break;
+            };
+            let status = if refreshed {
+                cx.background_executor().spawn(async move { ask() }).await
+            } else {
+                place::gone()
+            };
+            let ended = status.state == Phase::Ended;
+            cx.update(|cx| report(&project, &chat_id, status, cx));
+            if ended {
+                break;
+            }
+        }
+    })
+    .detach();
+}
+
+/// Tells the logic the state of the place of a chat.
+fn report(project: &Path, chat_id: &str, status: Status, cx: &mut App) {
+    let command = Command::Chat {
+        project: project.to_path_buf(),
+        chat_id: chat_id.to_owned(),
+        action: ChatAction::TargetStatus {
+            state: status.state,
+            message: status.message,
+        },
+    };
+    chats::tell(command, cx);
+}
+
+/// Closes the places of chats that are gone or whose place ended.
+pub(crate) fn close_unused(cx: &mut App) {
+    let Some(places) = cx
+        .try_global::<Places>()
+        .filter(|places| !places.0.is_empty())
+    else {
+        return;
+    };
+    let unused: Vec<String> = (places.0.iter())
+        .filter(|(_, held)| held.updates.is_none())
+        .filter(|(chat_id, held)| {
+            chats::chat_by_id(&held.project, chat_id, cx)
+                .and_then(|chat| chat.target.as_ref())
+                .is_none_or(|target| !target.live)
+        })
+        .map(|(chat_id, _)| chat_id.clone())
+        .collect();
+    for chat_id in unused {
+        give_up(&chat_id, cx);
+    }
+}
+
+/// Closes every place. Each receiver closes once one of them is closed.
+pub(crate) fn close_all(cx: &mut App) -> Vec<Receiver<()>> {
+    if !cx.has_global::<Places>() {
+        return Vec::new();
+    }
+    let places = std::mem::take(&mut cx.global_mut::<Places>().0);
+    places
+        .into_values()
+        .map(|held| held.place.close())
+        .collect()
 }
 
 /// What chats' targets changed, until it is applied or discarded. All windows show the same.
@@ -122,21 +217,15 @@ pub fn review(
     chat_id: String,
     cx: &App,
 ) -> Option<Task<Result<TargetReview, Option<String>>>> {
-    let registry = cx.chat_state::<AgentRegistry>()?;
-    let chat = registry.workspace(&project)?.session_by_chat_id(&chat_id)?;
-    let fetch = chat.fetch_target(project.clone())?;
+    let place = &cx.try_global::<Places>()?.0.get(&chat_id)?.place;
+    let read = place.review(project.clone(), chat_id.clone());
     Some(cx.spawn(async move |cx| {
-        let status = match cx.background_executor().spawn(async move { fetch() }).await {
+        let status = match cx.background_executor().spawn(async move { read() }).await {
             Ok(review) => return Ok(review),
             Err(ReviewError::Git(error)) => return Err(Some(error)),
             Err(ReviewError::Status(status)) => status,
         };
-        cx.update(|cx| {
-            let id = AgentRegistry::find_local_id_by_chat_id(&project, &chat_id, &cx.chats_ref());
-            if let Some(id) = id {
-                AgentRegistry::target_status(&project, id, status, &mut cx.chats());
-            }
-        });
+        cx.update(|cx| report(&project, &chat_id, status, cx));
         Err(None)
     }))
 }

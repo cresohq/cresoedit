@@ -13,6 +13,8 @@ use creso_agents::{
     ApprovalMode, ChatProfile, LocalSessionId, PlanDecision, ProviderId, SessionLaunchSpec,
     clamp_chat_title,
 };
+use creso_chats_client::protocol::StartTarget;
+use creso_chats_client::target::TargetInfo;
 use tracing::info;
 
 use super::AgentRegistry;
@@ -102,8 +104,8 @@ impl AgentRegistry {
             let known = ModelCatalog::thought_options(provider, initial_model.as_deref(), cx);
             spec.initial_config = start_config(spec.initial_config, Some(thinking), &known);
         }
-        if let Some((_, t)) = &start.target {
-            spec.cwd = t.location()?.to_path_buf();
+        if let Some(target) = &start.target {
+            spec.cwd = target.info.location()?.to_path_buf();
         }
         spec.extra_env = cx.launch_environment(&canonical_cwd, &[]);
         let (chat_id, target) = Self::resolve_chat_id(&canonical_cwd, provider, start.target, cx);
@@ -132,7 +134,7 @@ impl AgentRegistry {
             }
             state.turn_started_at = Some(now);
             if let Some(target) = target {
-                state.set_target(target);
+                state.target = Some(target);
             }
             state.set_mcp(mcp);
             runtime.sessions.push(state);
@@ -159,11 +161,11 @@ impl AgentRegistry {
     fn resolve_chat_id(
         canonical_cwd: &Path,
         provider: ProviderId,
-        target: Option<(String, super::targets::Target)>,
+        target: Option<StartTarget>,
         cx: &mut Cx<'_>,
-    ) -> (String, Option<super::targets::Target>) {
-        if let Some((id, target)) = target {
-            return (id, Some(target));
+    ) -> (String, Option<TargetInfo>) {
+        if let Some(target) = target {
+            return (target.chat_id, Some(target.info));
         }
         let id = cx.update_global::<Self, _>(|reg, _| {
             reg.ensure_workspace_mut(canonical_cwd, false)

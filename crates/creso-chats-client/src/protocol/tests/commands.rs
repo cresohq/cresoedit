@@ -12,11 +12,15 @@ use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
-    Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat,
+    StartTarget, Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat,
 };
 use crate::store::StoreError;
+use crate::target::TargetInfo;
 use crate::words::ChatError;
+use creso_agents::chat_store::TargetBinding;
 use creso_core::FolderMove;
+use creso_extension_api::targets::Phase;
+use creso_remote::{GitOverviewDto, RemoteCommand};
 
 const CLAUDE: ProviderId = ProviderId::Claude;
 
@@ -64,9 +68,9 @@ fn commands() -> TestResult {
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
         CodexNetwork ApprovalMode ParkIdle McpChanged Agents Delegate PinProjects Unload Load
-        BeginMove FinishMove);
+        BeginMove FinishMove Remote RemoteState);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
-    let examples = [
+    let examples = vec![
         Command::OpenProject {
             project: project(),
             viewer: 1,
@@ -98,6 +102,17 @@ fn commands() -> TestResult {
             folders: Vec::new(),
         },
         Command::FinishMove,
+        Command::Remote {
+            command: Box::new(RemoteCommand::CancelTurn {
+                workspace_id: "w".into(),
+                chat_id: chat_id(),
+            }),
+        },
+        Command::RemoteState {
+            git: [(project(), GitOverviewDto::default())].into(),
+            has_phones: true,
+            again: false,
+        },
         Command::ReadChats {
             project: project(),
             chats: vec![chat_id()],
@@ -124,7 +139,19 @@ fn commands() -> TestResult {
                     option: "effort".into(),
                     value: "high".into(),
                 }),
-                target: Some(chat_id()),
+                target: Some(StartTarget {
+                    chat_id: chat_id(),
+                    info: TargetInfo {
+                        live: true,
+                        ..TargetInfo::ended(TargetBinding {
+                            extension: "devbox".into(),
+                            id: "box".into(),
+                            name: "Box".into(),
+                            location: "/box/project".into(),
+                            base: "1234567".into(),
+                        })
+                    },
+                }),
                 prompt: Some("hello".into()),
                 title: Some("Greeting".into()),
                 ..StartChat::new(provider)
@@ -262,7 +289,8 @@ fn chat_actions() -> TestResult {
         SendPlanned CancelPlanned Stop AnswerPermission AnswerPlan SetOption PlanMode
         SwitchAccount SwitchProvider UseApiKey Rename Mark Delegate SetAttachments BeginPaste
         FinishPaste BeginRewind RewindAgent FinishRewind KeepUnsent Note StopTask FollowTask
-        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted EndTarget);
+        StopSubagent CancelWakeup CancelLimitWait ReadUsage FolderTrusted TargetStatus
+        EndTarget);
     let send = |mode| ChatAction::Send {
         text: "hello".into(),
         attachments: vec![file()],
@@ -348,6 +376,10 @@ fn chat_actions() -> TestResult {
         ChatAction::CancelLimitWait,
         ChatAction::ReadUsage { only_unknown: true },
         ChatAction::FolderTrusted,
+        ChatAction::TargetStatus {
+            state: Phase::Lost,
+            message: "No answer".into(),
+        },
         ChatAction::EndTarget,
     ];
     examples.extend(rewind_actions());
@@ -358,8 +390,8 @@ fn chat_actions() -> TestResult {
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
         Nothing Chat Titles Count Changed Waits Account SignIn Once TurnEnded TaskEnded Transcripts Agents
-        Delegated Unloaded);
-    let examples = [
+        Delegated Unloaded Remote RemoteState);
+    let examples = vec![
         Answer::Nothing,
         Answer::Chat(chat()),
         Answer::Titles(vec!["Greeting".into()]),
@@ -408,6 +440,8 @@ fn answers() -> TestResult {
             projects: vec![(project(), true)],
             error: Some(StoreError::DiskFull),
         },
+        Answer::Remote(Some(serde_json::json!({"Ok": null}))),
+        Answer::RemoteState(Some(Box::default())),
     ];
     check("answers.json", &examples, &names(&kinds))
 }
@@ -419,7 +453,7 @@ fn messages_to_the_logic() -> TestResult {
         number: 1,
         command: Command::RefreshCredits,
     };
-    let examples = [request, ToLogic::Got(3), ToLogic::Again(3)];
+    let examples = vec![request, ToLogic::Got(3), ToLogic::Again(3)];
     check("to_logic.json", &examples, &names(&kinds))
 }
 

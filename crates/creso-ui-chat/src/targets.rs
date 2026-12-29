@@ -71,9 +71,9 @@ pub(super) fn pick_target(
                     return false;
                 }
                 match &prepared {
-                    Ok(chat) => {
+                    Ok(target) => {
                         let mut start = StartChat::new(provider);
-                        start.target = Some(chat.clone());
+                        start.target = Some(target.clone());
                         ws.start_selected_chat(start, window, cx, |_, _, _, _| {});
                     }
                     Err(error) => {
@@ -83,8 +83,8 @@ pub(super) fn pick_target(
                 }
                 true
             });
-            if let (Ok(chat), Ok(false) | Err(_)) = (&prepared, shown) {
-                targets::give_up(chat, cx);
+            if let (Ok(target), Ok(false) | Err(_)) = (&prepared, shown) {
+                targets::give_up(&target.chat_id, cx);
             }
         });
     })

@@ -56,12 +56,12 @@ pub use pilot::{
     QUEUE_STALE_SECS, pilot_hints, pilot_status_dto, queue_is_stale, step_key,
 };
 pub use protocol::{
-    API_VERSION, AccountOptionDto, AccountSwitch, ApiKeyChoiceDto, ArchiveRestoreReply,
+    API_VERSION, AccountOptionDto, AccountSwitch, AnswerJson, ApiKeyChoiceDto, ArchiveRestoreReply,
     ArchivedChatSnapshot, BackgroundTaskDto, BackgroundTaskStateDto, BackgroundWakeupDto,
     ChatDetailDto, ChatSummaryDto, ChatSwitchOptionsDto, ChatSwitchReply, ClientWsCommand,
     CreateChatRequest, EditQueuedPromptRequest, GitFileDto, GitOverviewDto, HostThemeDto,
-    MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto, ProviderChoiceDto,
-    ProviderModelsDto, ProviderModelsReply, ProviderOptionDto, QueuedPromptDto,
+    JsonAnswer, MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto,
+    ProviderChoiceDto, ProviderModelsDto, ProviderModelsReply, ProviderOptionDto, QueuedPromptDto,
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
     RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, RespondReply,
     SchedulePromptError, SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto,

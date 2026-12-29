@@ -20,11 +20,13 @@ use creso_chats_client::protocol::{
     Answer, BATCHES_AHEAD, Batch, Change, ChatChange, LimitLift, LimitResetAccount, OPEN_REQUESTS,
     Outcome, ProjectChange, Reply, ToLogic,
 };
+use creso_chats_client::remote::RemoteShadow;
+use creso_extension_api::targets::{Phase, Status};
 use tracing::warn;
 
 use crate::agent_registry::AgentRegistry;
 use crate::context::{Cx, Holds, Host, Reads};
-use crate::words::ChatError;
+use crate::words::{ChatError, ChatText};
 use late::Late;
 pub(crate) use late::once_ended;
 use shadow::Shadow;
@@ -70,6 +72,10 @@ struct Client {
     /// afterwards.
     held: HashMap<(ChatPath, u64), (u64, bool)>,
     late: Late,
+    /// What its Remote Companion shows, and a number that differs when that changes.
+    remote: (Option<u64>, RemoteShadow),
+    /// The chats that run in a target the client provides.
+    targets: Vec<ChatPath>,
 }
 
 /// Answers and events for a client.
@@ -210,6 +216,7 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
     let held = std::mem::take(&mut client.held);
     let late = std::mem::take(&mut client.late);
     let open = std::mem::take(&mut client.open);
+    let targets = std::mem::take(&mut client.targets);
     Holds::<Clients>::state_mut(cx).list.remove(&id);
     for ((chat, _), (_, resume)) in held {
         if resume {
@@ -217,6 +224,12 @@ pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
         }
     }
     late.drop_all(cx);
+    for (project, chat_id) in targets {
+        if let Ok(id) = commands::find(&project, &chat_id, cx) {
+            let gone = Status::new(Phase::Ended, ChatText::TargetDisconnected.text());
+            AgentRegistry::target_status(&project, id, gone, cx);
+        }
+    }
     for (project, viewer) in open {
         AgentRegistry::detach_window(&project, commands::viewer_id(id, viewer), cx);
     }

@@ -1,11 +1,14 @@
 //! Carrying out what a client asks for.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use creso_agents::{AccountLogin, LocalSessionId};
 use creso_chats_client::protocol::{Answer, Command, StartChat, Transcript};
+use creso_chats_client::remote::RemoteChanges;
 use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
+use creso_remote::GitOverviewDto;
 
 use super::{Asker, ClientId, actions, client, late, schedule};
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
@@ -96,7 +99,7 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             chat_id,
             action,
         } => return actions::run(asker, &project, &chat_id, action, cx),
-        Command::Start { project, chat } => return Some(start_chat(&project, chat, cx)),
+        Command::Start { project, chat } => return Some(start_chat(asker, &project, chat, cx)),
         Command::ReserveId { project, provider } => {
             let id = AgentRegistry::reserve_chat_id(&project, provider, cx);
             return Some(Ok(Answer::Chat(id)));
@@ -236,9 +239,48 @@ fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             answer_once_saved(asker, AgentRegistry::finish_folder_move(cx), cx);
             return None;
         }
+        Command::Remote { mut command } => {
+            let answer = command.answer_there();
+            AgentRegistry::handle_remote_command(*command, cx);
+            let Some(answer) = answer else {
+                return Some(Ok(Answer::Remote(None)));
+            };
+            cx.spawn(async move |cx| {
+                let answer = answer.await;
+                cx.update(|cx| asker.answer(Ok(Answer::Remote(answer)), cx));
+            })
+            .detach();
+            return None;
+        }
+        Command::RemoteState {
+            git,
+            has_phones,
+            again,
+        } => {
+            if again && let Some(client) = client(asker.client, cx) {
+                client.remote = Default::default();
+            }
+            let changes = remote_state(asker, &git, has_phones, cx);
+            return Some(Ok(Answer::RemoteState(changes.map(Box::new))));
+        }
         command => return start_for_accounts(asker, command, cx),
     }
     done()
+}
+
+/// What changed on the phones since the client asked last.
+fn remote_state(
+    asker: Asker,
+    git: &BTreeMap<PathBuf, GitOverviewDto>,
+    has_phones: bool,
+    cx: &mut Cx<'_>,
+) -> Option<RemoteChanges> {
+    let now = AgentRegistry::remote_sync_fingerprint(git, has_phones, cx);
+    if client(asker.client, cx)?.remote.0.replace(now) == Some(now) {
+        return None;
+    }
+    let snapshots = AgentRegistry::build_remote_snapshots(git, has_phones, cx);
+    Some(client(asker.client, cx)?.remote.1.changes(snapshots))
 }
 
 fn answer_once_saved(asker: Asker, saved: Task<Result<(), StoreError>>, cx: &Cx<'_>) {
@@ -338,17 +380,15 @@ fn transcripts(project: &Path, chats: &[String], cx: &Cx<'_>) -> Vec<Transcript>
     .collect()
 }
 
-fn start_chat(project: &Path, chat: StartChat, cx: &mut Cx<'_>) -> Result<Answer, ChatError> {
-    let (target, updates) = match chat.target {
-        Some(id) => {
-            let prepared = cx.take_target(&id);
-            let (target, updates) = prepared.ok_or(ChatError::TargetUnavailable)?;
-            (Some((id, target)), Some(updates))
-        }
-        None => (None, None),
-    };
+fn start_chat(
+    asker: Asker,
+    project: &Path,
+    chat: StartChat,
+    cx: &mut Cx<'_>,
+) -> Result<Answer, ChatError> {
+    let targeted = chat.target.is_some();
     let start = ChatStart {
-        target,
+        target: chat.target,
         model: chat.model,
         thinking: chat.thinking.map(|thinking| PilotThinking {
             option: thinking.option,
@@ -364,8 +404,9 @@ fn start_chat(project: &Path, chat: StartChat, cx: &mut Cx<'_>) -> Result<Answer
         chat.title,
         cx,
     )?;
-    if let Some(updates) = updates {
-        updates.watch(project.to_path_buf(), created.chat_id.clone(), cx);
+    if targeted && let Some(client) = client(asker.client, cx) {
+        let chat = (project.to_path_buf(), created.chat_id.clone());
+        client.targets.push(chat);
     }
     Ok(Answer::Chat(created.chat_id))
 }

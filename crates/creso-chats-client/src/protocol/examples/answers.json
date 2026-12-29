@@ -73,6 +73,18 @@
       }
     }
   ],
+  "remote": [
+    {
+      "remote": {
+        "Ok": null
+      }
+    }
+  ],
+  "remote_state": [
+    {
+      "remote_state": {}
+    }
+  ],
   "sign_in": [
     {
       "sign_in": {

@@ -52,7 +52,7 @@ use std::time::Duration;
 
 use crate::context::{Cx, ReadCx, Task};
 use creso_agents::{AgentHub, LocalSessionId};
-use creso_remote::WorkspaceSnapshot;
+use creso_remote::{GitOverviewDto, WorkspaceSnapshot};
 
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use background_follow::BackgroundFollows;
@@ -395,7 +395,7 @@ impl AgentRegistry {
     /// Computes a zero-allocation fingerprint of all Remote Companion-visible workspace state so
     /// periodic sync ticks skip building and cloning snapshots whenever nothing changed.
     pub fn remote_sync_fingerprint(
-        open_window_git: &HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>>,
+        open_window_git: &BTreeMap<PathBuf, GitOverviewDto>,
         has_connected_clients: bool,
         cx: &ReadCx<'_>,
     ) -> u64 {
@@ -429,7 +429,7 @@ impl AgentRegistry {
                     api_key_stored,
                     now,
                 },
-                open_window_git.get(path).map(std::sync::Arc::as_ref),
+                open_window_git.get(path),
                 &mut hasher,
             );
         }
@@ -441,7 +441,7 @@ impl AgentRegistry {
     /// Also triggers on-demand headless Git probes for workspaces without an open window when
     /// `has_connected_clients` is true.
     pub fn build_remote_snapshots(
-        open_window_git: &HashMap<PathBuf, std::sync::Arc<creso_git::RepoSummary>>,
+        open_window_git: &BTreeMap<PathBuf, GitOverviewDto>,
         has_connected_clients: bool,
         cx: &mut Cx<'_>,
     ) -> BTreeMap<String, WorkspaceSnapshot> {
@@ -469,7 +469,7 @@ impl AgentRegistry {
                 if !rt.listed_in_companion(now) {
                     continue;
                 }
-                let live_git = open_window_git.get(path).map(std::sync::Arc::as_ref);
+                let live_git = open_window_git.get(path);
                 if live_git.is_none()
                     && !rt.is_window_open()
                     && has_connected_clients

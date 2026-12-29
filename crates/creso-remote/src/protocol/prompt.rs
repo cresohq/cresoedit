@@ -79,7 +79,7 @@ pub(crate) fn normalize_prompt_images(
 }
 
 /// Reasons the host rejects a prompt from the Remote Companion.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SendPromptError {
     /// Neither text nor images.
     Empty,
