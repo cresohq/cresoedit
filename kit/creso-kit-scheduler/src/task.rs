@@ -18,29 +18,39 @@ use std::{
 /// If you drop a task it will be cancelled immediately. Calling [`Task::detach`] allows
 /// the task to continue running, but with no way to return a value.
 #[must_use]
-pub struct Task<T>(pub(crate) TaskState<T>);
+pub struct Task<T>(TaskState<T>);
 
-/// The boxed output of a background task.
-pub(crate) type SendAny = Box<dyn Any + Send>;
+/// The output of a spawned task, without its type. `async_task` compiles its
+/// whole state machine for every output type, and the app has hundreds of them.
+pub(crate) struct TaskOutput(Box<dyn Any>);
 
-/// Takes the output of a task out of its box.
-fn unbox<T: 'static>(output: SendAny) -> T {
-    *output
-        .downcast::<T>()
-        .expect("a boxed task has the output type it was spawned with")
+// SAFETY: Only a `Task<T>` or `FallibleTask<T>` holds the task with this output,
+// which is a `T`. Both hold a `PhantomData<T>` with it, so they can only move to
+// another thread when `T` can.
+unsafe impl Send for TaskOutput {}
+
+impl TaskOutput {
+    /// Runs `future` and boxes what it returns. Nothing is allocated for `()`.
+    pub(crate) async fn of<T: 'static>(future: impl Future<Output = T>) -> Self {
+        Self(Box::new(future.await))
+    }
+
+    fn unbox<T: 'static>(self) -> T {
+        *self
+            .0
+            .downcast::<T>()
+            .expect("a task has the output type it was spawned with")
+    }
 }
 
-pub(crate) enum TaskState<T> {
+enum TaskState<T> {
     /// A task that is ready to return a value
     Ready(Option<T>),
 
-    /// A task that is currently running.
-    Spawned(async_task::Task<T, RunnableMeta>),
-
-    /// A running background task, whose output is a boxed `T`.
-    Boxed {
-        task: async_task::Task<SendAny, RunnableMeta>,
-        marker: PhantomData<fn() -> T>,
+    /// A task that is currently running, whose output is a boxed `T`.
+    Spawned {
+        task: async_task::Task<TaskOutput, RunnableMeta>,
+        marker: PhantomData<T>,
     },
 
     /// A typed view of a [`Task<Box<dyn Any + Send + Sync>>`] obtained via
@@ -54,13 +64,14 @@ pub(crate) enum TaskState<T> {
     /// A task whose real handle is delivered later by another thread (see
     /// [`Task::rendezvous`]). Once delivered, polling replaces this state
     /// with the delivered task's state.
+    ///
     /// Behind a trait object, because only dedicated threads need its code and
     /// every output type would compile it.
     Rendezvous(Box<dyn TaskReceiver<T>>),
 }
 
 /// The consumer's half of a [`Task::rendezvous`] pair.
-pub(crate) trait TaskReceiver<T>: Send + Sync {
+trait TaskReceiver<T>: Send + Sync {
     fn poll_take(&self, cx: &mut Context) -> Poll<Task<T>>;
     fn is_ready(&self) -> bool;
     fn detach(self: Box<Self>);
@@ -187,6 +198,15 @@ impl<T> Task<T> {
         Task(TaskState::Ready(Some(val)))
     }
 
+    /// A handle to `task`, which has to run a [`TaskOutput::of`] a future that
+    /// returns `T`.
+    pub(crate) fn spawned(task: async_task::Task<TaskOutput, RunnableMeta>) -> Self {
+        Task(TaskState::Spawned {
+            task,
+            marker: PhantomData,
+        })
+    }
+
     /// Creates a task whose real handle arrives later through the returned
     /// sender, typically from another thread. Until delivery the task is
     /// pending; afterwards it behaves exactly like the delivered task.
@@ -207,8 +227,7 @@ impl<T> Task<T> {
     pub fn is_ready(&self) -> bool {
         match &self.0 {
             TaskState::Ready(_) => true,
-            TaskState::Spawned(task) => task.is_finished(),
-            TaskState::Boxed { task, .. } => task.is_finished(),
+            TaskState::Spawned { task, .. } => task.is_finished(),
             TaskState::Downcast { inner, .. } => inner.is_ready(),
             TaskState::Rendezvous(receiver) => receiver.is_ready(),
         }
@@ -218,8 +237,7 @@ impl<T> Task<T> {
     pub fn detach(self) {
         match self {
             Task(TaskState::Ready(_)) => {}
-            Task(TaskState::Spawned(task)) => task.detach(),
-            Task(TaskState::Boxed { task, .. }) => task.detach(),
+            Task(TaskState::Spawned { task, .. }) => task.detach(),
             Task(TaskState::Downcast { inner, .. }) => inner.detach(),
             Task(TaskState::Rendezvous(receiver)) => receiver.detach(),
         }
@@ -229,8 +247,7 @@ impl<T> Task<T> {
     pub fn fallible(self) -> FallibleTask<T> {
         FallibleTask(match self.0 {
             TaskState::Ready(val) => FallibleTaskState::Ready(val),
-            TaskState::Spawned(task) => FallibleTaskState::Spawned(task.fallible()),
-            TaskState::Boxed { task, .. } => FallibleTaskState::Boxed {
+            TaskState::Spawned { task, .. } => FallibleTaskState::Spawned {
                 task: task.fallible(),
                 marker: PhantomData,
             },
@@ -264,8 +281,7 @@ impl<T> std::fmt::Debug for Task<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
             TaskState::Ready(_) => f.debug_tuple("Task::Ready").finish(),
-            TaskState::Spawned(task) => f.debug_tuple("Task::Spawned").field(task).finish(),
-            TaskState::Boxed { task, .. } => f.debug_tuple("Task::Boxed").field(task).finish(),
+            TaskState::Spawned { task, .. } => f.debug_tuple("Task::Spawned").field(task).finish(),
             TaskState::Downcast { inner, .. } => {
                 f.debug_tuple("Task::Downcast").field(inner).finish()
             }
@@ -282,13 +298,10 @@ enum FallibleTaskState<T> {
     /// A task that is ready to return a value
     Ready(Option<T>),
 
-    /// A task that is currently running (wraps async_task::FallibleTask).
-    Spawned(async_task::FallibleTask<T, RunnableMeta>),
-
-    /// Mirror of [`TaskState::Boxed`] for fallible tasks.
-    Boxed {
-        task: async_task::FallibleTask<SendAny, RunnableMeta>,
-        marker: PhantomData<fn() -> T>,
+    /// Mirror of [`TaskState::Spawned`] for fallible tasks.
+    Spawned {
+        task: async_task::FallibleTask<TaskOutput, RunnableMeta>,
+        marker: PhantomData<T>,
     },
 
     /// Mirror of [`TaskState::Downcast`] for fallible tasks.
@@ -309,9 +322,10 @@ impl<T: 'static> Future for FallibleTask<T> {
         loop {
             match &mut this.0 {
                 FallibleTaskState::Ready(val) => return Poll::Ready(val.take()),
-                FallibleTaskState::Spawned(task) => return Pin::new(task).poll(cx),
-                FallibleTaskState::Boxed { task, .. } => {
-                    return Pin::new(task).poll(cx).map(|output| output.map(unbox));
+                FallibleTaskState::Spawned { task, .. } => {
+                    return Pin::new(task)
+                        .poll(cx)
+                        .map(|output| output.map(TaskOutput::unbox));
                 }
                 FallibleTaskState::Downcast { inner, .. } => {
                     return match Pin::new(inner.as_mut()).poll(cx) {
@@ -340,11 +354,8 @@ impl<T> std::fmt::Debug for FallibleTask<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.0 {
             FallibleTaskState::Ready(_) => f.debug_tuple("FallibleTask::Ready").finish(),
-            FallibleTaskState::Spawned(task) => {
+            FallibleTaskState::Spawned { task, .. } => {
                 f.debug_tuple("FallibleTask::Spawned").field(task).finish()
-            }
-            FallibleTaskState::Boxed { task, .. } => {
-                f.debug_tuple("FallibleTask::Boxed").field(task).finish()
             }
             FallibleTaskState::Downcast { inner, .. } => f
                 .debug_tuple("FallibleTask::Downcast")
@@ -363,8 +374,9 @@ impl<T: 'static> Future for Task<T> {
         loop {
             match &mut this.0 {
                 TaskState::Ready(val) => return Poll::Ready(val.take().unwrap()),
-                TaskState::Spawned(task) => return Pin::new(task).poll(cx),
-                TaskState::Boxed { task, .. } => return Pin::new(task).poll(cx).map(unbox),
+                TaskState::Spawned { task, .. } => {
+                    return Pin::new(task).poll(cx).map(TaskOutput::unbox);
+                }
                 TaskState::Downcast { inner, .. } => {
                     return match Pin::new(inner.as_mut()).poll(cx) {
                         Poll::Ready(boxed_any) => Poll::Ready(

@@ -1,5 +1,5 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
-use crate::task::{SendAny, Task, TaskState};
+use crate::task::{Task, TaskOutput};
 use crate::{
     DedicatedOptions, Instant, Priority, RunnableMeta, Scheduler, SessionId, SystemTime, Timer,
 };
@@ -109,6 +109,7 @@ impl LocalExecutor {
         F::Output: 'static,
     {
         let location = Location::caller();
+        let future: Pin<Box<dyn Future<Output = TaskOutput>>> = Box::pin(TaskOutput::of(future));
         let (runnable, task) = spawn_local_with_source_location(
             future,
             dispatch,
@@ -118,7 +119,7 @@ impl LocalExecutor {
             },
         );
         runnable.schedule();
-        Task(TaskState::Spawned(task))
+        Task::spawned(task)
     }
 
     pub fn block_on<Fut: Future>(&self, future: Fut) -> Fut::Output {
@@ -196,9 +197,12 @@ impl SendLocalExecutor {
                 location,
                 spawned: crate::SpawnTime(Instant::now()),
             })
-            .spawn(move |_| future, move |runnable| dispatch(runnable));
+            .spawn(
+                move |_| TaskOutput::of(future),
+                move |runnable| dispatch(runnable),
+            );
         runnable.schedule();
-        Task(TaskState::Spawned(task))
+        Task::spawned(task)
     }
 }
 
@@ -292,22 +296,18 @@ impl BackgroundExecutor {
         if priority == Priority::RealtimeAudio {
             return self.spawn_realtime(future);
         }
-        let future = async move { Box::new(future.await) as SendAny };
-        Task(TaskState::Boxed {
-            task: self.spawn_boxed(priority, Box::pin(future), Location::caller()),
-            marker: PhantomData,
-        })
+        let future = Box::pin(TaskOutput::of(future));
+        Task::spawned(self.spawn_boxed(priority, future, Location::caller()))
     }
 
     /// The part of [`Self::spawn_with_priority`] that does not depend on the
-    /// future. `async_task` compiles its whole state machine for every output
-    /// type, and the app has hundreds of them, so they are boxed here.
+    /// future.
     fn spawn_boxed(
         &self,
         priority: Priority,
-        future: Pin<Box<dyn Future<Output = SendAny> + Send>>,
+        future: Pin<Box<dyn Future<Output = TaskOutput> + Send>>,
         location: &'static Location<'static>,
-    ) -> async_task::Task<SendAny, RunnableMeta> {
+    ) -> async_task::Task<TaskOutput, RunnableMeta> {
         let schedule = self.schedule_with_priority(priority);
         let (runnable, task) = async_task::Builder::new()
             .metadata(RunnableMeta {
@@ -341,13 +341,13 @@ impl BackgroundExecutor {
                 spawned: crate::SpawnTime(Instant::now()),
             })
             .spawn(
-                move |_| future,
+                move |_| TaskOutput::of(future),
                 move |runnable| {
                     let _ = tx.send(runnable);
                 },
             );
         runnable.schedule();
-        Task(TaskState::Spawned(task))
+        Task::spawned(task)
     }
 
     /// Starts a timer now. A zero duration is immediately ready.
@@ -458,13 +458,13 @@ impl DedicatedExecutor {
         let (runnable, task) = async_task::Builder::new()
             .metadata(RunnableMeta::new_with_callers_location())
             .spawn(
-                move |_| future,
+                move |_| TaskOutput::of(future),
                 move |runnable| {
                     let _ = sender.send(runnable);
                 },
             );
         runnable.schedule();
-        Task(TaskState::Spawned(task))
+        Task::spawned(task)
     }
 }
 
