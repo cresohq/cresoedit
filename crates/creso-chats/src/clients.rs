@@ -2,7 +2,7 @@
 //!
 //! A client connects, says what it wants ([`ToLogic`]), and gets [`Batch`]es: what changed since
 //! the last one, and the answers. What to send is found by comparing the state with what the
-//! client has ([`shadow`]), once everything that runs has finished and only after a change.
+//! client has (`shadow.rs`), once everything that runs has finished and only after a change.
 //! Nothing here runs on a timer.
 
 mod actions;

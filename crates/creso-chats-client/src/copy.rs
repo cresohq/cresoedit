@@ -1,8 +1,8 @@
 //! What a client knows about the chats: a copy that views read without waiting for anybody.
 //!
-//! The copy starts empty and takes over [`Batch`]es in order. What the user just did shows at
-//! once: it is applied on top of the confirmed state until the answer arrives, and is gone again
-//! when the request was refused.
+//! The copy starts empty and takes over every [`Batch`](crate::protocol::Batch) in order. What
+//! the user just did shows at once: it is applied on top of the confirmed state until the answer
+//! arrives, and is gone again when the request was refused.
 
 mod apply;
 mod chat;
