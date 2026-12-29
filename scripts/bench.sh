@@ -183,9 +183,10 @@ else:
 bench_pid=""
 stop_bench_child() {
     [ -n "${bench_pid}" ] || return 0
-    if jobs -p | grep -Fxq "${bench_pid}"; then
-        kill "${bench_pid}" 2>/dev/null || true
-    fi
+    # A signal can get lost while the program is still starting, so repeat it until it is gone.
+    while jobs -p | grep -Fxq "${bench_pid}" && kill "${bench_pid}" 2>/dev/null; do
+        sleep 0.05
+    done
     wait "${bench_pid}" 2>/dev/null || true
     bench_pid=""
 }
