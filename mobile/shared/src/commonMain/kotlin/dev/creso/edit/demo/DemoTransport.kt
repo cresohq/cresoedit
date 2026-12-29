@@ -22,6 +22,7 @@ import dev.creso.edit.api.QueuedPrompt
 import dev.creso.edit.api.RunState
 import dev.creso.edit.api.SchedulePromptRequest
 import dev.creso.edit.api.ScheduledPrompt
+import dev.creso.edit.api.SearchRequest
 import dev.creso.edit.api.SendPromptRequest
 import dev.creso.edit.api.SetOptionRequest
 import dev.creso.edit.api.ThemeList
@@ -88,6 +89,10 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
         return when (path.getOrNull(1)) {
             "chats" -> path.getOrNull(2)?.let { chatRequest(request, it, path.drop(3)) }
                 ?: if (request.method == "POST") create(workspace, request.read()) else json(lists(workspace))
+            "search" -> {
+                val searched = lists(workspace).let { it.active + it.archived }.map { chats.getValue(it.chatId) }
+                json(DemoSearch.search(searched, request.read<SearchRequest>().query))
+            }
             "git" -> json(content.git)
             "routines" -> routines.answer(workspace, request, path.drop(2))
             "providers" -> json(content.models)
@@ -309,6 +314,7 @@ class DemoTransport(private val scope: CoroutineScope, private val times: Times)
             hostTheme = DemoContent.THEMES.first(),
             accountUsage = true,
             manageRoutines = true,
+            chatSearch = true,
         )
     }
 }

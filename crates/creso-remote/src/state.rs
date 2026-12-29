@@ -14,9 +14,8 @@ use crate::auth::{ActivePairing, AuthManager, AuthenticatedDevice, PairFailure, 
 use crate::live_conversations::LiveConversations;
 use crate::pilot::{PilotStatusDto, pilot_hints};
 use crate::protocol::{
-    ArchivedChatSnapshot, ChatDetailDto, GitOverviewDto, HostThemeDto, RemoteCommand,
-    RemoteServerStatus, ServerEvent, WorkspaceChatsResponse, WorkspaceOverviewDto,
-    WorkspaceSnapshot,
+    ChatDetailDto, GitOverviewDto, HostThemeDto, RemoteCommand, RemoteServerStatus, ServerEvent,
+    WorkspaceOverviewDto, WorkspaceSnapshot,
 };
 use crate::server::prompt_dedup::SentPrompts;
 
@@ -334,28 +333,6 @@ impl RemoteBridge {
         sorted_overviews(&guard)
     }
 
-    /// Returns overview, active/archived chat summaries, and provider options for one workspace.
-    #[must_use]
-    pub fn workspace_chats(&self, workspace_id: &str) -> Option<WorkspaceChatsResponse> {
-        let guard = self.inner.workspaces.read().ok()?;
-        let ws = guard.get(workspace_id)?;
-        let workspace = ws.overview.clone()?;
-        let active = ws.active_chats.iter().map(|c| c.summary.clone()).collect();
-        let archived = ws
-            .archived_chats
-            .iter()
-            .map(|c| c.summary.clone())
-            .collect();
-        let pilot = self.pilot_status(workspace_id);
-        Some(WorkspaceChatsResponse {
-            workspace,
-            active,
-            archived,
-            providers: ws.providers.clone(),
-            pilot,
-        })
-    }
-
     /// Last Creso Pilot overview of a workspace.
     #[must_use]
     pub fn pilot_status(&self, workspace_id: &str) -> Option<PilotStatusDto> {
@@ -396,31 +373,6 @@ impl RemoteBridge {
             workspace_id: workspace_id.to_owned(),
             pilot: Box::new(next),
         });
-    }
-
-    /// Returns the full detail payload for an active chat.
-    #[must_use]
-    pub fn active_chat_detail(&self, workspace_id: &str, chat_id: &str) -> Option<ChatDetailDto> {
-        let guard = self.inner.workspaces.read().ok()?;
-        let ws = guard.get(workspace_id)?;
-        ws.active_chats
-            .iter()
-            .find(|chat| chat.summary.chat_id == chat_id)
-            .cloned()
-    }
-
-    pub(crate) fn archived_chat(
-        &self,
-        workspace_id: &str,
-        chat_id: &str,
-    ) -> Option<(PathBuf, ArchivedChatSnapshot)> {
-        let guard = self.inner.workspaces.read().ok()?;
-        let ws = guard.get(workspace_id)?;
-        let chat = ws
-            .archived_chats
-            .iter()
-            .find(|chat| chat.summary.chat_id == chat_id)?;
-        Some((ws.root_path.clone(), chat.clone()))
     }
 
     /// Returns the lightweight Git overview for a workspace.
@@ -725,6 +677,7 @@ fn build_notification_hint(
     None
 }
 
+pub(crate) mod chats;
 mod devices;
 mod editor;
 mod host_theme;

@@ -39,6 +39,7 @@ object Icons {
     val Down = icon("M6 9L12 15L18 9")
     val Right = icon("M9 6L15 12L9 18")
     val Close = icon("M6 6L18 18M18 6L6 18")
+    val Search = icon("M18 11a7 7 0 1 1-14 0a7 7 0 1 1 14 0", "M20 20l-4-4")
     val Clock = icon("M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0", "M12 6v6l4 2")
     val Terminal = icon("M4 17l6-6-6-6", "M12 19h8")
     val Live = icon("M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4")

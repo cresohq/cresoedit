@@ -39,6 +39,13 @@
       "path": "/api/v1/workspaces/ws-1/chats"
     },
     {
+      "body": {
+        "query": "PLAN coupons"
+      },
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/search"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/workspaces/ws-1/git"
     },

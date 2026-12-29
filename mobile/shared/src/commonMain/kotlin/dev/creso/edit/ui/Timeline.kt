@@ -33,14 +33,14 @@ import dev.creso.edit.session.OpenChat
 
 /** Whether the messages stay at the end while new text arrives. */
 @Stable
-class FollowState {
-    var following by mutableStateOf(true)
+class FollowState(following: Boolean = true) {
+    var following by mutableStateOf(following)
 }
 
 /** The messages. Only rows on screen exist, and an update draws only the messages it changed. */
 @Composable
 fun Timeline(chat: OpenChat, detail: ChatDetail, actions: ChatActions, follow: FollowState, allowsApprovals: Boolean) {
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(chat.jumpTo ?: 0)
     val head = detail.head
     val connecting = head.queueItems.find { it.id == head.connectingPromptId }
     val error = head.summary.lastError?.takeIf { head.summary.usageLimitContinueAtSecs == null }
@@ -54,6 +54,7 @@ fun Timeline(chat: OpenChat, detail: ChatDetail, actions: ChatActions, follow: F
     val showTimes = LocalApp.current.appearance.messageTimes
     val scroll = remember(list, follow) { FollowScroll(list, follow) }
     KeepAtEnd(list, follow, rows)
+    JumpToMessage(chat, list, follow, detail.messages.lastIndex)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(scroll),
@@ -96,6 +97,21 @@ private fun KeepAtEnd(list: LazyListState, follow: FollowState, rows: Int) {
     LaunchedEffect(list, follow, rows) {
         snapshotFlow { follow.following && list.canScrollForward && !list.isScrollInProgress }
             .collect { behind -> if (behind) list.scrollToItem(rows - 1, END) }
+    }
+}
+
+/** Shows the message a search found, once its chat is loaded. */
+@Composable
+private fun JumpToMessage(chat: OpenChat, list: LazyListState, follow: FollowState, last: Int) {
+    val target = chat.jumpTo ?: return
+    LaunchedEffect(target) {
+        follow.following = false
+        try {
+            list.scrollToItem(target.coerceIn(0, last.coerceAtLeast(0)))
+            if (!list.canScrollForward) follow.following = true
+        } finally {
+            chat.jumpTo = null
+        }
     }
 }
 

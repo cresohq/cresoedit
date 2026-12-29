@@ -232,6 +232,8 @@ data class Me(
     val live: Boolean = false,
     /** Whether the computer reads replies aloud when asked to. */
     val readAloud: Boolean = false,
+    /** Whether the computer searches its chats. */
+    val chatSearch: Boolean = false,
     /** Name of the computer's time zone, for example `Europe/Berlin`. */
     val timeZone: String? = null,
     /** How far its clock is ahead of UTC now, for when [timeZone] is missing or unknown here. */
@@ -242,3 +244,32 @@ data class Me(
 data class PairResponse(val deviceId: String = "", val deviceLabel: String = "", val token: String) {
     override fun toString(): String = "PairResponse(deviceId=$deviceId, token=hidden)"
 }
+
+@Serializable
+data class SearchRequest(val query: String)
+
+/** Chats that match a search, active ones first. */
+@Serializable
+data class SearchResults(
+    val hits: List<SearchHit> = emptyList(),
+    /** Whether more chats match than [hits] has. */
+    val more: Boolean = false,
+)
+
+@Serializable
+data class SearchHit(
+    val chatId: String,
+    val title: String = "",
+    val providerLabel: String = "",
+    val archived: Boolean = false,
+    val updatedAtSecs: Long = 0,
+    /** Position of the first matching message in the chat; `null` when only the title matches. */
+    val messageIndex: Int? = null,
+    /** How many prompts and replies match. */
+    val matchingMessages: Int = 0,
+    /** The text around the first match. */
+    val snippet: List<SnippetPart> = emptyList(),
+)
+
+@Serializable
+data class SnippetPart(val text: String, val match: Boolean = false)

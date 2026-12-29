@@ -4,12 +4,15 @@
 //! Matching ignores case (Unicode lowercase) and needs every word of the query in one text.
 //! Tool calls, their output, and thinking blocks are not searched.
 
+mod hits;
 #[cfg(test)]
 mod tests;
 
 use std::ops::Range;
 
 use crate::ChatMessageRole;
+
+pub use hits::{ActiveChatSource, ChatSearchHit, search_active, search_archived};
 
 /// Characters of a snippet before its first match.
 const CONTEXT_BEFORE_CHARS: usize = 32;

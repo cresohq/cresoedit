@@ -288,6 +288,13 @@ fn api_fixtures_of_answers_are_current() -> TestResult {
                 json!({"status": answer.status, "body": answer.body}),
             );
         }
+        let path = format!("{workspace}/search");
+        let body = json!({"query": "PLAN coupons"}).to_string();
+        let found = desk.send("POST", &path, &body).await?;
+        answers.insert(
+            format!("POST {path}"),
+            json!({"status": found.status, "body": found.body}),
+        );
         let code = desk.bridge.start_pairing()?.code;
         for (name, code) in [("wrong code", "WRONG"), ("right code", code.as_str())] {
             let body = json!({"code": code, "device_label": "Phone"}).to_string();

@@ -55,7 +55,7 @@ import kotlinx.coroutines.delay
 fun ChatScreen(session: ComputerSession, chat: OpenChat, showBack: Boolean) {
     val app = LocalApp.current
     val actions = remember(session) { ChatActions(session) }
-    val follow = remember(chat) { FollowState() }
+    val follow = remember(chat) { FollowState(following = chat.jumpTo == null) }
     val detail = chat.detail
     val status = app.selected?.let(app::status)
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {

@@ -11,6 +11,7 @@ import dev.creso.edit.session.ChatActions
 import dev.creso.edit.session.HomeTab
 import dev.creso.edit.session.NewChatForm
 import dev.creso.edit.session.RoutineActions
+import dev.creso.edit.session.SearchState
 import dev.creso.edit.session.TestApp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -50,6 +52,26 @@ class DemoTest {
         assertNotNull(session.pilot[home])
         assertTrue(session.api.accountUsage().isNotEmpty())
         assertTrue(session.api.themes().isNotEmpty())
+    }
+
+    @Test
+    fun chatsAndTheArchiveAreSearched() = test { phone ->
+        val search = phone.session.search
+        fun found() = assertIs<SearchState.Found>(search.state).results.hits
+        search.type("TESTS run")
+        advanceTimeBy(1_000)
+        val hit = found().single()
+        assertEquals(Triple("readme", true, 1), Triple(hit.chatId, hit.archived, hit.messageIndex))
+        assertEquals("…lains how to start the shop and [run] its [tests].", hit.snippet.joinToString("") { if (it.match) "[${it.text}]" else it.text })
+        search.type("test")
+        advanceTimeBy(1_000)
+        assertEquals(listOf("upload" to false, "readme" to true), found().map { it.chatId to it.archived })
+        search.type("flaky upload")
+        advanceTimeBy(1_000)
+        assertNull(found().single().messageIndex, "only the title matches")
+        search.type("pixels")
+        advanceTimeBy(1_000)
+        assertEquals(emptyList(), found(), "the other project is not searched")
     }
 
     @Test

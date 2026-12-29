@@ -6,7 +6,6 @@
 //! on the background executor in small batches, shows hits as each batch finishes, and drops
 //! the text afterwards. Typing on replaces the task, which cancels the previous run.
 
-mod hits;
 #[cfg(all(feature = "test-support", not(target_os = "linux")))]
 mod perf_support;
 mod readiness;
@@ -16,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_channel::Receiver;
+use creso_agents::chat_search::{ActiveChatSource, ChatSearchHit, search_active, search_archived};
 use creso_agents::{ArchivedChat, ChatSearchQuery, ProviderId, Snippet};
 use creso_kit::component::input::{Input, InputEvent, InputState};
 use creso_kit::component::{ActiveTheme, Sizable as _};
@@ -27,7 +27,6 @@ use creso_kit::{
 };
 use jiff::ZonedDateTime;
 
-use self::hits::{ActiveChatSource, ChatSearchHit, search_active, search_archived};
 use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
@@ -238,7 +237,7 @@ impl ChatSearchView {
             let active_query = query.clone();
             let found = cx
                 .background_executor()
-                .spawn(async move { search_active(&active_query, &active) })
+                .spawn(async move { search_active(&active_query, &active).collect() })
                 .await;
             if !this
                 .update(cx, |view, cx| view.push(&cwd, found, cx))
@@ -252,6 +251,7 @@ impl ChatSearchView {
                     .background_executor()
                     .spawn(async move {
                         search_archived(&batch_query, &batch, ArchivedChat::load_search_text)
+                            .collect()
                     })
                     .await;
                 if !this

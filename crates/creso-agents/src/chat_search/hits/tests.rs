@@ -1,6 +1,5 @@
-use creso_agents::ChatMessageRole;
-
 use super::*;
+use crate::ChatMessageRole;
 
 fn message(id: u64, role: ChatMessageRole, text: &str) -> Arc<ChatMessage> {
     Arc::new(ChatMessage {
@@ -39,7 +38,7 @@ fn lists_matching_active_chats_in_order() -> Result<(), String> {
         source("b", "#2", &["only hay"]),
         source("c", "Needle title", &["hay"]),
     ];
-    let hits = search_active(&query, &sources);
+    let hits: Vec<_> = search_active(&query, &sources).collect();
     let found: Vec<_> = hits
         .iter()
         .map(|hit| (hit.chat_id.as_str(), hit.found.message_index, hit.archived))
@@ -51,13 +50,14 @@ fn lists_matching_active_chats_in_order() -> Result<(), String> {
 #[test]
 fn thinking_is_not_searched() -> Result<(), String> {
     let query = ChatSearchQuery::parse("thinking").ok_or("no query")?;
-    assert_eq!(search_active(&query, &[source("a", "#1", &["hay"])]), []);
+    let sources = [source("a", "#1", &["hay"])];
+    assert_eq!(search_active(&query, &sources).next(), None);
     Ok(())
 }
 
 fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
     let entry = |(index, title): (usize, &&str)| {
-        let chat = creso_agents::StoredChat {
+        let chat = crate::StoredChat {
             target: None,
             id: format!("chat-{index}"),
             provider: ProviderId::Codex,
@@ -73,15 +73,15 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
             marked: false,
             cwd: std::path::PathBuf::from("/tmp"),
             messages: vec![message(1, ChatMessageRole::User, "hay")],
-            usage: creso_agents::UsageSnapshot::default(),
+            usage: crate::UsageSnapshot::default(),
             archived: true,
             needs_history_handoff: false,
             cancelled_wakeup_secs: None,
-            queue: creso_agents::StoredPromptQueue::default(),
+            queue: crate::StoredPromptQueue::default(),
             turn_running: false,
             updated_at_secs: 0,
             opened_at_ms: 0,
-            delegation: creso_agents::ChatDelegation::Off,
+            delegation: crate::ChatDelegation::Off,
         };
         ArchivedChat::new(&chat, None, std::path::PathBuf::new())
     };
@@ -92,14 +92,15 @@ fn archive(titles: &[&str]) -> Vec<ArchivedChat> {
 fn archived_chats_are_searched_by_text_and_by_title_when_unreadable() -> Result<(), String> {
     let query = ChatSearchQuery::parse("needle").ok_or("no query")?;
     let entries = archive(&["#1", "Needle notes", "#3"]);
-    let hits = search_archived(&query, &entries, |entry| match entry.title.as_str() {
+    let hits: Vec<_> = search_archived(&query, &entries, |entry| match entry.title.as_str() {
         "#1" => Ok(vec![SearchMessage {
             role: ChatMessageRole::User,
             text: String::from("find the needle"),
         }]),
         "#3" => Ok(Vec::new()),
         _ => Err(ChatFilesError::Missing(entry.id.clone())),
-    });
+    })
+    .collect();
     let mut found: Vec<_> = hits
         .iter()
         .map(|hit| (hit.title.as_str(), hit.found.message_index, hit.archived))

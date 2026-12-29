@@ -17,6 +17,7 @@
       "account_usage": true,
       "allow_approvals": true,
       "api_version": 1,
+      "chat_search": true,
       "device_id": "device_id",
       "device_label": "Test Phone",
       "host_name": "host_name",
@@ -852,5 +853,69 @@
       "error": "Invalid or expired pairing code."
     },
     "status": 401
+  },
+  "POST /api/v1/workspaces/ws-1/search": {
+    "body": {
+      "hits": [
+        {
+          "archived": false,
+          "chat_id": "chat-1",
+          "matching_messages": 1,
+          "message_index": 0,
+          "provider": "claude",
+          "provider_label": "Claude Code",
+          "snippet": [
+            {
+              "match": true,
+              "text": "Plan"
+            },
+            {
+              "match": false,
+              "text": " **"
+            },
+            {
+              "match": true,
+              "text": "coupons"
+            },
+            {
+              "match": false,
+              "text": "**"
+            }
+          ],
+          "title": "Coupons",
+          "updated_at_secs": 1800000000
+        },
+        {
+          "archived": true,
+          "chat_id": "old-1",
+          "matching_messages": 1,
+          "message_index": 0,
+          "provider": "codex",
+          "provider_label": "Codex",
+          "snippet": [
+            {
+              "match": true,
+              "text": "Plan"
+            },
+            {
+              "match": false,
+              "text": " **"
+            },
+            {
+              "match": true,
+              "text": "coupons"
+            },
+            {
+              "match": false,
+              "text": "**"
+            }
+          ],
+          "title": "Old chat",
+          "updated_at_secs": 1790000000
+        }
+      ],
+      "more": false
+    },
+    "status": 200
   }
 }

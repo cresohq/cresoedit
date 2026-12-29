@@ -38,6 +38,9 @@ pub struct MeResponse {
     /// Whether chat replies can be read aloud (the host's setting; absent on older hosts).
     #[serde(default)]
     pub read_aloud: bool,
+    /// Whether the host searches chats at `/api/v1/workspaces/{id}/search` (absent on older hosts).
+    #[serde(default)]
+    pub chat_search: bool,
     /// IANA name of the host's time zone, which routines run in (absent on older hosts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_zone: Option<String>,

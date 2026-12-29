@@ -186,6 +186,10 @@ On Linux and Windows the script also builds `cresoedit-whisper` (`scripts/whispe
 
 On Windows the script applies `scripts/cmake/voice-windows-threads.patch` to ggml. ggml starts new threads for every step of its work, and Windows puts a new thread behind the others that wait for the same processor. While a build keeps every processor busy, the voice then nearly stands still. With the patch each thread prefers another processor, and CresoEdit gives the program the priority "above normal" (`voice/guard/job.rs`); it needs both. The same job object ends the voice when CresoEdit is killed.
 
+### Searching chats
+
+`/me` reports `chat_search: true` when CresoEdit has `POST /api/v1/workspaces/{workspace_id}/search` with the body `{"query": "…"}`. It searches titles, prompts, and replies of active and archived chats with the rules of the desktop search (`creso_agents::chat_search`) and answers with at most 50 `hits` and whether there are `more`. `message_index` is the position of the first matching message in the chat, `null` when only the title matches. The `snippet` comes in parts, and those with `match: true` are the words of the query. A new search does not replace a running one: close the connection of a search nobody waits for, and CresoEdit stops reading.
+
 ### Reading replies aloud
 
 `/me` and the `host_settings_updated` event report `read_aloud: true` while **Read replies aloud** is on. The phone app then opens a WebSocket per reply:

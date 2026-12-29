@@ -67,11 +67,23 @@ Without Google Play, you can [build the app from the source code](https://github
 - **Attach images:** tap **+** next to the message field for **Photo Library** or **Camera**, or for **Paste Image** while the clipboard holds an image. **Paste** in the menu of the message field attaches it as well; when the clipboard also holds text, it pastes the text. On Android you can also tap a screenshot or an image that the keyboard suggests. Large images are scaled down, and a message takes up to six. If the agent accepts no images, the app says so.
 - **Settings** (gear button): **Appearance** follows the computer's theme, follows the phone's light or dark mode, or uses a theme you choose. **Message Times** hides the times. **Privacy Policy** opens the privacy policy in the browser. **Licenses** shows the license of the app, where its source code is, and the notices of the libraries it contains.
 - **Copy or share a reply:** every finished agent reply has a copy and a share button next to the agent's name, also in archived chats. Both take the whole reply as Markdown, without thinking and tool calls; **Share** opens the share sheet of the phone. Your own messages have a copy button. To take only a part, select the text, or tap **Copy** on a code block. This needs a version of the app newer than 1.1.0.
+- **Search chats:** type into the field above the list in the **Chats** tab, see [Search chats on the phone](#search-chats-on-the-phone).
 - **Try the Demo** on the pairing screen shows the app with sample chats, without a computer.
 
 The app is connected only while it is on the screen, and only to the computer you are looking at. It uses no battery or data in the background, and therefore shows no notifications while it is closed. Only a running [Live call](#talk-to-your-agents-live) goes on in the background. Access tokens are encrypted on the phone and are not part of backups.
 
 Behind an HTTPS reverse proxy, the app accepts the certificates the phone's browser accepts, including those of your own certificate authority when you installed it on the phone.
+
+### Search chats on the phone
+
+The field above the list in the **Chats** tab searches the selected project, active chats first, then the archive (marked **Archived**). It finds the same as the search on the computer: every word has to occur in the title or in one prompt or reply, and upper and lower case do not matter. Tool calls and thinking are not searched.
+
+- A result shows the title, the agent, the date, and the text around the first match. Tap it to open the chat at that message; going back leads to the results.
+- The **×** in the field, or going back on Android, brings the chat list back. Choosing another project searches there for the same words.
+- One search shows at most 50 chats and says when there are more.
+- The search runs on the computer, so it needs a connection. The phone gets only the results.
+
+This needs a version of the phone app newer than 1.1.0 and a CresoEdit newer than 4.6.0 on the computer; otherwise the field is not there.
 
 ### Share from other Android apps
 

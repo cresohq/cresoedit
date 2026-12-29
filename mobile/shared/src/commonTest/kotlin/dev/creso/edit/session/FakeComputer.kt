@@ -67,6 +67,9 @@ internal class FakeComputer(val name: String) {
     var answerMillis = 0L
     var chatText = "Hel"
 
+    /** Whether it searches chats; an older CresoEdit does not. */
+    var searches = true
+
     /** More fields of every opened chat, such as `, "supports_images": false`. */
     var chatDetails = ""
     var workspaces = """[{"id":"w1","name":"shop"},{"id":"w2","name":"blog"}]"""
@@ -136,7 +139,7 @@ internal class FakeComputer(val name: String) {
     }
 
     private fun answer(path: String): String = when {
-        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true}"""
+        path == "/api/v1/me" -> """{"api_version":1,"host_name":"$name","allow_approvals":true,"planned_messages":true,"read_aloud":true,"chat_search":$searches}"""
         path.endsWith("/chats") -> """{"active":[${summary(path.split('/')[4])}],"archived":[],"providers":[]}"""
         path.endsWith("/git") -> """{"is_repo":true,"branch":"main"}"""
         path.endsWith("/routines") -> """{"routines":[]}"""

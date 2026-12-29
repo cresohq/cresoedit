@@ -39,7 +39,7 @@ class ApiFixtureTest {
     fun theComputerAndItsThemes() = runTest {
         val me = api.me()
         assertEquals("host_name", me.hostName)
-        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud)
+        assertTrue(me.allowApprovals && me.plannedMessages && me.accountUsage && me.manageRoutines && me.readAloud && me.chatSearch)
         assertEquals("time_zone" to 3600, me.timeZone to me.utcOffsetSecs)
         val theme = assertNotNull(me.hostTheme)
         assertEquals("dark-one", theme.id)
@@ -118,6 +118,17 @@ class ApiFixtureTest {
             ),
             pilot,
         )
+    }
+
+    @Test
+    fun chatsFoundOnTheComputer() = runTest {
+        transport.instead = "POST /api/v1/workspaces/ws-1/search"
+        val snippet = listOf(SnippetPart("Plan", true), SnippetPart(" **"), SnippetPart("coupons", true), SnippetPart("**"))
+        val hits = listOf(
+            SearchHit("chat-1", "Coupons", "Claude Code", false, 1_800_000_000, 0, 1, snippet),
+            SearchHit("old-1", "Old chat", "Codex", true, 1_790_000_000, 0, 1, snippet),
+        )
+        assertEquals(SearchResults(hits), api.searchChats("ws-1", "PLAN coupons"))
     }
 
     @Test
@@ -317,6 +328,9 @@ class ApiFixtureTest {
         api.callConversations()
         api.deleteCallConversation("talk1")
         api.workspaceChats(home)
+        transport.instead = "POST /api/v1/workspaces/ws-1/search"
+        api.searchChats(home, "PLAN coupons")
+        transport.instead = null
         api.workspaceGit(home)
         api.workspaceRoutines(home)
         api.providerModels(home, "claude")

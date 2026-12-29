@@ -51,6 +51,10 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
 
     suspend fun workspaceChats(workspace: String): WorkspaceChats = get("${workspacePath(workspace)}/chats")
 
+    /** Chats of the project, also archived ones, whose title or messages have every word of [query]. */
+    suspend fun searchChats(workspace: String, query: String): SearchResults =
+        post("${workspacePath(workspace)}/search", SearchRequest(query))
+
     suspend fun workspaceGit(workspace: String): GitOverview = get("${workspacePath(workspace)}/git")
 
     suspend fun workspaceRoutines(workspace: String): List<Routine> =

@@ -109,6 +109,9 @@ class ComputerSession(
     var openChat by mutableStateOf<OpenChat?>(null)
         private set
 
+    /** The search above the chats; it stays while one of its hits is open. */
+    val search = ChatSearch(this)
+
     /** The routine being created or changed; it covers the other screens. */
     var routineForm by mutableStateOf<RoutineForm?>(null)
         internal set
@@ -119,7 +122,7 @@ class ComputerSession(
         open = openLive,
         isPaired = ::isPaired,
         onEvent = ::receive,
-        onStatus = { link = it },
+        onStatus = ::showLink,
     )
     private var connection: Job? = null
     private var loadingChat: Job? = null
@@ -155,6 +158,11 @@ class ComputerSession(
 
     fun retry() = socket.retry()
 
+    private fun showLink(status: LinkStatus) {
+        link = status
+        if (status == LinkStatus.NotReachable) search.notReachable()
+    }
+
     private suspend fun isPaired(): Boolean? = try {
         api.me()
         true
@@ -189,15 +197,21 @@ class ComputerSession(
 
     // Projects and tabs
 
+    private fun show(workspace: String?) {
+        if (selectedWorkspace == workspace) return
+        selectedWorkspace = workspace
+        search.projectChanged()
+    }
+
     fun selectWorkspace(id: String) {
-        selectedWorkspace = id
+        show(id)
         pilotAskedFor = null
         reload(id)
     }
 
     /** Goes back to where the user was when the app was closed. */
     internal fun restorePlace(workspace: String?, lastTab: HomeTab, chat: ChatRef?) {
-        selectedWorkspace = workspace
+        show(workspace)
         tab = lastTab
         chat?.let(::openChat)
     }
@@ -304,7 +318,7 @@ class ComputerSession(
 
     fun openPilot(workspace: String) {
         closeChat()
-        selectedWorkspace = workspace
+        show(workspace)
         selectTab(HomeTab.Pilot)
     }
 
@@ -326,15 +340,19 @@ class ComputerSession(
         for ((ref, text) in drafts) if (ref !in composers) composers[ref] = Composer(text)
     }
 
-    fun openChat(ref: ChatRef) {
-        if (openChat?.ref == ref) return
+    /** Opens a chat at its end, or at the message with the index [at]. */
+    fun openChat(ref: ChatRef, at: Int? = null) {
+        openChat?.takeIf { it.ref == ref }?.let {
+            if (at != null) it.jumpTo = at
+            return
+        }
         // Opened from a message of another project: its lists may not be loaded yet.
         if (selectedWorkspace != ref.workspaceId) {
-            selectedWorkspace = ref.workspaceId
+            show(ref.workspaceId)
             reload(ref.workspaceId)
         }
         if (openChat != null) env.onChatLeft()
-        val chat = OpenChat(ref, listed(ref), composer(ref))
+        val chat = OpenChat(ref, listed(ref), composer(ref), at)
         openChat = chat
         // Before the first connection there is nothing to ask; connecting loads the open chat too.
         if (isLoaded) loadChat(chat)
@@ -394,7 +412,7 @@ class ComputerSession(
         reload(chat.ref.workspaceId)
     }
 
-    private fun listed(ref: ChatRef): ChatSummary? = chats[ref.workspaceId]
+    internal fun listed(ref: ChatRef): ChatSummary? = chats[ref.workspaceId]
         ?.let { it.active + it.archived }?.find { it.chatId == ref.chatId }
 
     /** Shows a chat's mark in the list and the open chat. */
@@ -421,6 +439,7 @@ class ComputerSession(
                 live.supported = event.chatDeltas
                 showWorkspaces(event.workspaces)
                 isLoaded = true
+                search.reconnected()
                 resyncs += 1
                 val resync = resyncs
                 env.scope.launch { reloadAll(resync) }
@@ -464,12 +483,13 @@ class ComputerSession(
 
     private fun showMe(next: Me) {
         me = next
+        if (!next.chatSearch) search.clear()
         env.onMe(next)
     }
 
     private fun showWorkspaces(list: List<Workspace>) {
         workspaces = list
-        if (list.none { it.id == selectedWorkspace }) selectedWorkspace = list.firstOrNull()?.id
+        if (list.none { it.id == selectedWorkspace }) show(list.firstOrNull()?.id)
     }
 
     /** Loads everything on screen again, so nothing missed while disconnected stays missing. */

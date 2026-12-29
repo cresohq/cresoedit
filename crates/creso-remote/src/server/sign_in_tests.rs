@@ -13,7 +13,7 @@ type TestResult = Result<(), Box<dyn Error>>;
 
 /// Every route of the API that needs a paired device. The routines have their own list
 /// (`routines/tests.rs`), and the sockets are checked where they are opened.
-const ROUTES: [(&str, &str); 33] = [
+const ROUTES: [(&str, &str); 34] = [
     ("GET", "/me"),
     ("GET", "/themes"),
     ("GET", "/usage"),
@@ -24,6 +24,7 @@ const ROUTES: [(&str, &str); 33] = [
     ("GET", "/workspaces/ws-1/git"),
     ("GET", "/workspaces/ws-1/routines"),
     ("GET", "/workspaces/ws-1/providers/codex/models"),
+    ("POST", "/workspaces/ws-1/search"),
     ("GET", "/workspaces/ws-1/chats"),
     ("POST", "/workspaces/ws-1/chats"),
     ("GET", "/workspaces/ws-1/chats/chat-1"),

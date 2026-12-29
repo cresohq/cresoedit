@@ -45,7 +45,7 @@ private const val ANSWER_TIMEOUT_MS = 30_000L
 /** Every computer answers these at once. iOS has no timeout for connecting, so this one also covers it. */
 private const val QUICK_ANSWER_TIMEOUT_MS = 10_000L
 
-/** Restoring a long chat may take the computer this long. */
+/** Restoring a long chat, or searching a large archive, may take the computer this long. */
 private const val SLOW_ANSWER_TIMEOUT_MS = 100_000L
 
 /** Talks to the CresoEdit at [address] (`http://host:port`, without a path). */
@@ -59,7 +59,7 @@ class KtorTransport(
             method = HttpMethod.parse(request.method)
             token?.let { bearerAuth(it) }
             when (request.path.substringAfterLast('/')) {
-                "restore" -> timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
+                "restore", "search" -> timeout { socketTimeoutMillis = SLOW_ANSWER_TIMEOUT_MS }
                 "pair", "me" -> timeout { socketTimeoutMillis = QUICK_ANSWER_TIMEOUT_MS }
             }
             request.body?.let {

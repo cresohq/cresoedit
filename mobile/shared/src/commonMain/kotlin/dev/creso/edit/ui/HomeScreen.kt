@@ -249,8 +249,18 @@ private fun TabContent(session: ComputerSession) {
     }
     when (session.tab) {
         HomeTab.Chats -> {
-            ChatList(session, session.chats[workspace]?.active, archived = false)
-            NewChatButton(workspace)
+            val searchState = session.search.state
+            Column {
+                if (session.me?.chatSearch == true) SearchField(session.search)
+                Box(Modifier.weight(1f)) {
+                    if (searchState == null) {
+                        ChatList(session, session.chats[workspace]?.active, archived = false)
+                        NewChatButton(workspace)
+                    } else {
+                        SearchResultList(session, searchState)
+                    }
+                }
+            }
         }
         HomeTab.Archive -> ChatList(session, session.chats[workspace]?.archived, archived = true)
         HomeTab.Git -> GitTab(session, session.git[workspace])

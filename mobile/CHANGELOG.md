@@ -8,6 +8,7 @@ releases" in [docs/releasing.md](https://github.com/cresohq/cresoedit/blob/main/
 
 ### Features
 
+- **Search your chats:** the field above the chat list finds words in titles, prompts, and replies of the project, also in archived chats. Tap a result to open the chat at the message that matches. Needs a CresoEdit newer than 4.6.0 on your computer.
 - **Copy or share a whole reply:** tap the copy or the share button next to the name of the agent. You get the reply as Markdown, without thinking and tool calls. Your own messages can be copied, too.
 - **Share to CresoEdit (Android):** share text, links, or images from any app, for example a screenshot you just took, and pick the chat they go to, or start a new one. They land in the message field, so you can add something before you send them.
 - **Live in more languages:** talk to your agents in French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese, and Korean, too. Live uses the language of your phone; choose another one in the **Live Options**. In these languages, permissions and plans need a tap instead of a spoken yes. Needs a CresoEdit newer than 4.6.0 on your computer; an older one answers in English.

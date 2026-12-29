@@ -13,7 +13,10 @@ import dev.creso.edit.live.DecodedChat
 enum class PromptAction { Send, Steer, Remove }
 
 /** The chat on screen. */
-class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer) {
+class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer, jumpTo: Int? = null) {
+    /** Index of the message to scroll to once the chat is loaded. */
+    var jumpTo by mutableStateOf(jumpTo)
+
     /** The chat as the computer sent it last; live updates build on it. */
     internal var decoded: DecodedChat? = null
         private set

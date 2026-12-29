@@ -15,6 +15,7 @@ mod read_aloud;
 mod respond;
 mod routines;
 mod schedule;
+mod search;
 mod session;
 mod themes;
 mod usage;
@@ -372,7 +373,7 @@ fn build_router(state: AppRouterState) -> Router {
             post(handle_set_config_option),
         )
         .merge(respond::routes())
-        .merge(chat_detail::list_action_routes())
+        .merge(chat_detail::list_action_routes().merge(search::routes()))
         .route(
             "/api/v1/workspaces/{workspace_id}/providers/{provider}/models",
             get(handle_provider_models),
