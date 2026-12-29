@@ -1,4 +1,5 @@
 //! In-file search controls backed by the editor's native search session.
+mod fold_reveal;
 mod history;
 mod options;
 
@@ -12,16 +13,12 @@ use creso_core::DocumentId;
 use creso_kit::component::{
     ActiveTheme, Disableable, IconName, Selectable, Sizable,
     button::{Button, ButtonVariants},
-    input::{
-        BufferPoint, EditorState, Input, InputEvent, InputState, MoveDown, MoveUp, Position,
-        RopeExt as _,
-    },
+    input::{EditorState, Input, InputEvent, InputState, MoveDown, MoveUp, Position, RopeExt as _},
 };
 use creso_kit::{
     AppContext, Context, Div, Entity, Focusable, InteractiveElement, IntoElement as _,
     ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
-use num_traits::ToPrimitive as _;
 
 use crate::actions::{
     CloseFileFind, CycleFindField, SearchToggle, ToggleSearchMatchCase, ToggleSearchRegex,
@@ -29,6 +26,7 @@ use crate::actions::{
 };
 use crate::workspace::CresoWorkspace;
 use creso_projects::SearchPattern;
+use fold_reveal::{TypedReveal, center_offset, reveal_folded_match, show_typed_match};
 pub(crate) use history::FileFindHistory;
 use history::{FileFindHistoryNav, FindField};
 use options::{FindOptions, expand_replacement};
@@ -44,6 +42,8 @@ pub(crate) struct FileFind {
     options: FindOptions,
     /// Up/Down browse state of the two fields (the entries live in the workspace).
     history_nav: FileFindHistoryNav,
+    /// Folds opened for the hit of the query as typed so far.
+    typed_reveal: Option<TypedReveal>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -71,7 +71,7 @@ impl FileFind {
                     InputEvent::Change => {
                         ws.abandon_file_find_browse(doc_id, FindField::Query);
                         let query = input.read(cx).value();
-                        ws.apply_find_query(doc_id, &query, None, cx);
+                        ws.change_find_query(doc_id, &query, None, cx);
                     }
                     InputEvent::PressEnter { shift, .. } => {
                         ws.step_find_match(doc_id, !*shift, window, cx);
@@ -99,6 +99,7 @@ impl FileFind {
             replacement,
             options: FindOptions::default(),
             history_nav: FileFindHistoryNav::default(),
+            typed_reveal: None,
             _subscriptions: [query_events, replace_events],
         }
     }
@@ -113,7 +114,8 @@ fn next_match_target(ranges: &[std::ops::Range<usize>], after_offset: usize) -> 
     if next == ranges.len() { 0 } else { next }
 }
 
-/// Centers the caret or match selection starting at `start` in the editor.
+/// Centers the caret or match selection starting at `start` in the editor and opens the folds
+/// that hide it.
 ///
 /// Returns `true` when the caller must clear the surrounding-lines override
 /// after layout has painted (fresh editors). Returns `false` when the scroll
@@ -125,6 +127,8 @@ pub(crate) fn select_chars_centered(
     window: &mut Window,
     cx: &mut Context<'_, EditorState>,
 ) -> bool {
+    // First, so that the scroll below knows the row the line gets.
+    ed.unfold_at(start, cx);
     ed.set_cursor_position(start, window, cx);
     let start_offset = ed.text().position_to_offset(&start);
     if select_chars != 0 {
@@ -137,20 +141,9 @@ pub(crate) fn select_chars_centered(
 
     // Both cursor and selection updates queue a minimal scroll on an existing
     // layout. Set the centered target last so it supersedes those requests.
-    if let Some(line_height) = ed.line_height() {
-        let viewport_h = f64::from(f32::from(ed.input_bounds().size.height));
-        let line_h = f64::from(f32::from(line_height));
-        if line_h > 0.0 && viewport_h > 0.0 {
-            let start_point = ed.text().offset_to_point(start_offset);
-            let display_row = ed
-                .display_map()
-                .buffer_pos_to_display_pos(BufferPoint::new(start_point.row, start_point.column))
-                .row;
-            let row_top = display_row.to_f64().unwrap_or_default() * line_h;
-            ed.set_scroll_y_f64(((viewport_h - line_h) / 2.0 - row_top).min(0.0), cx);
-            ed.set_cursor_surrounding_lines(None, window, cx);
-            return false;
-        }
+    if center_offset(ed, start_offset, cx) {
+        ed.set_cursor_surrounding_lines(None, window, cx);
+        return false;
     }
 
     // No layout yet — leave the surround override for the first paint reveal.
@@ -165,6 +158,7 @@ fn next_search_match_centered(
 ) {
     ed.set_cursor_surrounding_lines(Some(SEARCH_REVEAL_SURROUNDING_LINES), window, cx);
     ed.next_search_match(cx);
+    reveal_folded_match(ed, cx);
     ed.set_cursor_surrounding_lines(None, window, cx);
 }
 
@@ -175,6 +169,7 @@ fn previous_search_match_centered(
 ) {
     ed.set_cursor_surrounding_lines(Some(SEARCH_REVEAL_SURROUNDING_LINES), window, cx);
     ed.previous_search_match(cx);
+    reveal_folded_match(ed, cx);
     ed.set_cursor_surrounding_lines(None, window, cx);
 }
 
@@ -221,6 +216,7 @@ fn replace_and_advance(
             }
             ed.next_search_match(cx);
         }
+        reveal_folded_match(ed, cx);
         ed.set_cursor_surrounding_lines(None, window, cx);
     }
 }
@@ -260,6 +256,37 @@ impl CresoWorkspace {
         });
     }
 
+    /// [`Self::apply_find_query`] after the user changed the search, also showing a hit that a
+    /// fold hides. Opening the find bar with the last query leaves the folds alone.
+    fn change_find_query(
+        &mut self,
+        id: DocumentId,
+        query: &str,
+        case_insensitive: Option<bool>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let origin = self
+            .take_typed_reveal(id)
+            .and_then(|(reveal, state)| state.update(cx, |ed, cx| reveal.undo(ed, cx)));
+        self.apply_find_query(id, query, case_insensitive, cx);
+        let Some(slot) = self.editors.get_mut(&id) else {
+            return;
+        };
+        let reveal = slot
+            .state
+            .update(cx, |ed, cx| show_typed_match(ed, origin, cx));
+        if let Some(find) = slot.find.as_mut() {
+            find.typed_reveal = reveal;
+        }
+    }
+
+    /// Ends the typing phase of the search: folds opened so far stay open.
+    fn take_typed_reveal(&mut self, id: DocumentId) -> Option<(TypedReveal, Entity<EditorState>)> {
+        let slot = self.editors.get_mut(&id)?;
+        let reveal = slot.find.as_mut()?.typed_reveal.take()?;
+        Some((reveal, slot.state.clone()))
+    }
+
     /// Flips one of the find bar's toggles and searches again with it.
     fn toggle_find_option(
         &mut self,
@@ -281,7 +308,7 @@ impl CresoWorkspace {
             }
             (_, None) => return,
         }
-        self.apply_find_query(id, &query, Some(case_insensitive), cx);
+        self.change_find_query(id, &query, Some(case_insensitive), cx);
         cx.notify();
     }
 
@@ -295,6 +322,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         history::remember(self, id, &[FindField::Query, FindField::Replacement], cx);
+        self.take_typed_reveal(id);
         let Some(slot) = self.editors.get(&id) else {
             return;
         };
@@ -326,6 +354,7 @@ impl CresoWorkspace {
         cx: &mut Context<'_, Self>,
     ) {
         history::remember(self, id, &[FindField::Query], cx);
+        self.take_typed_reveal(id);
         crate::workspace::navigation::step_recording_far_jump(
             self,
             id,
@@ -362,6 +391,7 @@ impl CresoWorkspace {
             input.select_all(window, cx);
             input.value()
         });
+        self.take_typed_reveal(id);
         self.apply_find_query(id, &query, None, cx);
         cx.notify();
     }

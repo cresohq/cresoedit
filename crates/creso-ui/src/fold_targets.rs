@@ -53,5 +53,16 @@ pub(crate) fn visible_line(folded: &[FoldRange], line: usize) -> Option<usize> {
         .min()
 }
 
+/// Start lines of the folds that hide one of the lines `first..=last`. A fold keeps its own first
+/// and last line visible.
+pub(crate) fn folds_hiding(folded: &[FoldRange], first: usize, last: usize) -> Vec<usize> {
+    folded
+        .iter()
+        .filter(|range| range.start_line < last && first < range.end_line)
+        .filter(|range| range.start_line + 1 < range.end_line)
+        .map(|range| range.start_line)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;
