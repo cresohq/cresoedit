@@ -76,7 +76,7 @@ pub fn answer_routed_permission<H: DelegationHost>(
     local_id: LocalSessionId,
     request_id: &str,
     option_id: String,
-) -> Option<Result<bool, AgentError>> {
+) -> Option<Result<(), AgentError>> {
     let (child, original) = parse_routed_permission(request_id)?;
     // Only the chat that started the run answers its subagent's prompts.
     let answering = host.session(project, local_id)?.chat_id().to_owned();
@@ -90,19 +90,13 @@ pub fn answer_routed_permission<H: DelegationHost>(
     if let Some(parent) = host.session_mut(project, local_id) {
         clear_routed(parent, child);
     }
-    let open = host.session_mut(project, child).is_some_and(|session| {
-        let open = session.settle_permission(original);
-        if open && session.permission().is_none() {
-            session.set_run_state(AgentRunState::Working);
-        }
-        open
-    });
-    let result = if open {
-        host.answer_permission(child, original.to_owned(), option_id)
-            .map(|()| true)
-    } else {
-        Ok(false)
-    };
+    if let Some(session) = host.session_mut(project, child)
+        && session.settle_permission(original)
+        && session.permission().is_none()
+    {
+        session.set_run_state(AgentRunState::Working);
+    }
+    let result = host.answer_permission(child, original.to_owned(), option_id);
     surface_waiting(host, project, &parent_chat_id);
     super::control::dispatch_wake(host, project, local_id);
     Some(result)

@@ -51,6 +51,16 @@ impl AgentRegistry {
             return Err(ChatError::RegistryUnavailable);
         }
         let canonical_cwd = normalize_workspace_path(cwd);
+        if runs::routed_child(&request_id).is_some()
+            && !cx
+                .global::<Self>()
+                .workspaces
+                .get(&canonical_cwd)
+                .and_then(|rt| rt.session(local_id))
+                .is_some_and(|chat| chat.awaits_permission(&request_id))
+        {
+            return Err(ChatError::AlreadyAnswered);
+        }
         if let Some(res) = runs::answer_routed_permission(
             &mut RunHost(cx),
             &canonical_cwd,
@@ -59,11 +69,7 @@ impl AgentRegistry {
             option_id.clone(),
         ) {
             Self::notify_workspace_windows(&canonical_cwd, cx);
-            return if res? {
-                Ok(())
-            } else {
-                Err(ChatError::AlreadyAnswered)
-            };
+            return res.map_err(ChatError::from);
         }
         let res = cx.update_global::<Self, _>(|reg, _| {
             let open = match reg.answer_archive_permission(local_id, &request_id) {

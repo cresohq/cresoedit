@@ -12,7 +12,7 @@ use creso_remote::{RemoteCommand, Reply};
 
 use super::{AgentRegistry, Stage, TestResult, finished, option, prompts, text};
 
-fn asks(local_id: u64, request_id: &str) -> AgentEvent {
+pub(super) fn asks(local_id: u64, request_id: &str) -> AgentEvent {
     let option = |option_id: &str, kind| PermissionOption {
         option_id: option_id.into(),
         label: option_id.into(),
@@ -61,7 +61,7 @@ fn shown(stage: &Stage, id: u64) -> Result<Option<String>, Box<dyn std::error::E
 }
 
 /// The answers to permission requests among the commands `id` got.
-fn answers(stage: &Stage, id: u64) -> Vec<(String, String)> {
+pub(super) fn answers(stage: &Stage, id: u64) -> Vec<(String, String)> {
     let commands = stage.agents.commands(id).into_iter();
     commands
         .filter_map(|command| match command {

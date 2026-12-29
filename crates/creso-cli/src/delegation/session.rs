@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use creso_agents::delegation::{DelegationSession, SessionDelegation};
 use creso_agents::{
@@ -129,12 +130,12 @@ impl DelegationSession for CliSessionRecord {
         false
     }
 
-    fn keeps_alive(&self) -> bool {
+    fn keeps_alive(&self, _now: SystemTime) -> bool {
         self.delegation.active > 0
     }
 
-    fn last_error(&self) -> Option<&str> {
-        self.last_error.as_deref()
+    fn last_error(&self) -> Option<String> {
+        self.last_error.clone()
     }
 
     fn usage(&self) -> &UsageSnapshot {

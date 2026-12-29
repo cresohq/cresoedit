@@ -11,6 +11,9 @@ use creso_agents::{AgentEvent, AgentRunState, ApprovalMode, ProviderId, SessionA
 use creso_core::agent_delegation::{AgentDelegationSettings, DelegationTarget};
 use serde_json::{Value, json};
 
+use creso_chats::words::ChatError;
+
+use super::questions::{answers, asks};
 use super::{
     AgentRegistry, Stage, TestResult, TurnEnd, UnattendedChat, connected, finished, prompts, text,
 };
@@ -65,6 +68,33 @@ fn a_subagent_answers_the_agent_that_asked() -> TestResult {
     assert!(result.to_string().contains("found it"), "{result}");
     assert_eq!(stage.chat(id, |chat| chat.delegation.active)?, 0);
     assert_eq!(stage.state(id)?, AgentRunState::Working);
+    Ok(())
+}
+
+#[test]
+fn a_subagents_request_is_answered_once_in_the_chat_that_asked() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "big task")?;
+    let _answer = delegate(&stage, id)?;
+    let child = stage
+        .agents
+        .started()
+        .last()
+        .copied()
+        .ok_or("no subagent")?;
+    stage.say(connected(child))?;
+    drop(stage.agents.commands(child));
+    stage.say(asks(child, "a"))?;
+    let shown = stage.chat(id, |chat| chat.pending_permission.clone())?;
+    let request = shown.ok_or("not shown in the chat")?.request_id;
+    let allow = || {
+        let (request, option) = (request.clone(), "yes".into());
+        stage.run(|cx| AgentRegistry::respond_permission(&stage.project, id, request, option, cx))
+    };
+    allow()?;
+    assert_eq!(answers(&stage, child), [("a".into(), "yes".into())]);
+    assert_eq!(allow(), Err(ChatError::AlreadyAnswered));
+    assert_eq!(answers(&stage, child), []);
     Ok(())
 }
 

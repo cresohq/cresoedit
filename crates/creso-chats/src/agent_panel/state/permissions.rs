@@ -48,6 +48,15 @@ impl AgentSessionState {
         before != self.queued_permissions.len()
     }
 
+    /// Whether the chat waits for an answer to `request_id`, shown or behind the shown one.
+    #[must_use]
+    pub fn awaits_permission(&self, request_id: &str) -> bool {
+        let shown = self.pending_permission.iter();
+        shown
+            .chain(&self.queued_permissions)
+            .any(|request| request.request_id == request_id)
+    }
+
     /// The request id of the plan the chat waits for, if any.
     #[must_use]
     pub fn open_plan(&self) -> Option<&str> {
