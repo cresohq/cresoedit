@@ -3,6 +3,7 @@
 //! These replay the steps in a real workspace window and check where the focus lands; they do
 //! not count renders, so they have no baseline entry.
 
+use creso_chats_client::copy::{Applied, Touched};
 use creso_kit::{Focusable, TestAppContext};
 
 use super::super::fixture::{Harness, OpenFile};
@@ -106,4 +107,34 @@ fn a_removed_focused_element_hands_the_focus_to_the_workspace(cx: &mut TestAppCo
         sidebar_visible(&harness, cx),
         "the shortcut after the focus loss did nothing"
     );
+}
+
+/// A new chat manager, after an update or a crash, loads the chats again.
+#[creso_kit::test]
+#[ignore = "run through scripts/perf-check.sh"]
+fn chats_that_load_again_leave_the_focus_in_the_editor(cx: &TestAppContext) {
+    let harness = Harness::boot("chats_that_load_again", OpenFile::Main, cx);
+    harness.update_workspace(cx, |ws, _, cx| {
+        ws.config.agent_dock_visible = true;
+        let added = ws
+            .agent_panel
+            .update(cx, |panel, cx| panel.add_idle_chats_for_perf(1, cx));
+        assert!(added, "no chat is open");
+    });
+    cx.run_until_parked();
+    harness.focus_editor(cx);
+
+    let project = harness.read_workspace(cx, |ws, cx| ws.chat().bound_agent_cwd(cx));
+    let touched = Touched {
+        chats: true,
+        loaded: true,
+        ..Touched::default()
+    };
+    let applied = Applied {
+        projects: [(project, touched)].into(),
+        ..Applied::default()
+    };
+    cx.update(|cx| crate::chats::windows::chats_applied(&applied, cx));
+    cx.run_until_parked();
+    assert!(editor_focused(&harness, cx), "the chat took the focus");
 }

@@ -123,6 +123,9 @@ pub struct AgentPanelState {
     pub profiles: AgentProfilesConfig,
     /// Canonical workspace path whose chats this window shows.
     pub(crate) attached_cwd: Option<PathBuf>,
+    /// The saved chats of `attached_cwd` were here before. They load again with every new chat
+    /// manager, while the user may write somewhere else.
+    chats_were_here: bool,
     /// Stable chat ID (`StoredChat::id`) currently selected in this window's Agent Dock / Fullscreen.
     pub active_chat_id: Option<String>,
     /// The tip in a new chat of this window.
@@ -205,6 +208,7 @@ impl AgentPanelState {
             config: config.into(),
             profiles: cx.global::<SharedAgentProfiles>().config.clone(),
             attached_cwd: None,
+            chats_were_here: false,
             active_chat_id: None,
             chat_tip: None,
             ui_by_chat: HashMap::new(),
@@ -363,7 +367,10 @@ impl Chat {
     /// The saved chats of this window's project are here: shows one of them. A chat search started
     /// meanwhile saw none of them.
     pub fn show_loaded_chats(&self, window: &mut Window, cx: &mut ChatContext<'_>) {
-        if self.config().agent_dock_visible || self.is_chat_fullscreen() {
+        let again = self.update_agent_state(cx, |agents| {
+            std::mem::replace(&mut agents.chats_were_here, true)
+        });
+        if !again && (self.config().agent_dock_visible || self.is_chat_fullscreen()) {
             self.focus_agent_prompt_if_visible(window, cx);
         }
         AgentPanelView::refresh_chat_search(self.panel(), cx);

@@ -3,7 +3,8 @@
 //! The chats themselves, their agents, and what is saved belong to the chat logic: this reads the
 //! copy of it and sends commands ([`creso_ui_agents::chats`]).
 
-use creso_chats_client::copy::ChatKey;
+use creso_chats_client::copy::{ChatKey, ProjectCopy};
+use creso_chats_client::project::StoreLoadState;
 use creso_chats_client::protocol::{Answer, ChatAction, Command, StartChat};
 use creso_ui_agents::chats::{self, Answered};
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
@@ -104,6 +105,9 @@ impl Chat {
         self.update_agent_state(cx, |agents| agents.active_chat_id = None);
         self.update_agent_state(cx, |agents| agents.rail_selection.clear());
         self.update_agent_state(cx, |agents| agents.attached_cwd = Some(cwd.clone()));
+        let loaded = |project: &ProjectCopy| project.load_state == StoreLoadState::Loaded;
+        let were_here = chats::project(&cwd, cx).is_some_and(loaded);
+        self.update_agent_state(cx, |agents| agents.chats_were_here = were_here);
         chats::open_project(cwd.clone(), self.window_id(), cx);
         self.hold_edited_prompts(true, cx);
         self.chat_project_changed(&cwd, cx);
