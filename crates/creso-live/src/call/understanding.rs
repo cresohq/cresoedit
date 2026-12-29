@@ -82,7 +82,10 @@ impl Call {
             self.send_line(&line);
         }
         let is_contradiction = matches!(
-            (parse_answer(draft), parse_answer(text)),
+            (
+                parse_answer(draft, self.language),
+                parse_answer(text, self.language)
+            ),
             (Answer::Yes, Answer::No) | (Answer::No, Answer::Yes)
         );
         if answers.is_some() && is_contradiction {

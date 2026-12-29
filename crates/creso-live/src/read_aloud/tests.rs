@@ -101,6 +101,34 @@ fn sentences_are_read_in_order_without_code_and_tables() -> TestResult {
 }
 
 #[test]
+fn the_voice_is_told_the_language_and_addresses_are_named_in_it() -> TestResult {
+    for (text, language, spoken) in [
+        (
+            "Les tests passent, voir https://example.com/a pour la suite.",
+            Some("French"),
+            "Les tests passent, voir lien pour la suite.",
+        ),
+        (
+            "测试都通过了。详见https://example.com/a。",
+            Some("Chinese"),
+            "测试都通过了。详见链接。",
+        ),
+        ("Testy zakończone.", None, "Testy zakończone."),
+    ] {
+        let server = VoiceServer::start("me", SHORT)?;
+        let (ear, heard, _) = ear();
+        Reader::default().start(text, voice(&server), ear);
+        assert_eq!(end_of(&heard)?, ReadingEnd::Done);
+        let requests = server.requests();
+        let request: Value = serde_json::from_str(requests.first().ok_or("no request")?)?;
+        let field = |name| request.get(name).and_then(Value::as_str);
+        assert_eq!(field("language"), language, "{text}");
+        assert_eq!(field("input"), Some(spoken));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_reply_without_text_to_read_starts_no_voice() -> TestResult {
     let reader = Reader::default();
     let (ear, heard, _) = ear();

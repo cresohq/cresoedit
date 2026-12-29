@@ -85,6 +85,12 @@ These tabs play through `ffmpeg` and `ffprobe` on your computer. When they are n
 
 Crash reports stay in the logs folder. **Help → Report a Bug…** drafts a report you review and paste into GitHub yourself.
 
+## When the display fails
+
+CresoEdit goes on when a monitor is connected or removed, the scale changes, the computer wakes up, or the graphics driver restarts. The window may stay still for a moment. A damaged font or picture is left out.
+
+If no graphics device can draw the windows, or the connection to the display ends, CresoEdit backs up your unsaved text at once and shows a desktop notification. Without a connection to the display (Linux) it has to close; your unsaved text comes back at the next start, and the status bar says what happened. Unsaved changes in a PDF or an extension's editor cannot be backed up this way.
+
 ## Getting help
 
 Agents in CresoEdit chats can look up this documentation and the extension developer guide with the built-in `cresoedit` MCP server (`search_docs` and `get_doc`) when **Settings → MCP Servers → Let agents see the editor and other agents** is on. Ask questions and report bugs on GitHub (`cresohq/cresoedit`, Discussions and Issues).

@@ -98,7 +98,8 @@ impl ModelCatalog {
     }
 
     /// Fetches `provider`'s models if needed and runs `done` once the list is ready, failed, or
-    /// could not be fetched (right away when nothing is loading).
+    /// could not be fetched. `done` never runs inside this call, so it may update the entity that
+    /// is being updated here.
     pub fn when_settled(
         provider: ProviderId,
         cx: &mut Cx<'_>,
@@ -106,7 +107,7 @@ impl ModelCatalog {
     ) {
         Self::ensure(provider, cx);
         if !Self::is_loading(provider, cx) {
-            done(cx);
+            cx.defer(done);
             return;
         }
         if !cx.has_global::<CatalogWaiters>() {
@@ -286,9 +287,13 @@ fn model_choices<'a>(
 
 #[cfg(test)]
 mod tests {
-    use creso_agents::{ConfigOption, ConfigOptionChoice, ModelInfo};
+    use std::cell::Cell;
+    use std::rc::Rc;
 
-    use super::model_choices;
+    use creso_agents::{ConfigOption, ConfigOptionChoice, ModelInfo, ProviderId};
+
+    use super::{ModelCatalog, ModelFetch, model_choices};
+    use crate::testing::TestHost;
 
     fn model(id: &str, name: &str) -> ModelInfo {
         ModelInfo {
@@ -327,5 +332,28 @@ mod tests {
         assert_eq!(ids, ["gpt-5", "gpt-5-mini", "o3"]);
         assert_eq!(choices.first().map(|c| c.label.as_str()), Some("GPT-5"));
         assert_eq!(choices.get(1).map(|c| c.label.as_str()), Some("gpt-5-mini"));
+    }
+
+    /// The option picker asks for the models inside an update of the workspace and updates the
+    /// workspace again once they are settled (#762).
+    #[test]
+    fn when_settled_answers_after_the_call() {
+        let failed = ModelFetch::Failed(String::from("no CLI"));
+        for (case, state) in [("never fetched", None), ("failed", Some(failed))] {
+            let calls = Rc::new(Cell::new(0));
+            let seen = Rc::clone(&calls);
+            let host = TestHost::new();
+            host.update(|cx| {
+                if let Some(state) = state {
+                    ModelCatalog::set(ProviderId::Codex, state, cx);
+                }
+                ModelCatalog::when_settled(ProviderId::Codex, cx, move |_| {
+                    seen.set(seen.get() + 1);
+                });
+                assert_eq!(calls.get(), 0, "{case}: inside the call");
+            });
+            host.run_until_parked();
+            assert_eq!(calls.get(), 1, "{case}");
+        }
     }
 }

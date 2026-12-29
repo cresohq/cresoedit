@@ -16,6 +16,12 @@ file_list_labels = "文件列表显示方式：{value}"
 keymap_preset = "快捷键预设：{preset}"
 shortcut_style = "快捷键风格：{style}"
 
+[display_failure]
+cresoedit_cannot_draw_its_windows = "CresoEdit 无法绘制窗口"
+cresoedit_had_to_close = "CresoEdit 不得不关闭"
+the_connection_to_the_display_ended = "与显示服务的连接已中断。未保存的文本已备份，再次打开 CresoEdit 时会恢复。"
+the_graphics_card_does_not_respond = "显卡没有响应。CresoEdit 会继续尝试，未保存的文本已备份。如果窗口一直为空白，请重启 CresoEdit。"
+
 [documents]
 could_not_open_file = "无法打开文件：{err}"
 drag_a_sidebar_file_or_another = "将侧边栏中的文件或另一个标签页拖到边缘以拆分编辑器"
@@ -129,6 +135,7 @@ cresoedit_recovered_from_a_crash = "CresoEdit 已从崩溃中恢复。"
 log_level_set_to_restart_cresoedit = "日志级别已设为 {level}。重启 CresoEdit 后生效。"
 project_folder_not_found = "未找到项目文件夹：{missing}"
 saving_took_too_long_nothing_was = "保存用时过长。未关闭任何内容。"
+the_display_connection_ended = "与显示服务的连接中断，CresoEdit 已关闭。"
 
 [linux]
 no_terminal_emulator_found_set = "未找到终端模拟器。请将 $TERMINAL 设为你的终端命令。"

@@ -4,7 +4,9 @@ use std::time::{Duration, Instant};
 
 use creso_remote::LiveSpeaker;
 
+use super::announcement::is_announcement;
 use super::{Action, Call};
+use crate::phrases::Language;
 use crate::speakable::{Piece, Speakable, pieces_of};
 use crate::voice::VoiceEvent;
 
@@ -13,32 +15,6 @@ use crate::voice::VoiceEvent;
 const FIRST_FILLER: Duration = Duration::from_secs(3);
 const LOOKING_FILLER: Duration = Duration::from_secs(7);
 const NEXT_FILLER: Duration = Duration::from_secs(20);
-/// A longer reply says more than that the agent is going to look.
-const LONGEST_ANNOUNCEMENT: usize = 60;
-/// How somebody begins who is going to look, in German and English.
-const ANNOUNCING: &[&str] = &[
-    "ich schaue",
-    "ich schau",
-    "ich sehe nach",
-    "ich sehe mal",
-    "ich gucke",
-    "ich prüfe",
-    "ich checke",
-    "lass mich",
-    "moment",
-    "einen moment",
-    "sekunde",
-    "eine sekunde",
-    "let me",
-    "one moment",
-    "one second",
-    "i'll look",
-    "i'll check",
-    "i will look",
-    "i will check",
-    "i'm looking",
-    "i'm checking",
-];
 /// Bytes of one second of sound: 24 kHz, 16 bit, mono.
 const BYTES_PER_SEC: u64 = 48_000;
 
@@ -76,9 +52,9 @@ pub(super) struct Talk {
 }
 
 impl Talk {
-    pub(super) fn new(now: Instant) -> Self {
+    pub(super) fn new(language: Language, now: Instant) -> Self {
         Self {
-            splitter: Speakable::default(),
+            splitter: Speakable::new(language.phrases().link),
             line: None,
             text: String::new(),
             tools: Tools::default(),
@@ -95,7 +71,7 @@ impl Talk {
 
     /// The agent starts a reply. What is being said before it goes on.
     pub(super) fn agent_starts(&mut self, now: Instant) {
-        self.splitter = Speakable::default();
+        self.splitter.clear();
         self.line = None;
         self.text.clear();
         self.tools = Tools::default();
@@ -150,20 +126,6 @@ fn starts_new_message(text: &str, delta: &str) -> bool {
     // Not inside an abbreviation or a name such as "z.B." and "Node.JS".
     let word = before.chars().rev().take_while(|ch| ch.is_lowercase());
     word.count() >= 4 && delta.starts_with(char::is_uppercase)
-}
-
-/// Whether the agent only said that it is going to look: "Okay, ich schaue nach."
-fn is_announcement(said: &str) -> bool {
-    let said = said.to_lowercase().replace('’', "'");
-    let begins = |part: &str| {
-        ANNOUNCING.iter().any(|start| {
-            let rest = part.trim_start().strip_prefix(start);
-            rest.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
-        })
-    };
-    said.chars().count() <= LONGEST_ANNOUNCEMENT
-        && !said.contains('?')
-        && said.split(['.', ',', '!', ':', ';']).any(begins)
 }
 
 impl Call {
@@ -224,11 +186,11 @@ impl Call {
                 Piece::Say(text) => self.speak(text, true),
                 Piece::Code if !self.talk.told_code => {
                     self.talk.told_code = true;
-                    self.say(self.language.code());
+                    self.say(self.language.phrases().code);
                 }
                 Piece::Table if !self.talk.told_table => {
                     self.talk.told_table = true;
-                    self.say(self.language.table());
+                    self.say(self.language.phrases().table);
                 }
                 Piece::Code | Piece::Table => {}
             }
@@ -266,7 +228,8 @@ impl Call {
     pub(super) fn host_says<T: AsRef<str>>(&mut self, parts: &[T]) {
         let parts: Vec<&str> = parts.iter().map(AsRef::as_ref).collect();
         self.add_line(LiveSpeaker::Host, parts.join(" "));
-        for piece in parts.into_iter().flat_map(pieces_of) {
+        let link = self.language.phrases().link;
+        for piece in parts.into_iter().flat_map(|part| pieces_of(part, link)) {
             if let Piece::Say(text) = piece {
                 self.say(&text);
             }

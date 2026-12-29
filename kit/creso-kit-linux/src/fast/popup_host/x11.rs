@@ -322,7 +322,9 @@ fn place_and_draw(
     // is unmapped is not kept under a compositing manager. Until then it is
     // its transparent background.
     popup.window.map(xcb, ptr.x_window)?;
-    popup.window.renderer.draw(scene);
+    // Nothing asks for the popup's frame again, so a failed one is tried once more at once.
+    let renderer = &mut popup.window.renderer;
+    let _ = renderer.draw(scene) || renderer.draw(scene);
     xcb_flush(xcb);
     Ok(())
 }

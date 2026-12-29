@@ -98,15 +98,18 @@ internal class Ear(private val engine: AVAudioEngine) {
 
 /**
  * The one of the [supported] locales that fits [language] best, or `null`. The language of a phone often
- * has a region nobody made a recognition for, such as English in Germany (`en-DE`).
+ * has a region nobody made a recognition for, such as English in Germany (`en-DE`), or names its script
+ * (`zh-Hant-TW`). The recognition of `zh-HK` is for Cantonese, so it is not for `zh-Hans-HK`.
  */
 internal fun recognizerLocale(language: String, supported: List<String>): String? {
     fun tag(locale: String) = locale.replace('_', '-').lowercase()
     val wanted = tag(language)
     val name = wanted.substringBefore('-')
     val same = supported.filter { tag(it).substringBefore('-') == name }.sorted()
+    val region = wanted.substringAfterLast('-')
     val usual = listOf("$name-$name", "en-us", "zh-cn", "pt-br")
-    return same.firstOrNull { tag(it) == wanted } ?: same.firstOrNull { tag(it) in usual } ?: same.firstOrNull()
+    return same.firstOrNull { tag(it) == wanted } ?: same.firstOrNull { "-hans" !in wanted && tag(it) == "$name-$region" }
+        ?: same.firstOrNull { tag(it) in usual } ?: same.firstOrNull()
 }
 
 /** How long the user may pause within a sentence. iOS leaves that to the app. */

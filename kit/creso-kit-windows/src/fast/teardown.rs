@@ -111,12 +111,11 @@ pub(crate) fn draw(window: &WindowsWindow, scene: &Scene) {
     }
     #[cfg(test)]
     super::native_tests::about_to_draw(window);
-    window
-        .state
-        .renderer
-        .borrow_mut()
-        .draw(scene, window.state.background_appearance.get())
-        .log_err();
+    gpui_renderer_d3d11::fast::device_recovery::draw(
+        &mut window.state.renderer.borrow_mut(),
+        scene,
+        window.state.background_appearance.get(),
+    );
     crate::fast::frame_schedule::schedule_frame(window);
 }
 

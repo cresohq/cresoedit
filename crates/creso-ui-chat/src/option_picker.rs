@@ -178,6 +178,7 @@ impl Chat {
                 .unwrap_or_else(|| String::from(tr!("agents.option_picker.no_matching_options")));
             return list.child(
                 div()
+                    .debug_selector(|| String::from("agent-option-picker-empty"))
                     .px_2p5()
                     .py_4()
                     .text_xs()

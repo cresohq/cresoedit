@@ -15,6 +15,8 @@ mod global_instructions;
 mod quit;
 #[cfg(unix)]
 mod resume;
+#[cfg(unix)]
+mod reviewer;
 
 fn live_session(cmd_tx: Sender<SessionCommand>) -> LiveSession {
     LiveSession {

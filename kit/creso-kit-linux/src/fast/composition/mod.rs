@@ -5,6 +5,8 @@
 
 #[cfg(feature = "wayland")]
 pub(crate) mod wayland;
+#[cfg(feature = "wayland")]
+pub(crate) mod wayland_raw_window;
 #[cfg(feature = "x11")]
 pub(crate) mod x11;
 #[cfg(feature = "x11")]

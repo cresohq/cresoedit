@@ -84,6 +84,16 @@ class LiveCallTest {
     }
 
     @Test
+    fun aChosenLanguageWinsOverTheOneOfThePhone() {
+        for ((tag, _) in CallChoice.LANGUAGES) {
+            assertEquals(tag, CallChoice(language = tag).start(null, "de-DE").language)
+            assertEquals(tag, CallChoice().start(null, tag).language)
+        }
+        val spoken = listOf("de", "en", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko")
+        assertEquals(spoken, CallChoice.LANGUAGES.map { (tag, _) -> tag.substringBefore('-') })
+    }
+
+    @Test
     fun theComputerGetsTheSoundOfASentence() = runTest {
         val call = call()
         computer.start(takesSound = true)

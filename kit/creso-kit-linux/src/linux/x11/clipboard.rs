@@ -982,7 +982,7 @@ impl Clipboard {
                     }
                 }
             })
-            .unwrap();
+            .map_err(|error| Error::unknown(error.to_string()))?;
         *global_cb = Some(GlobalClipboard {
             inner: Arc::clone(&ctx),
             server_handle: join_handle,
