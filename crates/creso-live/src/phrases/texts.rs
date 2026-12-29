@@ -1,4 +1,7 @@
 //! The sentences of every language.
+//!
+//! The voice hums or garbles some very short sentences, such as "Um momento.", so listen to a new one
+//! with every voice.
 
 /// What CresoEdit says in one language.
 #[derive(Debug)]
