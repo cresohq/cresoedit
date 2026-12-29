@@ -14,7 +14,7 @@ use creso_kit::component::input::{Input, InputState};
 use creso_kit::component::{ActiveTheme, Disableable as _, Sizable};
 use creso_kit::{
     AnyElement, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, div, px,
+    ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
 };
 
 use crate::actions::MODAL_LIST_CONTEXT;
@@ -135,7 +135,11 @@ pub(crate) enum ActiveModal {
 }
 
 impl CresoWorkspace {
-    pub(crate) fn render_active_modal(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    pub(crate) fn render_active_modal(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
         render_span!("render_active_modal");
         let modal = self.modal.active.as_ref()?;
 
@@ -185,9 +189,9 @@ impl CresoWorkspace {
             } => {
                 Self::render_theme_picker(input, selected.as_deref(), scroll, cx).into_any_element()
             }
-            ActiveModal::Settings(settings) => {
-                self.render_settings_card(settings, cx).into_any_element()
-            }
+            ActiveModal::Settings(settings) => self
+                .render_settings_card(settings, window, cx)
+                .into_any_element(),
             ActiveModal::GitDialog(dialog) => {
                 Self::render_git_dialog_card(dialog, cx).into_any_element()
             }

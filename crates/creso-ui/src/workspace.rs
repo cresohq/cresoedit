@@ -258,7 +258,7 @@ impl Render for CresoWorkspace {
             ),
         );
 
-        if let Some(modal) = self.render_active_modal(cx) {
+        if let Some(modal) = self.render_active_modal(window, cx) {
             root = root.child(modal);
         }
 
