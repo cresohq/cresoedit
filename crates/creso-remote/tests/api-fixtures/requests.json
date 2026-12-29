@@ -218,6 +218,14 @@
       "path": "/api/v1/workspaces/ws-1/chats/chat-1/mark"
     },
     {
+      "body": {
+        "title": "Cart rework"
+      },
+      "command": "RenameChat { workspace_id: \"ws-1\", chat_id: \"chat-1\", title: \"Cart rework\" }",
+      "method": "POST",
+      "path": "/api/v1/workspaces/ws-1/chats/chat-1/title"
+    },
+    {
       "command": "ArchiveChat { workspace_id: \"ws-1\", chat_id: \"chat-1\" }",
       "method": "POST",
       "path": "/api/v1/workspaces/ws-1/chats/chat-1/archive"

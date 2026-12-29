@@ -107,7 +107,7 @@ private fun Hits(session: ComputerSession, found: SearchState.Found) {
     LazyColumn(Modifier.fillMaxSize(), found.scroll, contentPadding = ListPadding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(hits, key = { it.chatId }) { hit ->
             val ref = ChatRef(found.workspace, hit.chatId)
-            HitCard(hit, session.search.isArchived(found.workspace, hit), session.openChat?.ref == ref) {
+            HitCard(session.search.current(found.workspace, hit), session.openChat?.ref == ref) {
                 session.openChat(ref, hit.messageIndex)
             }
         }
@@ -116,7 +116,7 @@ private fun Hits(session: ComputerSession, found: SearchState.Found) {
 }
 
 @Composable
-private fun HitCard(hit: SearchHit, archived: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun HitCard(hit: SearchHit, selected: Boolean, onClick: () -> Unit) {
     val times = LocalApp.current.times
     Column(
         Modifier.fillMaxWidth().clip(CardShape).background(Creso.colors.surface)
@@ -129,7 +129,7 @@ private fun HitCard(hit: SearchHit, archived: Boolean, selected: Boolean, onClic
                 hit.title.ifEmpty { "Untitled chat" }, Modifier.weight(1f),
                 fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            if (archived) Chip("Archived")
+            if (hit.archived) Chip("Archived")
         }
         val matches = if (hit.matchingMessages > 1) "${hit.matchingMessages} messages" else null
         Muted(listOfNotNull(hit.providerLabel, times.day(hit.updatedAtSecs), matches).joinToString(" · "))

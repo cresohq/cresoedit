@@ -398,6 +398,56 @@ class ComputerSessionTest {
         assertEquals(listOf("Request failed (500)"), desk.phone.toasts())
     }
 
+    private fun Desk.titles() = session.chats["w1"]?.active?.single()?.title to chat.summary?.title
+
+    @Test
+    fun aNewTitleShowsAtOnceInTheListAndTheOpenChat() = test { desk ->
+        open(desk)
+        desk.actions.rename(ref, "Cart rework")
+        assertEquals("Cart rework" to "Cart rework", desk.titles())
+        runCurrent()
+        assertEquals(json("""{"title":"Cart rework"}"""), desk.computer.requestsTo("$chatPath/title").single().body)
+        assertEquals("Cart rework" to "Cart rework", desk.titles())
+        assertEquals(emptyList(), desk.phone.toasts())
+    }
+
+    @Test
+    fun aChatThatStillLoadsIsRenamedToo() = test { desk ->
+        desk.computer.answerMillis = 1_000
+        desk.session.openChat(ref)
+        assertNull(desk.chat.detail)
+        desk.actions.rename(ref, "Cart rework")
+        assertEquals("Cart rework" to "Cart rework", desk.titles())
+    }
+
+    @Test
+    fun aTitleThatDidNotArriveIsTakenBack() = test { desk ->
+        open(desk)
+        val before = desk.titles()
+        desk.computer.reachable = false
+        desk.actions.rename(ref, "Cart rework")
+        assertEquals("Cart rework" to "Cart rework", desk.titles())
+        runCurrent()
+        assertEquals(before, desk.titles())
+        assertEquals(1, desk.phone.toasts().size)
+    }
+
+    @Test
+    fun aFailedRenameLeavesANewerTitleAlone() = test { desk ->
+        open(desk)
+        desk.computer.reachable = false
+        desk.actions.rename(ref, "Mine")
+        desk.session.showSummary(ref) { it.copy(title = "From the computer") }
+        runCurrent()
+        assertEquals("From the computer" to "From the computer", desk.titles())
+    }
+
+    @Test
+    fun anOlderComputerOffersNoRenaming() = test { desk ->
+        assertNotNull(desk.session.me)
+        assertNull(desk.session.maxChatTitle)
+    }
+
     @Test
     fun aRevokedTokenEndsTheSession() = test { desk ->
         open(desk)

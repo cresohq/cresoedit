@@ -42,6 +42,9 @@ data class SwitchProviderRequest(val provider: String)
 data class MarkRequest(val marked: Boolean)
 
 @Serializable
+data class RenameChatRequest(val title: String)
+
+@Serializable
 data class CreateChatRequest(
     val provider: String,
     val profileId: String? = null,

@@ -102,6 +102,7 @@ impl RemoteCommand {
             | Self::CreateChat { .. }
             | Self::ArchiveChat { .. }
             | Self::SetChatMarked { .. }
+            | Self::RenameChat { .. }
             | Self::RefreshGit { .. }
             | Self::PilotControl { .. } => return None,
         })

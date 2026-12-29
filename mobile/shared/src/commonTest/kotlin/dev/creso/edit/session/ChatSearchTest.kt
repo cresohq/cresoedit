@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -168,7 +169,9 @@ class ChatSearchTest {
         desk.search.type("need")
         advanceTimeBy(400)
         val hit = assertIs<SearchState.Found>(desk.search.state).results.hits.single()
-        assertEquals(false, desk.search.isArchived("w1", hit), "it was restored since")
+        val listed = assertNotNull(desk.session.listed(ChatRef("w1", "c1")))
+        assertEquals(hit.copy(title = listed.title, archived = false), desk.search.current("w1", hit), "it was restored and renamed since")
+        assertNotEquals(hit.title, listed.title)
         val ref = ChatRef("w1", hit.chatId)
         desk.session.openChat(ref, hit.messageIndex)
         runCurrent()

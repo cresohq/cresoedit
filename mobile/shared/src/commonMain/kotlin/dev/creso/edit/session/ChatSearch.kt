@@ -95,9 +95,9 @@ class ChatSearch internal constructor(private val session: ComputerSession) {
         }
     }
 
-    /** Whether the chat is archived now; it may have been restored or archived since the search. */
-    fun isArchived(workspace: String, hit: SearchHit): Boolean =
-        session.listed(ChatRef(workspace, hit.chatId))?.archived ?: hit.archived
+    /** The hit as its chat is now; it may have been renamed, restored, or archived since the search. */
+    fun current(workspace: String, hit: SearchHit): SearchHit =
+        session.listed(ChatRef(workspace, hit.chatId))?.let { hit.copy(title = it.title, archived = it.archived) } ?: hit
 
     private companion object {
         /** Typing faster than this starts one search. */

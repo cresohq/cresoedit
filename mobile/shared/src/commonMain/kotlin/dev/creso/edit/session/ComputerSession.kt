@@ -138,6 +138,9 @@ class ComputerSession(
 
     val allowsApprovals: Boolean get() = me?.allowApprovals != false
 
+    /** Longest title of a chat; `null` when the computer cannot rename chats. */
+    val maxChatTitle: Int? get() = me?.maxChatTitleChars
+
     /** Connects while the app is on screen; does nothing when connected already. */
     fun connect() {
         if (connection?.isActive == true || revoked) return
@@ -416,13 +419,16 @@ class ComputerSession(
         ?.let { it.active + it.archived }?.find { it.chatId == ref.chatId }
 
     /** Shows a chat's mark in the list and the open chat. */
-    internal fun showMarked(ref: ChatRef, marked: Boolean) {
-        changeActive(ref.workspaceId) { list ->
-            list.map { if (it.chatId == ref.chatId) it.copy(marked = marked) else it }
-        }
-        openChat?.takeIf { it.ref == ref }?.showLocally {
-            it.copy(head = it.head.copy(summary = it.summary.copy(marked = marked)))
-        }
+    internal fun showMarked(ref: ChatRef, marked: Boolean) = showSummary(ref) { it.copy(marked = marked) }
+
+    /** The title that is shown for a chat. */
+    internal fun titleOf(ref: ChatRef): String? =
+        (openChat?.takeIf { it.ref == ref }?.summary ?: listed(ref))?.title
+
+    /** Changes a chat in the list and the open chat until the next update from the computer. */
+    internal fun showSummary(ref: ChatRef, change: (ChatSummary) -> ChatSummary) {
+        changeActive(ref.workspaceId) { list -> list.map { if (it.chatId == ref.chatId) change(it) else it } }
+        openChat?.takeIf { it.ref == ref }?.showSummary(change)
     }
 
     internal fun changeActive(workspace: String, change: (List<ChatSummary>) -> List<ChatSummary>) {

@@ -250,6 +250,17 @@ class ChatActions(private val session: ComputerSession) {
         }
     }
 
+    /** Renames a chat. The title shows at once; the old one comes back when the computer did not get it. */
+    fun rename(ref: ChatRef, title: String) {
+        val before = session.titleOf(ref)
+        session.showSummary(ref) { it.copy(title = title) }
+        val takeBack = {
+            // Somebody may have renamed it again meanwhile.
+            session.showSummary(ref) { if (before != null && it.title == title) it.copy(title = before) else it }
+        }
+        session.request(fallback = takeBack) { api.renameChat(ref.workspaceId, ref.chatId, title) }
+    }
+
     /** Archives a chat: it goes away at once and the toast offers to undo it. */
     fun archive(chat: ChatSummary) {
         val ref = ChatRef(chat.workspaceId, chat.chatId)

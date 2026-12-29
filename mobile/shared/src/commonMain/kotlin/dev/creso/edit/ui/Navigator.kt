@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import dev.creso.edit.api.AgentPlan
 import dev.creso.edit.api.InlineImage
 import dev.creso.edit.api.QueuedPrompt
+import dev.creso.edit.live.ChatRef
 import dev.creso.edit.logic.Notice
 import dev.creso.edit.session.AppController
 import dev.creso.edit.session.OpenChat
@@ -33,6 +34,7 @@ sealed interface Overlay {
     data class Plan(val plan: AgentPlan, val chat: OpenChat?) : Overlay
     data class EditQueued(val chat: OpenChat, val prompt: QueuedPrompt) : Overlay
     data class Rename(val computer: String) : Overlay
+    data class RenameChat(val chat: ChatRef, val title: String, val maxLength: Int) : Overlay
     data class Confirm(
         val title: String,
         val text: String,

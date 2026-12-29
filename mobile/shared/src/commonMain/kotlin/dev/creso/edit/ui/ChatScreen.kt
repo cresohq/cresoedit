@@ -28,7 +28,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -124,7 +126,22 @@ private fun ChatTopBar(session: ComputerSession, chat: OpenChat, actions: ChatAc
         if (summary == null || summary.archived) return@Row
         if (chat.detail != null) IconAction(Icons.Sliders, "Model and options", { navigator.open(Overlay.Options(chat)) })
         MarkButton(chat, summary, actions)
-        IconAction(Icons.Archive, "Archive chat", { navigator.open(confirmArchive(ARCHIVE_TEXT) { actions.archive(summary) }) })
+        MoreButton(
+            listOfNotNull(
+                renameEntry(session, navigator, summary),
+                ChatMenuEntry("Archive", Icons.Archive) { navigator.open(confirmArchive(ARCHIVE_TEXT) { actions.archive(summary) }) },
+            ),
+        )
+    }
+}
+
+/** What is needed rarely. */
+@Composable
+private fun MoreButton(entries: List<ChatMenuEntry>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(Icons.More, "More actions", { open = true })
+        ChatMenu(open, entries) { open = false }
     }
 }
 

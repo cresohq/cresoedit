@@ -33,7 +33,7 @@ class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer, j
         internal set
 
     /** What the chat list knew, for the top bar while the chat loads. */
-    private val listed = listed
+    private var listed by mutableStateOf(listed)
 
     val summary: ChatSummary? get() = detail?.summary ?: listed
 
@@ -66,6 +66,12 @@ class OpenChat(val ref: ChatRef, listed: ChatSummary?, val composer: Composer, j
         stoppingTasks.keys.filter { it !in tasks }.forEach { stoppingTasks.remove(it) }
         if (head.summary.backgroundWakeup?.atSecs != cancellingWakeupAt) cancellingWakeupAt = null
         if (head.summary.usageLimitContinueAtSecs == null) cancellingUsageLimit = false
+    }
+
+    /** Changes the summary until the next update from the computer, also while the chat loads. */
+    internal fun showSummary(change: (ChatSummary) -> ChatSummary) {
+        listed = listed?.let(change)
+        showLocally { it.copy(head = it.head.copy(summary = change(it.head.summary))) }
     }
 
     /** Changes what is shown until the next update from the computer. */

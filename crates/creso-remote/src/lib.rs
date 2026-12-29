@@ -64,12 +64,13 @@ pub use protocol::{
     JsonAnswer, MeResponse, ModelOptionDto, PairRequest, PairResponse, ProfileOptionDto,
     ProviderChoiceDto, ProviderModelsDto, ProviderModelsReply, ProviderOptionDto, QueuedPromptDto,
     QueuedPromptEditError, QueuedPromptEditReply, RemoteCommand, RemoteRunState,
-    RemoteServerStatus, RespondPermissionRequest, RespondPlanRequest, RespondReply,
-    SchedulePromptError, SchedulePromptReply, SchedulePromptRequest, ScheduledPromptDto,
-    SendPromptError, SendPromptReply, SendPromptRequest, ServerEvent, SetChatMarkedRequest,
-    SetConfigOptionRequest, StopBackgroundTaskRequest, SwitchChatAccountRequest,
-    SwitchChatProviderRequest, ThemeListResponse, ThinkingOptionDto, WorkspaceChatsResponse,
-    WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color, workspace_id_for_path,
+    RemoteServerStatus, RenameChatRequest, RespondPermissionRequest, RespondPlanRequest,
+    RespondReply, SchedulePromptError, SchedulePromptReply, SchedulePromptRequest,
+    ScheduledPromptDto, SendPromptError, SendPromptReply, SendPromptRequest, ServerEvent,
+    SetChatMarkedRequest, SetConfigOptionRequest, StopBackgroundTaskRequest,
+    SwitchChatAccountRequest, SwitchChatProviderRequest, ThemeListResponse, ThinkingOptionDto,
+    WorkspaceChatsResponse, WorkspaceOverviewDto, WorkspaceSnapshot, is_hex_color,
+    workspace_id_for_path,
 };
 pub use qr::{QrMatrix, build_pairing_url, detect_lan_ipv4, resolve_access_url};
 pub use read_aloud::{ReadAloudCaller, ReadAloudEnded, ReadAloudFrame, ReadAloudReason};

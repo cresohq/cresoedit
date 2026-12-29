@@ -153,6 +153,9 @@ class CompanionApi(private val transport: Transport, private val work: Coroutine
     suspend fun setMarked(workspace: String, chat: String, marked: Boolean) =
         command("POST", "${chatPath(workspace, chat)}/mark", MarkRequest(marked))
 
+    suspend fun renameChat(workspace: String, chat: String, title: String) =
+        command("POST", "${chatPath(workspace, chat)}/title", RenameChatRequest(title))
+
     /** Reads a reply aloud. @throws NoAnswerException when the computer does not answer. */
     suspend fun readAloud(workspace: String, chat: String, message: Long): ReadAloudConnection =
         transport.openReadAloud("${chatPath(workspace, chat)}/messages/$message/read-aloud")

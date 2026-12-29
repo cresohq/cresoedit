@@ -6,10 +6,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use creso_agents::{
-    AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, ProviderId, RewindPlan,
-    WorkspaceChatStore,
+    AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, MAX_CHAT_TITLE_CHARS, ProviderId,
+    RewindPlan, WorkspaceChatStore,
 };
 use creso_chats_client::store::StoreProblem;
+use creso_remote::RemoteCommand;
 use serde_json::json;
 
 use super::{
@@ -35,6 +36,38 @@ fn a_chat_comes_back_after_a_restart_and_resumes() -> TestResult {
     let live = stage.run(|cx| AgentRegistry::ensure_session_connected(&stage.project, id, cx));
     let spec = stage.agents.spec(live).ok_or("not started")?;
     assert_eq!(spec.resume_remote_id.as_deref(), Some("remote-1"));
+    Ok(())
+}
+
+#[test]
+fn a_title_from_the_phone_stays_after_a_restart_and_when_the_agent_names_the_chat() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Codex)?;
+    let workspace_id = stage
+        .registry(|registry| Some(registry.workspace(&stage.project)?.workspace_id.clone()))
+        .ok_or("no project")?;
+    let rename = RemoteCommand::RenameChat {
+        workspace_id,
+        chat_id: stage.chat(id, |chat| chat.chat_id.clone())?,
+        title: format!(" {} ", "é".repeat(MAX_CHAT_TITLE_CHARS + 1)),
+    };
+    stage.run(|cx| AgentRegistry::handle_remote_command(rename, cx));
+    let chosen = "é".repeat(MAX_CHAT_TITLE_CHARS);
+    assert_eq!(stage.chat(id, |chat| chat.title.clone())?, chosen);
+
+    let stage = stage.restart();
+    let id = stage.only_chat()?;
+    let live = stage.run(|cx| AgentRegistry::ensure_session_connected(&stage.project, id, cx));
+    stage.say(connected(live))?;
+    let remote_session_id = stage
+        .chat(live, |chat| chat.remote_session_id.clone())?
+        .ok_or("not connected")?;
+    stage.say(AgentEvent::TitleUpdated {
+        local_id: live,
+        remote_session_id,
+        title: "Automatic".into(),
+    })?;
+    assert_eq!(stage.chat(live, |chat| chat.title.clone())?, chosen);
     Ok(())
 }
 

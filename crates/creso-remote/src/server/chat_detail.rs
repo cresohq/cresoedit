@@ -20,7 +20,8 @@ use crate::state::RemoteBridge;
 #[cfg(test)]
 pub(super) mod tests;
 
-/// Routes of the actions a chat offers in the Companion's list: archive, restore, and mark.
+/// Routes of the actions a chat offers in the Companion's list: archive, restore,
+/// mark, and rename.
 pub(super) fn list_action_routes() -> Router<Arc<AppRouterState>> {
     Router::new()
         .route(
@@ -34,6 +35,10 @@ pub(super) fn list_action_routes() -> Router<Arc<AppRouterState>> {
         .route(
             "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/mark",
             post(super::mark::handle_mark_chat),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chats/{chat_id}/title",
+            post(super::rename::handle_rename_chat),
         )
 }
 

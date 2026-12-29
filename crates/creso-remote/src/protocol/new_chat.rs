@@ -118,3 +118,27 @@ mod tests {
         );
     }
 }
+
+/// Summary of an installed/enabled provider profile offered when creating a new chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderOptionDto {
+    /// Stable agent provider identifier.
+    pub provider: ProviderId,
+    /// Human-readable provider name.
+    pub display_name: String,
+    /// Whether the provider CLI is installed and available.
+    pub installed: bool,
+    /// Optional profiles available for this provider.
+    pub profiles: Vec<ProfileOptionDto>,
+    /// Default model ID configured for this provider, if known.
+    pub default_model: Option<String>,
+}
+
+/// One selectable account profile for a provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileOptionDto {
+    /// Stable profile identifier (`None` represents the default profile).
+    pub id: Option<String>,
+    /// Display label shown in the New Chat sheet.
+    pub label: String,
+}

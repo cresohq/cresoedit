@@ -64,6 +64,8 @@ fun SwipeRow(
     /** `null` when the computer cannot mark chats. */
     markLabel: String?,
     onMark: () -> Unit,
+    /** Only for screen readers; `null` when the computer cannot rename chats. */
+    onRename: (() -> Unit)?,
     /** Draws the card in the given shape, which is straight where the card touches the button. */
     content: @Composable (Shape) -> Unit,
 ) {
@@ -95,6 +97,7 @@ fun SwipeRow(
             customActions = listOfNotNull(
                 CustomAccessibilityAction("Archive") { onArchive(); true },
                 markLabel?.let { CustomAccessibilityAction(it) { onMark(); true } },
+                onRename?.let { CustomAccessibilityAction("Rename") { it(); true } },
             )
         },
     ) {
