@@ -1,5 +1,5 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
-use crate::task::{Task, TaskState};
+use crate::task::{SendAny, Task, TaskState};
 use crate::{
     DedicatedOptions, Instant, Priority, RunnableMeta, Scheduler, SessionId, SystemTime, Timer,
 };
@@ -292,8 +292,23 @@ impl BackgroundExecutor {
         if priority == Priority::RealtimeAudio {
             return self.spawn_realtime(future);
         }
+        let future = async move { Box::new(future.await) as SendAny };
+        Task(TaskState::Boxed {
+            task: self.spawn_boxed(priority, Box::pin(future), Location::caller()),
+            marker: PhantomData,
+        })
+    }
+
+    /// The part of [`Self::spawn_with_priority`] that does not depend on the
+    /// future. `async_task` compiles its whole state machine for every output
+    /// type, and the app has hundreds of them, so they are boxed here.
+    fn spawn_boxed(
+        &self,
+        priority: Priority,
+        future: Pin<Box<dyn Future<Output = SendAny> + Send>>,
+        location: &'static Location<'static>,
+    ) -> async_task::Task<SendAny, RunnableMeta> {
         let schedule = self.schedule_with_priority(priority);
-        let location = Location::caller();
         let (runnable, task) = async_task::Builder::new()
             .metadata(RunnableMeta {
                 location,
@@ -301,7 +316,7 @@ impl BackgroundExecutor {
             })
             .spawn(move |_| future, schedule);
         runnable.schedule();
-        Task(TaskState::Spawned(task))
+        task
     }
 
     /// Spawns a future on a dedicated realtime thread for audio processing.
