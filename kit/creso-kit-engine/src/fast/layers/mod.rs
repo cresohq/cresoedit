@@ -71,6 +71,7 @@ pub(crate) struct WindowLayers {
     pub(crate) idle_drop: idle_drop::IdleDrop,
     /// Gives the window's images back a while after it was hidden.
     pub(crate) hidden: crate::fast::hidden_window::HiddenWindow,
+    pub(crate) hover_rebuilds: crate::fast::pointer::HoverRebuilds,
 }
 
 impl Default for WindowLayers {
@@ -91,6 +92,7 @@ impl Default for WindowLayers {
             hover_freeze: hover_freeze::HoverFreeze::default(),
             idle_drop: idle_drop::IdleDrop::default(),
             hidden: Default::default(),
+            hover_rebuilds: Default::default(),
         }
     }
 }

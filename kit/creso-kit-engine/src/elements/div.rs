@@ -17,6 +17,7 @@
 //! and Tailwind-like styling that you can use to build your own custom elements. Div is
 //! constructed by combining these two systems into an all-in-one element.
 
+use crate::fast::pointer::note_painted_hover;
 use crate::{
     Action, AnyDrag, AnyElement, AnyTooltip, AnyView, App, Bounds, ClickEvent, DispatchPhase,
     Display, Element, ElementId, Entity, EntityId, ExternalDragPayload, ExternalDragPayloadSource,
@@ -2584,13 +2585,11 @@ impl Interactivity {
             || cx.active_drag.is_some() && !self.drag_over_styles.is_empty()
         {
             let hitbox = hitbox.clone();
-            let hover_state = self.hover_style.as_ref().and_then(|_| {
-                element_state
-                    .as_ref()
-                    .and_then(|state| state.hover_state.as_ref())
-                    .cloned()
-            });
-            crate::fast::pointer::note_painted_hover(&hover_state, false, &hitbox.id, window);
+            let hover_style = self.hover_style.as_deref();
+            let hover_state = hover_style
+                .and(element_state.as_ref())
+                .and_then(|state| state.hover_state.clone());
+            note_painted_hover(&hover_state, hover_style, false, &hitbox.id, window);
             let current_view = window.current_view();
             let subtrees = crate::fast::retained::enclosing_retained_subtrees(window);
 
@@ -2615,8 +2614,9 @@ impl Interactivity {
                     .as_ref()
                     .and_then(|element| element.hover_state.as_ref())
                     .cloned();
-                crate::fast::pointer::note_painted_hover(
+                note_painted_hover(
                     &hover_state,
+                    Some(&group_hover.style),
                     true,
                     &group_hitbox_id,
                     window,
