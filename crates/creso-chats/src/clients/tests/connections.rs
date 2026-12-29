@@ -1,6 +1,6 @@
 //! What happens between the logic and its clients: two of them, a lost change, a slow one.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use creso_agents::hub::{ScriptedAgents, SessionCommand};
 use creso_agents::{
@@ -91,9 +91,14 @@ impl Stage {
 
     /// Starts a chat whose agent answers a message.
     pub(super) fn working(&self) -> TestResult<(LocalSessionId, String)> {
+        self.working_in(&self.project)
+    }
+
+    /// Starts such a chat in `project`.
+    pub(super) fn working_in(&self, project: &Path) -> TestResult<(LocalSessionId, String)> {
         let created = self.host.update(|cx| {
             let start = crate::agent_registry::ChatStart::default();
-            let (project, provider) = (&self.project, ProviderId::Claude);
+            let provider = ProviderId::Claude;
             AgentRegistry::create_chat(project, provider, None, start, Some("hi"), None, cx)
         })?;
         self.say(AgentEvent::Connected {

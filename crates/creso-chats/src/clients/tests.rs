@@ -2,6 +2,7 @@
 
 mod client;
 mod connections;
+mod projects;
 mod scenario_driver;
 /// The scenarios once more: every call is a command, and after each step the copy of a client
 /// has to be the state of the logic.

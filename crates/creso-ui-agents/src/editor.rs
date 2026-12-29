@@ -26,7 +26,7 @@ use creso_chats::context::{
 use creso_chats::host::{Editor, ReadEditor, SessionMcp};
 
 type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
-type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, &App) -> SessionMcp;
+type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, bool, &App) -> SessionMcp;
 
 /// The parts of the editor that crates above this one provide.
 #[derive(Debug, Clone, Copy)]
@@ -177,9 +177,10 @@ macro_rules! reading {
                 project: &Path,
                 run_cwd: &Path,
                 chat_id: &str,
+                delegates: bool,
             ) -> SessionMcp {
                 AgentHost::get(self.0).map_or_default(|host| {
-                    (host.attach_mcp)(spec, project, run_cwd, chat_id, self.0)
+                    (host.attach_mcp)(spec, project, run_cwd, chat_id, delegates, self.0)
                 })
             }
 

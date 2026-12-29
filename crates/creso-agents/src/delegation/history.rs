@@ -2,7 +2,6 @@
 //! when the underlying CLI session is reused for a follow-up.
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use super::book::{DelegationBook, RunEntry};
@@ -12,7 +11,7 @@ use crate::creso_mcp::delegation::{
 use crate::{LocalSessionId, ToolCallInfo};
 use serde_json::{Value, json};
 
-pub(super) type Reply = mpsc::SyncSender<Result<Value, String>>;
+pub(super) type Reply = async_channel::Sender<Result<Value, String>>;
 pub(super) const LIFETIME: Duration = Duration::from_secs(600);
 pub(super) const ENDED: &str = "The session ended. Start a new task with delegate_task.";
 

@@ -114,6 +114,8 @@ pub enum ChatError {
     RestoreCancelled,
     /// The CLI ended, with this exit code, before it had loaded the chat.
     RestoreExited(Option<i32>),
+    /// An agent works in the project, or something in it is not finished.
+    ProjectBusy,
     /// The CLI ended before the turn did.
     CliExited,
     /// The message was not sent because it could not be saved. It waits in the queue.
@@ -267,6 +269,10 @@ impl fmt::Display for ChatError {
             Self::RestoreCancelled => {
                 formatter.write_str("Restoring the archived chat was cancelled.")
             }
+            Self::ProjectBusy => formatter.write_str(
+                "The project is busy. Wait until its agents, Creso Pilot, routines, saves, and Git \
+                operations are done, or stop them, then try again.",
+            ),
             Self::CliExited => formatter.write_str("The agent CLI exited."),
             Self::NotSaved(reason) => write!(
                 formatter,

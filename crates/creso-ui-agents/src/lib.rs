@@ -11,7 +11,6 @@
 #[macro_use]
 extern crate creso_i18n;
 
-pub mod agents_snapshot;
 pub mod chats;
 pub mod editor;
 pub mod live_menu;

@@ -6,11 +6,13 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 /// Most names tried for data that is in the way of moved data.
 const MAX_ASIDE_ATTEMPTS: u32 = 10_000;
 
 /// A folder that moved from one absolute path to another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FolderMove {
     from: PathBuf,
     to: PathBuf,

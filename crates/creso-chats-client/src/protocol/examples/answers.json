@@ -7,6 +7,28 @@
       }
     }
   ],
+  "agents": [
+    {
+      "agents": [
+        {
+          "archived": false,
+          "branch": null,
+          "chat_id": "claude-1700000000-1",
+          "cwd": "/work/example",
+          "edited_files": [
+            "src/main.rs"
+          ],
+          "ephemeral": false,
+          "model": null,
+          "project_root": "/work/example",
+          "provider": "Claude Code",
+          "status": "working",
+          "title": "Greeting",
+          "updated_at_secs": 1700000000
+        }
+      ]
+    }
+  ],
   "changed": [
     {
       "changed": true
@@ -20,6 +42,13 @@
   "count": [
     {
       "count": 2
+    }
+  ],
+  "delegated": [
+    {
+      "delegated": {
+        "Err": "Delegation is turned off."
+      }
     }
   ],
   "nothing": [
@@ -105,6 +134,19 @@
         "final_text": "Half of it is done",
         "limited_until": 1700000000,
         "ok": false
+      }
+    }
+  ],
+  "unloaded": [
+    {
+      "unloaded": {
+        "error": "disk_full",
+        "projects": [
+          [
+            "/work/example",
+            true
+          ]
+        ]
       }
     }
   ],

@@ -11,7 +11,7 @@
 mod delegation;
 pub(crate) mod setup;
 mod snapshots;
-pub(crate) use delegation::wanted as delegation_wanted;
+pub(crate) use delegation::is_active as delegation_active;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -29,15 +29,17 @@ use creso_agents::creso_mcp::{
     CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
     ToolAccess, build_launch_server,
 };
+use creso_chats_client::protocol::{Answer, Command};
 use creso_core::clock::unix_secs;
 use creso_kit::{App, BorrowAppContext as _, Global, Task};
+use creso_ui_agents::chats;
 use serde_json::Value;
 use tracing::{info, warn};
 
 /// Foreground query sent by a background socket worker only when an agent calls a tool.
 enum McpQuery {
     ListActiveAgents {
-        reply: mpsc::SyncSender<Arc<[AgentSnapshotEntry]>>,
+        reply: mpsc::SyncSender<Vec<AgentSnapshotEntry>>,
     },
     GetEditorState {
         raw_cwd: PathBuf,
@@ -93,8 +95,6 @@ pub(crate) struct CresoMcpService {
     groups: ToolAccess,
     generation: u64,
     running: Option<RunningServer>,
-    /// Revision-cached snapshot of all chats so repeated calls do zero work when unchanged.
-    pub(super) agents_cache: Option<(u64, Arc<[AgentSnapshotEntry]>)>,
 }
 
 impl Global for CresoMcpService {}
@@ -104,7 +104,6 @@ fn stop_server(cx: &mut App) {
     let stopped = cx.update_global::<CresoMcpService, _>(|svc, _| {
         svc.enabled = false;
         svc.generation = svc.generation.wrapping_add(1);
-        svc.agents_cache = None;
         svc.running.take()
     });
     if let Some(running) = stopped {
@@ -187,7 +186,6 @@ pub(crate) fn apply_setting(requested: ToolAccess, cx: &mut App) {
             groups,
             generation: 1,
             running: None,
-            agents_cache: None,
         });
         1
     };
@@ -259,7 +257,6 @@ pub(crate) fn shutdown(cx: &mut App) -> Task<()> {
         cx.update_global::<CresoMcpService, _>(|svc, _| {
             svc.enabled = false;
             svc.generation = svc.generation.wrapping_add(1);
-            svc.agents_cache = None;
             svc.running.take()
         })
     } else {
@@ -290,6 +287,7 @@ pub(crate) fn attach_builtin(
     project_root: &Path,
     run_cwd: &Path,
     chat_id: &str,
+    delegates: bool,
     cx: &App,
 ) -> ToolAccess {
     if spec.oneshot_text
@@ -308,8 +306,7 @@ pub(crate) fn attach_builtin(
     let propose = svc.groups.propose && spec.access == creso_agents::SessionAccess::Interactive;
     let access = ToolAccess {
         inspect: svc.groups.inspect,
-        delegate: svc.groups.delegate
-            && creso_ui_agents::logic::delegation_enabled(project_root, chat_id, cx),
+        delegate: svc.groups.delegate && delegates,
         propose,
         propose_mcp: propose && svc.groups.propose_mcp,
         live: false,
@@ -490,7 +487,12 @@ fn answer_query(query: McpQuery, cx: &mut App) {
     }
     match query {
         McpQuery::ListActiveAgents { reply } => {
-            let _ = reply.try_send(snapshots::cached_agents_snapshot(cx));
+            chats::ask(Command::Agents, cx, move |answer, _| {
+                // Without an answer the worker hears that its question was dropped.
+                if let Ok(Answer::Agents(agents)) = answer {
+                    let _ = reply.try_send(agents);
+                }
+            });
         }
         McpQuery::GetEditorState {
             raw_cwd,

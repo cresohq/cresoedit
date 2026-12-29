@@ -511,8 +511,8 @@ impl AgentRegistry {
         Registry::rewind_session(id, plan, cx)
     }
 
-    pub(crate) fn delegate(call: DelegationCall, cx: &mut Cx<'_>) {
-        Registry::delegate(call, cx);
+    pub(crate) fn run_delegation(call: DelegationCall, cx: &mut Cx<'_>) {
+        Registry::run_delegation(call, cx);
     }
 
     pub(crate) fn handle_remote_command(command: creso_remote::RemoteCommand, cx: &mut Cx<'_>) {

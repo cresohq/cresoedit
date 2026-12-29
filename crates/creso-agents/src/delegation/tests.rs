@@ -4,8 +4,8 @@ mod effort;
 pub(super) mod host;
 mod limits;
 
+use async_channel::Receiver;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -34,7 +34,7 @@ fn project() -> &'static Path {
 
 /// Calls delegation tool `tool` from the chat.
 fn call(host: &mut FakeHost, tool: &str, arguments: &Value) -> Result<Reply, String> {
-    let (reply, answer) = sync_channel(1);
+    let (reply, answer) = async_channel::bounded(1);
     let call = DelegationCall {
         project: project().to_path_buf(),
         chat_id: "chat".into(),
@@ -200,7 +200,7 @@ fn subagents_get_the_chats_rights_but_never_more() -> Result<(), String> {
         child.chat_id = "child".into();
         child.delegation.enabled = true;
     }
-    let (tx, reply) = sync_channel(1);
+    let (tx, reply) = async_channel::bounded(1);
     let nested = DelegationCall {
         project: project().to_path_buf(),
         chat_id: "child".into(),

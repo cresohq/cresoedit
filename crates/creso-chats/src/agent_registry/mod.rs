@@ -6,6 +6,7 @@
 //! between headless mobile chats and open desktop windows.
 
 pub mod account_switch;
+mod agents_snapshot;
 mod archive;
 pub mod archive_restore;
 mod background;

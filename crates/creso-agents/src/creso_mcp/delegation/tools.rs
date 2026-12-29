@@ -1,6 +1,7 @@
 //! Arguments and MCP descriptors for delegation.
 
 use creso_core::agent_delegation::AgentDelegationSettings;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{DELEGATION_INSTRUCTIONS, MAX_TASK_BYTES, MAX_TITLE_CHARS, first_line, truncate_chars};
@@ -29,7 +30,8 @@ const MAX_WAIT_IDS: usize = 16;
 const MAX_WAIT_SECONDS: u64 = 3600;
 
 /// Whether any one or all requested runs must finish.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WaitMode {
     /// Return as soon as one finishes.
     Any,
@@ -38,7 +40,8 @@ pub enum WaitMode {
 }
 
 /// A call operating on the delegating chat's own runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DelegationRequest {
     /// Start a new session.
     Start(DelegateRequest),
@@ -136,7 +139,7 @@ fn flag(arguments: &Value, key: &str) -> Result<bool, String> {
 }
 
 /// One validated `delegate_task` call.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DelegateRequest {
     /// Self-contained task.
     pub task: String,

@@ -147,6 +147,14 @@ impl ProjectCopy {
                 .any(|chat| chat.run_state.is_busy() || chat.rewinding)
     }
 
+    /// Whether letting go of the project would interrupt something, as far as a client can see.
+    #[must_use]
+    pub fn is_busy(&self, now: SystemTime) -> bool {
+        self.load_state == StoreLoadState::Loading
+            || !self.restoring.is_empty()
+            || self.work(now) != AgentWork::None
+    }
+
     /// The work of the project's chats at `now`.
     #[must_use]
     pub fn work(&self, now: SystemTime) -> AgentWork {

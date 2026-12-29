@@ -4,44 +4,18 @@
 //! filesystem I/O and emits zero `cx.notify()` calls.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use creso_agents::creso_mcp::MAX_SELECTION_BYTES;
 use creso_agents::creso_mcp::model::{
-    AgentSnapshotEntry, CursorSnapshot, DiagnosticSeverity, DiagnosticSnapshot,
-    DiagnosticsSnapshot, EditorSnapshot, OpenTabSnapshot, SelectionSnapshot,
+    CursorSnapshot, DiagnosticSeverity, DiagnosticSnapshot, DiagnosticsSnapshot, EditorSnapshot,
+    OpenTabSnapshot, SelectionSnapshot,
 };
 use creso_extension_api::language::Severity;
+use creso_kit::App;
 use creso_kit::component::input::RopeExt as _;
-use creso_kit::{App, BorrowAppContext as _};
-use creso_ui_agents::agents_snapshot;
 
-use super::CresoMcpService;
 use crate::app_state::AppState;
 use crate::workspace::CresoWorkspace;
-
-/// Returns the revision-cached `Arc` snapshot of all workspace chats, rebuilding only on change.
-pub(super) fn cached_agents_snapshot(cx: &mut App) -> Arc<[AgentSnapshotEntry]> {
-    let Some(revision) = agents_snapshot::revision(cx) else {
-        return Arc::from([]);
-    };
-    if let Some(cached) = cx
-        .try_global::<CresoMcpService>()
-        .and_then(|svc| svc.agents_cache.as_ref())
-        .filter(|(rev, _)| *rev == revision)
-        .map(|(_, entries)| Arc::clone(entries))
-    {
-        return cached;
-    }
-
-    let built = agents_snapshot::snapshot(cx);
-    if cx.has_global::<CresoMcpService>() {
-        cx.update_global::<CresoMcpService, _>(|svc, _| {
-            svc.agents_cache = Some((revision, Arc::clone(&built)));
-        });
-    }
-    built
-}
 
 /// Finds the open [`CresoWorkspace`] entity displaying `raw_cwd` or `canonical_cwd` without any
 /// filesystem I/O on the UI thread.

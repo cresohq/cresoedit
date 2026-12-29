@@ -7,16 +7,22 @@
 
 mod host;
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::context::{Cx, ReadCx};
 use creso_agents::creso_mcp::delegation::{
-    ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets, system_prompt_channel,
+    DelegationRequest, ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets,
+    system_prompt_channel, targets_json,
 };
-use creso_agents::delegation::{DelegationCall, ProbeKey, TargetProblems, target_problems};
+use creso_agents::delegation::{
+    DelegationCall, ProbeKey, TargetProblems, probe_key, target_problems,
+};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_core::agent_delegation::AgentDelegationSettings;
+use futures_util::{StreamExt as _, stream};
+use serde_json::Value;
 use tracing::info;
 
 pub(super) use self::host::RunHost;
@@ -25,6 +31,9 @@ use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
 use crate::model_catalog::ModelCatalog;
+
+/// How many agent CLIs are checked at the same time.
+const PROBES_AT_ONCE: usize = 4;
 
 impl AgentRegistry {
     /// The targets a chat could delegate to right now.
@@ -43,15 +52,97 @@ impl AgentRegistry {
     }
 
     /// Why targets cannot run now, as far as CresoEdit knows without probing.
-    #[must_use]
-    pub fn target_problems(cx: &ReadCx<'_>) -> TargetProblems {
+    fn target_problems(cx: &ReadCx<'_>) -> TargetProblems {
         target_problems(host::knowledge(cx), (cx.now(), cx.time()))
     }
 
-    /// Starts a delegated run for `call`, or acts on an earlier one (see
-    /// [`creso_agents::delegation::start`]).
-    pub fn delegate(call: DelegationCall, cx: &mut Cx<'_>) {
+    /// Carries out a delegation tool the agent of a chat called in `cwd`. Without a `request` it
+    /// lists what the chat may delegate to. `done` gets the result, or what to tell the agent.
+    pub(crate) fn delegate(
+        project: &Path,
+        chat_id: String,
+        cwd: PathBuf,
+        request: Option<DelegationRequest>,
+        cx: &mut Cx<'_>,
+        done: impl FnOnce(Result<Value, String>, &mut Cx<'_>) + 'static,
+    ) {
+        let project = normalize_workspace_path(project);
+        let settings = cx
+            .config()
+            .map_or_else(AgentDelegationSettings::default, |config| {
+                config.agent_delegation.clone()
+            });
+        let (reply, answer) = async_channel::bounded(1);
+        if let Some(request) = request {
+            let call = DelegationCall {
+                project,
+                chat_id,
+                request,
+                settings,
+                reply,
+            };
+            Self::run_delegation(call, cx);
+        } else if settings.is_active() && Self::chat_delegation_enabled(&project, &chat_id, cx) {
+            Self::list_targets(&project, &chat_id, cwd, settings, reply, cx);
+        } else {
+            done(Err(String::from("Delegation is turned off.")), cx);
+            return;
+        }
+        cx.spawn(async move |cx| {
+            let ended = || Err(String::from("Delegation ended without a result."));
+            let result = answer.recv().await.unwrap_or_else(|_| ended());
+            cx.update(|cx| done(result, cx));
+        })
+        .detach();
+    }
+
+    /// Carries out `call` with its own settings.
+    pub fn run_delegation(call: DelegationCall, cx: &mut Cx<'_>) {
         creso_agents::delegation::start(&mut RunHost(cx), call);
+    }
+
+    /// Checks what the chat may delegate to and lists it.
+    fn list_targets(
+        project: &Path,
+        chat_id: &str,
+        cwd: PathBuf,
+        settings: AgentDelegationSettings,
+        reply: async_channel::Sender<Result<Value, String>>,
+        cx: &Cx<'_>,
+    ) {
+        let targets = Self::delegation_targets(&settings, cx);
+        let chat_provider = Self::chat_provider(project, chat_id, cx);
+        let limits = Self::target_problems(cx);
+        let binaries = cx
+            .profiles()
+            .map_or_default(|profiles| profiles.custom_binaries.clone());
+        // Several model choices may share the same CLI and account: each is checked once.
+        let accounts: BTreeMap<_, _> = targets
+            .iter()
+            .map(|target| (probe_key(target), target.clone()))
+            .collect();
+        let background = cx.background_executor();
+        cx.spawn(async move |cx| {
+            let probes = stream::iter(accounts).map(|(key, target)| {
+                let binary = binaries.get(&target.provider).cloned();
+                let cwd = cwd.clone();
+                background
+                    .spawn(async move { (key, target.readiness_problem(binary.as_deref(), &cwd)) })
+            });
+            let problems: BTreeMap<_, _> = probes.buffered(PROBES_AT_ONCE).collect().await;
+            // A fresh result wins; otherwise a known usage limit marks the target not ready.
+            let listing = targets_json(&targets, &settings, chat_provider, |target| {
+                let problem = problems.get(&probe_key(target)).cloned().flatten();
+                problem.or_else(|| limits.limit(target))
+            });
+            if reply.try_send(Ok(listing)).is_err() {
+                tracing::debug!("Nobody waits for the delegation targets any more");
+            }
+            cx.update(|cx| {
+                Self::record_target_readiness(problems.into_iter().collect(), cx);
+            });
+        })
+        .detach();
     }
 
     /// Stops the subagent that block `launch_call_id` of chat session `local_id` shows.
@@ -70,7 +161,7 @@ impl AgentRegistry {
     }
 
     /// Remembers which delegation targets are ready, from a probe of their CLIs.
-    pub fn record_target_readiness(results: Vec<(ProbeKey, Option<String>)>, cx: &mut Cx<'_>) {
+    fn record_target_readiness(results: Vec<(ProbeKey, Option<String>)>, cx: &mut Cx<'_>) {
         creso_agents::delegation::record_readiness(&mut RunHost(cx), results);
     }
 
@@ -97,8 +188,7 @@ impl AgentRegistry {
     }
 
     /// The provider of chat `chat_id` of `project`, when it is open.
-    #[must_use]
-    pub fn chat_provider(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> Option<ProviderId> {
+    fn chat_provider(project: &Path, chat_id: &str, cx: &ReadCx<'_>) -> Option<ProviderId> {
         cx.try_global::<Self>()
             .and_then(|reg| reg.workspaces.get(&normalize_workspace_path(project)))
             .and_then(|runtime| runtime.session_by_chat_id(chat_id))

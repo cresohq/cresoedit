@@ -2,8 +2,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, sync_channel};
 
+use async_channel::Receiver;
 use creso_agents::creso_mcp::delegation::DelegationRequest;
 use creso_agents::delegation::DelegationCall;
 use creso_agents::hub::SessionCommand;
@@ -26,7 +26,7 @@ fn delegate(stage: &Stage, id: u64) -> Result<Answer, Box<dyn std::error::Error>
     stage.edit(id, |chat| chat.delegation.enabled = true)?;
     let chat_id = stage.chat(id, |chat| chat.chat_id.clone())?;
     let target: DelegationTarget = serde_json::from_value(json!({"provider": "codex"}))?;
-    let (reply, answer) = sync_channel(1);
+    let (reply, answer) = async_channel::bounded(1);
     let call = DelegationCall {
         project: stage.project.clone(),
         chat_id,
@@ -38,7 +38,7 @@ fn delegate(stage: &Stage, id: u64) -> Result<Answer, Box<dyn std::error::Error>
         },
         reply,
     };
-    stage.run(|cx| AgentRegistry::delegate(call, cx));
+    stage.run(|cx| AgentRegistry::run_delegation(call, cx));
     stage.settle();
     Ok(answer)
 }

@@ -13,6 +13,7 @@ fn the_english_words_of_the_core_are_those_of_the_editor() {
         ChatError::CliServiceUnavailable,
         ChatError::ProjectNotFound,
         ChatError::ProjectMoving,
+        ChatError::ProjectBusy,
         ChatError::ChatNotOpen,
         ChatError::ChatGone,
         ChatError::ChatClosed,

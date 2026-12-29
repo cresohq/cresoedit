@@ -1539,6 +1539,7 @@ dependencies = [
  "creso-pilot",
  "creso-remote",
  "creso-ssh",
+ "futures-util",
  "jiff",
  "proptest",
  "serde",
@@ -1552,6 +1553,7 @@ name = "creso-chats-client"
 version = "4.6.0"
 dependencies = [
  "creso-agents",
+ "creso-core",
  "creso-extension-api",
  "creso-ssh",
  "serde",

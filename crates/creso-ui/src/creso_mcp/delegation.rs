@@ -1,27 +1,21 @@
-//! Socket workers wait for delegation responses. The UI thread dispatches run operations
-//! and schedules on-demand readiness checks on the background executor.
+//! Socket workers wait for delegation responses. The UI thread passes the calls on to the chat
+//! logic.
 
-use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use creso_agents::creso_mcp::DELEGATE_TIMEOUT_MARGIN_SECS;
-use creso_agents::creso_mcp::delegation::{
-    DelegationRequest, TOOL_LIST_DELEGATION_TARGETS, targets_json,
-};
+use creso_agents::creso_mcp::delegation::{DelegationRequest, TOOL_LIST_DELEGATION_TARGETS};
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
-use creso_agents::delegation::{DelegationCall, probe_key};
-use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
-use creso_core::canonicalize_project_path;
+use creso_chats_client::protocol::{Answer, Command};
+use creso_core::agent_delegation::TIMEOUT_MINUTES_STEPS;
 use creso_kit::App;
-use creso_ui_agents::logic::{self, DelegationTargets};
-use futures_util::{StreamExt as _, stream};
+use creso_ui_agents::chats;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
-use crate::app_state::{AppState, SharedAgentProfiles};
+use crate::app_state::AppState;
 
 /// A delegation tool call waiting for the UI thread.
 pub(super) struct DelegationQuery {
@@ -29,12 +23,6 @@ pub(super) struct DelegationQuery {
     /// None lists available targets without acting on a run.
     request: Option<DelegationRequest>,
     reply: mpsc::SyncSender<Result<Value, String>>,
-}
-
-/// Current delegation settings (defaults when the app state is not set up).
-fn settings(cx: &App) -> AgentDelegationSettings {
-    cx.try_global::<AppState>()
-        .map_or_else(Default::default, |app| app.config.agent_delegation.clone())
 }
 
 /// How long the MCP bridge (and Codex) of a new session waits for one delegated run: the
@@ -50,10 +38,10 @@ fn longest_wait() -> Duration {
     Duration::from_secs(timeout_secs().saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS))
 }
 
-/// Whether chat `chat_id` should get the delegation tools: delegation is on in Settings and
-/// in the chat.
-pub(crate) fn wanted(project: &Path, chat_id: &str, cx: &App) -> bool {
-    settings(cx).is_active() && logic::delegation_enabled(project, chat_id, cx)
+/// Whether delegation is on in Settings.
+pub(crate) fn is_active(cx: &App) -> bool {
+    cx.try_global::<AppState>()
+        .is_some_and(|app| app.config.agent_delegation.is_active())
 }
 
 /// Runs on a socket worker thread.
@@ -120,68 +108,19 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
         request,
         reply,
     } = query;
-    let settings = settings(cx);
-    if let Some(request) = request {
-        logic::delegate(
-            DelegationCall {
-                project: canonicalize_project_path(&caller.project_root),
-                chat_id: caller.chat_id,
-                request,
-                settings,
-                reply,
-            },
-            cx,
-        );
-        return;
-    }
-    if !settings.is_active()
-        || !logic::delegation_enabled(&caller.project_root, &caller.chat_id, cx)
-    {
-        let _ = reply.try_send(Err(String::from("Delegation is turned off.")));
-        return;
-    }
-    let DelegationTargets {
-        targets,
-        chat_provider,
-        problems: limits,
-    } = logic::delegation_targets(&caller.project_root, &caller.chat_id, &settings, cx);
-    let binaries = cx
-        .try_global::<SharedAgentProfiles>()
-        .map_or_default(|profiles| profiles.config.custom_binaries.clone());
-    let background = cx.background_executor().clone();
-    let probe_targets = targets.clone();
-    let probes = cx.background_executor().spawn(async move {
-        // Several model choices may share the same CLI and account. Probe each once, with
-        // bounded concurrency even if all allowed targets use different profiles.
-        let accounts: BTreeMap<_, _> = probe_targets
-            .iter()
-            .map(|target| (probe_key(target), target.clone()))
-            .collect();
-        stream::iter(accounts)
-            .map(|(key, target)| {
-                let binary = binaries.get(&target.provider).cloned();
-                let cwd = caller.cwd.clone();
-                background
-                    .spawn(async move { (key, target.readiness_problem(binary.as_deref(), &cwd)) })
-            })
-            .buffered(4)
-            .collect::<BTreeMap<_, _>>()
-            .await
+    let command = Command::Delegate {
+        project: caller.project_root,
+        chat_id: caller.chat_id,
+        cwd: caller.cwd,
+        request,
+    };
+    chats::ask(command, cx, move |answer, _| {
+        let result = match answer {
+            Ok(Answer::Delegated(result)) => result,
+            Ok(_) => Err(String::from("Delegation ended without a result.")),
+            Err(error) => Err(error.to_string()),
+        };
+        // The agent may be gone meanwhile.
+        let _ = reply.try_send(result);
     });
-    cx.spawn(async move |cx| {
-        let problems = probes.await;
-        // A fresh probe result wins; otherwise a known usage limit marks the target not ready.
-        let listing = targets_json(&targets, &settings, chat_provider, |target| {
-            problems
-                .get(&probe_key(target))
-                .cloned()
-                .flatten()
-                .or_else(|| limits.limit(target))
-        });
-        let _ = reply.try_send(Ok(listing));
-        cx.update(|cx| {
-            logic::record_target_readiness(problems.into_iter().collect(), cx);
-        });
-    })
-    .detach();
 }

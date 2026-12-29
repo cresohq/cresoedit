@@ -17,9 +17,11 @@ use creso_agents::creso_mcp::setup::{
     TOOL_PROPOSE_CHANGES, outcomes_json, parse_changes, proposal_reason,
 };
 use creso_agents::creso_mcp::transport::SOCKET_IO_TIMEOUT;
+use creso_chats_client::copy::ChatsCopy;
 use creso_core::snippets::{load_user_snippets, user_snippets_dir};
 use creso_kit::App;
 use creso_pilot::PilotStore;
+use creso_ui_agents::chats;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
@@ -258,19 +260,17 @@ pub(super) fn answer(query: SetupQuery, cx: &mut App) {
 }
 
 /// How the dialog names chat `chat_id`: `Claude Code · Set up Python`.
-pub(crate) fn chat_label(chat_id: &str, cx: &mut App) -> String {
-    super::snapshots::cached_agents_snapshot(cx)
-        .iter()
-        .find(|entry| entry.chat_id == chat_id)
-        .map_or_else(
-            || String::from("An agent chat"),
-            |entry| {
-                let title = entry.title.trim();
-                if title.is_empty() {
-                    entry.provider.clone()
-                } else {
-                    format!("{} · {title}", entry.provider)
-                }
-            },
-        )
+pub(crate) fn chat_label(chat_id: &str, cx: &App) -> String {
+    let mut projects = chats::copy(cx).into_iter().flat_map(ChatsCopy::projects);
+    let chat = projects.find_map(|(_, project)| project.chat_by_id(chat_id));
+    chat.map_or_else(
+        || String::from("An agent chat"),
+        |chat| {
+            let provider = chat.provider.display_name();
+            match chat.title.trim() {
+                "" => provider.to_owned(),
+                title => format!("{provider} · {title}"),
+            }
+        },
+    )
 }

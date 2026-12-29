@@ -1,4 +1,7 @@
 {
+  "agents": [
+    "agents"
+  ],
   "approval_mode": [
     {
       "approval_mode": {
@@ -28,6 +31,19 @@
           "title": "Commit message"
         },
         "viewer": 1
+      }
+    }
+  ],
+  "begin_move": [
+    {
+      "begin_move": {
+        "folders": [],
+        "projects": [
+          {
+            "from": "/work/example",
+            "to": "/work/renamed"
+          }
+        ]
       }
     }
   ],
@@ -82,6 +98,18 @@
       }
     }
   ],
+  "delegate": [
+    {
+      "delegate": {
+        "chat_id": "claude-1700000000-1",
+        "cwd": "/work/example",
+        "project": "/work/example",
+        "request": {
+          "status": 1
+        }
+      }
+    }
+  ],
   "delete_archived": [
     {
       "delete_archived": {
@@ -106,6 +134,9 @@
       }
     }
   ],
+  "finish_move": [
+    "finish_move"
+  ],
   "install_cli": [
     {
       "install_cli": {
@@ -117,6 +148,14 @@
     {
       "key_stored": {
         "stored": true
+      }
+    }
+  ],
+  "load": [
+    {
+      "load": {
+        "pinned": true,
+        "project": "/work/example"
       }
     }
   ],
@@ -172,6 +211,15 @@
           ]
         ],
         "project": "/work/example"
+      }
+    }
+  ],
+  "pin_projects": [
+    {
+      "pin_projects": {
+        "projects": [
+          "/work/example"
+        ]
       }
     }
   ],
@@ -326,6 +374,15 @@
           "claude-1700000000-1"
         ],
         "project": "/work/example"
+      }
+    }
+  ],
+  "unload": [
+    {
+      "unload": {
+        "projects": [
+          "/work/example"
+        ]
       }
     }
   ],

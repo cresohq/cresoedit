@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use creso_agents::creso_mcp::delegation::DelegationRequest;
+use creso_agents::creso_mcp::model::{AgentSnapshotEntry, AgentStatus};
 use creso_agents::{
     ApprovalMode, AttachedImage, BackgroundTaskState, ContextAttachment, ProviderId,
 };
@@ -12,7 +14,9 @@ use crate::protocol::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
     Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat,
 };
+use crate::store::StoreError;
 use crate::words::ChatError;
+use creso_core::FolderMove;
 
 const CLAUDE: ProviderId = ProviderId::Claude;
 
@@ -59,7 +63,8 @@ fn commands() -> TestResult {
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
-        CodexNetwork ApprovalMode ParkIdle McpChanged);
+        CodexNetwork ApprovalMode ParkIdle McpChanged Agents Delegate PinProjects Unload Load
+        BeginMove FinishMove);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
     let examples = [
         Command::OpenProject {
@@ -71,6 +76,28 @@ fn commands() -> TestResult {
             viewer: 1,
         },
         Command::RetryStore { project: project() },
+        Command::Agents,
+        Command::Delegate {
+            project: project(),
+            chat_id: chat_id(),
+            cwd: project(),
+            request: Some(DelegationRequest::Status(1)),
+        },
+        Command::PinProjects {
+            projects: vec![project()],
+        },
+        Command::Unload {
+            projects: vec![project()],
+        },
+        Command::Load {
+            project: project(),
+            pinned: true,
+        },
+        Command::BeginMove {
+            projects: vec![FolderMove::new(project(), "/work/renamed")],
+            folders: Vec::new(),
+        },
+        Command::FinishMove,
         Command::ReadChats {
             project: project(),
             chats: vec![chat_id()],
@@ -330,7 +357,8 @@ fn chat_actions() -> TestResult {
 #[test]
 fn answers() -> TestResult {
     let kinds = kinds!(Answer:
-        Nothing Chat Titles Count Changed Waits Account SignIn Once TurnEnded TaskEnded Transcripts);
+        Nothing Chat Titles Count Changed Waits Account SignIn Once TurnEnded TaskEnded Transcripts Agents
+        Delegated Unloaded);
     let examples = [
         Answer::Nothing,
         Answer::Chat(chat()),
@@ -361,6 +389,25 @@ fn answers() -> TestResult {
             updated_at_secs: Some(1_700_000_000),
             messages: vec![Arc::new(message())],
         }]),
+        Answer::Agents(vec![AgentSnapshotEntry {
+            chat_id: chat(),
+            title: "Greeting".into(),
+            provider: "Claude Code".into(),
+            model: None,
+            status: AgentStatus::Working,
+            project_root: project(),
+            cwd: project(),
+            branch: None,
+            edited_files: vec!["src/main.rs".into()],
+            updated_at_secs: 1_700_000_000,
+            archived: false,
+            ephemeral: false,
+        }]),
+        Answer::Delegated(Err("Delegation is turned off.".into())),
+        Answer::Unloaded {
+            projects: vec![(project(), true)],
+            error: Some(StoreError::DiskFull),
+        },
     ];
     check("answers.json", &examples, &names(&kinds))
 }

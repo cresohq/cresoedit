@@ -25,7 +25,7 @@ fn parallel() -> DelegationBook {
 #[test]
 fn wait_any_then_timeout_does_not_swallow_future_wakes() {
     let mut book = parallel();
-    let (tx, rx) = mpsc::sync_channel(1);
+    let (tx, rx) = async_channel::bounded(1);
     let wait = book.wait(
         vec![1, 2],
         WaitMode::Any,
@@ -45,7 +45,7 @@ fn wait_any_then_timeout_does_not_swallow_future_wakes() {
             .and_then(Value::as_str),
         Some("running")
     );
-    let (tx, rx) = mpsc::sync_channel(1);
+    let (tx, rx) = async_channel::bounded(1);
     if let Some(wait) = book.wait(
         vec![1, 2],
         WaitMode::All,
@@ -66,7 +66,7 @@ fn wait_any_then_timeout_does_not_swallow_future_wakes() {
 #[test]
 fn all_includes_stopped_results_and_suppresses_wakes() {
     let mut book = parallel();
-    let (tx, rx) = mpsc::sync_channel(1);
+    let (tx, rx) = async_channel::bounded(1);
     book.wait(
         vec![1, 2],
         WaitMode::All,

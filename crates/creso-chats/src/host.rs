@@ -39,13 +39,15 @@ pub trait ReadEditor {
         own.to_vec()
     }
 
-    /// Adds the MCP servers for the chat `chat_id` to `spec`. Without an editor: none.
+    /// Adds the MCP servers for the chat `chat_id` to `spec`, with the delegation tools if the
+    /// chat `delegates`. Without an editor: none.
     fn attach_mcp(
         &self,
         _spec: &mut SessionLaunchSpec,
         _project: &Path,
         _run_cwd: &Path,
         _chat_id: &str,
+        _delegates: bool,
     ) -> SessionMcp {
         SessionMcp::default()
     }
@@ -128,7 +130,8 @@ pub(crate) fn attach(
     chat_id: &str,
     cx: &ReadCx<'_>,
 ) -> SessionMcp {
-    let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id);
+    let delegates = AgentRegistry::chat_delegation_enabled(project, chat_id, cx);
+    let mut mcp = cx.attach_mcp(spec, project, run_cwd, chat_id, delegates);
     if mcp.delegation_tools.attached()
         && let Some(guidance) = AgentRegistry::launch_guidance(spec.provider, cx)
     {

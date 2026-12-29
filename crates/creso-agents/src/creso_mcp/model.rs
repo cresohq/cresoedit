@@ -55,7 +55,7 @@ impl AgentStatus {
 }
 
 /// Snapshot of one chat session published from the workspace registry.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentSnapshotEntry {
     /// Workspace-local chat identifier.
     pub chat_id: String,

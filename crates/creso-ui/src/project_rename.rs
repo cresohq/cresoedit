@@ -12,14 +12,18 @@ use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use async_channel::Receiver;
+use creso_chats_client::copy::ChatsCopy;
+use creso_chats_client::protocol::{Answer, Command};
 use creso_chats_client::store::StoreError;
+use creso_chats_client::words::ChatError;
 use creso_core::FolderMove;
 use creso_history::HistoryStore;
-use creso_kit::{App, AsyncApp, BorrowAppContext as _, Task};
+use creso_kit::{App, AsyncApp, BorrowAppContext as _};
 use creso_projects::ProjectError;
-use creso_ui_agents::logic;
+use creso_ui_agents::chats::{self, Answered};
 use creso_ui_agents::wording::store_error;
 use creso_ui_shared::moving_folder;
 use tracing::warn;
@@ -69,7 +73,8 @@ fn projects_in(folder: &Path, cx: &App) -> Vec<PathBuf> {
             .root_path()
             .map(Path::to_path_buf)
     }));
-    roots.extend(logic::loaded_projects(cx));
+    let loaded = chats::copy(cx).into_iter().flat_map(ChatsCopy::projects);
+    roots.extend(loaded.map(|(project, _)| project.to_path_buf()));
     roots.extend(activity::loaded_projects(cx));
     roots.extend(environments::loaded_projects(cx).cloned());
     roots.retain(|root| root.starts_with(folder));
@@ -79,7 +84,8 @@ fn projects_in(folder: &Path, cx: &App) -> Vec<PathBuf> {
 /// Whether anything would be interrupted by moving `folder` with the projects `roots`.
 fn is_busy(folder: &Path, roots: &[PathBuf], cx: &App) -> bool {
     let project_busy = roots.iter().any(|root| {
-        !logic::can_unload(root, cx)
+        // The chat logic decides when it is asked to let go; this saves suspending the windows.
+        chats::project(root, cx).is_some_and(|project| project.is_busy(SystemTime::now()))
             || !activity::can_unload(root, cx)
             || !environments::can_unload(root, cx)
     });
@@ -101,47 +107,46 @@ fn is_busy(folder: &Path, roots: &[PathBuf], cx: &App) -> bool {
 /// routines have to continue.
 struct LoadedProject {
     root: PathBuf,
-    /// Whether its chats were loaded, and then whether it is pinned for the Remote Companion.
-    agents: Option<bool>,
     routines: bool,
 }
 
 /// What was let go of before the folder is renamed.
 struct Unloaded {
     projects: Vec<LoadedProject>,
-    chats_saved: Vec<Task<Result<(), StoreError>>>,
+    /// Answered with [`Answer::Unloaded`] once the chats are saved.
+    chats: Receiver<Answered>,
     histories: Vec<Arc<HistoryStore>>,
 }
 
 /// Forgets everything loaded for the projects `roots`.
 fn unload(roots: &[PathBuf], cx: &mut App) -> Unloaded {
+    let projects = roots.to_vec();
     let mut unloaded = Unloaded {
         projects: Vec::new(),
-        chats_saved: Vec::new(),
+        chats: chats::answer(Command::Unload { projects }, cx),
         histories: Vec::new(),
     };
     for root in roots {
         unloaded.projects.push(LoadedProject {
             root: root.clone(),
-            agents: logic::loaded_pin(root, cx),
             routines: activity::has_routines(root, cx),
         });
         activity::unload(root, cx);
         environments::forget(root, cx);
         unloaded.histories.extend(LocalHistory::forget(root, cx));
-        unloaded.chats_saved.push(logic::unload(root, cx));
     }
     unloaded
 }
 
-/// Ends the rename: the folder is at `folder` for good, so everything may use it again.
-fn resume(folder: &Path, projects: Vec<LoadedProject>, cx: &mut App) {
+/// Ends the rename: the folder is at `folder` for good, so everything may use it again. `chats` are
+/// the projects whose chats were loaded, and whether they are pinned for the Remote Companion.
+fn resume(folder: &Path, projects: Vec<LoadedProject>, chats: Vec<(PathBuf, bool)>, cx: &mut App) {
     moving_folder::end(cx);
     resume_windows(folder, cx);
+    for (project, pinned) in chats {
+        chats::tell(Command::Load { project, pinned }, cx);
+    }
     for project in projects {
-        if let Some(pinned) = project.agents {
-            logic::reload(project.root.clone(), pinned, cx);
-        }
         if project.routines {
             activity::reload_routines(&project.root, cx);
         }
@@ -195,30 +200,59 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
         Ok((roots, unloaded))
     })?;
 
+    let Unloaded {
+        projects: loaded,
+        chats,
+        histories,
+    } = unloaded;
+    let (chats, not_saved) = match chats.recv().await {
+        Ok(Ok(Answer::Unloaded { projects, error })) => (projects, error),
+        // The logic let go of nothing.
+        answer => {
+            cx.update(|cx| resume(&from, loaded, Vec::new(), cx));
+            let refused = answer.ok().and_then(Result::err);
+            return Err(refused.unwrap_or(ChatError::RegistryUnavailable).text());
+        }
+    };
     let projects = moved_projects(&FolderMove::new(&from, from.with_file_name(&name)), &roots);
-    match rename_folder(
-        &from,
-        name,
-        unloaded.chats_saved,
-        unloaded.histories,
-        projects,
-        cx,
-    )
-    .await
-    {
-        Ok(to) => Ok(finish(&FolderMove::new(from, to), &roots, unloaded.projects, cx).await),
+    let renamed = match not_saved {
+        Some(error) => Err(could_not_save(&error)),
+        None => rename_folder(&from, name, histories, projects, cx).await,
+    };
+    match renamed {
+        Ok(to) => Ok(finish(&FolderMove::new(from, to), &roots, loaded, chats, cx).await),
         Err(error) => {
             // Forgets the move, as the folder kept its name.
-            if let Err(err) = cx.update(|cx| logic::finish_folder_move(cx)).await {
-                warn!(%err, "A rename that did not happen is still noted");
-            }
-            cx.update(|cx| resume(&from, unloaded.projects, cx));
+            finish_chats(cx).await;
+            cx.update(|cx| resume(&from, loaded, chats, cx));
             Err(error)
         }
     }
 }
 
-/// Renames the folder once its chats are saved and its history is written.
+fn could_not_save(error: &StoreError) -> String {
+    let err = store_error(error);
+    tr!("app.project_rename.could_not_save_the_chats", err)
+}
+
+/// Takes the chats along if their folder was renamed. Returns whether that worked.
+#[expect(
+    clippy::future_not_send,
+    reason = "awaited on the main thread by GPUI tasks that hold the non-Send AsyncApp"
+)]
+async fn finish_chats(cx: &AsyncApp) -> bool {
+    let finished = cx.update(|cx| chats::answer(Command::FinishMove, cx));
+    match finished.recv().await {
+        Ok(Ok(_)) => true,
+        Ok(Err(error)) => {
+            warn!(%error, "The chats of a renamed project stayed behind");
+            false
+        }
+        Err(_) => false,
+    }
+}
+
+/// Renames the folder once its history is written. Its chats are saved.
 #[expect(
     clippy::future_not_send,
     reason = "awaited on the main thread by GPUI tasks that hold the non-Send AsyncApp"
@@ -226,22 +260,20 @@ async fn rename(from: PathBuf, name: String, cx: &AsyncApp) -> Result<Renamed, S
 async fn rename_folder(
     folder: &Path,
     name: String,
-    chats_saved: Vec<Task<Result<(), StoreError>>>,
     histories: Vec<Arc<HistoryStore>>,
     projects: Vec<FolderMove>,
     cx: &AsyncApp,
 ) -> Result<PathBuf, String> {
-    let not_saved = |err: &StoreError| {
-        let err = store_error(err);
-        tr!("app.project_rename.could_not_save_the_chats", err)
-    };
-    for saved in chats_saved {
-        saved.await.map_err(|err| not_saved(&err))?;
-    }
     let folders = data::pilot_folders(&projects, &data::DataDirs::default());
-    cx.update(|cx| logic::begin_folder_move(projects, folders, cx))
-        .await
-        .map_err(|err| not_saved(&err))?;
+    let begun = cx.update(|cx| chats::answer(Command::BeginMove { projects, folders }, cx));
+    match begun.recv().await {
+        Ok(Ok(_)) => {}
+        Ok(Err(ChatError::NotSaved(error))) => return Err(could_not_save(&error)),
+        answer => {
+            let refused = answer.ok().and_then(Result::err);
+            return Err(refused.unwrap_or(ChatError::RegistryUnavailable).text());
+        }
+    }
     let executor = cx.background_executor().clone();
     for _ in 0..MAX_POLLS {
         if histories.iter().all(|store| Arc::strong_count(store) == 1) {
@@ -292,6 +324,7 @@ async fn finish(
     moved: &FolderMove,
     roots: &[PathBuf],
     mut loaded: Vec<LoadedProject>,
+    mut chats: Vec<(PathBuf, bool)>,
     cx: &AsyncApp,
 ) -> Renamed {
     let projects = moved_projects(moved, roots);
@@ -303,13 +336,11 @@ async fn finish(
             async move { data::move_project_data(&folder, &projects, &data::DataDirs::default()) },
         )
         .await;
-    let chats_moved = cx.update(|cx| logic::finish_folder_move(cx)).await.is_ok();
+    let chats_moved = finish_chats(cx).await;
 
     let (settings_moved, backups) = cx.update(|cx| {
         // A view that was drawn meanwhile may have loaded the old path again.
-        for task in unload(roots, cx).chats_saved {
-            task.detach();
-        }
+        drop(unload(roots, cx));
         for window in open_windows(cx) {
             window.update(cx, |ws, window, cx| {
                 folder_move::follow_folder_move(ws, moved, window, cx);
@@ -321,7 +352,10 @@ async fn finish(
         for project in &mut loaded {
             moved.apply(&mut project.root);
         }
-        resume(moved.to(), loaded, cx);
+        for (project, _) in &mut chats {
+            moved.apply(project);
+        }
+        resume(moved.to(), loaded, chats, cx);
         (settings_moved, backups)
     });
     // Closed without an answer when there are no backups.

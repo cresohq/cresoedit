@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::SyncSender;
 use std::time::Duration;
 
 use creso_core::agent_delegation::AgentDelegationSettings;
@@ -37,7 +36,7 @@ pub struct DelegationCall {
     /// Current delegation settings.
     pub settings: AgentDelegationSettings,
     /// Receives the result once the run ends.
-    pub reply: SyncSender<Result<Value, String>>,
+    pub reply: async_channel::Sender<Result<Value, String>>,
 }
 
 /// What a new run needs from the delegating chat.

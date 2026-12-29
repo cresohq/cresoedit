@@ -34,6 +34,7 @@ fn error_text(error: &ChatError) -> String {
         ChatError::ProjectMoving => {
             String::from(tr!("agents.shared.project_folder_is_being_renamed"))
         }
+        ChatError::ProjectBusy => String::from(tr!("app.project_rename.project_is_busy")),
         ChatError::ChatNotOpen => String::from(tr!("agents.shared.this_chat_is_no_longer_open")),
         ChatError::ChatGone => String::from(tr!("agents.provider_switch.chat_is_no_longer_open")),
         ChatError::ChatClosed => String::from(tr!("agents.archive.the_chat_was_closed")),

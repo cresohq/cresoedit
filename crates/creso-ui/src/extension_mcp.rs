@@ -66,11 +66,12 @@ pub(crate) fn attach(
     project: &Path,
     run_cwd: &Path,
     chat_id: &str,
+    delegates: bool,
     cx: &App,
 ) -> SessionMcp {
     let attached = project_attached(project, cx);
     spec.mcp_servers = attached.iter().map(|item| item.server.clone()).collect();
-    let access = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, cx);
+    let access = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, delegates, cx);
     // The fingerprint follows the read-only tools only: a chat's own delegation switch is no
     // server change to report.
     let builtin = access.inspect;
@@ -83,7 +84,7 @@ pub(crate) fn attach(
             .collect(),
         fingerprint: fingerprint_with_builtin(&attached, builtin),
         builtin_attached: !access.is_empty(),
-        delegate_wanted: crate::creso_mcp::delegation_wanted(project, chat_id, cx),
+        delegate_wanted: delegates && crate::creso_mcp::delegation_active(cx),
         delegation_tools: if access.delegate {
             DelegationTools::Attached
         } else {

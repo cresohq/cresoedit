@@ -6,10 +6,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use creso_agents::creso_mcp::delegation::DelegationRequest;
+use creso_agents::creso_mcp::model::AgentSnapshotEntry;
 use creso_agents::{ApprovalMode, AttachedImage, ChatMessage, ContextAttachment, ProviderId};
+use creso_core::FolderMove;
 use serde::{Deserialize, Serialize};
 
 use crate::ephemeral::{EphemeralRequest, EphemeralResult};
+use crate::store::StoreError;
 use crate::words::ChatError;
 
 /// Something a client wants done.
@@ -176,6 +180,42 @@ pub enum Command {
         project: PathBuf,
         mode: ApprovalMode,
     },
+    /// What agents may know about all chats. Answer: [`Answer::Agents`].
+    Agents,
+    /// A delegation tool an agent called: act on a run, or (`None`) list what it may delegate to.
+    /// Answered when the agent gets the result, with [`Answer::Delegated`].
+    Delegate {
+        project: PathBuf,
+        chat_id: String,
+        /// Where the agent works.
+        cwd: PathBuf,
+        request: Option<DelegationRequest>,
+    },
+    /// Keep exactly these projects loaded for the Remote Companion.
+    PinProjects {
+        projects: Vec<PathBuf>,
+    },
+    /// Stop the idle agents of these projects and forget them, because their folders get other
+    /// names. Answered once their chats are saved, with [`Answer::Unloaded`]. Refused while an
+    /// agent works in one of them; then none is forgotten.
+    Unload {
+        projects: Vec<PathBuf>,
+    },
+    /// Load a project again after [`Self::Unload`], also when no window shows it.
+    Load {
+        project: PathBuf,
+        /// It stays loaded for the Remote Companion.
+        pinned: bool,
+    },
+    /// The folders of the unloaded `projects` are about to get other names, and maybe `folders`,
+    /// in which their chats may run. Nothing may be renamed when this is refused.
+    BeginMove {
+        projects: Vec<FolderMove>,
+        folders: Vec<FolderMove>,
+    },
+    /// Take the chats along to the folders that have other names since [`Self::BeginMove`]. Also
+    /// when none has.
+    FinishMove,
     /// Close the CLIs of chats that do nothing, except the one of `except` (project and chat).
     ParkIdle {
         except: Option<(PathBuf, String)>,
@@ -492,6 +532,15 @@ pub enum Answer {
     TurnEnded(TurnEnd),
     TaskEnded(creso_agents::BackgroundTaskState),
     Transcripts(Vec<Transcript>),
+    Agents(Vec<AgentSnapshotEntry>),
+    /// The result of a delegation tool, or what to tell the agent instead.
+    Delegated(Result<serde_json::Value, String>),
+    /// The projects that were loaded, and whether each was pinned for the Remote Companion.
+    Unloaded {
+        projects: Vec<(PathBuf, bool)>,
+        /// Why not all of their chats are saved.
+        error: Option<StoreError>,
+    },
 }
 
 /// What was written in a chat.

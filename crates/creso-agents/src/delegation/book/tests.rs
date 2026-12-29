@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::{DelegationBook, RunEntry, child_result, outcome};
@@ -131,7 +131,7 @@ fn child_result_reads_answer_and_changed_files() {
 
 #[test]
 fn replies_reach_the_waiting_call() {
-    let (tx, rx) = mpsc::sync_channel(1);
+    let (tx, rx) = async_channel::bounded(1);
     let mut run = entry(1, 2, "chat", "call");
     run.reply = Some(tx);
     let result = outcome(

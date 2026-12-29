@@ -4,12 +4,13 @@ use std::path::Path;
 
 use creso_agents::{AccountLogin, LocalSessionId};
 use creso_chats_client::protocol::{Answer, Command, StartChat, Transcript};
+use creso_chats_client::store::StoreError;
 use creso_pilot::{LimitKey, PilotThinking};
 
 use super::{Asker, ClientId, actions, client, late, schedule};
 use crate::agent_panel::account_menu::StoredApiKeyStatus;
 use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, normalize_workspace_path};
-use crate::context::Cx;
+use crate::context::{Cx, Task};
 use crate::model_catalog::ModelCatalog;
 use crate::reset_credits::ResetCreditStore;
 use crate::words::ChatError;
@@ -174,9 +175,78 @@ fn start(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             AgentRegistry::set_pilot_limit_waits(&project, waits.collect(), cx);
         }
         Command::CancelLimitWaits => AgentRegistry::cancel_all_usage_limit_continues(cx),
+        command => return start_for_projects(asker, command, cx),
+    }
+    done()
+}
+
+/// Commands about whole projects, and what agents ask besides their work.
+fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
+    match command {
+        Command::Agents => {
+            return Some(Ok(Answer::Agents(AgentRegistry::agents_snapshot(cx))));
+        }
+        Command::Delegate {
+            project,
+            chat_id,
+            cwd,
+            request,
+        } => {
+            AgentRegistry::delegate(&project, chat_id, cwd, request, cx, move |result, cx| {
+                asker.answer(Ok(Answer::Delegated(result)), cx);
+            });
+            return None;
+        }
+        Command::PinProjects { projects } => AgentRegistry::set_pinned_projects(&projects, cx),
+        Command::Unload { projects } => {
+            if !projects
+                .iter()
+                .all(|project| AgentRegistry::can_unload(project, cx))
+            {
+                return Some(Err(ChatError::ProjectBusy));
+            }
+            let pins = projects
+                .iter()
+                .filter_map(|project| {
+                    Some((project.clone(), AgentRegistry::loaded_pin(project, cx)?))
+                })
+                .collect();
+            let saved: Vec<_> = projects
+                .iter()
+                .map(|project| AgentRegistry::unload_workspace(project, cx))
+                .collect();
+            cx.spawn(async move |cx| {
+                let mut error = None;
+                for saved in saved {
+                    error = saved.await.err().or(error);
+                }
+                let projects = pins;
+                cx.update(|cx| asker.answer(Ok(Answer::Unloaded { projects, error }), cx));
+            })
+            .detach();
+            return None;
+        }
+        Command::Load { project, pinned } => AgentRegistry::reload_workspace(project, pinned, cx),
+        Command::BeginMove { projects, folders } => {
+            let begun = AgentRegistry::begin_folder_move(projects, folders, cx);
+            answer_once_saved(asker, begun, cx);
+            return None;
+        }
+        Command::FinishMove => {
+            answer_once_saved(asker, AgentRegistry::finish_folder_move(cx), cx);
+            return None;
+        }
         command => return start_for_accounts(asker, command, cx),
     }
     done()
+}
+
+fn answer_once_saved(asker: Asker, saved: Task<Result<(), StoreError>>, cx: &Cx<'_>) {
+    cx.spawn(async move |cx| {
+        let result = saved.await.map_err(ChatError::NotSaved);
+        cx.update(|cx| asker.answer(result.map(|()| Answer::Nothing), cx));
+    })
+    .detach();
 }
 
 /// Commands about CLIs, accounts, and settings that no single project owns.
