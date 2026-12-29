@@ -25,6 +25,7 @@ Library crates (no UI):
 - `creso-pilot`: Creso Pilot logic (queue, provider fallback, state machine, prompt).
 - `creso-terminal`: PTY session and VT100 emulation.
 - `creso-agents`: agent hub, protocols (ACP/Codex), chat store, profiles, CLI manager, delegated runs.
+- `creso-chats`: the logic that runs agents and chats: registry, turns, queue, permissions and plans, limits, archive, saving. Commands go in, changes come out through `Host` (`src/context.rs`), which also provides the state, the clock, and tasks. What only an editor has (open files, dialogs, extensions, history, Pilot) is in `src/host.rs`, where every call says what happens without an editor. Errors and notices are codes in `src/words.rs`; `creso-ui-agents/src/wording.rs` turns them into text, and no logic compares text. Views read the state in place and change it only through named functions of `AgentRegistry`, never with `with_session_mut`. The scenarios in `src/scenarios/` play an agent against a clock of their own and run twice: here and, on GPUI, in `creso-ui-agents`.
 - `creso-i18n`: every interface text (`locales/<language>/<area>.toml`); used by the UI crates only.
 - `creso-extensions`: native extensions and catalog. `creso-extension-api`: the extension SDK, published on crates.io with its own version under `MIT OR Apache-2.0` (every other crate stays `publish = false` and GPL).
 - `creso-workbook`: Excel workbooks for the Tables extension.
@@ -38,6 +39,7 @@ Library crates (no UI):
 
 UI and programs:
 - `creso-ui`: GPU UI on `creso-kit`, window and workspace. `creso-ui-*`: shared UI helpers, agents, chat panel, extensions, Git, Pilot, terminal.
+- `creso-ui-agents`: connects `creso-chats` to the editor: implements its host on GPUI (`src/editor.rs`) and words its codes.
 - `creso-ui-chat`: the chat panel. Its logic is written on `Chat`, which is any workspace that implements `ChatHost` (`src/host.rs`): what the chat needs from the window becomes a method there, never the workspace itself. `creso-ui/src/chat_host.rs` implements it, and the rest of `creso-ui` reaches the chat through `chat()` and `with_chat()`.
 - `creso-cli`: agent chat in the terminal (binary `cresocli`); never depends on `creso-kit*` or `creso-ui*`.
 - `creso-app`: thin binary entrypoint (`cresoedit`).
