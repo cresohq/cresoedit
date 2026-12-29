@@ -4,6 +4,7 @@
 mod host_theme;
 mod lifecycle;
 
+use creso_ui_agents::chats;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -163,7 +164,7 @@ impl RemoteService {
         }
 
         // Paired clients list the installed providers.
-        crate::agent_registry::SharedCliState::ensure_detected(&mut cx.chats());
+        chats::detect_clis(false, cx);
         let generation = Self::begin_transition(cx);
         let server_cfg = RemoteServerConfig {
             bind_addr: normalized.bind_mode.bind_addr().to_owned(),

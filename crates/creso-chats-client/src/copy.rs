@@ -10,18 +10,21 @@ mod predict;
 mod project;
 mod requests;
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use creso_agents::ProviderId;
+use creso_agents::thinking::{ThinkingChoice, thinking_choices};
+use creso_agents::{AgentProfilesConfig, ConfigOption, ProviderId};
 
 pub use apply::{Applied, News, Touched};
 pub use chat::{ChatCopy, ChatKey};
 pub use project::ProjectCopy;
 
+use crate::chat::ChatInfo;
 use crate::clis::Clis;
-use crate::models::ModelFetch;
+use crate::models::{self, ModelFetch, ModelMenu};
 use crate::protocol::{CreditsInfo, ToLogic};
 use requests::Requests;
 
@@ -29,23 +32,63 @@ use requests::Requests;
 #[derive(Debug, Default)]
 pub struct ChatsCopy {
     projects: BTreeMap<PathBuf, ProjectCopy>,
-    clis: Arc<Clis>,
-    models: BTreeMap<ProviderId, ModelFetch>,
-    key_stored: Option<bool>,
-    credits: BTreeMap<String, CreditsInfo>,
+    accounts: Arc<Accounts>,
     /// The number of the last batch.
     received: u64,
     /// A batch is missing: everything until the next first state is ignored.
     lost: bool,
     last_key: u64,
-    requests: Requests,
+    /// Apart from the rest, because asking for something changes nothing that is shown.
+    requests: RefCell<Requests>,
+}
+
+/// What a client knows besides the chats. It is shared, so a program can keep it where views that
+/// draw no chat read it.
+#[derive(Debug, Clone, Default)]
+pub struct Accounts {
+    clis: Arc<Clis>,
+    models: BTreeMap<ProviderId, ModelFetch>,
+    key_stored: Option<bool>,
+    credits: BTreeMap<String, CreditsInfo>,
+}
+
+impl Accounts {
+    /// The agent CLIs of the computer.
+    #[must_use]
+    pub fn clis(&self) -> &Clis {
+        &self.clis
+    }
+
+    /// What is known about the models of a provider.
+    #[must_use]
+    pub fn models(&self, provider: ProviderId) -> Option<&ModelFetch> {
+        self.models.get(&provider)
+    }
+
+    /// `true` while the models of `provider` are being read.
+    #[must_use]
+    pub fn models_loading(&self, provider: ProviderId) -> bool {
+        matches!(self.models(provider), Some(ModelFetch::Loading))
+    }
+
+    /// Whether an API key is stored, or `None` while that was not read.
+    #[must_use]
+    pub const fn key_stored(&self) -> Option<bool> {
+        self.key_stored
+    }
+
+    /// What is known about the reset credits of an account.
+    #[must_use]
+    pub fn credits(&self, profile_id: &str) -> Option<&CreditsInfo> {
+        self.credits.get(profile_id)
+    }
 }
 
 impl ChatsCopy {
     /// What has to go to the logic, in order.
     #[must_use]
-    pub fn take_outgoing(&mut self) -> Vec<ToLogic> {
-        self.requests.take_outgoing()
+    pub fn take_outgoing(&self) -> Vec<ToLogic> {
+        self.requests.borrow_mut().take_outgoing()
     }
 
     /// The project at `path`, if its chats are known.
@@ -68,28 +111,49 @@ impl ChatsCopy {
             .find_map(|(path, project)| Some((path, project.chat(key)?)))
     }
 
-    /// The agent CLIs of the computer.
+    /// What is known besides the chats.
     #[must_use]
-    pub fn clis(&self) -> &Clis {
-        &self.clis
+    pub const fn accounts(&self) -> &Arc<Accounts> {
+        &self.accounts
     }
 
-    /// What is known about the models of a provider.
-    #[must_use]
-    pub fn models(&self, provider: ProviderId) -> Option<&ModelFetch> {
-        self.models.get(&provider)
+    /// All chats of all projects, for what a provider reported in them.
+    fn chats(&self) -> impl Iterator<Item = &ChatInfo> {
+        self.projects
+            .values()
+            .flat_map(|project| project.chats.iter().map(|chat| &**chat))
     }
 
-    /// Whether an API key is stored, or `None` while that was not read.
+    /// The models of `provider`: those that were read plus those its chats reported.
     #[must_use]
-    pub const fn key_stored(&self) -> Option<bool> {
-        self.key_stored
+    pub fn model_menu(
+        &self,
+        provider: ProviderId,
+        profiles: Option<&AgentProfilesConfig>,
+    ) -> ModelMenu {
+        models::model_menu(
+            provider,
+            self.accounts.models(provider),
+            self.chats(),
+            profiles,
+        )
     }
 
-    /// What is known about the reset credits of an account.
+    /// Thought options `provider` reported for `model` (`None` = default model).
     #[must_use]
-    pub fn credits(&self, profile_id: &str) -> Option<&CreditsInfo> {
-        self.credits.get(profile_id)
+    pub fn thought_options(&self, provider: ProviderId, model: Option<&str>) -> Vec<ConfigOption> {
+        models::thought_options(
+            provider,
+            model,
+            self.accounts.models(provider),
+            self.chats(),
+        )
+    }
+
+    /// Thinking levels for a menu of `provider` with `model`.
+    #[must_use]
+    pub fn thinking_menu(&self, provider: ProviderId, model: Option<&str>) -> Vec<ThinkingChoice> {
+        thinking_choices(&self.thought_options(provider, model))
     }
 
     const fn new_key(&mut self) -> ChatKey {

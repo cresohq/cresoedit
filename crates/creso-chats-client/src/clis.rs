@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId};
+use creso_agents::{AgentProfilesConfig, CliStatus, ProviderId, resolve_binary};
 use serde::{Deserialize, Serialize};
 
 use crate::words::ChatText;
@@ -50,6 +50,16 @@ impl Clis {
         self.cli_statuses
             .get(&provider)
             .is_some_and(CliStatus::is_installed)
+    }
+
+    /// The binary of `provider`'s CLI: the one that was found, or else one on the `PATH`.
+    #[must_use]
+    pub fn binary(&self, provider: ProviderId, profiles: &AgentProfilesConfig) -> Option<PathBuf> {
+        let known = self.cli_statuses.get(&provider);
+        known.and_then(|cli| cli.binary_path.clone()).or_else(|| {
+            let custom = profiles.custom_binaries.get(&provider);
+            resolve_binary(provider, custom.map(PathBuf::as_path))
+        })
     }
 
     /// Returns whether at least one enabled provider CLI is installed.

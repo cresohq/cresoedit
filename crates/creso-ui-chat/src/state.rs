@@ -1,6 +1,5 @@
-pub(crate) use creso_chats::agent_panel::state::{
-    ARCHIVE_PREVIEW_ID, AgentSessionState, CliTaskProgress,
-};
+pub(crate) use creso_chats::agent_panel::state::{ARCHIVE_PREVIEW_ID, AgentSessionState};
+pub(crate) use creso_chats_client::clis::CliTaskProgress;
 
 /// Why a dictation is cancelled. The message field keeps its text either way.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

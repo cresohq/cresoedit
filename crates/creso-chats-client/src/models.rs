@@ -1,7 +1,10 @@
 //! Models of the providers, for the pickers.
 
-use creso_agents::{ConfigOption, ModelInfo, ProbedModels};
+use creso_agents::thinking::{keep_model_efforts, model_thought_options};
+use creso_agents::{AgentProfilesConfig, ConfigOption, ModelInfo, ProbedModels, ProviderId};
 use serde::{Deserialize, Serialize};
+
+use crate::chat::ChatInfo;
 
 /// Fetch state of one provider's model list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +68,71 @@ pub fn model_choices<'a>(
         }
     }
     out
+}
+
+/// The models of `provider`: those that were read plus those its `chats` reported.
+#[must_use]
+pub fn model_menu<'a>(
+    provider: ProviderId,
+    fetched: Option<&'a ModelFetch>,
+    chats: impl Iterator<Item = &'a ChatInfo>,
+    profiles: Option<&AgentProfilesConfig>,
+) -> ModelMenu {
+    let (models, loading, error): (&[ModelInfo], bool, Option<String>) = match fetched {
+        Some(ModelFetch::Ready(probed)) => (&probed.models, false, None),
+        Some(ModelFetch::Loading) => (&[], true, None),
+        Some(ModelFetch::Failed(err)) => (&[], false, Some(err.clone())),
+        None => (&[], false, None),
+    };
+    let chats = chats
+        .filter(|chat| chat.provider == provider)
+        .filter(|chat| profiles.is_none_or(|p| !p.is_server_profile(chat.profile_id.as_deref())))
+        .map(|chat| (chat.config_options.as_slice(), &chat.models[..]));
+    ModelMenu {
+        choices: model_choices(std::iter::once((&[][..], models)).chain(chats)),
+        loading,
+        error,
+    }
+}
+
+/// Thought options `provider` reported for `model` (`None` = default model): from the list that
+/// was read and its `chats`. Empty while nothing is known.
+#[must_use]
+pub fn thought_options<'a>(
+    provider: ProviderId,
+    model: Option<&str>,
+    fetched: Option<&'a ModelFetch>,
+    chats: impl Iterator<Item = &'a ChatInfo>,
+) -> Vec<ConfigOption> {
+    let probed = match fetched {
+        Some(ModelFetch::Ready(probed)) => Some(probed),
+        Some(ModelFetch::Loading | ModelFetch::Failed(_)) | None => None,
+    };
+    let default_model = probed
+        .and_then(|probed| probed.models.iter().find(|model| model.is_default))
+        .map(|model| model.id.as_str());
+    // Levels of chats on other models do not count for the default one.
+    let model = model.or(default_model);
+    let probe_source = probed.map(|probed| (default_model, probed.thought_options.as_slice()));
+    let chats = chats.filter(|chat| chat.provider == provider).map(|chat| {
+        (
+            chat.selected_model.as_deref(),
+            chat.config_options.as_slice(),
+        )
+    });
+    let mut options: Vec<ConfigOption> =
+        model_thought_options(probe_source.into_iter().chain(chats), model)
+            .into_iter()
+            .cloned()
+            .collect();
+    let chosen = probed.and_then(|probed| {
+        let mut models = probed.models.iter();
+        models.find(|info| Some(info.id.as_str()) == model)
+    });
+    if let Some(chosen) = chosen {
+        keep_model_efforts(&mut options, &chosen.efforts);
+    }
+    options
 }
 
 #[cfg(test)]

@@ -11,13 +11,12 @@ use creso_kit::{
     Context, Div, InteractiveElement, ParentElement, ScrollHandle, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use crate::actions::{KeyStyle, shortcut_text};
-use crate::agent_registry::SharedCliState;
 use crate::modals::ActiveModal;
 use crate::workspace::CresoWorkspace;
-use creso_chats::agent_panel::state::CliTaskProgress;
+use creso_chats_client::clis::CliTaskProgress;
 use creso_ui_chat::provider_icon;
 
 /// Shortcut rows shown in the compact "Useful shortcuts" block (`keys`, `description`).
@@ -107,7 +106,7 @@ pub(crate) fn agent_status_label(status: &AgentRowStatus) -> String {
 /// Starts background CLI detection for all providers only when the Agents step opens (#309).
 /// On a first run, only the default agent starts selected (once); a re-run keeps the current choice.
 pub(super) fn enter_step(ws: &mut CresoWorkspace, cx: &mut Context<'_, CresoWorkspace>) {
-    SharedCliState::ensure_all_detected(&mut cx.chats());
+    chats::detect_clis(true, cx);
     let Some(ActiveModal::Onboarding(state)) = &mut ws.modal.active else {
         return;
     };
@@ -129,7 +128,7 @@ pub(super) fn render_step(
 ) -> Div {
     let theme = cx.theme();
     let profiles = &ws.chat().agent_state(cx).profiles;
-    let cli = cx.chat_state::<SharedCliState>();
+    let cli = chats::clis(cx);
 
     let mut list = div()
         .id("onboarding-agents-list")
@@ -487,7 +486,7 @@ mod tests {
 
     use super::{AgentRowStatus, ONBOARDING_SHORTCUTS, agent_row_status, agent_status_label};
     use crate::actions::SHORTCUT_SPECS;
-    use creso_chats::agent_panel::state::CliTaskProgress;
+    use creso_chats_client::clis::CliTaskProgress;
 
     #[test]
     fn shortcut_list_covers_core_actions() {

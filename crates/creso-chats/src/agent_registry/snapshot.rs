@@ -5,14 +5,14 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use creso_agents::claude_mode::with_permission_option;
 use creso_agents::{
     ALL_PROVIDERS, AgentProfilesConfig, AgentRunState, ApprovalMode, ArchivedChat, BackgroundWork,
-    CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore, resolve_binary,
+    CliStatus, PendingUsageLimitContinue, ProviderId, WorkspaceChatStore,
 };
 use creso_core::clock::unix_seconds;
 use creso_remote::{
@@ -425,20 +425,6 @@ fn hash_tail_bytes(bytes: &[u8], hasher: &mut DefaultHasher) {
     const TAIL_BYTES: usize = 64;
     let start = bytes.len().saturating_sub(TAIL_BYTES);
     bytes.get(start..).unwrap_or(bytes).hash(hasher);
-}
-
-/// Resolves a provider CLI binary path using cached CLI detection statuses with PATH fallback.
-#[must_use]
-pub fn resolve_provider_binary_from_cache(
-    provider: ProviderId,
-    profiles: &AgentProfilesConfig,
-    cli_statuses: &BTreeMap<ProviderId, CliStatus>,
-) -> Option<PathBuf> {
-    let custom = profiles.custom_binaries.get(&provider).cloned();
-    cli_statuses
-        .get(&provider)
-        .and_then(|s| s.binary_path.clone())
-        .or_else(|| resolve_binary(provider, custom.as_deref()))
 }
 
 fn remote_provider_options(

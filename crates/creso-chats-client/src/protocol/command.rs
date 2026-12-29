@@ -131,10 +131,10 @@ pub enum Command {
         provider: ProviderId,
         profile_id: Option<String>,
     },
-    /// The code the sign-in asked for.
+    /// The code the sign-in asked for, or `None` to give up the sign-in.
     SignInCode {
         provider: ProviderId,
-        code: SignInCode,
+        code: Option<SignInCode>,
     },
     /// Read a provider's models unless they are known. Answered when they are, or cannot be read.
     LoadModels {

@@ -240,6 +240,12 @@
         "code": "example",
         "provider": "claude"
       }
+    },
+    {
+      "sign_in_code": {
+        "code": null,
+        "provider": "claude"
+      }
     }
   ],
   "start": [

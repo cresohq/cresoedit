@@ -22,7 +22,6 @@ use creso_agents::{
 
 use super::AgentRegistry;
 use super::cli_detection::{CliDetection, DetectionScope, wanted_providers};
-use super::snapshot::resolve_provider_binary_from_cache;
 use creso_chats_client::clis::Clis;
 
 /// Periodic background CLI re-probe interval so long-running sessions notice updates.
@@ -151,13 +150,9 @@ impl SharedCliState {
         profiles: &AgentProfilesConfig,
         cx: &ReadCx<'_>,
     ) -> Option<PathBuf> {
-        let statuses = cx.try_global::<Self>().map(|state| &state.cli_statuses);
-        statuses.map_or_else(
-            || {
-                let empty = BTreeMap::new();
-                resolve_provider_binary_from_cache(provider, profiles, &empty)
-            },
-            |map| resolve_provider_binary_from_cache(provider, profiles, map),
+        cx.try_global::<Self>().map_or_else(
+            || Clis::default().binary(provider, profiles),
+            |state| state.clis.binary(provider, profiles),
         )
     }
 

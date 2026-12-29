@@ -6,10 +6,9 @@
 //! read off the UI thread.
 
 use crate::context::{Cx, ReadCx};
-use creso_agents::AgentProfilesConfig;
-pub use creso_chats_client::account_menu::{ApiKeyMenu, offers_api_key, profile_chip_label};
-
-use super::AgentSessionState;
+pub use creso_chats_client::account_menu::{
+    ApiKeyMenu, chat_api_key_mode, offers_api_key, profile_chip_label,
+};
 
 /// Whether an API key is stored for Claude Code, as last read; `None` until read.
 #[derive(Debug, Default)]
@@ -29,22 +28,4 @@ impl StoredApiKeyStatus {
             cx.set_global(Self(Some(stored)));
         }
     }
-}
-
-/// Whether `session` runs on the stored API key, or `None` when its account cannot.
-#[must_use]
-pub fn chat_api_key_mode(
-    session: &AgentSessionState,
-    profiles: &AgentProfilesConfig,
-) -> Option<bool> {
-    let profile = session
-        .profile_id
-        .as_deref()
-        .and_then(|id| profiles.profile_by_id(id))?;
-    let cwd = session
-        .target
-        .as_ref()
-        .and_then(|target| target.location().ok())
-        .unwrap_or(&session.cwd);
-    offers_api_key(profile, cwd).then(|| session.uses_api_key(profile))
 }

@@ -73,13 +73,13 @@ impl ChatsCopy {
         if !batch.first && (self.lost || batch.number != self.received.saturating_add(1)) {
             if batch.number > self.received && !self.lost {
                 self.lost = true;
-                self.requests.say(ToLogic::Again(self.received));
+                self.requests.get_mut().say(ToLogic::Again(self.received));
             }
             return applied;
         }
         self.received = batch.number;
         self.lost = false;
-        self.requests.say(ToLogic::Got(batch.number));
+        self.requests.get_mut().say(ToLogic::Got(batch.number));
 
         for (path, project) in &mut self.projects {
             for chat in &mut project.chats {
@@ -105,7 +105,7 @@ impl ChatsCopy {
         }
         for project in self.projects.values_mut() {
             for chat in &mut project.chats {
-                chat.predict(&self.requests);
+                chat.predict(self.requests.get_mut());
             }
         }
         applied
@@ -114,10 +114,7 @@ impl ChatsCopy {
     /// Forgets everything but chats that wait for their id, and returns the known projects.
     fn start_over(&mut self, old_keys: &mut OldKeys) -> Vec<PathBuf> {
         let projects = std::mem::take(&mut self.projects);
-        self.clis = Arc::default();
-        self.models.clear();
-        self.credits.clear();
-        self.key_stored = None;
+        self.accounts = Arc::default();
         let mut known = Vec::with_capacity(projects.len());
         for (path, project) in projects {
             for chat in project.chats {
@@ -142,7 +139,7 @@ impl ChatsCopy {
     /// Ends the request `number`.
     fn settle(&mut self, number: u64, outcome: Outcome, applied: &mut Applied) {
         // An answer that comes twice: it was sent again because the first may have been lost.
-        let Some(open) = self.requests.close(number) else {
+        let Some(open) = self.requests.get_mut().close(number) else {
             return;
         };
         let result = outcome.into_result();
@@ -183,7 +180,7 @@ impl ChatsCopy {
                 None => chat.chat_id.clone_from(chat_id),
             }
             for (number, action) in held {
-                self.requests.say(ToLogic::Request {
+                self.requests.get_mut().say(ToLogic::Request {
                     number,
                     command: Command::Chat {
                         project: path.clone(),
@@ -198,7 +195,7 @@ impl ChatsCopy {
             };
             let chat = project.chats.remove(index);
             for (number, _) in chat.held {
-                if self.requests.close(number).is_some() {
+                if self.requests.get_mut().close(number).is_some() {
                     let refused = result.as_ref().err().cloned();
                     let refused = refused.unwrap_or(ChatError::ChatNotOpen);
                     applied.replies.push((number, Err(refused)));
@@ -255,22 +252,26 @@ impl ChatsCopy {
                 }
             }
             Change::Clis(clis) => {
-                self.clis = clis;
+                Arc::make_mut(&mut self.accounts).clis = clis;
                 applied.accounts = true;
             }
             Change::Models { provider, models } => {
-                self.models.insert(provider, models);
+                Arc::make_mut(&mut self.accounts)
+                    .models
+                    .insert(provider, models);
                 applied.accounts = true;
             }
             Change::KeyStored(stored) => {
-                self.key_stored = stored;
+                Arc::make_mut(&mut self.accounts).key_stored = stored;
                 applied.accounts = true;
             }
             Change::Credits {
                 profile_id,
                 credits,
             } => {
-                self.credits.insert(profile_id, credits);
+                Arc::make_mut(&mut self.accounts)
+                    .credits
+                    .insert(profile_id, credits);
                 applied.accounts = true;
             }
             Change::CliNotice { success, message } => {

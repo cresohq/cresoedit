@@ -1,34 +1,34 @@
-//! Window-facing CLI status, install, update, and login delegates backed by [`SharedCliState`].
+//! Window-facing CLI status, install, update, and login delegates for the agent CLIs.
 
+use creso_chats_client::protocol::{Answer, Command};
+use creso_ui_agents::chats;
 use creso_ui_agents::editor::AppChats as _;
 use std::path::PathBuf;
 
 use creso_agents::{
-    ALL_PROVIDERS, AccountLogin, CliStatus, LocalSessionId, ProviderId, install_preview,
-    trust_workspace,
+    ALL_PROVIDERS, CliStatus, LocalSessionId, ProviderId, install_preview, trust_workspace,
 };
 use creso_kit::{App, Window};
 
 use super::account_login::AccountCodeForm;
 use crate::{Chat, ChatContext};
-use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
+use creso_chats::agent_registry::AgentRegistry;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 impl Chat {
     pub fn is_cli_installed(&self, provider: ProviderId, cx: &App) -> bool {
         let _ = self;
-        cx.chat_state::<SharedCliState>()
-            .is_some_and(|cli| cli.is_installed(provider))
+        chats::clis(cx).is_some_and(|cli| cli.is_installed(provider))
     }
 
     pub(crate) fn default_chat_provider(&self, cx: &App) -> Option<ProviderId> {
-        cx.chat_state::<SharedCliState>()
-            .and_then(|cli| cli.default_chat_provider(&self.agent_state(cx).profiles))
+        chats::clis(cx).and_then(|cli| cli.default_chat_provider(&self.agent_state(cx).profiles))
     }
 
     /// Probes all agent CLI binaries and cached account hints off the UI thread.
     pub(crate) fn refresh_cli_statuses_async(&self, cx: &mut ChatContext<'_>) {
-        SharedCliState::recheck_all(Some(self.active_agent_cwd()), &mut cx.chats());
+        let folder = Some(self.active_agent_cwd());
+        chats::tell(Command::RecheckClis { folder }, cx);
     }
 
     /// Shows what installing `provider` will run or download, and starts the install when the
@@ -39,8 +39,7 @@ impl Chat {
         window: &mut Window,
         cx: &mut ChatContext<'_>,
     ) {
-        let running = cx
-            .chat_state::<SharedCliState>()
+        let running = chats::clis(cx)
             .and_then(|cli| cli.cli_tasks.get(&provider))
             .is_some_and(|task| task.running);
         if running {
@@ -67,33 +66,33 @@ impl Chat {
             if answer.await != Some(1) {
                 return;
             }
-            // Start the installer outside a workspace update: it notifies every window's
-            // workspace, and updating this one while it is leased panics.
-            let started = cx
-                .update(|_, cx| SharedCliState::install_cli(provider, &mut cx.chats()))
-                .unwrap_or(false);
-            if started {
-                let _ = this.update(cx, |ws, cx| {
-                    ws.set_info(tr!(
-                        "agents.cli.installing_cli",
-                        provider = provider.display_name()
-                    ));
-                    cx.notify();
+            let _ = this.update(cx, |_, cx| {
+                cx.ask(Command::InstallCli { provider }, move |ws, answer, cx| {
+                    if answer == Ok(Answer::Changed(true)) {
+                        ws.set_info(tr!(
+                            "agents.cli.installing_cli",
+                            provider = provider.display_name()
+                        ));
+                        cx.notify();
+                    }
                 });
-            }
+            });
         })
         .detach();
     }
 
     /// Runs the CLI updater for `provider` asynchronously.
-    pub(crate) fn update_agent_cli(&mut self, provider: ProviderId, cx: &mut ChatContext<'_>) {
-        if SharedCliState::update_cli(provider, &mut cx.chats()) {
-            self.set_info(tr!(
-                "agents.cli.updating_cli",
-                provider = provider.display_name()
-            ));
-            cx.notify();
-        }
+    pub(crate) fn update_agent_cli(&self, provider: ProviderId, cx: &mut ChatContext<'_>) {
+        let _ = self;
+        cx.ask(Command::UpdateCli { provider }, move |ws, answer, cx| {
+            if answer == Ok(Answer::Changed(true)) {
+                ws.set_info(tr!(
+                    "agents.cli.updating_cli",
+                    provider = provider.display_name()
+                ));
+                cx.notify();
+            }
+        });
     }
 
     /// Updates installed CLIs in parallel, preferring ones with a known newer version.
@@ -103,7 +102,7 @@ impl Chat {
             ALL_PROVIDERS
                 .into_iter()
                 .filter(|p| {
-                    cx.chat_state::<SharedCliState>()
+                    chats::clis(cx)
                         .and_then(|cli| cli.cli_statuses.get(p))
                         .is_some_and(CliStatus::can_update_in_app)
                 })
@@ -124,10 +123,8 @@ impl Chat {
     /// Enabled providers that are installed, updatable in-app, and known to have a newer version.
     pub(crate) fn outdated_updatable_clis(&self, cx: &App) -> Vec<ProviderId> {
         let _ = self;
-        let (Some(cli), Some(profiles)) = (
-            cx.chat_state::<SharedCliState>(),
-            cx.try_global::<SharedAgentProfiles>(),
-        ) else {
+        let (Some(cli), Some(profiles)) = (chats::clis(cx), cx.try_global::<SharedAgentProfiles>())
+        else {
             return Vec::new();
         };
         cli.outdated_updatable_clis(&profiles.config)
@@ -148,35 +145,44 @@ impl Chat {
 
     /// Launches the provider's official OAuth/browser sign-in or account-switch command.
     pub(crate) fn trigger_agent_account_login(
-        &mut self,
+        &self,
         provider: ProviderId,
         profile_id: Option<&str>,
-        window: &mut Window,
+        window: &Window,
         cx: &mut ChatContext<'_>,
     ) {
-        match SharedCliState::trigger_account_login(provider, profile_id, &mut cx.chats()) {
-            Ok(Some(AccountLogin::Browser)) => {
-                self.set_info(tr!(
-                    "agents.cli.opening_login_flow_in_your_browser",
-                    provider = provider.display_name()
-                ));
-            }
-            Ok(Some(AccountLogin::Code(sender))) => {
-                if self.provider_settings_mut().is_none() {
-                    self.open_provider_settings(window, cx);
-                    self.expand_provider(provider, window, cx);
+        let _ = self;
+        let command = Command::SignIn {
+            provider,
+            profile_id: profile_id.map(ToOwned::to_owned),
+        };
+        cx.ask_in(window, command, move |this, answer, window, cx| {
+            match answer {
+                Ok(Answer::SignIn {
+                    asks_code: Some(false),
+                }) => {
+                    this.set_info(tr!(
+                        "agents.cli.opening_login_flow_in_your_browser",
+                        provider = provider.display_name()
+                    ));
                 }
-                let form = AccountCodeForm::new(sender, window, cx);
-                if let Some(settings) = self.provider_settings_mut() {
-                    settings.account_code_form = Some(form);
+                Ok(Answer::SignIn {
+                    asks_code: Some(true),
+                }) => {
+                    if this.provider_settings_mut().is_none() {
+                        this.open_provider_settings(window, cx);
+                        this.expand_provider(provider, window, cx);
+                    }
+                    let form = AccountCodeForm::new(provider, window, cx);
+                    if let Some(settings) = this.provider_settings_mut() {
+                        settings.account_code_form = Some(form);
+                    }
                 }
+                Ok(_) => {}
+                Err(err) => this.set_error(err.text()),
             }
-            Ok(None) => {}
-            Err(err) => {
-                self.set_error(err.text());
-            }
-        }
-        cx.notify();
+            cx.notify();
+        });
     }
 
     pub(super) fn resolve_provider_binary(
@@ -184,7 +190,7 @@ impl Chat {
         provider: ProviderId,
         cx: &App,
     ) -> Option<PathBuf> {
-        SharedCliState::resolve_binary(provider, &self.agent_state(cx).profiles, &cx.chats_ref())
+        chats::binary(provider, &self.agent_state(cx).profiles, cx)
     }
 
     /// Trusts the chat's folder for the Cursor CLI, then lets the next message reconnect.

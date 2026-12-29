@@ -24,10 +24,43 @@ pub(in crate::clients) struct Transcript {
 /// A message that is being written.
 #[derive(Debug)]
 struct Open {
-    text: usize,
-    thinking: usize,
+    text: Seen,
+    thinking: Seen,
     /// The message without its text.
     rest: ChatMessage,
+}
+
+/// Text the client has: how long it is, and a hash that grows with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Seen {
+    len: usize,
+    hash: u64,
+}
+
+impl Seen {
+    fn of(text: &str) -> Self {
+        // FNV-1a: the hash of a longer text follows from that of its beginning.
+        let empty = Self {
+            len: 0,
+            hash: 0xcbf2_9ce4_8422_2325,
+        };
+        empty.and(text)
+    }
+
+    fn and(self, added: &str) -> Self {
+        let hash = added.bytes().fold(self.hash, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        Self {
+            len: self.len.saturating_add(added.len()),
+            hash,
+        }
+    }
+
+    /// Whether `text` still begins with what the client has.
+    fn begins(self, text: &str) -> bool {
+        text.get(..self.len).map(Self::of) == Some(self)
+    }
 }
 
 /// A copy the client can own: sharing it would make the logic copy it at the next word.
@@ -38,8 +71,8 @@ fn own_copy(message: &ChatMessage) -> Arc<ChatMessage> {
 impl Open {
     fn new(message: &ChatMessage) -> Self {
         Self {
-            text: message.text.len(),
-            thinking: message.thinking.len(),
+            text: Seen::of(&message.text),
+            thinking: Seen::of(&message.thinking),
             rest: ChatMessage {
                 text: String::new(),
                 thinking: String::new(),
@@ -54,16 +87,17 @@ impl Open {
 
     /// Reports the text that was added. Returns `false` when it is not that simple.
     fn add_text(&mut self, message: &ChatMessage, report: &mut impl FnMut(ChatChange)) -> bool {
-        if (self.text, self.thinking) == (message.text.len(), message.thinking.len()) {
+        if (self.text.len, self.thinking.len) == (message.text.len(), message.thinking.len()) {
             return true;
         }
         let (Some(text), Some(thinking)) = (
-            message.text.get(self.text..),
-            message.thinking.get(self.thinking..),
+            message.text.get(self.text.len..),
+            message.thinking.get(self.thinking.len..),
         ) else {
             return false;
         };
-        (self.text, self.thinking) = (message.text.len(), message.thinking.len());
+        self.text = self.text.and(text);
+        self.thinking = self.thinking.and(thinking);
         report(ChatChange::Text {
             id: message.id,
             text: text.to_owned(),
@@ -191,8 +225,10 @@ impl Transcript {
             return;
         };
         let last = place + 1 == log.len();
-        // Without its parts the message goes out whole, as a new one with a known id.
-        if !open.add_text(message, report) || !open.update(message, report) {
+        // Not only added text may have changed. A message that is not the known one with more
+        // goes out whole, as a new one with a known id.
+        let grew = open.text.begins(&message.text) && open.thinking.begins(&message.thinking);
+        if !grew || !open.add_text(message, report) || !open.update(message, report) {
             return;
         }
         if message.is_streaming && last {

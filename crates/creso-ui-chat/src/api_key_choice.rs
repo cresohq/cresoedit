@@ -1,12 +1,12 @@
 //! Choosing between the account's sign-in and the stored API key for one Claude chat, from the
-//! chat's account menu (shared rules in `creso_chats::agent_panel::account_menu`).
+//! chat's account menu (shared rules in `creso_chats_client::account_menu`).
 
 use creso_agents::{AgentError, LocalSessionId};
-use creso_chats::agent_panel::account_menu::ApiKeyMenu;
-pub(crate) use creso_chats::agent_panel::account_menu::StoredApiKeyStatus;
+use creso_chats_client::account_menu::ApiKeyMenu;
+use creso_chats_client::protocol::Command;
 use creso_kit::App;
 use creso_kit::component::menu::{PopupMenu, PopupMenuItem};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use crate::ChatHandle;
 
@@ -27,7 +27,7 @@ pub(super) fn add_menu_items(
     workspace: &ChatHandle,
     cx: &App,
 ) -> PopupMenu {
-    let model = ApiKeyMenu::new(uses_api_key, StoredApiKeyStatus::get(&cx.chats_ref()));
+    let model = ApiKeyMenu::new(uses_api_key, chats::key_stored(cx));
     for (label, use_api_key, enabled) in [
         (
             String::from(tr!("agents.api_key_choice.account_sign_in")),
@@ -54,7 +54,7 @@ pub(super) fn add_menu_items(
 /// Keeps the cache in step with the settings form, which reads and writes the key itself.
 pub(super) fn record_settings_result(result: &Result<bool, AgentError>, cx: &mut App) {
     if let Ok(stored) = result {
-        StoredApiKeyStatus::record(*stored, &mut cx.chats());
+        chats::tell(Command::KeyStored { stored: *stored }, cx);
     }
 }
 

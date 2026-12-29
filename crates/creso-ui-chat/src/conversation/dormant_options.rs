@@ -1,16 +1,16 @@
 //! Fallback composer and option-picker controls for chats whose CLI has not reported
 //! `config_options` yet (restored dormant chats, switched providers, or sessions still connecting).
 
+use creso_ui_agents::chats;
 use std::collections::BTreeMap;
 
 use creso_agents::{
     AgentProfilesConfig, AgentRunState, ConfigOption, ConfigOptionChoice, ProviderId,
 };
 use creso_kit::App;
-use creso_ui_agents::editor::AppChats as _;
 
 use crate::AgentSessionState;
-use creso_ui_pilot::pilot::{ModelCatalog, ModelChoice};
+use creso_ui_pilot::pilot::ModelChoice;
 
 /// Label shown on a composer config-option button: the matching choice label, otherwise the
 /// current value, otherwise the option's own label (never blank).
@@ -41,7 +41,7 @@ pub(crate) fn effective_dormant_model<'a>(
 }
 
 /// Builds fallback composer controls for `session` using already-known models/thinking options
-/// from [`ModelCatalog`] (only read when `session.config_options` lacks a model option).
+/// from the model lists (only read when `session.config_options` lacks a model option).
 #[must_use]
 pub(super) fn composer_fallback_options(
     session: &AgentSessionState,
@@ -72,8 +72,8 @@ pub(super) fn composer_fallback_options(
     let preferred_config = profiles.preferred_config_for_workspace(&session.cwd, provider);
     let effective_model =
         effective_dormant_model(session.selected_model.as_deref(), preferred_model);
-    let known_models = ModelCatalog::menu(provider, &cx.chats_ref());
-    let known_thought = ModelCatalog::thought_options(provider, effective_model, &cx.chats_ref());
+    let known_models = chats::model_menu(provider, cx);
+    let known_thought = chats::thought_options(provider, effective_model, cx);
     fallback_composer_options(
         &session.config_options,
         session.selected_model.as_deref(),
@@ -168,7 +168,7 @@ pub(crate) struct PickerResolutionInput<'a> {
 }
 
 /// Resolves the active option's choices for the searchable picker: prefers choices reported by the
-/// live/parked session and falls back to [`creso_ui_pilot::pilot::ModelCatalog`] for dormant or connecting
+/// live/parked session and falls back to the known models for dormant or connecting
 /// model pickers.
 #[must_use]
 pub(crate) fn resolve_picker_choices(input: &PickerResolutionInput<'_>) -> PickerChoices {

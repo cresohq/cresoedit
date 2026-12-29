@@ -9,6 +9,8 @@ mod appearance;
 mod application;
 mod chat_tips;
 pub(crate) use chat_tips::set_chat_tips;
+use creso_chats_client::protocol::Command;
+use creso_ui_agents::chats;
 mod controls;
 mod custom_servers;
 mod delegation;
@@ -58,7 +60,6 @@ use creso_kit::{
     ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative, rems,
 };
-use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 pub(crate) use creso_ui_shared::settings_section as section;
 pub(crate) use mcp_servers::McpServerSettings;
@@ -159,14 +160,14 @@ pub(crate) fn page_opened(
         SettingsCategory::Pilot => crate::pilot::open_settings_page(ws, window, cx),
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Delegation => {
-            crate::agent_registry::SharedCliState::ensure_detected(&mut cx.chats());
+            chats::detect_clis(false, cx);
         }
         SettingsCategory::Remote => {
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
         }
         SettingsCategory::Providers => {
-            crate::agent_registry::SharedCliState::ensure_all_detected(&mut cx.chats());
+            chats::detect_clis(true, cx);
             ollama::open_settings_page(ws, window, cx);
             custom_servers::open_settings_page(ws, cx);
         }
@@ -230,10 +231,10 @@ fn prepare_search(
         refresh_saved_project_folders(ws, false, cx);
     }
     if creso_ui_chat::agent_provider_cards_visible(&query) {
-        crate::agent_registry::SharedCliState::ensure_all_detected(&mut cx.chats());
+        chats::detect_clis(true, cx);
     }
     if creso_ui_chat::codex_accounts_visible(&query) {
-        creso_chats::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
+        chats::tell(Command::RefreshCredits, cx);
     }
     if creso_ui_chat::claude_settings_visible(&query) {
         ws.with_chat(cx, |chat, cx| {

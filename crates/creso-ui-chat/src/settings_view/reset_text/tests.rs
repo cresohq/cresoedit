@@ -1,7 +1,7 @@
 use creso_agents::{ResetCredit, ResetCreditStatus, ResetCredits, ResetOutcome};
 use jiff::tz::TimeZone;
 
-use creso_chats::reset_credits::RedeemError;
+use creso_chats_client::credits::RedeemError;
 
 use super::{confirm_detail, credits_summary, redeem_text};
 

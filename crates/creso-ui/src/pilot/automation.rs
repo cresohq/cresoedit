@@ -1,6 +1,7 @@
 //! Binds Pilot and Routines to the desktop application's agent registry.
 
 use creso_chats::words::ChatError;
+use creso_ui_agents::chats;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -11,8 +12,8 @@ use creso_ui_pilot::automation::{
     self, AutomationHost, Readiness, RestoreCallback, TurnCallback, UnattendedChat,
 };
 
+use crate::agent_registry::AgentRegistry;
 use crate::agent_registry::runtime::StoreLoadState;
-use crate::agent_registry::{AgentRegistry, SharedCliState};
 use crate::app_state::SharedAgentProfiles;
 
 struct DesktopAutomation;
@@ -37,10 +38,7 @@ impl AutomationHost for DesktopAutomation {
         else {
             return Readiness::Closed;
         };
-        let clis_checked = match (
-            cx.chat_state::<SharedCliState>(),
-            cx.try_global::<SharedAgentProfiles>(),
-        ) {
+        let clis_checked = match (chats::clis(cx), cx.try_global::<SharedAgentProfiles>()) {
             (Some(cli), Some(profiles)) => cli.enabled_known(&profiles.config),
             _ => false,
         };
@@ -52,16 +50,15 @@ impl AutomationHost for DesktopAutomation {
     }
 
     fn ensure_cli_detection(&self, cx: &mut App) {
-        SharedCliState::ensure_detected(&mut cx.chats());
+        chats::detect_clis(false, cx);
     }
 
     fn wait_for_cli_detection(&self, cx: &mut App) -> Option<async_channel::Receiver<()>> {
-        SharedCliState::wait_for_detection(&mut cx.chats())
+        chats::wait_for_clis(cx)
     }
 
     fn is_installed(&self, provider: ProviderId, cx: &App) -> bool {
-        cx.chat_state::<SharedCliState>()
-            .is_some_and(|cli| cli.is_installed(provider))
+        chats::clis(cx).is_some_and(|cli| cli.is_installed(provider))
     }
 
     fn preferred_config(

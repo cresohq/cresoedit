@@ -17,10 +17,9 @@ use creso_kit::{
     Context, Div, ExternalPaths, InteractiveElement, IntoElement, ParentElement, Pixels,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px, rems,
 };
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use crate::tab_strip::ChatTabStripView;
-use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::drag::{DraggedEditorTab, DraggedSidebarFiles};
 use creso_ui_shared::window_chrome::{
     corner_width, has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
@@ -337,7 +336,7 @@ impl AgentPanelView {
         );
 
         for provider in self.state.profiles.enabled_providers() {
-            let cli = cx.chat_state::<SharedCliState>();
+            let cli = chats::clis(cx);
             let status = cli.and_then(|cli| cli.cli_statuses.get(&provider));
             let installed = status.is_some_and(CliStatus::is_installed);
             let pending = cli.is_none_or(|cli| cli.is_pending(provider));
@@ -470,9 +469,7 @@ impl AgentPanelView {
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted = theme.muted_foreground;
-        let task = cx
-            .chat_state::<SharedCliState>()
-            .and_then(|cli| cli.cli_tasks.get(&provider));
+        let task = chats::clis(cx).and_then(|cli| cli.cli_tasks.get(&provider));
         let running = task.is_some_and(|t| t.running);
         let status_line = task.map_or_else(
             || provider.protocol_label().to_owned(),

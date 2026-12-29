@@ -3,10 +3,11 @@ use super::section::SettingsSection;
 use super::{agent_picker, agent_priority, ai_workspace, chat_tips, handoff_files, message_times};
 use crate::actions::shortcut_text;
 use crate::workspace::CresoWorkspace;
+use creso_chats_client::protocol::Command;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
 use creso_kit::component::button::{Button, ButtonVariants};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
 /// Characters added or removed per click on the chat tooltip length stepper.
@@ -285,7 +286,7 @@ impl CresoWorkspace {
                 }
                 this.config.inline_edit_agent = id;
                 if let Some(provider) = provider {
-                    crate::pilot::ModelCatalog::ensure(provider, &mut cx.chats());
+                    chats::load_models(provider, cx);
                 }
                 this.persist_config_async(cx);
                 cx.notify();
@@ -499,7 +500,7 @@ impl CresoWorkspace {
         }
         self.config.continue_after_usage_limit = enabled;
         if !enabled {
-            crate::agent_registry::AgentRegistry::cancel_all_usage_limit_continues(&mut cx.chats());
+            chats::tell(Command::CancelLimitWaits, cx);
         }
         self.persist_switch(
             enabled,

@@ -165,7 +165,11 @@ fn commands() -> TestResult {
         },
         Command::SignInCode {
             provider,
-            code: SignInCode("example".into()),
+            code: Some(SignInCode("example".into())),
+        },
+        Command::SignInCode {
+            provider,
+            code: None,
         },
         Command::LoadModels { provider },
         Command::RefreshCredits,
@@ -354,7 +358,7 @@ fn logs_never_show_environments_or_sign_in_codes() {
         },
         Command::SignInCode {
             provider: CLAUDE,
-            code: SignInCode("hunter2".into()),
+            code: Some(SignInCode("hunter2".into())),
         },
     ];
     for command in commands {

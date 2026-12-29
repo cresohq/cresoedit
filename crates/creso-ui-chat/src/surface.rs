@@ -1,5 +1,6 @@
 //! GPUI view for the docked and fullscreen agent panel.
 
+use creso_ui_agents::chats;
 use creso_ui_agents::editor::AppChats as _;
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -26,9 +27,7 @@ use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_chats::agent_registry::{
-    AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime,
-};
+use creso_chats::agent_registry::{AgentRegistry, StatusCounts, WorkspaceAgentRuntime};
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
 
 /// Where the workspace shows the chat panel.
@@ -433,14 +432,13 @@ impl AgentPanelView {
     }
 
     pub(super) fn is_cli_installed(provider: ProviderId, cx: &App) -> bool {
-        cx.chat_state::<SharedCliState>()
-            .is_some_and(|cli| cli.is_installed(provider))
+        chats::clis(cx).is_some_and(|cli| cli.is_installed(provider))
     }
 
     /// Whether the panel offers to install CLIs: no enabled CLI is installed, and the enabled
     /// providers were detected (it never claims an installed CLI is missing).
     pub(super) fn shows_cli_onboarding(&self, cx: &App) -> bool {
-        cx.chat_state::<SharedCliState>().is_some_and(|cli| {
+        chats::clis(cx).is_some_and(|cli| {
             !cli.any_enabled_installed(&self.state.profiles)
                 && cli.enabled_known(&self.state.profiles)
         })
@@ -546,7 +544,7 @@ impl Chat {
             cx.defer(move |cx| {
                 if layout.is_some() {
                     // The panel lists providers and their install state.
-                    SharedCliState::ensure_detected(&mut cx.chats());
+                    chats::detect_clis(false, cx);
                 }
                 panel.update(cx, |panel, cx| {
                     panel.layout = layout;

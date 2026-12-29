@@ -8,6 +8,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::{AgentProfilesConfig, CwdRestore, LocalSessionId, SessionLaunchSpec};
+use creso_chats_client::copy::Applied;
+use creso_chats_client::protocol::Batch;
+use creso_chats_client::words::ChatError;
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
 use creso_kit::{AnyWeakEntity, App, AsyncApp, BorrowAppContext as _, Global, WindowId};
@@ -18,6 +21,7 @@ use creso_ui_shared::moving_folder;
 use creso_chats::agent_registry::desktop::DesktopUpdateBatch;
 use creso_chats::agent_registry::usage_limit::account_reset::{LimitLift, LimitResetAccount};
 use creso_chats::agent_registry::{AgentRegistry, EphemeralResult, TurnActivity};
+use creso_chats::clients::ClientId;
 use creso_chats::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
     Reads, SendFuture, Task,
@@ -50,6 +54,10 @@ pub struct AgentHost {
     pub refresh_git: fn(&Path, &mut App) -> bool,
     pub select_chat: fn(&Path, &str, &mut App),
     pub pin_timeline: fn(&Path, &str, &mut App),
+    /// The copy of the chats changed ([`crate::chats`]).
+    pub chats_applied: fn(&Applied, &mut App),
+    /// Something the user did in a project was refused.
+    pub refused: fn(&Path, &ChatError, &mut App),
 }
 
 impl Global for AgentHost {}
@@ -393,6 +401,10 @@ impl Editor for EditorCx<'_> {
         for hook in hooks.map_or_else(Vec::new, |hooks| hooks.0.clone()) {
             hook(account, lift, self.0);
         }
+    }
+
+    fn deliver(&mut self, client: ClientId, batch: Batch) {
+        crate::chats::deliver(client, batch, self.0);
     }
 
     fn program(&mut self) -> Option<&mut dyn Any> {

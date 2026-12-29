@@ -3,12 +3,20 @@ use creso_ui_agents::editor::AppChats as _;
 use std::{collections::HashSet, path::Path};
 
 use creso_chats::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
+use creso_chats_client::copy::Applied;
 use creso_kit::App;
 use creso_ui_agents::editor::{desktop_panel, desktop_panels};
 
 use super::AgentRegistry;
-use crate::app_state::{AppState, open_windows_with_ids};
+use crate::app_state::{AppState, notify_open_windows, open_windows_with_ids};
 use creso_ui_chat::AgentPanelView;
+
+/// The copy of the chats changed: draws what shows it.
+pub(crate) fn chats_applied(applied: &Applied, cx: &mut App) {
+    if applied.accounts {
+        notify_open_windows(cx);
+    }
+}
 
 pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
     let (Some(registry), Some(app)) = (

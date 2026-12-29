@@ -1,4 +1,4 @@
-//! Dropdown menus that list what [`ModelCatalog`] knows.
+//! Dropdown menus that list the known models of a provider.
 
 use std::rc::Rc;
 
@@ -6,8 +6,7 @@ use creso_agents::ProviderId;
 use creso_kit::component::menu::PopupMenu;
 use creso_kit::{App, Context, Window};
 
-use crate::editor::{AppChats as _, with_app};
-use creso_chats::model_catalog::ModelCatalog;
+use crate::chats;
 
 /// Fills a dropdown menu with `fill` and fetches `provider`'s list if needed. A menu opened while
 /// the list is loading is filled again once it arrives, as a menu builds its items only on open.
@@ -24,7 +23,7 @@ where
     let Some(provider) = provider else {
         return fill(menu, cx);
     };
-    ModelCatalog::ensure(provider, &mut cx.chats());
+    chats::load_models(provider, cx);
     known_catalog_menu(menu, provider, window, cx, fill)
 }
 
@@ -40,7 +39,7 @@ pub fn known_catalog_menu<F>(
 where
     F: Fn(PopupMenu, &mut Context<'_, PopupMenu>) -> PopupMenu + 'static,
 {
-    if ModelCatalog::is_loading(provider, &cx.chats_ref()) {
+    if chats::models_loading(provider, cx) {
         let open_menu = cx.weak_entity();
         let window = window.window_handle();
         let fill = Rc::clone(fill);
@@ -52,7 +51,7 @@ where
                 });
             });
         };
-        ModelCatalog::when_settled(provider, &mut cx.chats(), |cx| with_app(cx, refill));
+        chats::when_models_settled(provider, cx, refill);
     }
     fill(menu, cx)
 }
@@ -70,6 +69,7 @@ mod tests {
     };
 
     use super::live_catalog_menu;
+    use crate::chats;
     use crate::editor::AppChats as _;
     use creso_chats::model_catalog::{ModelCatalog, ModelFetch};
 
@@ -96,11 +96,12 @@ mod tests {
     #[creso_kit::test]
     fn an_open_menu_shows_the_models_once_they_are_loaded(cx: &mut TestAppContext) {
         cx.update(creso_kit::init);
+        cx.update(chats::connect);
         cx.update(|cx| ModelCatalog::set(PROVIDER, ModelFetch::Loading, &mut cx.chats()));
         let (_, cx) = cx.add_window_view(|window, cx| {
             MenuHost(PopupMenu::build(window, cx, |menu, window, cx| {
                 let fill = Rc::new(|menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-                    let choices = ModelCatalog::menu(PROVIDER, &cx.chats_ref()).choices;
+                    let choices = chats::model_menu(PROVIDER, cx).choices;
                     choices
                         .into_iter()
                         .fold(menu.item(PopupMenuItem::new("Default")), |menu, choice| {

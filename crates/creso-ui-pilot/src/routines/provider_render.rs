@@ -1,5 +1,6 @@
 //! Provider, account, model, and thinking pickers of the routine form.
 
+use creso_ui_agents::chats;
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
@@ -7,11 +8,9 @@ use creso_kit::component::Sizable;
 use creso_kit::component::button::Button;
 use creso_kit::component::menu::DropdownMenu;
 use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
-use creso_ui_agents::editor::AppChats as _;
 
 use super::form::RoutineForm;
 use super::view::RoutinesView;
-use crate::pilot::ModelCatalog;
 use crate::pilot::entry_menus::{self, OnPick, provider_items};
 use crate::pilot::thinking_menu::thinking_button;
 
@@ -44,7 +43,7 @@ impl RoutinesView {
         let current = form.provider.provider;
         let view = cx.weak_entity();
         let on_pick: OnPick<ProviderId> = Rc::new(move |provider, cx| {
-            ModelCatalog::ensure(provider, &mut cx.chats());
+            chats::load_models(provider, cx);
             let _ = view.update(cx, |view, cx| {
                 view.edit_form(|form| form.pick_provider(provider), cx);
             });

@@ -3,6 +3,7 @@
 //!
 //! Unused means free: nothing exists here until a phone opens the first call.
 
+use creso_ui_agents::chats;
 use std::path::PathBuf;
 
 use creso_agents::{
@@ -15,10 +16,8 @@ use creso_remote::{
     LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
     workspace_id_for_path,
 };
-use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
-use crate::agent_registry::SharedCliState;
 use crate::app_state;
 use creso_ui_chat::live_voice::calls;
 use creso_ui_chat::speech_models::{DictationModel, SpeechModels};
@@ -103,7 +102,7 @@ fn agent_for(start: &LiveStart, cx: &App) -> Option<(String, SessionLaunchSpec)>
     let binary_of = |provider: ProviderId| {
         profiles
             .is_provider_enabled(provider)
-            .then(|| SharedCliState::resolve_binary(provider, profiles, &cx.chats_ref()))
+            .then(|| chats::binary(provider, profiles, cx))
             .flatten()
     };
     let (provider, binary) = match start.provider {

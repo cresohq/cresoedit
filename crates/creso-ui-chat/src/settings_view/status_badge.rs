@@ -19,7 +19,7 @@ pub(super) fn format_cli_status_badge(
     if running {
         return task.map_or_else(
             || String::from(tr!("agents.shared.working")),
-            creso_chats::agent_panel::state::CliTaskProgress::action_label,
+            creso_chats_client::clis::CliTaskProgress::action_label,
         );
     }
     if let Some(st) = status

@@ -8,13 +8,14 @@ use creso_kit::{
     App, AppContext, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, Subscription, Window, div, px, relative, rems,
 };
-use creso_ui_agents::editor::{AppChats as _, with_app};
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
+
+use creso_ui_agents::chats;
 
 use super::conversation::{PickerChoices, PickerResolutionInput, resolve_picker_choices};
 use crate::{Chat, ChatContext, ChatRenderContext};
 use creso_chats::agent_registry::AgentRegistry;
-use creso_ui_pilot::pilot::ModelCatalog;
 use creso_ui_shared::view_helpers::modal_backdrop;
 
 /// Currently open searchable option picker target.
@@ -123,7 +124,7 @@ impl Chat {
             && session_opt.is_none_or(|o| o.choices.is_empty())
             && (picker.option_id == "model"
                 || session_opt.is_some_and(ConfigOption::is_model_option));
-        let catalog = needs_catalog.then(|| ModelCatalog::menu(session.provider, &cx.chats_ref()));
+        let catalog = needs_catalog.then(|| chats::model_menu(session.provider, cx));
         let preferred_model = server.map_or_else(
             || {
                 needs_catalog
@@ -332,17 +333,15 @@ impl Chat {
                 // Dormant chat without a live model list yet: reuse already-known models or run
                 // the lightweight provider probe once without starting a full chat subprocess.
                 if run_state != AgentRunState::Connecting
-                    && ModelCatalog::menu(provider, &cx.chats_ref())
-                        .choices
-                        .is_empty()
+                    && chats::model_menu(provider, cx).choices.is_empty()
                 {
                     let weak_ws = cx.handle();
-                    let cwd = self.bound_agent_cwd(cx);
-                    ModelCatalog::when_settled(provider, &mut cx.chats(), move |cx| {
-                        with_app(cx, |cx| {
-                            let _ = weak_ws.update(cx, |_, cx| cx.notify());
+                    chats::when_models_settled(provider, cx, move |cx| {
+                        let _ = weak_ws.update(cx, |ws, cx| {
+                            cx.notify();
+                            let panel = ws.panel().entity_id();
+                            App::notify(cx, panel);
                         });
-                        AgentRegistry::notify_workspace_windows(&cwd, cx);
                     });
                 }
                 local_id

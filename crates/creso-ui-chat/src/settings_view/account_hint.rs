@@ -3,10 +3,9 @@
 use creso_agents::{AccountProfile, ProviderId};
 use creso_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, button::Button};
 use creso_kit::{Div, ParentElement as _, Styled as _, div};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
 use crate::{Chat, ChatRenderContext};
-use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::setting_row_layout;
 
 pub(super) fn render_single_account_switch_block(
@@ -17,8 +16,7 @@ pub(super) fn render_single_account_switch_block(
 ) -> Div {
     let theme = cx.theme();
     let hint = account_hint(ws.agent_state(cx).profiles.active_profile(provider));
-    let running = cx
-        .chat_state::<SharedCliState>()
+    let running = chats::clis(cx)
         .and_then(|cli| cli.cli_tasks.get(&provider))
         .is_some_and(|task| task.running);
 

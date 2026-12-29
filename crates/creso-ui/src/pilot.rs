@@ -9,7 +9,7 @@ use crate::settings_modal::SettingsCategory;
 use crate::workspace::{CresoWorkspace, pull_requests};
 
 pub(crate) use creso_ui_pilot::pilot::{
-    ModelCatalog, PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor, PilotSettingsPage,
+    PilotHub, PilotIndicator, PilotProject, PilotSettingsEditor, PilotSettingsPage,
     known_catalog_menu, live_catalog_menu, remote,
 };
 

@@ -1,6 +1,7 @@
 //! Thinking-level picker of the Pilot: on each provider entry in the settings and on each issue
 //! in the queue. The levels are read from the cached CLI data when the menu opens.
 
+use creso_ui_agents::chats;
 use std::rc::Rc;
 
 use creso_agents::ProviderId;
@@ -10,9 +11,8 @@ use creso_kit::component::button::{Button, ButtonVariants};
 use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, ElementId, IntoElement};
 use creso_pilot::PilotThinking;
-use creso_ui_agents::editor::AppChats as _;
 
-use super::{ModelCatalog, live_catalog_menu};
+use super::live_catalog_menu;
 
 /// Called with the picked level (`None` = "Default").
 pub(crate) type OnPick = Rc<dyn Fn(Option<PilotThinking>, &mut App)>;
@@ -46,7 +46,7 @@ pub(crate) fn thinking_button(
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
             let known = provider.map_or_else(Vec::new, |provider| {
-                ModelCatalog::thinking_menu(provider, model.as_deref(), &cx.chats_ref())
+                chats::thinking_menu(provider, model.as_deref(), cx)
             });
             let only_default = known.is_empty();
             for choice in menu_choices(known, current.as_ref()) {
@@ -65,7 +65,7 @@ pub(crate) fn thinking_button(
             }
             if only_default {
                 let note = match provider {
-                    Some(p) if ModelCatalog::is_loading(p, &cx.chats_ref()) => {
+                    Some(p) if chats::models_loading(p, cx) => {
                         String::from(tr!("pilot.thinking_menu.loading_thinking_levels"))
                     }
                     Some(p) => tr!(

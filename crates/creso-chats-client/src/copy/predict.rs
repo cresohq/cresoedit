@@ -20,8 +20,15 @@ pub(super) struct Prediction {
 }
 
 impl Prediction {
-    /// What `action` shows at once, if anything.
-    pub(super) fn of(action: &ChatAction, at: Clock) -> Option<Self> {
+    pub(super) fn of(action: &ChatAction, at: Clock) -> Self {
+        Self {
+            action: action.clone(),
+            at,
+        }
+    }
+
+    /// Whether `action` shows something at once.
+    pub(super) const fn shows(action: &ChatAction) -> bool {
         matches!(
             action,
             ChatAction::Send { .. }
@@ -39,10 +46,6 @@ impl Prediction {
                 | ChatAction::SetAttachments { .. }
                 | ChatAction::CancelLimitWait
         )
-        .then(|| Self {
-            action: action.clone(),
-            at,
-        })
     }
 }
 

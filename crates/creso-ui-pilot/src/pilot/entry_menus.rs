@@ -1,17 +1,17 @@
 //! Provider, account, and model menus of one provider entry, shared by the Pilot's settings and
 //! the routine form.
 
+use creso_ui_agents::chats;
 use std::rc::Rc;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
-use creso_chats::model_catalog::ModelMenu;
+use creso_chats_client::models::ModelMenu;
 use creso_kit::component::button::Button;
 use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, IntoElement};
-use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
-use super::{ModelCatalog, ModelChoice, block_reason, live_catalog_menu};
+use super::{ModelChoice, block_reason, live_catalog_menu};
 
 /// Called with the picked value. An account or model is `None` for the provider's active or
 /// default one.
@@ -80,7 +80,7 @@ pub(crate) fn model_menu(
     let default = tr!("pilot.settings_providers.default_model");
     let label = current.clone().unwrap_or_else(|| String::from(default));
     let fill = Rc::new(move |menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-        let mut known = ModelCatalog::menu(provider, &cx.chats_ref());
+        let mut known = chats::model_menu(provider, cx);
         let choices = model_choices(std::mem::take(&mut known.choices), current.as_deref());
         let only_default = choices.len() == 1;
         let menu = pick_items(menu, &choices, current.as_ref(), &on_pick);

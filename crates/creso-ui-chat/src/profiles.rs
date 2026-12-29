@@ -1,6 +1,8 @@
 //! Account profiles and agent policy settings.
 
 use creso_chats::words::ChatError;
+use creso_chats_client::protocol::Command;
+use creso_ui_agents::chats;
 use creso_ui_agents::editor::{AppChats as _, with_app};
 use std::path::PathBuf;
 
@@ -24,8 +26,9 @@ impl Chat {
                 .profiles
                 .set_approval_mode_for_workspace(&workspace_cwd, mode);
         });
-        AgentRegistry::push_approval_mode(&workspace_cwd, mode, &cx.chats_ref());
         self.persist_agent_profiles_async(cx);
+        let project = self.bound_agent_cwd(cx);
+        chats::tell(Command::ApprovalMode { project, mode }, cx);
         self.set_info(tr!(
             "agents.profiles.agent_approval_mode",
             mode = creso_i18n::library_text(mode.display_name())
@@ -83,8 +86,8 @@ impl Chat {
     /// Enables or disables outbound network for Codex workspace-write sandboxes.
     pub fn set_codex_network_access(&mut self, enabled: bool, cx: &mut ChatContext<'_>) {
         self.update_agent_state(cx, |agents| agents.profiles.codex_network_access = enabled);
-        AgentRegistry::set_codex_network_access_all(enabled, &cx.chats_ref());
         self.persist_agent_profiles_async(cx);
+        chats::tell(Command::CodexNetwork { enabled }, cx);
         self.set_info(if enabled {
             String::from(tr!("agents.profiles.codex_network_access_enabled"))
         } else {
@@ -215,10 +218,8 @@ impl Chat {
             Ok(false) => return,
             Ok(true) => {
                 self.persist_agent_profiles_async(cx);
-                if let Some(profile) = self.agent_state(cx).profiles.profile_by_id(profile_id) {
-                    let profile = profile.clone();
-                    AgentRegistry::reset_profile_account(&profile, &mut cx.chats());
-                }
+                let profile_id = profile_id.to_owned();
+                chats::tell(Command::ResetAccount { profile_id }, cx);
                 if enabled {
                     self.set_info(tr!("agents.profiles.new_chats_on_this_account_use_2"));
                 } else {
@@ -240,9 +241,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if !use_api_key
-            || super::api_key_choice::StoredApiKeyStatus::get(&cx.chats_ref()) == Some(true)
-        {
+        if !use_api_key || chats::key_stored(cx) == Some(true) {
             let result =
                 AgentRegistry::choose_session_api_key(&cwd, local_id, use_api_key, &mut cx.chats());
             self.report_chat_api_key(use_api_key, result, cx);

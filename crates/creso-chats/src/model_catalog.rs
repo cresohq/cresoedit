@@ -6,10 +6,10 @@
 use std::collections::HashMap;
 
 use crate::context::{Cx, ReadCx};
-use creso_agents::thinking::{
-    ThinkingChoice, keep_model_efforts, model_thought_options, thinking_choices,
-};
-use creso_agents::{ConfigOption, ModelInfo, ProviderId, probe_models};
+use creso_agents::thinking::{ThinkingChoice, thinking_choices};
+use creso_agents::{ConfigOption, ProviderId, probe_models};
+use creso_chats_client::chat::ChatInfo;
+use creso_chats_client::models;
 
 use crate::agent_registry::{AgentRegistry, SharedCliState};
 pub use creso_chats_client::models::{ModelChoice, ModelFetch, ModelMenu, model_choices};
@@ -139,32 +139,12 @@ impl ModelCatalog {
 
     /// Fetched models plus those open chats of `provider` reported (read when a menu opens).
     pub fn menu(provider: ProviderId, cx: &ReadCx<'_>) -> ModelMenu {
-        let fetched = cx
-            .try_global::<Self>()
-            .and_then(|catalog| catalog.by_provider.get(&provider));
-        let (models, loading, error): (&[ModelInfo], bool, Option<String>) = match fetched {
-            Some(ModelFetch::Ready(probed)) => (&probed.models, false, None),
-            Some(ModelFetch::Loading) => (&[], true, None),
-            Some(ModelFetch::Failed(err)) => (&[], false, Some(err.clone())),
-            None => (&[], false, None),
-        };
-        let profiles = cx.profiles();
-        let sessions = cx
-            .try_global::<AgentRegistry>()
-            .into_iter()
-            .flat_map(|registry| registry.workspaces.values())
-            .flat_map(|runtime| runtime.sessions.iter())
-            .filter(|session| session.provider == provider)
-            .filter(|session| {
-                profiles.is_none_or(|p| !p.is_server_profile(session.profile_id.as_deref()))
-            })
-            .map(|session| (session.config_options.as_slice(), &session.models[..]));
-        let choices = model_choices(std::iter::once((&[][..], models)).chain(sessions));
-        ModelMenu {
-            choices,
-            loading,
-            error,
-        }
+        models::model_menu(
+            provider,
+            Self::fetched(provider, cx),
+            chats(cx),
+            cx.profiles(),
+        )
     }
 
     /// Thought options `provider` reported for `model` (`None` = default model): from the
@@ -174,44 +154,11 @@ impl ModelCatalog {
         model: Option<&str>,
         cx: &ReadCx<'_>,
     ) -> Vec<ConfigOption> {
-        let probed = cx
-            .try_global::<Self>()
-            .and_then(|catalog| catalog.by_provider.get(&provider))
-            .and_then(|fetch| match fetch {
-                ModelFetch::Ready(probed) => Some(probed),
-                ModelFetch::Loading | ModelFetch::Failed(_) => None,
-            });
-        let default_model = probed
-            .and_then(|probed| probed.models.iter().find(|model| model.is_default))
-            .map(|model| model.id.as_str());
-        // Levels of chats on other models do not count for the default one.
-        let model = model.or(default_model);
-        let probe_source = probed.map(|probed| (default_model, probed.thought_options.as_slice()));
-        let sessions = cx
-            .try_global::<AgentRegistry>()
-            .into_iter()
-            .flat_map(|registry| registry.workspaces.values())
-            .flat_map(|runtime| runtime.sessions.iter())
-            .filter(|session| session.provider == provider)
-            .map(|session| {
-                (
-                    session.selected_model.as_deref(),
-                    session.config_options.as_slice(),
-                )
-            });
-        let mut options: Vec<ConfigOption> =
-            model_thought_options(probe_source.into_iter().chain(sessions), model)
-                .into_iter()
-                .cloned()
-                .collect();
-        let chosen = probed.and_then(|probed| {
-            let mut models = probed.models.iter();
-            models.find(|info| Some(info.id.as_str()) == model)
-        });
-        if let Some(chosen) = chosen {
-            keep_model_efforts(&mut options, &chosen.efforts);
-        }
-        options
+        models::thought_options(provider, model, Self::fetched(provider, cx), chats(cx))
+    }
+
+    fn fetched<'a>(provider: ProviderId, cx: &'a ReadCx<'_>) -> Option<&'a ModelFetch> {
+        cx.try_global::<Self>()?.by_provider.get(&provider)
     }
 
     /// Thinking levels for a menu of `provider` with `model` (read when the menu opens).
@@ -229,6 +176,15 @@ impl ModelCatalog {
             .and_then(|catalog| catalog.by_provider.get(&provider))
             .is_some_and(|fetch| matches!(fetch, ModelFetch::Loading))
     }
+}
+
+/// All open chats, also the hidden ones.
+fn chats<'a>(cx: &'a ReadCx<'_>) -> impl Iterator<Item = &'a ChatInfo> {
+    cx.try_global::<AgentRegistry>()
+        .into_iter()
+        .flat_map(|registry| registry.workspaces.values())
+        .flat_map(|runtime| runtime.sessions.iter())
+        .map(crate::agent_panel::state::AgentSessionState::info)
 }
 
 #[cfg(test)]

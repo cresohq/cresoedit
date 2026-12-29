@@ -8,11 +8,14 @@ use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use creso_chats_client::copy::ChatKey;
+use creso_chats_client::protocol::{ChatAction, Command};
 use creso_kit::{
     AnyView, AnyWindowHandle, App, AppContext, AsyncApp, AsyncWindowContext, Context, Entity,
     EntityId, EventEmitter, Global, GpuiBorrow, Reservation, Result, Subscription, Task,
     WeakEntity, Window, WindowHandle,
 };
+use creso_ui_agents::chats::{self, Answered};
 use thiserror::Error;
 
 use super::host::{Chat, ChatHost};
@@ -200,6 +203,47 @@ impl<'a> ChatContext<'a> {
     /// The handle of the workspace.
     pub fn handle(&self) -> ChatHandle {
         self.chat.clone()
+    }
+
+    /// Asks the chat logic for something and calls `then` on the workspace with the answer.
+    pub fn ask(
+        &mut self,
+        command: Command,
+        then: impl FnOnce(&mut Chat, Answered, &mut ChatContext<'_>) + 'static,
+    ) {
+        let chat = self.handle();
+        chats::ask(command, self.app, move |answer, cx| {
+            let _ = chat.update(cx, |chat, cx| then(chat, answer, cx));
+        });
+    }
+
+    /// Like [`Self::ask`], for an answer that needs `window`.
+    pub fn ask_in(
+        &mut self,
+        window: &Window,
+        command: Command,
+        then: impl FnOnce(&mut Chat, Answered, &mut Window, &mut ChatContext<'_>) + 'static,
+    ) {
+        let chat = self.handle();
+        let window = window.window_handle();
+        chats::ask(command, self.app, move |answer, cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = chat.update(cx, |chat, cx| then(chat, answer, window, cx));
+            });
+        });
+    }
+
+    /// Does something with a chat and calls `then` on the workspace with the answer.
+    pub fn act(
+        &mut self,
+        key: ChatKey,
+        action: ChatAction,
+        then: impl FnOnce(&mut Chat, Answered, &mut ChatContext<'_>) + 'static,
+    ) {
+        let chat = self.handle();
+        chats::act_then(key, action, self.app, move |answer, cx| {
+            let _ = chat.update(cx, |chat, cx| then(chat, answer, cx));
+        });
     }
 
     /// Runs a task that gets the handle of the workspace. Hold or detach it.

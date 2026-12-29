@@ -67,14 +67,38 @@ impl ChatsCopy {
     ///
     /// # Errors
     /// Returns an error when too many requests have no answer.
-    pub fn request(&mut self, command: Command) -> Result<u64, ChatError> {
-        let number = self.requests.open(Open {
+    pub fn request(&self, command: Command) -> Result<u64, ChatError> {
+        let mut requests = self.requests.borrow_mut();
+        let number = requests.open(Open {
             chat: None,
             starts: false,
             prediction: None,
         })?;
-        self.requests.say(ToLogic::Request { number, command });
+        requests.say(ToLogic::Request { number, command });
         Ok(number)
+    }
+
+    /// Whether `action` shows something at once, or has to wait for the id of the chat. Then only
+    /// [`Self::act`] does it.
+    #[must_use]
+    pub fn shows_at_once(&self, key: ChatKey, action: &ChatAction) -> bool {
+        Prediction::shows(action)
+            || self
+                .chat(key)
+                .is_some_and(|(_, chat)| chat.chat_id.is_empty())
+    }
+
+    /// Does something with a chat that shows nothing until the logic reports it.
+    ///
+    /// # Errors
+    /// Returns an error when the chat is not here, or too many requests have no answer.
+    pub fn act_later(&self, key: ChatKey, action: ChatAction) -> Result<u64, ChatError> {
+        let (project, chat) = self.chat(key).ok_or(ChatError::ChatNotOpen)?;
+        self.request(Command::Chat {
+            project: project.to_path_buf(),
+            chat_id: chat.chat_id.clone(),
+            action,
+        })
     }
 
     /// Does something with a chat. What the user should see of it at once shows at once.
@@ -82,14 +106,18 @@ impl ChatsCopy {
     /// # Errors
     /// Returns an error when the chat is not here, or too many requests have no answer.
     pub fn act(&mut self, key: ChatKey, action: ChatAction, now: Clock) -> Result<u64, ChatError> {
+        if !self.shows_at_once(key, &action) {
+            return self.act_later(key, action);
+        }
         let (project, chat) = self
             .projects
             .iter_mut()
             .find_map(|(path, project)| Some((path, project.chat_mut(key)?)))
             .ok_or(ChatError::ChatNotOpen)?;
-        let prediction = Prediction::of(&action, now);
+        let requests = self.requests.get_mut();
+        let prediction = Prediction::shows(&action).then(|| Prediction::of(&action, now));
         let predicts = prediction.is_some();
-        let number = self.requests.open(Open {
+        let number = requests.open(Open {
             chat: Some(key),
             starts: false,
             prediction,
@@ -97,7 +125,7 @@ impl ChatsCopy {
         if chat.chat_id.is_empty() {
             chat.held.push((number, action));
         } else {
-            self.requests.say(ToLogic::Request {
+            requests.say(ToLogic::Request {
                 number,
                 command: Command::Chat {
                     project: project.clone(),
@@ -108,7 +136,7 @@ impl ChatsCopy {
         }
         if predicts {
             chat.withdraw();
-            chat.predict(&self.requests);
+            chat.predict(requests);
         }
         Ok(number)
     }
@@ -124,7 +152,7 @@ impl ChatsCopy {
         title: String,
     ) -> Result<(ChatKey, u64), ChatError> {
         let key = self.new_key();
-        let number = self.requests.open(Open {
+        let number = self.requests.get_mut().open(Open {
             chat: Some(key),
             starts: true,
             prediction: None,
@@ -140,7 +168,7 @@ impl ChatsCopy {
             .or_insert_with(|| ProjectCopy::new(project.clone()))
             .chats
             .push(ChatCopy::new(key, info));
-        self.requests.say(ToLogic::Request {
+        self.requests.get_mut().say(ToLogic::Request {
             number,
             command: Command::Start {
                 project,

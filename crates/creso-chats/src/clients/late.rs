@@ -129,14 +129,14 @@ pub(super) fn sign_in_started(
     }
 }
 
-/// Hands the code to the sign-in. Returns whether one waited for it.
+/// Hands the code to the sign-in, or ends it. Returns whether one waited for it.
 pub(super) fn sign_in_code(
     id: ClientId,
     provider: ProviderId,
-    code: SignInCode,
+    code: Option<SignInCode>,
     cx: &mut Cx<'_>,
 ) -> bool {
     client(id, cx)
         .and_then(|client| client.late.sign_ins.remove(&provider))
-        .is_some_and(|sender| sender.try_send(code.0).is_ok())
+        .is_some_and(|sender| code.is_none_or(|code| sender.try_send(code.0).is_ok()))
 }

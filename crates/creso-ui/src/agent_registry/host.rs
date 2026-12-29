@@ -5,6 +5,7 @@ use std::path::Path;
 
 use creso_agents::LocalSessionId;
 use creso_chats::host::QueueEdit;
+use creso_chats_client::words::ChatError;
 use creso_kit::{App, Context};
 use creso_ui_agents::editor::AgentHost;
 use creso_ui_agents::editor::AppChats as _;
@@ -49,6 +50,8 @@ pub(crate) fn install(cx: &mut App) {
         refresh_git: refresh_git_in_open_window,
         select_chat: select_chat_in_attached_windows,
         pin_timeline: pin_windows_timeline_to_bottom,
+        chats_applied: desktop::chats_applied,
+        refused: show_refusal,
     });
 }
 
@@ -154,6 +157,17 @@ fn broadcast_status_notice(success: bool, message: &str, cx: &mut App) {
             } else {
                 ws.set_error(message.to_owned());
             }
+            cx.notify();
+        });
+    }
+}
+
+/// Shows in the windows of `project` why something the user did was refused.
+fn show_refusal(project: &Path, error: &ChatError, cx: &mut App) {
+    let message = error.text();
+    for window in attached_windows(project, cx) {
+        window.update(cx, |ws, _, cx| {
+            ws.set_error(message.clone());
             cx.notify();
         });
     }

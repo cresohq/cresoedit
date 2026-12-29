@@ -2,14 +2,14 @@
 //! **Reset limit** button, its confirmation, and what the redemption did.
 
 use creso_agents::{AccountProfile, ProviderId};
-use creso_chats::reset_credits::ResetCreditStore;
+use creso_chats_client::protocol::Command;
 use creso_core::clock::unix_secs;
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
     Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window,
     div,
 };
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 use jiff::tz::TimeZone;
 
 use super::reset_text::{confirm_detail, credits_summary, redeem_text};
@@ -25,8 +25,7 @@ pub(super) fn credits_lines(
     if provider != ProviderId::Codex {
         return None;
     }
-    let chats = cx.chats_ref();
-    let account = ResetCreditStore::account(&profile.id, &chats)?;
+    let account = chats::credits(&profile.id, cx)?;
     let summary = account
         .credits
         .as_ref()
@@ -61,8 +60,7 @@ pub(super) fn reset_button(
     if provider != ProviderId::Codex {
         return None;
     }
-    let chats = cx.chats_ref();
-    let account = ResetCreditStore::account(&profile.id, &chats)?;
+    let account = chats::credits(&profile.id, cx)?;
     let available = account
         .credits
         .as_ref()
@@ -110,7 +108,7 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
     else {
         return;
     };
-    let credit = ResetCreditStore::account(profile_id, &cx.chats_ref())
+    let credit = chats::credits(profile_id, cx)
         .and_then(|account| account.credits.as_ref())
         .and_then(|credits| credits.next_credit(unix_secs()).cloned());
     let account_name = profile.account_hint.as_ref().map_or_else(
@@ -132,8 +130,11 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
         if answer.await != Some(1) {
             return;
         }
-        let _ =
-            cx.update(|_, cx| ResetCreditStore::redeem(&profile_id, credit_id, &mut cx.chats()));
+        let redeem = Command::RedeemCredit {
+            profile_id,
+            credit_id,
+        };
+        let _ = cx.update(|_, cx| chats::tell(redeem, cx));
     })
     .detach();
 }

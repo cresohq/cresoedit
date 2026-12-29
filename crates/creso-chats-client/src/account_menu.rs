@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use creso_agents::AccountProfile;
+use creso_agents::{AccountProfile, AgentProfilesConfig};
 use creso_ssh::RemotePath;
 
+use crate::chat::ChatInfo;
 use crate::words::ChatText;
 
 /// The "Use API key" part of a chat's account menu.
@@ -55,6 +56,21 @@ pub fn profile_chip_label(profile_label: &str, account_hint: Option<&str>) -> St
     } else {
         label.to_owned()
     }
+}
+
+/// Whether `chat` runs on the stored API key, or `None` when its account cannot.
+#[must_use]
+pub fn chat_api_key_mode(chat: &ChatInfo, profiles: &AgentProfilesConfig) -> Option<bool> {
+    let profile = chat
+        .profile_id
+        .as_deref()
+        .and_then(|id| profiles.profile_by_id(id))?;
+    let cwd = chat
+        .target
+        .as_ref()
+        .and_then(|target| target.location().ok())
+        .unwrap_or(&chat.cwd);
+    offers_api_key(profile, cwd).then(|| chat.uses_api_key(profile))
 }
 
 #[cfg(test)]

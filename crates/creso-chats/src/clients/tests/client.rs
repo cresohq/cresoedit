@@ -35,7 +35,7 @@ impl TestClient {
     }
 
     /// Says everything the copy wants to say.
-    pub(super) fn speak(&mut self, cx: &mut Cx<'_>) -> TestResult {
+    pub(super) fn speak(&self, cx: &mut Cx<'_>) -> TestResult {
         for message in self.copy.take_outgoing() {
             receive(self.id, sent::<ToLogic>(&message)?, cx);
         }
@@ -48,7 +48,7 @@ impl TestClient {
 
     /// Asks for something and returns the answer, if it is there at once.
     pub(super) fn ask(
-        &mut self,
+        &self,
         command: Command,
         cx: &mut Cx<'_>,
     ) -> TestResult<(u64, Option<Result<Answer, ChatError>>)> {
@@ -160,7 +160,7 @@ impl TestClient {
     }
 
     /// Reads the transcripts of all chats that are open.
-    pub(super) fn read_all(&mut self, cx: &mut Cx<'_>) -> TestResult {
+    pub(super) fn read_all(&self, cx: &mut Cx<'_>) -> TestResult {
         let unread: Vec<_> = self
             .copy
             .projects()

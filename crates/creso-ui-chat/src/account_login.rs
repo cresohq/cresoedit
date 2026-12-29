@@ -2,14 +2,17 @@
 
 use async_channel::Sender;
 use creso_agents::ProviderId;
+use creso_chats_client::protocol::{Command, SignInCode};
 use creso_kit::component::{
     Sizable as _,
     button::Button,
     input::{Input, InputEvent, InputState},
 };
 use creso_kit::{
-    AppContext as _, Div, Entity, ParentElement as _, Styled as _, Subscription, Window, div,
+    AppContext as _, Div, Entity, Global, ParentElement as _, Styled as _, Subscription, Window,
+    div,
 };
+use creso_ui_agents::chats;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 
 use crate::{Chat, ChatContext, ChatRenderContext};
@@ -21,6 +24,12 @@ pub struct AccountCodeForm {
     _enter: Subscription,
 }
 
+/// Counts the forms, to know the newest.
+#[derive(Default)]
+struct LastForm(u64);
+
+impl Global for LastForm {}
+
 impl std::fmt::Debug for AccountCodeForm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AccountCodeForm").finish_non_exhaustive()
@@ -28,11 +37,23 @@ impl std::fmt::Debug for AccountCodeForm {
 }
 
 impl AccountCodeForm {
-    pub(super) fn new(
-        sender: Sender<String>,
-        window: &mut Window,
-        cx: &mut ChatContext<'_>,
-    ) -> Self {
+    /// The form for the code that the sign-in to `provider` waits for. Without the form, the
+    /// sign-in ends.
+    pub(super) fn new(provider: ProviderId, window: &mut Window, cx: &mut ChatContext<'_>) -> Self {
+        let (sender, entered) = async_channel::bounded::<String>(1);
+        let last = cx.default_global::<LastForm>();
+        last.0 = last.0.wrapping_add(1);
+        let form = last.0;
+        cx.spawn(async move |_, cx| {
+            let code = entered.recv().await.ok().map(SignInCode);
+            cx.update(|cx| {
+                // An older form that closes must not end the sign-in of a newer one.
+                if code.is_some() || cx.global::<LastForm>().0 == form {
+                    chats::tell(Command::SignInCode { provider, code }, cx);
+                }
+            });
+        })
+        .detach();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
                 .localized_placeholder(
@@ -80,11 +101,10 @@ pub(super) fn render_account_code_form(
     if provider != ProviderId::Antigravity {
         return None;
     }
+    let task = chats::clis(cx)?.cli_tasks.get(&provider);
+    task.filter(|task| task.running)?;
     let settings = ws.provider_settings()?;
-    let form = settings
-        .account_code_form
-        .as_ref()
-        .filter(|form| !form.sender.is_closed())?;
+    let form = settings.account_code_form.as_ref()?;
     Some(
         setting_row_layout(
             div().child(Input::new(&form.input).small()),

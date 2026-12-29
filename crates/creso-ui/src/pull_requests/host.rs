@@ -1,3 +1,4 @@
+use creso_ui_agents::chats;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -11,7 +12,7 @@ use creso_ui_git::pull_requests::{
     StartedChat,
 };
 
-use crate::agent_registry::{AgentRegistry, ChatStart, SharedCliState, UnattendedChat};
+use crate::agent_registry::{AgentRegistry, ChatStart, UnattendedChat};
 use crate::app_state::SharedAgentProfiles;
 use crate::workspace::{CresoWorkspace, pull_requests};
 use creso_chats_client::protocol::Env;
@@ -68,10 +69,8 @@ impl PullRequestHost for WorkspaceGitHubHost {
     }
 
     fn review_providers(&self, cx: &App) -> Vec<ProviderId> {
-        let (Some(profiles), Some(cli)) = (
-            cx.try_global::<SharedAgentProfiles>(),
-            cx.chat_state::<SharedCliState>(),
-        ) else {
+        let (Some(profiles), Some(cli)) = (cx.try_global::<SharedAgentProfiles>(), chats::clis(cx))
+        else {
             return Vec::new();
         };
         ALL_PROVIDERS

@@ -5,6 +5,7 @@
 mod tests;
 
 use creso_core::clock::unix_secs_signed;
+use creso_ui_agents::chats;
 use creso_ui_shared::render_span;
 use std::collections::HashSet;
 
@@ -15,14 +16,13 @@ use creso_pilot::PilotProvider;
 use creso_pilot::routine::next_run::local_date;
 use creso_pilot::routine::{Routine, new_routine_id};
 use creso_remote::routine_version;
-use creso_ui_agents::editor::AppChats as _;
 use jiff::tz::TimeZone;
 
 use super::RoutineProject;
 use super::form::RoutineForm;
 use super::form_fields::{Conflict, conflict};
 use crate::automation;
-use crate::pilot::{ModelCatalog, PilotHub};
+use crate::pilot::PilotHub;
 use crate::{WindowAction, WindowActions};
 use creso_core::canonicalize_project_path;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -97,7 +97,7 @@ impl RoutinesView {
             || default_provider(&self.project.read(cx).project, cx),
             |r| r.provider.clone(),
         );
-        ModelCatalog::ensure(provider.provider, &mut cx.chats());
+        chats::load_models(provider.provider, cx);
         let Some(today) = local_date(unix_secs_signed(), &TimeZone::system()) else {
             tracing::warn!("routines: the system clock is outside the supported date range");
             return;

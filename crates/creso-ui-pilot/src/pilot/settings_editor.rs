@@ -6,15 +6,15 @@ use creso_git::GitRepo;
 use creso_kit::component::input::{InputEvent, TextareaState};
 use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
-use creso_ui_agents::editor::AppChats as _;
+use creso_ui_agents::chats;
 
+use super::PilotProject;
 use super::choices::base_branch_choices;
 use super::label_picker::{LabelMenu, LabelPicked};
 use super::settings_draft::{UnsavedSettings, merge_draft};
 use super::settings_pages::PilotSettingsPage;
 use super::settings_providers::MAX_PRIORITY;
 use super::settings_templates::TemplateFormState;
-use super::{ModelCatalog, PilotProject};
 use crate::automation;
 use crate::{WindowAction, WindowActions};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
@@ -212,7 +212,7 @@ impl PilotSettingsEditor {
             |unsaved| merge_draft(live.clone(), &unsaved.original, unsaved.draft),
         );
         for entry in &draft.providers {
-            ModelCatalog::ensure(entry.provider, &mut cx.chats());
+            chats::load_models(entry.provider, cx);
         }
         self.form = Some(SettingsForm::new(live, draft, window, cx));
     }
@@ -292,7 +292,7 @@ impl PilotSettingsEditor {
     }
 
     pub(super) fn add_provider(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
-        ModelCatalog::ensure(provider, &mut cx.chats());
+        chats::load_models(provider, cx);
         self.edit_draft(
             |form| {
                 // A new entry is a fallback: one below the lowest priority in the list.

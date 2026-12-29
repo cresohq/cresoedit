@@ -1,7 +1,9 @@
 //! `Settings → Providers` tab: CLI status detection, 1-click install & update, live logs,
 //! browser sign-in, and account profiles for providers with isolated configuration.
 
-use creso_ui_agents::editor::AppChats as _;
+use creso_chats_client::clis::Clis;
+use creso_chats_client::protocol::Command;
+use creso_ui_agents::chats;
 use std::collections::HashSet;
 
 use creso_agents::{ALL_PROVIDERS, AccountProfile, CliStatus, ProviderId};
@@ -13,7 +15,6 @@ use creso_kit::{
 
 use crate::{AccountCodeForm, ApiKeyForm, CliTaskProgress, api_key};
 use crate::{Chat, ChatContext, ChatRenderContext};
-use creso_chats::agent_registry::SharedCliState;
 use creso_ui_shared::settings_section::SettingsSection;
 use creso_ui_shared::settings_section::setting_row_layout;
 
@@ -57,7 +58,7 @@ impl Chat {
         };
         settings.expanded_providers.insert(provider);
         if provider == ProviderId::Codex {
-            creso_chats::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
+            chats::tell(Command::RefreshCredits, cx);
         }
         if provider == ProviderId::Claude {
             api_key::open_settings_page(self, window, cx);
@@ -104,9 +105,7 @@ impl Chat {
         let hover_bg = theme.secondary_hover;
 
         let updates_pending = self.outdated_updatable_clis(cx).len();
-        let detecting = cx
-            .chat_state::<SharedCliState>()
-            .is_some_and(|cli| cli.detecting());
+        let detecting = chats::clis(cx).is_some_and(Clis::detecting);
         let update_all_label = if updates_pending > 0 {
             tr!("agents.settings_view.update_all", updates_pending)
         } else {
