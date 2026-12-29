@@ -444,6 +444,7 @@ impl AgentPanelView {
         if opt.choices.len() > SEARCHABLE_PICKER_THRESHOLD || opt.is_model_option() {
             let mut button =
                 Button::new(("agent-opt-picker-btn", (local_id << 8) ^ (opt_idx as u64)))
+                    .debug_selector(|| format!("chat-option-{}", opt.id))
                     .xsmall()
                     .ghost();
             if let Some(icon) = icon {
