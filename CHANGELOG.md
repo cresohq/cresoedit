@@ -51,6 +51,7 @@ announcement start with these bullets.
 - **Dictating while a reply is read aloud:** the voice now stops as soon as you start a dictation, in whatever chat or window it reads, instead of talking over you. A reply that is read on your phone goes on.
 - **Closing a tab frees its memory:** CresoEdit kept the text of files after you closed them. A closed 10 MB file held about 80 MB of memory.
 - **Search hits and jumps open folded code:** when Find in File, a line number or symbol in Quick Open, Go to Definition, Find References, Problems, Project Search, the outline, or Go Back leads into a fold, CresoEdit opens it and shows the place. Other folds stay closed.
+- **Codex always asks you in Ask mode:** with some accounts or Codex settings, Codex's own reviewer decided about commands that leave its sandbox, and they ran without a question. Now you are asked before such a command runs, in the app and in `cresocli`, in **Ask** and in **Auto**. **Full Auto** still allows everything.
 - **Claude Code stays in Plan mode:** changing another option right after switching to Plan could put the chat back into the mode before, or show an outdated value.
 - **Steer works in turns Claude Code starts on its own:** when Claude went on working after a background task or a wake-up, **Steer** did nothing and the message stayed in the queue. It now reaches Claude in the running turn.
 - **Errors no longer look like empty or complete results:** CresoEdit now tells you when something you look at is incomplete or an action did not happen, instead of going on silently.

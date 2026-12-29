@@ -68,7 +68,8 @@ pub enum SessionCommand {
     /// Updates whether Codex `workspace-write` turns allow outbound network.
     SetCodexNetworkAccess(bool),
     /// Updates the chat's approval mode; Claude Code switches its own permission mode to match
-    /// (see [`crate::claude_mode`]). Other agents ignore it.
+    /// (see [`crate::claude_mode`]). Codex stops working in Ask when its own reviewer decides.
+    /// Other agents ignore it.
     SetApprovalMode(ApprovalMode),
     /// Cancels the currently streaming turn.
     CancelTurn,

@@ -30,7 +30,7 @@ pub(in crate::agent_registry) fn plan_exit_mode(
 }
 
 impl AgentRegistry {
-    /// Sends `mode` to every live Claude chat of the workspace at `cwd` (delegated subagents
+    /// Sends `mode` to every live Claude and Codex chat of the workspace at `cwd` (delegated subagents
     /// included). Full Auto chats keep Full Auto.
     pub fn push_approval_mode(cwd: &Path, mode: ApprovalMode, cx: &App) {
         if !cx.has_global::<Self>() {
@@ -42,7 +42,9 @@ impl AgentRegistry {
             return;
         };
         for session in &runtime.sessions {
-            if session.provider != ProviderId::Claude || session.full_auto {
+            if !matches!(session.provider, ProviderId::Claude | ProviderId::Codex)
+                || session.full_auto
+            {
                 continue;
             }
             // Chats that are not connected get the mode when they connect.
