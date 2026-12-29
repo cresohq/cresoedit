@@ -4,7 +4,7 @@ use creso_kit::base::input::FoldRange;
 use creso_kit::component::input::{Editor, EditorState};
 use creso_kit::{AppContext as _, Context, Entity, IntoElement, Render, TestAppContext, Window};
 
-use super::{fold_target, unfold_target, visible_line};
+use super::{fold_target, folds_hiding, unfold_target, visible_line};
 
 /// `{` on 0 … `}` on 10, with `[` on 2 … `]` on 6 and `{` on 3 … `}` on 5 inside.
 fn nested() -> Vec<FoldRange> {
@@ -52,6 +52,24 @@ fn a_hidden_cursor_moves_to_the_first_line_of_the_outermost_fold() {
     assert_eq!(visible_line(&[FoldRange::new(3, 5)], 4), Some(3));
     assert_eq!(visible_line(&folded, 0), None);
     assert_eq!(visible_line(&folded, 10), None);
+}
+
+#[test]
+fn only_folds_that_hide_a_line_of_the_hit_are_named() {
+    let folded = nested();
+    let none: [usize; 0] = [];
+    for (first, last, expected, case) in [
+        (4, 4, &[0, 2, 3][..], "inside all three"),
+        (3, 3, &[0, 2], "the first line of the innermost fold"),
+        (5, 5, &[0, 2], "the last line of the innermost fold"),
+        (0, 0, &none, "the first line of the outermost fold"),
+        (10, 10, &none, "the last line of the outermost fold"),
+        (12, 12, &none, "below"),
+        (0, 1, &[0], "from a visible line into the fold"),
+        (0, 10, &[0, 2, 3], "around all of them"),
+    ] {
+        assert_eq!(folds_hiding(&folded, first, last), expected, "{case}");
+    }
 }
 
 /// Draws an editor the way a tab does, so the highlighter and its fold ranges are set up.

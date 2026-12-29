@@ -84,7 +84,11 @@ one of the app's folders lies outside it. Inside one process the scenarios run o
 at a time, but the script starts several processes, each with its own temporary
 `HOME` and a share of the scenarios (`CRESO_PERF_JOBS`, default half the CPU cores,
 at most 12). `--update` uses one process, because each scenario rewrites the
-baseline file. The harness lives in `crates/creso-ui/src/perf_harness/`.
+baseline file. The scenarios start no agent CLI of the machine:
+`CRESO_DISABLE_CLI_SEARCH=1` hides the installed ones from the app, so every provider
+counts as not installed, and the check fails when one of the recording stubs the
+script puts in front of the `PATH` is called. The harness lives in
+`crates/creso-ui/src/perf_harness/`.
 
 ## Extension protocol budgets
 

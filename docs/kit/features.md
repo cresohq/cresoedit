@@ -76,7 +76,7 @@ file with CRLF line ends.
 | Feature | How to check | Sources |
 |---|---|---|
 | Soft wrap | Alt+Z. Wraps at the window edge, at words, long words and URLs in the middle. The rest of a line keeps its place while resizing the window. `.md` and `.txt` always wrap. | `setting:soft_wrap` `setting:soft_wrap_extensions` `shortcut:toggle_soft_wrap` `menu:toggle_soft_wrap` |
-| Folding | Click the arrow in the gutter, Ctrl+Alt+[ and ], fold and unfold all. The first and the last line of a block stay visible. The caret steps over the hidden lines. Typing above keeps folds. | `shortcut:fold` `shortcut:unfold` `shortcut:fold_all` `shortcut:unfold_all` `command:editor_fold` `command:editor_unfold` `command:editor_fold_all` `command:editor_unfold_all` |
+| Folding | Click the arrow in the gutter, Ctrl+Alt+[ and ], fold and unfold all. The first and the last line of a block stay visible. The caret steps over the hidden lines. Typing above keeps folds. Fold all, then find a hidden word or go to a hidden line with `:42`: only the folds around it open, and the place is shown. | `shortcut:fold` `shortcut:unfold` `shortcut:fold_all` `shortcut:unfold_all` `command:editor_fold` `command:editor_unfold` `command:editor_fold_all` `command:editor_unfold_all` |
 | Line numbers | Right-aligned; the gutter grows from line 999 to 1000 without shifting the text twice. Folds leave out numbers, wrapped rows have none. | |
 | Whitespace markers | Spaces and tabs get faint marks that do not move the text. | `setting:show_whitespace` `shortcut:toggle_show_whitespace` `command:editor_toggle_show_whitespace` `menu:toggle_show_whitespace` |
 | Indent guides | One line per level, through blank and wrapped lines. The one around the caret is stronger. In a file with 2 spaces they sit at 2. | `setting:indent_guides` |
@@ -546,7 +546,7 @@ the sources; do not edit it by hand.
 | `component::input` | `RangeDecoration` | creso-ui/workspace |
 | `component::input` | `RangeDecorationCollection` | creso-ui/workspace |
 | `component::input` | `Redo` | creso-ui-shared/actions, creso-ui/menu, creso-ui/sidebar, creso-ui/split_view, creso-ui/workspace |
-| `component::input` | `Rope` | creso-ui-chat/file_mention, creso-ui/color_preview, creso-ui/completion, creso-ui/editor_urls, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/snippets, creso-ui/symbol_navigation |
+| `component::input` | `Rope` | creso-ui-chat/file_mention, creso-ui/color_preview, creso-ui/completion, creso-ui/editor_urls, creso-ui/file_find, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/snippets, creso-ui/symbol_navigation |
 | `component::input` | `RopeExt` | creso-ui/breadcrumbs, creso-ui/completion, creso-ui/creso_mcp, creso-ui/editor_urls, creso-ui/file_find, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/minimap, creso-ui/sidebar, creso-ui/snippets, creso-ui/symbol_navigation, creso-ui/workspace |
 | `component::input` | `RopeExt::char_at` | creso-ui/inline_edit |
 | `component::input` | `RopeExt::line_end_offset` | creso-ui/editor_urls, creso-ui/git_blame, creso-ui/inline_edit, creso-ui/language_tools, creso-ui/workspace |

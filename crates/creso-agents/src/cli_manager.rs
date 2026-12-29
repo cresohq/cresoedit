@@ -1,7 +1,6 @@
 //! CLI binary discovery, version probing, in-app installation, updates, and account login flows.
 
 use std::collections::BTreeMap;
-use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -21,18 +20,14 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// Resolves a provider binary path from custom overrides, environment variable, or enriched PATH.
 pub fn resolve_binary(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
-    resolve_override(provider, custom_override).or_else(|| search_enriched_path(provider).path)
+    resolve_override(provider, custom_override).or_else(|| search::provider_binary(provider).path)
 }
 
 /// Returns the user's explicit binary (custom path, then the provider's env variable).
 fn resolve_override(provider: ProviderId, custom_override: Option<&Path>) -> Option<PathBuf> {
     custom_override
         .and_then(|path| explicit_binary(provider, path))
-        .or_else(|| {
-            env::var_os(provider.env_override_var())
-                .as_deref()
-                .and_then(|path| explicit_binary(provider, Path::new(path)))
-        })
+        .or_else(|| search::env_binary(provider))
 }
 
 fn explicit_binary(provider: ProviderId, path: &Path) -> Option<PathBuf> {
@@ -45,15 +40,6 @@ fn explicit_binary(provider: ProviderId, path: &Path) -> Option<PathBuf> {
     is_executable_file(path).then(|| path.to_owned())
 }
 
-fn search_enriched_path(provider: ProviderId) -> binary_identity::BinarySearch {
-    let extra = match provider {
-        ProviderId::Claude => claude_install::standalone_search_dirs(),
-        _ => Vec::new(),
-    };
-    let dirs = creso_core::search_path::enriched_dirs();
-    binary_identity::search_dirs(provider, dirs.iter().chain(&extra), is_executable_file)
-}
-
 /// Probes a single provider CLI and returns its installation and version status.
 pub(crate) fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -> CliStatus {
     let custom_matched = custom_override
@@ -62,7 +48,7 @@ pub(crate) fn detect_cli(provider: ProviderId, custom_override: Option<&Path>) -
     if let Some(binary) = resolve_override(provider, custom_override) {
         return probe_detected_cli(provider, Some(binary), custom_matched);
     }
-    let search = search_enriched_path(provider);
+    let search = search::provider_binary(provider);
     let mut status = probe_detected_cli(provider, search.path, false);
     if let (false, Some(skipped)) = (status.is_installed(), search.skipped) {
         status.detail = Some(skipped.to_owned());
@@ -159,6 +145,7 @@ mod install_preview;
 mod login_input;
 mod pi_install;
 mod probe;
+mod search;
 mod task_command;
 mod task_runner;
 mod update_check;
@@ -178,6 +165,7 @@ pub use claude_install::{CLAUDE_CLI_DETECTED_DETAIL, find_standalone_claude_cli}
 pub use install_preview::{InstallPreview, install_preview, install_unavailable};
 pub use login_input::AccountLogin;
 pub use pi_install::{PI_CLI_DETECTED_DETAIL, find_standalone_pi_cli};
+pub use search::cli_search_disabled;
 pub(crate) use update_command::infer_install_method;
 pub use update_command::update_shell_command;
 

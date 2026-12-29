@@ -32,7 +32,7 @@ const MAX_PACKAGES: usize = 64;
 
 /// Searches the enriched PATH for the standalone `pi` CLI executable.
 pub fn find_standalone_pi_cli() -> Option<PathBuf> {
-    find_executable_on_enriched_path("pi")
+    super::search::agent_program("pi")
 }
 
 fn find_executable_on_enriched_path(name: &str) -> Option<PathBuf> {

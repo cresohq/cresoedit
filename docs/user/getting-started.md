@@ -51,6 +51,7 @@ The first-run setup opens in the language of your system when CresoEdit has it (
 
 - Multi-cursor: `⌘D` selects the next occurrence, `⌘⌃G` all occurrences, `⌘⌥↑`/`⌘⌥↓` add cursors.
 - `⌘/` toggles comments, `⌥⇧F` formats the file, `⌥↑`/`⌥↓` move lines, folding with `⌥⌘[` and `⌥⌘]`.
+- When a search hit or a jump (for example `:42`, Go to Definition, or a Project Search result) leads into folded lines, the folds around it open. Other folds stay closed.
 - Go to Definition with `⌘`-click or `F12`, Find References with `⇧F12`, Rename Symbol with `F2`. They work without a language server through the project symbol index; extensions can add language tools.
 - **Edit with Agent** (`⌘⇧I`) rewrites the selection (or the current line) as you describe and shows the proposal as a diff to accept or reject.
 - Autosave is on by default; see `autosave` in the `settings` topic.

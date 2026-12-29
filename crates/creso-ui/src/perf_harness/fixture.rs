@@ -448,6 +448,11 @@ pub(super) fn check(scenario: &str, counts: &Counts) {
 /// `HOME` alone does not say where the app writes: on Linux its folders follow the XDG
 /// variables first. So every folder the app resolves must lie in the sandbox too.
 pub(super) fn sandbox_home() -> PathBuf {
+    assert!(
+        creso_agents::cli_search_disabled(),
+        "render scenarios must not start this machine's agent CLIs; run them with \
+         ./scripts/perf-check.sh"
+    );
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let sandbox = std::env::var_os(SANDBOX_ENV).map(PathBuf::from);
     let app_dirs = [

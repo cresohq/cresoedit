@@ -29,10 +29,7 @@ pub const CLAUDE_CLI_DETECTED_DETAIL: &str =
 /// Searches the enriched PATH for the standalone `claude` CLI executable.
 pub fn find_standalone_claude_cli() -> Option<PathBuf> {
     let name = super::binary_identity::executable_name("claude");
-    creso_core::search_path::enriched_dirs()
-        .iter()
-        .map(|dir| dir.join(name.as_ref()))
-        .find(|candidate| super::is_executable_file(candidate))
+    super::search::agent_program(&name)
 }
 
 /// Whether `binary` is the Claude CLI itself (`claude`, or `claude.exe` on Windows) rather than
