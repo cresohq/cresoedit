@@ -14,6 +14,12 @@ use crate::checksum::CHECKSUM_SUFFIX;
 use crate::release::{Package, Release};
 use crate::verify::fetch_verified;
 
+#[cfg(unix)]
+mod managed;
+
+#[cfg(unix)]
+pub use managed::{CliReport, FoundCli, ManagedCli, PathHint};
+
 /// The program inside the archive (`scripts/package-cli.sh`).
 const PROGRAM_IN_ARCHIVE: &str = "cresocli/cresocli";
 
@@ -116,6 +122,20 @@ fn replace_program(
     program: &Path,
     fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
 ) -> Result<(), UpdateError> {
+    put_program(package, version, program, fetch, |new| {
+        fs::rename(new, program)
+    })
+}
+
+/// Downloads `package` next to `program` and lets `place` put the `cresocli` in it there, once
+/// it matched its checksum, started, and reported `version`. Leaves nothing else behind.
+fn put_program(
+    package: &Package,
+    version: &Version,
+    program: &Path,
+    fetch: impl FnOnce(&Package, &Path) -> Result<(), UpdateError>,
+    place: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<(), UpdateError> {
     let staging = sibling(program, ".update")?;
     // Before the download: a folder that cannot be written fails at once.
     reset_dir(&staging).map_err(|err| not_writable(err.into(), program.parent()))?;
@@ -124,7 +144,7 @@ fn replace_program(
         .and_then(|()| unpack(&archive, &staging))
         .and_then(|new| {
             check_version(&new, version)?;
-            fs::rename(&new, program).map_err(|err| not_writable(err.into(), program.parent()))
+            place(&new).map_err(|err| not_writable(err.into(), program.parent()))
         });
     let _ = fs::remove_dir_all(&staging);
     result

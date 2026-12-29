@@ -97,7 +97,7 @@ fn message(change: Change, outcome: Result<bool, ShellCommandError>) -> Result<S
 }
 
 /// Shows `message` in the status bar of the window in front.
-fn report(message: Result<String, String>, cx: &mut App) {
+pub(crate) fn report(message: Result<String, String>, cx: &mut App) {
     let active = cx.active_window().map(|window| window.window_id());
     let windows = &cx.global::<AppState>().windows;
     let Some((handle, workspace)) = windows

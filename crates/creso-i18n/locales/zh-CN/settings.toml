@@ -146,6 +146,25 @@ show_at_most_one_tip_a = "在新对话的消息框上方显示提示，每天最
 tips_in_new_chats_off_settings = "新对话中的提示：关（设置 → 智能体）"
 tips_in_new_chats_on = "新对话中的提示：开"
 
+[cli_command]
+could_not_install = "无法安装“cresocli”：{err}"
+could_not_remove = "无法移除“cresocli”：{err}"
+cresocli_command = "“cresocli”命令"
+description = "无需编辑器，即可在终端中与智能体对话（Beta）。它是一个独立的程序，与在编辑器中打开文件和文件夹的“cresoedit”命令不同。"
+does_not_start = "{path} 由 CresoEdit 安装，但无法启动。请移除后重新安装。"
+downloading = "正在下载并安装…"
+installed_by_app = "版本 {version} 已安装在 {path}。使用“cresocli update”更新。"
+installed_otherwise = "版本 {version} 已安装在 {path}。它不是由 CresoEdit 安装的，CresoEdit 不会更改它。"
+looking = "正在查找已安装的“cresocli”…"
+no_permission = "无法安装“cresocli”：没有写入 {folder} 的权限。未做任何更改。"
+not_available = "“cresocli”不适用于这台计算机上的 CresoEdit {version}。未做任何更改。"
+not_in_path = "{folder} 不在终端的 PATH 中。将这一行添加到 {file}，然后打开新的终端："
+not_installed = "未安装。单击“安装”会从 GitHub 下载到 {path}。"
+path_line_copied = "已将该行复制到剪贴板。"
+removed = "已移除“cresocli”。你的对话和设置仍然保留。"
+removing = "正在移除…"
+something_is_there = "{path} 已存在，但无法作为“cresocli”启动。CresoEdit 不会更改它。"
+
 [custom_servers]
 address = "地址"
 api_key_optional = "API 密钥（可选）"

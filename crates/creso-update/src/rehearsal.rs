@@ -1,10 +1,10 @@
-//! Debug builds on Windows: an offline rehearsal of a setup update in an isolated profile.
+//! Debug builds: an offline rehearsal of an update against files on this computer.
 //!
-//! Only together with `CRESO_DEBUG_PROFILE` (the isolated profile of a debug build), three
-//! variables point the updater at local fixtures:
+//! Only together with `CRESO_DEBUG_PROFILE` (the isolated profile of a debug build on Windows, any
+//! absolute folder elsewhere), three variables point the updater at local fixtures:
 //!
 //! - `CRESO_DEBUG_UPDATE_FEED`: a loopback `http://` address that answers like GitHub's
-//!   latest-release API, with asset links on the same machine.
+//!   release API, with asset links on the same machine.
 //! - `CRESO_DEBUG_UPDATE_KEY`: a throwaway minisign public key (the base64 line of its `.pub`).
 //! - `CRESO_DEBUG_SETUP_SANDBOX`: the setup program's `--sandbox` folder. The install in its
 //!   `LocalAppData\Programs\CresoEdit` counts as the setup install, and the setup program gets
@@ -15,7 +15,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-/// The rehearsal settings of this process; all empty outside a Windows debug build.
+/// The rehearsal settings of this process; all empty outside a debug build.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Rehearsal {
     /// The local release feed.
@@ -39,8 +39,8 @@ impl Rehearsal {
     /// Reads the variables. Without an absolute isolated profile nothing counts, a feed must be
     /// a loopback `http://` address, and the sandbox an absolute folder.
     #[cfg_attr(
-        not(any(test, all(windows, debug_assertions))),
-        expect(dead_code, reason = "used by Windows debug builds and tests only")
+        not(any(test, debug_assertions)),
+        expect(dead_code, reason = "used by debug builds and tests only")
     )]
     pub(crate) fn parse(vars: Vars) -> Self {
         let absolute = |value: OsString| Some(PathBuf::from(value)).filter(|p| p.is_absolute());
@@ -76,7 +76,7 @@ pub(crate) fn is_loopback(url: &str) -> bool {
 }
 
 /// The rehearsal settings of this process.
-#[cfg(all(windows, debug_assertions))]
+#[cfg(debug_assertions)]
 pub(crate) fn current() -> Rehearsal {
     let var = std::env::var_os;
     Rehearsal::parse(Vars {
@@ -87,8 +87,8 @@ pub(crate) fn current() -> Rehearsal {
     })
 }
 
-/// The rehearsal settings of this process: never any outside a Windows debug build.
-#[cfg(not(all(windows, debug_assertions)))]
+/// The rehearsal settings of this process: never any outside a debug build.
+#[cfg(not(debug_assertions))]
 pub(crate) fn current() -> Rehearsal {
     Rehearsal::default()
 }

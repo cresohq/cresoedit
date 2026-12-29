@@ -74,8 +74,8 @@ fn a_relative_sandbox_or_empty_key_is_ignored() {
 }
 
 #[test]
-fn release_builds_and_other_systems_have_no_rehearsal() {
-    if !cfg!(all(windows, debug_assertions)) {
+fn release_builds_have_no_rehearsal() {
+    if !cfg!(debug_assertions) {
         assert_eq!(current(), Rehearsal::default());
     }
 }

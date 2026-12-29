@@ -8,6 +8,8 @@ mod ai_workspace;
 mod appearance;
 mod application;
 mod chat_tips;
+#[cfg(unix)]
+mod cli_command;
 pub(crate) use chat_tips::set_chat_tips;
 mod controls;
 mod custom_servers;
@@ -173,6 +175,8 @@ pub(crate) fn page_opened(
         SettingsCategory::Extensions => {
             crate::extension_settings::open_settings_page(ws, window, cx);
         }
+        #[cfg(unix)]
+        SettingsCategory::Application => crate::cli_command::look(true, cx),
         _ => {}
     }
 }
@@ -222,6 +226,10 @@ fn prepare_search(
     }
     if crate::local_history::local_history_section_visible(&query) {
         crate::local_history::measure_usage(ws, cx);
+    }
+    #[cfg(unix)]
+    if cli_command::row_visible(&query) {
+        crate::cli_command::look(false, cx);
     }
     if remote_firewall_section_visible(&query) {
         refresh_remote_firewall(ws, false, cx);

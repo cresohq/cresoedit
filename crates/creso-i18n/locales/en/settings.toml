@@ -146,6 +146,25 @@ show_at_most_one_tip_a = "Show at most one tip a day above the message box of a 
 tips_in_new_chats_off_settings = "Tips in new chats: Off (Settings → Agents)"
 tips_in_new_chats_on = "Tips in new chats: On"
 
+[cli_command]
+could_not_install = "Could not install \"cresocli\": {err}"
+could_not_remove = "Could not remove \"cresocli\": {err}"
+cresocli_command = "\"cresocli\" command"
+description = "Chat with your agents in a terminal, without the editor (Beta). It is a program of its own, separate from the \"cresoedit\" command, which opens files and folders in the editor."
+does_not_start = "{path} was installed by CresoEdit but does not start. Remove it and install it again."
+downloading = "Downloading and installing…"
+installed_by_app = "Version {version} is installed in {path}. Update it with \"cresocli update\"."
+installed_otherwise = "Version {version} is already installed in {path}. CresoEdit did not install it and leaves it as it is."
+looking = "Looking for an installed \"cresocli\"…"
+no_permission = "Could not install \"cresocli\": no permission to write to {folder}. Nothing was changed."
+not_available = "\"cresocli\" is not available for CresoEdit {version} on this computer. Nothing was changed."
+not_in_path = "{folder} is not in the PATH of your terminal. Add this line to {file}, then open a new terminal:"
+not_installed = "Not installed. \"Install\" downloads it from GitHub to {path}."
+path_line_copied = "Copied the line to the clipboard."
+removed = "Removed \"cresocli\". Your chats and settings are still there."
+removing = "Removing…"
+something_is_there = "There is already something at {path} that does not start as \"cresocli\". CresoEdit leaves it as it is."
+
 [custom_servers]
 address = "Address"
 api_key_optional = "API key (optional)"

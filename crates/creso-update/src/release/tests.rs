@@ -304,3 +304,45 @@ fn a_used_up_request_limit_is_named() {
     assert!(matches!(named(429), UpdateError::RateLimited));
     assert!(matches!(named(500), UpdateError::Http(_)));
 }
+
+/// Answers one request on a local port with `status` and `body`, and returns the address.
+#[cfg(unix)]
+fn serve_once(status: u16, body: String) -> Result<String, Box<dyn std::error::Error>> {
+    use std::io::{BufRead as _, BufReader, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}/release", listener.local_addr()?);
+    std::thread::spawn(move || -> std::io::Result<()> {
+        let (stream, _) = listener.accept()?;
+        let mut reader = BufReader::new(&stream);
+        let mut line = String::new();
+        while reader.read_line(&mut line)? > 2 {
+            line.clear();
+        }
+        let length = body.len();
+        write!(
+            &stream,
+            "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+        )
+    });
+    Ok(url)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_version_without_a_release_has_no_package() -> Result<(), Box<dyn std::error::Error>> {
+    let agent = ureq::Agent::new_with_defaults();
+    let missing = fetch_release_from(&agent, &serve_once(404, String::new())?);
+    assert!(
+        matches!(missing, Err(UpdateError::NoPackage)),
+        "{missing:?}"
+    );
+    let limited = fetch_release_from(&agent, &serve_once(403, String::new())?);
+    assert!(
+        matches!(limited, Err(UpdateError::RateLimited)),
+        "{limited:?}"
+    );
+    let json = r#"{"tag_name": "v5.0.0", "html_url": "https://github.com/x", "assets": []}"#;
+    let found = fetch_release_from(&agent, &serve_once(200, json.to_owned())?)?;
+    assert_eq!(found.version, Version::new(5, 0, 0));
+    Ok(())
+}

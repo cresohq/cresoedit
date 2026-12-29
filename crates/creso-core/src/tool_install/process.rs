@@ -6,8 +6,8 @@
 //! is left with `SIGKILL` after a short grace period. Windows has no such groups: a stop there
 //! ends the installer and everything it started at once.
 
-use std::io;
-use std::process::{Child, ExitStatus};
+use std::io::{self, Read as _, Seek as _};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -54,8 +54,38 @@ pub(super) enum Ended {
 
 /// Lets the installer lead its own process group (Unix), so [`wait`] can stop its helpers too.
 #[cfg(unix)]
-pub(super) fn own_group(command: &mut std::process::Command) {
+pub(super) fn own_group(command: &mut Command) {
     std::os::unix::process::CommandExt::process_group(command, 0);
+}
+
+/// What `command` prints, when it succeeds within `timeout`. It gets no input and is stopped with
+/// the processes it started once the time is up. Blocking.
+///
+/// # Errors
+///
+/// Fails when the program cannot be started, reports a failure, or takes too long.
+pub fn read_output(command: &mut Command, timeout: Duration) -> io::Result<Vec<u8>> {
+    // A file, not a pipe: a helper that keeps running would hold a pipe open.
+    let mut stdout = tempfile::tempfile()?;
+    crate::child_env::sanitize(command);
+    crate::child_env::hide_console(command);
+    command
+        .stdin(Stdio::null())
+        .stdout(stdout.try_clone()?)
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    own_group(command);
+    let mut child = command.spawn()?;
+    match wait(&mut child, timeout, &InstallCancel::new())? {
+        Ended::Exited(status) if status.success() => {
+            stdout.rewind()?;
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes)?;
+            Ok(bytes)
+        }
+        Ended::Exited(status) => Err(io::Error::other(format!("it ended with {status}"))),
+        Ended::TimedOut | Ended::Cancelled => Err(io::ErrorKind::TimedOut.into()),
+    }
 }
 
 /// Waits for `child` to exit, stopping it (and its process group) once `timeout` passed or

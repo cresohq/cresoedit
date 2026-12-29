@@ -27,6 +27,8 @@ mod bracket_colors;
 mod breadcrumbs;
 mod bug_report;
 mod chat_host;
+#[cfg(unix)]
+mod cli_command;
 mod clock_format;
 mod color_preview;
 mod command_palette;

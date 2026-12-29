@@ -51,6 +51,7 @@ impl CresoWorkspace {
         settings_page([
             self.render_settings_language_section(query, cx),
             self.render_settings_updates_section(query, cx),
+            #[cfg(unix)]
             self.render_settings_terminal_command_section(query, cx),
             self.render_settings_config_share_section(query, cx),
             self.render_settings_power_section(query, cx),
@@ -157,31 +158,32 @@ impl CresoWorkspace {
         cx.notify();
     }
 
-    /// macOS: installs or removes the `cresoedit` command (see [`crate::shell_command`]). The
-    /// buttons do nothing until clicked; the page reads no file to show a state.
+    /// The `cresoedit` command (macOS, see [`crate::shell_command`]) and the `cresocli` program
+    /// (Linux and macOS, see [`crate::cli_command`]). The buttons do nothing until clicked.
+    #[cfg(unix)]
     fn render_settings_terminal_command_section(
         &self,
         query: &str,
         cx: &Context<'_, Self>,
     ) -> Option<Div> {
-        if !cfg!(target_os = "macos") {
-            return None;
-        }
         let mut section = SettingsSection::new(
             tr_key!("settings.application.terminal_command"),
             query,
-            &[
-                "cli",
-                "shell",
-                "path",
-                "cresoedit",
-                "terminal",
-                "command line",
-            ],
+            super::cli_command::SECTION_KEYWORDS,
         );
+        if cfg!(target_os = "macos") {
+            self.add_cresoedit_command_row(&mut section, cx);
+        }
+        super::cli_command::add_row(self, &mut section, cx);
+        section.finish(cx.theme().muted_foreground)
+    }
+
+    #[cfg(unix)]
+    fn add_cresoedit_command_row(&self, section: &mut SettingsSection<'_>, cx: &Context<'_, Self>) {
         section.row(
             tr_key!("settings.application.cresoedit_command"),
             &[
+                "cresoedit",
                 "install",
                 "uninstall",
                 "usr local bin",
@@ -210,7 +212,6 @@ impl CresoWorkspace {
                 )
             },
         );
-        section.finish(cx.theme().muted_foreground)
     }
 
     fn render_settings_config_share_section(

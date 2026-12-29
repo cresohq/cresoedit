@@ -301,6 +301,16 @@ const MACOS_COMMANDS: &[PaletteCommand] = &[
     },
 ];
 
+/// Commands that exist on Linux and macOS.
+#[cfg(unix)]
+const UNIX_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
+    label: tr_key!("app.command_palette.install_cresocli"),
+    keywords: "shell path agent chat command line download",
+    execute: crate::cli_command::show_and_install,
+}];
+#[cfg(not(unix))]
+const UNIX_COMMANDS: &[PaletteCommand] = &[];
+
 /// Commands of Creso Pilot, only while it is turned on.
 const PILOT_COMMANDS: &[PaletteCommand] = &[PaletteCommand {
     label: tr_key!("app.command_palette.creso_pilot_open"),
@@ -336,6 +346,7 @@ fn all_commands(config: &AppConfig) -> impl Iterator<Item = &'static PaletteComm
         .chain(pilot)
         .chain(routines)
         .chain(platform)
+        .chain(UNIX_COMMANDS)
 }
 
 impl PaletteCommand {
