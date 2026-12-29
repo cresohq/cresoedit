@@ -62,13 +62,21 @@ pub fn legacy_moves_in(config: &Path, data: &Path, state: &Path) -> Vec<LegacyMo
     ]
 }
 
+/// The moves for the folders of the user; none for a debug build.
+fn legacy_moves(debug_build: bool) -> Vec<LegacyMove> {
+    if debug_build {
+        return Vec::new();
+    }
+    legacy_moves_in(&app_support_dir(), &app_data_dir(), &app_state_dir())
+}
+
 /// Moves files older versions kept in the config directory to their current place.
 ///
 /// Runs once per start before anything reads them; it does nothing once they have moved.
-/// Failures are logged and leave the old files in place.
+/// Failures are logged and leave the old files in place. A debug build moves nothing: the old files
+/// belong to the installed app.
 pub fn relocate_legacy_files() {
-    let moves = legacy_moves_in(&app_support_dir(), &app_data_dir(), &app_state_dir());
-    for entry in moves {
+    for entry in legacy_moves(cfg!(debug_assertions)) {
         match relocate(&entry.from, &entry.to) {
             Ok(Relocation::Moved) => {
                 info!(from = %entry.from.display(), to = %entry.to.display(), "Moved to its new location");

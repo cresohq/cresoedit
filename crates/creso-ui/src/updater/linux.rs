@@ -121,9 +121,9 @@ pub(super) fn install(found: Option<&Found>) -> Result<Installed, UpdateError> {
 /// Where Windows keeps the verified setup program until the restart: the local (not roaming)
 /// app data, `%LOCALAPPDATA%\cresoedit\updates`, so a 70 MB program never roams.
 pub(super) fn staging_dir() -> PathBuf {
-    creso_core::paths::cache_base().map_or_else(
+    creso_core::app_cache_dir().map_or_else(
         || creso_core::app_state_dir().join("updates"),
-        |local| local.join("cresoedit").join("updates"),
+        |cache| cache.join("updates"),
     )
 }
 

@@ -46,6 +46,9 @@ class SetupTests(unittest.TestCase):
                 bench.prepare_home(home, scenario, Path(folder))
                 chats = list(home.rglob("agent-chats/*.json"))
                 self.assertEqual(len(chats), scenario.name in bench.WITH_CHATS)
+                support = home / "Library" / "Application Support"
+                # A debug build finds the same files.
+                self.assertTrue((support / "cresoedit-dev" / "config.toml").samefile(support / "cresoedit" / "config.toml"))
 
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("clang"), "needs clang on macOS")
     def test_the_driver_compiles(self):

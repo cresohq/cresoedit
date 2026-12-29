@@ -24,7 +24,7 @@ fn set_mode(path: &Path, mode: u32) -> TestResult {
 fn uses_a_new_private_folder_in_the_cache_dir() -> TestResult {
     let cache = tempfile::tempdir()?;
     let dir = probe_dir(Some(cache.path()))?;
-    let expected = cache.path().join("cresoedit").join("model-probe");
+    let expected = cache.path().join("model-probe");
     assert!(matches!(&dir, ProbeDir::Cached(path) if *path == expected));
     assert!(dir.path().is_dir());
     #[cfg(unix)]
@@ -48,7 +48,7 @@ fn reuses_its_own_private_folder() -> TestResult {
 #[test]
 fn refuses_an_existing_folder_others_can_access() -> TestResult {
     let cache = tempfile::tempdir()?;
-    let planted = cache.path().join("cresoedit").join("model-probe");
+    let planted = cache.path().join("model-probe");
     fs::create_dir_all(&planted)?;
     set_mode(&planted, 0o777)?;
     fs::write(planted.join("AGENTS.md"), "planted")?;
@@ -78,10 +78,9 @@ fn refuses_a_group_readable_folder() -> TestResult {
 fn refuses_a_link_even_to_a_private_folder() -> TestResult {
     let cache = tempfile::tempdir()?;
     let target = tempfile::tempdir()?;
-    let parent = cache.path().join("cresoedit");
-    fs::create_dir(&parent)?;
-    std::os::unix::fs::symlink(target.path(), parent.join("model-probe"))?;
-    assert!(ensure_private_dir(&parent.join("model-probe")).is_err());
+    let link = cache.path().join("model-probe");
+    std::os::unix::fs::symlink(target.path(), &link)?;
+    assert!(ensure_private_dir(&link).is_err());
     assert!(matches!(probe_dir(Some(cache.path()))?, ProbeDir::Temp(_)));
     Ok(())
 }

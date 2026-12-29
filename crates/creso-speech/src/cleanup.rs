@@ -13,10 +13,7 @@ const VOICES: &[(&str, &str)] = &[
 /// # Errors
 /// Returns filesystem errors so a failed cleanup can retry on the next launch.
 pub fn remove_legacy_voices() -> io::Result<()> {
-    if let Some(data) = dirs::data_dir() {
-        clean(&data.join("cresoedit/tts-models"))?;
-    }
-    Ok(())
+    clean(&creso_core::paths::app_data_dir().join("tts-models"))
 }
 
 fn is_directory(path: &Path) -> io::Result<bool> {

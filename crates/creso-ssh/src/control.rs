@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use std::process::Command;
 #[cfg(unix)]
 use std::process::Stdio;
+#[cfg(unix)]
+use std::sync::OnceLock;
 
 /// Environment variable naming an OpenSSH client configuration that replaces
 /// `~/.ssh/config` for every `ssh` CresoEdit starts (tests and demo setups).
@@ -47,20 +49,38 @@ pub(crate) fn ssh_command() -> Command {
     command
 }
 
+/// Finds the folder for a name, see [`place_sockets_with`].
+#[cfg(unix)]
+static SOCKET_DIR: OnceLock<fn(&str) -> PathBuf> = OnceLock::new();
+
+/// Sets how the folder of the control and prompt sockets is found, given its name.
+///
+/// The app passes `creso_core::paths::socket_dir` before the first connection: this crate is below
+/// `creso-core`, which decides where the app keeps its files. Only tests go without it:
+/// their folder in `/tmp` is not one the app uses.
+#[cfg(unix)]
+pub fn place_sockets_with(socket_dir: fn(&str) -> PathBuf) {
+    if SOCKET_DIR.set(socket_dir).is_err() {
+        tracing::debug!("The folder of the SSH sockets is already set");
+    }
+}
+
 /// The private folder that holds control and prompt sockets.
 ///
-/// Socket paths are limited to about 100 bytes, so the folder sits in the short
-/// `$XDG_RUNTIME_DIR` when there is one and in `/tmp` otherwise. It belongs to the current
-/// user and nobody else may read it.
+/// Its place comes from [`place_sockets_with`]. It belongs to the current user and nobody else may
+/// read it.
 ///
 /// # Errors
 ///
 /// Returns an I/O error when the folder cannot be created or belongs to another user.
 #[cfg(unix)]
 pub(crate) fn control_dir() -> io::Result<PathBuf> {
-    let base = dirs::runtime_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
     let user = std::env::var("USER").unwrap_or_else(|_| "user".to_owned());
-    let dir = base.join(format!("creso-ssh-{}", sanitize(&user)));
+    let name = format!("creso-ssh-{}", sanitize(&user));
+    let dir = SOCKET_DIR.get().map_or_else(
+        || PathBuf::from("/tmp").join(format!("{name}-test")),
+        |socket_dir| socket_dir(&name),
+    );
     match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}

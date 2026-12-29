@@ -59,14 +59,13 @@ fn default_directory() -> io::Result<PathBuf> {
     if let Some(directory) = DIRECTORY_OVERRIDE.get() {
         return Ok(directory.clone());
     }
-    Ok(creso_core::paths::cache_base()
+    Ok(creso_core::app_cache_dir()
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 "No cache directory is available for extension executables",
             )
         })?
-        .join("cresoedit")
         .join(DIRECTORY))
 }
 

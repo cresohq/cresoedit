@@ -551,7 +551,8 @@ fn queued_prompts_survive_a_reload_even_before_the_first_reply()
 #[test]
 fn linux_stores_chats_in_the_data_directory() {
     let store_dir = WorkspaceChatStore::default_store_dir();
-    assert!(store_dir.ends_with("cresoedit/agent-chats"));
+    // Tests are a debug build, which never opens the chats of the installed app.
+    assert!(store_dir.ends_with("cresoedit-dev/agent-chats") || !cfg!(debug_assertions));
     if let (Some(data), Some(config)) = (dirs::data_dir(), dirs::config_dir()) {
         assert!(store_dir.starts_with(&data));
         assert!(!store_dir.starts_with(&config));

@@ -297,8 +297,7 @@ def measure_scrolling(app: App, _file: Path) -> dict:
 
 
 def prepare_home(home: Path, scenario: Scenario, folder: Path | None) -> None:
-    support = home / "Library" / "Application Support" / "cresoedit"
-    support.mkdir(parents=True)
+    support = bench.desk.app_folder(home / "Library" / "Application Support")
     chats = scenario.name in WITH_CHATS
     (support / "config.toml").write_text(bench.CONFIG.format(dock="true" if chats else "false"))
     if chats:

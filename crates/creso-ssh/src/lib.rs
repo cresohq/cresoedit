@@ -25,6 +25,8 @@ pub mod search;
 
 pub use connection::{Connection, SessionPermit};
 pub use control::CONFIG_ENV;
+#[cfg(unix)]
+pub use control::place_sockets_with;
 pub use error::SshError;
 pub use host_info::HostInfo;
 pub use path::{RemotePath, display, encode, host_of, is_remote};
