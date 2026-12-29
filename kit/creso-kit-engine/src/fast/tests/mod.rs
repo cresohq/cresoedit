@@ -5,6 +5,7 @@
 mod a11y;
 mod animated_image;
 mod beyond_window;
+mod broken_fonts;
 mod cached_layout;
 mod dependencies;
 mod dispatch;

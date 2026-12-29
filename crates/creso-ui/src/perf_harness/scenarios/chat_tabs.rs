@@ -49,6 +49,10 @@ fn paging_the_chat_tabs(cx: &mut TestAppContext) {
     let forward = window_cx.debug_bounds("dock-session-tabs-forward");
     assert!(forward.is_some(), "the chat tab row shows no right arrow");
     let forward = forward.unwrap_or_default();
+    // A pointer moves onto a button before it presses it. Without the move, the first press also
+    // draws the views around the arrow again for its hover.
+    window_cx.simulate_mouse_move(forward.center(), None, Modifiers::default());
+    window_cx.run_until_parked();
 
     let counts = harness.measure(cx, |cx, window| {
         let mut window_cx = VisualTestContext::from_window(window, cx);

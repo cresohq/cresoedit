@@ -19,6 +19,7 @@ mod font;
 mod git;
 pub(crate) mod global_instructions;
 mod handoff_files;
+mod header;
 mod icons;
 mod keybindings;
 pub(crate) use keybindings::ShortcutLookup;
@@ -49,13 +50,14 @@ mod updates;
 
 use creso_kit::component::{
     ActiveTheme,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
 };
 use creso_kit::{
     AppContext as _, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, StatefulInteractiveElement, Styled, Subscription, div,
+    ParentElement, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::localized_input::LocalizedPlaceholder as _;
 pub(crate) use creso_ui_shared::settings_section as section;
 pub(crate) use mcp_servers::McpServerSettings;
@@ -156,14 +158,14 @@ pub(crate) fn page_opened(
         SettingsCategory::Pilot => crate::pilot::open_settings_page(ws, window, cx),
         SettingsCategory::Files => crate::local_history::measure_usage(ws, cx),
         SettingsCategory::Delegation => {
-            crate::agent_registry::SharedCliState::ensure_detected(cx);
+            crate::agent_registry::SharedCliState::ensure_detected(&mut cx.chats());
         }
         SettingsCategory::Remote => {
             refresh_remote_firewall(ws, false, cx);
             refresh_saved_project_folders(ws, true, cx);
         }
         SettingsCategory::Providers => {
-            crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+            crate::agent_registry::SharedCliState::ensure_all_detected(&mut cx.chats());
             ollama::open_settings_page(ws, window, cx);
             custom_servers::open_settings_page(ws, cx);
         }
@@ -227,10 +229,10 @@ fn prepare_search(
         refresh_saved_project_folders(ws, false, cx);
     }
     if creso_ui_chat::agent_provider_cards_visible(&query) {
-        crate::agent_registry::SharedCliState::ensure_all_detected(cx);
+        crate::agent_registry::SharedCliState::ensure_all_detected(&mut cx.chats());
     }
     if creso_ui_chat::codex_accounts_visible(&query) {
-        creso_ui_agents::reset_credits::ResetCreditStore::refresh_stale(cx);
+        creso_chats::reset_credits::ResetCreditStore::refresh_stale(&mut cx.chats());
     }
     if creso_ui_chat::claude_settings_visible(&query) {
         ws.with_chat(cx, |chat, cx| {
@@ -245,6 +247,10 @@ fn prepare_search(
     }
 }
 
+/// Width of the Settings card, and the most it takes of the window's width.
+const CARD_REMS: f32 = 60.0;
+const CARD_MAX_WIDTH: f32 = 0.94;
+
 type SettingsPage = (SettingsCategory, &'static str, &'static str, Div);
 
 impl CresoWorkspace {
@@ -252,9 +258,13 @@ impl CresoWorkspace {
     pub(crate) fn render_settings_card(
         &self,
         settings: &SettingsModalState,
+        window: &Window,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
+        let card_rems =
+            (window.viewport_size().width * CARD_MAX_WIDTH / window.rem_size()).min(CARD_REMS);
+        let compact_header = header::is_compact(card_rems, header::shows_lookup(settings));
         let query = if settings.shortcut_lookup.active() {
             String::new()
         } else {
@@ -303,8 +313,8 @@ impl CresoWorkspace {
             .track_focus(&settings.focus_handle)
             .flex()
             .flex_col()
-            .w(rems(60.0))
-            .max_w(relative(0.94))
+            .w(rems(CARD_REMS))
+            .max_w(relative(CARD_MAX_WIDTH))
             .h(rems(46.0))
             .max_h(relative(0.92))
             .bg(theme.popover)
@@ -315,7 +325,7 @@ impl CresoWorkspace {
             .p_4()
             .gap_3()
             .on_click(|_, _, cx| cx.stop_propagation())
-            .child(Self::render_settings_header(settings, cx))
+            .child(header::render(settings, compact_header, cx))
             .child(
                 div()
                     .flex()
@@ -339,64 +349,6 @@ impl CresoWorkspace {
                     ),
             )
             .child(Self::render_settings_footer(cx))
-    }
-
-    fn render_settings_header(settings: &SettingsModalState, cx: &Context<'_, Self>) -> Div {
-        let theme = cx.theme();
-        let body_text = theme.popover_foreground;
-        let muted_text = theme.muted_foreground;
-        let hover_surface = theme.secondary_hover;
-
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .flex_shrink_0()
-            .gap_3()
-            .pb_2()
-            .border_b_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .w(navigation::NAV_WIDTH)
-                    .max_w(relative(0.4))
-                    .text_sm()
-                    .text_color(body_text)
-                    .child(tr!("settings.settings_modal.settings")),
-            )
-            .when(!settings.shortcut_lookup.active(), |header| {
-                header.child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(Input::new(&settings.search_input)),
-                )
-            })
-            .when(
-                settings.category == SettingsCategory::Shortcuts && !settings.show_modified,
-                |header| header.child(keybindings::lookup_controls(settings, cx)),
-            )
-            .when(!settings.shortcut_lookup.active(), |header| {
-                header.child(modified::filter_button(settings, cx))
-            })
-            .child(
-                div()
-                    .id("settings-close-x")
-                    .flex_shrink_0()
-                    .px_2()
-                    .py_0p5()
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .text_sm()
-                    .text_color(muted_text)
-                    .hover(move |s| s.bg(hover_surface).text_color(body_text))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.dismiss_modal(window, cx);
-                    }))
-                    .child("×"),
-            )
     }
 
     fn render_settings_page(

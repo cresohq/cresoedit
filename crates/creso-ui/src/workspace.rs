@@ -123,6 +123,8 @@ enum StatusLevel {
     Info,
     Error,
     Crash,
+    /// The last run had to close because the connection to the display ended.
+    DisplayLost,
     /// Part or all of `config.toml` was not used at launch; offers to open the file.
     Config,
     /// A binary file (or a PDF) could not open as text and no extension editor takes it; links
@@ -256,7 +258,7 @@ impl Render for CresoWorkspace {
             ),
         );
 
-        if let Some(modal) = self.render_active_modal(cx) {
+        if let Some(modal) = self.render_active_modal(window, cx) {
             root = root.child(modal);
         }
 

@@ -303,7 +303,7 @@ impl PlatformTextSystem for CosmicTextSystem {
         let metrics = loaded.font.as_swash().metrics(&loaded.coords);
 
         FontMetrics {
-            units_per_em: metrics.units_per_em as u32,
+            units_per_em: u32::from(metrics.units_per_em).max(1), // 0 in a damaged font
             ascent: metrics.ascent,
             descent: -metrics.descent,
             line_gap: metrics.leading,
@@ -509,17 +509,12 @@ impl CosmicTextSystemState {
                 continue;
             }
 
-            let font = self
-                .font_system
-                .get_font(
-                    database_id,
-                    if weight_axis.is_some() {
-                        weight
-                    } else {
-                        cosmic_text::Weight::NORMAL
-                    },
-                )
-                .context("Could not load font")?;
+            let load_weight = weight_axis.map_or(cosmic_text::Weight::NORMAL, |_| weight);
+            let Some(font) = self.font_system.get_font(database_id, load_weight) else {
+                let family = &loaded_font_key.family;
+                log::warn!("could not load a font of {family}, its file may be damaged");
+                continue;
+            };
 
             let font_id = FontId(self.loaded_fonts.len());
             loaded_font_ids.push(font_id);
@@ -832,6 +827,10 @@ impl CosmicTextSystemState {
         crate::fast::synthetic_italic::slant(&self.synthetic_italic, params, &mut renderer);
 
         let glyph_id: u16 = params.glyph_id.0.try_into()?;
+        let db = self.font_system.db();
+        if crate::fast::damaged_glyph::has_no_points(&loaded_font.font, db, glyph_id) {
+            return Ok(None);
+        }
         Ok(renderer.render(&mut scaler, glyph_id))
     }
 

@@ -26,7 +26,10 @@ data class CallChoice(
 
     companion object {
         /** The languages the voice speaks. */
-        val LANGUAGES = listOf("de-DE" to "German", "en-US" to "English")
+        val LANGUAGES = listOf(
+            "de-DE" to "German", "en-US" to "English", "fr-FR" to "French", "es-ES" to "Spanish", "it-IT" to "Italian",
+            "pt-BR" to "Portuguese", "ru-RU" to "Russian", "zh-CN" to "Chinese", "ja-JP" to "Japanese", "ko-KR" to "Korean",
+        )
 
         fun load(store: KeyValueStore, computer: String): CallChoice = try {
             store.get(key(computer))?.let { CresoJson.decodeFromString(serializer(), it) }

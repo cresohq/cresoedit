@@ -26,6 +26,7 @@ use creso_core::merge_conflict::{ConflictScan, TextChange, resolve_conflict, sca
 use creso_core::{DocumentId, MAX_CONFLICT_SCAN_BYTES, Rope};
 use creso_kit::component::input::{InputEdit, LineDecorationCollection};
 use creso_kit::{App, AppContext as _, Context, Entity, SharedString, Task, WeakEntity, Window};
+use creso_ui_agents::editor::AppChats as _;
 
 pub(crate) use self::agent::handle_result;
 use self::bar::{BarAction, BarModel, BarPhase, ConflictBar};
@@ -192,7 +193,7 @@ pub(super) fn discard(slot: &mut EditorSlot, cx: &mut App) {
 
 fn stop_sessions(sessions: impl IntoIterator<Item = LocalSessionId>, cx: &mut App) {
     for session in sessions {
-        AgentRegistry::discard_ephemeral_session(session, cx);
+        AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
     }
 }
 

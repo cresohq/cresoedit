@@ -97,7 +97,7 @@ fn try_start<H: DelegationHost>(
         )));
     }
     let targets = targets(host, &settings);
-    let problems = target_problems(host.knowledge(), host.now());
+    let problems = target_problems(host.knowledge(), (host.now(), host.time()));
     let known = |target: &ResolvedTarget| problems.of(target);
     let context = SelectionContext {
         chat_provider: Some(parent.provider),

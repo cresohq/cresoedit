@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use creso_agents::{AgentRunState, ChatMessage, ChatMessageRole};
 use creso_kit::component::text::TextViewState;
-use creso_kit::{App, BorrowAppContext as _, Context, WeakEntity};
+use creso_kit::{App, Context, WeakEntity};
+use creso_ui_agents::editor::AppChats as _;
 
 use super::{AgentPanelView, AgentSessionState};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Adds `count` idle, disconnected chats to this window's project, with the first selected.
@@ -20,7 +21,7 @@ impl AgentPanelView {
         let Some(provider) = self.state.profiles.enabled_providers().next() else {
             return false;
         };
-        let first_chat = cx.update_global::<AgentRegistry, _>(|registry, _| {
+        let first_chat = cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
             let mut first_chat = None;
             for index in 0..count {
                 let runtime = registry.ensure_workspace_mut(&cwd, false);
@@ -80,7 +81,7 @@ impl AgentPanelView {
         let Some(cwd) = self.state.attached_cwd.clone() else {
             return;
         };
-        cx.update_global::<AgentRegistry, _>(|registry, _| {
+        cx.update_chat_state::<AgentRegistry, _>(|registry, _| {
             let runtime = registry.ensure_workspace_mut(&cwd, false);
             for session in &mut runtime.sessions {
                 for index in 0..count {

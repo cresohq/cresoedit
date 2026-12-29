@@ -132,6 +132,8 @@ fn what_is_not_heard_in_full_needs_a_tap() {
     let mut fetch = request("fetch", None, None);
     fetch.title = String::from("Open a page");
     assert_eq!(decide(&fetch), AnswerBy::Voice);
+    fetch.detail = String::from("运行所有的单元测试。然后显示测试的结果。");
+    assert_eq!(decide(&fetch), AnswerBy::Voice);
     fetch.detail = String::from("https://example.com/?key=1");
     assert_eq!(decide(&fetch), AnswerBy::Tap);
 }

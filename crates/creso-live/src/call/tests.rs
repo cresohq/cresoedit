@@ -1,3 +1,4 @@
+mod languages;
 mod understanding;
 
 use std::time::{Duration, Instant};
@@ -26,6 +27,10 @@ impl Scene {
 
     /// A call that goes on with a saved conversation.
     fn after(earlier: Vec<LiveLine>) -> Self {
+        Self::speaking(Language::German, earlier)
+    }
+
+    fn speaking(language: Language, earlier: Vec<LiveLine>) -> Self {
         let now = Instant::now();
         let info = CallInfo {
             call_id: String::from("c1"),
@@ -36,7 +41,7 @@ impl Scene {
             takes_sound: false,
         };
         let mut scene = Self {
-            call: Call::new(info, Language::German, earlier, now),
+            call: Call::new(info, language, earlier, now),
             now,
             done: Vec::new(),
             messages: Vec::new(),

@@ -1,8 +1,10 @@
 //! Desktop workspace updates requested by the agent registry.
+use creso_ui_agents::editor::AppChats as _;
 use std::{collections::HashSet, path::Path};
 
+use creso_chats::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
 use creso_kit::App;
-use creso_ui_agents::agent_registry::desktop::{ChangedFilesUpdate, DesktopUpdateBatch};
+use creso_ui_agents::editor::{desktop_panel, desktop_panels};
 
 use super::AgentRegistry;
 use crate::app_state::{AppState, open_windows_with_ids};
@@ -10,7 +12,7 @@ use creso_ui_chat::AgentPanelView;
 
 pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch, cx: &mut App) {
     let (Some(registry), Some(app)) = (
-        cx.try_global::<AgentRegistry>(),
+        cx.chat_state::<AgentRegistry>(),
         cx.try_global::<AppState>(),
     ) else {
         return;
@@ -26,7 +28,7 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
             if !attached.contains(&id) {
                 return None;
             }
-            let panel = registry.desktop_panels().get(&id)?;
+            let panel = desktop_panel(id, cx)?;
             Some((window.handle, window.workspace.clone(), panel.clone()))
         })
         .collect();
@@ -90,13 +92,8 @@ pub(crate) fn notify_desktop_agents_batch(cwd: &Path, update: DesktopUpdateBatch
 }
 
 pub(crate) fn tick_desktop_clocks(cx: &mut App) {
-    let Some(registry) = cx.try_global::<AgentRegistry>() else {
-        return;
-    };
     // Only the panels' clocks: notifying a panel would rebuild its chat timeline every second.
-    let clocks: Vec<_> = registry
-        .desktop_panels()
-        .values()
+    let clocks: Vec<_> = desktop_panels(cx)
         .filter_map(creso_kit::AnyWeakEntity::upgrade)
         .filter_map(|panel| {
             let panel = panel.downcast::<AgentPanelView>().ok()?;

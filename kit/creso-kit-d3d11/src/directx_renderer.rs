@@ -324,12 +324,9 @@ impl D3D11Renderer {
     }
 
     pub(crate) fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32) -> Result<()> {
-        let resources = self.resources.as_ref().expect("resources missing");
-        let device_context = &self
-            .devices
-            .as_ref()
-            .expect("devices missing")
-            .device_context;
+        let resources = self.resources.as_ref().context("resources missing")?;
+        let devices = self.devices.as_ref().context("devices missing")?;
+        let device_context = &devices.device_context;
         let FontRenderingParams {
             gamma_ratios,
             grayscale_enhanced_contrast,

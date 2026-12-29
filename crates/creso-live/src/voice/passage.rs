@@ -3,8 +3,11 @@
 //! The model chooses the pitch and the intonation anew for everything it is asked to say. Sentences
 //! made one by one sound as if somebody else said each of them, short ones most of all.
 
-/// Characters of a passage at most, about 40 seconds. Longer ones are steadier, but what the user
-/// changes, such as the tempo, is only heard in the next one.
+use crate::script::{is_hangul, is_syllable, spoken_length};
+use crate::speakable::ends_wide;
+
+/// [`spoken_length`] of a passage at most, about 40 seconds. Longer ones are steadier, but what
+/// the user changes, such as the tempo, is only heard in the next one.
 const LONGEST: usize = 600;
 
 /// One or more sentences.
@@ -24,7 +27,7 @@ impl Passage {
 
     /// Adds a sentence. Returns `false` when it does not fit any more.
     pub(crate) fn add(&mut self, sentence: &str) -> bool {
-        if self.text.chars().count() + 2 + sentence.chars().count() > LONGEST {
+        if spoken_length(&self.text) + 2 + spoken_length(sentence) > LONGEST {
             return false;
         }
         self.text.push_str(separator(&self.text, sentence));
@@ -37,10 +40,15 @@ impl Passage {
 /// What goes between two sentences. Headings and list items often have no mark at their end, and
 /// would run into the next one.
 fn separator(before: &str, after: &str) -> &'static str {
+    if ends_wide(before) {
+        return "";
+    }
     let end = before.trim_end_matches(['"', '\'', '”', '“', '«', '»', ')']);
     if end.ends_with(['.', '!', '?', '…', ':', ';', ',']) {
         " "
-    } else if after.starts_with(char::is_lowercase) {
+    } else if end.ends_with(|ch| is_syllable(ch) && !is_hangul(ch)) {
+        "。"
+    } else if after.starts_with(char::is_lowercase) || end.ends_with(is_hangul) {
         // Also the rest of a very long sentence that was cut.
         ", "
     } else {
@@ -76,6 +84,14 @@ mod tests {
             joined(&["So geht es:", "Er sagt „Ja.“", "Gut"]),
             "So geht es: Er sagt „Ja.“ Gut"
         );
+        assert_eq!(
+            joined(&["改动", "测试通过了。", "他说：“好。”", "完成"]),
+            "改动。测试通过了。他说：“好。”完成"
+        );
+        assert_eq!(
+            joined(&["요약", "테스트가 통과했습니다.", "끝"]),
+            "요약, 테스트가 통과했습니다. 끝"
+        );
     }
 
     #[test]
@@ -86,6 +102,9 @@ mod tests {
         let before = passage.clone();
         assert!(!passage.add("a"));
         assert_eq!(passage, before);
+        // Fewer characters of a language that says more with each of them.
+        let mut passage = Passage::new(&"测".repeat(LONGEST / 4 - 10));
+        assert!(!passage.add("还有一个比较长的句子。"));
         // A single sentence is never refused.
         assert!(!Passage::new(&"a".repeat(LONGEST * 2)).add("b"));
     }

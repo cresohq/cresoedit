@@ -21,7 +21,7 @@ use creso_kit::{
 use super::chat_column::in_column;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelView, AgentSessionState};
-use creso_ui_agents::agent_registry::open_order::newest_first;
+use creso_chats::agent_registry::open_order::newest_first;
 
 /// Width of the pinned rail and the peek overlay.
 const RAIL_WIDTH_REMS: f32 = 16.0;

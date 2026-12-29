@@ -87,7 +87,7 @@ pub(super) fn send(
                 inline.phase = Phase::Working { session, snapshot };
                 inline.note = None;
             }
-            Err(err) => inline.note = Some(Note::error(err)),
+            Err(err) => inline.note = Some(Note::error(err.text())),
         }
     });
 }
@@ -139,7 +139,7 @@ fn proposal_from(
     let reply = match result {
         Ok(Some(reply)) => reply,
         Ok(None) => return Err(Note::error(tr!("app.request.the_agent_returned_no_answer"))),
-        Err(EphemeralFailure::Error(err)) => return Err(Note::error(err)),
+        Err(EphemeralFailure::Error(err)) => return Err(Note::error(err.text())),
         Err(EphemeralFailure::Exited) => {
             return Err(Note::error(tr!(
                 "app.request.the_agent_exited_before_finishing"
@@ -193,6 +193,7 @@ mod tests {
     use super::{proposal_from, replaced_lines};
     use crate::agent_registry::EphemeralFailure;
     use crate::inline_edit::target::TargetText;
+    use creso_chats::words::ChatError;
 
     fn snapshot() -> TargetText {
         TargetText {
@@ -239,7 +240,9 @@ mod tests {
     #[test]
     fn failures_become_notes_at_the_field() {
         let error = proposal_from(
-            Err(EphemeralFailure::Error(String::from("Not signed in"))),
+            Err(EphemeralFailure::Error(ChatError::Message(String::from(
+                "Not signed in",
+            )))),
             snapshot(),
             4,
         );

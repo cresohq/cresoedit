@@ -33,6 +33,7 @@ use creso_agents::creso_mcp::{
 };
 use creso_core::clock::unix_secs;
 use creso_kit::{App, BorrowAppContext as _, Global, Task};
+use creso_ui_agents::editor::AppChats as _;
 use serde_json::Value;
 use tracing::{info, warn};
 
@@ -314,7 +315,7 @@ pub(crate) fn attach_builtin(
             && crate::agent_registry::AgentRegistry::chat_delegation_enabled(
                 project_root,
                 chat_id,
-                cx,
+                &cx.chats_ref(),
             ),
         propose,
         propose_mcp: propose && svc.groups.propose_mcp,

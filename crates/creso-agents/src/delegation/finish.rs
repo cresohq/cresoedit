@@ -87,9 +87,10 @@ pub(super) fn finish<H: DelegationHost>(
     let Some(entry) = host.book_mut().take(run_id) else {
         return;
     };
+    let time = host.time();
     let retain = host
         .session(&entry.project, entry.child)
-        .is_some_and(|child| child.is_connected() && !child.keeps_alive());
+        .is_some_and(|child| child.is_connected() && !child.keeps_alive(time));
     let mut outcome = run_outcome(host, &entry, status, error);
     info!(run_id, status = status.as_str(), "Delegated subagent ended");
     let project = entry.project.clone();

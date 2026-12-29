@@ -6,6 +6,7 @@ use crate::workspace::CresoWorkspace;
 use creso_core::ClockFormat;
 use creso_github::GhStatus;
 use creso_kit::component::button::{Button, ButtonVariants};
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::gh_status::SharedGhStatus;
 
 /// Characters added or removed per click on the chat tooltip length stepper.
@@ -281,7 +282,7 @@ impl CresoWorkspace {
                 }
                 this.config.inline_edit_agent = id;
                 if let Some(provider) = provider {
-                    crate::pilot::ModelCatalog::ensure(provider, cx);
+                    crate::pilot::ModelCatalog::ensure(provider, &mut cx.chats());
                 }
                 this.persist_config_async(cx);
                 cx.notify();
@@ -495,7 +496,7 @@ impl CresoWorkspace {
         }
         self.config.continue_after_usage_limit = enabled;
         if !enabled {
-            crate::agent_registry::AgentRegistry::cancel_all_usage_limit_continues(cx);
+            crate::agent_registry::AgentRegistry::cancel_all_usage_limit_continues(&mut cx.chats());
         }
         self.persist_switch(
             enabled,

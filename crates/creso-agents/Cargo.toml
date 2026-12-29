@@ -9,6 +9,10 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Agents a test plays itself (`AgentHub::scripted`).
+test-support = []
+
 [dependencies]
 async-channel.workspace = true
 base64 = "0.22"

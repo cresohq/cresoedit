@@ -2651,7 +2651,7 @@ impl Window {
             platform_window.set_app_id(&app_id);
         }
 
-        platform_window.map_window().unwrap();
+        platform_window.map_window()?;
 
         Ok(Window {
             handle,
@@ -5562,7 +5562,7 @@ impl Window {
     }
 
     /// Paint an image into the scene for the next frame at the current z-index.
-    /// This method will panic if the frame_index is not valid
+    /// Returns an error if the frame_index is not valid.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
     /// Paint an image into `bounds`, positioning and scaling it according to `image_bounds`.
@@ -5604,7 +5604,7 @@ impl Window {
                     frame_size,
                     Cow::Borrowed(
                         data.as_bytes(frame_index)
-                            .expect("It's the caller's job to pass a valid frame index"),
+                            .context("the image has no such frame")?,
                     ),
                 )))
             })?

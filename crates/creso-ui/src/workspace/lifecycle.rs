@@ -49,18 +49,25 @@ pub(crate) enum StartupNotice {
     Config(ConfigNotice),
     /// The previous launch crashed.
     Crash,
+    /// The previous launch closed because the connection to the display ended.
+    DisplayLost,
 }
 
 impl StartupNotice {
-    /// The notice to show. Both are rare; settings that changed under the user win because
+    /// The notice to show. All are rare; settings that changed under the user win because
     /// they are what the user notices first.
-    pub(crate) fn pick(config: Option<ConfigNotice>, crash: Option<String>) -> Option<Self> {
+    pub(crate) fn pick(
+        config: Option<ConfigNotice>,
+        crash: Option<String>,
+        display_lost: bool,
+    ) -> Option<Self> {
         if let Some(notice) = &config {
             tracing::warn!("config.toml was not read in full: {}", notice.message());
         }
         config
             .map(Self::Config)
             .or_else(|| crash.map(|_| Self::Crash))
+            .or_else(|| display_lost.then_some(Self::DisplayLost))
     }
 }
 
@@ -74,6 +81,10 @@ impl StatusNotice {
             StartupNotice::Crash => Self {
                 level: StatusLevel::Crash,
                 message: String::from(tr!("workspace.lifecycle.cresoedit_recovered_from_a_crash")),
+            },
+            StartupNotice::DisplayLost => Self {
+                level: StatusLevel::DisplayLost,
+                message: String::from(tr!("workspace.lifecycle.the_display_connection_ended")),
             },
         }
     }
@@ -344,12 +355,15 @@ impl CresoWorkspace {
     }
 
     /// Like [`Self::set_info`] for messages the user did not ask for (a restored project), which
-    /// must not hide a launch notice about `config.toml` or a crash before it was seen.
+    /// must not hide a launch notice about `config.toml`, a crash, or a lost display before it
+    /// was seen.
     pub(crate) fn set_routine_info(&mut self, message: impl Into<String>) {
-        let launch_notice =
-            self.status.notice.as_ref().is_some_and(|notice| {
-                matches!(notice.level, StatusLevel::Config | StatusLevel::Crash)
-            });
+        let launch_notice = self.status.notice.as_ref().is_some_and(|notice| {
+            matches!(
+                notice.level,
+                StatusLevel::Config | StatusLevel::Crash | StatusLevel::DisplayLost
+            )
+        });
         if !launch_notice {
             self.set_info(message);
         }
@@ -598,9 +612,23 @@ impl CresoWorkspace {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::clear_missing_restored_project;
+    use super::{StartupNotice, clear_missing_restored_project};
     use crate::workspace::launch_files::PendingRestore;
     use crate::workspace::session::RestoredTabs;
+
+    #[test]
+    fn a_crash_is_told_before_a_lost_display() {
+        let crash = || Some(String::from("report"));
+        assert_eq!(StartupNotice::pick(None, None, false), None);
+        assert_eq!(
+            StartupNotice::pick(None, None, true),
+            Some(StartupNotice::DisplayLost)
+        );
+        assert_eq!(
+            StartupNotice::pick(None, crash(), true),
+            Some(StartupNotice::Crash)
+        );
+    }
 
     #[test]
     fn missing_restored_project_clears_pending_state_and_names_folder() {

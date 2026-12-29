@@ -12,6 +12,7 @@ use creso_kit::{
     AnyElement, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, div, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::pilot::{ModelCatalog, live_catalog_menu};
 use crate::workspace::CresoWorkspace;
@@ -142,7 +143,7 @@ pub(super) fn model_menu(
     let workspace = cx.weak_entity();
     let fill = Rc::new(
         move |mut menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-            let known = ModelCatalog::menu(provider, cx);
+            let known = ModelCatalog::menu(provider, &cx.chats_ref());
             let mut choices = vec![(String::new(), String::from(default_label))];
             choices.extend(known.choices.into_iter().map(|c| (c.id, c.label)));
             // Keep a saved model selectable even when the CLI did not report it.

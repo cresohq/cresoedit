@@ -31,7 +31,7 @@ use self::readiness::Readiness;
 use super::AgentPanelView;
 use super::archive_preview::open_chat_search_hit;
 use crate::ChatHandle;
-use creso_ui_agents::agent_registry::open_order::newest_first;
+use creso_chats::agent_registry::open_order::newest_first;
 use creso_ui_shared::actions::DismissModal;
 use creso_ui_shared::clock_format::day_and_time_label;
 

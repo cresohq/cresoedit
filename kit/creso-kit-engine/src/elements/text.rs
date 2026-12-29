@@ -1,5 +1,6 @@
 // Modified by Longbridge for gpui-fast.
 // Modified for creso-kit; see kit/ORIGIN.md.
+use crate::fast::misc::log_once::log_once;
 use crate::{
     ActiveTooltip, AnyView, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId,
     HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
@@ -8,7 +9,6 @@ use crate::{
     set_tooltip_on_window,
 };
 use anyhow::Context as _;
-use gpui_util::ResultExt;
 use itertools::Itertools;
 use smallvec::SmallVec;
 use std::{
@@ -580,26 +580,24 @@ impl TextLayout {
         let text_style = crate::fast::text_style::text_paint_style(window);
         for line in &element_state.lines {
             if matches!(pass, TextPaintPass::All | TextPaintPass::Background) {
-                line.paint_background(
+                log_once(line.paint_background(
                     line_origin,
                     line_height,
                     text_style.text_align,
                     Some(bounds),
                     window,
                     cx,
-                )
-                .log_err();
+                ));
             }
             if matches!(pass, TextPaintPass::All | TextPaintPass::Foreground) {
-                line.paint(
+                log_once(line.paint(
                     line_origin,
                     line_height,
                     text_style.text_align,
                     Some(bounds),
                     window,
                     cx,
-                )
-                .log_err();
+                ));
             }
             line_origin.y += line.size(line_height).height;
         }

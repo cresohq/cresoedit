@@ -617,7 +617,11 @@ impl TextSystem {
             if let Some(font_id) = lookup_font(font) {
                 Some(font_id)
             } else {
-                let font_id = self.fallback_font_stack.iter().find_map(lookup_font);
+                let font_id = self
+                    .fallback_font_stack
+                    .iter()
+                    .find_map(lookup_font)
+                    .or_else(|| crate::fast::misc::any_font::any_font(&*self.platform_text_system));
                 if let Some(font_id) = font_id {
                     font_ids.with_upgraded(|font_ids| {
                         font_ids.insert(font.clone(), CachedFont::Fallback(font_id));
@@ -631,12 +635,8 @@ impl TextSystem {
         }
         font_id.unwrap_or_else(|| {
             panic!(
-                "failed to resolve font '{}' or any of the fallbacks: {}",
-                font.family,
-                self.fallback_font_stack
-                    .iter()
-                    .map(|fallback| &fallback.family)
-                    .join(", ")
+                "failed to resolve font '{}', and no other installed font can be used",
+                font.family
             );
         })
     }

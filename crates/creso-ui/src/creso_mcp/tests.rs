@@ -1,13 +1,13 @@
+use creso_chats::context::Clock;
 use std::path::PathBuf;
-use std::time::Instant;
 
 use creso_agents::{
     AgentEvent, ApprovalMode, PermissionOption, PermissionOptionKind, PermissionRequest, ProviderId,
 };
 
 use crate::extension_mcp::SessionMcp;
-use creso_ui_agents::agent_panel::events::{Effect, reduce_agent_event};
-use creso_ui_agents::agent_panel::state::AgentSessionState;
+use creso_chats::agent_panel::events::{Effect, reduce_agent_event};
+use creso_chats::agent_panel::state::AgentSessionState;
 
 #[test]
 fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
@@ -54,7 +54,7 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
             event(),
             ApprovalMode::Ask,
             None,
-            Instant::now()
+            Clock::system()
         ),
         Effect::WaitForApproval
     ));
@@ -66,16 +66,14 @@ fn builtin_mcp_auto_approves_only_when_attached_and_prefers_allow_once() {
         fingerprint: 1,
         builtin_attached: true,
         delegate_wanted: false,
-        delegation_tools: creso_ui_agents::host::DelegationTools::Missing,
+        delegation_tools: creso_chats::host::DelegationTools::Missing,
     });
     assert!(matches!(
         reduce_agent_event(
             Some(&mut session),
             event(),
             ApprovalMode::Ask,
-            None,
-            Instant::now()
-        ),
+            None, Clock::system()),
         Effect::Approve {
             request_id,
             option_id

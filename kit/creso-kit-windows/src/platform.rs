@@ -394,6 +394,7 @@ impl WindowsPlatform {
         let stop = Arc::new(AtomicBool::new(false));
         *self.vsync_stop.borrow_mut() = Some(stop.clone());
         let validation_number = self.inner.validation_number;
+        let platform_window: SafeHwnd = self.handle.into();
         let all_windows = Arc::downgrade(&self.raw_window_handles);
         let fast_frame_wake =
             crate::fast::frame_schedule::frame_wake(&self.inner.state.draw_coordinator);
@@ -414,9 +415,12 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    if let Err(err) = device_monitor() {
-                        crate::fast::device_recovery::recovery_failed(err);
-                    }
+                    crate::fast::device_recovery::watch_devices(
+                        &mut device_monitor,
+                        &stop,
+                        platform_window.as_raw(),
+                        validation_number,
+                    );
                     crate::fast::frame_schedule::Worker::watch_recovered(
                         &mut fast_worker,
                         &fast_device,
@@ -532,11 +536,8 @@ impl Platform for WindowsPlatform {
     }
 
     fn on_keyboard_layout_change(&self, callback: Box<dyn FnMut()>) {
-        self.inner
-            .state
-            .callbacks
-            .keyboard_layout_change
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.keyboard_layout_change.set(Some(callback));
     }
 
     fn on_thermal_state_change(&self, _callback: Box<dyn FnMut()>) {}
@@ -678,11 +679,13 @@ impl Platform for WindowsPlatform {
     }
 
     fn on_displays_changed(&self, callback: Box<dyn FnMut()>) {
-        self.inner
-            .state
-            .callbacks
-            .displays_changed
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.displays_changed.set(Some(callback));
+    }
+
+    #[cfg(feature = "d3d11")]
+    fn on_display_failure(&self, callback: Box<dyn FnMut(gpui::DisplayFailure)>) {
+        crate::fast::device_recovery::on_failure(callback);
     }
 
     fn active_window(&self) -> Option<AnyWindowHandle> {
@@ -827,11 +830,8 @@ impl Platform for WindowsPlatform {
     }
 
     fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
-        self.inner
-            .state
-            .callbacks
-            .low_power_mode_change
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.low_power_mode_change.set(Some(callback));
         let mut notification = self.power_saving_notification.borrow_mut();
         if notification.is_none() {
             *notification = unsafe {
@@ -900,27 +900,18 @@ impl Platform for WindowsPlatform {
     }
 
     fn on_app_menu_action(&self, callback: Box<dyn FnMut(&dyn Action)>) {
-        self.inner
-            .state
-            .callbacks
-            .app_menu_action
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.app_menu_action.set(Some(callback));
     }
 
     fn on_will_open_app_menu(&self, callback: Box<dyn FnMut()>) {
-        self.inner
-            .state
-            .callbacks
-            .will_open_app_menu
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.will_open_app_menu.set(Some(callback));
     }
 
     fn on_validate_app_menu_command(&self, callback: Box<dyn FnMut(&dyn Action) -> bool>) {
-        self.inner
-            .state
-            .callbacks
-            .validate_app_menu_command
-            .set(Some(callback));
+        let callbacks = &self.inner.state.callbacks;
+        callbacks.validate_app_menu_command.set(Some(callback));
     }
 
     fn app_path(&self) -> Result<PathBuf> {
@@ -1244,7 +1235,8 @@ impl WindowsPlatformInner {
 
     #[cfg(feature = "d3d11")]
     fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
-        let graphics = unsafe { (lparam.0 as *const GraphicsSession).as_ref()? };
+        let executor = &self.foreground_executor;
+        let graphics = unsafe { crate::fast::device_recovery::session_of(lparam, executor)? };
         // A detached monitor can finish recovery after a new session has started.
         if !self
             .state

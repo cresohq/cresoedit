@@ -31,6 +31,9 @@ use tiny_skia::{
 /// Palette index COLR uses for "the current text color".
 const FOREGROUND_PALETTE_INDEX: u16 = 0xFFFF;
 
+/// The longest side of a glyph in pixels.
+const MAX_SIDE: u32 = 8192;
+
 /// The hook `render_glyph_image` calls for emoji glyphs.
 pub(crate) fn for_params(
     font: &cosmic_text::Font,
@@ -103,8 +106,14 @@ pub(crate) fn render(
     let right = (bounds.x_max + offset.0).ceil() as i32;
     let top = (bounds.y_max + offset.1).ceil() as i32;
     let bottom = (bounds.y_min + offset.1).floor() as i32;
-    let width = u32::try_from(right - left).ok().filter(|w| *w > 0)?;
-    let height = u32::try_from(top - bottom).ok().filter(|h| *h > 0)?;
+    // A damaged font may ask for more than there is memory.
+    let side = |length: i32| {
+        u32::try_from(length)
+            .ok()
+            .filter(|length| (1..=MAX_SIDE).contains(length))
+    };
+    let width = side(right.saturating_sub(left))?;
+    let height = side(top.saturating_sub(bottom))?;
 
     // Font units (y up) to pixmap pixels (y down).
     let base = tiny_skia::Transform::from_row(

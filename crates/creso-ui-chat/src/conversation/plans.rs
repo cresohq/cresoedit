@@ -135,6 +135,8 @@ impl AgentPanelView {
     ) -> Div {
         let theme = cx.theme();
         let open_id = request_id.to_owned();
+        let accept_id = open_id.clone();
+        let reject_id = open_id.clone();
         let open_elem_id = plan_action_element_id(local_id, request_id);
         let mut row = div()
             .flex()
@@ -171,7 +173,7 @@ impl AgentPanelView {
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
-                            this.respond_agent_plan(local_id, true, cx);
+                            this.respond_agent_plan(local_id, &accept_id, true, cx);
                         }))
                         .child(tr!("agents.plans.accept")),
                 )
@@ -186,7 +188,7 @@ impl AgentPanelView {
                         .text_color(theme.primary_foreground)
                         .cursor_pointer()
                         .on_click(self.workspace_listener(move |this, _, _, cx| {
-                            this.respond_agent_plan(local_id, false, cx);
+                            this.respond_agent_plan(local_id, &reject_id, false, cx);
                         }))
                         .child(tr!("agents.shared.reject")),
                 );

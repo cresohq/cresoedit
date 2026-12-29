@@ -64,7 +64,7 @@ pub fn next_note<H: DelegationHost>(
         .session(project, local_id)
         .filter(|session| session.delegation().enabled && !session.is_hidden())?;
     let settings = host.settings().filter(|settings| settings.is_active())?;
-    let problems = target_problems(host.knowledge(), host.now());
+    let problems = target_problems(host.knowledge(), (host.now(), host.time()));
     chat_note(
         session.delegation(),
         session.has_delegation_tools(),

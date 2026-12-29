@@ -4,6 +4,7 @@ use std::time::SystemTime;
 
 use creso_agents::{ALL_PROVIDERS, LocalSessionId, ProviderId};
 use creso_kit::{App, WeakEntity, Window};
+use creso_ui_agents::editor::{AppChats as _, with_app};
 use creso_ui_git::github_actions::GitHubHost;
 use creso_ui_git::pull_requests::{
     PullRequestChat, PullRequestHost, PullRequestPatch, ReviewTurnCallback, ReviewTurnEnd,
@@ -68,7 +69,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
     fn review_providers(&self, cx: &App) -> Vec<ProviderId> {
         let (Some(profiles), Some(cli)) = (
             cx.try_global::<SharedAgentProfiles>(),
-            cx.try_global::<SharedCliState>(),
+            cx.chat_state::<SharedCliState>(),
         ) else {
             return Vec::new();
         };
@@ -107,7 +108,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
                     full_auto: false,
                     env: Vec::new(),
                 },
-                cx,
+                &mut cx.chats(),
             )
         } else {
             AgentRegistry::create_chat(
@@ -117,9 +118,10 @@ impl PullRequestHost for WorkspaceGitHubHost {
                 ChatStart::default(),
                 Some(&chat.prompt),
                 Some(chat.title),
-                cx,
+                &mut cx.chats(),
             )
-        }?;
+        }
+        .map_err(|err| err.text())?;
         Ok(StartedChat {
             local_id: created.local_id,
             chat_id: created.chat_id,
@@ -127,7 +129,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
     }
 
     fn active_chat(&self, project: &Path, id: &str, cx: &App) -> Option<(LocalSessionId, bool)> {
-        cx.try_global::<AgentRegistry>()
+        cx.chat_state::<AgentRegistry>()
             .and_then(|registry| registry.workspace(project))
             .and_then(|runtime| runtime.session_by_chat_id(id))
             .map(|session| (session.local_id, session.run_state.is_busy()))
@@ -135,7 +137,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
 
     fn active_worktrees(&self, _project: &Path, cx: &App) -> HashSet<PathBuf> {
         let now = SystemTime::now();
-        cx.try_global::<AgentRegistry>()
+        cx.chat_state::<AgentRegistry>()
             .map_or_else(HashSet::new, |registry| {
                 registry
                     .workspaces
@@ -152,7 +154,7 @@ impl PullRequestHost for WorkspaceGitHubHost {
     }
 
     fn send_prompt(&self, project: &Path, chat_id: &str, prompt: &str, cx: &mut App) {
-        AgentRegistry::handle_remote_send_prompt(project, chat_id, prompt, cx);
+        AgentRegistry::handle_remote_send_prompt(project, chat_id, prompt, &mut cx.chats());
     }
 
     fn watch_turn_end(
@@ -166,17 +168,19 @@ impl PullRequestHost for WorkspaceGitHubHost {
             project,
             chat_id,
             move |end, cx| {
-                callback(
-                    ReviewTurnEnd {
-                        ok: end.ok,
-                        cancelled: end.cancelled,
-                        error: end.error,
-                        final_text: end.final_text,
-                    },
-                    cx,
-                );
+                with_app(cx, |cx| {
+                    callback(
+                        ReviewTurnEnd {
+                            ok: end.ok,
+                            cancelled: end.cancelled,
+                            error: end.error.map(|err| err.text()),
+                            final_text: end.final_text,
+                        },
+                        cx,
+                    );
+                });
             },
-            cx,
+            &mut cx.chats(),
         );
     }
 }

@@ -7,7 +7,7 @@ fn say(text: &str) -> Piece {
 }
 
 fn all(text: &str) -> Vec<Piece> {
-    let mut speakable = Speakable::default();
+    let mut speakable = Speakable::new("Link");
     let mut pieces = speakable.push(text);
     pieces.extend(speakable.finish());
     pieces
@@ -15,7 +15,7 @@ fn all(text: &str) -> Vec<Piece> {
 
 #[test]
 fn a_sentence_is_ready_while_the_next_one_is_written() {
-    let mut speakable = Speakable::default();
+    let mut speakable = Speakable::new("Link");
     assert_eq!(speakable.push("Moment, ich"), []);
     assert_eq!(speakable.push(" schaue nach."), [], "might be 3.5");
     assert_eq!(speakable.push(" Zwei"), [say("Moment, ich schaue nach.")]);
@@ -55,7 +55,7 @@ fn code_and_tables_are_announced_once_and_left_out() {
 
 #[test]
 fn a_tiny_sentence_is_spoken_with_the_next_one() {
-    let mut speakable = Speakable::default();
+    let mut speakable = Speakable::new("Link");
     assert_eq!(speakable.push("Gerne. Ich"), []);
     assert_eq!(
         speakable.push(" starte einen Chat. Okay. "),
@@ -66,7 +66,7 @@ fn a_tiny_sentence_is_spoken_with_the_next_one() {
 
 #[test]
 fn an_unfinished_code_block_is_never_spoken() {
-    let mut speakable = Speakable::default();
+    let mut speakable = Speakable::new("Link");
     assert_eq!(speakable.push("``"), []);
     assert_eq!(speakable.push("`sh"), []);
     assert_eq!(speakable.push("\nrm -rf /"), [Piece::Code]);
@@ -105,11 +105,133 @@ fn a_text_without_an_end_is_cut_between_words() {
     }
 }
 
+#[test]
+fn sentences_end_without_a_space_in_chinese_and_japanese() {
+    let mut speakable = Speakable::new("链接");
+    assert_eq!(
+        speakable.push("我修复了这个错误。"),
+        [],
+        "a quote may follow"
+    );
+    assert_eq!(speakable.push("现在"), [say("我修复了这个错误。")]);
+    assert_eq!(speakable.push("运行测试！要"), [say("现在运行测试！")]);
+    assert_eq!(speakable.push("我提交吗？"), [], "the end is not there yet");
+    assert_eq!(speakable.finish(), [say("要我提交吗？")]);
+    for (text, expected) in [
+        (
+            "テストは通りました。次に何をしますか？教えてください！",
+            vec![
+                "テストは通りました。",
+                "次に何をしますか？",
+                "教えてください！",
+            ],
+        ),
+        (
+            "他说：“测试已经通过了。”然后就提交了代码。",
+            vec!["他说：“测试已经通过了。”", "然后就提交了代码。"],
+        ),
+        (
+            "真的已经修好了吗？！是的，已经修好了。",
+            vec!["真的已经修好了吗？！", "是的，已经修好了。"],
+        ),
+        (
+            "版本是v4.5.0，已经发布了!接下来更新文档。",
+            vec!["版本是v4.5.0，已经发布了!", "接下来更新文档。"],
+        ),
+        (
+            "测试已经通过了。“合并”按钮现在可以用了。",
+            vec!["测试已经通过了。", "“合并”按钮现在可以用了。"],
+        ),
+        // Too short by itself.
+        ("好的。我来运行测试。", vec!["好的。我来运行测试。"]),
+    ] {
+        let expected: Vec<Piece> = expected.into_iter().map(say).collect();
+        assert_eq!(all(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn sentences_end_in_the_languages_with_spaces() {
+    for (first, second) in [
+        (
+            "La branche est prête, n'est-ce pas ?",
+            "Oui, tout est vert.",
+        ),
+        (
+            "Le bouton se trouve p. ex. ici, dans la page.",
+            "C'est tout pour ça.",
+        ),
+        ("¿Quieres que lo suba ahora?", "¡Los tests ya pasan!"),
+        ("Ho corretto file, test ecc. nel ramo.", "Adesso è verde."),
+        ("Os testes passaram.", "Não falta mais nada."),
+        ("Исправил тесты, т.е. всё готово.", "Можно сливать ветку."),
+        ("테스트를 모두 고쳤어요.", "이제 병합해도 돼요."),
+        ("아직은 병합하면 안 돼.", "테스트가 실패했어."),
+    ] {
+        assert_eq!(all(&format!("{first} {second}")), [say(first), say(second)]);
+    }
+}
+
+#[test]
+fn paths_and_addresses_inside_run_on_text_do_not_take_it_along() {
+    for (text, expected) in [
+        (
+            "请查看crates/live/src/main.rs中的代码。",
+            "请查看main.rs中的代码。",
+        ),
+        (
+            "详见https://example.com/a/b。测试在**这里**：`cargo test`。",
+            "详见链接。测试在这里：cargo test。",
+        ),
+        ("请看 /home/u/文档/readme.md 。", "请看 readme.md 。"),
+        ("请看 docs/文档/readme.md", "请看 readme.md"),
+        ("读/写/删除都已经正常了。", "读/写/删除都已经正常了。"),
+        ("src/main.rs를 수정했습니다.", "main.rs를 수정했습니다."),
+        ("1. 第一步已经完成了", "第一步已经完成了"),
+    ] {
+        let said: String = super::pieces_of(text, "链接")
+            .into_iter()
+            .map(|piece| match piece {
+                Piece::Say(text) => text,
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(said, expected);
+    }
+}
+
+#[test]
+fn a_long_chinese_or_korean_sentence_is_cut_at_a_comma() {
+    let text = format!("{}。", "这是一个使用 Rust 编写的很长的句子，".repeat(8));
+    let pieces = all(&text);
+    assert!(pieces.len() > 1);
+    let mut whole = String::new();
+    for piece in &pieces {
+        let Piece::Say(part) = piece else {
+            continue;
+        };
+        assert!(
+            crate::script::spoken_length(part) <= super::LONGEST_SENTENCE,
+            "{part}"
+        );
+        assert!(part.ends_with(['，', '。']), "{part}");
+        whole.push_str(part);
+    }
+    assert_eq!(whole, text);
+    let text = "이 문장은 아주 길고 쉼표가 있어서, ".repeat(8);
+    for piece in all(&text) {
+        assert!(
+            matches!(&piece, Piece::Say(part) if part.ends_with(',')),
+            "{piece:?}"
+        );
+    }
+}
+
 proptest! {
     /// How the reply is cut into deltas does not change what is said.
     #[test]
-    fn deltas_do_not_matter(text in "[a-z0-9 .!?`|*#\n]{0,120}", cut in 1_usize..9) {
-        let mut speakable = Speakable::default();
+    fn deltas_do_not_matter(text in "[a-z0-9 .!?`|*#\n测か네。！？，”]{0,120}", cut in 1_usize..9) {
+        let mut speakable = Speakable::new("Link");
         let chars: Vec<char> = text.chars().collect();
         let mut pieces = Vec::new();
         for chunk in chars.chunks(cut) {

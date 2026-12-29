@@ -191,6 +191,8 @@ fn set_ime_cursor_rectangle_after_done(
     }
 }
 
+mod keyboard_layout;
+
 /// Pacing for retry ticks: a fixed 60Hz interval. Retries only occur for throttled or
 /// failed-present frames, so matching the output's actual refresh rate wouldn't be observable.
 const FRAME_RETRY_INTERVAL: Duration = Duration::from_micros(16_667);
@@ -608,6 +610,10 @@ impl WaylandClientStatePtr {
             .expect("The pointer should always be valid when dispatching in wayland")
     }
 
+    pub(super) fn common(&self) -> Option<Rc<RefCell<LinuxCommon>>> {
+        Some(self.0.upgrade()?.borrow().common.clone())
+    }
+
     /// Reports that the outputs may have changed. The client state and
     /// `LinuxCommon` must not be borrowed, since GPUI reads the displays while
     /// handling it.
@@ -684,7 +690,7 @@ impl WaylandClientStatePtr {
     }
 
     pub(super) fn get_serial(&self, kind: SerialKind) -> Serial {
-        self.0.upgrade().unwrap().borrow().serial_tracker.get(kind)
+        self.get_client().borrow().serial_tracker.get(kind)
     }
 
     pub(super) fn activation_context(&self) -> Option<ActivationContext> {
@@ -789,44 +795,6 @@ impl WaylandClientStatePtr {
         update_ime_cursor_rectangle(&text_input, &mut state.last_ime_cursor_rectangle, bounds);
     }
 
-    fn handle_keyboard_layout_change(&self) {
-        let client = self.get_client();
-        let mut state = client.borrow_mut();
-        let changed = if let Some(keymap_state) = &state.keymap_state {
-            let layout_idx = keymap_state.serialize_layout(xkbcommon::xkb::STATE_LAYOUT_EFFECTIVE);
-            let keymap = keymap_state.get_keymap();
-            let layout_name = keymap.layout_get_name(layout_idx);
-            let changed = layout_name != state.keyboard_layout.name();
-            if changed {
-                state.keyboard_layout = LinuxKeyboardLayout::new(layout_name.to_string().into());
-            }
-            changed
-        } else {
-            let changed = &UNKNOWN_KEYBOARD_LAYOUT_NAME != state.keyboard_layout.name();
-            if changed {
-                state.keyboard_layout = LinuxKeyboardLayout::new(UNKNOWN_KEYBOARD_LAYOUT_NAME);
-            }
-            changed
-        };
-
-        let callback = changed
-            .then(|| {
-                state
-                    .common
-                    .borrow_mut()
-                    .callbacks
-                    .keyboard_layout_change
-                    .take()
-            })
-            .flatten();
-        if let Some(mut callback) = callback {
-            drop(state);
-            callback();
-            state = client.borrow_mut();
-            state.common.borrow_mut().callbacks.keyboard_layout_change = Some(callback);
-        }
-    }
-
     // Keyboard shortcuts inhibit. Called before the surface is destroyed.
     pub(crate) fn release_shortcuts_inhibitor(&self, surface_id: &ObjectId) {
         if let Some(client) = self.try_get_client() {
@@ -840,7 +808,9 @@ impl WaylandClientStatePtr {
     pub(super) fn drop_window(&self, surface_id: &ObjectId) {
         let client = self.get_client();
         let mut state = client.borrow_mut();
-        let closed_window = state.windows.remove(surface_id).unwrap();
+        let Some(closed_window) = state.windows.remove(surface_id) else {
+            return;
+        };
         crate::fast::composition::wayland::forget_input_surfaces(&mut state, &closed_window);
         if let Some(window) = state.mouse_focused_window.take()
             && !window.ptr_eq(&closed_window)
@@ -1369,10 +1339,9 @@ impl WaylandConnection {
             cursor_shape_device.set_shape(serial.as_raw(), to_shape(style));
         } else if let Some(focused_window) = &state.mouse_focused_window {
             // cursor-shape-v1 isn't supported, set the cursor using a surface.
-            let wl_pointer = state
-                .wl_pointer
-                .clone()
-                .expect("window is focused by pointer");
+            let Some(wl_pointer) = state.wl_pointer.clone() else {
+                return; // The mouse was just unplugged.
+            };
             let scale = focused_window.primary_output_scale();
             state.cursor.set_icon(
                 &wl_pointer,
@@ -1966,9 +1935,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                         return;
                     }
                 };
-                let keymap = keymap_from_fd(&xkb_context, fd, size as usize)
-                    .log_err()
-                    .expect("Failed to create keymap");
+                let Some(keymap) = keymap_from_fd(&xkb_context, fd, size as usize).log_err() else {
+                    return; // The keyboard keeps the layout it has.
+                };
                 let mut keymap_state = xkb::State::new(&keymap);
                 // Apply modifiers that arrived before the keymap.
                 let early_input = state.early_modifiers.keymap_arrived().map(|mask| {
@@ -2173,15 +2142,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                                     };
                                     let state = client.borrow();
                                     let is_repeating = id == state.repeat.current_id
-                                        && state.repeat.current_keycode.is_some()
-                                        && state.keyboard_focused_window.is_some();
-
-                                    if !is_repeating || rate == 0 {
+                                        && state.repeat.current_keycode.is_some();
+                                    let focused_window = state.keyboard_focused_window.clone();
+                                    let Some(focused_window) =
+                                        focused_window.filter(|_| is_repeating && rate != 0)
+                                    else {
                                         return TimeoutAction::Drop;
-                                    }
-
-                                    let focused_window =
-                                        state.keyboard_focused_window.as_ref().unwrap().clone();
+                                    };
 
                                     drop(state);
                                     focused_window.handle_input(input.clone());
@@ -2897,7 +2864,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                     const ACTIONS: DndAction = DndAction::Copy;
                     data_offer.set_actions(ACTIONS, ACTIONS);
 
-                    let pipe = Pipe::new().unwrap();
+                    let Some(pipe) = Pipe::new().log_err() else {
+                        return;
+                    };
                     data_offer.receive(FILE_LIST_MIME_TYPE.to_string(), unsafe {
                         BorrowedFd::borrow_raw(pipe.write.as_raw_fd())
                     });

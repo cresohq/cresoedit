@@ -16,7 +16,8 @@ use async_channel::Sender;
 use serde_json::{Value, json};
 use tracing::debug;
 
-use super::{CodexSessionState, codex_approval_policy, codex_sandbox_policy, rewind, title};
+use super::policy::codex_turn_start_params;
+use super::{CodexSessionState, rewind, title};
 use crate::hub::{SessionLaunchSpec, format_prompt_with_attachments};
 use crate::protocol::jsonrpc::JsonRpcProcess;
 use crate::{AgentCommand, AgentEvent, ContextAttachment, LocalSessionId};
@@ -245,6 +246,9 @@ pub(super) fn send_prompt(
     attachments: &[ContextAttachment],
     event_tx: &Sender<AgentEvent>,
 ) {
+    if let Some(message) = state.refused_in_ask() {
+        return report_failed_turn(local_id, message, event_tx);
+    }
     let text = format_prompt_with_attachments(prompt, attachments);
     let input = match classify(&text, &state.commands.skill_paths) {
         Invocation::Compact => {
@@ -305,30 +309,15 @@ fn send_turn_start(
 ) {
     state.active_turn_id = None;
     state.turn_edits = rewind::TurnEdits::default();
-    let mut params = json!({
-        "threadId": state.thread_id,
-        "input": input,
-        "approvalPolicy": codex_approval_policy(state.access),
-        "sandboxPolicy": codex_sandbox_policy(
-            &state.cwd,
-            state.network_access,
-            state.access,
-        ),
-    });
-    if let Some(obj) = params.as_object_mut() {
-        if !state.selected_model.is_empty() {
-            obj.insert(
-                String::from("model"),
-                Value::String(state.selected_model.clone()),
-            );
-        }
-        if !state.selected_effort.is_empty() {
-            obj.insert(
-                String::from("effort"),
-                Value::String(state.selected_effort.clone()),
-            );
-        }
-    }
+    let params = codex_turn_start_params(
+        &state.thread_id,
+        input,
+        &state.cwd,
+        state.network_access,
+        state.access,
+        &state.selected_model,
+        &state.selected_effort,
+    );
     let result = rpc.call("turn/start", &params, RPC_TIMEOUT);
     record_turn_start(local_id, state, "turn/start", result, event_tx);
 }
@@ -350,14 +339,16 @@ fn record_turn_start(
                 .map(ToOwned::to_owned);
         }
         Err(err) => {
-            let _ = event_tx.send_blocking(AgentEvent::Error {
-                local_id,
-                message: format!("Codex {method} failed: {err}"),
-            });
-            let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
-                local_id,
-                stop_reason: Some(String::from("error")),
-            });
+            let message = format!("Codex {method} failed: {err}");
+            report_failed_turn(local_id, message, event_tx);
         }
     }
+}
+
+fn report_failed_turn(local_id: LocalSessionId, message: String, event_tx: &Sender<AgentEvent>) {
+    let _ = event_tx.send_blocking(AgentEvent::Error { local_id, message });
+    let _ = event_tx.send_blocking(AgentEvent::TurnCompleted {
+        local_id,
+        stop_reason: Some(String::from("error")),
+    });
 }

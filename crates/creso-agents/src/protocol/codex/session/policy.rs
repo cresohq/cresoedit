@@ -19,6 +19,38 @@ pub(super) const fn codex_approval_policy(access: SessionAccess) -> &'static str
     }
 }
 
+/// Who answers approval requests. Codex may otherwise hand them to its own reviewer, by the user's
+/// config or by default, and no request reaches `CresoEdit`. The mode of the chat decides about
+/// them here, so every interactive session names the user, whatever its mode is at the moment.
+const fn codex_approvals_reviewer(access: SessionAccess) -> Option<&'static str> {
+    match access {
+        SessionAccess::Interactive => Some("user"),
+        // These never ask.
+        SessionAccess::ReadOnly | SessionAccess::Unattended => None,
+    }
+}
+
+fn insert_approvals_reviewer(params: &mut Value, access: SessionAccess) {
+    if let (Some(reviewer), Some(object)) =
+        (codex_approvals_reviewer(access), params.as_object_mut())
+    {
+        object.insert(String::from("approvalsReviewer"), json!(reviewer));
+    }
+}
+
+/// Why a chat on `thread` cannot keep the promise of **Ask**: Codex answers that somebody else
+/// reviews its requests, for example because an organization requires it. Older versions do not
+/// name a reviewer.
+pub(super) fn ask_refusal(access: SessionAccess, thread: &Value) -> Option<String> {
+    let expected = codex_approvals_reviewer(access)?;
+    let reviewer = thread.get("approvalsReviewer").and_then(Value::as_str)?;
+    (reviewer != expected).then(|| {
+        String::from(
+            "Codex reviews its approval requests itself and would not ask you, as Ask mode promises. Your organization may require this. Choose another approval mode to use Codex anyway.",
+        )
+    })
+}
+
 /// Only send a delegated read-only prompt after the server confirms the sandbox.
 pub(super) fn confirmed_access(
     access: SessionAccess,
@@ -56,6 +88,7 @@ pub(super) fn codex_thread_start_params(
             SessionAccess::Unattended => "danger-full-access",
         },
     });
+    insert_approvals_reviewer(&mut params, access);
     if !mcp_servers.is_empty()
         && let Some(object) = params.as_object_mut()
     {
@@ -63,6 +96,42 @@ pub(super) fn codex_thread_start_params(
             String::from("config"),
             Value::Object(codex_mcp_config(mcp_servers)),
         );
+    }
+    params
+}
+
+/// `thread/resume` parameters: those of a new thread, for the stored thread `thread_id`.
+pub(super) fn codex_thread_resume_params(start_params: &Value, thread_id: &str) -> Value {
+    let mut params = start_params.clone();
+    if let Some(object) = params.as_object_mut() {
+        object.insert(String::from("threadId"), json!(thread_id));
+    }
+    params
+}
+
+/// `turn/start` parameters. An empty `model` or `effort` leaves the one of the thread.
+pub(super) fn codex_turn_start_params(
+    thread_id: &str,
+    input: &[Value],
+    cwd: &Path,
+    network_access: bool,
+    access: SessionAccess,
+    model: &str,
+    effort: &str,
+) -> Value {
+    let mut params = json!({
+        "threadId": thread_id,
+        "input": input,
+        "approvalPolicy": codex_approval_policy(access),
+        "sandboxPolicy": codex_sandbox_policy(cwd, network_access, access),
+    });
+    insert_approvals_reviewer(&mut params, access);
+    if let Some(object) = params.as_object_mut() {
+        for (key, value) in [("model", model), ("effort", effort)] {
+            if !value.is_empty() {
+                object.insert(key.to_owned(), json!(value));
+            }
+        }
     }
     params
 }

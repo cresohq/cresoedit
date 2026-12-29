@@ -93,10 +93,13 @@ impl D3D11Session {
         on_recovered: impl Fn(&D3D11Session) + Send + 'static,
     ) -> impl FnMut() -> Result<()> + Send + 'static {
         let mut graphics = self.clone();
+        let mut logged = false;
         move || {
             let device_lost = unsafe { graphics.devices.device.GetDeviceRemovedReason() };
             if let Err(error) = device_lost {
-                log::error!("DirectX device lost detected: {error:?}");
+                if !std::mem::replace(&mut logged, true) {
+                    log::error!("DirectX device lost detected: {error:?}");
+                }
                 fast::on_device_removed(error.code().0);
             } else if !graphics.invalidate_devices.swap(false, Ordering::Acquire) {
                 return Ok(());
@@ -107,8 +110,11 @@ impl D3D11Session {
             graphics.devices = try_to_recover_from_device_lost(|| {
                 DirectXDevices::new()
                     .context("Failed to recreate new DirectX devices after device lost")
-            })?;
+            })
+            // The next call tries again, also when the old devices still answer.
+            .inspect_err(|_| graphics.invalidate_devices.store(true, Ordering::Release))?;
             log::info!("DirectX devices successfully recreated.");
+            logged = false;
 
             graphics.fast_idle_flush = Default::default();
             on_recovered(&graphics);

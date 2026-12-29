@@ -18,6 +18,7 @@ pub mod completion;
 pub mod config;
 mod config_share;
 pub use config_share::toml_string;
+mod display_loss;
 pub mod document;
 pub mod editor_session;
 pub mod encoding;
@@ -88,6 +89,7 @@ pub use config::{
     SidebarPosition, StatusBarItems, UI_SCALE_STEP, WriteOutcome, edit_agent_delegation,
     merge_three_way,
 };
+pub use display_loss::{note_display_lost, take_display_lost};
 pub use document::{
     ATOMIC_SAVE_TEMP_MARKER, DiskStamp, Document, DocumentId, DocumentTextSnapshot, FileCopy,
     LineEnding, ReadOnlyPolicy, ReloadSpec, atomic_create_with, atomic_write, atomic_write_with,

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use creso_speech::{SpeechLanguage, Transcriber};
 use tracing::{debug, warn};
 
+use crate::phrases::Language;
 use crate::session::Input;
 
 /// Samples per second of the sound the phone sends.
@@ -55,7 +56,10 @@ impl Whisper {
     pub(crate) fn new(model: SpeechModel, tag: &str) -> Self {
         Self {
             model,
-            language: SpeechLanguage::from_locale(Some(tag)),
+            // A language the voice does not speak is detected.
+            language: Language::known(tag).map_or(SpeechLanguage::Auto, |language| {
+                SpeechLanguage::Code(language.code())
+            }),
         }
     }
 }

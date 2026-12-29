@@ -1,6 +1,9 @@
 //! One chat as a tab: in the dock's tab strip, above the chat of the AI workspace, and as a row of
 //! its chat sidebar.
 
+use std::time::SystemTime;
+
+use crate::labels::activity_label;
 use creso_agents::AgentRunState;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::button::{Button, ButtonVariants};
@@ -37,7 +40,7 @@ impl AgentPanelView {
         let tooltip = session_tab_tooltip(
             session.provider.display_name(),
             &session.title,
-            session.activity_label(),
+            activity_label(session.activity(SystemTime::now())),
             self.state.config.tooltip_title_chars,
         );
         let (bg, border) =
@@ -121,7 +124,7 @@ impl AgentPanelView {
 pub(crate) fn session_status_color(session: &AgentSessionState, cx: &App) -> creso_kit::Hsla {
     if session.usage_limit_continue.is_some() {
         cx.theme().warning
-    } else if session.has_background_work() {
+    } else if session.has_background_work(SystemTime::now()) {
         super::conversation::background_accent(cx)
     } else {
         run_state_color(session.run_state, cx)

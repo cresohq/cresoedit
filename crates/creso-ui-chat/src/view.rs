@@ -1,6 +1,7 @@
 //! Fullscreen AI Workspace rendering, window-local session UI state, and plan preview chrome.
 
 use crate::{AgentPanelView, surface::AgentPanelEvent};
+use creso_ui_agents::editor::AppChats as _;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -22,7 +23,7 @@ use super::{
 };
 use crate::read_aloud::Reading;
 use crate::{Chat, ChatContext, ChatSettingsPage};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 use creso_ui_shared::window_chrome::{
     has_traffic_lights, left_corner, right_corner, window_drag_flex_fill,
 };
@@ -309,12 +310,12 @@ impl Chat {
         self.sync_workspace_chat_store(window, cx);
         if self.config().agent_dock_visible {
             self.update_agent_state(cx, |agents| agents.show_archive_drawer = false);
-            AgentRegistry::park_idle_subprocesses(None, cx);
+            AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
             if self.active_agent_session_id(cx).is_some() {
                 self.focus_agent_prompt_input(window, cx);
             }
         } else {
-            AgentRegistry::park_idle_subprocesses(None, cx);
+            AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
             self.focus_editor(window, cx);
         }
         self.save_config(cx);
@@ -328,7 +329,7 @@ impl Chat {
             self.sync_workspace_chat_store(window, cx);
             self.panel().update(cx, AgentPanelView::resume_github_stage);
         }
-        AgentRegistry::park_idle_subprocesses(None, cx);
+        AgentRegistry::park_idle_subprocesses(None, &mut cx.chats());
 
         if self.is_chat_fullscreen() {
             if self.active_agent_session_id(cx).is_some() {
@@ -391,7 +392,7 @@ impl Chat {
     ) {
         // A chat that is being restored shows its plan request in the archive.
         let session = self.agent_session(local_id, cx).or_else(|| {
-            cx.try_global::<AgentRegistry>()
+            cx.chat_state::<AgentRegistry>()
                 .and_then(|reg| reg.restoring_session(local_id))
         });
         let Some((chat_id, plan)) = session.and_then(|s| {

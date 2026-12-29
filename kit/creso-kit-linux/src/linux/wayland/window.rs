@@ -2,7 +2,6 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 use std::{
     cell::{Cell, Ref, RefCell, RefMut},
-    ffi::c_void,
     ops::Range,
     ptr::NonNull,
     rc::Rc,
@@ -12,7 +11,7 @@ use std::{
 
 use calloop::ping::Ping;
 use futures::channel::oneshot::Receiver;
-use gpui_util::collections::FxHashMap;
+use gpui_util::{ResultExt as _, collections::FxHashMap};
 
 use raw_window_handle as rwh;
 use wayland_backend::client::ObjectId;
@@ -55,33 +54,6 @@ pub(crate) struct Callbacks {
     close: Option<Box<dyn FnOnce()>>,
     appearance_changed: Option<Box<dyn FnMut()>>,
     button_layout_changed: Option<Box<dyn FnMut()>>,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct RawWindow {
-    pub(crate) window: *mut c_void,
-    pub(crate) display: *mut c_void,
-}
-
-// Safety: The raw pointers in RawWindow point to Wayland surface/display
-// which are valid for the window's lifetime. These are used only for
-// passing to wgpu which needs Send+Sync for surface creation.
-unsafe impl Send for RawWindow {}
-unsafe impl Sync for RawWindow {}
-
-impl rwh::HasWindowHandle for RawWindow {
-    fn window_handle(&self) -> Result<rwh::WindowHandle<'_>, rwh::HandleError> {
-        let window = NonNull::new(self.window).unwrap();
-        let handle = rwh::WaylandWindowHandle::new(window);
-        Ok(unsafe { rwh::WindowHandle::borrow_raw(handle.into()) })
-    }
-}
-impl rwh::HasDisplayHandle for RawWindow {
-    fn display_handle(&self) -> Result<rwh::DisplayHandle<'_>, rwh::HandleError> {
-        let display = NonNull::new(self.display).unwrap();
-        let handle = rwh::WaylandDisplayHandle::new(display);
-        Ok(unsafe { rwh::DisplayHandle::borrow_raw(handle.into()) })
-    }
 }
 
 #[derive(Debug)]
@@ -201,15 +173,7 @@ impl WaylandWindowState {
     ) -> anyhow::Result<Self> {
         let bounds = options.window_bounds.get_bounds();
         let renderer = {
-            let raw_window = RawWindow {
-                window: surface.id().as_ptr().cast::<c_void>(),
-                display: surface
-                    .backend()
-                    .upgrade()
-                    .unwrap()
-                    .display_ptr()
-                    .cast::<c_void>(),
-            };
+            let raw_window = crate::fast::composition::wayland::raw_window(&surface)?;
             let config = WgpuSurfaceConfig {
                 size: Size {
                     width: DevicePixels(f32::from(bounds.size.width) as i32),
@@ -370,6 +334,8 @@ pub(crate) enum ImeInput {
 impl Drop for WaylandWindow {
     fn drop(&mut self) {
         self.0.frame_loop.set(FrameLoop::Parked);
+        // A popup goes before the window it is attached to.
+        crate::fast::popup_host::wayland::window_closed(&self.0);
 
         let mut state = self.0.state.borrow_mut();
         let surface_id = state.surface.id();
@@ -420,6 +386,15 @@ impl Drop for WaylandWindow {
             .detach();
         drop(state);
     }
+}
+
+fn tell_drawing_failure(state: &mut WaylandWindowState) {
+    let client = state.client.clone();
+    crate::fast::display_failure::tell_drawing_failure(
+        state.renderer.as_mut(),
+        &state.globals.executor,
+        move || client.common(),
+    );
 }
 
 impl WaylandWindow {
@@ -1074,6 +1049,9 @@ impl WaylandWindowStatePtr {
     }
 
     pub(crate) fn rescale(&self, scale: f32) {
+        if !(scale.is_finite() && scale > 0.) {
+            return;
+        }
         self.set_size_and_scale(None, Some(scale));
     }
 
@@ -1502,15 +1480,18 @@ impl PlatformWindow for WaylandWindow {
 
         if renderer.device_lost() {
             let recovered = crate::fast::composition::wayland::raw_window(&state.surface)
-                .and_then(|raw| renderer.recover(&raw));
-            if let Err(err) = recovered {
-                log::warn!("GPU recovery failed, will retry on next frame: {err}");
+                .log_err()
+                .is_some_and(|raw| renderer.recover(&raw));
+            tell_drawing_failure(state);
+            if recovered {
+                // The atlas is empty, so the scene has to be built again first.
+                state.redraw_requested = true;
+            } else {
+                state.presentation = state.presentation.failed();
+                self.0.frame_loop.set(FrameLoop::PresentationFailed);
             }
-
-            state.redraw_requested = true;
             return;
         }
-
         // Surface state changed during this GPUI tick is included in this presentation.
         state.redraw_requested = false;
         if state.pending_frame_callback.is_none() {
@@ -1528,6 +1509,7 @@ impl PlatformWindow for WaylandWindow {
         if renderer.needs_redraw() {
             state.redraw_requested = true;
         }
+        tell_drawing_failure(state);
     }
 
     fn release_scroll_layers(&self) {

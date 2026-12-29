@@ -15,6 +15,9 @@ pub(crate) mod bind_groups;
 pub(crate) mod colr_v1;
 pub(crate) mod composition;
 pub(crate) mod damage;
+#[cfg(test)]
+mod damaged_fonts;
+pub(crate) mod damaged_glyph;
 pub(crate) mod dynamic_textures;
 pub(crate) mod frame;
 pub(crate) mod globals;
@@ -24,6 +27,7 @@ pub(crate) mod limits;
 pub(crate) mod pass_state;
 pub(crate) mod pipeline_cache;
 pub(crate) mod pipelines;
+pub(crate) mod recovery;
 pub(crate) mod rounded_clip;
 pub(crate) mod shader_modules;
 #[cfg(test)]

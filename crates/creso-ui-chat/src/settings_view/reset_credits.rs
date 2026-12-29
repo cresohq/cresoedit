@@ -2,15 +2,17 @@
 //! **Reset limit** button, its confirmation, and what the redemption did.
 
 use creso_agents::{AccountProfile, ProviderId};
+use creso_chats::reset_credits::ResetCreditStore;
 use creso_core::clock::unix_secs;
 use creso_kit::component::ActiveTheme;
 use creso_kit::{
     Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, Window,
     div,
 };
-use creso_ui_agents::reset_credits::{ResetCreditStore, confirm_detail, credits_summary};
+use creso_ui_agents::editor::AppChats as _;
 use jiff::tz::TimeZone;
 
+use super::reset_text::{confirm_detail, credits_summary, redeem_text};
 use crate::{ChatContext, ChatRenderContext};
 
 /// "2 resets available · first expires …" and the result of the last redemption, under the
@@ -23,12 +25,13 @@ pub(super) fn credits_lines(
     if provider != ProviderId::Codex {
         return None;
     }
-    let account = ResetCreditStore::account(&profile.id, cx)?;
+    let chats = cx.chats_ref();
+    let account = ResetCreditStore::account(&profile.id, &chats)?;
     let summary = account
         .credits
         .as_ref()
         .and_then(|credits| credits_summary(credits, unix_secs(), &TimeZone::system()));
-    if summary.is_none() && account.notice.is_none() {
+    if summary.is_none() && account.result.is_none() {
         return None;
     }
     let theme = cx.theme();
@@ -37,15 +40,12 @@ pub(super) fn credits_lines(
             .flex()
             .flex_col()
             .children(summary.map(|text| div().text_xs().text_color(theme.foreground).child(text)))
-            .children(account.notice.as_ref().map(|notice| {
+            .children(account.result.as_ref().map(|result| {
+                let (ok, text) = redeem_text(result);
                 div()
                     .text_xs()
-                    .text_color(if notice.ok {
-                        theme.success
-                    } else {
-                        theme.warning
-                    })
-                    .child(notice.text.clone())
+                    .text_color(if ok { theme.success } else { theme.warning })
+                    .child(text)
             })),
     )
 }
@@ -61,7 +61,8 @@ pub(super) fn reset_button(
     if provider != ProviderId::Codex {
         return None;
     }
-    let account = ResetCreditStore::account(&profile.id, cx)?;
+    let chats = cx.chats_ref();
+    let account = ResetCreditStore::account(&profile.id, &chats)?;
     let available = account
         .credits
         .as_ref()
@@ -109,7 +110,7 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
     else {
         return;
     };
-    let credit = ResetCreditStore::account(profile_id, cx)
+    let credit = ResetCreditStore::account(profile_id, &cx.chats_ref())
         .and_then(|account| account.credits.as_ref())
         .and_then(|credits| credits.next_credit(unix_secs()).cloned());
     let account_name = profile.account_hint.as_ref().map_or_else(
@@ -131,7 +132,8 @@ fn confirm_reset(profile_id: &str, window: &mut Window, cx: &mut ChatContext<'_>
         if answer.await != Some(1) {
             return;
         }
-        let _ = cx.update(|_, cx| ResetCreditStore::redeem(&profile_id, credit_id, cx));
+        let _ =
+            cx.update(|_, cx| ResetCreditStore::redeem(&profile_id, credit_id, &mut cx.chats()));
     })
     .detach();
 }

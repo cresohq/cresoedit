@@ -6,6 +6,7 @@ use creso_git::GitRepo;
 use creso_kit::component::input::{InputEvent, TextareaState};
 use creso_kit::{App, AppContext as _, Context, Entity, Subscription, Window};
 use creso_pilot::{EnvVar, PilotProvider, PilotSettings, provider_block_reason};
+use creso_ui_agents::editor::AppChats as _;
 
 use super::choices::base_branch_choices;
 use super::label_picker::{LabelMenu, LabelPicked};
@@ -211,7 +212,7 @@ impl PilotSettingsEditor {
             |unsaved| merge_draft(live.clone(), &unsaved.original, unsaved.draft),
         );
         for entry in &draft.providers {
-            ModelCatalog::ensure(entry.provider, cx);
+            ModelCatalog::ensure(entry.provider, &mut cx.chats());
         }
         self.form = Some(SettingsForm::new(live, draft, window, cx));
     }
@@ -291,7 +292,7 @@ impl PilotSettingsEditor {
     }
 
     pub(super) fn add_provider(&mut self, provider: ProviderId, cx: &mut Context<'_, Self>) {
-        ModelCatalog::ensure(provider, cx);
+        ModelCatalog::ensure(provider, &mut cx.chats());
         self.edit_draft(
             |form| {
                 // A new entry is a fallback: one below the lowest priority in the list.

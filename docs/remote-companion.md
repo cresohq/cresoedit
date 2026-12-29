@@ -126,7 +126,7 @@ If a program that is not CresoEdit uses the port, Settings → Remote shows the 
 
 The web app talks to CresoEdit over two channels under `/api/v1`. The phone app has two more, for [Live calls](#live-calls) and for [reading replies aloud](#reading-replies-aloud). Each command exists on exactly one of them.
 
-- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**.
+- **REST (`/api/v1/...`)** carries pairing, logout, and everything that reads or changes chats: listing projects and chats, chat details, sending a prompt, cancelling a turn, answering permission and plan prompts, switching model or other runtime options, creating, archiving, and restoring chats, queued and scheduled messages, provider models, the Git overview, and [routines](#routines). Approvals are checked here, against **Allow approvals from remote devices**; an answer to a request that is no longer open gets `409` with the reason as `error`.
 - **WebSocket (`/api/v1/ws`)** carries the live event stream from CresoEdit to the browser (`resync`, chat, project, Git, Pilot, routines, and setting updates, notification hints). `routines_updated` carries a project's whole routines list, or `null` when Routines were turned off. The browser sends only these commands over it:
   - `ping`, answered with `pong` to check that the connection is alive.
   - `refresh_git`, to reload a project's Git status at once.
@@ -176,7 +176,7 @@ A refused request answers with `error` (a text for the user) and `code`: `invali
 
 `GET /api/v1/live/conversations` lists the saved conversations (`id`, `title`, `agent`, `updated_at_secs`), the newest first, and `DELETE /api/v1/live/conversations/{id}` deletes one. They are files in the `live-conversations` folder next to `remote-devices.json`. The agent of a later call gets the end of the transcript as text, so it can be another agent than before.
 
-The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere.
+The computer decides what may be answered by voice (`crates/creso-live/src/risk.rs`); **Allow remote approvals** applies as everywhere. In a language without a checked list of yes and no words (`phrases/answers.rs`), every `voice` becomes a `tap`. The languages are those of the voice (`Language` in `phrases.rs`); a call with another `language` is held in English.
 
 The voice is a program of its own, `cresoedit-voice` next to the CresoEdit program: `tts-server` of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) at a pinned commit, built by `scripts/build-voice.sh` and part of the macOS bundle and the Linux and Windows packages. A development build has none; set `CRESO_VOICE_PROGRAM` to the path the script prints. On Linux the script needs CMake, a C++ compiler, `glslc`, and the Vulkan loader's development files (Ubuntu: `cmake g++ glslc libvulkan-dev`, Arch: `cmake gcc shaderc vulkan-icd-loader`). On Windows it runs in Git Bash and needs CMake, LLVM, and the C++ build tools of Visual Studio with their CMake component.
 

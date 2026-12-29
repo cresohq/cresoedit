@@ -1,8 +1,10 @@
 //! GPUI view for the docked and fullscreen agent panel.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use creso_agents::{ArchivedChat, LocalSessionId, ProviderId};
 use creso_core::AppConfig;
@@ -24,7 +26,7 @@ use super::option_picker::ActiveOptionPicker;
 use super::tab_strip::ChatTabStripView;
 use super::{AgentPanelState, AgentSessionRef, AgentSessionState};
 use crate::{Chat, ChatContext, ChatHandle};
-use creso_ui_agents::agent_registry::{
+use creso_chats::agent_registry::{
     AgentRegistry, SharedCliState, StatusCounts, WorkspaceAgentRuntime,
 };
 use creso_ui_shared::window_frame::{HeldCorners, WindowFrame};
@@ -346,7 +348,7 @@ impl AgentPanelView {
         self.runtime(cx)
             .map_or(AgentStatusBadge::Idle(0), |runtime| {
                 AgentStatusBadge::new(
-                    runtime.status_counts(&self.state.profiles),
+                    runtime.status_counts(&self.state.profiles, SystemTime::now()),
                     runtime.visible_sessions(&self.state.profiles).count(),
                 )
             })
@@ -357,7 +359,7 @@ impl AgentPanelView {
             return;
         };
         let Some(runtime) = cx
-            .try_global::<AgentRegistry>()
+            .chat_state::<AgentRegistry>()
             .and_then(|registry| registry.workspaces.get(cwd))
         else {
             return;
@@ -379,7 +381,7 @@ impl AgentPanelView {
     }
 
     pub(super) fn runtime<'a>(&self, cx: &'a App) -> Option<&'a WorkspaceAgentRuntime> {
-        cx.try_global::<AgentRegistry>()?
+        cx.chat_state::<AgentRegistry>()?
             .workspaces
             .get(self.state.attached_cwd.as_deref()?)
     }
@@ -431,14 +433,14 @@ impl AgentPanelView {
     }
 
     pub(super) fn is_cli_installed(provider: ProviderId, cx: &App) -> bool {
-        cx.try_global::<SharedCliState>()
+        cx.chat_state::<SharedCliState>()
             .is_some_and(|cli| cli.is_installed(provider))
     }
 
     /// Whether the panel offers to install CLIs: no enabled CLI is installed, and the enabled
     /// providers were detected (it never claims an installed CLI is missing).
     pub(super) fn shows_cli_onboarding(&self, cx: &App) -> bool {
-        cx.try_global::<SharedCliState>().is_some_and(|cli| {
+        cx.chat_state::<SharedCliState>().is_some_and(|cli| {
             !cli.any_enabled_installed(&self.state.profiles)
                 && cli.enabled_known(&self.state.profiles)
         })
@@ -544,7 +546,7 @@ impl Chat {
             cx.defer(move |cx| {
                 if layout.is_some() {
                     // The panel lists providers and their install state.
-                    SharedCliState::ensure_detected(cx);
+                    SharedCliState::ensure_detected(&mut cx.chats());
                 }
                 panel.update(cx, |panel, cx| {
                     panel.layout = layout;

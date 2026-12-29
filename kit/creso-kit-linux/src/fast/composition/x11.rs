@@ -530,20 +530,27 @@ impl OverlayWindow {
     }
 }
 
+/// What [`restore`] could make again.
+pub(crate) enum Restored {
+    /// The surface: the frame can be drawn.
+    Surface,
+    /// The device. The atlas is empty, so the scene has to be built again first.
+    Device,
+    /// Nothing yet, the next frame tries again.
+    Nothing,
+}
+
 /// Makes the surface of `window` again after its device was lost or it gave its images back
-/// while it was hidden. Returns whether the renderer can draw this frame already.
-pub(crate) fn restore(renderer: &mut WgpuRenderer, window: &RawWindow) -> bool {
+/// while it was hidden.
+pub(crate) fn restore(renderer: &mut WgpuRenderer, window: &RawWindow) -> Restored {
     if renderer.device_lost() {
-        if let Err(err) = renderer.recover(window) {
-            log::warn!("GPU recovery failed, will retry on next frame: {err}");
+        if renderer.recover(window) {
+            return Restored::Device;
         }
-        return false;
+    } else if renderer.restore_hidden(window) {
+        return Restored::Surface;
     }
-    let restored = renderer.restore_hidden(window);
-    if let Err(err) = &restored {
-        log::warn!("The window's surface could not be made, will retry on next frame: {err}");
-    }
-    restored.is_ok()
+    Restored::Nothing
 }
 
 /// The overlay window's handle for creating its renderer's surface.

@@ -22,6 +22,7 @@ use creso_kit::component::input::{EditorState, InputEdit, LineDecorationCollecti
 use creso_kit::{
     App, AppContext as _, Context, Entity, Focusable as _, SharedString, Subscription, Window,
 };
+use creso_ui_agents::editor::AppChats as _;
 
 use self::diff::LineDiff;
 pub(crate) use self::overlay::render_overlay;
@@ -100,7 +101,7 @@ impl InlineEdit {
     /// Back to the prompt field with `note`, stopping a running request.
     fn back_to_prompt(&mut self, note: Option<Note>, cx: &mut App) {
         if let Some(session) = self.session() {
-            AgentRegistry::discard_ephemeral_session(session, cx);
+            AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
         }
         self.phase = Phase::Prompt;
         self.note = note;
@@ -327,7 +328,7 @@ fn teardown(
     cx: &mut App,
 ) {
     if let Some(session) = inline.session() {
-        AgentRegistry::discard_ephemeral_session(session, cx);
+        AgentRegistry::discard_ephemeral_session(session, &mut cx.chats());
     }
     inline.decorations.dispose(cx);
     spacers.set(SpacerLayer::InlineEdit, Vec::new(), editor, cx);

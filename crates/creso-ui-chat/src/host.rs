@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use async_channel::Receiver;
 use creso_agents::{BackgroundTaskState, LocalSessionId};
+use creso_chats::agent_registry::targets::Offer;
 use creso_core::{AppConfig, CoreError, Document, DocumentId, LanguageId};
 use creso_git::GitRepo;
 use creso_kit::component::diff::DiffFile;
 use creso_kit::component::input::{EditorState, InputState};
 use creso_kit::{App, Entity, FocusHandle, Subscription, Window, WindowId};
 use creso_projects::ProjectFile;
-use creso_ui_agents::agent_registry::targets::Offer;
 use creso_ui_pilot::pilot::PilotProject;
 use creso_ui_shared::user_error::{ErrorDomain, user_message};
 use creso_ui_terminal::FollowedTask;

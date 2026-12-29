@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! Presents that got no drawable (longbridge/gpui-kit#4418).
 //!
 //! `CAMetalLayer::nextDrawable` returns nil when all of the layer's drawables
@@ -23,7 +24,25 @@ use crate::metal_renderer::MetalRenderer;
 /// Whether the renderer's last present got no drawable. Held by
 /// `MetalRenderer::fast_missed_present`.
 #[derive(Default)]
-pub(crate) struct MissedPresent(Cell<bool>);
+pub(crate) struct MissedPresent {
+    missed: Cell<bool>,
+    /// The last frame failed, for whatever reason, and that was logged.
+    logged: Cell<bool>,
+}
+
+impl MissedPresent {
+    /// Logs why a frame was not drawn, unless the frame before failed as well.
+    pub(crate) fn log_failure(&self, reason: std::fmt::Arguments<'_>) {
+        if !self.logged.replace(true) {
+            log::error!("a frame was not drawn: {reason}");
+        }
+    }
+
+    /// The frame was drawn: the next failure is logged again.
+    pub(crate) fn drawn(&self) {
+        self.logged.set(false);
+    }
+}
 
 /// Records that `nextDrawable` returned nil for `layer`.
 pub(crate) fn no_drawable(missed: &MissedPresent, layer: &CAMetalLayer) {
@@ -34,20 +53,20 @@ pub(crate) fn no_drawable(missed: &MissedPresent, layer: &CAMetalLayer) {
 /// trying again would only fail again; that is not a miss.
 fn note_no_drawable(missed: &MissedPresent, drawable_size: CGSize) {
     missed
-        .0
+        .missed
         .set(drawable_size.width >= 1. && drawable_size.height >= 1.);
 }
 
 /// Records that the renderer got a drawable and is presenting this frame.
 pub(crate) fn got_drawable(missed: &MissedPresent) {
-    missed.0.set(false);
+    missed.missed.set(false);
 }
 
 impl MetalRenderer {
     /// Whether the last present got no drawable, so the latest frame has yet
     /// to reach the screen. Stays set until a later present gets a drawable.
     pub fn fast_missed_present(&self) -> bool {
-        self.fast_missed_present.0.get()
+        self.fast_missed_present.missed.get()
     }
 }
 
@@ -60,23 +79,29 @@ mod tests {
     #[test]
     fn a_miss_lasts_until_a_present_gets_a_drawable() {
         let missed = MissedPresent::default();
-        assert!(!missed.0.get());
+        assert!(!missed.missed.get());
 
         note_no_drawable(&missed, CGSize::new(800., 600.));
-        assert!(missed.0.get(), "a sized layer without a drawable missed");
+        assert!(
+            missed.missed.get(),
+            "a sized layer without a drawable missed"
+        );
         note_no_drawable(&missed, CGSize::new(800., 600.));
-        assert!(missed.0.get(), "a second miss keeps it missed");
+        assert!(missed.missed.get(), "a second miss keeps it missed");
 
         got_drawable(&missed);
-        assert!(!missed.0.get(), "a present with a drawable clears the miss");
+        assert!(
+            !missed.missed.get(),
+            "a present with a drawable clears the miss"
+        );
     }
 
     #[test]
     fn a_layer_without_pixels_does_not_miss() {
         let missed = MissedPresent::default();
         note_no_drawable(&missed, CGSize::new(0., 600.));
-        assert!(!missed.0.get());
+        assert!(!missed.missed.get());
         note_no_drawable(&missed, CGSize::new(800., 0.));
-        assert!(!missed.0.get());
+        assert!(!missed.missed.get());
     }
 }

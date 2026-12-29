@@ -1,5 +1,6 @@
 //! Prompt composer, context attachments, and queued prompts.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -16,8 +17,8 @@ use super::inline_attachments::{
 };
 use super::text_handoff::named_text_attachment;
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
-use creso_ui_agents::agent_registry::image_paste::ImagePasteOutcome;
+use creso_chats::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::image_paste::ImagePasteOutcome;
 use creso_ui_shared::clipboard::{clipboard_paths, read_clipboard};
 
 use scheduled::validate_schedule;
@@ -58,7 +59,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                creso_ui_agents::agent_registry::ChatStart::default(),
+                creso_chats::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -209,7 +210,7 @@ impl Chat {
             return true;
         }
         let cwd = self.bound_agent_cwd(cx);
-        let Some(paste) = AgentRegistry::begin_image_paste(&cwd, local_id, cx) else {
+        let Some(paste) = AgentRegistry::begin_image_paste(&cwd, local_id, &mut cx.chats()) else {
             return false;
         };
         let image = image.bytes.clone();
@@ -220,7 +221,8 @@ impl Chat {
         // has switched projects or closed in the meantime.
         cx.spawn(async move |workspace, cx| {
             let decoded = decode.await;
-            let outcome = cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, cx));
+            let outcome =
+                cx.update(|cx| AgentRegistry::finish_image_paste(&paste, decoded, &mut cx.chats()));
             if let ImagePasteOutcome::Failed(err) = outcome {
                 let _ = workspace.update(cx, |this, _| {
                     this.report_error(&err);
@@ -258,7 +260,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                creso_ui_agents::agent_registry::ChatStart::default(),
+                creso_chats::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -354,7 +356,9 @@ impl Chat {
             .agent_session(local_id, cx)
             .is_some_and(|session| session.pending_plan.is_some())
         {
-            self.respond_agent_plan(local_id, false, cx);
+            let cwd = self.bound_agent_cwd(cx);
+            let result = AgentRegistry::answer_open_plan(&cwd, local_id, false, &mut cx.chats());
+            self.finish_agent_request(result.map_err(|err| err.text()), cx);
         }
 
         let Some((hub_connected, run_state)) = self
@@ -370,18 +374,18 @@ impl Chat {
 
         let cwd = self.bound_agent_cwd(cx);
         if let Some(send_at) = scheduled_for {
-            AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                s.attachments.clear();
-                s.scheduled_prompts.enqueue(prompt, attachments, send_at);
-            });
-            AgentRegistry::persist_live_session(&cwd, local_id, cx);
+            AgentRegistry::plan_prompt(
+                &cwd,
+                local_id,
+                prompt,
+                attachments,
+                send_at,
+                &mut cx.chats(),
+            );
             self.clear_agent_schedule_picker(cx);
-            AgentRegistry::ensure_working_timer_running(cx);
         } else if run_state.is_busy() {
             let first_while_connecting =
-                AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                    s.queue_user_prompt(prompt, attachments, run_state)
-                });
+                AgentRegistry::queue_prompt(&cwd, local_id, prompt, attachments, &mut cx.chats());
             if first_while_connecting.is_none() {
                 tracing::warn!(local_id, cwd = %cwd.display(), "Queued prompt has no chat");
             }
@@ -396,9 +400,7 @@ impl Chat {
                 cx.notify();
                 return;
             }
-            AgentRegistry::with_session_mut(&cwd, local_id, false, cx, |s| {
-                s.attachments.clear();
-            });
+            AgentRegistry::clear_attachments(&cwd, local_id, &mut cx.chats());
         }
 
         self.update_agent_state(cx, |agents| agents.inline_attachments.clear());
@@ -417,13 +419,13 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) -> bool {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, cx)
+        AgentRegistry::dispatch_prompt_now(&cwd, local_id, prompt, attachments, &mut cx.chats())
     }
 
     /// Cancels an active agent turn.
     pub(crate) fn cancel_agent_turn(&mut self, local_id: LocalSessionId, cx: &mut ChatContext<'_>) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::cancel_turn(&cwd, local_id, cx);
+        let result = AgentRegistry::cancel_turn(&cwd, local_id, &mut cx.chats());
         self.finish_agent_request(result, cx);
     }
 
@@ -509,7 +511,7 @@ impl Chat {
         {
             self.start_selected_chat(
                 provider,
-                creso_ui_agents::agent_registry::ChatStart::default(),
+                creso_chats::agent_registry::ChatStart::default(),
                 window,
                 cx,
             );
@@ -536,7 +538,7 @@ impl Chat {
         let previous = self.active_agent_session_id(cx);
         self.start_selected_chat(
             provider,
-            creso_ui_agents::agent_registry::ChatStart::default(),
+            creso_chats::agent_registry::ChatStart::default(),
             window,
             cx,
         );
@@ -615,9 +617,7 @@ impl Chat {
             let cwd = self.bound_agent_cwd(cx);
             // Already inside a `Chat` update (e.g. ⌘V paste); skip the
             // registry window notify and refresh via `cx.notify` below.
-            AgentRegistry::with_session_mut(&cwd, active_id, false, cx, |s| {
-                s.attachments.push(chip);
-            });
+            AgentRegistry::attach(&cwd, active_id, chip, &mut cx.chats());
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();

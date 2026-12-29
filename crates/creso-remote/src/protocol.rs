@@ -49,7 +49,9 @@ pub use queue::{
     EditQueuedPromptRequest, QueuedPromptDto, QueuedPromptEditError, QueuedPromptEditReply,
     ScheduledPromptDto,
 };
-pub use respond::{RespondPermissionRequest, RespondPlanRequest, SetConfigOptionRequest};
+pub use respond::{
+    RespondPermissionRequest, RespondPlanRequest, RespondReply, SetConfigOptionRequest,
+};
 pub use schedule::{SchedulePromptError, SchedulePromptReply, SchedulePromptRequest};
 pub use summary::{ChatSummaryDto, SetChatMarkedRequest};
 
@@ -542,6 +544,8 @@ pub enum RemoteCommand {
         request_id: String,
         /// Selected option ID.
         option_id: String,
+        /// Says whether the request was still open. `None` when nobody waits for it.
+        reply: Option<RespondReply>,
     },
     /// Respond to a pending plan request.
     RespondPlan {
@@ -555,6 +559,8 @@ pub enum RemoteCommand {
         accepted: bool,
         /// Optional rejection reason.
         reason: Option<String>,
+        /// Says whether the plan was still open. `None` when nobody waits for it.
+        reply: Option<RespondReply>,
     },
     /// Update a model or config option on the target chat.
     SetConfigOption {
