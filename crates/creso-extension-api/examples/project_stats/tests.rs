@@ -5,6 +5,10 @@ use creso_extension_api::session::{ExtensionMessage, HostMessage, VERSION};
 
 use super::*;
 
+/// The requests that render the views `count` and `types`.
+const COUNT: u64 = 2;
+const TYPES: u64 = 3;
+
 fn request(id: u64, method: &str, params: Value) -> HostMessage {
     HostMessage::request(id, method, 10_000, params)
 }
@@ -34,12 +38,12 @@ fn run_with(
     ];
     messages.extend(changed.map(HostMessage::settings_changed));
     messages.push(request(
-        2,
+        COUNT,
         method::RENDER,
         serde_json::json!({"view": "count"}),
     ));
     messages.push(request(
-        3,
+        TYPES,
         method::RENDER,
         serde_json::json!({"view": "types"}),
     ));
@@ -62,10 +66,19 @@ fn run_with(
         .collect::<Result<_, _>>()?)
 }
 
-fn model(message: Option<&ExtensionMessage>) -> Result<ViewModel, Box<dyn Error>> {
-    let Some(ExtensionMessage::Result { value, .. }) = message else {
-        return Err(format!("expected a result, got {message:?}").into());
-    };
+/// The view model that answers request `id`. A `Refresh` may land anywhere among the replies,
+/// so their positions say nothing.
+fn model(replies: &[ExtensionMessage], id: u64) -> Result<ViewModel, Box<dyn Error>> {
+    let value = replies
+        .iter()
+        .find_map(|reply| match reply {
+            ExtensionMessage::Result {
+                id: answered,
+                value,
+            } if *answered == id => Some(value),
+            _ => None,
+        })
+        .ok_or_else(|| format!("no result for request {id} in {replies:?}"))?;
     let model: ViewModel = serde_json::from_value(value.clone())?;
     model.validate()?;
     Ok(model)
@@ -85,9 +98,9 @@ fn counts_local_files_by_type() -> Result<(), Box<dyn Error>> {
         false,
     )])?;
     assert!(
-        matches!(model(replies.get(2))?, ViewModel::Status { label, .. } if label == "3 files")
+        matches!(model(&replies, COUNT)?, ViewModel::Status { label, .. } if label == "3 files")
     );
-    let ViewModel::Tree { items, .. } = model(replies.get(3))? else {
+    let ViewModel::Tree { items, .. } = model(&replies, TYPES)? else {
         return Err("expected a tree".into());
     };
     let rows: Vec<(&str, Option<&str>)> = items
@@ -117,7 +130,7 @@ fn the_skip_generated_setting_changes_the_count() -> Result<(), Box<dyn Error>> 
         settings
     };
     let label = |replies: &[ExtensionMessage]| -> Result<String, Box<dyn Error>> {
-        match model(replies.get(2))? {
+        match model(replies, COUNT)? {
             ViewModel::Status { label, .. } => Ok(label),
             other => Err(format!("expected a status, got {other:?}").into()),
         }
@@ -139,9 +152,9 @@ fn remote_projects_list_saved_files() -> Result<(), Box<dyn Error>> {
         Event::saved("ssh://build/srv/app/main.rs"),
     ])?;
     assert!(
-        matches!(model(replies.get(2))?, ViewModel::Status { label, .. } if label == "1 saved")
+        matches!(model(&replies, COUNT)?, ViewModel::Status { label, .. } if label == "1 saved")
     );
-    let ViewModel::Tree { items, .. } = model(replies.get(3))? else {
+    let ViewModel::Tree { items, .. } = model(&replies, TYPES)? else {
         return Err("expected a tree".into());
     };
     assert_eq!(
@@ -149,7 +162,7 @@ fn remote_projects_list_saved_files() -> Result<(), Box<dyn Error>> {
         Some("ssh://build/srv/app/main.rs")
     );
     let none = run(vec![Event::project(None, false)])?;
-    assert_eq!(model(none.get(2))?, ViewModel::Hidden);
+    assert_eq!(model(&none, COUNT)?, ViewModel::Hidden);
     Ok(())
 }
 
