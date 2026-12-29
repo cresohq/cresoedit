@@ -19,7 +19,7 @@ fn custom_theme_uses_light_defaults_for_missing_or_invalid_colors()
         packaged: BTreeMap::new(),
         packaged_key: Vec::new(),
     };
-    let set = serde_json::from_str(
+    let set = CustomThemeSet::from_json(
         r##"{"themes":[{"name":"Test","mode":"light","category":"matte","active_tab_accent":"invalid",
                 "colors":{"background":"invalid","foreground":"#123456"}}]}"##,
     )?;
@@ -146,12 +146,13 @@ fn every_builtin_is_a_color_only_scheme() -> Result<(), serde_json::Error> {
     let mut entries = Vec::new();
     for file in FILES {
         let _: creso_kit::component::ThemeSet = serde_json::from_str(file)?;
-        let set: CustomThemeSet = serde_json::from_str(file)?;
+        let set = CustomThemeSet::from_json(file)?;
         for definition in set.themes {
             let theme = definition.config;
             assert!(theme.mono_font_family.is_none() && theme.font_family.is_none());
             assert!(theme.highlight.is_some());
             let category = definition
+                .additions
                 .category
                 .unwrap_or_else(|| ThemeCategory::from_is_dark(theme.mode.is_dark()));
             entries.push((theme.name.to_string(), theme.mode.is_dark(), category));
@@ -241,9 +242,10 @@ fn documented_syntax_token_names_match_the_theme_format() -> Result<(), Box<dyn 
             )
         })
         .collect();
-    let set: CustomThemeSet = serde_json::from_value(serde_json::json!({
+    let file = serde_json::json!({
         "themes": [{ "name": "Tokens", "mode": "dark", "highlight": { "syntax": syntax } }]
-    }))?;
+    });
+    let set = CustomThemeSet::from_json(&file.to_string())?;
     let highlight = set
         .themes
         .into_iter()
@@ -282,8 +284,7 @@ fn malformed_highlight_skips_the_whole_file() -> Result<(), Box<dyn std::error::
 #[test]
 fn theme_without_highlight_uses_the_default_editor_colors() -> Result<(), Box<dyn std::error::Error>>
 {
-    let one_dark: CustomThemeSet =
-        serde_json::from_str(include_str!("../../themes/creso-one-dark.json"))?;
+    let one_dark = CustomThemeSet::from_json(include_str!("../../themes/creso-one-dark.json"))?;
     let config = one_dark
         .themes
         .into_iter()
@@ -294,7 +295,7 @@ fn theme_without_highlight_uses_the_default_editor_colors() -> Result<(), Box<dy
     if let Some(base) = catalog.builtin.get_mut(DEFAULT_DARK.id) {
         base.config = Rc::new(config);
     }
-    let set = serde_json::from_str(
+    let set = CustomThemeSet::from_json(
         r##"{"themes":[{"name":"Plain","mode":"dark","colors":{"background":"#050505"}}]}"##,
     )?;
     catalog.replace_custom(vec![("plain".into(), set)]);
@@ -308,7 +309,7 @@ fn theme_without_highlight_uses_the_default_editor_colors() -> Result<(), Box<dy
 fn highlight_without_syntax_loads() -> Result<(), Box<dyn std::error::Error>> {
     let json = r##"{"themes":[{"name":"No Syntax","mode":"dark",
         "highlight":{"editor.background":"#101010"}}]}"##;
-    let set: CustomThemeSet = serde_json::from_str(json)?;
+    let set = CustomThemeSet::from_json(json)?;
     let mut catalog = dark_catalog();
     catalog.replace_custom(vec![("plain".into(), set)]);
     let highlight = catalog
@@ -330,7 +331,7 @@ fn highlight_without_syntax_loads() -> Result<(), Box<dyn std::error::Error>> {
 fn builtin_themes_keep_their_tab_status_bar_and_link_colors()
 -> Result<(), Box<dyn std::error::Error>> {
     for file in FILES {
-        let set: CustomThemeSet = serde_json::from_str(file)?;
+        let set = CustomThemeSet::from_json(file)?;
         for scheme in set.themes {
             let config = Rc::new(scheme.config);
             let mut theme = Theme::default();
@@ -357,7 +358,7 @@ fn builtin_themes_keep_their_tab_status_bar_and_link_colors()
 pub(crate) fn builtin_themes() -> Result<Vec<(String, Theme)>, serde_json::Error> {
     let mut themes = Vec::new();
     for file in FILES {
-        let set: CustomThemeSet = serde_json::from_str(file)?;
+        let set = CustomThemeSet::from_json(file)?;
         for scheme in set.themes {
             let config = Rc::new(scheme.config);
             let mut theme = Theme::default();

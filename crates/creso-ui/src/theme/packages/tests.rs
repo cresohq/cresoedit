@@ -112,7 +112,7 @@ fn user_themes_override_package_themes_with_the_same_id() -> Result<(), serde_js
         Vec::new(),
         parse_sources("acme.themes", vec![source("themes/night.json", NIGHT)]),
     );
-    catalog.replace_custom(vec![(id.into(), serde_json::from_str(NIGHT)?)]);
+    catalog.replace_custom(vec![(id.into(), CustomThemeSet::from_json(NIGHT)?)]);
     assert_eq!(catalog.origin(id), Some("User"));
     assert_eq!(
         catalog

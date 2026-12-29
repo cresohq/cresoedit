@@ -7,7 +7,7 @@ use creso_core::{
         ThemeCategory,
     },
 };
-use creso_kit::component::{Theme, ThemeConfig, ThemeRegistry, try_parse_color};
+use creso_kit::component::{Theme, ThemeConfig, ThemeRegistry, ThemeSet, try_parse_color};
 use creso_kit::{App, Hsla, Task, Window, rgb};
 use notify::{EventKind, RecursiveMode, Watcher};
 use std::{
@@ -225,6 +225,7 @@ impl ThemeCatalog {
                     }
                 }
                 let category = definition
+                    .additions
                     .category
                     .unwrap_or_else(|| ThemeCategory::from_is_dark(config.mode.is_dark()));
                 schemes.insert(
@@ -234,12 +235,16 @@ impl ThemeCatalog {
                         category,
                         swatches,
                         accent: definition
+                            .additions
                             .active_tab_accent
                             .as_ref()
                             .and_then(|c| try_parse_color(c).ok()),
-                        ansi: definition.terminal_ansi.map_or(fallback.ansi, |values| {
-                            TerminalAnsiPalette(values.map(Rgb24::value))
-                        }),
+                        ansi: definition
+                            .additions
+                            .terminal_ansi
+                            .map_or(fallback.ansi, |values| {
+                                TerminalAnsiPalette(values.map(Rgb24::value))
+                            }),
                     },
                 );
             }
@@ -260,15 +265,38 @@ fn show_unchecked_switch_track(theme: &mut Theme, config: &ThemeConfig) {
     theme.tokens.switch = track.into();
 }
 
-#[derive(serde::Deserialize)]
+/// The themes of one theme file.
 pub(crate) struct CustomThemeSet {
     themes: Vec<CustomScheme>,
 }
 
-#[derive(serde::Deserialize)]
+impl CustomThemeSet {
+    /// Reads a theme file: the kit's part of every theme, then the app's additions to it.
+    fn from_json(text: &str) -> serde_json::Result<Self> {
+        let configs = ThemeSet::from_json(text)?.themes;
+        let additions = serde_json::from_str::<SchemeAdditionsSet>(text)?.themes;
+        let themes = configs
+            .into_iter()
+            .zip(additions)
+            .map(|(config, additions)| CustomScheme { config, additions })
+            .collect();
+        Ok(Self { themes })
+    }
+}
+
 struct CustomScheme {
-    #[serde(flatten)]
     config: ThemeConfig,
+    additions: SchemeAdditions,
+}
+
+#[derive(serde::Deserialize)]
+struct SchemeAdditionsSet {
+    themes: Vec<SchemeAdditions>,
+}
+
+/// What a theme file can set beyond the kit's [`ThemeConfig`].
+#[derive(serde::Deserialize)]
+struct SchemeAdditions {
     category: Option<ThemeCategory>,
     active_tab_accent: Option<String>,
     terminal_ansi: Option<[Rgb24; 16]>,
@@ -288,7 +316,7 @@ fn read_themes(dir: &Path) -> io::Result<Vec<(String, CustomThemeSet)>> {
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        match fs::read(&path).and_then(|bytes| Ok(serde_json::from_slice(&bytes)?)) {
+        match fs::read_to_string(&path).and_then(|text| Ok(CustomThemeSet::from_json(&text)?)) {
             Ok(set) => sets.push((stem.to_owned(), set)),
             Err(err) => warn!(?path, ?err, "Ignoring unreadable theme"),
         }

@@ -10,12 +10,21 @@ use std::{
 };
 
 const DEFAULT_THEME: &str = include_str!("./default-theme.json");
+
+impl ThemeSet {
+    /// Reads the text of a theme file. Reading it another way compiles the code for every color
+    /// a theme can set again.
+    pub fn from_json(text: &str) -> serde_json::Result<Self> {
+        serde_json::from_str(text)
+    }
+}
+
 pub(crate) static DEFAULT_THEME_COLORS: LazyLock<
     HashMap<ThemeMode, (Arc<ThemeColor>, Arc<HighlightTheme>)>,
 > = LazyLock::new(|| {
     let mut colors = HashMap::new();
 
-    let themes: Vec<ThemeConfig> = serde_json::from_str::<ThemeSet>(DEFAULT_THEME)
+    let themes: Vec<ThemeConfig> = ThemeSet::from_json(DEFAULT_THEME)
         .expect("Failed to parse themes/default.json")
         .themes;
 
@@ -103,7 +112,7 @@ impl ThemeRegistry {
     }
 
     pub fn load_themes_from_str(&mut self, content: &str) -> anyhow::Result<()> {
-        let theme_set = serde_json::from_str::<ThemeSet>(content)?;
+        let theme_set = ThemeSet::from_json(content)?;
         for theme in theme_set.themes {
             if !self.themes.contains_key(&theme.name) {
                 let theme_name = theme.name.clone();
@@ -114,7 +123,7 @@ impl ThemeRegistry {
     }
 
     fn init_default_themes(&mut self) {
-        let default_themes: Vec<ThemeConfig> = serde_json::from_str::<ThemeSet>(DEFAULT_THEME)
+        let default_themes: Vec<ThemeConfig> = ThemeSet::from_json(DEFAULT_THEME)
             .expect("failed to parse default theme.")
             .themes;
         for theme in default_themes.into_iter() {

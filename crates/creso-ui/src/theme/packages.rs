@@ -61,15 +61,13 @@ pub(super) fn parse_sources(
 ) -> Vec<(String, CustomThemeSet)> {
     sources
         .into_iter()
-        .filter_map(
-            |source| match serde_json::from_str::<CustomThemeSet>(&source.json) {
-                Ok(set) => Some((stem(package, &source.file), set)),
-                Err(error) => {
-                    warn!(package, file = %source.file, %error, "Ignoring invalid package theme");
-                    None
-                }
-            },
-        )
+        .filter_map(|source| match CustomThemeSet::from_json(&source.json) {
+            Ok(set) => Some((stem(package, &source.file), set)),
+            Err(error) => {
+                warn!(package, file = %source.file, %error, "Ignoring invalid package theme");
+                None
+            }
+        })
         .collect()
 }
 
