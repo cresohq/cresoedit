@@ -206,16 +206,18 @@ class SubmissionTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def test_only_main_pushes_use_the_creso_runner_for_macos_ci(self):
+    def test_code_from_forks_never_uses_the_creso_runner_for_macos_ci(self):
         workflow = CI.read_text()
-        lint = job_block(workflow, "lint")
-        self.assertIn(
-            """runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && """
-            """github.event_name == 'push' && github.ref == 'refs/heads/main' && """
-            """'["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}""",
-            lint,
-        )
-        self.assertIn("runs-on: macos-15", job_block(workflow, "test"))
+        for job in ("lint", "test"):
+            self.assertIn(
+                """runs-on: ${{ fromJSON(github.repository == 'cresohq/cresoedit' && """
+                """(github.event_name == 'push' || """
+                """github.event.pull_request.head.repo.full_name == github.repository) && """
+                """'["self-hosted","macOS","ARM64","creso-mac"]' || '"macos-15"') }}""",
+                job_block(workflow, job),
+            )
+        self.assertEqual(workflow.count("self-hosted"), 2)
+        self.assertNotIn("pull_request_target", workflow)
 
     def test_first_party_macos_dispatches_use_the_creso_runner(self):
         self.assertEqual(extension_runners("tables", "", "macos"), ["creso-mac"])
