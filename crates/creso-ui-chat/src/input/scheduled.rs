@@ -1,5 +1,6 @@
 //! Schedule picker and planned-message actions.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::time::SystemTime;
 
 use creso_agents::LocalSessionId;
@@ -9,7 +10,7 @@ use jiff::ZonedDateTime;
 
 use crate::{Chat, ChatContext};
 use crate::{ScheduleTimePicker, schedule};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 pub(super) fn validate_schedule<T>(
     open: bool,
@@ -112,7 +113,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::cancel_scheduled(&cwd, local_id, Some(id), cx);
+        AgentRegistry::cancel_scheduled(&cwd, local_id, Some(id), &mut cx.chats());
         cx.notify();
     }
 
@@ -122,7 +123,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::cancel_scheduled(&cwd, local_id, None, cx);
+        AgentRegistry::cancel_scheduled(&cwd, local_id, None, &mut cx.chats());
         cx.notify();
     }
 
@@ -134,7 +135,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        if AgentRegistry::send_scheduled_prompt_now(&cwd, local_id, id, cx) {
+        if AgentRegistry::send_scheduled_prompt_now(&cwd, local_id, id, &mut cx.chats()) {
             self.focus_agent_prompt_input(window, cx);
             cx.notify();
         }

@@ -8,6 +8,14 @@ fn since_epoch() -> Duration {
         .unwrap_or_default()
 }
 
+/// `time` as seconds since the Unix epoch.
+#[must_use]
+pub fn unix_seconds(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
 /// Seconds since the Unix epoch.
 #[must_use]
 pub fn unix_secs() -> u64 {

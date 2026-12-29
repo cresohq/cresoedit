@@ -15,6 +15,7 @@ use creso_remote::{
     LiveCaller, LiveProblem, LiveProjectChange, LiveProjectReply, LiveStart, RemoteBridge,
     workspace_id_for_path,
 };
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use crate::agent_registry::SharedCliState;
@@ -102,7 +103,7 @@ fn agent_for(start: &LiveStart, cx: &App) -> Option<(String, SessionLaunchSpec)>
     let binary_of = |provider: ProviderId| {
         profiles
             .is_provider_enabled(provider)
-            .then(|| SharedCliState::resolve_binary(provider, profiles, cx))
+            .then(|| SharedCliState::resolve_binary(provider, profiles, &cx.chats_ref()))
             .flatten()
     };
     let (provider, binary) = match start.provider {

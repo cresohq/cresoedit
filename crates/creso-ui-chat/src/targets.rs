@@ -2,17 +2,19 @@
 use super::host::TargetDiff;
 use super::{AgentPanelView, AgentSessionState, Chat, ChatContext};
 use creso_agents::{LocalSessionId, ProviderId};
+use creso_chats::agent_registry::{
+    AgentRegistry, ChatStart,
+    targets::{Offer, ReviewError, Target},
+};
+use creso_chats::context::ReadHost as _;
 use creso_extension_api::targets::{Phase, Status};
 use creso_kit::component::{
     Sizable,
     button::{Button, ButtonVariants},
     diff::DiffFile,
 };
-use creso_kit::{BorrowAppContext, Div, ParentElement, Styled, Window, div};
-use creso_ui_agents::agent_registry::{
-    AgentRegistry, ChatStart,
-    targets::{Offer, ReviewError, Target},
-};
+use creso_kit::{Div, ParentElement, Styled, Window, div};
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_git::git_panel::live_diff_content_fingerprint;
 use std::sync::Arc;
 
@@ -58,19 +60,16 @@ pub(super) fn pick_target(
         let Some(offer) = offers.into_iter().nth(index - 1) else {
             return;
         };
-        let Ok(chat) = this.update_in(cx, |_, _, cx| {
-            cx.update_global::<AgentRegistry, _>(|reg, _| {
-                reg.ensure_workspace_mut(&cwd, false)
-                    .alloc_chat_id(provider)
-            })
+        let Ok((chat, executor)) = this.update_in(cx, |_, _, cx| {
+            let chat = AgentRegistry::reserve_chat_id(&cwd, provider, &mut cx.chats());
+            (chat, cx.chats_ref().background_executor())
         }) else {
             return;
         };
-        let executor = cx.background_executor().clone();
         let repo = cwd.clone();
         let id = chat.clone();
-        let result = executor
-            .clone()
+        let result = cx
+            .background_executor()
             .spawn(async move { offer.prepare(&repo, &id, &executor) })
             .await;
         let _ = this.update_in(cx, |ws, window, cx| {
@@ -88,10 +87,10 @@ pub(super) fn pick_target(
                         window,
                         cx,
                     );
-                    updates.watch(cwd, chat, cx);
+                    updates.watch(cwd, chat, &cx.chats_ref());
                 }
                 Err(error) => {
-                    ws.set_error(error);
+                    ws.set_error(error.text());
                     cx.notify();
                 }
             }
@@ -128,8 +127,10 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
             .await;
         if let Err(ReviewError::Status(next)) = result {
             cx.update(|cx| {
-                if let Some(current) = AgentRegistry::find_local_id_by_chat_id(&cwd, &chat, cx) {
-                    AgentRegistry::target_status(&cwd, current, next, cx);
+                if let Some(current) =
+                    AgentRegistry::find_local_id_by_chat_id(&cwd, &chat, &cx.chats_ref())
+                {
+                    AgentRegistry::target_status(&cwd, current, next, &mut cx.chats());
                 }
             });
             return;
@@ -142,12 +143,8 @@ fn review_target(ws: &Chat, id: LocalSessionId, cx: &ChatContext<'_>) {
                 Ok((review, files, fingerprint)) => {
                     let review = Arc::new(review);
                     let empty = review.patch().is_empty();
-                    let stored = AgentRegistry::with_session_mut(&cwd, id, true, cx, |s| {
-                        let t = s.target.as_mut()?;
-                        t.review = (!empty).then(|| review.clone());
-                        Some(())
-                    });
-                    if stored.flatten().is_none() {
+                    let shown = (!empty).then(|| review.clone());
+                    if !AgentRegistry::set_target_review(&cwd, id, shown, &mut cx.chats()) {
                         return;
                     }
                     if empty {
@@ -207,13 +204,7 @@ fn finish_target_review(ws: &Chat, id: LocalSessionId, action: Action, cx: &Chat
             }
             match result {
                 Ok(message) => {
-                    AgentRegistry::with_session_mut(&cwd, id, true, cx, |s| {
-                        if let Some(t) = &mut s.target
-                            && t.review.as_ref().is_some_and(|r| Arc::ptr_eq(r, &review))
-                        {
-                            t.review = None;
-                        }
-                    });
+                    AgentRegistry::finish_target_review(&cwd, id, &review, &mut cx.chats());
                     ws.set_info(message);
                 }
                 Err(err) => ws.set_error(err.to_string()),
@@ -262,7 +253,7 @@ impl AgentPanelView {
                             AgentRegistry::ensure_session_connected(
                                 &ws.bound_agent_cwd(cx),
                                 id,
-                                cx,
+                                &mut cx.chats(),
                             );
                         })),
                 );
@@ -279,7 +270,7 @@ impl AgentPanelView {
                             &ws.bound_agent_cwd(cx),
                             id,
                             Status::new(Phase::Ended, String::new()),
-                            cx,
+                            &mut cx.chats(),
                         );
                     })),
             );

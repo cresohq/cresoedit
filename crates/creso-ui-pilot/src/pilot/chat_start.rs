@@ -15,13 +15,15 @@ use creso_pilot::{
 
 use super::project::{CurrentRun, PilotProject};
 use crate::automation::{self, TurnEnd};
+use creso_chats::words::ChatError;
 
 /// How the Pilot handles the end of the agent's turn. A usage limit keeps the chat, so the
 /// provider continues it once the limit resets.
 pub(super) fn turn_verdict(end: &TurnEnd) -> TurnVerdict {
+    let error = end.error.as_ref().map(ToString::to_string);
     let facts = TurnFacts {
         ok: end.ok,
-        error: end.error.as_deref(),
+        error: error.as_deref(),
         final_text: &end.final_text,
         limited_until: end.limited_until,
     };
@@ -49,7 +51,7 @@ pub(super) struct Resume {
 }
 
 impl Resume {
-    fn send(&self, project: &std::path::Path, cx: &mut App) -> Result<(), String> {
+    fn send(&self, project: &std::path::Path, cx: &mut App) -> Result<(), ChatError> {
         automation::required(cx)?.continue_chat(
             project,
             &self.chat_id,
@@ -229,7 +231,7 @@ impl PilotProject {
     fn on_chat_restored(
         &mut self,
         resume: Resume,
-        result: Result<String, String>,
+        result: Result<String, ChatError>,
         cx: &mut Context<'_, Self>,
     ) {
         let waiting = self

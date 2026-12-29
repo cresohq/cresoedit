@@ -10,24 +10,18 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-async-channel.workspace = true
 creso-agents.workspace = true
+creso-chats.workspace = true
 creso-core.workspace = true
-creso-extension-api.workspace = true
-creso-extensions.workspace = true
-creso-git.workspace = true
 creso-history.workspace = true
 creso-i18n.workspace = true
-creso-pilot.workspace = true
-creso-remote.workspace = true
-creso-ssh.workspace = true
-creso-ui-shared.workspace = true
 creso-kit.workspace = true
-jiff.workspace = true
-serde_json.workspace = true
+creso-remote.workspace = true
+creso-ui-shared.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-creso-extensions = { workspace = true, features = ["test-support"] }
+creso-agents = { workspace = true, features = ["test-support"] }
 creso-kit = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
 tempfile.workspace = true

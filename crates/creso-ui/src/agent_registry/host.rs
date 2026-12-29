@@ -4,8 +4,10 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use creso_agents::LocalSessionId;
+use creso_chats::host::QueueEdit;
 use creso_kit::{App, Context};
-use creso_ui_agents::host::{AgentHost, QueueEdit};
+use creso_ui_agents::editor::AgentHost;
+use creso_ui_agents::editor::AppChats as _;
 
 use super::{
     AgentRegistry, EphemeralFailure, EphemeralResult, desktop, sanitize_ai_commit_message,
@@ -106,7 +108,10 @@ fn handle_ephemeral_result(
             ));
         }
         Err(EphemeralFailure::Error(err)) => {
-            ws.set_error(tr!("agents.event_ui.commit_message_agent_failed", err));
+            ws.set_error(tr!(
+                "agents.event_ui.commit_message_agent_failed",
+                err = err.text()
+            ));
         }
         Err(EphemeralFailure::Exited) => {
             ws.set_error(tr!("agents.event_ui.commit_message_agent_exited_before"));
@@ -117,7 +122,7 @@ fn handle_ephemeral_result(
 
 /// The open windows that show the project at `canonical_cwd`.
 fn attached_windows(canonical_cwd: &Path, cx: &App) -> Vec<OpenWindow> {
-    cx.try_global::<AgentRegistry>()
+    cx.chat_state::<AgentRegistry>()
         .and_then(|registry| registry.workspaces.get(canonical_cwd))
         .map_or_default(|rt| open_windows_with_ids(cx, &rt.attached_windows))
 }

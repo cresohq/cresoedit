@@ -8,7 +8,7 @@ The header uses the desktop app icon, including when it follows the desktop them
 
 - See every open project with live working and approval badges, and switch between them.
 - Follow chats live (replies, thinking, tool calls, plans), send messages, attach or paste images, and cancel a turn. On a phone, **+** offers **Take photo** and **Choose images**. Messages show when they were sent; the **Message Times** switch in the app's menu hides them.
-- Approve or reject tool permissions and plans (turn off with **Allow remote approvals**).
+- Approve or reject tool permissions and plans (turn off with **Allow remote approvals**). An answer to a request that was already answered elsewhere is refused.
 - Start new chats (provider, account, model), switch model, reasoning effort, or mode, and archive or restore chats.
 - Swipe a chat in the list to the left to archive it: a short swipe shows the **Archive** button, a long swipe archives at once. Tap the message that appears to undo it. A chat with running or waiting work asks first.
 - Swipe a chat to the right to mark it as one to come back to; the same swipe removes the mark. A short swipe shows the button, a long swipe applies it at once. The bookmark button at the top of an open chat does the same, for example with a mouse. Marked chats are highlighted here and on the desktop.

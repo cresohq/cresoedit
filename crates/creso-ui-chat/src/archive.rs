@@ -7,12 +7,13 @@ use creso_kit::{
     Context, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder as _, px,
 };
+use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
 use super::session_tab::one_line_capped;
 use super::{AgentPanelView, provider_icon};
-use creso_ui_agents::agent_registry::archive_restore::RestorePrompt;
-use creso_ui_agents::agent_registry::{AgentRegistry, StoreLoadState};
+use creso_chats::agent_registry::archive_restore::RestorePrompt;
+use creso_chats::agent_registry::{AgentRegistry, StoreLoadState};
 use creso_ui_shared::clock_format::{day_and_time_label as archived_at_label, time_or_day_label};
 
 impl AgentPanelView {
@@ -126,7 +127,7 @@ impl AgentPanelView {
         // Before its agent starts, a restore can be neither stopped nor deleted.
         let stoppable = restoring
             && self.state.attached_cwd.as_deref().is_some_and(|cwd| {
-                cx.try_global::<AgentRegistry>()
+                cx.chat_state::<AgentRegistry>()
                     .is_some_and(|reg| reg.is_archive_connecting(cwd, &item.id))
             });
         let details = if restoring {
@@ -232,7 +233,7 @@ impl AgentPanelView {
     ) -> Option<Div> {
         let cwd = self.state.attached_cwd.as_deref()?;
         let (local_id, prompt) = cx
-            .try_global::<AgentRegistry>()?
+            .chat_state::<AgentRegistry>()?
             .archive_restore_prompt(cwd, chat_id)?;
         Some(match prompt {
             RestorePrompt::Permission(request) => {

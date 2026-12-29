@@ -1,6 +1,8 @@
 //! Which routes answer somebody who is not signed in, and what a phone may not do while remote
 //! approvals are off.
 
+use std::time::Duration;
+
 use std::error::Error;
 
 use super::test_support::{request, serve};
@@ -83,18 +85,44 @@ fn a_plan_is_answered_only_with_remote_approvals() -> TestResult {
         assert!(bridge.command_receiver().is_empty());
 
         bridge.set_allow_approvals(true);
-        let accepted = http_request(addr, &answer).await?;
-        assert!(accepted.starts_with("HTTP/1.1 202"), "{accepted}");
-        assert_eq!(
-            bridge.command_receiver().try_recv()?,
-            RemoteCommand::RespondPlan {
-                workspace_id: String::from("ws-1"),
-                chat_id: String::from("chat-1"),
-                request_id: String::from("req-1"),
-                accepted: false,
-                reason: Some(String::from("Too big")),
+        for (outcome, status) in [
+            (Ok(()), "202"),
+            (Err(String::from("already answered")), "409"),
+        ] {
+            let commands = bridge.command_receiver();
+            let desktop = async {
+                let command =
+                    tokio::time::timeout(Duration::from_secs(5), commands.recv()).await??;
+                let RemoteCommand::RespondPlan {
+                    workspace_id,
+                    chat_id,
+                    request_id,
+                    accepted: false,
+                    reason,
+                    reply: Some(reply),
+                } = command
+                else {
+                    return Err("expected the answer to the plan".into());
+                };
+                assert_eq!(
+                    (workspace_id.as_str(), chat_id.as_str(), request_id.as_str()),
+                    ("ws-1", "chat-1", "req-1")
+                );
+                assert_eq!(reason.as_deref(), Some("Too big"));
+                reply.respond(outcome.clone());
+                Ok::<(), Box<dyn std::error::Error>>(())
+            };
+            let (response, handled) = tokio::join!(http_request(addr, &answer), desktop);
+            handled?;
+            let response = response?;
+            assert!(
+                response.starts_with(&format!("HTTP/1.1 {status}")),
+                "{response}"
+            );
+            if let Err(reason) = outcome {
+                assert!(response.contains(&reason), "{response}");
             }
-        );
+        }
         Ok(())
     })
 }

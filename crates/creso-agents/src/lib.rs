@@ -80,8 +80,8 @@ pub use model::{
     UsageLimitTurnInput, UsageSnapshot, UsageWindow, WAKEUP_GRACE, WakeupChange, active_subagents,
     collect_chat_edited_files, decide_usage_limit_continue, extract_usage_limit_notice,
     group_tool_calls, is_safe_workspace_path, is_usage_limit_error, last_non_empty_assistant_text,
-    parse_reset_time_from_text, place_in_launch_message, resolve_reset_time, split_tool_calls,
-    stop_orphaned_subagents, subagent_status,
+    local_time, parse_reset_time_from_text, place_in_launch_message, resolve_reset_time,
+    split_tool_calls, stop_orphaned_subagents, subagent_status,
 };
 pub use model_probe::{ProbedModels, probe_models};
 pub use ollama::{

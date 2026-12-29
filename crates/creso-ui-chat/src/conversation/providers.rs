@@ -5,10 +5,11 @@ use creso_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 use creso_kit::{Context, IntoElement, ParentElement, Styled, Window, div};
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::{AgentPanelView, AgentSessionRef};
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     pub(super) fn render_session_provider_control(
@@ -75,9 +76,9 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        match AgentRegistry::switch_session_provider(&cwd, local_id, provider, cx) {
+        match AgentRegistry::switch_session_provider(&cwd, local_id, provider, &mut cx.chats()) {
             Ok(()) => self.focus_agent_prompt_input(window, cx),
-            Err(error) => self.set_error(error),
+            Err(error) => self.set_error(error.text()),
         }
         cx.notify();
     }

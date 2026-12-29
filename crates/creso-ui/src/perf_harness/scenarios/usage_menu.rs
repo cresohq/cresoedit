@@ -3,6 +3,7 @@
 
 use creso_agents::UsageWindow;
 use creso_kit::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
+use creso_ui_agents::editor::AppChats as _;
 
 use super::super::fixture::{Harness, OpenFile};
 use crate::agent_registry::AgentRegistry;
@@ -21,13 +22,19 @@ fn a_click_lists_the_limits_and_escape_closes_them(cx: &TestAppContext) {
         let cwd = ws.chat().bound_agent_cwd(cx);
         let chat = ws.chat().active_agent_session_id(cx);
         assert!(chat.is_some(), "no chat is open");
-        AgentRegistry::with_session_mut(&cwd, chat.unwrap_or_default(), false, cx, |session| {
-            session.usage.quota_windows = vec![UsageWindow {
-                label: String::from("5h Window"),
-                used_percent: 62.0,
-                reset_at: None,
-            }];
-        });
+        AgentRegistry::with_session_mut(
+            &cwd,
+            chat.unwrap_or_default(),
+            false,
+            &mut cx.chats(),
+            |session| {
+                session.usage.quota_windows = vec![UsageWindow {
+                    label: String::from("5h Window"),
+                    used_percent: 62.0,
+                    reset_at: None,
+                }];
+            },
+        );
         ws.with_chat(cx, |chat, cx| chat.focus_agent_prompt_input(window, cx));
         cx.notify();
     });

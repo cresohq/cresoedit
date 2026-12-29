@@ -429,7 +429,6 @@ the_agent_is_not_connected_open = "The agent is not connected. Open the chat in 
 
 [reset_credits]
 codex_answered_check_the_accounts = "Codex answered “{outcome}”. Check the account's usage to see whether the limit was reset."
-codex_cli_not_installed = "Codex CLI not installed"
 could_not_redeem_the_reset_check = "Could not redeem the reset: {err}. Check your connection and try again."
 expires = "expires {date}"
 expires_on = "Expires: {date}"
@@ -548,6 +547,7 @@ sign_in = "Sign In"
 this_agent_does_not_accept_image = "This agent does not accept image attachments."
 this_chat_is_no_longer_open = "This chat is no longer open."
 update_all = "Update All"
+this_request_was_already_answered = "This request was already answered."
 wait_until_the_current_turn_finishes = "Wait until the current turn finishes, then switch again."
 working = "Working…"
 

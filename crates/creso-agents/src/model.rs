@@ -47,6 +47,6 @@ pub use usage_limit::{
     PendingUsageLimitContinue, ResetTimeSource, USAGE_LIMIT_CONTINUE_PROMPT,
     USAGE_LIMIT_MAX_WAIT_SECS, USAGE_LIMIT_MIN_WAIT_SECS, USAGE_LIMIT_RESET_MARGIN_SECS,
     UsageLimitDecision, UsageLimitTurnInput, decide_usage_limit_continue,
-    extract_usage_limit_notice, is_usage_limit_error, parse_reset_time_from_text,
+    extract_usage_limit_notice, is_usage_limit_error, local_time, parse_reset_time_from_text,
     resolve_reset_time,
 };

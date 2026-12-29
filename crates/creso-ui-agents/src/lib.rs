@@ -1,4 +1,5 @@
-//! Agent session state, persistence, and UI integration for CresoEdit.
+//! Connects the chats of `creso-chats` with the editor: their state lives in the globals of the
+//! app, and their texts appear in the language of the interface.
 #![cfg_attr(
     test,
     expect(
@@ -10,9 +11,12 @@
 #[macro_use]
 extern crate creso_i18n;
 
-pub mod account_usage;
-pub mod agent_panel;
-pub mod agent_registry;
-pub mod host;
-pub mod model_catalog;
-pub mod reset_credits;
+pub mod editor;
+pub mod live_menu;
+#[cfg(test)]
+mod scenario_driver;
+/// The scenarios of `creso-chats` once more, with the state in the editor.
+#[cfg(test)]
+#[path = "../../creso-chats/src/scenarios/mod.rs"]
+mod scenarios;
+pub mod wording;

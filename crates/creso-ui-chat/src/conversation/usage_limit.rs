@@ -3,17 +3,19 @@
 //! Displays an absolute send time (like `Today 17:00`), so it needs no per-second redraws.
 
 use creso_agents::PendingUsageLimitContinue;
+use creso_chats::words::ChatError;
 use creso_kit::assets::IconName as LucideIcon;
 use creso_kit::component::{
     ActiveTheme, Icon, Sizable,
     button::{Button, ButtonVariants},
 };
 use creso_kit::{Context, Div, FontWeight, ParentElement, Styled, div, px};
+use creso_ui_agents::editor::AppChats as _;
 use jiff::ZonedDateTime;
 
 use crate::schedule::format_send_at;
 use crate::{AgentPanelView, AgentSessionRef};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl AgentPanelView {
     /// Renders the calm waiting strip shown instead of a dead error while waiting for a quota
@@ -78,7 +80,11 @@ impl AgentPanelView {
                             ))
                             .on_click(self.workspace_listener(move |this, _, _, cx| {
                                 let cwd = this.bound_agent_cwd(cx);
-                                AgentRegistry::cancel_usage_limit_continue(&cwd, local_id, cx);
+                                AgentRegistry::cancel_usage_limit_continue(
+                                    &cwd,
+                                    local_id,
+                                    &mut cx.chats(),
+                                );
                                 cx.notify();
                             })),
                     ),
@@ -93,6 +99,8 @@ impl AgentPanelView {
         if let Some(error_msg) = session
             .state
             .last_error
+            .as_ref()
+            .map(ChatError::text)
             .as_deref()
             .map(str::trim)
             .filter(|msg| !msg.is_empty())

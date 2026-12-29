@@ -19,6 +19,7 @@ use creso_kit::{
     Context, Div, Entity, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px, rems,
 };
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::actions::{AGENT_COMPOSER_CONTEXT, SteerAgentPrompt};
 
 /// Options with more choices than this threshold open the searchable & scrollable overlay picker.
@@ -346,16 +347,11 @@ impl AgentPanelView {
                     .cursor_pointer()
                     .on_click(self.workspace_listener(move |this, _, _, cx| {
                         let cwd = this.bound_agent_cwd(cx);
-                        creso_ui_agents::agent_registry::AgentRegistry::with_session_mut(
+                        creso_chats::agent_registry::AgentRegistry::detach(
                             &cwd,
                             local_id,
-                            true,
-                            cx,
-                            |s| {
-                                if idx < s.attachments.len() {
-                                    s.attachments.remove(idx);
-                                }
-                            },
+                            idx,
+                            &mut cx.chats(),
                         );
                         cx.notify();
                     }))

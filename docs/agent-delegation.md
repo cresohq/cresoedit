@@ -46,7 +46,7 @@ call arrives. Listing agents also probes CLI readiness on demand.
 What happens in a run is decided in `crates/creso-agents/src/delegation.rs`, without any user
 interface: starting, time limits, retries, follow-ups, waits, permission prompts, and results. The
 app implements its `DelegationHost` trait in
-`crates/creso-ui-agents/src/agent_registry/delegation/host.rs`, which gives it the open sessions,
+`crates/creso-chats/src/agent_registry/delegation/host.rs`, which gives it the open sessions,
 settings, and timers.
 
 ## Rules for subagents

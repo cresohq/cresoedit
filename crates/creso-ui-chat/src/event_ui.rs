@@ -1,9 +1,10 @@
 //! Window-side handlers for approval actions.
 
 use creso_agents::LocalSessionId;
+use creso_ui_agents::editor::AppChats as _;
 
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
+use creso_chats::agent_registry::AgentRegistry;
 
 impl Chat {
     /// Shows why a request to the running agent failed and redraws the panel.
@@ -27,20 +28,34 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::respond_permission(&cwd, local_id, request_id, option_id, cx);
-        self.finish_agent_request(result, cx);
+        let result = AgentRegistry::respond_permission(
+            &cwd,
+            local_id,
+            request_id,
+            option_id,
+            &mut cx.chats(),
+        );
+        self.finish_agent_request(result.map_err(|err| err.text()), cx);
     }
 
-    /// Accepts or rejects a pending Cursor plan (`cursor/create_plan`).
+    /// Accepts or rejects plan `request_id` (`cursor/create_plan`).
     pub(crate) fn respond_agent_plan(
         &mut self,
         local_id: LocalSessionId,
+        request_id: &str,
         accepted: bool,
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        let result = AgentRegistry::respond_plan(&cwd, local_id, accepted, None, cx);
-        self.finish_agent_request(result, cx);
+        let result = AgentRegistry::respond_plan(
+            &cwd,
+            local_id,
+            request_id,
+            accepted,
+            None,
+            &mut cx.chats(),
+        );
+        self.finish_agent_request(result.map_err(|err| err.text()), cx);
     }
 
     /// Turns delegation to other agents on or off for one chat.
@@ -51,7 +66,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, cx);
+        AgentRegistry::set_chat_delegation(&cwd, local_id, enabled, &mut cx.chats());
         self.set_info(if enabled {
             tr!("agents.event_ui.delegation_on_for_this_chat_applies")
         } else {
@@ -68,11 +83,11 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        creso_agents::delegation::stop_run(
-            &mut creso_ui_agents::agent_registry::delegation::RunHost(cx),
-            &creso_ui_agents::agent_registry::normalize_workspace_path(&cwd),
+        AgentRegistry::stop_subagent(
+            &creso_chats::agent_registry::normalize_workspace_path(&cwd),
             local_id,
             launch_call_id,
+            &mut cx.chats(),
         );
         cx.notify();
     }

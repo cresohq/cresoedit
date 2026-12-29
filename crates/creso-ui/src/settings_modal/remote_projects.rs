@@ -20,6 +20,7 @@ use creso_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 use creso_kit::{Context, Div, IntoElement, ParentElement, Styled, div, px};
+use creso_ui_agents::editor::AppChats as _;
 
 pub(crate) use self::saved::{
     SavedProjectFolders, refresh_saved_project_folders, saved_projects_section_visible,
@@ -92,7 +93,7 @@ impl CresoWorkspace {
         let theme = cx.theme();
         let muted = theme.muted_foreground;
 
-        let open_paths: HashSet<PathBuf> = cx.try_global::<AgentRegistry>().map_or_default(|reg| {
+        let open_paths: HashSet<PathBuf> = cx.chat_state::<AgentRegistry>().map_or_default(|reg| {
             reg.workspaces
                 .iter()
                 .filter(|(_, rt)| rt.is_window_open())
@@ -203,7 +204,7 @@ impl CresoWorkspace {
         // `AgentRegistry::workspace` would canonicalize (a file system call) while rendering.
         let exists = open_paths.contains(path)
             || cx
-                .try_global::<AgentRegistry>()
+                .chat_state::<AgentRegistry>()
                 .and_then(|reg| reg.workspaces.get(path))
                 .is_none_or(|rt| rt.root_dir_exists);
         let status = classify_pinned_project(path, open_paths, exists);

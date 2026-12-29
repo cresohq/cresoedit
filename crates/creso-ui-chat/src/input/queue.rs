@@ -1,5 +1,6 @@
 //! Queued prompt editing and automatic dispatch policy.
 
+use creso_ui_agents::editor::AppChats as _;
 use std::collections::HashMap;
 
 use creso_agents::ContextAttachment;
@@ -12,8 +13,8 @@ use crate::inline_attachments::{
 };
 use crate::view::SessionViewUi;
 use crate::{Chat, ChatContext};
-use creso_ui_agents::agent_registry::AgentRegistry;
-use creso_ui_agents::host::QueueEdit;
+use creso_chats::agent_registry::AgentRegistry;
+use creso_chats::host::QueueEdit;
 
 pub(crate) struct QueuedPromptEdit {
     pub(crate) id: u64,
@@ -130,10 +131,9 @@ impl Chat {
         };
         let cwd = self.bound_agent_cwd(cx);
         if let Some((text, attachments)) = maybe_save {
-            let saved = AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-                s.prompt_queue.edit(id, &text, attachments)
-            })
-            .unwrap_or(false);
+            let chats = &mut cx.chats();
+            let saved =
+                AgentRegistry::edit_queued_prompt(&cwd, local_id, id, &text, attachments, chats);
             if !saved {
                 self.set_error(tr!("agents.queue.add_a_message_or_keep_a"));
                 cx.notify();
@@ -144,7 +144,7 @@ impl Chat {
             .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))
             .unwrap_or(false);
         if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
+            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, &mut cx.chats());
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -158,14 +158,12 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            s.remove_queued_prompt(id);
-        });
+        AgentRegistry::remove_queued_prompt(&cwd, local_id, id, &mut cx.chats());
         let resume = self
             .update_agent_ui(local_id, cx, |ui| ui.discard_queue_edit(id))
             .unwrap_or(false);
         if resume {
-            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, cx);
+            AgentRegistry::dispatch_next_queued_prompt(&cwd, local_id, &mut cx.chats());
         }
         self.focus_agent_prompt_input(window, cx);
         cx.notify();
@@ -179,14 +177,7 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        AgentRegistry::with_session_mut(&cwd, local_id, true, cx, |s| {
-            if let Some(id) = connecting_prompt_id {
-                s.prompt_queue.clear_except(id);
-            } else {
-                s.prompt_queue.clear();
-            }
-            s.send_now = s.send_now.filter(|id| Some(*id) == connecting_prompt_id);
-        });
+        AgentRegistry::clear_queue(&cwd, local_id, connecting_prompt_id, &mut cx.chats());
         self.update_agent_ui(local_id, cx, |ui| {
             ui.queue_edit = None;
         });
@@ -210,7 +201,9 @@ impl Chat {
             return;
         }
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, cx) {
+        if let Err(err) =
+            AgentRegistry::send_queued_prompt_now(&cwd, local_id, id, true, &mut cx.chats())
+        {
             self.report_error(&err);
         }
         cx.notify();
@@ -225,7 +218,7 @@ impl Chat {
             return;
         }
         let cwd = self.bound_agent_cwd(cx);
-        if let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx) {
+        if let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, &mut cx.chats()) {
             self.report_error(&err);
         }
         cx.notify();
@@ -239,7 +232,8 @@ impl Chat {
             .and_then(|session| session.state.prompt_queue.iter().last().map(|item| item.id));
         let cwd = self.bound_agent_cwd(cx);
         if let Some(id) = last
-            && let Err(err) = AgentRegistry::steer_queued_prompt(&cwd, local_id, id, cx)
+            && let Err(err) =
+                AgentRegistry::steer_queued_prompt(&cwd, local_id, id, &mut cx.chats())
         {
             self.report_error(&err);
         }

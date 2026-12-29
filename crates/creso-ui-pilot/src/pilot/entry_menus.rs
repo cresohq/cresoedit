@@ -4,10 +4,11 @@
 use std::rc::Rc;
 
 use creso_agents::{ALL_PROVIDERS, ProviderId};
+use creso_chats::model_catalog::ModelMenu;
 use creso_kit::component::button::Button;
 use creso_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 use creso_kit::{App, Context, IntoElement};
-use creso_ui_agents::model_catalog::ModelMenu;
+use creso_ui_agents::editor::AppChats as _;
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 
 use super::{ModelCatalog, ModelChoice, block_reason, live_catalog_menu};
@@ -79,7 +80,7 @@ pub(crate) fn model_menu(
     let default = tr!("pilot.settings_providers.default_model");
     let label = current.clone().unwrap_or_else(|| String::from(default));
     let fill = Rc::new(move |menu: PopupMenu, cx: &mut Context<'_, PopupMenu>| {
-        let mut known = ModelCatalog::menu(provider, cx);
+        let mut known = ModelCatalog::menu(provider, &cx.chats_ref());
         let choices = model_choices(std::mem::take(&mut known.choices), current.as_deref());
         let only_default = choices.len() == 1;
         let menu = pick_items(menu, &choices, current.as_ref(), &on_pick);

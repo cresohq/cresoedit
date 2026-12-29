@@ -345,7 +345,7 @@ impl CresoWorkspace {
                         Err(err) => {
                             ws.git.ai_commit_gen = AiCommitGenState::Idle;
                             ws.git.ai_commit_gen_repo = None;
-                            ws.set_error(err);
+                            ws.set_error(err.text());
                         }
                     }
                     cx.notify();
