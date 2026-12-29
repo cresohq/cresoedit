@@ -1144,10 +1144,11 @@ struct LineDecorationLayout {
     icons: Vec<(Bounds<Pixels>, SharedString, Hsla)>,
 }
 
-pub(super) struct TextElement<M: InputModeKind, R = ()> {
+pub(super) struct TextElement<M: InputModeKind> {
     pub(crate) state: Entity<InputBaseState<M>>,
     placeholder: SharedString,
-    line_number_renderer: R,
+    // Behind a pointer: the element is too large to compile it again for every renderer.
+    line_number_renderer: Box<dyn EditorLineNumberRenderer>,
 }
 
 impl<M: InputModeKind> TextElement<M> {
@@ -1155,21 +1156,16 @@ impl<M: InputModeKind> TextElement<M> {
         Self {
             state,
             placeholder: SharedString::default(),
-            line_number_renderer: (),
+            line_number_renderer: Box::new(()),
         }
     }
-}
 
-impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
-    pub(super) fn with_line_number_renderer<T: EditorLineNumberRenderer>(
-        self,
-        renderer: T,
-    ) -> TextElement<M, T> {
-        TextElement {
-            state: self.state,
-            placeholder: self.placeholder,
-            line_number_renderer: renderer,
-        }
+    pub(super) fn with_line_number_renderer(
+        mut self,
+        renderer: Box<dyn EditorLineNumberRenderer>,
+    ) -> Self {
+        self.line_number_renderer = renderer;
+        self
     }
 
     /// Set the placeholder text of the input field.
@@ -3569,7 +3565,7 @@ fn frame_outline_points(corners: &[Corners<Point<Pixels>>]) -> Vec<Point<Pixels>
     points
 }
 
-impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R> {
+impl<M: InputModeKind> Element for TextElement<M> {
     type RequestLayoutState = ();
     type PrepaintState = PrepaintState;
 
@@ -4358,7 +4354,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> Element for TextElement<M, R
         // Sticky scroll lines, above the text's hitbox.
         let sticky_scroll = layout_sticky_scroll(
             self.state.read(cx),
-            &self.line_number_renderer,
+            self.line_number_renderer.as_ref(),
             input_bounds,
             final_scroll_y_f64,
             line_height,

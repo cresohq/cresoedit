@@ -345,7 +345,7 @@ impl<R: EditorLineNumberRenderer> View for Editor<R> {
         // Preserve the entity's identity for invalidation and element-state scoping.
         self.state.update(cx, |state, cx| {
             state
-                .render_with_line_numbers(self.line_number_renderer, window, cx)
+                .render_with_line_numbers(Box::new(self.line_number_renderer), window, cx)
                 .into_any_element()
         })
     }

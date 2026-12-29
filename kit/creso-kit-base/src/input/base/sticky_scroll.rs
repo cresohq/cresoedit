@@ -273,9 +273,9 @@ impl<M: InputModeKind> InputBaseState<M> {
 }
 
 /// Lays out this frame's pinned lines, `None` when there are none.
-pub(crate) fn layout_sticky_scroll<M: InputModeKind, R: EditorLineNumberRenderer>(
+pub(crate) fn layout_sticky_scroll<M: InputModeKind>(
     state: &InputBaseState<M>,
-    line_number_renderer: &R,
+    line_number_renderer: &dyn EditorLineNumberRenderer,
     viewport: Bounds<Pixels>,
     scroll_y: f64,
     line_height: Pixels,

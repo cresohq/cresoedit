@@ -5762,14 +5762,14 @@ impl<M: InputModeKind> Focusable for InputBaseState<M> {
 
 impl<M: InputModeKind> Render for InputBaseState<M> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.render_with_line_numbers((), window, cx)
+        self.render_with_line_numbers(Box::new(()), window, cx)
     }
 }
 
 impl<M: InputModeKind> InputBaseState<M> {
-    pub(crate) fn render_with_line_numbers<R: EditorLineNumberRenderer>(
+    pub(crate) fn render_with_line_numbers(
         &mut self,
-        line_number_renderer: R,
+        line_number_renderer: Box<dyn EditorLineNumberRenderer>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
