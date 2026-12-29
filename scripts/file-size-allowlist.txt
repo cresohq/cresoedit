@@ -126,7 +126,7 @@ kit/creso-kit-scheduler/src/test_scheduler.rs 895
 kit/creso-kit-scheduler/src/tests.rs 1167
 kit/creso-kit-sum-tree/src/cursor.rs 845
 kit/creso-kit-sum-tree/src/sum_tree.rs 1914
-kit/creso-kit-wgpu/src/cosmic_text_system.rs 1987
+kit/creso-kit-wgpu/src/cosmic_text_system.rs 1995
 kit/creso-kit-wgpu/src/fast/dynamic_textures.rs 1079
 kit/creso-kit-wgpu/src/fast/frame.rs 807
 kit/creso-kit-wgpu/src/fast/layers/tests.rs 1135

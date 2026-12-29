@@ -265,7 +265,9 @@ fn remove_cancels_pending_upload_on_shared_packed_texture() -> anyhow::Result<()
         .context("transient tile should be allocated")?;
     assert_eq!(keeper_tile.texture_id, transient_tile.texture_id);
 
+    assert_eq!(atlas.freed(), 0, "new tiles take no other tile's place");
     atlas.remove(&transient_key);
+    assert_eq!(atlas.freed(), 1);
     let pending_uploads = &atlas.state.lock().backend.pending_uploads;
     assert_eq!(pending_uploads.len(), 1);
     assert!(pending_uploads.contains_key(&(keeper_tile.texture_id, keeper_tile.tile_id.0)));

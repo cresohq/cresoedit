@@ -1,4 +1,5 @@
 // Modified by Longbridge for gpui-fast.
+// Modified for creso-kit; see kit/ORIGIN.md.
 //! The textures scroll layer tiles are rasterized into, kept from frame to
 //! frame so that a frame that only scrolled draws them again without
 //! rasterizing anything.

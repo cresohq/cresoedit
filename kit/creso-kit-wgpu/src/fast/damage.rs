@@ -13,7 +13,7 @@ use gpui::{
 };
 use smallvec::SmallVec;
 
-use crate::fast::frame::upload::bytes_of;
+use crate::fast::frame::{FrameState, upload::bytes_of};
 use crate::fast::layers::composite;
 use crate::wgpu_renderer::{WgpuRenderer, WgpuRendererCore};
 
@@ -74,6 +74,15 @@ pub(crate) enum Changes {
     Compared,
 }
 
+impl FrameState {
+    /// The surface gets other images, in another size or format: neither the tiles made for the
+    /// old ones nor what was shown count any more.
+    pub(crate) fn surface_changed(&mut self) {
+        self.layers.clear();
+        self.damage.reset();
+    }
+}
+
 impl WgpuRenderer {
     pub fn draw(&mut self, scene: &Scene) -> bool {
         self.draw_whole(scene, Changes::Unknown) == Drawn::Presented
@@ -96,7 +105,7 @@ impl WgpuRendererCore {
         let layers = &mut state.layers;
         let damage = state
             .damage
-            .changes(scene, size, self.atlas.uploads(), |layer, tile| {
+            .changes(scene, size, self.atlas.freed(), |layer, tile| {
                 layers.keeps(&scene.layers, layer, tile)
             });
         if damage.is_nothing() {
@@ -114,7 +123,7 @@ impl WgpuRendererCore {
     pub(crate) fn note_presented(&mut self, scene: &Scene, size: (u32, u32), changes: Changes) {
         let damage = &mut self.fast_frame.damage;
         match changes {
-            Changes::Compared => damage.presented(scene, size, self.atlas.uploads()),
+            Changes::Compared => damage.presented(scene, size, self.atlas.freed()),
             Changes::Unknown => damage.reset(),
         }
     }
@@ -128,8 +137,8 @@ const fn region(x: u32, y: u32, w: u32, h: u32) -> Region {
 #[derive(Default)]
 struct Shown {
     size: (u32, u32),
-    /// The atlas's upload count when it was drawn.
-    uploads: u64,
+    /// The atlas's count of freed places when it was drawn.
+    freed: u64,
     quads: Vec<Quad>,
     shadows: Vec<Shadow>,
     underlines: Vec<Underline>,
@@ -153,19 +162,18 @@ impl DamageTracker {
         self.valid = false;
     }
 
-    /// What `scene` changes in a window of `size`. `uploads` counts the atlas's uploads so far,
-    /// and `keeps` tells whether a scroll layer's tile looks as in the last frame.
+    /// What `scene` changes in a window of `size`. `freed` is
+    /// [`WgpuAtlas::freed`](crate::WgpuAtlas::freed), and `keeps` tells whether a scroll layer's tile looks as in the last frame.
     pub(crate) fn changes(
         &self,
         scene: &Scene,
         size: (u32, u32),
-        uploads: u64,
+        freed: u64,
         keeps: impl Fn(LayerKey, TileCoord) -> bool,
     ) -> Damage {
         let shown = &self.shown;
-        // A new glyph or image may have taken the place of one drawn before, whose sprite then
-        // looks the same.
-        if !self.valid || shown.size != size || shown.uploads != uploads {
+        // Another glyph or image may be where a sprite that is still the same takes its pixels.
+        if !self.valid || shown.size != size || shown.freed != freed {
             return Damage::Full;
         }
         let mut regions = Regions::new(size);
@@ -214,14 +222,14 @@ impl DamageTracker {
     }
 
     /// Notes that the window shows `scene` now.
-    pub(crate) fn presented(&mut self, scene: &Scene, size: (u32, u32), uploads: u64) {
+    pub(crate) fn presented(&mut self, scene: &Scene, size: (u32, u32), freed: u64) {
         fn copy<T: Clone>(to: &mut Vec<T>, from: &[T]) {
             to.clear();
             to.extend_from_slice(from);
         }
         let shown = &mut self.shown;
         shown.size = size;
-        shown.uploads = uploads;
+        shown.freed = freed;
         copy(&mut shown.quads, &scene.quads);
         copy(&mut shown.shadows, &scene.shadows);
         copy(&mut shown.underlines, &scene.underlines);

@@ -128,7 +128,7 @@ pub struct WgpuRenderer {
     pub(crate) surface_config: wgpu::SurfaceConfiguration,
     pub(crate) atlas: Arc<WgpuAtlas>,
     transparent_alpha_mode: wgpu::CompositeAlphaMode,
-    opaque_alpha_mode: wgpu::CompositeAlphaMode,
+    pub(crate) opaque_alpha_mode: wgpu::CompositeAlphaMode,
     max_texture_size: u32,
     pub(crate) is_bgr: bool,
     failed_frame_count: u32,
@@ -483,7 +483,7 @@ impl WgpuRenderer {
         self.surface_config.height = clamped_height.max(1);
 
         if let Some(core) = self.core_mut() {
-            crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
+            core.fast_frame.surface_changed();
         }
 
         if let RendererState::Ready { surface, core } = &self.state {
@@ -514,9 +514,8 @@ impl WgpuRenderer {
         let Some(core) = self.core_mut() else {
             return;
         };
-        crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
+        core.fast_frame.surface_changed();
         core.rebuild_pipelines(format, new_alpha_mode);
-        core.fast_frame.damage.reset();
 
         if let RendererState::Ready { surface, core } = &self.state {
             surface.configure(&core.resources.device, &self.surface_config);
@@ -543,14 +542,13 @@ impl WgpuRenderer {
         self.max_texture_size
     }
 
-    /// Releases the scroll layer tiles the core no longer
-    /// composites, and the bind groups that keep their textures alive. Polls the device, because
-    /// wgpu otherwise frees textures only with the next frame, which an idle window never draws.
+    /// Releases the tiles of the scroll layers and the bind groups that keep them alive. Polls the
+    /// device: wgpu otherwise frees textures with the next frame, which an idle window never draws.
     pub fn release_scroll_layers(&mut self) {
         let Some(core) = self.core_mut() else {
             return;
         };
-        crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
+        core.fast_frame.layers.clear();
         core.fast_frame.bind_groups = Default::default();
         // wgpu frees what finished frames used when it is polled or gets the
         // next frame, which an idle window does not draw.
@@ -585,7 +583,7 @@ impl WgpuRenderer {
                 panic!("Too many consecutive GPU errors. Last error: {error}");
             } else if self.failed_frame_count > 5 {
                 self.atlas.clear();
-                crate::fast::layers::TileCache::clear(&mut core.fast_frame.layers);
+                core.fast_frame.surface_changed();
                 self.needs_redraw = true;
                 self.failed_frame_count = 0;
                 return Drawn::Failed;
@@ -608,10 +606,12 @@ impl WgpuRenderer {
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                 // Textures must be destroyed before the surface can be reconfigured.
                 drop(frame);
+                core.fast_frame.surface_changed();
                 surface.configure(&core.resources.device, &self.surface_config);
                 return Drawn::Failed;
             }
             wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
+                core.fast_frame.surface_changed();
                 surface.configure(&core.resources.device, &self.surface_config);
                 return Drawn::Failed;
             }

@@ -21,6 +21,13 @@ const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
     height: DevicePixels(1024),
 };
 
+/// The first texture of a kind for glyphs and icons, which many windows need no other for. Images
+/// always get the full size: how a scaled one is smoothed depends on it, by a rounding error.
+const FIRST_ATLAS_SIZE: Size<DevicePixels> = Size {
+    width: DevicePixels(512),
+    height: DevicePixels(512),
+};
+
 const DEDICATED_TEXTURE_THRESHOLD: i32 = 512;
 const MAX_PACKED_TILES_PER_TEXTURE: u32 = 16_384;
 
@@ -70,9 +77,9 @@ struct WgpuAtlasTextures {
     storage: WgpuAtlasStorage,
     pending_uploads: FxHashMap<(AtlasTextureId, u32), PendingUpload>,
     next_texture_generation: u64,
-    /// How many tiles were uploaded so far, which tells whether a sprite may look different
-    /// than when its tile was last drawn.
-    uploads: u64,
+    /// How often places in the textures were given up so far. Another tile may be there now, so a
+    /// sprite that is still the same may look different.
+    freed: u64,
     dropped_textures: bool,
     dropped_texture_count: u64,
     reclaim_poll: Arc<Mutex<ReclaimPollState>>,
@@ -99,7 +106,7 @@ impl WgpuAtlas {
             storage: WgpuAtlasStorage::default(),
             pending_uploads: FxHashMap::default(),
             next_texture_generation: 0,
-            uploads: 0,
+            freed: 0,
             dropped_textures: false,
             dropped_texture_count: 0,
             reclaim_poll: Arc::new(Mutex::new(ReclaimPollState::default())),
@@ -123,9 +130,9 @@ impl WgpuAtlas {
         self.state.lock().backend.flush_uploads();
     }
 
-    /// How many tiles [`Self::before_frame`] uploaded so far.
-    pub(crate) fn uploads(&self) -> u64 {
-        self.state.lock().backend.uploads
+    /// Changes whenever the place of a tile may have been taken by another one.
+    pub(crate) fn freed(&self) -> u64 {
+        self.state.lock().backend.freed
     }
 
     pub fn take_dropped_textures(&self) -> bool {
@@ -253,6 +260,7 @@ impl WgpuAtlas {
             textures.dropped_textures |= textures.storage.has_live_textures();
             textures.storage = WgpuAtlasStorage::default();
             textures.pending_uploads.clear();
+            textures.freed += 1;
         });
     }
 
@@ -266,6 +274,7 @@ impl WgpuAtlas {
             textures.color_texture_format = context.color_texture_format();
             textures.storage = WgpuAtlasStorage::default();
             textures.pending_uploads.clear();
+            textures.freed += 1;
             textures.dropped_textures = false;
             textures.reclaim_poll.lock().stopped = true;
             textures.reclaim_poll = Arc::new(Mutex::new(ReclaimPollState::default()));
@@ -359,6 +368,7 @@ impl AtlasBackend for WgpuAtlasTextures {
         if let Some(mut texture) = texture_slot.take() {
             self.pending_uploads.remove(&(id, tile.tile_id.0));
             texture.allocator.deallocate(tile.tile_id.into());
+            self.freed += 1;
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
                 self.dropped_textures = true;
@@ -430,6 +440,8 @@ impl WgpuAtlasTextures {
 
         let size = if dedicated {
             min_size.min(&max_atlas_size)
+        } else if !is_image && self.storage[kind].textures.iter().all(Option::is_none) {
+            FIRST_ATLAS_SIZE.min(&max_atlas_size)
         } else {
             DEFAULT_ATLAS_SIZE.min(&max_atlas_size)
         };
@@ -519,7 +531,6 @@ impl WgpuAtlasTextures {
     }
 
     fn flush_uploads(&mut self) {
-        self.uploads += self.pending_uploads.len() as u64;
         for ((id, _), upload) in self.pending_uploads.drain() {
             let Some(texture) = self.storage.get(id) else {
                 continue;

@@ -119,7 +119,8 @@ impl WgpuRenderer {
                 gpui::DevicePixels(self.surface_config.width as i32),
                 gpui::DevicePixels(self.surface_config.height as i32),
             ),
-            transparent: self.surface_config.alpha_mode != wgpu::CompositeAlphaMode::Opaque,
+            // On X11 an opaque window has another mode than `Opaque`.
+            transparent: self.surface_config.alpha_mode != self.opaque_alpha_mode,
             preferred_present_mode: Some(self.surface_config.present_mode),
         }
     }

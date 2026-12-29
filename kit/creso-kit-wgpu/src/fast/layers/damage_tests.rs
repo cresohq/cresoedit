@@ -243,9 +243,9 @@ fn what_cannot_be_compared_changes_everything() {
     };
     let mut reset = shown(&small);
     reset.reset();
-    for (name, tracker, scene, size, uploads) in [
+    for (name, tracker, scene, size, freed) in [
         ("another size", shown(&small), &small, (SIDE, SIDE + 1), 3),
-        ("a tile uploaded", shown(&small), &small, (SIDE, SIDE), 4),
+        ("a tile freed", shown(&small), &small, (SIDE, SIDE), 4),
         ("another surface", reset, &small, (SIDE, SIDE), 3),
         (
             "scrolled",
@@ -256,7 +256,7 @@ fn what_cannot_be_compared_changes_everything() {
         ),
     ] {
         assert_eq!(
-            tracker.changes(scene, size, uploads, |_, _| true),
+            tracker.changes(scene, size, freed, |_, _| true),
             Damage::Full,
             "{name}"
         );
