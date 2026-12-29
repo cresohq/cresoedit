@@ -6,6 +6,7 @@ use std::io::Write as _;
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
+use super::moving::{Work, chats_of};
 use super::*;
 use crate::WorkspaceChatStore;
 
@@ -92,6 +93,15 @@ fn child() -> TestResult {
     if job == "take over" {
         confirm(String::from("ready"))?;
         files.take_over(&folder.join("agent-chats"), project())?;
+        confirm(String::from("done"))?;
+        return Ok(());
+    }
+    if job == "move" {
+        let work = Work::new(&folder)?;
+        confirm(String::from("ready"))?;
+        files.begin_move(&work.old, &[work.renamed()], &[])?;
+        fs::rename(work.app(), work.shop())?;
+        files.finish_move()?;
         confirm(String::from("done"))?;
         return Ok(());
     }
@@ -237,6 +247,61 @@ fn a_takeover_that_is_killed_ends_like_one_that_is_not() -> TestResult {
             "round {round}: the old folder changed"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn chats_are_there_once_when_a_program_is_killed_while_a_folder_is_renamed() -> TestResult {
+    let mut duration = Duration::from_millis(20);
+    let mut moved = 0;
+    for round in 0..ROUNDS / 3 {
+        let root = tempfile::tempdir()?;
+        let work = Work::new(root.path())?;
+        let mut files = work.fill()?;
+        let mut expected = vec![String::from("new"), String::from("old")];
+        for index in 0..20 {
+            let mut more = chat(&format!("more-{index:02}"), &["hello"]);
+            more.cwd = work.app();
+            files.save(&work.app(), &more)?;
+            expected.push(more.id);
+        }
+        expected.sort_unstable();
+        drop(files);
+        let started = Instant::now();
+        let mut program = Program::start("move", root.path(), &root.path().join("log"))?;
+        program.first_line()?;
+        std::thread::sleep(random_wait(duration)?);
+        program.kill()?;
+        if program.lines()?.len() == 2 {
+            duration = duration.min(started.elapsed());
+        }
+
+        let mut files = ChatFiles::open(&work.new)?;
+        let is_renamed = work.shop().exists();
+        moved += usize::from(is_renamed);
+        let (here, gone) = if is_renamed {
+            (work.shop(), work.app())
+        } else {
+            fs::create_dir_all(work.app())?;
+            (work.app(), work.shop())
+        };
+        assert_eq!(chats_of(&mut files, &here)?, expected, "round {round}");
+        assert_eq!(
+            chats_of(&mut files, &gone)?,
+            [] as [&str; 0],
+            "round {round}"
+        );
+        for id in &expected {
+            let saved = files.load(&here, id)?.chat;
+            assert!(saved.cwd.starts_with(&here), "round {round}: {id}");
+        }
+        // The old folder brings nothing back in either place.
+        files.take_over(&work.old, &work.app())?;
+        files.take_over(&work.old, &work.shop())?;
+        assert_eq!(chats_of(&mut files, &here)?, expected, "round {round}");
+        assert_eq!(files.take_problems(), [], "round {round}");
+    }
+    assert!(moved > 0, "it was always killed too early");
     Ok(())
 }
 

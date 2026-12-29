@@ -9,6 +9,7 @@
 //! chats/
 //!   lock                    held by the program that writes
 //!   store.json              format of the whole folder
+//!   moves.json              projects whose folders are being renamed
 //!   tmp/                    files being written; emptied on opening
 //!   damaged/                files that could not be read, with their content
 //!   projects/<project>/
@@ -24,6 +25,7 @@ mod carry;
 mod disk;
 mod error;
 mod file;
+mod moving;
 mod old_folder;
 mod ops;
 mod shape;
@@ -110,6 +112,8 @@ impl ChatFiles {
             let format = CHAT_FILES_FORMAT;
             files.write_json(&marker, &Marker { format })?;
         }
+        // The program may have ended while a project's folder was renamed.
+        files.finish_move()?;
         Ok(files)
     }
 

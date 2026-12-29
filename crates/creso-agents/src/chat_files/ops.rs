@@ -365,14 +365,7 @@ impl ChatFiles {
             return Ok(false);
         }
         if header.origin.is_some() {
-            let stays = Header {
-                format: CHAT_FILES_FORMAT,
-                id: header.id,
-                deleted: true,
-                origin: header.origin,
-                ..Header::default()
-            };
-            self.write_chat(&path, &stays, "")?;
+            self.write_chat(&path, &header.tombstone(), "")?;
         } else {
             disk::remove_file(&path).at(&path)?;
             let folder = creso_core::sharing::parent_dir(&path);
@@ -537,6 +530,17 @@ impl ChatFiles {
 }
 
 impl Header {
+    /// What stays of a chat that is gone, so that it is not taken over again.
+    pub(super) fn tombstone(self) -> Self {
+        Self {
+            format: CHAT_FILES_FORMAT,
+            id: self.id,
+            deleted: true,
+            origin: self.origin,
+            ..Self::default()
+        }
+    }
+
     fn set(&mut self, key: &str, value: Value) {
         self.chat.insert(key.to_owned(), value);
     }

@@ -26,7 +26,7 @@ use crate::{ChatMessage, ProviderId, StoredChat, StoredPromptQueue};
 const MAX_HEADER_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The first line of a chat file.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(super) struct Header {
     pub(super) format: u32,
     pub(super) id: String,

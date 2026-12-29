@@ -3,6 +3,7 @@
 mod examples;
 mod kill;
 mod measure;
+mod moving;
 mod takeover;
 mod writing;
 
