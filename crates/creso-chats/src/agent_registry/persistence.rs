@@ -7,7 +7,7 @@ mod loading;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use creso_agents::chat_files::{ChatFiles, ChatFilesError, SavedChat};
@@ -29,6 +29,11 @@ const STREAM_PERSIST_MIN_INTERVAL: Duration = Duration::from_secs(15);
 
 /// When a chat that could not be saved is tried again, unless it changes before.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
+
+/// How long the folder of the chats may still belong to a manager that was killed: the system can
+/// let go of its connections before its files. Without waiting, the chats would stay away.
+const FOLDER_LIMIT: Duration = Duration::from_secs(10);
+const FOLDER_PAUSE: Duration = Duration::from_millis(10);
 
 /// Where the chats are.
 #[derive(Debug, Clone)]
@@ -178,6 +183,10 @@ struct Shared {
     folders: ChatFolders,
     /// Held while writing. `None` until the folder could be opened.
     files: Mutex<Option<ChatFiles>>,
+    /// How long to wait for a folder in use, and until when, once it was. After that every try
+    /// fails at once.
+    patience: Duration,
+    waits_until: OnceLock<Instant>,
     queue: Mutex<Queue>,
 }
 
@@ -193,6 +202,8 @@ impl ChatWriter {
             shared: Arc::new(Shared {
                 folders,
                 files: Mutex::new(None),
+                patience: FOLDER_LIMIT,
+                waits_until: OnceLock::new(),
                 queue: Mutex::default(),
             }),
             last_saved: HashMap::new(),
@@ -529,7 +540,24 @@ impl Shared {
     ) -> Result<&'a mut ChatFiles, ChatFilesError> {
         match files {
             Some(files) => Ok(files),
-            None => Ok(files.insert(ChatFiles::open(&self.folders.chats)?)),
+            None => Ok(files.insert(self.open_folder()?)),
+        }
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "runs on the background executor")]
+    fn open_folder(&self) -> Result<ChatFiles, ChatFilesError> {
+        loop {
+            let opened = ChatFiles::open(&self.folders.chats);
+            if !matches!(opened, Err(ChatFilesError::InUse(_))) {
+                return opened;
+            }
+            let end = self
+                .waits_until
+                .get_or_init(|| Instant::now() + self.patience);
+            if Instant::now() >= *end {
+                return opened;
+            }
+            std::thread::sleep(FOLDER_PAUSE);
         }
     }
 

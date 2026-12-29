@@ -278,9 +278,10 @@ impl Editor {
         };
         let number = self.request(read)?;
         self.answer(number)??;
-        self.until("the transcript", |editor| {
+        let read = self.until("the transcript", |editor| {
             editor.chat().is_some_and(ChatCopy::is_read)
-        })
+        });
+        read.map_err(|error| format!("{error}, loaded: {:?}", self.load_state()).into())
     }
 
     fn act(&mut self, action: ChatAction) -> Result<u64, Box<dyn Error>> {

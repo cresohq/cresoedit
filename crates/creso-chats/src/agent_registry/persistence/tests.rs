@@ -48,6 +48,8 @@ fn shared(folder: &Path) -> Shared {
     Shared {
         folders: ChatFolders::inside(folder),
         files: Mutex::new(None),
+        patience: Duration::ZERO,
+        waits_until: OnceLock::new(),
         queue: Mutex::default(),
     }
 }
@@ -233,6 +235,25 @@ fn another_program_with_the_chats_open_is_named_as_the_reason() -> TestResult {
     assert_eq!(load()?.error, Some(StoreError::InUse));
     drop(other);
     assert_eq!(load()?.error, None, "it works once the other one ended");
+    Ok(())
+}
+
+/// The system can let go of the connections of a killed manager before its files.
+#[test]
+#[expect(clippy::disallowed_methods, reason = "a test may wait")]
+fn chats_are_loaded_once_a_killed_manager_is_gone() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let killed = ChatFiles::open(&ChatFolders::inside(folder.path()).chats)?;
+    let shared = Shared {
+        patience: Duration::from_secs(20),
+        ..shared(folder.path())
+    };
+    let gone = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(killed);
+    });
+    assert_eq!(saved(&shared, vec![save("a", 1)])?, [("a".into(), 1)]);
+    assert!(gone.join().is_ok());
     Ok(())
 }
 
