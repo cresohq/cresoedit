@@ -1,12 +1,14 @@
 // Modified for creso-kit; see kit/ORIGIN.md.
 mod clock;
 mod executor;
+mod task;
 mod test_scheduler;
 #[cfg(test)]
 mod tests;
 
 pub use clock::*;
 pub use executor::*;
+pub use task::{FallibleTask, Task};
 pub use test_scheduler::*;
 
 static TEST_SCHEDULER_CREATED: std::sync::atomic::AtomicBool =
