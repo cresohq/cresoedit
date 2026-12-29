@@ -68,10 +68,8 @@ impl AgentRegistry {
     ) {
         let project = normalize_workspace_path(project);
         let settings = cx
-            .config()
-            .map_or_else(AgentDelegationSettings::default, |config| {
-                config.agent_delegation.clone()
-            });
+            .settings()
+            .map_or_default(|settings| settings.delegation.clone());
         let (reply, answer) = async_channel::bounded(1);
         if let Some(request) = request {
             let call = DelegationCall {
@@ -172,8 +170,8 @@ impl AgentRegistry {
             return None;
         }
         let settings = cx
-            .config()
-            .map(|config| &config.agent_delegation)
+            .settings()
+            .map(|settings| &settings.delegation)
             .filter(|settings| settings.is_active())?;
         delegation_guidance(&Self::delegation_targets(settings, cx), settings)
     }
@@ -233,7 +231,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         cx: &mut Cx<'_>,
     ) {
-        let active = cx.config().is_some_and(|c| c.agent_delegation.is_active());
+        let active = cx.settings().is_some_and(|s| s.delegation.is_active());
         let now = cx.time();
         let chat_id = cx.update_global::<Self, _>(|reg, _| {
             let runtime = reg.workspaces.get(canonical)?;

@@ -129,7 +129,7 @@ impl AgentRegistry {
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
             access: SessionAccess::Interactive,
-            extra_env: Vec::new(),
+            extra_env: cx.editor_environment(&canonical),
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,
@@ -193,12 +193,12 @@ impl AgentRegistry {
             Some((_, _, Some(location), _)) => {
                 spec.cwd = location?;
                 spec.restore_cwd = None;
-                crate::host::SessionMcp::default()
+                creso_chats_client::mcp::SessionMcp::default()
             }
             Some((chat_id, run_cwd, None, _)) => {
-                crate::host::attach(&mut spec, &canonical, &run_cwd, &chat_id, cx)
+                crate::editors::attach(&mut spec, &canonical, &run_cwd, &chat_id, cx)
             }
-            None => crate::host::SessionMcp::default(),
+            None => creso_chats_client::mcp::SessionMcp::default(),
         };
         let res = cx.update_global::<Self, _>(|reg, cx| {
             if was_connected {

@@ -17,8 +17,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use creso_chats_client::protocol::{
-    Answer, BATCHES_AHEAD, Batch, Change, ChatChange, LimitLift, LimitResetAccount, OPEN_REQUESTS,
-    Outcome, ProjectChange, Reply, ToLogic,
+    Answer, BATCHES_AHEAD, Batch, Change, ChatChange, FromLogic, LimitLift, LimitResetAccount,
+    OPEN_REQUESTS, Outcome, ProjectChange, Reply, ToLogic,
 };
 use creso_chats_client::remote::RemoteShadow;
 use creso_extension_api::targets::{Phase, Status};
@@ -47,6 +47,14 @@ pub struct Clients {
     scheduled: bool,
     /// Something besides the chats may have changed.
     accounts_changed: bool,
+}
+
+impl Clients {
+    /// Whether a window of the client shows `project`.
+    pub(crate) fn shows(&self, id: ClientId, project: &Path) -> bool {
+        let client = self.list.get(&id);
+        client.is_some_and(|client| client.open.iter().any(|(open, _)| open == project))
+    }
 }
 
 /// A chat, by project and id.
@@ -191,7 +199,7 @@ fn report(cx: &mut Cx<'_>) {
         .collect();
     Holds::<Clients>::state_mut(cx).list = list;
     for (id, batch) in batches {
-        cx.deliver(id, batch);
+        cx.deliver(id, FromLogic::Changes(batch));
     }
 }
 
@@ -210,6 +218,7 @@ pub fn connect(cx: &mut Cx<'_>) -> ClientId {
 
 /// The client is gone: what it opened closes, and nobody waits for its answers.
 pub fn disconnect(id: ClientId, cx: &mut Cx<'_>) {
+    cx.editor_left(id);
     let Some(client) = client(id, cx) else {
         return;
     };
@@ -263,6 +272,8 @@ pub fn receive(id: ClientId, message: ToLogic, cx: &mut Cx<'_>) {
             let asker = Asker { client: id, number };
             commands::run(asker, command, cx);
         }
+        ToLogic::Editor(changes) => cx.editor_changed(id, changes),
+        ToLogic::Answer { number, answer } => cx.editor_answered(id, number, answer),
     }
 }
 

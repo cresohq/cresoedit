@@ -530,9 +530,7 @@ fn build_command(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (key, value) in env_overrides {
-        cmd.env(key, value);
-    }
+    creso_core::child_env::apply(&mut cmd, env_overrides);
     // Its own process group holds the agent and every helper it starts for this session, so
     // quitting CresoEdit can stop them all (`StopScope::AgentAndHelpers`). Shared services that
     // detach into their own session (`setsid`) leave the group and keep running.

@@ -4,11 +4,10 @@ use std::time::Duration;
 
 use creso_agents::AgentProfilesConfig;
 use creso_kit::TestAppContext;
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use creso_ui_shared::coalesced_writer::CoalescedWriter;
 
 use crate::editor::AppChats as _;
 use creso_chats::context::Cx;
+use creso_chats::editors::Editors;
 
 /// The scenarios call the functions of the registry themselves.
 pub(crate) use creso_chats::agent_registry::AgentRegistry;
@@ -19,8 +18,9 @@ impl Driver {
     pub(crate) fn new(profiles: AgentProfilesConfig) -> Self {
         let cx = TestAppContext::single();
         cx.update(|cx| {
-            let (writer, _never_saved) = CoalescedWriter::new(drop::<AgentProfilesConfig>);
-            cx.set_global(SharedAgentProfiles::new(profiles, writer));
+            let editors = Editors::without_editor(Some(profiles));
+            let cx: &mut Cx<'_> = &mut cx.chats();
+            cx.set_global(editors);
         });
         Self(cx)
     }

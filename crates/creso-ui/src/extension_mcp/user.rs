@@ -105,5 +105,5 @@ fn apply(requested: u64, prepared: Vec<PreparedUserServer>, cx: &mut App) {
     cx.update_global::<UserMcpServers, _>(|servers, _| {
         servers.prepared = prepared.into();
     });
-    super::mark_changed_sessions(cx);
+    super::offer_again(cx);
 }

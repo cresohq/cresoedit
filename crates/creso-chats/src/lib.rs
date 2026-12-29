@@ -2,8 +2,7 @@
 //! questions, accounts, limits, and archive, and saving the chats.
 //!
 //! The logic runs on one thread and reaches everything else through [`context`]: its own state, the
-//! clock, tasks, and the editor ([`host`]). A program without an editor implements the same traits
-//! and leaves out what it does not have.
+//! clock, and tasks. What belongs to the editors that are connected is in [`editors`].
 #![cfg_attr(
     test,
     expect(
@@ -20,8 +19,9 @@ pub mod agent_panel;
 pub mod agent_registry;
 pub mod clients;
 pub mod context;
-pub mod host;
+pub mod editors;
 pub mod model_catalog;
+pub mod program;
 pub mod reset_credits;
 pub mod revision;
 #[cfg(test)]

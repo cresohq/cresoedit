@@ -20,6 +20,14 @@ impl CwdRestore {
     pub fn new(restore: impl Fn(&Path) -> Result<(), String> + Send + Sync + 'static) -> Self {
         Self(Arc::new(restore))
     }
+
+    /// Recreates `folder`. Blocks.
+    ///
+    /// # Errors
+    /// Returns why the folder could not be recreated, in the words of the user.
+    pub fn run(&self, folder: &Path) -> Result<(), String> {
+        (self.0)(folder)
+    }
 }
 
 impl fmt::Debug for CwdRestore {
@@ -42,7 +50,7 @@ pub(super) fn ensure_cwd(cwd: &Path, restore: Option<&CwdRestore>) -> Result<(),
             cwd.display()
         ));
     };
-    (restore.0)(cwd).map_err(|err| {
+    restore.run(cwd).map_err(|err| {
         format!(
             "The folder this chat ran in was removed and could not be recreated ({}): {err}",
             cwd.display()

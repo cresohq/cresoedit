@@ -1,0 +1,23 @@
+{
+  "changed_files": [
+    {
+      "changed_files": [
+        {
+          "lines_added": 0,
+          "lines_incomplete": false,
+          "lines_removed": 0,
+          "path": "",
+          "turns": [],
+          "unknown_source": false
+        }
+      ]
+    }
+  ],
+  "restored": [
+    {
+      "restored": {
+        "Err": "no branch"
+      }
+    }
+  ]
+}

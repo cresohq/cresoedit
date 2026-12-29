@@ -75,7 +75,7 @@ impl DelegationHost for RunHost<'_, '_> {
     }
 
     fn settings(&self) -> Option<&AgentDelegationSettings> {
-        self.0.config().map(|config| &config.agent_delegation)
+        self.0.settings().map(|settings| &settings.delegation)
     }
 
     fn profiles(&self) -> Option<&AgentProfilesConfig> {

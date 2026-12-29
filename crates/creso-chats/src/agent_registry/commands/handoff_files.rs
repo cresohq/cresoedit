@@ -58,10 +58,7 @@ fn handoff_step(
 
 /// Whether the changed-files list is wanted: the setting is on and Local History records.
 fn enabled(cx: &ReadCx<'_>) -> bool {
-    cx.records_history()
-        && cx
-            .config()
-            .is_none_or(|config| config.handoff_changed_files && config.local_history.enabled)
+    cx.records_history() && cx.settings().is_none_or(|settings| settings.handoff_files)
 }
 
 impl AgentRegistry {

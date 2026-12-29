@@ -15,10 +15,10 @@ pub(crate) mod user;
 mod user_model;
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use creso_agents::SessionLaunchSpec;
+use creso_chats_client::protocol::{OfferedServer, OfferedServers};
 use creso_extensions::addons::AddonRuntime;
 use creso_extensions::addons::NativeExtension;
 use creso_extensions::addons::mcp_servers::{EnvSource, McpServerContribution};
@@ -56,63 +56,68 @@ struct Input {
     projects: BTreeMap<String, StoredValues>,
 }
 
-use creso_chats_client::mcp::{DelegationTools, SessionMcp};
-use creso_chats_client::protocol::Command;
+/// How sessions start the enabled servers, worked out when one of them changes.
+#[derive(Debug, Default)]
+struct Offers {
+    everywhere: OfferedServers,
+    projects: BTreeMap<PathBuf, OfferedServers>,
+}
 
-/// Adds the enabled extension and user servers and (when active) the built-in `cresoedit` MCP server to
-/// `spec`, returning what the chat shows. Reads memory only.
-pub(crate) fn attach(
-    spec: &mut SessionLaunchSpec,
-    project: &Path,
-    run_cwd: &Path,
-    chat_id: &str,
-    delegates: bool,
-    cx: &App,
-) -> SessionMcp {
-    let attached = project_attached(project, cx);
-    spec.mcp_servers = attached.iter().map(|item| item.server.clone()).collect();
-    let access = crate::creso_mcp::attach_builtin(spec, project, run_cwd, chat_id, delegates, cx);
-    // The fingerprint follows the read-only tools only: a chat's own delegation switch is no
-    // server change to report.
-    let builtin = access.inspect;
-    SessionMcp {
-        // Keep the built-in CresoEdit server silent in the chat header; show only external servers.
-        labels: attached.iter().map(|item| item.label.clone()).collect(),
-        server_labels: attached
-            .iter()
-            .map(|item| (item.server.key.clone(), item.label.clone()))
+impl Global for Offers {}
+
+/// The enabled servers for sessions of any project, and of the projects with settings or
+/// servers of their own. Reads memory only.
+pub(crate) fn offered(cx: &App) -> (OfferedServers, BTreeMap<PathBuf, OfferedServers>) {
+    cx.try_global::<Offers>().map_or_default(|offers| {
+        let Offers {
+            everywhere,
+            projects,
+        } = offers;
+        (everywhere.clone(), projects.clone())
+    })
+}
+
+/// How a session of the project at `folder` starts `extension` and `user` servers.
+fn offer(
+    extension: &[PreparedServer],
+    user: &[user_model::PreparedUserServer],
+    folder: &str,
+) -> OfferedServers {
+    let own = user_model::user_launches(user, folder);
+    let mut attached = user_model::combine(launches(extension, folder), own);
+    // `cresoedit` is reserved across all launch, label, and fingerprint paths.
+    attached.retain(|item| item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY);
+    OfferedServers {
+        fingerprints: (
+            fingerprint_with_builtin(&attached, false),
+            fingerprint_with_builtin(&attached, true),
+        ),
+        servers: attached
+            .into_iter()
+            .map(|item| OfferedServer {
+                label: item.label,
+                server: item.server,
+            })
             .collect(),
-        fingerprint: fingerprint_with_builtin(&attached, builtin),
-        builtin_attached: !access.is_empty(),
-        delegate_wanted: delegates && crate::creso_mcp::delegation_active(cx),
-        delegation_tools: if access.delegate {
-            DelegationTools::Attached
-        } else {
-            DelegationTools::Missing
-        },
     }
 }
 
-/// How a session of the project at `project` starts the extension and user servers that apply
-/// to it, without the reserved built-in key. None for projects on an SSH host: their agent runs
-/// there, where the servers' programs do not exist. Reads memory only.
-fn project_attached(project: &Path, cx: &App) -> Vec<model::Attached> {
-    if creso_ssh::RemotePath::parse(project).is_some() {
-        return Vec::new();
-    }
-    let folder = project.to_string_lossy();
-    let extension = cx
-        .try_global::<ExtensionMcpServers>()
-        .filter(|servers| !servers.prepared.is_empty())
-        .map_or_default(|servers| launches(&servers.prepared, &folder));
-    let own = cx
-        .try_global::<user::UserMcpServers>()
-        .filter(|servers| !servers.prepared.is_empty())
-        .map_or_default(|servers| user_model::user_launches(&servers.prepared, &folder));
-    let mut attached = user_model::combine(extension, own);
-    // `cresoedit` is reserved across all launch, label, and fingerprint paths.
-    attached.retain(|item| item.server.key != creso_agents::creso_mcp::CRESOEDIT_MCP_SERVER_KEY);
-    attached
+/// Works out again how sessions start the servers and tells the chat logic.
+fn offer_again(cx: &mut App) {
+    let extension = cx.try_global::<ExtensionMcpServers>();
+    let extension = extension.map_or_else(Arc::default, |servers| Arc::clone(&servers.prepared));
+    let user = cx.try_global::<user::UserMcpServers>();
+    let user = user.map_or_else(Arc::default, |servers| Arc::clone(&servers.prepared));
+    let folders = extension.iter().flat_map(|server| server.projects.keys());
+    let folders = folders.chain(user.iter().flat_map(|server| &server.projects));
+    let projects = folders
+        .map(|folder| (PathBuf::from(folder), offer(&extension, &user, folder)))
+        .collect();
+    cx.set_global(Offers {
+        everywhere: offer(&extension, &user, ""),
+        projects,
+    });
+    chats::about_changed(cx);
 }
 
 /// Prepares the servers `ws` has turned on when they changed. `secrets_changed` prepares them
@@ -284,32 +289,5 @@ fn apply(requested: u64, prepared: Vec<PreparedServer>, cx: &mut App) {
     cx.update_global::<ExtensionMcpServers, _>(|servers, _| {
         servers.prepared = prepared.into();
     });
-    mark_changed_sessions(cx);
-}
-
-/// Sets `mcp_changed` on running chats whose servers differ from what a new session would get.
-pub(crate) fn mark_changed_sessions(cx: &mut App) {
-    let builtin_active = crate::creso_mcp::is_active(cx);
-    let Some(copy) = chats::copy(cx) else {
-        return;
-    };
-    let changes: Vec<(PathBuf, Vec<(String, bool)>)> = copy
-        .projects()
-        .filter_map(|(cwd, project)| {
-            let local_builtin = builtin_active && creso_ssh::RemotePath::parse(cwd).is_none();
-            let attached = project_attached(cwd, cx);
-            let now = fingerprint_with_builtin(&attached, local_builtin);
-            let chats: Vec<_> = (project.chats.iter())
-                .filter(|chat| chat.hub_connected && chat.target.is_none())
-                .filter_map(|chat| {
-                    let changed = chat.mcp.fingerprint != now;
-                    (chat.mcp_changed != changed).then(|| (chat.chat_id.clone(), changed))
-                })
-                .collect();
-            (!chats.is_empty()).then(|| (cwd.to_path_buf(), chats))
-        })
-        .collect();
-    for (project, chats) in changes {
-        chats::tell(Command::McpChanged { project, chats }, cx);
-    }
+    offer_again(cx);
 }

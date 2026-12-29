@@ -5,34 +5,31 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
-use creso_agents::{AgentProfilesConfig, CwdRestore, SessionLaunchSpec};
+use creso_agents::CwdRestore;
+use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_chats_client::copy::Applied;
-use creso_chats_client::protocol::Batch;
+use creso_chats_client::protocol::{EditorState, FromLogic, McpToken};
 use creso_chats_client::words::ChatError;
 use creso_core::AppConfig;
 use creso_history::ChatFileChange;
 use creso_kit::{App, AsyncApp, BorrowAppContext as _, Global};
-use creso_ui_shared::agent_profiles::SharedAgentProfiles;
-use creso_ui_shared::moving_folder;
 
-pub use creso_chats::agent_registry::TurnActivity;
 use creso_chats::clients::ClientId;
 use creso_chats::context::{
     AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
-    Reads, SendFuture, Task,
+    Reads, SendFuture,
 };
-use creso_chats::host::{Editor, ReadEditor, SessionMcp};
-
-type LaunchEnvironment = fn(&App, &Path, &[(String, String)]) -> Vec<(String, String)>;
-type AttachMcp = fn(&mut SessionLaunchSpec, &Path, &Path, &str, bool, &App) -> SessionMcp;
+pub use creso_chats_client::turns::TurnActivity;
 
 /// The parts of the editor that crates above this one provide.
 #[derive(Debug, Clone, Copy)]
 pub struct AgentHost {
+    /// The settings, for the views of the chats.
     pub config: fn(&App) -> Option<&AppConfig>,
-    pub launch_environment: LaunchEnvironment,
-    pub attach_mcp: AttachMcp,
-    pub revoke_chat: fn(&Path, &str, &App),
+    /// What the logic has to know, without accounts, folders that move, and connections.
+    pub state: fn(&App) -> EditorState,
+    pub allow_tools: fn(McpToken, CallerIdentity, &App),
+    pub revoke_tools: fn(&Path, &str, &App),
     pub restore_cwd: fn(&Path, &Path, &str, &App) -> Option<CwdRestore>,
     pub record_turn_activity: fn(TurnActivity, &Path, &mut App),
     pub chat_file_changes: fn(&Path, &str, &mut App) -> creso_kit::Task<Vec<ChatFileChange>>,
@@ -131,60 +128,6 @@ impl ReadHost for EditorCx<'_> {
     }
 }
 
-impl ReadEditor for EditorCx<'_> {
-    fn config(&self) -> Option<&AppConfig> {
-        AgentHost::get(self.0).and_then(|host| (host.config)(self.0))
-    }
-
-    fn profiles(&self) -> Option<&AgentProfilesConfig> {
-        let shared = self.0.try_global::<SharedAgentProfiles>();
-        shared.map(|shared| &shared.config)
-    }
-
-    fn launch_environment(
-        &self,
-        project: &Path,
-        own: &[(String, String)],
-    ) -> Vec<(String, String)> {
-        AgentHost::get(self.0).map_or_else(
-            || own.to_vec(),
-            |host| (host.launch_environment)(self.0, project, own),
-        )
-    }
-
-    fn attach_mcp(
-        &self,
-        spec: &mut SessionLaunchSpec,
-        project: &Path,
-        run_cwd: &Path,
-        chat_id: &str,
-        delegates: bool,
-    ) -> SessionMcp {
-        AgentHost::get(self.0).map_or_default(|host| {
-            (host.attach_mcp)(spec, project, run_cwd, chat_id, delegates, self.0)
-        })
-    }
-
-    fn revoke_chat(&self, project: &Path, chat_id: &str) {
-        if let Some(host) = AgentHost::get(self.0) {
-            (host.revoke_chat)(project, chat_id, self.0);
-        }
-    }
-
-    fn restore_cwd(&self, project: &Path, run_cwd: &Path, chat_title: &str) -> Option<CwdRestore> {
-        let host = AgentHost::get(self.0)?;
-        (host.restore_cwd)(project, run_cwd, chat_title, self.0)
-    }
-
-    fn is_moving(&self, path: &Path) -> bool {
-        moving_folder::is_moving(path, self.0)
-    }
-
-    fn records_history(&self) -> bool {
-        self.0.has_global::<AgentHost>()
-    }
-}
-
 impl<T: 'static> Holds<T> for EditorCx<'_> {
     fn state_mut(&mut self) -> &mut T {
         &mut self.0.global_mut::<Shared<T>>().0
@@ -204,38 +147,9 @@ impl Host for EditorCx<'_> {
     fn defer_boxed(&mut self, action: Box<dyn FnOnce(&mut Cx<'_>)>) {
         self.0.defer(move |cx| action(&mut EditorCx(cx)));
     }
-}
 
-impl EditorCx<'_> {
-    /// Calls a part of the editor that needs the crates above, when there is one.
-    fn host<R: Default>(&mut self, call: impl FnOnce(AgentHost, &mut App) -> R) -> R {
-        AgentHost::get(self.0).map_or_default(|host| call(host, self.0))
-    }
-}
-
-impl Editor for EditorCx<'_> {
-    fn save_profiles(&mut self, profiles: AgentProfilesConfig) {
-        if self.0.has_global::<SharedAgentProfiles>() {
-            self.0
-                .update_global::<SharedAgentProfiles, _>(|shared, _| shared.persist(profiles));
-        }
-    }
-
-    fn record_turn_activity(&mut self, activity: TurnActivity, project: &Path) {
-        self.host(|host, cx| (host.record_turn_activity)(activity, project, cx));
-    }
-
-    fn chat_file_changes(&mut self, project: &Path, chat_id: &str) -> Task<Vec<ChatFileChange>> {
-        let Some(host) = AgentHost::get(self.0) else {
-            return Task::ready(Vec::new());
-        };
-        let changes = (host.chat_file_changes)(project, chat_id, self.0);
-        let cx: &Cx<'_> = self;
-        cx.spawn(async move |_| changes.await)
-    }
-
-    fn deliver(&mut self, client: ClientId, batch: Batch) {
-        crate::chats::deliver(client, batch, self.0);
+    fn deliver(&mut self, client: ClientId, message: FromLogic) {
+        crate::chats::deliver(client, message, self.0);
     }
 }
 

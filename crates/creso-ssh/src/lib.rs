@@ -23,7 +23,7 @@ pub mod registry;
 mod runner;
 pub mod search;
 
-pub use connection::{Connection, SessionPermit};
+pub use connection::{Connection, SessionPermit, SharedConnection};
 pub use control::CONFIG_ENV;
 #[cfg(unix)]
 pub use control::place_sockets_with;

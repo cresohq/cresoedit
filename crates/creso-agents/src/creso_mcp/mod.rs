@@ -88,7 +88,8 @@ pub const MAX_EDITED_FILES_PER_AGENT: usize = 100;
 ///
 /// Carried by the session's token, which decides what a call may do; the bridge's environment
 /// copy only decides what `tools/list` shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent tool groups, one flag each, as listed in MCP_TOOLS_ENV"

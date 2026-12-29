@@ -174,7 +174,7 @@ impl AgentRegistry {
         local_id: LocalSessionId,
         provider: ProviderId,
         profile: Option<&AccountProfile>,
-        (spec, mcp): (SessionLaunchSpec, crate::host::SessionMcp),
+        (spec, mcp): (SessionLaunchSpec, creso_chats_client::mcp::SessionMcp),
         cx: &mut Cx<'_>,
     ) -> LocalSessionId {
         let new_id = cx.update_global::<Self, _>(|reg, cx| match reg.hub.spawn_session(spec) {

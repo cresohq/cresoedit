@@ -84,8 +84,8 @@ impl AgentRegistry {
             return false;
         }
         let enabled = cx
-            .config()
-            .is_none_or(|config| config.continue_after_usage_limit);
+            .settings()
+            .is_none_or(|settings| settings.continue_after_limit);
         if !enabled {
             return false;
         }

@@ -67,7 +67,6 @@ pub use runtime::{StatusCounts, StoreLoadState, WorkspaceAgentRuntime, normalize
 pub use saved::SavedChats;
 use saved::Used;
 pub use snapshot::{build_workspace_snapshot, hash_workspace_remote_state};
-pub use turn_activity::TurnActivity;
 pub use unattended::{TurnEnd, UnattendedChat};
 pub use work::AgentWork;
 
@@ -106,10 +105,11 @@ impl std::fmt::Debug for AgentRegistry {
 impl AgentRegistry {
     /// Initializes the global [`AgentRegistry`] during app bootstrap and pre-registers any
     /// projects pinned for always-available Remote Companion access.
-    pub fn init(pinned_projects: &[PathBuf], cx: &mut Cx<'_>) {
+    pub fn init(cx: &mut Cx<'_>) {
         let hub =
             AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
-        Self::init_with(hub, ChatFolders::of_user(), pinned_projects, cx);
+        Self::init_with(hub, ChatFolders::of_user(), &[], cx);
+        cx.pin_projects();
     }
 
     /// Like [`Self::init`], with the agents of `hub` and the chats in `folders`.

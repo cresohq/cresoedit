@@ -17,7 +17,7 @@ use super::AgentRegistry;
 use super::delegation::RunHost;
 use super::ephemeral::EphemeralFailure;
 use super::queue_policy::{QueueAction, queue_action};
-use super::turn_activity::{TurnActivity, edit_claim};
+use super::turn_activity::{after_event, edit_claim};
 use crate::agent_panel::state::handoff_files::HandoffFiles;
 use crate::agent_panel::{Effect, TurnOutcome, event_session_id, reduce_agent_event};
 
@@ -85,7 +85,7 @@ impl AgentRegistry {
                     Some(canonical_cwd.as_path()),
                     clock,
                 );
-                let history = TurnActivity::after_event(session.as_deref(), was_busy, claim, clock);
+                let history = after_event(session.as_deref(), was_busy, claim, clock);
                 if commands_reported && let Some(runtime) = reg.workspaces.get_mut(&canonical_cwd) {
                     runtime.remember_commands(local_id);
                 }

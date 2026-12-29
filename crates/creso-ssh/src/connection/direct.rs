@@ -16,6 +16,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use super::shared::Owner;
 use super::{Connection, READY_POLL, ssh_error_summary};
 use crate::askpass::remember::{Remembered, recording, replaying};
 use crate::askpass::{AskpassHandler, AskpassServer};
@@ -88,12 +89,40 @@ fn set_prompts(connection: &mut Connection, prompts: Option<Prompts>) {
         .unwrap_or_else(PoisonError::into_inner) = prompts;
 }
 
-/// How an `ssh` of the connection may ask. A terminal asks in itself; other commands ask
-/// through the channel (one password try after the first login), or never without one.
-pub(super) fn prompt_options(command: &mut Command, prompts: Option<&Prompts>, tty: bool) {
-    if tty {
-        return;
+impl Connection {
+    /// How an `ssh` of the connection may ask. A terminal asks in itself; other commands ask
+    /// through the channel (one password try after the first login), or never without one.
+    pub(super) fn prompt_options(&self, command: &mut Command, tty: bool) {
+        if tty {
+            return;
+        }
+        if let Owner::Another(Some(env)) = &self.owner {
+            command
+                .envs(env.iter().map(|(name, value)| (name, value)))
+                .args(["-o", "NumberOfPasswordPrompts=1"]);
+            return;
+        }
+        let prompts = self.prompts.lock().unwrap_or_else(PoisonError::into_inner);
+        channel_options(command, prompts.as_ref());
     }
+
+    /// What makes an `ssh` of another program use the channel, if there is one.
+    pub(super) fn prompts_env(&self) -> Option<Vec<(String, String)>> {
+        if let Owner::Another(env) = &self.owner {
+            return env.clone();
+        }
+        let prompts = self.prompts.lock().unwrap_or_else(PoisonError::into_inner);
+        let text = |value: std::ffi::OsString| value.to_string_lossy().into_owned();
+        let env = prompts.as_ref()?.server.env();
+        Some(
+            env.into_iter()
+                .map(|(name, value)| (text(name), text(value)))
+                .collect(),
+        )
+    }
+}
+
+fn channel_options(command: &mut Command, prompts: Option<&Prompts>) {
     match prompts {
         Some(prompts) => {
             command.envs(prompts.server.env());

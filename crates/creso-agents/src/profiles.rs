@@ -140,6 +140,16 @@ impl Default for AgentProfilesConfig {
 }
 
 impl AgentProfilesConfig {
+    /// These settings with the entries of `other` that this version does not know. They get lost
+    /// on the way to another program.
+    #[must_use]
+    pub fn with_unknown_of(&self, other: &Self) -> Self {
+        Self {
+            foreign: other.foreign.clone(),
+            ..self.clone()
+        }
+    }
+
     /// Returns the default platform config path (`~/Library/Application Support/cresoedit/agents.json` on macOS).
     pub fn default_path() -> PathBuf {
         creso_core::paths::config_base()

@@ -42,8 +42,8 @@ impl AgentRegistry {
         cx: &mut Cx<'_>,
     ) -> Result<(), SchedulePromptError> {
         let enabled = cx
-            .config()
-            .is_none_or(|config| config.planned_messages_enabled);
+            .settings()
+            .is_none_or(|settings| settings.planned_messages);
         let canonical = normalize_workspace_path(cwd);
         let local_id = Self::find_local_id_by_chat_id(&canonical, chat_id, cx)
             .ok_or(SchedulePromptError::Missing)?;

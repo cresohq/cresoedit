@@ -329,6 +329,9 @@ set = "Set"
 [linked_paths]
 could_not_find_linked_path = "Could not find linked path: {path}"
 
+[manager]
+folder_not_restorable = "It is not known how to create it again."
+
 [mcp]
 mcp_tool = "MCP tool"
 

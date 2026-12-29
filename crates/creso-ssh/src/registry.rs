@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use crate::connection::Connection;
+use crate::connection::{Connection, SharedConnection};
 use crate::error::SshError;
 use crate::path::RemotePath;
 
@@ -61,6 +61,25 @@ pub fn resolve(path: &Path) -> Result<(Arc<Connection>, RemotePath<'_>), SshErro
         host: remote.host().to_owned(),
     })?;
     Ok((connection, remote))
+}
+
+pub(crate) fn all() -> Vec<Arc<Connection>> {
+    let connections = connections().lock().unwrap_or_else(PoisonError::into_inner);
+    connections.values().cloned().collect()
+}
+
+/// Every open connection, for another program that uses them as well, sorted by host.
+pub fn share_all() -> Vec<SharedConnection> {
+    let live = all().into_iter().filter(|connection| connection.is_alive());
+    let mut shared: Vec<_> = live.map(|connection| connection.share()).collect();
+    shared.sort_unstable_by(|a, b| a.host().cmp(b.host()));
+    shared
+}
+
+/// Uses exactly `connections`, which another program keeps open: the ones that are not in the
+/// list any more are given up. Connections of this program stay.
+pub fn keep_shared(connections: Vec<SharedConnection>) {
+    crate::connection::keep(connections);
 }
 
 /// Closes every live connection, for example when the app quits.

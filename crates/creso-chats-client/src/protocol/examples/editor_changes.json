@@ -1,0 +1,235 @@
+{
+  "environment": [
+    {
+      "environment": [
+        [
+          "KEY",
+          "secret"
+        ]
+      ]
+    }
+  ],
+  "hosts": [
+    {
+      "hosts": []
+    }
+  ],
+  "moving": [
+    {
+      "moving": [
+        "/code/app",
+        "/code/shop"
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "profiles": [
+        3,
+        {
+          "active_profiles": {
+            "antigravity": "antigravity-default",
+            "claude": "claude-default",
+            "codex": "codex-default",
+            "copilot": "copilot-default",
+            "cursor": "cursor-default",
+            "grok": "grok-default",
+            "opencode": "opencode-default",
+            "pi": "pi-default",
+            "qwen": "qwen-default"
+          },
+          "approval_mode": "ask",
+          "codex_network_access": true,
+          "custom_binaries": {},
+          "default_provider": "antigravity",
+          "preferred_models": {},
+          "profiles": [
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "antigravity-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "antigravity"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "codex-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "codex"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "cursor-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "cursor"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "claude-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "claude"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "opencode-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "opencode"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "pi-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "pi"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "copilot-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "copilot"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "qwen-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "qwen"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "grok-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "grok"
+            }
+          ],
+          "schema_version": 1
+        }
+      ]
+    }
+  ],
+  "project_environment": [
+    {
+      "project_environment": [
+        "/code/app",
+        [
+          [
+            "KEY",
+            "secret"
+          ]
+        ]
+      ]
+    }
+  ],
+  "project_servers": [
+    {
+      "project_servers": [
+        "/code/app",
+        {
+          "fingerprints": [
+            1,
+            2
+          ],
+          "servers": [
+            {
+              "label": "Issues",
+              "server": {
+                "args": [
+                  "--stdio"
+                ],
+                "command": "issues-mcp",
+                "env": [
+                  [
+                    "KEY",
+                    "secret"
+                  ]
+                ],
+                "key": "issues",
+                "tool_timeout_secs": null
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "servers": {
+        "fingerprints": [
+          1,
+          2
+        ],
+        "servers": [
+          {
+            "label": "Issues",
+            "server": {
+              "args": [
+                "--stdio"
+              ],
+              "command": "issues-mcp",
+              "env": [
+                [
+                  "KEY",
+                  "secret"
+                ]
+              ],
+              "key": "issues",
+              "tool_timeout_secs": null
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "settings": [
+    {
+      "settings": {
+        "auto_update_clis": true,
+        "continue_after_limit": true,
+        "delegation": {
+          "enabled": false,
+          "max_parallel": 2,
+          "roles": [],
+          "targets": [],
+          "timeout_minutes": 15,
+          "wake_on_finish": true
+        },
+        "handoff_files": true,
+        "lower_priority": false,
+        "pinned": [],
+        "planned_messages": true
+      }
+    }
+  ],
+  "tools": [
+    {
+      "tools": {
+        "access": {
+          "delegate": false,
+          "inspect": true,
+          "live": false,
+          "propose": false,
+          "propose_mcp": false
+        },
+        "delegate_timeout_secs": 3600,
+        "executable": "/usr/bin/cresoedit",
+        "socket": "/run/user/1000/mcp.sock"
+      }
+    }
+  ]
+}

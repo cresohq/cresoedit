@@ -1,4 +1,4 @@
-//! What the chat logic runs in: its state, the time, background work, and the editor.
+//! What the chat logic runs in: its state, the time, background work, and its clients.
 //!
 //! The owner of a program implements [`Host`]; the logic only sees `&mut Cx` (or `&ReadCx` where
 //! it changes nothing). The methods carry the names of the interface toolkit's contexts, but
@@ -10,6 +10,7 @@ use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 pub use creso_chats_client::clock::Clock;
+use creso_chats_client::protocol::FromLogic;
 pub use task::{Background, Executor, JobHandle, LocalFuture, SendFuture, Task};
 
 use crate::account_usage::AccountUsageStore;
@@ -18,8 +19,8 @@ use crate::agent_registry::delegation::{Delegations, Knowledge};
 use crate::agent_registry::unattended::TurnWatchers;
 use crate::agent_registry::usage_limit::EarlyResetWatch;
 use crate::agent_registry::{AgentRegistry, SharedCliState};
-use crate::clients::Clients;
-use crate::host::{Editor, ReadEditor};
+use crate::clients::{ClientId, Clients};
+use crate::editors::{Editors, ReadEditors};
 use crate::model_catalog::{CatalogWaiters, ModelCatalog};
 use crate::reset_credits::ResetCreditStore;
 
@@ -50,13 +51,14 @@ pub trait Holds<T>: Reads<T> {
 
 /// Everything the logic reads.
 pub trait ReadHost:
-    ReadEditor
+    ReadEditors
     + Reads<AccountUsageStore>
     + Reads<AgentRegistry>
     + Reads<CatalogWaiters>
     + Reads<Clients>
     + Reads<Delegations>
     + Reads<EarlyResetWatch>
+    + Reads<Editors>
     + Reads<Knowledge>
     + Reads<ModelCatalog>
     + Reads<ResetCreditStore>
@@ -84,13 +86,13 @@ pub trait ReadHost:
 /// Everything the logic changes. The program that runs the chats implements it.
 pub trait Host:
     ReadHost
-    + Editor
     + Holds<AccountUsageStore>
     + Holds<AgentRegistry>
     + Holds<CatalogWaiters>
     + Holds<Clients>
     + Holds<Delegations>
     + Holds<EarlyResetWatch>
+    + Holds<Editors>
     + Holds<Knowledge>
     + Holds<ModelCatalog>
     + Holds<ResetCreditStore>
@@ -100,6 +102,9 @@ pub trait Host:
 {
     /// Runs `action` once everything that runs now has finished.
     fn defer_boxed(&mut self, action: Box<dyn FnOnce(&mut Cx<'_>)>);
+    /// Tells a client something. It must not run code of the client inside this call that
+    /// calls the logic again.
+    fn deliver(&mut self, client: ClientId, message: FromLogic);
 }
 
 /// The reading half, for both context types.

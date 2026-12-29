@@ -1,0 +1,180 @@
+{
+  "allow_tools": [
+    {
+      "allow_tools": {
+        "caller": {
+          "access": {
+            "delegate": false,
+            "inspect": true,
+            "live": false,
+            "propose": false,
+            "propose_mcp": false
+          },
+          "chat_id": "claude_1",
+          "cwd": "/code/app",
+          "project_root": "/code/app"
+        },
+        "token": "token"
+      }
+    }
+  ],
+  "ask": [
+    {
+      "ask": {
+        "number": 1,
+        "question": {
+          "restore_folder": {
+            "folder": "/code/worktrees/issue-1",
+            "project": "/code/app",
+            "title": "Fix the build"
+          }
+        }
+      }
+    },
+    {
+      "ask": {
+        "number": 2,
+        "question": {
+          "changed_files": {
+            "chat_id": "claude_1",
+            "project": "/code/app"
+          }
+        }
+      }
+    }
+  ],
+  "revoke_tools": [
+    {
+      "revoke_tools": {
+        "chat_id": "claude_1",
+        "project": "/code/app"
+      }
+    }
+  ],
+  "save_profiles": [
+    {
+      "save_profiles": {
+        "based_on": 3,
+        "profiles": {
+          "active_profiles": {
+            "antigravity": "antigravity-default",
+            "claude": "claude-default",
+            "codex": "codex-default",
+            "copilot": "copilot-default",
+            "cursor": "cursor-default",
+            "grok": "grok-default",
+            "opencode": "opencode-default",
+            "pi": "pi-default",
+            "qwen": "qwen-default"
+          },
+          "approval_mode": "ask",
+          "codex_network_access": true,
+          "custom_binaries": {},
+          "default_provider": "antigravity",
+          "preferred_models": {},
+          "profiles": [
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "antigravity-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "antigravity"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "codex-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "codex"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "cursor-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "cursor"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "claude-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "claude"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "opencode-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "opencode"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "pi-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "pi"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "copilot-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "copilot"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "qwen-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "qwen"
+            },
+            {
+              "account_hint": null,
+              "config_dir": null,
+              "id": "grok-default",
+              "is_default": true,
+              "label": "Default",
+              "provider": "grok"
+            }
+          ],
+          "schema_version": 1
+        }
+      }
+    }
+  ],
+  "turn_activity": [
+    {
+      "turn_activity": {
+        "activity": {
+          "at": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 0
+          },
+          "claim": [
+            "src/main.rs"
+          ],
+          "ended": false,
+          "label": "Claude · Fix the build",
+          "started": {
+            "nanos_since_epoch": 0,
+            "secs_since_epoch": 0
+          },
+          "turn": {
+            "chat_id": "claude_1",
+            "prompt_id": 4
+          }
+        },
+        "project": "/code/app"
+      }
+    }
+  ]
+}

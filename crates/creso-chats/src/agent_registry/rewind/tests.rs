@@ -47,7 +47,7 @@ fn detached_projects(
     let first = normalize_workspace_path(&temp.path().join("first"));
     let second = normalize_workspace_path(&temp.path().join("second"));
     cx.update(|app| {
-        AgentRegistry::init(&[], app);
+        AgentRegistry::init(app);
         app.update_global::<AgentRegistry, _>(|reg, _| {
             for cwd in [&first, &second] {
                 reg.ensure_workspace_mut(cwd, false)

@@ -15,7 +15,7 @@ use crate::editor::AppChats as _;
 /// Starts the chat logic without any project, and the copy of it.
 pub fn start(cx: &mut App) {
     crate::chats::connect(cx);
-    AgentRegistry::init(&[], &mut cx.chats());
+    AgentRegistry::init(&mut cx.chats());
 }
 
 fn add_chat(

@@ -21,8 +21,8 @@ use creso_chats_client::ephemeral::{EphemeralRequest, EphemeralResult};
 use creso_chats_client::models::ModelMenu;
 use creso_chats_client::project::AgentWork;
 use creso_chats_client::protocol::{
-    Answer, Batch, ChatAction, Command, CreditsInfo, LimitLift, LimitResetAccount, StartChat,
-    ToLogic, TurnEnd,
+    Answer, Batch, ChatAction, Command, CreditsInfo, EditorAnswer, FromLogic, LimitLift,
+    LimitResetAccount, StartChat, ToLogic, TurnEnd,
 };
 use creso_chats_client::remote::{RemoteShadow, Snapshots};
 use creso_chats_client::words::ChatError;
@@ -30,7 +30,9 @@ use creso_core::canonicalize_project_path;
 use creso_kit::{App, Global, Subscription, WindowId};
 use creso_remote::{GitOverviewDto, RemoteCommand};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
+use creso_ui_shared::moving_folder;
 
+use crate::about;
 use crate::editor::{AgentHost, AppChats as _};
 
 /// What the logic answers.
@@ -109,6 +111,24 @@ pub fn connect(cx: &mut App) {
         open: BTreeMap::new(),
         shown: BTreeMap::new(),
     });
+    about::forget(cx);
+    cx.observe_global::<SharedAgentProfiles>(about_changed)
+        .detach();
+    moving_folder::observe(cx, about_changed).detach();
+    about_changed(cx);
+}
+
+/// Something the logic knows about this editor may have changed: a setting, an account, an
+/// environment, an MCP server, or a connection.
+pub fn about_changed(cx: &mut App) {
+    if cx.has_global::<Link>() {
+        send_later(cx);
+    }
+}
+
+/// Answers a question of the logic.
+pub(crate) fn reply(number: u64, answer: EditorAnswer, cx: &mut App) {
+    send_soon(vec![ToLogic::Answer { number, answer }], cx);
 }
 
 /// Everything the editor knows about the chats. Without the chat logic: nothing.
@@ -556,13 +576,20 @@ pub fn show(window: WindowId, chat: Option<(&Path, &str)>, cx: &mut App) {
 }
 
 /// Takes over what the logic reports. The editor above hears what it touched.
-pub(crate) fn deliver(client: ClientId, batch: Batch, cx: &mut App) {
+pub(crate) fn deliver(client: ClientId, message: FromLogic, cx: &mut App) {
     if cx
         .try_global::<Link>()
         .is_none_or(|link| link.client != client)
     {
         return;
     }
+    match message {
+        FromLogic::Changes(batch) => apply(batch, cx),
+        FromLogic::Editor(message) => about::for_editor(message, cx),
+    }
+}
+
+fn apply(batch: Batch, cx: &mut App) {
     let Some(copy) = copy(cx) else {
         return;
     };
@@ -649,18 +676,29 @@ fn send_soon(messages: Vec<ToLogic>, cx: &mut App) {
     if messages.is_empty() || !cx.has_global::<Link>() {
         return;
     }
-    let link = cx.global_mut::<Link>();
-    link.outgoing.extend(messages);
-    if !std::mem::replace(&mut link.sending, true) {
+    cx.global_mut::<Link>().outgoing.extend(messages);
+    send_later(cx);
+}
+
+fn send_later(cx: &mut App) {
+    if !std::mem::replace(&mut cx.global_mut::<Link>().sending, true) {
         cx.defer(send);
     }
 }
 
 fn send(cx: &mut App) {
+    // First, because a command counts on it. A confirmation alone needs no look.
     let link = cx.global_mut::<Link>();
     link.sending = false;
+    let outgoing = std::mem::take(&mut link.outgoing);
     let client = link.client;
-    for message in std::mem::take(&mut link.outgoing) {
+    let confirms = |message: &ToLogic| matches!(message, ToLogic::Got(_));
+    let about = if outgoing.is_empty() || !outgoing.iter().all(confirms) {
+        about::changes(cx)
+    } else {
+        None
+    };
+    for message in about.into_iter().chain(outgoing) {
         clients::receive(client, message, &mut cx.chats());
     }
 }

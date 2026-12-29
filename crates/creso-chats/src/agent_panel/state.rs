@@ -229,9 +229,9 @@ impl AgentSessionState {
     }
 
     /// Records the MCP servers a new connection of this chat started with.
-    pub fn set_mcp(&mut self, mcp: crate::host::SessionMcp) {
+    pub fn set_mcp(&mut self, mcp: creso_chats_client::mcp::SessionMcp) {
         self.delegation.guidance_sent =
-            mcp.delegation_tools == crate::host::DelegationTools::Guided;
+            mcp.delegation_tools == creso_chats_client::mcp::DelegationTools::Guided;
         self.mcp = mcp;
         self.mcp_changed = false;
     }

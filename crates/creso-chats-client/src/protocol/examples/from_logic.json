@@ -1,0 +1,19 @@
+{
+  "changes": [
+    {
+      "changes": {
+        "number": 0
+      }
+    }
+  ],
+  "editor": [
+    {
+      "editor": {
+        "revoke_tools": {
+          "chat_id": "claude_1",
+          "project": "/code/app"
+        }
+      }
+    }
+  ]
+}

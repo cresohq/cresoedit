@@ -196,10 +196,6 @@ pub enum Command {
         cwd: PathBuf,
         request: Option<DelegationRequest>,
     },
-    /// Keep exactly these projects loaded for the Remote Companion.
-    PinProjects {
-        projects: Vec<PathBuf>,
-    },
     /// Stop the idle agents of these projects and forget them, because their folders get other
     /// names. Answered once their chats are saved, with [`Answer::Unloaded`]. Refused while an
     /// agent works in one of them; then none is forgotten.
@@ -236,11 +232,6 @@ pub enum Command {
     /// Close the CLIs of chats that do nothing, except the one of `except` (project and chat).
     ParkIdle {
         except: Option<(PathBuf, String)>,
-    },
-    /// Whether the MCP servers of these chats changed since they started.
-    McpChanged {
-        project: PathBuf,
-        chats: Vec<(String, bool)>,
     },
 }
 

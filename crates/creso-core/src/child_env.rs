@@ -33,6 +33,20 @@ pub fn is_valid_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// In place of a value: the program starts without the variable. No real value can be this.
+pub const UNSET: &str = "\0";
+
+/// Sets `variables` for `command`, or removes the ones that are [`UNSET`].
+pub fn apply<'a>(command: &mut Command, variables: impl IntoIterator<Item = &'a (String, String)>) {
+    for (name, value) in variables {
+        if value == UNSET {
+            command.env_remove(name);
+        } else {
+            command.env(name, value);
+        }
+    }
+}
+
 /// `CREATE_NO_WINDOW` (Windows process creation flag).
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;

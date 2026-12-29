@@ -2,17 +2,21 @@
 
 pub(crate) mod windows;
 
+use creso_chats_client::protocol::{ChatSettings, EditorState};
+use creso_core::AppConfig;
 use creso_kit::App;
+use creso_ui_agents::chats;
 use creso_ui_agents::editor::AgentHost;
 
 use crate::app_state::AppState;
+use crate::environments::EnvironmentRegistry;
 
 pub(crate) fn install(cx: &mut App) {
     cx.set_global(AgentHost {
         config: |cx| cx.try_global::<AppState>().map(|app| &app.config),
-        launch_environment: crate::environments::agent_launch_env,
-        attach_mcp: crate::extension_mcp::attach,
-        revoke_chat: crate::creso_mcp::revoke_chat,
+        state,
+        allow_tools: crate::creso_mcp::allow,
+        revoke_tools: crate::creso_mcp::revoke_chat,
         restore_cwd: |project, cwd, title, cx| {
             creso_ui_pilot::pilot::chat_cwd_restore(
                 project,
@@ -27,4 +31,32 @@ pub(crate) fn install(cx: &mut App) {
         chats_applied: windows::chats_applied,
         refused: windows::show_refusal,
     });
+    cx.observe_global::<EnvironmentRegistry>(chats::about_changed)
+        .detach();
+}
+
+/// What the chat logic has to know about the app.
+fn state(cx: &App) -> EditorState {
+    let (servers, project_servers) = crate::extension_mcp::offered(cx);
+    let app = cx.try_global::<AppState>();
+    EditorState {
+        settings: app.map_or_default(|app| settings(&app.config)),
+        environments: crate::environments::for_agents(cx),
+        tools: crate::creso_mcp::tools(cx),
+        servers,
+        project_servers,
+        ..EditorState::default()
+    }
+}
+
+fn settings(config: &AppConfig) -> ChatSettings {
+    ChatSettings {
+        planned_messages: config.planned_messages_enabled,
+        auto_update_clis: config.auto_update_agent_clis,
+        continue_after_limit: config.continue_after_usage_limit,
+        handoff_files: config.handoff_changed_files && config.local_history.enabled,
+        delegation: config.agent_delegation.clone(),
+        lower_priority: config.agent_lower_priority,
+        pinned: config.remote.pinned_projects.clone(),
+    }
 }

@@ -251,12 +251,12 @@ impl AgentRegistry {
             codex_network_access: profiles.codex_network_access,
             oneshot_text: false,
             access: creso_agents::SessionAccess::Interactive,
-            extra_env: Vec::new(),
-            restore_cwd: cx.restore_cwd(cwd, &stored.cwd, &stored.title),
+            extra_env: cx.editor_environment(cwd),
+            restore_cwd: crate::editors::restore_cwd(cwd, &stored.cwd, &stored.title, cx),
             mcp_servers: Vec::new(),
             system_instructions: None,
         };
-        let mcp = crate::host::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
+        let mcp = crate::editors::attach(&mut spec, cwd, &stored.cwd, &stored.id, cx);
         let local_id = cx
             .update_global::<Self, _>(|reg, _| reg.hub.spawn_session(spec))
             .map_err(|err| {

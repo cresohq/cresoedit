@@ -39,6 +39,10 @@ use crate::{control, helper, registry};
 
 #[cfg(windows)]
 mod direct;
+mod shared;
+
+pub use shared::SharedConnection;
+pub(crate) use shared::keep;
 
 /// How long a login may take, including the time the user needs to type a password.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -160,6 +164,8 @@ pub struct Connection {
     info: Mutex<HostInfo>,
     master: Mutex<Option<Child>>,
     closed: AtomicBool,
+    /// The program that logged in, and ends the login.
+    owner: shared::Owner,
     /// Without a master: whether the last command could not reach the host.
     unreachable: AtomicBool,
     permits: Permits,
@@ -332,6 +338,7 @@ impl Connection {
             info: Mutex::new(HostInfo::default()),
             master: Mutex::new(master),
             closed: AtomicBool::new(false),
+            owner: shared::Owner::default(),
             unreachable: AtomicBool::new(false),
             permits: Permits::default(),
             #[cfg(windows)]
@@ -396,14 +403,7 @@ impl Connection {
             command.args(["-o", "ControlMaster=no"]);
         }
         #[cfg(windows)]
-        direct::prompt_options(
-            &mut command,
-            self.prompts
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_ref(),
-            tty,
-        );
+        self.prompt_options(&mut command, tty);
         #[cfg(unix)]
         command.args(["-o", "BatchMode=yes"]);
         command
@@ -470,6 +470,8 @@ impl Connection {
         match master.as_mut().map(Child::try_wait) {
             Some(Ok(None)) => true,
             Some(Ok(Some(_)) | Err(_)) => false,
+            // The program that owns the master removes the socket when it closes it.
+            None if self.is_shared() => self.control_path.as_ref().is_none_or(|path| path.exists()),
             None => self.control_path.is_none(),
         }
     }
@@ -493,6 +495,10 @@ impl Connection {
     /// Ends the connection: stops the master, which ends every command still running over it.
     pub fn close(&self) {
         if self.closed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if self.is_shared() {
+            registry::remove_if_same(&self.host, self);
             return;
         }
         if let Some(control_path) = &self.control_path {

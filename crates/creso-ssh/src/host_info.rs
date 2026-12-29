@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 /// Resolved login target and capabilities of a connected host.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HostInfo {
     /// User name on the host (`id -un`).
     pub user: String,

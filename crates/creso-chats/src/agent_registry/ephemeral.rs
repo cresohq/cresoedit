@@ -54,7 +54,7 @@ impl AgentRegistry {
             codex_network_access: false,
             oneshot_text: true,
             access: creso_agents::SessionAccess::Interactive,
-            extra_env: Vec::new(),
+            extra_env: cx.editor_environment(&canonical_cwd),
             restore_cwd: None,
             mcp_servers: Vec::new(),
             system_instructions: None,

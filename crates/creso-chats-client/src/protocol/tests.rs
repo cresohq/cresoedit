@@ -5,6 +5,7 @@
 
 mod changes;
 mod commands;
+mod editor;
 
 use std::collections::BTreeMap;
 use std::error::Error;

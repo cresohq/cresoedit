@@ -8,6 +8,7 @@
 
 mod change;
 mod command;
+mod editor;
 #[cfg(test)]
 mod tests;
 
@@ -20,6 +21,10 @@ pub use change::{
 pub use command::{
     Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
     StartTarget, Thinking, Transcript, TurnEnd, UnattendedChat,
+};
+pub use editor::{
+    ChatSettings, EditorAnswer, EditorChange, EditorState, EditorTools, ForEditor, FromLogic,
+    McpToken, OfferedServer, OfferedServers, Question,
 };
 
 use crate::words::ChatError;
@@ -44,6 +49,10 @@ pub enum ToLogic {
     Got(u64),
     /// The client lost a batch after this one: it needs a new first state.
     Again(u64),
+    /// What an editor tells about itself that changed.
+    Editor(Vec<EditorChange>),
+    /// The answer to [`ForEditor::Ask`].
+    Answer { number: u64, answer: EditorAnswer },
 }
 
 /// What the logic says: everything that changed since the batch before.

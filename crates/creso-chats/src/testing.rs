@@ -1,74 +1,68 @@
 //! A program without a window that runs the chat logic in tests: one thread, and a clock that
 //! only moves when a test says so.
 
-use std::any::{Any, TypeId, type_name};
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant, SystemTime};
 
 use creso_agents::AgentProfilesConfig;
-use creso_chats_client::protocol::Batch;
+use creso_chats_client::protocol::{Batch, ForEditor, FromLogic};
 
 use crate::clients::ClientId;
-use crate::context::{
-    AsyncCx, AsyncHost, Background, Cx, Executor, Holds, Host, JobHandle, LocalFuture, ReadHost,
-    Reads, SendFuture,
-};
-use crate::host::{Editor, ReadEditor};
+use crate::context::{Background, Cx, Executor, JobHandle, LocalFuture, SendFuture};
+use crate::editors::Editors;
+use crate::program::{Program, Surroundings};
 
-/// A running program without an editor.
-pub(crate) struct TestHost(Rc<World>);
+/// A running program.
+pub(crate) struct TestHost {
+    program: Program,
+    around: Rc<TestThread>,
+}
 
 impl TestHost {
     pub(crate) fn new() -> Self {
         Self::with_profiles(None)
     }
 
+    /// A program without an editor.
     pub(crate) fn with_profiles(profiles: Option<AgentProfilesConfig>) -> Self {
-        Self(Rc::new_cyclic(|world| {
-            let schedule = Arc::<Schedule>::default();
-            World {
-                program: RefCell::new(Program {
-                    states: HashMap::new(),
-                    deferred: VecDeque::new(),
-                    profiles,
-                    delivered: Vec::new(),
-                    schedule: Arc::clone(&schedule),
-                    world: Weak::clone(world),
-                }),
-                local: RefCell::default(),
-                schedule,
-            }
-        }))
+        let around = Rc::<TestThread>::default();
+        let program = Program::new(Rc::clone(&around) as Rc<dyn Surroundings>);
+        program.update(|cx| cx.set_global(Editors::without_editor(profiles)));
+        Self { program, around }
     }
 
     pub(crate) fn update<R>(&self, action: impl FnOnce(&mut Cx<'_>) -> R) -> R {
-        self.0.update(action)
+        self.program.update(action)
     }
 
     /// The batches for clients since the last call.
     pub(crate) fn take_delivered(&self) -> Vec<(ClientId, Batch)> {
-        std::mem::take(&mut self.0.program.borrow_mut().delivered)
+        std::mem::take(&mut self.around.delivered.borrow_mut())
+    }
+
+    /// What editors were told or asked since the last call.
+    pub(crate) fn take_for_editors(&self) -> Vec<(ClientId, ForEditor)> {
+        std::mem::take(&mut self.around.for_editors.borrow_mut())
     }
 
     /// Runs everything that is ready, without letting time pass.
     pub(crate) fn run_until_parked(&self) {
-        while self.0.poll_local() | self.0.schedule.poll() {}
+        while self.around.poll_local() | self.around.schedule.poll() {}
     }
 
     /// Lets `time` pass and runs every timer that is due, in order.
     pub(crate) fn advance_clock(&self, time: Duration) {
-        let end = self.0.schedule.lock().passed + time;
+        let end = self.around.schedule.lock().passed + time;
         loop {
             self.run_until_parked();
             let due = {
-                let mut state = self.0.schedule.lock();
+                let mut state = self.around.schedule.lock();
                 let next = state.timers.iter().map(|(at, _)| *at).min();
                 let Some(next) = next.filter(|at| *at <= end) else {
                     state.passed = end;
@@ -87,22 +81,16 @@ impl TestHost {
     }
 }
 
-struct World {
-    program: RefCell<Program>,
+/// The thread of a test.
+#[derive(Default)]
+struct TestThread {
     local: RefCell<Vec<Job<LocalFuture>>>,
     schedule: Arc<Schedule>,
+    delivered: RefCell<Vec<(ClientId, Batch)>>,
+    for_editors: RefCell<Vec<(ClientId, ForEditor)>>,
 }
 
-impl World {
-    fn update<R>(&self, action: impl FnOnce(&mut Cx<'_>) -> R) -> R {
-        let mut program = self.program.borrow_mut();
-        let result = action(&mut *program);
-        while let Some(action) = program.deferred.pop_front() {
-            action(&mut *program);
-        }
-        result
-    }
-
+impl TestThread {
     fn poll_local(&self) -> bool {
         let jobs = self.local.take();
         let (jobs, progress) = poll_all(jobs);
@@ -111,76 +99,7 @@ impl World {
     }
 }
 
-type Action = Box<dyn FnOnce(&mut Cx<'_>)>;
-
-/// The state of the program, and its context.
-struct Program {
-    states: HashMap<TypeId, Box<dyn Any>>,
-    deferred: VecDeque<Action>,
-    profiles: Option<AgentProfilesConfig>,
-    delivered: Vec<(ClientId, Batch)>,
-    schedule: Arc<Schedule>,
-    world: Weak<World>,
-}
-
-impl ReadEditor for Program {
-    fn profiles(&self) -> Option<&AgentProfilesConfig> {
-        self.profiles.as_ref()
-    }
-}
-
-impl Editor for Program {
-    fn save_profiles(&mut self, profiles: AgentProfilesConfig) {
-        self.profiles = Some(profiles);
-    }
-
-    fn deliver(&mut self, client: ClientId, batch: Batch) {
-        self.delivered.push((client, batch));
-    }
-}
-
-impl<T: 'static> Reads<T> for Program {
-    fn has_state(&self) -> bool {
-        self.states.contains_key(&TypeId::of::<T>())
-    }
-
-    fn try_state(&self) -> Option<&T> {
-        self.states.get(&TypeId::of::<T>())?.downcast_ref()
-    }
-
-    fn state(&self) -> &T {
-        let state = self.try_state();
-        state.unwrap_or_else(|| missing::<T>())
-    }
-}
-
-impl<T: 'static> Holds<T> for Program {
-    fn state_mut(&mut self) -> &mut T {
-        let state = self.states.get_mut(&TypeId::of::<T>());
-        let state = state.and_then(|state| state.downcast_mut());
-        state.unwrap_or_else(|| missing::<T>())
-    }
-
-    fn put_state(&mut self, state: T) {
-        self.states.insert(TypeId::of::<T>(), Box::new(state));
-    }
-
-    fn update_state(&mut self, change: &mut dyn FnMut(&mut T, &mut Cx<'_>)) {
-        let state = self.states.remove(&TypeId::of::<T>());
-        let mut state = state
-            .and_then(|state| state.downcast::<T>().ok())
-            .unwrap_or_else(|| missing::<T>());
-        change(&mut state, self);
-        self.states.insert(TypeId::of::<T>(), state);
-    }
-}
-
-#[expect(clippy::panic, reason = "a test that uses a missing state is wrong")]
-fn missing<T>() -> ! {
-    panic!("no state of type {}", type_name::<T>())
-}
-
-impl ReadHost for Program {
+impl Surroundings for TestThread {
     fn now(&self) -> Instant {
         let state = self.schedule.lock();
         state.start.0 + state.passed
@@ -191,36 +110,20 @@ impl ReadHost for Program {
         state.start.1 + state.passed
     }
 
-    fn background_executor(&self) -> Executor {
+    fn executor(&self) -> Executor {
         Executor::new(Arc::clone(&self.schedule))
     }
 
     fn spawn_local(&self, future: LocalFuture) -> Box<dyn JobHandle> {
         let (job, handle) = Job::new(future);
-        if let Some(world) = self.world.upgrade() {
-            world.local.borrow_mut().push(job);
-        }
+        self.local.borrow_mut().push(job);
         handle
     }
 
-    fn to_async(&self) -> AsyncCx {
-        let host = Rc::new(Later(Weak::clone(&self.world)));
-        AsyncCx::new(host, ReadHost::background_executor(self))
-    }
-}
-
-impl Host for Program {
-    fn defer_boxed(&mut self, action: Action) {
-        self.deferred.push_back(action);
-    }
-}
-
-struct Later(Weak<World>);
-
-impl AsyncHost for Later {
-    fn update(&self, action: &mut dyn FnMut(&mut Cx<'_>)) {
-        if let Some(world) = self.0.upgrade() {
-            world.update(action);
+    fn deliver(&self, client: ClientId, message: FromLogic) {
+        match message {
+            FromLogic::Changes(batch) => self.delivered.borrow_mut().push((client, batch)),
+            FromLogic::Editor(message) => self.for_editors.borrow_mut().push((client, message)),
         }
     }
 }

@@ -11,8 +11,9 @@ use super::changes::message;
 use super::{TestResult, check, kinds, names};
 use crate::ephemeral::{EphemeralFailure, EphemeralRequest};
 use crate::protocol::{
-    Answer, ChatAction, Command, Env, RewindTurns, RewoundPrompt, SendMode, SignInCode, StartChat,
-    StartTarget, Thinking, ToLogic, Transcript, TurnEnd, UnattendedChat,
+    Answer, ChatAction, Command, EditorAnswer, EditorChange, Env, RewindTurns, RewoundPrompt,
+    SendMode, SignInCode, StartChat, StartTarget, Thinking, ToLogic, Transcript, TurnEnd,
+    UnattendedChat,
 };
 use crate::store::StoreError;
 use crate::target::TargetInfo;
@@ -67,7 +68,7 @@ fn commands() -> TestResult {
         DeleteArchived AskOnce DropOnce StartUnattended ContinueUnattended StopUnattended
         WatchTurn UnwatchTurn PilotWaits CancelLimitWaits DetectClis RecheckClis InstallCli
         UpdateCli SignIn SignInCode LoadModels RefreshCredits RedeemCredit KeyStored ResetAccount
-        CodexNetwork ApprovalMode ParkIdle McpChanged Agents Delegate PinProjects Unload Load
+        CodexNetwork ApprovalMode ParkIdle Agents Delegate Unload Load
         BeginMove FinishMove Remote RemoteState);
     let (project, chat_id, provider) = (project, chat, CLAUDE);
     let examples = vec![
@@ -86,9 +87,6 @@ fn commands() -> TestResult {
             chat_id: chat_id(),
             cwd: project(),
             request: Some(DelegationRequest::Status(1)),
-        },
-        Command::PinProjects {
-            projects: vec![project()],
         },
         Command::Unload {
             projects: vec![project()],
@@ -249,10 +247,6 @@ fn commands() -> TestResult {
         },
         Command::ParkIdle {
             except: Some((project(), chat_id())),
-        },
-        Command::McpChanged {
-            project: project(),
-            chats: vec![(chat_id(), true)],
         },
     ];
     check("commands.json", &examples, &names(&kinds))
@@ -448,12 +442,21 @@ fn answers() -> TestResult {
 
 #[test]
 fn messages_to_the_logic() -> TestResult {
-    let kinds = kinds!(ToLogic: Request Got Again);
+    let kinds = kinds!(ToLogic: Request Got Again Editor Answer);
     let request = ToLogic::Request {
         number: 1,
         command: Command::RefreshCredits,
     };
-    let examples = vec![request, ToLogic::Got(3), ToLogic::Again(3)];
+    let examples = vec![
+        request,
+        ToLogic::Got(3),
+        ToLogic::Again(3),
+        ToLogic::Editor(vec![EditorChange::Tools(None)]),
+        ToLogic::Answer {
+            number: 1,
+            answer: EditorAnswer::Restored(Ok(())),
+        },
+    ];
     check("to_logic.json", &examples, &names(&kinds))
 }
 

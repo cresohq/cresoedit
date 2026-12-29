@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use creso_kit::{App, Global};
+use creso_kit::{App, Global, Subscription};
 
 /// Only exists while a project folder is being renamed.
 #[derive(Debug)]
@@ -34,6 +34,17 @@ pub fn end(cx: &mut App) {
     if cx.has_global::<MovingFolder>() {
         cx.remove_global::<MovingFolder>();
     }
+}
+
+/// The folder that is being renamed: its old and its new path.
+pub fn current(cx: &App) -> Option<(PathBuf, PathBuf)> {
+    let folder = cx.try_global::<MovingFolder>()?;
+    Some((folder.from.clone(), folder.to.clone()))
+}
+
+/// Calls `then` whenever a folder starts or ends to move.
+pub fn observe(cx: &mut App, then: impl FnMut(&mut App) + 'static) -> Subscription {
+    cx.observe_global::<MovingFolder>(then)
 }
 
 /// Whether `path` is in the folder that is being renamed, under its old or its new name.

@@ -4,9 +4,10 @@
 //! in the background after every change. Saves of one project never overlap: a change made while a
 //! save is running is written right after it, so the newest state always lands last.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use creso_chats_client::protocol::Env;
 use creso_kit::{App, BorrowAppContext as _, Global};
 use creso_projects::environments::{
     EnvironmentError, EnvironmentSet, EnvironmentStore, LaunchTarget, merge_env,
@@ -154,6 +155,19 @@ pub(crate) fn agent_launch_env(
     } else {
         merge_env(&environment, own)
     }
+}
+
+/// What the active environments of all projects add for agents, by canonical path.
+pub(crate) fn for_agents(cx: &App) -> BTreeMap<PathBuf, Env> {
+    let registry = cx.try_global::<EnvironmentRegistry>();
+    let projects = registry.into_iter().flat_map(|registry| &registry.projects);
+    projects
+        .filter_map(|(root, project)| {
+            let variables = project.set.launch_vars(LaunchTarget::Agent);
+            let path = project.canonical.as_ref().unwrap_or(root);
+            (!variables.is_empty()).then(|| (path.clone(), Env(variables)))
+        })
+        .collect()
 }
 
 /// Applies `change` to the environments of `root` and saves them in the background.

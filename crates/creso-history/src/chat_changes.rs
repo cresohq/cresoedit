@@ -9,7 +9,7 @@ use crate::model::{Owner, TurnInfo, TurnRef, Version, VersionSource};
 use crate::store::HistoryStore;
 
 /// One file changed while the turns of a chat ran.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChatFileChange {
     /// Path relative to the project root.
     pub path: String,

@@ -4,6 +4,27 @@
       "again": 3
     }
   ],
+  "answer": [
+    {
+      "answer": {
+        "answer": {
+          "restored": {
+            "Ok": null
+          }
+        },
+        "number": 1
+      }
+    }
+  ],
+  "editor": [
+    {
+      "editor": [
+        {
+          "tools": null
+        }
+      ]
+    }
+  ],
   "got": [
     {
       "got": 3

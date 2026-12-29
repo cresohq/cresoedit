@@ -15,7 +15,6 @@ use creso_ui_agents::chats;
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
-use crate::app_state::AppState;
 
 /// A delegation tool call waiting for the UI thread.
 pub(super) struct DelegationQuery {
@@ -36,12 +35,6 @@ pub(super) fn timeout_secs() -> u64 {
 /// Longest any run can take before CresoEdit's own timer ends it, plus a margin.
 fn longest_wait() -> Duration {
     Duration::from_secs(timeout_secs().saturating_add(DELEGATE_TIMEOUT_MARGIN_SECS))
-}
-
-/// Whether delegation is on in Settings.
-pub(crate) fn is_active(cx: &App) -> bool {
-    cx.try_global::<AppState>()
-        .is_some_and(|app| app.config.agent_delegation.is_active())
 }
 
 /// Runs on a socket worker thread.

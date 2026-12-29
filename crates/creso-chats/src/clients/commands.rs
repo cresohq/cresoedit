@@ -200,7 +200,6 @@ fn start_for_projects(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
             });
             return None;
         }
-        Command::PinProjects { projects } => AgentRegistry::set_pinned_projects(&projects, cx),
         Command::Unload { projects } => {
             if !projects
                 .iter()
@@ -352,13 +351,6 @@ fn start_for_accounts(asker: Asker, command: Command, cx: &mut Cx<'_>) -> Now {
         Command::ParkIdle { except } => {
             let except = except.and_then(|(project, chat)| find(&project, &chat, cx).ok());
             AgentRegistry::park_idle_subprocesses(except, cx);
-        }
-        Command::McpChanged { project, chats } => {
-            let chats = chats.into_iter();
-            let chats =
-                chats.filter_map(|(id, changed)| Some((find(&project, &id, cx).ok()?, changed)));
-            let chats: Vec<_> = chats.collect();
-            AgentRegistry::set_mcp_changed(&project, &chats, cx);
         }
         // `start` handles all others.
         _ => {}

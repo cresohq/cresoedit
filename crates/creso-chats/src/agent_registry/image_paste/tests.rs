@@ -50,7 +50,7 @@ fn an_image_reaches_only_the_chat_it_was_pasted_into_and_only_once() -> Result<(
     let project_b = Path::new("/nonexistent/creso-paste-b");
     let image = pixel()?;
     cx.update(|app| -> Result<(), Box<dyn Error>> {
-        AgentRegistry::init(&[], app);
+        AgentRegistry::init(app);
         add_chat(project_a, 1, "shared", app);
         // The other project has a chat with the same ID and session number.
         add_chat(project_b, 1, "shared", app);
@@ -88,7 +88,7 @@ fn overlapping_pastes_finish_independently() -> Result<(), Box<dyn Error>> {
     let project = Path::new("/nonexistent/creso-paste-shared");
     let image = pixel()?;
     cx.update(|app| -> Result<(), Box<dyn Error>> {
-        AgentRegistry::init(&[], app);
+        AgentRegistry::init(app);
         add_chat(project, 7, "shared", app);
         AgentRegistry::begin_paste(project, 7, 1, app);
         AgentRegistry::begin_paste(project, 7, 2, app);
@@ -113,7 +113,7 @@ fn an_image_for_a_closed_chat_is_dropped() -> Result<(), Box<dyn Error>> {
     let project = Path::new("/nonexistent/creso-paste-gone");
     let image = pixel()?;
     cx.update(|app| {
-        AgentRegistry::init(&[], app);
+        AgentRegistry::init(app);
         add_chat(project, 3, "gone", app);
         AgentRegistry::begin_paste(project, 3, 1, app);
         app.update_global::<AgentRegistry, _>(|reg, _| reg.workspaces.clear());

@@ -329,6 +329,9 @@ set = "保存"
 [linked_paths]
 could_not_find_linked_path = "找不到链接的路径：{path}"
 
+[manager]
+folder_not_restorable = "不知道如何重新创建它。"
+
 [mcp]
 mcp_tool = "MCP 工具"
 

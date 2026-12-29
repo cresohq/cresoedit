@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 const REDACTED: &str = "[redacted]";
 
 /// How an agent starts one MCP server over stdio.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct McpServer {
     /// Name the agent knows the server by (its tools are named after it). Lowercase letters,
     /// digits and underscores, unique within one session.

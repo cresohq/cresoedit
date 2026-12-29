@@ -166,19 +166,6 @@
       }
     }
   ],
-  "mcp_changed": [
-    {
-      "mcp_changed": {
-        "chats": [
-          [
-            "claude-1700000000-1",
-            true
-          ]
-        ],
-        "project": "/work/example"
-      }
-    }
-  ],
   "open_project": [
     {
       "open_project": {
@@ -211,15 +198,6 @@
           ]
         ],
         "project": "/work/example"
-      }
-    }
-  ],
-  "pin_projects": [
-    {
-      "pin_projects": {
-        "projects": [
-          "/work/example"
-        ]
       }
     }
   ],

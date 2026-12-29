@@ -109,7 +109,7 @@ impl AgentRegistry {
             reg.ensure_workspace_mut(&canonical_cwd, false)
                 .alloc_chat_id(provider)
         });
-        let mcp = crate::host::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
+        let mcp = crate::editors::attach(&mut spec, &canonical_cwd, &chat.run_cwd, &chat_id, cx);
         let now = cx.now();
         let created = cx.update_global::<Self, Result<CreatedChat, ChatError>>(|reg, _| {
             let local_id = reg

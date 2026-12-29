@@ -311,8 +311,8 @@ impl SharedCliState {
     /// tried again.
     fn auto_update_outdated(cx: &mut Cx<'_>) {
         if !cx
-            .config()
-            .is_none_or(|config| config.auto_update_agent_clis)
+            .settings()
+            .is_none_or(|settings| settings.auto_update_clis)
         {
             return;
         }

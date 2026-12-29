@@ -84,7 +84,7 @@ pub struct AgentSnapshotEntry {
 }
 
 /// Identity of the chat session that owns a per-session MCP token.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CallerIdentity {
     /// Chat identifier of the calling session.
     pub chat_id: String,

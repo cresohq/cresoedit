@@ -242,15 +242,13 @@ fn init_app_services(cx: &mut App) {
     creso_ui_chat::speech_models::SpeechModels::remove_retired_voices(cx);
     let initial_remote_config = cx.global::<AppState>().config.remote.clone();
     let planned_messages = cx.global::<AppState>().config.planned_messages_enabled;
-    let config = &cx.global::<AppState>().config;
-    creso_agents::cpu_priority::set_lowered(config.agent_lower_priority);
     creso_ui_agents::logic::init_clis(cx);
     creso_ui_chat::CliUpdateLater::init(cx);
     crate::chats::install(cx);
     crate::pilot::automation::install(cx);
     creso_ui_agents::wording::install();
     creso_ui_agents::chats::connect(cx);
-    creso_ui_agents::logic::init(&initial_remote_config.pinned_projects, cx);
+    creso_ui_agents::logic::init(cx);
     let keep_awake = cx.global::<AppState>().config.keep_awake;
     crate::keep_awake::KeepAwake::init(keep_awake, cx);
     crate::remote_bridge::RemoteService::init(&initial_remote_config, cx);

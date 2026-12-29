@@ -112,7 +112,7 @@ pub(super) fn apply_app_services(config: &AppConfig, cx: &mut App) {
     creso_ui_chat::live_voice::set_voice_speed(config.voice_speed, cx);
     crate::pilot::PilotHub::apply_setting(config.ai_workspace.pilot, cx);
     crate::routines::RoutinesHub::apply_setting(config.routines_enabled, cx);
-    creso_agents::cpu_priority::set_lowered(config.agent_lower_priority);
+    creso_ui_agents::chats::about_changed(cx);
     crate::keep_awake::KeepAwake::apply_setting(config.keep_awake, cx);
     crate::creso_mcp::apply_setting(crate::creso_mcp::groups_from_config(config), cx);
 }

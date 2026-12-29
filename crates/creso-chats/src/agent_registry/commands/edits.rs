@@ -7,7 +7,6 @@ use creso_agents::{AgentRunState, ChatMessageRole, ContextAttachment, LocalSessi
 
 use crate::agent_panel::mark_exited;
 use crate::agent_registry::AgentRegistry;
-use crate::agent_registry::runtime::normalize_workspace_path;
 use crate::context::Cx;
 
 impl AgentRegistry {
@@ -147,16 +146,32 @@ impl AgentRegistry {
         })
     }
 
-    /// Notes for each chat of `cwd` whether its MCP servers differ from what a new one would get.
-    pub fn set_mcp_changed(cwd: &Path, chats: &[(LocalSessionId, bool)], cx: &mut Cx<'_>) {
-        let canonical = normalize_workspace_path(cwd);
+    /// Notes for each running chat whether its MCP servers differ from what a new one would get.
+    pub fn mark_changed_servers(cx: &mut Cx<'_>) {
+        let Some(registry) = cx.try_global::<Self>() else {
+            return;
+        };
+        let mut changes = Vec::new();
+        for (path, runtime) in &registry.workspaces {
+            let now = cx.servers_fingerprint(path);
+            let running = runtime
+                .sessions
+                .iter()
+                .filter(|chat| chat.hub_connected && chat.target.is_none());
+            let changed = running.filter_map(|chat| {
+                let changed = chat.mcp.fingerprint != now;
+                (chat.mcp_changed != changed).then_some((path.clone(), chat.local_id, changed))
+            });
+            changes.extend(changed);
+        }
+        if changes.is_empty() {
+            return;
+        }
         cx.update_global::<Self, _>(|registry, _| {
-            let Some(runtime) = registry.workspaces.get_mut(&canonical) else {
-                return;
-            };
-            for (local_id, changed) in chats {
-                if let Some(chat) = runtime.session_mut(*local_id) {
-                    chat.mcp_changed = *changed;
+            for (path, local_id, changed) in changes {
+                let runtime = registry.workspaces.get_mut(&path);
+                if let Some(chat) = runtime.and_then(|runtime| runtime.session_mut(local_id)) {
+                    chat.mcp_changed = changed;
                 }
             }
         });

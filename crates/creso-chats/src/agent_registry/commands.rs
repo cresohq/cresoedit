@@ -192,7 +192,7 @@ impl AgentRegistry {
             Some(folder) => (folder.ok()?.to_path_buf(), None),
             None => (
                 s.cwd.clone(),
-                cx.restore_cwd(canonical_cwd, &s.cwd, &s.title),
+                crate::editors::restore_cwd(canonical_cwd, &s.cwd, &s.title, cx),
             ),
         };
         Some(DormantConnectInfo {
@@ -216,13 +216,13 @@ impl AgentRegistry {
         canonical_cwd: &Path,
         chat_id: &str,
         targeted: bool,
-        cx: &ReadCx<'_>,
-    ) -> crate::host::SessionMcp {
+        cx: &mut Cx<'_>,
+    ) -> creso_chats_client::mcp::SessionMcp {
         if targeted {
-            return crate::host::SessionMcp::default();
+            return creso_chats_client::mcp::SessionMcp::default();
         }
         let run_cwd = spec.cwd.clone();
-        crate::host::attach(spec, canonical_cwd, &run_cwd, chat_id, cx)
+        crate::editors::attach(spec, canonical_cwd, &run_cwd, chat_id, cx)
     }
 
     /// Connects a dormant session to its CLI and returns the live session ID.

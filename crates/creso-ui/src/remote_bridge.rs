@@ -11,7 +11,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use creso_chats_client::protocol::Command;
 use creso_core::RemoteAccessConfig;
 use creso_kit::{App, BorrowAppContext, Global, Task};
 use creso_remote::{
@@ -141,9 +140,6 @@ impl RemoteService {
             svc.active_config = normalized.clone();
             (server_changed, pins_changed, prev_enabled)
         });
-
-        let projects = normalized.pinned_projects.clone();
-        chats::tell(Command::PinProjects { projects }, cx);
 
         if needs_restart {
             Self::start_or_stop_server(&normalized, prev_enabled, cx);

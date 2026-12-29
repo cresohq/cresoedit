@@ -11,12 +11,10 @@
 mod delegation;
 pub(crate) mod setup;
 mod snapshots;
-pub(crate) use delegation::is_active as delegation_active;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
-use creso_agents::SessionLaunchSpec;
 use creso_agents::creso_mcp::delegation::DELEGATION_TOOLS;
 use creso_agents::creso_mcp::model::{
     AgentSnapshotEntry, CallerIdentity, DiagnosticsSnapshot, EditorSnapshot,
@@ -26,10 +24,10 @@ use creso_agents::creso_mcp::protocol::ToolCallOutcome;
 use creso_agents::creso_mcp::setup::{TOOL_GET_SETTINGS, TOOL_OPEN_SETTINGS, TOOL_PROPOSE_CHANGES};
 use creso_agents::creso_mcp::transport::{McpSocketServer, SOCKET_IO_TIMEOUT, TokenStore};
 use creso_agents::creso_mcp::{
-    CRESOEDIT_MCP_SERVER_KEY, TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS,
-    ToolAccess, build_launch_server,
+    TOOL_GET_DIAGNOSTICS, TOOL_GET_EDITOR_STATE, TOOL_LIST_ACTIVE_AGENTS, ToolAccess,
 };
 use creso_chats_client::protocol::{Answer, Command};
+use creso_chats_client::protocol::{EditorTools, McpToken};
 use creso_core::clock::unix_secs;
 use creso_kit::{App, BorrowAppContext as _, Global, Task};
 use creso_ui_agents::chats;
@@ -115,7 +113,7 @@ fn stop_server(cx: &mut App) {
             .detach();
         info!("Stopped CresoEdit MCP server");
     }
-    crate::extension_mcp::mark_changed_sessions(cx);
+    creso_ui_agents::chats::about_changed(cx);
 }
 
 /// The tool groups `config` turns on: the read-only tools, delegation, proposing setup
@@ -164,7 +162,7 @@ pub(crate) fn apply_setting(requested: ToolAccess, cx: &mut App) {
         .is_some_and(|svc| svc.enabled);
     if enabled == currently_enabled {
         if groups_changed {
-            crate::extension_mcp::mark_changed_sessions(cx);
+            creso_ui_agents::chats::about_changed(cx);
         }
         return;
     }
@@ -232,7 +230,7 @@ pub(crate) fn apply_setting(requested: ToolAccess, cx: &mut App) {
                             server,
                         });
                     });
-                    crate::extension_mcp::mark_changed_sessions(cx);
+                    creso_ui_agents::chats::about_changed(cx);
                 }
                 Err(err) => {
                     warn!(%err, "Could not start CresoEdit MCP server");
@@ -270,84 +268,33 @@ pub(crate) fn shutdown(cx: &mut App) -> Task<()> {
     })
 }
 
-/// Returns `true` when the read-only tools are running and ready to attach to local sessions.
+/// The running server as new chats get it (`None` while it does not run). Reads memory only.
 #[must_use]
-pub(crate) fn is_active(cx: &App) -> bool {
-    cx.try_global::<CresoMcpService>()
-        .is_some_and(|svc| svc.enabled && svc.groups.inspect && svc.running.is_some())
+pub(crate) fn tools(cx: &App) -> Option<EditorTools> {
+    let service = cx.try_global::<CresoMcpService>()?;
+    let running = service.running.as_ref().filter(|_| service.enabled)?;
+    Some(EditorTools {
+        executable: running.executable.clone(),
+        socket: running.socket_path.clone(),
+        access: service.groups,
+        delegate_timeout_secs: delegation::timeout_secs(),
+    })
 }
 
-/// Attaches the built-in `cresoedit` MCP server to `spec` for a local non-oneshot session, with
-/// the read-only tools when they are on and the delegation tools when the chat turned
-/// delegation on.
-///
-/// Returns the tool groups attached (empty when none). Reads memory only (no filesystem I/O).
-pub(crate) fn attach_builtin(
-    spec: &mut SessionLaunchSpec,
-    project_root: &Path,
-    run_cwd: &Path,
-    chat_id: &str,
-    delegates: bool,
-    cx: &App,
-) -> ToolAccess {
-    if spec.oneshot_text
-        || creso_ssh::RemotePath::parse(project_root).is_some()
-        || creso_ssh::RemotePath::parse(run_cwd).is_some()
-    {
-        return ToolAccess::default();
+/// The agent of a chat may use the tools with `token` from now on.
+pub(crate) fn allow(token: McpToken, caller: CallerIdentity, cx: &App) {
+    let service = cx.try_global::<CresoMcpService>();
+    if let Some(running) = service.and_then(|service| service.running.as_ref()) {
+        running.tokens.allow(token.0, caller);
     }
-    let Some(svc) = cx.try_global::<CresoMcpService>().filter(|svc| svc.enabled) else {
-        return ToolAccess::default();
-    };
-    let Some(running) = svc.running.as_ref() else {
-        return ToolAccess::default();
-    };
-    // Unattended runs (Pilot, routines) have nobody watching for a dialog.
-    let propose = svc.groups.propose && spec.access == creso_agents::SessionAccess::Interactive;
-    let access = ToolAccess {
-        inspect: svc.groups.inspect,
-        delegate: svc.groups.delegate && delegates,
-        propose,
-        propose_mcp: propose && svc.groups.propose_mcp,
-        live: false,
-    };
-    if access.is_empty() {
-        return access;
-    }
-    let caller = CallerIdentity {
-        chat_id: chat_id.to_owned(),
-        project_root: project_root.to_path_buf(),
-        cwd: run_cwd.to_path_buf(),
-        access,
-    };
-    let token = match running.tokens.register(caller) {
-        Ok(token) => token,
-        Err(err) => {
-            warn!(%err, "Could not generate per-session token for CresoEdit MCP server");
-            return ToolAccess::default();
-        }
-    };
-    spec.mcp_servers
-        .retain(|server| server.key != CRESOEDIT_MCP_SERVER_KEY);
-    spec.mcp_servers.push(build_launch_server(
-        &running.executable,
-        &running.socket_path,
-        &token,
-        access,
-        delegation::timeout_secs(),
-    ));
-    access
 }
 
 /// Revokes any tokens issued for `chat_id` in `project_root` (no filesystem I/O).
 pub(crate) fn revoke_chat(project_root: &Path, chat_id: &str, cx: &App) {
-    let Some(running) = cx
-        .try_global::<CresoMcpService>()
-        .and_then(|svc| svc.running.as_ref())
-    else {
-        return;
-    };
-    running.tokens.revoke_chat(project_root, chat_id);
+    let service = cx.try_global::<CresoMcpService>();
+    if let Some(running) = service.and_then(|service| service.running.as_ref()) {
+        running.tokens.revoke_chat(project_root, chat_id);
+    }
 }
 
 /// Runs on a background socket worker thread: canonicalizes paths off the UI thread, asks the

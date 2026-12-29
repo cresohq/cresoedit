@@ -2,8 +2,6 @@
 //!
 //! It starts and ends it. Everything else reads the copy and sends commands ([`crate::chats`]).
 
-use std::path::PathBuf;
-
 use async_channel::Receiver;
 use creso_chats::agent_registry::{AgentRegistry, SharedCliState};
 use creso_kit::App;
@@ -15,9 +13,9 @@ pub fn init_clis(cx: &mut App) {
     SharedCliState::init(&mut cx.chats());
 }
 
-/// Starts the chat logic. The projects `pinned` stay loaded for the Remote Companion.
-pub fn init(pinned: &[PathBuf], cx: &mut App) {
-    AgentRegistry::init(pinned, &mut cx.chats());
+/// Starts the chat logic.
+pub fn init(cx: &mut App) {
+    AgentRegistry::init(&mut cx.chats());
 }
 
 /// Whether the chat logic runs.
