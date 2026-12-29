@@ -26,14 +26,29 @@ struct WorkspaceSaveSlot {
 
 /// Coalesces rapid chat-store snapshots per workspace path so an older write can never overwrite a
 /// newer snapshot and at most one background write runs per workspace at a time.
-#[derive(Default)]
 pub(super) struct ChatPersistenceTracker {
+    /// Folder the chats of every workspace are saved in.
+    store_dir: PathBuf,
     next_revision: u64,
     slots: Arc<Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>>,
     last_scheduled: HashMap<PathBuf, Instant>,
 }
 
 impl ChatPersistenceTracker {
+    pub(super) fn new(store_dir: PathBuf) -> Self {
+        Self {
+            store_dir,
+            next_revision: 0,
+            slots: Arc::default(),
+            last_scheduled: HashMap::new(),
+        }
+    }
+
+    /// Folder the chats of every workspace are saved in.
+    pub(super) fn store_dir(&self) -> &Path {
+        &self.store_dir
+    }
+
     /// Returns `true` when enough time has elapsed since the last scheduled write for `cwd` to
     /// take a new streaming crash-recovery checkpoint.
     ///
@@ -77,7 +92,7 @@ impl ChatPersistenceTracker {
             .insert(cwd.to_path_buf(), Instant::now());
         self.next_revision = self.next_revision.saturating_add(1);
         let revision = self.next_revision;
-        flush_chat_snapshot_sync(snapshot, cwd, revision, &self.slots);
+        flush_chat_snapshot_sync(snapshot, (&self.store_dir, cwd), revision, &self.slots);
     }
 
     /// Waits for queued writes from workspaces whose runtimes have already been evicted.
@@ -94,7 +109,7 @@ impl ChatPersistenceTracker {
         );
         for cwd in paths {
             if let Err(err) = with_workspace_writer(&self.slots, &cwd, || {
-                drain_workspace_saves(&self.slots, &cwd)
+                drain_workspace_saves(&self.slots, &self.store_dir, &cwd)
             }) {
                 log_save_failure(&err);
             }
@@ -108,8 +123,11 @@ impl ChatPersistenceTracker {
         cx: &App,
     ) -> creso_kit::Task<Result<(), AgentError>> {
         let slots = Arc::clone(&self.slots);
+        let store_dir = self.store_dir.clone();
         cx.background_executor().spawn(async move {
-            with_workspace_writer(&slots, &cwd, || drain_workspace_saves(&slots, &cwd))
+            with_workspace_writer(&slots, &cwd, || {
+                drain_workspace_saves(&slots, &store_dir, &cwd)
+            })
         })
     }
 
@@ -120,9 +138,9 @@ impl ChatPersistenceTracker {
         cx: &App,
     ) -> creso_kit::Task<(bool, WorkspaceChatStore)> {
         let slots = Arc::clone(&self.slots);
-        cx.background_executor().spawn(async move {
-            load_workspace(&slots, &WorkspaceChatStore::default_store_dir(), &cwd)
-        })
+        let store_dir = self.store_dir.clone();
+        cx.background_executor()
+            .spawn(async move { load_workspace(&slots, &store_dir, &cwd) })
     }
 
     fn schedule(&mut self, cwd: PathBuf, snapshot: ChatStorePersistSnapshot, cx: &App) {
@@ -136,10 +154,12 @@ impl ChatPersistenceTracker {
         }
 
         let slots = Arc::clone(&self.slots);
+        let store_dir = self.store_dir.clone();
         cx.background_executor()
             .spawn(async move {
-                let result =
-                    with_workspace_writer(&slots, &cwd, || drain_workspace_saves(&slots, &cwd));
+                let result = with_workspace_writer(&slots, &cwd, || {
+                    drain_workspace_saves(&slots, &store_dir, &cwd)
+                });
                 if let Err(err) = result {
                     log_save_failure(&err);
                 }
@@ -167,7 +187,7 @@ fn load_workspace(
         return (false, WorkspaceChatStore::default());
     }
     let loaded = with_workspace_writer(slots, cwd, || {
-        drain_workspace_saves(slots, cwd)?;
+        drain_workspace_saves(slots, store_dir, cwd)?;
         Ok(WorkspaceChatStore::load_from(store_dir, cwd))
     })
     .unwrap_or_else(|err| WorkspaceChatStore::unavailable(&err));
@@ -269,10 +289,11 @@ fn with_workspace_writer<T>(
 
 fn drain_workspace_saves(
     slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
+    store_dir: &Path,
     cwd: &Path,
 ) -> Result<(), AgentError> {
     while let Some((revision, snapshot)) = take_next_workspace_save(slots, cwd) {
-        match snapshot.save_for_workspace(cwd) {
+        match snapshot.save_to(store_dir, cwd) {
             Ok(()) => mark_workspace_saved(slots, cwd, revision),
             Err(err) => {
                 if !retain_failed_save(slots, cwd, revision, snapshot) {
@@ -321,13 +342,13 @@ fn log_save_failure(err: &AgentError) {
 
 fn flush_chat_snapshot_sync(
     snapshot: ChatStorePersistSnapshot,
-    cwd: &Path,
+    (store_dir, cwd): (&Path, &Path),
     revision: u64,
     slots: &Mutex<HashMap<PathBuf, WorkspaceSaveSlot>>,
 ) {
     if let Err(err) = with_workspace_writer(slots, cwd, || {
         enqueue_workspace_save(slots, cwd, revision, snapshot);
-        drain_workspace_saves(slots, cwd)
+        drain_workspace_saves(slots, store_dir, cwd)
     }) {
         log_save_failure(&err);
     }

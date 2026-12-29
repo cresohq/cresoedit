@@ -68,11 +68,11 @@ impl Chat {
         cx: &mut ChatContext<'_>,
     ) {
         let cwd = self.bound_agent_cwd(cx);
-        creso_agents::delegation::stop_run(
-            &mut creso_ui_agents::agent_registry::delegation::RunHost(cx),
+        AgentRegistry::stop_subagent(
             &creso_ui_agents::agent_registry::normalize_workspace_path(&cwd),
             local_id,
             launch_call_id,
+            cx,
         );
         cx.notify();
     }

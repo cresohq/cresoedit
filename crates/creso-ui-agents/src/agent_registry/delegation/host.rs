@@ -43,7 +43,7 @@ pub(super) fn knowledge(cx: &App) -> Option<&DelegationKnowledge> {
 }
 
 /// The app as the host of delegated runs.
-pub struct RunHost<'a>(pub &'a mut App);
+pub(in crate::agent_registry) struct RunHost<'a>(pub &'a mut App);
 
 impl std::fmt::Debug for RunHost<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

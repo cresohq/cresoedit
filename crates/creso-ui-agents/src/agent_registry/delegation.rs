@@ -13,14 +13,14 @@ use std::time::Instant;
 use creso_agents::creso_mcp::delegation::{
     ResolvedTarget, delegation_guidance, fit_efforts, resolve_targets, system_prompt_channel,
 };
-use creso_agents::delegation::{TargetProblems, target_problems};
+use creso_agents::delegation::{DelegationCall, ProbeKey, TargetProblems, target_problems};
 use creso_agents::{LocalSessionId, ProviderId};
 use creso_core::agent_delegation::AgentDelegationSettings;
 use creso_kit::{App, BorrowAppContext};
 use creso_ui_shared::agent_profiles::SharedAgentProfiles;
 use tracing::info;
 
-pub use self::host::RunHost;
+pub(super) use self::host::RunHost;
 use super::AgentRegistry;
 use super::runtime::normalize_workspace_path;
 use crate::agent_panel::AgentSessionState;
@@ -43,6 +43,32 @@ impl AgentRegistry {
     #[must_use]
     pub fn target_problems(cx: &App) -> TargetProblems {
         target_problems(host::knowledge(cx), Instant::now())
+    }
+
+    /// Starts a delegated run for `call`, or acts on an earlier one (see
+    /// [`creso_agents::delegation::start`]).
+    pub fn delegate(call: DelegationCall, cx: &mut App) {
+        creso_agents::delegation::start(&mut RunHost(cx), call);
+    }
+
+    /// Stops the subagent that block `launch_call_id` of chat session `local_id` shows.
+    pub fn stop_subagent(
+        canonical_cwd: &Path,
+        local_id: LocalSessionId,
+        launch_call_id: &str,
+        cx: &mut App,
+    ) {
+        creso_agents::delegation::stop_run(
+            &mut RunHost(cx),
+            canonical_cwd,
+            local_id,
+            launch_call_id,
+        );
+    }
+
+    /// Remembers which delegation targets are ready, from a probe of their CLIs.
+    pub fn record_target_readiness(results: Vec<(ProbeKey, Option<String>)>, cx: &mut App) {
+        creso_agents::delegation::record_readiness(&mut RunHost(cx), results);
     }
 
     /// The guidance for the system prompt of a new connection of a chat with the delegation

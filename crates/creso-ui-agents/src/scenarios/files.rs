@@ -1,0 +1,207 @@
+//! Saving, loading, archiving, and rewinding.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use creso_agents::{
+    AgentEvent, AgentRunState, ChatMessageRole, CodexCheckpoint, ProviderId, RewindPlan,
+};
+use serde_json::json;
+
+use super::{
+    AgentRegistry, Stage, TestResult, connected, finished, prompts, saved_chats, store_files, text,
+};
+
+#[test]
+fn a_chat_comes_back_after_a_restart_and_resumes() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Claude)?;
+    let title = stage.chat(id, |chat| chat.title.clone())?;
+    let stage = stage.restart();
+    let id = stage.only_chat()?;
+    assert_eq!(stage.texts(id)?, ["first", "done"]);
+    assert_eq!(stage.chat(id, |chat| chat.title.clone())?, title);
+    assert_eq!(stage.state(id)?, AgentRunState::Idle);
+    assert!(
+        stage.agents.started().is_empty(),
+        "nothing starts on its own"
+    );
+
+    let live = stage.run(|cx| AgentRegistry::ensure_session_connected(&stage.project, id, cx));
+    let spec = stage.agents.spec(live).ok_or("not started")?;
+    assert_eq!(spec.resume_remote_id.as_deref(), Some("remote-1"));
+    Ok(())
+}
+
+#[test]
+fn a_queue_that_was_running_goes_on_after_a_restart() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "one")?;
+    stage.enqueue(id, "two")?;
+    let stage = stage.restart();
+    let live = stage.only_chat()?;
+    assert_eq!(stage.agents.started(), [live]);
+    stage.say(connected(live))?;
+    assert_eq!(prompts(&stage.agents.commands(live)), ["two"]);
+    Ok(())
+}
+
+#[test]
+fn a_running_reply_is_saved_now_and_then() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.working(ProviderId::Claude, "one")?;
+    let saved = || {
+        let chats = saved_chats(&stage).chats;
+        let texts = chats.first().map(|chat| {
+            let messages = chat.messages.iter();
+            messages
+                .map(|message| message.text.clone())
+                .collect::<Vec<_>>()
+        });
+        texts.unwrap_or_default()
+    };
+    // Sending saves; the reply right after it does not save again.
+    stage.say(text(id, "half"))?;
+    assert_eq!(saved(), ["one"]);
+    stage.say(finished(id))?;
+    assert_eq!(saved(), ["one", "half"]);
+    Ok(())
+}
+
+#[test]
+fn a_closed_project_leaves_memory_and_its_chats_stay_on_disk() -> TestResult {
+    let stage = Stage::new()?;
+    stage.idle(ProviderId::Claude)?;
+    let loaded = || stage.registry(|registry| registry.workspace(&stage.project).is_some());
+    stage.close_window();
+    assert!(!loaded());
+    assert_eq!(saved_chats(&stage).chats.len(), 1);
+    let files = store_files(&stage)?;
+    stage.open_window();
+    assert!(loaded());
+    assert_eq!(stage.texts(stage.only_chat()?)?, ["first", "done"]);
+    assert_eq!(store_files(&stage)?, files, "loading changes nothing");
+    Ok(())
+}
+
+#[test]
+fn an_archived_chat_is_restored_once_its_agent_is_ready() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Claude)?;
+    let chat_id = stage.chat(id, |chat| chat.chat_id.clone())?;
+    let archived = stage.run(|cx| AgentRegistry::archive_session(&stage.project, id, cx));
+    assert!(archived.is_some());
+    stage.settle();
+    let store = saved_chats(&stage);
+    assert_eq!((store.chats.len(), store.archived_chats().len()), (0, 1));
+
+    let results = Rc::new(RefCell::new(Vec::new()));
+    let restore = || {
+        let results = Rc::clone(&results);
+        stage.run(|cx| {
+            AgentRegistry::restore_archived_chat(&stage.project, &chat_id, cx, move |result, _| {
+                results.borrow_mut().push(result.is_ok());
+            });
+        });
+        stage.settle();
+    };
+    restore();
+    let live = stage
+        .agents
+        .started()
+        .last()
+        .copied()
+        .ok_or("not started")?;
+    let spec = stage.agents.spec(live).ok_or("not started")?;
+    assert_eq!(spec.resume_remote_id, Some(format!("remote-{id}")));
+    assert!(stage.only_chat().is_err());
+
+    // Its agent fails: the chat stays in the archive, and can be restored again.
+    stage.say(AgentEvent::Exited {
+        local_id: live,
+        exit_code: Some(1),
+    })?;
+    assert_eq!(*results.borrow(), [false]);
+    assert!(stage.only_chat().is_err());
+    restore();
+    let live = stage
+        .agents
+        .started()
+        .last()
+        .copied()
+        .ok_or("not started")?;
+    stage.say(connected(live))?;
+    assert_eq!(*results.borrow(), [false, true]);
+    assert_eq!(stage.texts(live)?, ["first", "done"]);
+    let stage = stage.restart();
+    assert_eq!(saved_chats(&stage).archived_chats().len(), 0);
+    assert_eq!(stage.texts(stage.only_chat()?)?, ["first", "done"]);
+    Ok(())
+}
+
+#[test]
+fn a_deleted_chat_is_gone_for_good() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Claude)?;
+    let chat_id = stage.chat(id, |chat| chat.chat_id.clone())?;
+    let deleted = stage.run(|cx| {
+        AgentRegistry::archive_session(&stage.project, id, cx);
+        AgentRegistry::delete_archived_chat(&stage.project, &chat_id, cx)
+    });
+    assert!(deleted);
+    let stage = stage.restart();
+    assert!(stage.only_chat().is_err());
+    assert_eq!(saved_chats(&stage).archived_chats().len(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_lost_session_starts_fresh_and_says_so() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Claude)?;
+    stage.pass(Duration::from_secs(7));
+    let live = stage.run(|cx| AgentRegistry::ensure_session_connected(&stage.project, id, cx));
+    let mut event = connected(live);
+    if let AgentEvent::Connected { resume_failed, .. } = &mut event {
+        *resume_failed = Some(format!("remote-{id}"));
+    }
+    stage.say(event)?;
+    let (previous, handoff) = stage.chat(live, |chat| {
+        let previous = chat.previous_remote_session_id.clone();
+        (previous, chat.needs_history_handoff)
+    })?;
+    assert_eq!(previous, Some(format!("remote-{id}")));
+    assert!(handoff, "the new session gets the conversation");
+    let last = stage.transcript(live)?.pop();
+    assert!(last.is_some_and(|(role, text)| role == ChatMessageRole::System && !text.is_empty()));
+    Ok(())
+}
+
+#[test]
+fn a_rewind_goes_to_the_agent_and_shortens_the_chat() -> TestResult {
+    let stage = Stage::new()?;
+    let id = stage.idle(ProviderId::Codex)?;
+    let thread = format!("remote-{id}");
+    let checkpoint: CodexCheckpoint = serde_json::from_value(json!({
+        "thread_id": thread, "turn_id": "turn", "changes": [], "untracked_tools": false,
+    }))?;
+    let plan = RewindPlan::preview(
+        &stage.project,
+        &[checkpoint],
+        &std::collections::BTreeSet::new(),
+    )?;
+    stage.edit(id, |chat| chat.rewinding = true)?;
+    let reply = stage.run(|cx| AgentRegistry::rewind_session(id, plan, cx))?;
+    let mut commands = stage.agents.commands(id);
+    let Some(creso_agents::hub::SessionCommand::Rewind { plan, result }) = commands.pop() else {
+        return Err(format!("no rewind: {commands:?}").into());
+    };
+    result.try_send(Ok(plan))?;
+    assert!(reply.try_recv()?.is_ok());
+    let first = stage.chat(id, |chat| chat.messages.first().map(|message| message.id))?;
+    let left = stage.run(|cx| AgentRegistry::finish_rewind(&stage.project, id, first, cx));
+    assert_eq!(left, Some(0));
+    assert!(!stage.chat(id, |chat| chat.rewinding)?);
+    Ok(())
+}

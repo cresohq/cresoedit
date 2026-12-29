@@ -12,14 +12,13 @@ use creso_agents::creso_mcp::delegation::{
 };
 use creso_agents::creso_mcp::model::CallerIdentity;
 use creso_agents::creso_mcp::protocol::ToolCallOutcome;
-use creso_agents::delegation::{self as runs, DelegationCall, probe_key};
+use creso_agents::delegation::{DelegationCall, probe_key};
 use creso_core::agent_delegation::{AgentDelegationSettings, TIMEOUT_MINUTES_STEPS};
 use creso_kit::App;
 use futures_util::{StreamExt as _, stream};
 use serde_json::Value;
 
 use super::{McpQuery, encode_json_outcome};
-use crate::agent_registry::delegation::RunHost;
 use crate::agent_registry::{AgentRegistry, normalize_workspace_path};
 use crate::app_state::{AppState, SharedAgentProfiles};
 
@@ -122,8 +121,7 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
     } = query;
     let settings = settings(cx);
     if let Some(request) = request {
-        runs::start(
-            &mut RunHost(cx),
+        AgentRegistry::delegate(
             DelegationCall {
                 project: normalize_workspace_path(&caller.project_root),
                 chat_id: caller.chat_id,
@@ -131,6 +129,7 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
                 settings,
                 reply,
             },
+            cx,
         );
         return;
     }
@@ -177,7 +176,7 @@ pub(super) fn answer(query: DelegationQuery, cx: &mut App) {
                 .or_else(|| limits.limit(target))
         });
         let _ = reply.try_send(Ok(listing));
-        cx.update(|cx| runs::record_readiness(&mut RunHost(cx), problems.into_iter().collect()));
+        cx.update(|cx| AgentRegistry::record_target_readiness(problems.into_iter().collect(), cx));
     })
     .detach();
 }

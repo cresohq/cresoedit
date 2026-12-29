@@ -28,6 +28,7 @@ serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+creso-agents = { workspace = true, features = ["test-support"] }
 creso-extensions = { workspace = true, features = ["test-support"] }
 creso-kit = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

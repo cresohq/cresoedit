@@ -165,10 +165,11 @@ impl AgentRegistry {
         Self::notify_workspace_windows(&cwd, cx);
 
         let (load_entry, load_cwd) = (entry.clone(), cwd.clone());
+        let store_dir = cx.global::<Self>().persistence.store_dir().to_path_buf();
         cx.spawn(async move |cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { load_entry.load_for_workspace(&load_cwd) })
+                .spawn(async move { load_entry.load_from(&store_dir, &load_cwd) })
                 .await
                 .map_err(|err| tr!("agents.archive.failed_to_load_archived_chat", err));
             cx.update(|cx| {

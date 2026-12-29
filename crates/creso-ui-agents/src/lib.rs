@@ -16,3 +16,5 @@ pub mod agent_registry;
 pub mod host;
 pub mod model_catalog;
 pub mod reset_credits;
+#[cfg(test)]
+mod scenarios;

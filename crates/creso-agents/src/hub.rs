@@ -8,8 +8,12 @@ use std::thread;
 use async_channel::{Receiver, Sender};
 
 mod cwd;
+#[cfg(any(test, feature = "test-support"))]
+mod scripted;
 
 pub use cwd::CwdRestore;
+#[cfg(any(test, feature = "test-support"))]
+pub use scripted::ScriptedAgents;
 
 use crate::protocol::acp::run_acp_session;
 use crate::protocol::codex::run_codex_session;
@@ -209,6 +213,8 @@ pub struct AgentHub {
     global_instructions: Option<PathBuf>,
     event_tx: Sender<AgentEvent>,
     event_rx: Receiver<AgentEvent>,
+    #[cfg(any(test, feature = "test-support"))]
+    scripted: Option<ScriptedAgents>,
 }
 
 impl Default for AgentHub {
@@ -228,6 +234,8 @@ impl AgentHub {
             global_instructions: None,
             event_tx,
             event_rx,
+            #[cfg(any(test, feature = "test-support"))]
+            scripted: None,
         }
     }
 
@@ -268,6 +276,14 @@ impl AgentHub {
         let processes = ProcessOwner::default();
         let owner = processes.clone();
         let global_instructions = self.global_instructions.clone();
+
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(agents) = &self.scripted {
+            agents.start(local_id, spec, cmd_rx)?;
+            self.sessions
+                .insert(local_id, LiveSession { cmd_tx, processes });
+            return Ok(local_id);
+        }
 
         thread::Builder::new()
             .name(format!("creso-agent-{}-{local_id}", provider.as_str()))
@@ -469,6 +485,11 @@ impl AgentHub {
         base_usage: UsageSnapshot,
         force: bool,
     ) {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(agents) = &self.scripted {
+            agents.note_probe(local_id);
+            return;
+        }
         probe_detached(local_id, spec, base_usage, self.event_tx.clone(), force);
     }
 

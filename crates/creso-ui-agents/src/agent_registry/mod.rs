@@ -47,7 +47,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use creso_agents::{AgentHub, LocalSessionId};
+use creso_agents::{AgentHub, LocalSessionId, WorkspaceChatStore};
 use creso_kit::{AnyWeakEntity, App, BorrowAppContext, Global, Task, WindowId};
 use creso_remote::WorkspaceSnapshot;
 
@@ -112,6 +112,21 @@ impl AgentRegistry {
     pub fn init(pinned_projects: &[PathBuf], cx: &mut App) {
         let hub =
             AgentHub::new().with_global_instructions(creso_core::paths::global_instructions_path());
+        Self::init_with(
+            hub,
+            WorkspaceChatStore::default_store_dir(),
+            pinned_projects,
+            cx,
+        );
+    }
+
+    /// Like [`Self::init`], with the agents of `hub` and the chats saved in `store_dir`.
+    pub(crate) fn init_with(
+        hub: AgentHub,
+        store_dir: PathBuf,
+        pinned_projects: &[PathBuf],
+        cx: &mut App,
+    ) {
         let rx = hub.event_receiver();
 
         let pump_task = cx.spawn(async move |cx| {
@@ -140,7 +155,7 @@ impl AgentRegistry {
             hub,
             workspaces: BTreeMap::new(),
             session_index: HashMap::new(),
-            persistence: ChatPersistenceTracker::default(),
+            persistence: ChatPersistenceTracker::new(store_dir),
             archive_connections: HashMap::new(),
             dormant_seq: 1_000_000,
             pump_task: Some(pump_task),
